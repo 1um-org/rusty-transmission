@@ -244,8 +244,7 @@ let mut compact = Vec::<u8>::new();
 //|             {
 for socket_address in self.ipv4_nodes_.iter() {
 //|                 socket_address.to_compact(std::back_inserter(compact));
-// SAFETY: the back inserter appends to the local Vec only.
-unsafe { socket_address.to_compact__2(shim::back_inserter(&mut compact)) };
+socket_address.to_compact__2(&mut compact);
 //|             }
 }
 //|             map.try_emplace(TR_KEY_nodes, tr_variant::make_raw(compact));
@@ -256,8 +255,7 @@ compact.clear();
 //|             {
 for socket_address in self.ipv6_nodes_.iter() {
 //|                 socket_address.to_compact(std::back_inserter(compact));
-// SAFETY: the back inserter appends to the local Vec only.
-unsafe { socket_address.to_compact__2(shim::back_inserter(&mut compact)) };
+socket_address.to_compact__2(&mut compact);
 //|             }
 }
 //|             map.try_emplace(TR_KEY_nodes6, tr_variant::make_raw(compact));

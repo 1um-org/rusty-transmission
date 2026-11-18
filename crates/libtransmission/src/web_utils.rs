@@ -841,7 +841,8 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
 //|         {
         { let top = psl_registrable_domain(host); if let Some(top) = top {
 //|             host.remove_prefix(top - std::data(szhost));
-            host = &host[top..];
+            // BUG-41 (UB-web_utils-001 hardening): bounded slicing; top is always inside host, so no behaviour change
+            host = host.get(top..).unwrap_or(host);
 //|         }
         } }
 //|     }
@@ -854,7 +855,8 @@ fn getSiteName(mut host: &[u8]) -> &[u8] {
         { let top = psl_registrable_domain(&lower); if let Some(top) = top {
 //|             host.remove_prefix(top - lower);
 // [upstream-bug: UB-web_utils-001]
-            host = &host[top..];
+            // BUG-41 hardening: bounded slicing (the ASCII lowercased copy has host's offsets), no behaviour change
+            host = host.get(top..).unwrap_or(host);
 //|         }
         } }
 //|

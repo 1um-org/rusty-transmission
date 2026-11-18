@@ -224,3 +224,72 @@ TEST_F!(BlocklistTest, p6CidrPrefix32IsASingleAddress, |this| {
     EXPECT_FALSE!(this.addressIsBlocked(b"1.2.3.5"));
     EXPECT_FALSE!(this.addressIsBlocked(b"5.6.7.8"));
 });
+
+// ---- Rust-only section: BUG-41 regression tests, not translated from upstream.
+fn bug41_path(this: &BlocklistTest, name: &[u8]) -> Vec<u8> {
+    tr_pathbuf::new__2((&this.base.base.sandboxDir(), sv!("/"), name)).sv().to_vec()
+}
+
+fn bug41_os(path: &[u8]) -> &std::ffi::OsStr {
+    use std::os::unix::ffi::OsStrExt;
+    std::ffi::OsStr::from_bytes(path)
+}
+
+// NW-B5: a `.bin` that holds no rules is read once; before the fix every contains() re-opened and re-read it (the
+// empty rule list doubled as the "not loaded" flag), so a rule written after the first lookup was picked up.
+TEST_F!(BlocklistTest, bug41BinFileIsLoadedOnce, |this| {
+    let ext1 = bug41_path(this, b"bug41-one.txt");
+    let ext2 = bug41_path(this, b"bug41-two.txt");
+    let bin1 = bug41_path(this, b"bug41-one.bin");
+    let bin2 = bug41_path(this, b"bug41-two.bin");
+    std::fs::write(bug41_os(&ext1), b"1.2.3.4/32\n").unwrap();
+    std::fs::write(bug41_os(&ext2), b"1.2.3.4/32\n5.6.7.8/32\n").unwrap();
+    ASSERT_TRUE!(crate::blocklist::Blocklists__Blocklist::saveNew(&ext1, &bin1, true).is_some());
+    ASSERT_TRUE!(crate::blocklist::Blocklists__Blocklist::saveNew(&ext2, &bin2, true).is_some());
+    let one = std::fs::read(bug41_os(&bin1)).unwrap();
+    let two = std::fs::read(bug41_os(&bin2)).unwrap();
+    let record_len = two.len() - one.len();
+    // a valid file with the format prefix and zero records
+    let bin = bug41_path(this, b"bug41-empty.bin");
+    std::fs::write(bug41_os(&bin), &one[..one.len() - record_len]).unwrap();
+    let blocklist = crate::blocklist::Blocklists__Blocklist::new__2(&bin, true);
+    let addr = tr_address::from_string(b"1.2.3.4").unwrap();
+    EXPECT_FALSE!(blocklist.contains(&addr));
+    EXPECT_EQ!(0, blocklist.size());
+    // the file is not read again: a rule written now is not seen by this blocklist
+    std::fs::write(bug41_os(&bin), &one).unwrap();
+    EXPECT_FALSE!(blocklist.contains(&addr));
+    EXPECT_EQ!(0, blocklist.size());
+});
+
+// UB-blocklist-002: a bin file name shorter than ".bin" made saveNew() slice out of range and panic.
+TEST_F!(BlocklistTest, bug41SaveNewRejectsBinFileWithoutSuffix, |this| {
+    let ext = bug41_path(this, b"bug41-short.txt");
+    std::fs::write(bug41_os(&ext), b"1.2.3.4/32\n").unwrap();
+    EXPECT_TRUE!(crate::blocklist::Blocklists__Blocklist::saveNew(&ext, b"ab", true).is_none());
+});
+
+// NW-B6: a read error in a blocklist source file is reported as an error (parseFile() logs it and keeps the rules read
+// so far); before the fix read_until(..).unwrap_or(0) turned it into a silent end of file.
+TEST!(BlocklistTest, bug41ReadErrorIsNotEndOfFile, {
+    struct FailAfter<'a>(&'a [u8]);
+    impl std::io::Read for FailAfter<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            if self.0.is_empty() {
+                return Err(std::io::Error::other("injected read error"));
+            }
+            let n = buf.len().min(self.0.len());
+            buf[..n].copy_from_slice(&self.0[..n]);
+            self.0 = &self.0[n..];
+            Ok(n)
+        }
+    }
+    let mut reader = std::io::BufReader::new(FailAfter(b"1.2.3.4/32\n"));
+    let mut line = Vec::new();
+    EXPECT_TRUE!(crate::blocklist::read_blocklist_line(&mut reader, &mut line).unwrap());
+    EXPECT_EQ!(sv!("1.2.3.4/32"), &line[..]);
+    EXPECT_TRUE!(crate::blocklist::read_blocklist_line(&mut reader, &mut line).is_err());
+    // a clean end of input is Ok(false)
+    let mut eof = std::io::BufReader::new(&b""[..]);
+    EXPECT_FALSE!(crate::blocklist::read_blocklist_line(&mut eof, &mut line).unwrap());
+});

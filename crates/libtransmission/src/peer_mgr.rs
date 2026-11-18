@@ -1085,10 +1085,10 @@ impl tr_pex {
 //|     OutputIt to_compact(OutputIt out) const // NOLINT(modernize-use-nodiscard)
 //|     {
 impl tr_pex {
-    // SAFETY: out must satisfy the output-iterator contract that the upstream member relies on
-    pub unsafe fn to_compact<OutputIt: crate::shim::OutputIt<u8>>(&self, out: OutputIt) -> OutputIt {
+    // [deviation: peer_mgr.665] the compact codecs append to a Vec<u8> and take slices, not raw pointers
+    pub fn to_compact(&self, out: &mut Vec<u8>) {
 //|         return socket_address.to_compact(out);
-        return self.socket_address.to_compact__2(out);
+        self.socket_address.to_compact__2(out)
 //|     }
     } }
 //|
@@ -1096,19 +1096,16 @@ impl tr_pex {
 //|     static OutputIt to_compact(OutputIt out, tr_pex const* pex, size_t n_pex)
 //|     {
 impl tr_pex {
-    // SAFETY: pex points to n_pex elements and out satisfies the output-iterator contract, as upstream requires
-    pub unsafe fn to_compact__2<OutputIt: crate::shim::OutputIt<u8>>(mut out: OutputIt, pex: *const tr_pex, n_pex: usize) -> OutputIt {
+    // [deviation: peer_mgr.665]
+    pub fn to_compact__2(out: &mut Vec<u8>, pex: &[tr_pex]) {
 //|         for (size_t i = 0; i < n_pex; ++i)
 //|         {
-        let mut i: usize = 0;
-        while i < n_pex {
+        for p in pex {
 //|             out = pex[i].to_compact(out);
-            out = (*pex.add(i)).to_compact(out);
+            p.to_compact(out);
 //|         }
-            i = i.wrapping_add(1);
         }
 //|         return out;
-        out
 //|     }
     } }
 //|
@@ -1132,20 +1129,18 @@ impl tr_pex {
 //|     [[nodiscard]] static tr_variant::Vector to_variant(tr_pex const* pex, size_t n_pex)
 //|     {
 impl tr_pex {
-    // SAFETY: pex points to n_pex elements, as upstream requires
-    pub unsafe fn to_variant__2(pex: *const tr_pex, n_pex: usize) -> tr_variant__Vector {
+    // [deviation: peer_mgr.665]
+    pub fn to_variant__2(pex: &[tr_pex]) -> tr_variant__Vector {
 //|         auto ret = tr_variant::Vector{};
         let mut ret: tr_variant__Vector = Vec::new();
 //|         ret.reserve(n_pex);
-        ret.reserve(n_pex);
+        ret.reserve(pex.len());
 //|         for (size_t i = 0; i < n_pex; ++i)
 //|         {
-        let mut i: usize = 0;
-        while i < n_pex {
+        for p in pex {
 //|             ret.emplace_back(pex[i].to_variant());
-            ret.push(tr_variant::new__2((*pex.add(i)).to_variant()));
+            ret.push(tr_variant::new__2(p.to_variant()));
 //|         }
-            i = i.wrapping_add(1);
         }
 //|         return ret;
         return ret;
@@ -1812,19 +1807,16 @@ addresses.sort_unstable_by(|a, b| if a < b { std::cmp::Ordering::Less }
 else if b < a { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
 //|
 //|     auto buf = std::array<std::byte, tr_address::CompactAddrMaxBytes * 2U>{};
-let mut buf = [0u8; tr_address::CompactAddrMaxBytes.wrapping_mul(2) as usize];
+// [deviation: peer_mgr.665]
+let mut buf: Vec<u8> = Vec::with_capacity(tr_address::CompactAddrMaxBytes.wrapping_mul(2) as usize);
 //|     auto const first = std::begin(buf);
-let first = buf.as_mut_ptr();
 //|     auto const second = addresses[0].to_compact(first);
-// SAFETY: buf holds CompactAddrMaxBytes * 2 bytes, enough for both compact addresses, as upstream
-let second = unsafe { addresses[0].to_compact(first) };
+addresses[0].to_compact(&mut buf);
+let second_minus_first = buf.len();
 //|     addresses[1].to_compact(second);
-// SAFETY: buf holds CompactAddrMaxBytes * 2 bytes, enough for both compact addresses, as upstream
-unsafe { addresses[1].to_compact(second); }
+addresses[1].to_compact(&mut buf);
 //|     TR_ASSERT(second - first == address_size);
-// SAFETY: first and second both point into buf, as upstream
-let second_minus_first = unsafe { second.offset_from(first) };
-TR_ASSERT!(second_minus_first == address_size as isize);
+TR_ASSERT!(second_minus_first == address_size as usize);
 //|
 //|     // https://www.bittorrent.org/beps/bep_0040.html
 //|     // For an IPv4 address, the mask to be used should be FF.FF.55.55
@@ -1844,11 +1836,11 @@ const MaskStartBaseOffset: [u32; 2] = [2, 6];
 let base_idx: u32 = MaskStartBaseOffset[r#type.0 as usize];
 //|     auto const mismatch_idx = std::mismatch(first, second, second).first - first;
 // [gap: std::mismatch]
-let mismatch_idx: isize = {
-let mut k: isize = 0;
+// first is buf[0..], second is buf[second_minus_first..]
+let mismatch_idx: usize = {
+let mut k: usize = 0;
 while k < second_minus_first {
-// SAFETY: k < second - first, so first + k and second + k both lie inside buf, as upstream
-if unsafe { *first.offset(k) != *second.offset(k) } {
+if buf[k] != buf[second_minus_first + k] {
 break;
 }
 k += 1;
@@ -1857,14 +1849,12 @@ k
 };
 //|     for (auto i = mismatch_idx >= base_idx ? mismatch_idx + 1 : base_idx; i < address_size; ++i)
 //|     {
-{ let mut i: isize = if mismatch_idx >= base_idx as isize { mismatch_idx + 1 } else { base_idx as isize };
-while i < address_size as isize {
+{ let mut i: usize = if mismatch_idx >= base_idx as usize { mismatch_idx + 1 } else { base_idx as usize };
+while i < address_size as usize {
 //|         first[i] &= std::byte{ 0x55 };
-// SAFETY: i < address_size, so first + i stays inside buf, as upstream
-unsafe { *first.offset(i) &= 0x55; }
+buf[i] &= 0x55;
 //|         second[i] &= std::byte{ 0x55 };
-// SAFETY: i < address_size, so second + i stays inside buf, as upstream
-unsafe { *second.offset(i) &= 0x55; }
+buf[second_minus_first + i] &= 0x55;
 //|     }
 i += 1;
 } }
@@ -4310,31 +4300,31 @@ pub fn tr_peerMgrAddPex(tor: *mut tr_torrent, from: tr_peer_from, mut pex: *cons
 //|     size_t added_f_len)
 //| {
 impl tr_pex {
-    pub fn from_compact_ipv4(compact: *const c_void, compact_len: usize, added_f: *const u8, added_f_len: usize) -> Vec<tr_pex> {
+    // [deviation: peer_mgr.665] compact and added_f are slices (an absent added_f is an empty slice)
+    pub fn from_compact_ipv4(compact: &[u8], added_f: &[u8]) -> Vec<tr_pex> {
 //|     size_t const n = compact_len / tr_socket_address::CompactSockAddrBytes[TR_AF_INET];
-        let n: usize = compact_len / (tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize);
+        let n: usize = compact.len() / (tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize);
 //|     auto const* walk = static_cast<std::byte const*>(compact);
-        let mut walk: *const u8 = compact as *const u8;
+        let mut walk: &[u8] = compact;
 //|     auto pex = std::vector<tr_pex>(n);
         let mut pex: Vec<tr_pex> = vec![tr_pex::new(); n];
 //|
 //|     for (size_t i = 0; i < n; ++i)
 //|     {
-        let mut i: usize = 0;
-        while i < n {
+        for i in 0..n {
 //|         std::tie(pex[i].socket_address, walk) = tr_socket_address::from_compact_ipv4(walk);
-            (pex[i].socket_address, walk) = tr_socket_address::from_compact_ipv4(walk);
+            // n whole records fit in compact, so each read succeeds
+            let Some((socket_address, rest)) = tr_socket_address::from_compact_ipv4(walk) else { break };
+            (pex[i].socket_address, walk) = (socket_address, rest);
 //|
 //|         if (added_f != nullptr && n == added_f_len)
 //|         {
-            if !added_f.is_null() && n == added_f_len {
+            if n == added_f.len() {
 //|             pex[i].flags = added_f[i];
-                // SAFETY: added_f holds added_f_len == n entries, and i < n, as upstream requires
-                pex[i].flags = unsafe { *added_f.add(i) };
+                pex[i].flags = added_f[i];
 //|         }
             }
 //|     }
-            i = i.wrapping_add(1);
         }
 //|
 //|     return pex;
@@ -4349,31 +4339,31 @@ impl tr_pex {
 //|     size_t added_f_len)
 //| {
 impl tr_pex {
-    pub fn from_compact_ipv6(compact: *const c_void, compact_len: usize, added_f: *const u8, added_f_len: usize) -> Vec<tr_pex> {
+    // [deviation: peer_mgr.665] compact and added_f are slices (an absent added_f is an empty slice)
+    pub fn from_compact_ipv6(compact: &[u8], added_f: &[u8]) -> Vec<tr_pex> {
 //|     size_t const n = compact_len / tr_socket_address::CompactSockAddrBytes[TR_AF_INET6];
-        let n: usize = compact_len / (tr_socket_address::CompactSockAddrBytes[TR_AF_INET6.0 as usize] as usize);
+        let n: usize = compact.len() / (tr_socket_address::CompactSockAddrBytes[TR_AF_INET6.0 as usize] as usize);
 //|     auto const* walk = static_cast<std::byte const*>(compact);
-        let mut walk: *const u8 = compact as *const u8;
+        let mut walk: &[u8] = compact;
 //|     auto pex = std::vector<tr_pex>(n);
         let mut pex: Vec<tr_pex> = vec![tr_pex::new(); n];
 //|
 //|     for (size_t i = 0; i < n; ++i)
 //|     {
-        let mut i: usize = 0;
-        while i < n {
+        for i in 0..n {
 //|         std::tie(pex[i].socket_address, walk) = tr_socket_address::from_compact_ipv6(walk);
-            (pex[i].socket_address, walk) = tr_socket_address::from_compact_ipv6(walk);
+            // n whole records fit in compact, so each read succeeds
+            let Some((socket_address, rest)) = tr_socket_address::from_compact_ipv6(walk) else { break };
+            (pex[i].socket_address, walk) = (socket_address, rest);
 //|
 //|         if (added_f != nullptr && n == added_f_len)
 //|         {
-            if !added_f.is_null() && n == added_f_len {
+            if n == added_f.len() {
 //|             pex[i].flags = added_f[i];
-                // SAFETY: added_f holds added_f_len == n entries, and i < n, as upstream requires
-                pex[i].flags = unsafe { *added_f.add(i) };
+                pex[i].flags = added_f[i];
 //|         }
             }
 //|     }
-            i = i.wrapping_add(1);
         }
 //|
 //|     return pex;
@@ -4389,18 +4379,14 @@ impl tr_pex {
         let mut pex: tr_variant__Map = tr_variant__Map::new__2(2);
 //|
 //|     auto buf = std::array<char, tr_socket_address::CompactSockAddrMaxBytes>{};
-        let mut buf: [u8; tr_socket_address::CompactSockAddrMaxBytes as usize] = [0; tr_socket_address::CompactSockAddrMaxBytes as usize];
+        let mut buf: Vec<u8> = Vec::with_capacity(tr_socket_address::CompactSockAddrMaxBytes as usize);
 //|     auto* const buf_data = std::data(buf);
-        let buf_data: *mut u8 = buf.as_mut_ptr();
 //|     auto* const begin = reinterpret_cast<std::byte*>(buf_data);
-        let begin: *mut u8 = buf_data;
 //|     auto* const end = to_compact(begin);
-        // SAFETY: begin points into buf, which has room for the largest compact socket address, as upstream requires
-        let end: *mut u8 = unsafe { self.to_compact(begin) };
+        self.to_compact(&mut buf);
 //|
 //|     pex.try_emplace(TR_KEY_socket_address, std::string_view{ buf_data, static_cast<size_t>(end - begin) });
-        // SAFETY: buf_data and end lie within buf, so the slice is in bounds
-        pex.try_emplace(TR_KEY_socket_address, unsafe { shim::slice_from_raw_parts(buf_data as *const u8, end.offset_from(begin) as usize) });
+        pex.try_emplace(TR_KEY_socket_address, &buf[..]);
 //|     pex.try_emplace(TR_KEY_flags, flags);
         pex.try_emplace(TR_KEY_flags, self.flags);
 //|
@@ -4412,7 +4398,9 @@ impl tr_pex {
 //| std::vector<tr_pex> tr_pex::from_variant(tr_variant const* const var, size_t const n_var)
 //| {
 impl tr_pex {
-    pub fn from_variant(var: *const tr_variant, n_var: usize) -> Vec<tr_pex> {
+    // [deviation: peer_mgr.665]
+    pub fn from_variant(var: &[tr_variant]) -> Vec<tr_pex> {
+        let n_var = var.len();
 //|     auto pex_vec = std::vector<tr_pex>{};
         let mut pex_vec: Vec<tr_pex> = Vec::new();
 //|     pex_vec.reserve(n_var);
@@ -4423,8 +4411,7 @@ impl tr_pex {
         while i < n_var {
             'cont: {
 //|         auto* const map = var[i].get_if<tr_variant::Map>();
-                // SAFETY: var holds n_var entries and i < n_var, as upstream requires
-                let map = unsafe { (*var.add(i)).get_if__2::<tr_variant__Map>() };
+                let map = var[i].get_if__2::<tr_variant__Map>();
 //|         if (map == nullptr)
 //|         {
                 if map.is_none() {
@@ -4446,7 +4433,7 @@ impl tr_pex {
 //|         auto pex = tr_pex{};
                 let mut pex = tr_pex::new();
 //|         auto* const compact = reinterpret_cast<std::byte const*>(std::data(*sockaddr));
-                let compact: *const u8 = sockaddr.unwrap().as_ptr();
+                let compact: &[u8] = sockaddr.unwrap();
 //|         switch (std::size(*sockaddr))
 //|         {
                 // [gap: switch case labels are const array elements; written as match guards]
@@ -4455,7 +4442,8 @@ impl tr_pex {
 //|         case tr_socket_address::CompactSockAddrBytes[TR_AF_INET]:
                     n if n == tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize => {
 //|             pex.socket_address = tr_socket_address::from_compact_ipv4(compact).first;
-                        pex.socket_address = tr_socket_address::from_compact_ipv4(compact).0;
+                        // the length was matched above, so the read succeeds
+                        pex.socket_address = tr_socket_address::from_compact_ipv4(compact).map(|(sa, _)| sa).unwrap_or_default();
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
                     }
@@ -4463,7 +4451,8 @@ impl tr_pex {
 //|         case tr_socket_address::CompactSockAddrBytes[TR_AF_INET6]:
                     n if n == tr_socket_address::CompactSockAddrBytes[TR_AF_INET6.0 as usize] as usize => {
 //|             pex.socket_address = tr_socket_address::from_compact_ipv6(compact).first;
-                        pex.socket_address = tr_socket_address::from_compact_ipv6(compact).0;
+                        // the length was matched above, so the read succeeds
+                        pex.socket_address = tr_socket_address::from_compact_ipv6(compact).map(|(sa, _)| sa).unwrap_or_default();
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
                     }
@@ -4924,7 +4913,7 @@ let addr = socket_address.address();
 let port = socket_address.port();
 //|
 //|     addr.display_name(stats.addr, sizeof(stats.addr));
-addr.display_name(stats.addr.as_mut_ptr(), stats.addr.len());
+addr.display_name(&mut stats.addr);
 //|     stats.client = peer->user_agent().c_str();
 stats.client = (*peer).base_peer_msgs().user_agent().c_str();
 //|     stats.peer_id = peer->peer_id();

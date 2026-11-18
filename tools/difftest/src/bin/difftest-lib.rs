@@ -180,19 +180,19 @@ fn do_addr(a: &[&str]) -> String {
             )
         }
         "c4" if raw.len() >= 6 => {
-            let (sa, end) = tr_socket_address::from_compact_ipv4(raw.as_ptr());
+            let (sa, rest) = tr_socket_address::from_compact_ipv4(&raw).unwrap();
             format!(
                 "sa={} used={}",
                 esc(&sa.display_name__2()),
-                end as usize - raw.as_ptr() as usize
+                raw.len() - rest.len()
             )
         }
         "c6" if raw.len() >= 18 => {
-            let (sa, end) = tr_socket_address::from_compact_ipv6(raw.as_ptr());
+            let (sa, rest) = tr_socket_address::from_compact_ipv6(&raw).unwrap();
             format!(
                 "sa={} used={}",
                 esc(&sa.display_name__2()),
-                end as usize - raw.as_ptr() as usize
+                raw.len() - rest.len()
             )
         }
         _ => "skip".to_string(),

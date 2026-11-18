@@ -455,7 +455,7 @@ out = copy_to_strbuf(
 //|         auto buf = std::array<char, INET_ADDRSTRLEN>{};
         let mut buf = [0u8; shim::sys::INET_ADDRSTRLEN as usize];
 //|         auto const display_name = ipv4_addr->display_name(std::data(buf), std::size(buf));
-        let display_name = ipv4_addr.as_ref().unwrap().display_name(buf.as_mut_ptr(), buf.len());
+        let display_name = ipv4_addr.as_ref().unwrap().display_name(&mut buf);
 //|         fmt::format_to(out, "&ipv4=");
         // [deviation: announcer_http.111]
         out = copy_to_strbuf(&bformat!("&ipv4="), out);
@@ -475,7 +475,7 @@ out = copy_to_strbuf(
 //|         auto buf = std::array<char, INET6_ADDRSTRLEN>{};
         let mut buf = [0u8; shim::sys::INET6_ADDRSTRLEN as usize];
 //|         auto const display_name = ipv6_addr->display_name(std::data(buf), std::size(buf));
-        let display_name = ipv6_addr.as_ref().unwrap().display_name(buf.as_mut_ptr(), buf.len());
+        let display_name = ipv6_addr.as_ref().unwrap().display_name(&mut buf);
 //|         fmt::format_to(out, "&ipv6=");
         // [deviation: announcer_http.112]
         out = copy_to_strbuf(&bformat!("&ipv6="), out);
@@ -798,14 +798,14 @@ impl AnnounceHandler<'_> {
 //|             {
         else if self.base.pathIs((sv!("peers"),)) {
 //|                 response_.pex = tr_pex::from_compact_ipv4(std::data(value), std::size(value), nullptr, 0);
-            response.pex = tr_pex::from_compact_ipv4(value.as_ptr() as *const c_void, value.len(), std::ptr::null(), 0);
+            response.pex = tr_pex::from_compact_ipv4(value, &[]);
 //|             }
         }
 //|             else if (pathIs("peers6"sv))
 //|             {
         else if self.base.pathIs((sv!("peers6"),)) {
 //|                 response_.pex6 = tr_pex::from_compact_ipv6(std::data(value), std::size(value), nullptr, 0);
-            response.pex6 = tr_pex::from_compact_ipv6(value.as_ptr() as *const c_void, value.len(), std::ptr::null(), 0);
+            response.pex6 = tr_pex::from_compact_ipv6(value, &[]);
 //|             }
         }
 //|             else if (pathIs("peers"sv, ArrayKey, "ip"sv))
@@ -832,9 +832,10 @@ impl AnnounceHandler<'_> {
 //|             {
         else if self.base.pathIs((sv!("external ip"),)) && value.len() == 4 {
 //|                 auto const [addr, out] = tr_address::from_compact_ipv4(reinterpret_cast<std::byte const*>(std::data(value)));
-            let (addr, out) = tr_address::from_compact_ipv4(value.as_ptr());
+            // value holds 4 bytes, so the read succeeds
+            let addr = tr_address::from_compact_ipv4(value).map(|(addr, _)| addr);
 //|                 response_.external_ip = addr;
-            response.external_ip = Some(addr);
+            response.external_ip = addr;
 //|             }
         }
 //|             else

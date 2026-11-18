@@ -128,7 +128,7 @@ impl Blocklists {
 //|         Blocklist() = default;
 impl Blocklists__Blocklist {
     pub fn new() -> Self {
-        let mut this = Self { rules_: std::cell::RefCell::new(Vec::new()), bin_file_: Vec::new(), is_enabled_: false };
+        let mut this = Self { rules_: std::cell::RefCell::new(Vec::new()), bin_file_: Vec::new(), is_enabled_: false, loaded_: std::cell::Cell::new(false) };
         this
     }
 }
@@ -144,7 +144,7 @@ impl Default for Blocklists__Blocklist {
 //|         {
 impl Blocklists__Blocklist {
     pub fn new__2(bin_file: &[u8], is_enabled: bool) -> Self {
-        let mut this = Self { rules_: std::cell::RefCell::new(Vec::new()), bin_file_: bin_file.to_vec(), is_enabled_: is_enabled };
+        let mut this = Self { rules_: std::cell::RefCell::new(Vec::new()), bin_file_: bin_file.to_vec(), is_enabled_: is_enabled, loaded_: std::cell::Cell::new(false) };
 //|         }
         this
     }
@@ -216,6 +216,9 @@ pub struct Blocklists__Blocklist {
     rules_: std::cell::RefCell<Vec<(tr_address, tr_address)>>,
     bin_file_: Vec<u8>,
     is_enabled_: bool,
+    // [deviation: blocklist.103] set on the first load attempt whatever its outcome; upstream used an empty rules_ as
+    // "not loaded", so an unusable or zero-record file was re-read on every contains()
+    loaded_: std::cell::Cell<bool>,
 }
 //|
 //|     std::vector<Blocklist> blocklists_;
@@ -368,7 +371,9 @@ fn encode_address(addr: &tr_address, out: &mut [u8]) {
 //|
 //| void save(std::string_view filename, address_range_t const* ranges, size_t n_ranges)
 //| {
-fn save(filename: &[u8], ranges: *const address_range_t, n_ranges: usize) {
+// [deviation: blocklist.104] the ranges are a slice, not a pointer and a count
+fn save(filename: &[u8], ranges: &[address_range_t]) {
+    let n_ranges = ranges.len();
 //|     auto out = std::ofstream{ tr_pathbuf{ filename }, std::ios_base::out | std::ios_base::trunc | std::ios_base::binary };
     // [deviation: blocklist.013]
     let out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(std::ffi::OsStr::from_bytes(tr_pathbuf::new__2((&filename,)).sv()));
@@ -402,8 +407,7 @@ fn save(filename: &[u8], ranges: *const address_range_t, n_ranges: usize) {
 //|     {
     let write_failed = out.write_all(BinContentsPrefix).is_err() || {
         // [deviation: blocklist.022]
-        // SAFETY: ranges points to n_ranges initialised address ranges, as the caller passes them
-        let src = unsafe { std::slice::from_raw_parts(ranges, n_ranges) };
+        let src = ranges;
         let mut bytes = Vec::with_capacity(n_ranges * std::mem::size_of::<AddressRangeMirror>());
         for &(first, second) in src {
             bytes.extend_from_slice(&encode_address_range(&first, &second));
@@ -678,12 +682,12 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
     // SAFETY: htonl is a pure function of its argument
     let mut tmp = unsafe { libc::htonl(ip_u & mask) };
 //|     std::tie(addrpair.first, std::ignore) = tr_address::from_compact_ipv4(reinterpret_cast<std::byte*>(&tmp));
-    (addrpair.0, _) = tr_address::from_compact_ipv4(&mut tmp as *mut u32 as *mut u8);
+    (addrpair.0, _) = tr_address::from_compact_ipv4(&tmp.to_ne_bytes())?;
 //|     tmp = htonl(ip_u | (~mask));
     // SAFETY: htonl is a pure function of its argument
     tmp = unsafe { libc::htonl(ip_u | (!mask)) };
 //|     std::tie(addrpair.second, std::ignore) = tr_address::from_compact_ipv4(reinterpret_cast<std::byte*>(&tmp));
-    (addrpair.1, _) = tr_address::from_compact_ipv4(&mut tmp as *mut u32 as *mut u8);
+    (addrpair.1, _) = tr_address::from_compact_ipv4(&tmp.to_ne_bytes())?;
 //|     return addrpair;
     return Some(addrpair);
 //| }
@@ -715,6 +719,15 @@ pub fn parseLine(line: &[u8]) -> Option<address_range_t> {
 //| } // namespace ParseHelpers
 }
 //|
+/// One line of a blocklist source file, without its '\n': Ok(false) at end of file, Err on a read error.
+pub(crate) fn read_blocklist_line<R: std::io::BufRead>(r#in: &mut R, line: &mut Vec<u8>) -> std::io::Result<bool> {
+    line.clear();
+    let n = r#in.read_until(b'\n', line)?;
+    if line.last() == Some(&b'\n') {
+        line.pop();
+    }
+    Ok(n > 0)
+}
 //| auto parseFile(std::string_view filename)
 //| {
 fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
@@ -761,11 +774,14 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
     while {
         line.clear();
         // [deviation: blocklist.015]
-        let n = r#in.read_until(b'\n', &mut line).unwrap_or(0);
-        if line.last() == Some(&b'\n') {
-            line.pop();
+        // [deviation: blocklist.105] a read error is logged and ends the parse (upstream's getline() treated it as EOF)
+        match read_blocklist_line(&mut r#in, &mut line) {
+            Ok(more) => more,
+            Err(err) => {
+                tr_logAddWarn!(bformat!("Couldn't read '{}': {} ({})", shim::B(filename), err, err.raw_os_error().unwrap_or(0)));
+                false
+            }
         }
-        n > 0
     } {
 //|         ++line_number;
         line_number = line_number.wrapping_add(1);
@@ -932,11 +948,13 @@ impl Blocklists__Blocklist {
     fn ensureLoaded(&self) {
 //|     if (!std::empty(rules_))
 //|     {
-        if !self.rules_.borrow().is_empty() {
+        // [deviation: blocklist.103]
+        if self.loaded_.get() || !self.rules_.borrow().is_empty() {
 //|         return;
             return;
 //|     }
         }
+        self.loaded_.set(true);
 //|
 //|     // get the file's size
 //|     auto error = tr_error{};
@@ -1025,7 +1043,10 @@ impl Blocklists__Blocklist {
             let mut tmp = [0u8; BinContentsPrefix.len()];
 //|         in.read(std::data(tmp), std::size(tmp));
             // [deviation: blocklist.017]
-        let _ = r#in.read_exact(&mut tmp);
+            // [deviation: blocklist.105] a failed prefix read is logged; the file is then unsupported, as before
+            if let Err(err) = r#in.read_exact(&mut tmp) {
+                tr_logAddWarn!(bformat!("Couldn't read '{}': {} ({})", shim::B(&self.bin_file_), err, err.raw_os_error().unwrap_or(0)));
+            }
 //|         supported_file = BinContentsPrefix == std::string_view{ std::data(tmp), std::size(tmp) };
             supported_file = BinContentsPrefix == &tmp[..];
 //|     }
@@ -1042,8 +1063,9 @@ impl Blocklists__Blocklist {
 //|         {
             {
                 // [upstream-bug: UB-blocklist-002]
-                let sz_src_file = self.bin_file_[..self.bin_file_.len().wrapping_sub(BinFileSuffix.len())].to_vec();
-                if tr_sys_path_exists__2(&sz_src_file, None) {
+                // [deviation: blocklist.106] a bin file name without the ".bin" suffix has no source file to rebuild from
+                let sz_src_file = self.bin_file_.strip_suffix(BinFileSuffix).map(<[u8]>::to_vec);
+                if let Some(sz_src_file) = sz_src_file.filter(|f| tr_sys_path_exists__2(f, None)) {
 //|             rules_ = parseFile(sz_src_file);
                     *self.rules_.borrow_mut() = parseFile(&sz_src_file);
 //|             if (!std::empty(rules_))
@@ -1055,8 +1077,7 @@ impl Blocklists__Blocklist {
 //|                 tr_sys_path_remove(bin_file_);
                         tr_sys_path_remove__2(&self.bin_file_, None);
 //|                 save(bin_file_, std::data(rules_), std::size(rules_));
-                        let rules = self.rules_.borrow();
-                        save(&self.bin_file_, rules.as_ptr(), rules.len());
+                        save(&self.bin_file_, &self.rules_.borrow());
 //|             }
                     }
 //|         }
@@ -1078,8 +1099,14 @@ impl Blocklists__Blocklist {
             // SAFETY: range is a plain-data pair of addresses; its bytes are written by the read below
             let buf = unsafe { shim::slice_from_raw_parts_mut(&mut range as *mut AddressRangeMirror as *mut u8, std::mem::size_of::<AddressRangeMirror>()) };
             // [deviation: blocklist.021]
-            if r#in.read_exact(buf).is_err() {
-                break;
+            // [deviation: blocklist.105] only end of file stops quietly; another read error is logged
+            match r#in.read_exact(buf) {
+                Ok(()) => {}
+                Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => break,
+                Err(err) => {
+                    tr_logAddWarn!(bformat!("Couldn't read '{}': {} ({})", shim::B(&self.bin_file_), err, err.raw_os_error().unwrap_or(0)));
+                    break;
+                }
             }
 //|         rules_.emplace_back(range);
             self.rules_.borrow_mut().push((range.first, range.second));
@@ -1210,7 +1237,11 @@ impl Blocklists__Blocklist {
 //|     // make a copy of `external_file` for our own safekeeping
 //|     auto const src_file = std::string{ std::data(bin_file), std::size(bin_file) - std::size(BinFileSuffix) };
         // [upstream-bug: UB-blocklist-002]
-        let src_file: Vec<u8> = bin_file[..bin_file.len().wrapping_sub(BinFileSuffix.len())].to_vec();
+        // [deviation: blocklist.106] a bin file name without the ".bin" suffix is rejected (upstream sliced out of range)
+        let Some(src_file) = bin_file.strip_suffix(BinFileSuffix) else {
+            return None;
+        };
+        let src_file: Vec<u8> = src_file.to_vec();
 //|     tr_sys_path_remove(src_file.c_str());
         tr_sys_path_remove(shim::c_str(&src_file).as_ptr(), None);
 //|     auto error = tr_error{};
@@ -1250,13 +1281,14 @@ impl Blocklists__Blocklist {
         }
 //|
 //|     save(bin_file, std::data(rules), std::size(rules));
-        save(bin_file, rules.as_ptr(), rules.len());
+        save(bin_file, &rules);
 //|
 //|     // return a new Blocklist with these rules
 //|     auto ret = Blocklist{ bin_file, is_enabled };
         let mut ret = Blocklists__Blocklist::new__2(bin_file, is_enabled);
 //|     ret.rules_ = std::move(rules);
         *ret.rules_.borrow_mut() = rules;
+        ret.loaded_.set(true);
 //|     return ret;
         return Some(ret);
 //| }
@@ -1335,7 +1367,7 @@ impl Blocklists {
                     let ranges = parseFile(&src_file);
                     if !ranges.is_empty() {
 //|                 save(bin_file, std::data(ranges), std::size(ranges));
-                        save(bin_file.sv(), ranges.as_ptr(), ranges.len());
+                        save(bin_file.sv(), &ranges);
 //|             }
                     }
                 }

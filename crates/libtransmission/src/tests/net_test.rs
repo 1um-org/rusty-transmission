@@ -109,13 +109,13 @@ TEST_F!(NetTest, compact4, |this| {
 //|
 //|     // extract the address and port from a compact stream...
 //|     auto [socket_address, in] = tr_socket_address::from_compact_ipv4(std::data(Compact4));
-    let (socket_address, r#in) = tr_socket_address::from_compact_ipv4(Compact4.as_ptr());
+    let (socket_address, r#in) = tr_socket_address::from_compact_ipv4(&Compact4).unwrap();
 //|     auto const& [addr, port] = socket_address;
 // [gap: structured binding over a struct (tr_socket_address); fields bound by name]
     let addr = &socket_address.address_;
     let port = socket_address.port_;
 //|     EXPECT_EQ(std::data(Compact4) + std::size(Compact4), in);
-    EXPECT_EQ!(Compact4.as_ptr().wrapping_add(Compact4.len()), r#in);
+    EXPECT_EQ!(Compact4.as_ptr().wrapping_add(Compact4.len()), r#in.as_ptr());
 //|     EXPECT_EQ(ExpectedReadable, addr.display_name());
     EXPECT_EQ!(ExpectedReadable, addr.display_name__2());
 //|     EXPECT_EQ(ExpectedPort, port);
@@ -124,15 +124,14 @@ TEST_F!(NetTest, compact4, |this| {
 //|     // ...serialize it back again
 //|     auto buf = std::array<std::byte, tr_address::CompactAddrMaxBytes>{};
     let mut buf = [0u8; tr_address::CompactAddrMaxBytes as usize];
+    // the compact writers append to a Vec; `out` is the written bytes, copied into buf as upstream's writes were
+    let mut out: Vec<u8> = Vec::new();
 //|     auto out = std::data(buf);
-    let mut out = buf.as_mut_ptr();
 //|     out = socket_address.to_compact(out);
-    // SAFETY: buf holds CompactAddrMaxBytes bytes, enough for the address and the port.
-    out = unsafe { socket_address.to_compact__2(out) };
+    socket_address.to_compact__2(&mut out);
+    buf[..out.len()].copy_from_slice(&out);
 //|     EXPECT_EQ(std::size(Compact4), static_cast<size_t>(out - std::data(buf)));
-    // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    let uv = unsafe { out.offset_from(buf.as_ptr()) };
-    EXPECT_EQ!(Compact4.len(), uv as usize);
+    EXPECT_EQ!(Compact4.len(), out.len());
 //|     EXPECT_TRUE(std::equal(std::begin(Compact4), std::end(Compact4), std::data(buf)));
     EXPECT_TRUE!(Compact4[..] == buf[..Compact4.len()]);
 //|
@@ -140,14 +139,12 @@ TEST_F!(NetTest, compact4, |this| {
 //|     buf.fill(std::byte{});
     buf.fill(0);
 //|     out = std::data(buf);
-    out = buf.as_mut_ptr();
+    out.clear();
 //|     out = addr.to_compact(out);
-    // SAFETY: as above, buf holds CompactAddrMaxBytes bytes.
-    out = unsafe { addr.to_compact(out) };
+    addr.to_compact(&mut out);
+    buf[..out.len()].copy_from_slice(&out);
 //|     EXPECT_EQ(std::size(Compact4) - tr_port::CompactPortBytes, static_cast<size_t>(out - std::data(buf)));
-    // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    let uv = unsafe { out.offset_from(buf.as_ptr()) };
-    EXPECT_EQ!(Compact4.len() - (tr_port::CompactPortBytes as usize), uv as usize);
+    EXPECT_EQ!(Compact4.len() - (tr_port::CompactPortBytes as usize), out.len());
 //|     EXPECT_TRUE(
 //|         std::equal(std::data(Compact4), std::data(Compact4) + std::size(Compact4) - tr_port::CompactPortBytes, std::data(buf)));
     EXPECT_TRUE!(Compact4[..(Compact4.len() - tr_port::CompactPortBytes as usize)] == buf[..(Compact4.len() - tr_port::CompactPortBytes as usize)]);
@@ -165,14 +162,12 @@ TEST_F!(NetTest, compact4, |this| {
 //|     buf.fill(std::byte{});
     buf.fill(0);
 //|     out = std::data(buf);
-    out = buf.as_mut_ptr();
+    out.clear();
 //|     out = tr_socket_address::to_compact(out, &ss);
-    // SAFETY: buf holds CompactAddrMaxBytes bytes; ss is a valid sockaddr_storage.
-    out = unsafe { tr_socket_address::to_compact__4(out, Some(&ss)) };
+    tr_socket_address::to_compact__4(&mut out, Some(&ss));
+    buf[..out.len()].copy_from_slice(&out);
 //|     EXPECT_EQ(std::size(Compact4), static_cast<size_t>(out - std::data(buf)));
-    // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    let uv = unsafe { out.offset_from(buf.as_ptr()) };
-    EXPECT_EQ!(Compact4.len(), uv as usize);
+    EXPECT_EQ!(Compact4.len(), out.len());
 //|     EXPECT_TRUE(std::equal(std::begin(Compact4), std::end(Compact4), std::data(buf)));
     EXPECT_TRUE!(Compact4[..] == buf[..Compact4.len()]);
 //|
@@ -180,8 +175,7 @@ TEST_F!(NetTest, compact4, |this| {
 //|
 //|     // extract them into a tr_pex struct...
 //|     auto const pex = tr_pex::from_compact_ipv4(std::data(buf), out - std::data(buf), nullptr, 0U);
-    // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    let pex = tr_pex::from_compact_ipv4(buf.as_ptr() as *const c_void, (unsafe { out.offset_from(buf.as_ptr()) }) as usize, std::ptr::null(), 0);
+    let pex = tr_pex::from_compact_ipv4(&buf[..out.len()], &[]);
 //|     ASSERT_EQ(1U, std::size(pex));
     ASSERT_EQ!(1, pex.len());
 //|     EXPECT_EQ(addr, pex.front().socket_address.address());
@@ -193,14 +187,12 @@ TEST_F!(NetTest, compact4, |this| {
 //|     buf.fill(std::byte{});
     buf.fill(0);
 //|     out = std::data(buf);
-    out = buf.as_mut_ptr();
+    out.clear();
 //|     out = tr_pex::to_compact(out, std::data(pex), std::size(pex));
-    // SAFETY: buf holds CompactAddrMaxBytes bytes; pex is a live slice of tr_pex.
-    out = unsafe { tr_pex::to_compact__2(out, pex.as_ptr(), pex.len()) };
+    tr_pex::to_compact__2(&mut out, &pex);
+    buf[..out.len()].copy_from_slice(&out);
 //|     EXPECT_EQ(std::size(Compact4), static_cast<size_t>(out - std::data(buf)));
-    // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    let uv = unsafe { out.offset_from(buf.as_ptr()) };
-    EXPECT_EQ!(Compact4.len(), uv as usize);
+    EXPECT_EQ!(Compact4.len(), out.len());
 //|     EXPECT_TRUE(std::equal(std::begin(Compact4), std::end(Compact4), std::data(buf)));
     EXPECT_TRUE!(Compact4[..] == buf[..Compact4.len()]);
 //| }
@@ -230,13 +222,13 @@ TEST_F!(NetTest, compact6, |this| {
 //|
 //|     // extract the address and port from a compact stream...
 //|     auto [socket_address, in] = tr_socket_address::from_compact_ipv6(std::data(Compact6));
-    let (socket_address, r#in) = tr_socket_address::from_compact_ipv6(Compact6.as_ptr());
+    let (socket_address, r#in) = tr_socket_address::from_compact_ipv6(&Compact6).unwrap();
 //|     auto const& [addr, port] = socket_address;
 // [gap: structured binding over a struct (tr_socket_address); fields bound by name]
     let addr = &socket_address.address_;
     let port = socket_address.port_;
 //|     EXPECT_EQ(std::data(Compact6) + std::size(Compact6), in);
-    EXPECT_EQ!(Compact6.as_ptr().wrapping_add(Compact6.len()), r#in);
+    EXPECT_EQ!(Compact6.as_ptr().wrapping_add(Compact6.len()), r#in.as_ptr());
 //|     EXPECT_EQ(ExpectedReadable, addr.display_name());
     EXPECT_EQ!(ExpectedReadable, addr.display_name__2());
 //|     EXPECT_EQ(ExpectedPort, port);
@@ -245,15 +237,14 @@ TEST_F!(NetTest, compact6, |this| {
 //|     // ...serialize it back again
 //|     auto compact6 = std::array<std::byte, Compact6Bytes>{};
     let mut compact6 = [0u8; Compact6Bytes];
+    // the compact writers append to a Vec; `out` is the written bytes, copied into compact6 as upstream's writes were
+    let mut out: Vec<u8> = Vec::new();
 //|     auto out = std::data(compact6);
-    let mut out = compact6.as_mut_ptr();
 //|     out = socket_address.to_compact(out);
-    // SAFETY: compact6 holds Compact6Bytes bytes, enough for the address and the port.
-    out = unsafe { socket_address.to_compact__2(out) };
+    socket_address.to_compact__2(&mut out);
+    compact6[..out.len()].copy_from_slice(&out);
 //|     EXPECT_EQ(std::size(Compact6), static_cast<size_t>(out - std::data(compact6)));
-    // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    let uv = unsafe { out.offset_from(compact6.as_ptr()) };
-    EXPECT_EQ!(Compact6.len(), uv as usize);
+    EXPECT_EQ!(Compact6.len(), out.len());
 //|     EXPECT_EQ(Compact6, compact6);
     EXPECT_EQ!(Compact6, compact6);
 //|
@@ -261,14 +252,12 @@ TEST_F!(NetTest, compact6, |this| {
 //|     compact6.fill(std::byte{});
     compact6.fill(0);
 //|     out = std::data(compact6);
-    out = compact6.as_mut_ptr();
+    out.clear();
 //|     out = addr.to_compact(out);
-    // SAFETY: as above, compact6 holds Compact6Bytes bytes.
-    out = unsafe { addr.to_compact(out) };
+    addr.to_compact(&mut out);
+    compact6[..out.len()].copy_from_slice(&out);
 //|     EXPECT_EQ(std::size(Compact6) - tr_port::CompactPortBytes, static_cast<size_t>(out - std::data(compact6)));
-    // SAFETY: out and buf (or compact6) point into the same array, one past the last write.
-    let uv = unsafe { out.offset_from(compact6.as_ptr()) };
-    EXPECT_EQ!(Compact6.len() - (tr_port::CompactPortBytes as usize), uv as usize);
+    EXPECT_EQ!(Compact6.len() - (tr_port::CompactPortBytes as usize), out.len());
 //|     EXPECT_TRUE(
 //|         std::equal(
 //|             std::data(Compact6),
@@ -289,12 +278,12 @@ TEST_F!(NetTest, compact6, |this| {
 //|     compact6.fill(std::byte{});
     compact6.fill(0);
 //|     out = std::data(compact6);
-    out = compact6.as_mut_ptr();
+    out.clear();
 //|     out = tr_socket_address::to_compact(out, &ss);
-    // SAFETY: compact6 holds Compact6Bytes bytes; ss is a valid sockaddr_storage.
-    out = unsafe { tr_socket_address::to_compact__4(out, Some(&ss)) };
+    tr_socket_address::to_compact__4(&mut out, Some(&ss));
+    compact6[..out.len()].copy_from_slice(&out);
 //|     EXPECT_EQ(out, std::data(compact6) + std::size(compact6));
-    EXPECT_EQ!(out, compact6.as_mut_ptr().wrapping_add(compact6.len()));
+    EXPECT_EQ!(out.len(), compact6.len());
 //|     EXPECT_EQ(Compact6, compact6);
     EXPECT_EQ!(Compact6, compact6);
 //|
@@ -302,7 +291,7 @@ TEST_F!(NetTest, compact6, |this| {
 //|
 //|     // extract them into a tr_pex struct...
 //|     auto const pex = tr_pex::from_compact_ipv6(std::data(compact6), std::size(compact6), nullptr, 0U);
-    let pex = tr_pex::from_compact_ipv6(compact6.as_ptr() as *const c_void, compact6.len(), std::ptr::null(), 0);
+    let pex = tr_pex::from_compact_ipv6(&compact6, &[]);
 //|     ASSERT_EQ(1U, std::size(pex));
     ASSERT_EQ!(1, pex.len());
 //|     EXPECT_EQ(addr, pex.front().socket_address.address());
@@ -314,12 +303,12 @@ TEST_F!(NetTest, compact6, |this| {
 //|     std::fill(std::begin(compact6), std::end(compact6), std::byte{});
     compact6.fill(0);
 //|     out = std::data(compact6);
-    out = compact6.as_mut_ptr();
+    out.clear();
 //|     out = tr_pex::to_compact(out, std::data(pex), std::size(pex));
-    // SAFETY: compact6 holds Compact6Bytes bytes; pex is a live slice of tr_pex.
-    out = unsafe { tr_pex::to_compact__2(out, pex.as_ptr(), pex.len()) };
+    tr_pex::to_compact__2(&mut out, &pex);
+    compact6[..out.len()].copy_from_slice(&out);
 //|     EXPECT_EQ(std::data(compact6) + std::size(compact6), out);
-    EXPECT_EQ!(compact6.as_mut_ptr().wrapping_add(compact6.len()), out);
+    EXPECT_EQ!(compact6.len(), out.len());
 //|     EXPECT_EQ(Compact6, compact6);
     EXPECT_EQ!(Compact6, compact6);
 //| }
@@ -1922,4 +1911,37 @@ TEST_F!(NetTest, IPv4MappedAddress, |this| {
 //|     }
     }
 //| }
+});
+
+// ---- Rust-only section: BUG-41 regression tests (NW-B1, NW-B7), not translated from upstream.
+// The compact readers take a slice: a truncated input returns None instead of reading past the end (upstream and the
+// pre-fix port read a fixed number of bytes from a bare pointer).
+TEST!(NetTest, bug41_from_compact_short_input_is_none, {
+    let bytes: [u8; 18] = [1, 2, 3, 4, 0x1A, 0xE1, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    EXPECT_TRUE!(tr_address::from_compact_ipv4(&bytes[..3]).is_none());
+    EXPECT_TRUE!(tr_address::from_compact_ipv6(&bytes[..15]).is_none());
+    EXPECT_TRUE!(tr_port::from_compact(&bytes[..1]).is_none());
+    EXPECT_TRUE!(tr_socket_address::from_compact_ipv4(&bytes[..5]).is_none());
+    EXPECT_TRUE!(tr_socket_address::from_compact_ipv6(&bytes[..17]).is_none());
+    // a whole record is read and the rest of the input is returned
+    let (sa, rest) = tr_socket_address::from_compact_ipv4(&bytes[..7]).unwrap();
+    EXPECT_EQ!(sv!("1.2.3.4"), sa.address().display_name__2());
+    EXPECT_EQ!(6881, sa.port().host());
+    EXPECT_EQ!(&bytes[6..7], rest);
+    // a truncated trailing record is not turned into a peer
+    EXPECT_EQ!(1, tr_pex::from_compact_ipv4(&bytes[..11], &[]).len());
+});
+
+// if_nametoindex() returns 0 when it fails: that is no interface index.
+TEST!(NetTest, bug41_nametoindex_zero_is_none, {
+    EXPECT_EQ!(None, crate::net::interface_index_from_nametoindex(0));
+    EXPECT_EQ!(Some(3), crate::net::interface_index_from_nametoindex(3));
+});
+
+// display_name(out) returns a view into out.
+TEST!(NetTest, bug41_display_name_writes_into_out, {
+    let addr = tr_address::from_string(b"10.10.10.5").unwrap();
+    let mut out = [0u8; 46];
+    let name = addr.display_name(&mut out);
+    EXPECT_EQ!(sv!("10.10.10.5"), name);
 });

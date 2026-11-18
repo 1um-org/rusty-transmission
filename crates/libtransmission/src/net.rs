@@ -334,13 +334,10 @@ impl tr_address {
 //|     static OutputIt to_compact_ipv4(OutputIt out, in_addr const& addr4)
 //|     {
 impl tr_address {
-// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
-    pub unsafe fn to_compact_ipv4<OutputIt: shim::OutputIt<u8>>(out: OutputIt, addr4: &libc::in_addr) -> OutputIt {
+    // [deviation: net.025] the output is a growable Vec<u8> (the bytes are appended), not a raw output iterator
+    pub fn to_compact_ipv4(out: &mut Vec<u8>, addr4: &libc::in_addr) {
 //|         return std::copy_n(reinterpret_cast<std::byte const*>(&addr4.s_addr), sizeof(addr4.s_addr), out);
-        // SAFETY: s_addr is a live field of addr4, so its bytes are readable.
-        let src = unsafe { shim::slice_from_raw_parts(std::ptr::addr_of!(addr4.s_addr) as *const u8, std::mem::size_of_val(&addr4.s_addr)) };
-        // SAFETY: forwarded from this function's contract.
-        return unsafe { shim::copy_n(src, std::mem::size_of_val(&addr4.s_addr), out) };
+        out.extend_from_slice(&addr4.s_addr.to_ne_bytes());
 //|     }
 } }
 //|
@@ -348,11 +345,10 @@ impl tr_address {
 //|     static OutputIt to_compact_ipv6(OutputIt out, in6_addr const& addr6)
 //|     {
 impl tr_address {
-// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
-    pub unsafe fn to_compact_ipv6<OutputIt: shim::OutputIt<u8>>(out: OutputIt, addr6: &libc::in6_addr) -> OutputIt {
+    // [deviation: net.025]
+    pub fn to_compact_ipv6(out: &mut Vec<u8>, addr6: &libc::in6_addr) {
 //|         return std::copy_n(reinterpret_cast<std::byte const*>(&addr6.s6_addr), sizeof(addr6.s6_addr), out);
-        // SAFETY: forwarded from this function's contract.
-        return unsafe { shim::copy_n(&addr6.s6_addr, std::mem::size_of_val(&addr6.s6_addr), out) };
+        out.extend_from_slice(&addr6.s6_addr);
 //|     }
 } }
 //|
@@ -360,8 +356,8 @@ impl tr_address {
 //|     OutputIt to_compact(OutputIt out) const // NOLINT(modernize-use-nodiscard)
 //|     {
 impl tr_address {
-// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
-    pub unsafe fn to_compact<OutputIt: shim::OutputIt<u8>>(&self, out: OutputIt) -> OutputIt {
+    // [deviation: net.025]
+    pub fn to_compact(&self, out: &mut Vec<u8>) {
 //|         switch (type)
 //|         {
         match self.r#type {
@@ -369,20 +365,19 @@ impl tr_address {
 //|             return to_compact_ipv4(out, addr.addr4);
             TR_AF_INET => {
                 // SAFETY: type is TR_AF_INET, so addr4 is the active union member
-                return unsafe { tr_address::to_compact_ipv4(out, &self.addr.addr4) };
+                tr_address::to_compact_ipv4(out, unsafe { &self.addr.addr4 })
             }
 //|         case TR_AF_INET6:
 //|             return to_compact_ipv6(out, addr.addr6);
             TR_AF_INET6 => {
                 // SAFETY: type is TR_AF_INET6, so addr6 is the active union member
-                return unsafe { tr_address::to_compact_ipv6(out, &self.addr.addr6) };
+                tr_address::to_compact_ipv6(out, unsafe { &self.addr.addr6 })
             }
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid address type");
             _ => {
                 TR_ASSERT_MSG!(false, b"invalid address type");
 //|             return out;
-                return out;
             }
 //|         }
         }
@@ -939,30 +934,32 @@ impl tr_socket_address {
 //|     [[nodiscard]] static std::pair<tr_socket_address, std::byte const*> from_compact_ipv4(std::byte const* compact) noexcept
 //|     {
 impl tr_socket_address {
-    pub fn from_compact_ipv4(mut compact: *const u8) -> (tr_socket_address, *const u8) {
+    // [deviation: net.026] reads from a slice and returns the rest of it; None (no read) when the input is too short
+    pub fn from_compact_ipv4(mut compact: &[u8]) -> Option<(tr_socket_address, &[u8])> {
 //|         auto socket_address = tr_socket_address{};
         let mut socket_address = tr_socket_address::new();
 //|         std::tie(socket_address.address_, compact) = tr_address::from_compact_ipv4(compact);
-        (socket_address.address_, compact) = tr_address::from_compact_ipv4(compact);
+        (socket_address.address_, compact) = tr_address::from_compact_ipv4(compact)?;
 //|         std::tie(socket_address.port_, compact) = tr_port::from_compact(compact);
-        (socket_address.port_, compact) = tr_port::from_compact(compact);
+        (socket_address.port_, compact) = tr_port::from_compact(compact)?;
 //|         return { socket_address, compact };
-        return (socket_address, compact);
+        return Some((socket_address, compact));
 //|     }
 } }
 //|
 //|     [[nodiscard]] static std::pair<tr_socket_address, std::byte const*> from_compact_ipv6(std::byte const* compact) noexcept
 //|     {
 impl tr_socket_address {
-    pub fn from_compact_ipv6(mut compact: *const u8) -> (tr_socket_address, *const u8) {
+    // [deviation: net.026] reads from a slice and returns the rest of it; None (no read) when the input is too short
+    pub fn from_compact_ipv6(mut compact: &[u8]) -> Option<(tr_socket_address, &[u8])> {
 //|         auto socket_address = tr_socket_address{};
         let mut socket_address = tr_socket_address::new();
 //|         std::tie(socket_address.address_, compact) = tr_address::from_compact_ipv6(compact);
-        (socket_address.address_, compact) = tr_address::from_compact_ipv6(compact);
+        (socket_address.address_, compact) = tr_address::from_compact_ipv6(compact)?;
 //|         std::tie(socket_address.port_, compact) = tr_port::from_compact(compact);
-        (socket_address.port_, compact) = tr_port::from_compact(compact);
+        (socket_address.port_, compact) = tr_port::from_compact(compact)?;
 //|         return { socket_address, compact };
-        return (socket_address, compact);
+        return Some((socket_address, compact));
 //|     }
 } }
 //|
@@ -970,19 +967,15 @@ impl tr_socket_address {
 //|     static OutputIt to_compact(OutputIt out, tr_address const& addr, tr_port const port)
 //|     {
 impl tr_socket_address {
-// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
-    pub unsafe fn to_compact<OutputIt: shim::OutputIt<u8>>(mut out: OutputIt, addr: &tr_address, port: tr_port) -> OutputIt {
+    // [deviation: net.025]
+    pub fn to_compact(out: &mut Vec<u8>, addr: &tr_address, port: tr_port) {
 //|         out = addr.to_compact(out);
-        // SAFETY: forwarded from this function's contract.
-        out = unsafe { addr.to_compact(out) };
+        addr.to_compact(out);
 //|
 //|         auto const nport = port.network();
         let nport = port.network();
 //|         return std::copy_n(reinterpret_cast<std::byte const*>(&nport), sizeof(nport), out);
-        // SAFETY: nport is a live local, so its bytes are readable.
-        let src = unsafe { shim::slice_from_raw_parts(std::ptr::addr_of!(nport) as *const u8, std::mem::size_of_val(&nport)) };
-        // SAFETY: forwarded from this function's contract.
-        return unsafe { shim::copy_n(src, std::mem::size_of_val(&nport), out) };
+        out.extend_from_slice(&nport.to_ne_bytes());
 //|     }
 } }
 //|
@@ -990,11 +983,10 @@ impl tr_socket_address {
 //|     OutputIt to_compact(OutputIt out) const // NOLINT(modernize-use-nodiscard)
 //|     {
 impl tr_socket_address {
-// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
-    pub unsafe fn to_compact__2<OutputIt: shim::OutputIt<u8>>(&self, out: OutputIt) -> OutputIt {
+    // [deviation: net.025]
+    pub fn to_compact__2(&self, out: &mut Vec<u8>) {
 //|         return to_compact(out, address_, port_);
-        // SAFETY: forwarded from this function's contract.
-        return unsafe { tr_socket_address::to_compact(out, &self.address_, self.port_) };
+        tr_socket_address::to_compact(out, &self.address_, self.port_)
 //|     }
 } }
 //|
@@ -1005,21 +997,20 @@ impl tr_socket_address {
 //|     {
 impl tr_socket_address {
 // [deviation: net.024]
-// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
-    pub unsafe fn to_compact__3<OutputIt: shim::OutputIt<u8>>(out: OutputIt, saddr: *const libc::sockaddr) -> OutputIt {
+// [deviation: net.025]
+// SAFETY: saddr is null or points to a sockaddr whose family-specific struct is readable, as from_sockaddr requires.
+    pub unsafe fn to_compact__3(out: &mut Vec<u8>, saddr: *const libc::sockaddr) {
 //|         if (auto socket_address = from_sockaddr(saddr); socket_address)
 //|         {
         // SAFETY: saddr is forwarded from this function's contract.
         { let socket_address = unsafe { tr_socket_address::from_sockaddr(saddr) };
             if socket_address.is_some() {
 //|             return socket_address->to_compact(out);
-                // SAFETY: forwarded from this function's contract.
-                return unsafe { socket_address.as_ref().unwrap().to_compact__2(out) };
+                return socket_address.as_ref().unwrap().to_compact__2(out);
 //|         }
             } }
 //|
 //|         return out;
-        return out;
 //|     }
 } }
 //|
@@ -1027,12 +1018,12 @@ impl tr_socket_address {
 //|     static OutputIt to_compact(OutputIt out, sockaddr_storage const* ss)
 //|     {
 impl tr_socket_address {
-// SAFETY: out must be valid for writes as OutputIt::put requires; the caller guarantees it, as upstream's caller does.
-    pub unsafe fn to_compact__4<OutputIt: shim::OutputIt<u8>>(out: OutputIt, ss: Option<&libc::sockaddr_storage>) -> OutputIt {
+    // [deviation: net.025]
+    pub fn to_compact__4(out: &mut Vec<u8>, ss: Option<&libc::sockaddr_storage>) {
 //|         return to_compact(out, reinterpret_cast<sockaddr const*>(ss));
         // [deviation: net.024]
-        // SAFETY: ss, when present, is a sockaddr_storage, whose prefix is a sockaddr; the out contract is forwarded.
-        return unsafe { tr_socket_address::to_compact__3(out, ss.map_or(std::ptr::null(), |ss| ss as *const libc::sockaddr_storage as *const libc::sockaddr)) };
+        // SAFETY: ss, when present, is a whole sockaddr_storage, large enough for any family it names.
+        unsafe { tr_socket_address::to_compact__3(out, ss.map_or(std::ptr::null(), |ss| ss as *const libc::sockaddr_storage as *const libc::sockaddr)) };
 //|     }
 } }
 //|
@@ -1685,18 +1676,18 @@ tr_logAddDebug!(b"Something goes wrong while setting TOS/Traffic-Class".to_vec()
 //|
 //| void tr_netSetCongestionControl([[maybe_unused]] tr_socket_t s, [[maybe_unused]] char const* algorithm)
 //| {
-pub fn tr_netSetCongestionControl(s: tr_socket_t, algorithm: *const c_char) {
+// [deviation: net.029] the algorithm is a &CStr (NUL-terminated by construction), not a raw char pointer
+pub fn tr_netSetCongestionControl(s: tr_socket_t, algorithm: &std::ffi::CStr) {
 //| #ifdef TCP_CONGESTION
 // [no-equivalent: preprocessor directive]
 //|
 //|     if (setsockopt(s, IPPROTO_TCP, TCP_CONGESTION, (void const*)algorithm, strlen(algorithm) + 1) == -1)
 //|     {
 // SAFETY: algorithm is a NUL-terminated string, and its length plus the terminator is passed.
-if unsafe { libc::setsockopt(s, libc::IPPROTO_TCP, libc::TCP_CONGESTION, algorithm as *const c_void, (libc::strlen(algorithm).wrapping_add(1)) as libc::socklen_t) } == -1 {
+if unsafe { libc::setsockopt(s, libc::IPPROTO_TCP, libc::TCP_CONGESTION, algorithm.as_ptr() as *const c_void, algorithm.to_bytes_with_nul().len() as libc::socklen_t) } == -1 {
 //|         tr_logAddDebug(fmt::format("Can't set congestion control algorithm '{}': {}", algorithm, tr_net_strerror(sockerrno)));
-// SAFETY: algorithm is a NUL-terminated string.
 // [deviation: net.003]
-tr_logAddDebug!(bformat!("Can't set congestion control algorithm '{}': {}", B(unsafe { cstr_to_sv(algorithm) }), B(&tr_net_strerror(sockerrno!()))));
+tr_logAddDebug!(bformat!("Can't set congestion control algorithm '{}': {}", B(algorithm.to_bytes()), B(&tr_net_strerror(sockerrno!()))));
 //|     }
 }
 //|
@@ -2161,23 +2152,23 @@ return addr.is_ipv4_current_network() || addr.is_ipv6_unspecified() || (!loopbac
 //| std::pair<tr_port, std::byte const*> tr_port::from_compact(std::byte const* compact) noexcept
 //| {
 impl tr_port {
-pub fn from_compact(mut compact: *const u8) -> (tr_port, *const u8) {
+// [deviation: net.026]
+pub fn from_compact(mut compact: &[u8]) -> Option<(tr_port, &[u8])> {
 //|     static auto constexpr PortLen = size_t{ 2 };
 const PortLen: usize = 2;
 //|
 //|     static_assert(PortLen == sizeof(uint16_t));
 const _: () = assert!(PortLen == std::mem::size_of::<u16>());
 //|     auto nport = uint16_t{};
-let mut nport: u16 = 0;
+let nport: u16;
 //|     std::copy_n(compact, PortLen, reinterpret_cast<std::byte*>(&nport));
-// SAFETY: compact points at two readable bytes, and nport is a live u16 with room for them.
-unsafe { shim::copy_n(shim::slice_from_raw_parts(compact, PortLen), PortLen, &mut nport as *mut u16 as *mut u8) };
+let (head, rest) = compact.split_first_chunk::<PortLen>()?;
+nport = u16::from_ne_bytes(*head);
 //|     compact += PortLen;
-// SAFETY: compact points into the caller's buffer, which holds the two port bytes just read.
-compact = unsafe { compact.add(PortLen) };
+compact = rest;
 //|
 //|     return std::make_pair(tr_port::from_network(nport), compact);
-return (tr_port::from_network(nport), compact);
+return Some((tr_port::from_network(nport), compact));
 //| }
 } }
 //|
@@ -2245,18 +2236,20 @@ return None;
 //| std::string_view tr_address::display_name(char* out, size_t outlen) const
 //| {
 impl tr_address {
-pub fn display_name(&self, out: *mut u8, outlen: usize) -> &[u8] {
+// [deviation: net.028] out is a slice, and the returned name borrows from it, not from self
+pub fn display_name<'a>(&self, out: &'a mut [u8]) -> &'a [u8] {
 //|     TR_ASSERT(is_valid());
 TR_ASSERT!(self.is_valid__2());
 //|     if (auto* name = evutil_inet_ntop(tr_ip_protocol_to_af(type), &addr, out, outlen))
 //|     {
 {
-// SAFETY: out is a buffer of outlen bytes from the caller, and the family comes from a valid address.
-let name = unsafe { evutil_inet_ntop(tr_ip_protocol_to_af(self.r#type), &self.addr as *const _ as *const c_void, out as *mut c_char, outlen) };
+// SAFETY: out is a writable buffer of out.len() bytes, and the family comes from a valid address.
+let name = unsafe { evutil_inet_ntop(tr_ip_protocol_to_af(self.r#type), &self.addr as *const _ as *const c_void, out.as_mut_ptr() as *mut c_char, out.len()) };
 if !name.is_null() {
 //|         return name;
-// SAFETY: evutil_inet_ntop returned a NUL-terminated string in the caller's buffer.
-return unsafe { cstr_to_sv(name) };
+// evutil_inet_ntop wrote a NUL-terminated string at the start of out
+let out: &'a [u8] = out;
+return out.split(|&c| c == 0).next().unwrap_or(&[]);
 //|     }
 } }
 //|     return "Invalid address"sv;
@@ -2271,14 +2264,15 @@ pub fn display_name__2(&self) -> Vec<u8> {
 //|     auto buf = std::array<char, std::max(INET_ADDRSTRLEN, INET6_ADDRSTRLEN)>{};
 let mut buf = [0u8; if shim::sys::INET_ADDRSTRLEN as usize > shim::sys::INET6_ADDRSTRLEN as usize { shim::sys::INET_ADDRSTRLEN as usize } else { shim::sys::INET6_ADDRSTRLEN as usize }];
 //|     return std::string{ display_name(std::data(buf), std::size(buf)) };
-return self.display_name(buf.as_mut_ptr(), buf.len()).to_vec();
+return self.display_name(&mut buf).to_vec();
 //| }
 } }
 //|
 //| std::pair<tr_address, std::byte const*> tr_address::from_compact_ipv4(std::byte const* compact) noexcept
 //| {
 impl tr_address {
-pub fn from_compact_ipv4(mut compact: *const u8) -> (tr_address, *const u8) {
+// [deviation: net.026]
+pub fn from_compact_ipv4(mut compact: &[u8]) -> Option<(tr_address, &[u8])> {
 //|     static auto constexpr Addr4Len = tr_address::CompactAddrBytes[TR_AF_INET];
 const Addr4Len: u32 = tr_address::CompactAddrBytes[TR_AF_INET.0 as usize];
 //|
@@ -2289,21 +2283,21 @@ const _: () = assert!(std::mem::size_of::<libc::in_addr>() == Addr4Len as usize)
 //|     address.type = TR_AF_INET;
 address.r#type = TR_AF_INET;
 //|     std::copy_n(compact, Addr4Len, reinterpret_cast<std::byte*>(&address.addr));
-// SAFETY: compact holds Addr4Len readable bytes, and address.addr is a live 4-byte union field.
-unsafe { shim::copy_n(shim::slice_from_raw_parts(compact, Addr4Len as usize), Addr4Len as usize, &mut address.addr as *mut _ as *mut u8) };
+let (head, rest) = compact.split_first_chunk::<{ Addr4Len as usize }>()?;
+address.addr.addr4 = libc::in_addr { s_addr: u32::from_ne_bytes(*head) };
 //|     compact += Addr4Len;
-// SAFETY: compact points into the caller's buffer, which holds the address bytes just read.
-compact = unsafe { compact.add(Addr4Len as usize) };
+compact = rest;
 //|
 //|     return { address, compact };
-return (address, compact);
+return Some((address, compact));
 //| }
 } }
 //|
 //| std::pair<tr_address, std::byte const*> tr_address::from_compact_ipv6(std::byte const* compact) noexcept
 //| {
 impl tr_address {
-pub fn from_compact_ipv6(mut compact: *const u8) -> (tr_address, *const u8) {
+// [deviation: net.026]
+pub fn from_compact_ipv6(mut compact: &[u8]) -> Option<(tr_address, &[u8])> {
 //|     static auto constexpr Addr6Len = tr_address::CompactAddrBytes[TR_AF_INET6];
 const Addr6Len: u32 = tr_address::CompactAddrBytes[TR_AF_INET6.0 as usize];
 //|
@@ -2312,19 +2306,27 @@ let mut address = tr_address::new();
 //|     address.type = TR_AF_INET6;
 address.r#type = TR_AF_INET6;
 //|     std::copy_n(compact, Addr6Len, reinterpret_cast<std::byte*>(&address.addr.addr6.s6_addr));
-// SAFETY: compact holds Addr6Len readable bytes, and s6_addr is a live 16-byte array.
-unsafe { shim::copy_n(shim::slice_from_raw_parts(compact, Addr6Len as usize), Addr6Len as usize, address.addr.addr6.s6_addr.as_mut_ptr()) };
+let (head, rest) = compact.split_first_chunk::<{ Addr6Len as usize }>()?;
+address.addr.addr6 = libc::in6_addr { s6_addr: *head };
 //|     compact += Addr6Len;
-// SAFETY: compact points into the caller's buffer, which holds the address bytes just read.
-compact = unsafe { compact.add(Addr6Len as usize) };
+compact = rest;
 //|
 //|     return { address, compact };
-return (address, compact);
+return Some((address, compact));
 //| }
 } }
 //|
 //| std::optional<unsigned> tr_address::to_interface_index() const noexcept
 //| {
+// [deviation: net.027] if_nametoindex() returns 0 on failure (the interface went away between getifaddrs() and the
+// lookup); upstream returned that 0 as a valid index, the port logs it and returns None.
+pub(crate) fn interface_index_from_nametoindex(ret: u32) -> Option<u32> {
+    if ret == 0 {
+        tr_logAddDebug!(b"if_nametoindex failed; no interface index".to_vec());
+        return None;
+    }
+    Some(ret)
+}
 impl tr_address {
 pub fn to_interface_index(&self) -> Option<u32> {
 //|     if (!is_valid())
@@ -2447,7 +2449,7 @@ let ret = unsafe { libc::if_nametoindex((*ifa).ifa_name) };
 // [deviation: net.015]
 tr_logAddDebug!(bformat!("Found interface index for {}: {}", B(&self.display_name__2()), ret));
 //|             return ret;
-return Some(ret);
+return interface_index_from_nametoindex(ret);
 //|         }
 } }
 //|     }
@@ -2538,8 +2540,8 @@ return None;
 }
 //|
 //|     return from_compact_ipv4(reinterpret_cast<std::byte const*>(&addr.addr6.s6_addr) + 12).first;
-// SAFETY: s6_addr holds 16 bytes and the offset 12 stays inside it.
-return Some(tr_address::from_compact_ipv4(unsafe { self.addr.addr6.s6_addr.as_ptr().add(12) }).0);
+// SAFETY: is_ipv6_ipv4_mapped() checked type is TR_AF_INET6, so addr6 is the active member.
+return tr_address::from_compact_ipv4(unsafe { &self.addr.addr6.s6_addr[12..] }).map(|(addr, _)| addr);
 //| }
 } }
 //|

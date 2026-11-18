@@ -2506,7 +2506,10 @@ impl tr_peerMsgsImpl {
                 }
 //|
 //|             auto pex = tr_pex::from_compact_ipv4(added, added_len, added_f, added_f_len);
-                let mut pex = tr_pex::from_compact_ipv4(added as *const c_void, added_len, added_f as *const u8, added_f_len);
+                // [deviation: peer_msgs.476] the compact peers and flags are passed as slices of the parsed message
+                // SAFETY: tr_variantDictFindRaw set added/added_len (and added_f/added_f_len, or null/0) to string views into var, which is alive
+                let (added_s, added_f_s) = unsafe { (shim::slice_from_raw_parts(added, added_len), if added_f.is_null() { &[][..] } else { shim::slice_from_raw_parts(added_f, added_f_len) }) };
+                let mut pex = tr_pex::from_compact_ipv4(added_s, added_f_s);
 //|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
                 pex.truncate(MaxPexPeerCount.min(pex.len()));
 //|             tr_peerMgrAddPex(&tor_, TR_PEER_FROM_PEX, std::data(pex), std::size(pex));
@@ -2532,7 +2535,10 @@ impl tr_peerMsgsImpl {
                 }
 //|
 //|             auto pex = tr_pex::from_compact_ipv6(added, added_len, added_f, added_f_len);
-                let mut pex = tr_pex::from_compact_ipv6(added as *const c_void, added_len, added_f as *const u8, added_f_len);
+                // [deviation: peer_msgs.476] the compact peers and flags are passed as slices of the parsed message
+                // SAFETY: tr_variantDictFindRaw set added/added_len (and added_f/added_f_len, or null/0) to string views into var, which is alive
+                let (added_s, added_f_s) = unsafe { (shim::slice_from_raw_parts(added, added_len), if added_f.is_null() { &[][..] } else { shim::slice_from_raw_parts(added_f, added_f_len) }) };
+                let mut pex = tr_pex::from_compact_ipv6(added_s, added_f_s);
 //|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
                 pex.truncate(MaxPexPeerCount.min(pex.len()));
 //|             tr_peerMgrAddPex(&tor_, TR_PEER_FROM_PEX, std::data(pex), std::size(pex));
@@ -2664,8 +2670,7 @@ impl tr_peerMsgsImpl {
                 tmpbuf.reserve(added.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(added), std::size(added));
                 // [deviation: peer_msgs.416]
-                // SAFETY: added is a live slice of tr_pex; tmpbuf is the output sink.
-                unsafe { tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), added.as_ptr(), added.len()) };
+                tr_pex::to_compact__2(&mut tmpbuf, &added);
 //|             TR_ASSERT(std::size(tmpbuf) == std::size(added) * tr_socket_address::CompactSockAddrBytes[i]);
                 TR_ASSERT!(tmpbuf.len() == added.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             map.try_emplace(AddedMap[i], std::string_view{ reinterpret_cast<char*>(std::data(tmpbuf)), std::size(tmpbuf) });
@@ -2706,8 +2711,7 @@ impl tr_peerMsgsImpl {
                 tmpbuf.reserve(dropped.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             tr_pex::to_compact(std::back_inserter(tmpbuf), std::data(dropped), std::size(dropped));
                 // [deviation: peer_msgs.416]
-                // SAFETY: dropped is a live slice of tr_pex; tmpbuf is the output sink.
-                unsafe { tr_pex::to_compact__2(shim::back_inserter(&mut tmpbuf), dropped.as_ptr(), dropped.len()) };
+                tr_pex::to_compact__2(&mut tmpbuf, &dropped);
 //|             TR_ASSERT(std::size(tmpbuf) == std::size(dropped) * tr_socket_address::CompactSockAddrBytes[i]);
                 TR_ASSERT!(tmpbuf.len() == dropped.len() * tr_socket_address::CompactSockAddrBytes[i as usize] as usize);
 //|             map.try_emplace(DroppedMap[i], std::string_view{ reinterpret_cast<char*>(std::data(tmpbuf)), std::size(tmpbuf) });
@@ -2851,15 +2855,14 @@ impl tr_peerMsgsImpl {
 //|     {
         {
 //|         auto buf = std::array<std::byte, TrAddrStrlen>{};
-            let mut buf = [0u8; TrAddrStrlen as usize];
+            // [deviation: peer_msgs.476]
+            let mut buf: Vec<u8> = Vec::with_capacity(TrAddrStrlen as usize);
 //|         auto const begin = std::data(buf);
-            let begin = buf.as_mut_ptr();
 //|         auto const end = io_->address().to_compact(begin);
-            // SAFETY: buf holds TrAddrStrlen bytes, enough for any compact address.
-            let end = unsafe { io.address().to_compact(begin) };
+            io.address().to_compact(&mut buf);
+            let begin = buf.as_ptr();
 //|         auto const len = end - begin;
-            // SAFETY: the pointer used on the next line is owned by this peer and outlives this call.
-            let len = unsafe { end.offset_from(begin) } as usize;
+            let len = buf.len();
 //|         TR_ASSERT(len == tr_address::CompactAddrBytes[0] || len == tr_address::CompactAddrBytes[1]);
             TR_ASSERT!(len == tr_address::CompactAddrBytes[0] as usize || len == tr_address::CompactAddrBytes[1] as usize);
 //|         tr_variantDictAddRaw(&val, TR_KEY_yourip, begin, len);
@@ -3108,7 +3111,7 @@ impl tr_peerMsgsImpl {
             let mut sv: &[u8] = &[];
             if tr_variantDictFindStrView(Some(&mut var), TR_KEY_yourip, Some(&mut sv)) {
 //|         auto const* const bytes = reinterpret_cast<std::byte const*>(std::data(sv));
-                let bytes = sv.as_ptr();
+                let bytes = sv;
 //|         switch (std::size(sv))
 //|         {
 //|         case tr_address::CompactAddrBytes[TR_AF_INET]:
@@ -3124,10 +3127,14 @@ impl tr_peerMsgsImpl {
                 const INET6_LEN: usize = tr_address::CompactAddrBytes[TR_AF_INET6.0 as usize] as usize;
                 match sv.len() {
                     INET4_LEN => {
-                        (*peer_info).maybe_update_canonical_priority(tr_address::from_compact_ipv4(bytes).0);
+                        if let Some((addr, _)) = tr_address::from_compact_ipv4(bytes) {
+                            (*peer_info).maybe_update_canonical_priority(addr);
+                        }
                     }
                     INET6_LEN => {
-                        (*peer_info).maybe_update_canonical_priority(tr_address::from_compact_ipv6(bytes).0);
+                        if let Some((addr, _)) = tr_address::from_compact_ipv6(bytes) {
+                            (*peer_info).maybe_update_canonical_priority(addr);
+                        }
                     }
                     _ => {}
                 }
@@ -3166,7 +3173,10 @@ impl tr_peerMsgsImpl {
 //|         auto pex = tr_pex{ peer_info->listen_socket_address(), peer_info->pex_flags() };
             let mut pex = tr_pex { socket_address: (*peer_info).listen_socket_address().clone(), flags: (*peer_info).pex_flags() };
 //|         pex.socket_address.address_ = tr_address::from_compact_ipv4(addr_compact).first;
-            pex.socket_address.address_ = tr_address::from_compact_ipv4(addr_compact).0;
+            // SAFETY: tr_variantDictFindRaw set addr_compact/addr_len to a string view into var, which is alive
+            let compact = unsafe { shim::slice_from_raw_parts(addr_compact, addr_len) };
+            // addr_len was checked above, so the read succeeds
+            pex.socket_address.address_ = tr_address::from_compact_ipv4(compact).map(|(addr, _)| addr).unwrap_or_default();
 //|         tr_peerMgrAddPex(&tor_, TR_PEER_FROM_LTEP, &pex, 1);
             tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_LTEP, &pex, 1);
 //|     }
@@ -3182,7 +3192,10 @@ impl tr_peerMsgsImpl {
 //|         auto pex = tr_pex{ peer_info->listen_socket_address(), peer_info->pex_flags() };
             let mut pex = tr_pex { socket_address: (*peer_info).listen_socket_address().clone(), flags: (*peer_info).pex_flags() };
 //|         pex.socket_address.address_ = tr_address::from_compact_ipv6(addr_compact).first;
-            pex.socket_address.address_ = tr_address::from_compact_ipv6(addr_compact).0;
+            // SAFETY: tr_variantDictFindRaw set addr_compact/addr_len to a string view into var, which is alive
+            let compact = unsafe { shim::slice_from_raw_parts(addr_compact, addr_len) };
+            // addr_len was checked above, so the read succeeds
+            pex.socket_address.address_ = tr_address::from_compact_ipv6(compact).map(|(addr, _)| addr).unwrap_or_default();
 //|         tr_peerMgrAddPex(&tor_, TR_PEER_FROM_LTEP, &pex, 1);
             tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_LTEP, &pex, 1);
 //|     }

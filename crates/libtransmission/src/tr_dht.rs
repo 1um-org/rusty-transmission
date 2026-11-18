@@ -1008,9 +1008,12 @@ impl tr_dht_impl {
 //|
 //|         if (event == DHT_EVENT_VALUES)
 //|         {
+        // [deviation: tr_dht.029] the compact peers are read from a slice
+        // SAFETY: the library passes data_len readable bytes at data for the VALUES events (data may be null when data_len is 0)
+        let values: &[u8] = unsafe { shim::slice_from_raw_parts(data as *const u8, data_len) };
         if event == DHT_EVENT_VALUES as i32 {
 //|             auto const pex = remove_bad_pex(tr_pex::from_compact_ipv4(data, data_len, nullptr, 0));
-            let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv4(data, data_len, std::ptr::null(), 0));
+            let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv4(values, &[]));
 //|             self->mediator_.add_pex(hash, std::data(pex), std::size(pex));
             // SAFETY: self is the live object the library was given; its mediator outlives it
             unsafe { (*(*self__).mediator_).add_pex(&hash, &pex) };
@@ -1020,7 +1023,7 @@ impl tr_dht_impl {
 //|         {
         else if event == DHT_EVENT_VALUES6 as i32 {
 //|             auto const pex = remove_bad_pex(tr_pex::from_compact_ipv6(data, data_len, nullptr, 0));
-            let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv6(data, data_len, std::ptr::null(), 0));
+            let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv6(values, &[]));
 //|             self->mediator_.add_pex(hash, std::data(pex), std::size(pex));
             // SAFETY: self is the live object the library was given; its mediator outlives it
             unsafe { (*(*self__).mediator_).add_pex(&hash, &pex) };
@@ -1225,28 +1228,29 @@ impl tr_dht_impl {
         }
 //|
 //|         size_t raw_len = 0U;
-        let mut raw_len: usize = 0;
 //|         std::byte const* raw = nullptr;
-        let mut raw: *const u8 = std::ptr::null();
+        // [deviation: tr_dht.029] the raw node strings are read as slices (tr_variantGetRaw is a string view)
+        let mut raw: &[u8] = &[];
 //|         if (tr_variantDictFindRaw(&top, TR_KEY_nodes, &raw, &raw_len) && raw_len % CompactLen == 0)
 //|         {
-        if tr_variantDictFindRaw__2(Some(&mut *top), TR_KEY_nodes, &mut raw, &mut raw_len) && raw_len % CompactLen == 0 {
+        if tr_variantDictFindStrView(Some(&mut *top), TR_KEY_nodes, Some(&mut raw)) && raw.len() % CompactLen == 0 {
 //|             auto* walk = raw;
-            let mut walk: *const u8 = raw;
+            let mut walk: &[u8] = raw;
 //|             auto const* const end = raw + raw_len;
-            // SAFETY: raw points to raw_len bytes returned by the variant
-            let end: *const u8 = unsafe { raw.add(raw_len) };
 //|             while (walk < end)
 //|             {
-            while walk < end {
+            while !walk.is_empty() {
 //|                 auto addr = tr_address{};
-                let mut addr = tr_address::new();
+                let addr: tr_address;
 //|                 auto port = tr_port{};
-                let mut port = tr_port::new();
+                let port: tr_port;
 //|                 std::tie(addr, walk) = tr_address::from_compact_ipv4(walk);
-                (addr, walk) = tr_address::from_compact_ipv4(walk);
+                // raw_len is a multiple of the record length, so whole records remain
+                let Some((a, rest)) = tr_address::from_compact_ipv4(walk) else { break };
+                (addr, walk) = (a, rest);
 //|                 std::tie(port, walk) = tr_port::from_compact(walk);
-                (port, walk) = tr_port::from_compact(walk);
+                let Some((p, rest)) = tr_port::from_compact(walk) else { break };
+                (port, walk) = (p, rest);
 //|                 bootstrap_queue_.emplace_back(addr, port);
                 self.bootstrap_queue_.push_back(tr_socket_address { address_: addr, port_: port });
 //|             }
@@ -1256,23 +1260,24 @@ impl tr_dht_impl {
 //|
 //|         if (tr_variantDictFindRaw(&top, TR_KEY_nodes6, &raw, &raw_len) && raw_len % Compact6Len == 0)
 //|         {
-        if tr_variantDictFindRaw__2(Some(&mut *top), TR_KEY_nodes6, &mut raw, &mut raw_len) && raw_len % Compact6Len == 0 {
+        if tr_variantDictFindStrView(Some(&mut *top), TR_KEY_nodes6, Some(&mut raw)) && raw.len() % Compact6Len == 0 {
 //|             auto* walk = raw;
-            let mut walk: *const u8 = raw;
+            let mut walk: &[u8] = raw;
 //|             auto const* const end = raw + raw_len;
-            // SAFETY: raw points to raw_len bytes returned by the variant
-            let end: *const u8 = unsafe { raw.add(raw_len) };
 //|             while (walk < end)
 //|             {
-            while walk < end {
+            while !walk.is_empty() {
 //|                 auto addr = tr_address{};
-                let mut addr = tr_address::new();
+                let addr: tr_address;
 //|                 auto port = tr_port{};
-                let mut port = tr_port::new();
+                let port: tr_port;
 //|                 std::tie(addr, walk) = tr_address::from_compact_ipv6(walk);
-                (addr, walk) = tr_address::from_compact_ipv6(walk);
+                // raw_len is a multiple of the record length, so whole records remain
+                let Some((a, rest)) = tr_address::from_compact_ipv6(walk) else { break };
+                (addr, walk) = (a, rest);
 //|                 std::tie(port, walk) = tr_port::from_compact(walk);
-                (port, walk) = tr_port::from_compact(walk);
+                let Some((p, rest)) = tr_port::from_compact(walk) else { break };
+                (port, walk) = (p, rest);
 //|                 bootstrap_queue_.emplace_back(addr, port);
                 self.bootstrap_queue_.push_back(tr_socket_address { address_: addr, port_: port });
 //|             }

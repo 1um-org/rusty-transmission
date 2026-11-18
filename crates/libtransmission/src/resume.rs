@@ -269,8 +269,7 @@ fn save_peers(map: &mut tr_variant__Map, tor: &tr_torrent) {
 { let pex = tr_peerMgrGetPeers(tor, TR_AF_INET.0, TR_PEERS_INTERESTING, MaxRememberedPeers as usize);
 if !pex.is_empty() {
 //|         map.insert_or_assign(TR_KEY_peers2, tr_pex::to_variant(std::data(pex), std::size(pex)));
-// SAFETY: pex holds std::size(pex) elements, as upstream
-map.insert_or_assign(TR_KEY_peers2, unsafe { tr_pex::to_variant__2(pex.as_ptr(), pex.len()) });
+map.insert_or_assign(TR_KEY_peers2, tr_pex::to_variant__2(&pex));
 //|     }
 } }
 //|
@@ -279,8 +278,7 @@ map.insert_or_assign(TR_KEY_peers2, unsafe { tr_pex::to_variant__2(pex.as_ptr(),
 { let pex = tr_peerMgrGetPeers(tor, TR_AF_INET6.0, TR_PEERS_INTERESTING, MaxRememberedPeers as usize);
 if !pex.is_empty() {
 //|         map.insert_or_assign(TR_KEY_peers2_6, tr_pex::to_variant(std::data(pex), std::size(pex)));
-// SAFETY: pex holds std::size(pex) elements, as upstream
-map.insert_or_assign(TR_KEY_peers2_6, unsafe { tr_pex::to_variant__2(pex.as_ptr(), pex.len()) });
+map.insert_or_assign(TR_KEY_peers2_6, tr_pex::to_variant__2(&pex));
 //|     }
 } }
 //| }
@@ -292,7 +290,7 @@ fn add_peers(tor: *mut tr_torrent, l: &tr_variant__Vector) -> usize {
 //|     auto const n_pex = std::min(std::size(l), size_t{ MaxRememberedPeers });
 let n_pex = std::cmp::min(l.len(), MaxRememberedPeers as usize);
 //|     auto const pex = tr_pex::from_variant(std::data(l), n_pex);
-let pex = tr_pex::from_variant(l.as_ptr(), n_pex);
+let pex = tr_pex::from_variant(&l[..n_pex]);
 //|     return tr_peerMgrAddPex(tor, TR_PEER_FROM_RESUME, std::data(pex), std::size(pex));
 return tr_peerMgrAddPex(tor, TR_PEER_FROM_RESUME, pex.as_ptr(), pex.len());
 //| }

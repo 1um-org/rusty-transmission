@@ -84,12 +84,9 @@ fn dump_socket_address(
             '0'
         });
     }
-    let mut buf = [0u8; 40];
-    let begin = buf.as_mut_ptr();
-    // SAFETY: buf holds 40 bytes, more than the 18 that a compact socket address needs.
-    let end = unsafe { sa.to_compact__2(begin) };
-    // SAFETY: end points into buf, at or after begin.
-    let n = unsafe { end.offset_from(begin) } as usize;
+    let mut buf: Vec<u8> = Vec::with_capacity(40);
+    sa.to_compact__2(&mut buf);
+    let n = buf.len();
     let cmp = prev.map_or(0, |p| sa.compare(p));
     let _ = writeln!(
         rec,
@@ -145,34 +142,27 @@ fn do_compact(d: &[u8], rec: &mut String) {
         fbytes.len(),
         i32::from(with_f)
     );
-    let fptr = if with_f {
-        fbytes.as_ptr()
-    } else {
-        std::ptr::null()
-    };
-    let cptr = compact.as_ptr() as *const std::ffi::c_void;
+    // no flags field = an empty flags slice (the C++ side passes nullptr)
+    let fslice: &[u8] = if with_f { fbytes } else { &[] };
     let pex = if v6 {
-        tr_pex::from_compact_ipv6(cptr, compact.len(), fptr, fbytes.len())
+        tr_pex::from_compact_ipv6(compact, fslice)
     } else {
-        tr_pex::from_compact_ipv4(cptr, compact.len(), fptr, fbytes.len())
+        tr_pex::from_compact_ipv4(compact, fslice)
     };
     dump_pex_vec(rec, &pex);
     if v6 && compact.len() >= 16 {
-        let (a, p) = tr_address::from_compact_ipv6(compact.as_ptr());
-        // SAFETY: p was derived from compact.as_ptr() by from_compact_ipv6.
-        let adv = unsafe { p.offset_from(compact.as_ptr()) };
+        let (a, rest) = tr_address::from_compact_ipv6(compact).unwrap();
+        let adv = compact.len() - rest.len();
         let _ = writeln!(rec, "ADDR6 {} adv={}", addr_str(&a), adv);
     }
     if !v6 && compact.len() >= 4 {
-        let (a, p) = tr_address::from_compact_ipv4(compact.as_ptr());
-        // SAFETY: p was derived from compact.as_ptr() by from_compact_ipv4.
-        let adv = unsafe { p.offset_from(compact.as_ptr()) };
+        let (a, rest) = tr_address::from_compact_ipv4(compact).unwrap();
+        let adv = compact.len() - rest.len();
         let _ = writeln!(rec, "ADDR4 {} adv={}", addr_str(&a), adv);
     }
     if compact.len() >= 2 {
-        let (port, p) = tr_port::from_compact(compact.as_ptr());
-        // SAFETY: p was derived from compact.as_ptr() by from_compact.
-        let adv = unsafe { p.offset_from(compact.as_ptr()) };
+        let (port, rest) = tr_port::from_compact(compact).unwrap();
+        let adv = compact.len() - rest.len();
         let _ = writeln!(rec, "PORT {} adv={}", port.host(), adv);
     }
 }

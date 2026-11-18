@@ -319,7 +319,12 @@ impl tr_peer_socket {
 //|     {
         { let algo = session.peerCongestionAlgorithm(); if !algo.is_empty() {
 //|         tr_netSetCongestionControl(sock, algo.c_str());
-            tr_netSetCongestionControl(sock, shim::c_str(algo).as_ptr());
+            // algo.c_str(): cut at the first NUL, as strlen() did upstream
+            let mut algo_z = algo.to_vec();
+            algo_z.push(0);
+            if let Ok(algo_c) = std::ffi::CStr::from_bytes_until_nul(&algo_z) {
+                tr_netSetCongestionControl(sock, algo_c);
+            }
 //|     }
         } }
 //|

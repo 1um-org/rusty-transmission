@@ -588,3 +588,23 @@ TEST!(Utils, phase4_truncd_keeps_nan_sign, {
     EXPECT_TRUE!(tr_truncd(-f64::NAN, 2).is_nan() && tr_truncd(-f64::NAN, 2).is_sign_negative());
     EXPECT_EQ!(1.23f64, tr_truncd(1.239, 2));
 });
+
+// ---- Rust-only section: BUG-41 regression tests (NW-B4), not translated from upstream.
+// tr_get_mime_type_for_filename bisects MimeTypeSuffixes with a bytewise compare, so the table must be strictly sorted
+// bytewise; upstream's generator sorted with localeCompare and put `x_b`/`x_t` before `x32`/`x3d*`.
+TEST!(Utils, bug41_mime_table_is_sorted_bytewise, {
+    let table = &crate::mime_types::MimeTypeSuffixes;
+    for pair in table.windows(2) {
+        EXPECT_TRUE!(pair[0].suffix < pair[1].suffix);
+    }
+});
+
+// Every suffix in the table maps to its own MIME type (`application/mp4` is reported as `video/mp4`).
+TEST!(Utils, bug41_every_mime_suffix_maps_to_its_type, {
+    for entry in crate::mime_types::MimeTypeSuffixes.iter() {
+        let mut filename = b"file.".to_vec();
+        filename.extend_from_slice(entry.suffix);
+        let expected: &[u8] = if entry.mime_type == sv!("application/mp4") { sv!("video/mp4") } else { entry.mime_type };
+        EXPECT_EQ!(expected, tr_get_mime_type_for_filename(&filename));
+    }
+});

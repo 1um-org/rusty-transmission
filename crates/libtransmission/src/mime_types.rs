@@ -2430,8 +2430,6 @@ pub const MimeTypeSuffixes: [mime_type_suffix; 1243] = [
     mime_type_suffix { suffix: sv!("wspolicy"), mime_type: sv!("application/wspolicy+xml") },
     mime_type_suffix { suffix: sv!("wtb"), mime_type: sv!("application/vnd.webturbo") },
     mime_type_suffix { suffix: sv!("wvx"), mime_type: sv!("video/x-ms-wvx") },
-    mime_type_suffix { suffix: sv!("x_b"), mime_type: sv!("model/vnd.parasolid.transmit.binary") },
-    mime_type_suffix { suffix: sv!("x_t"), mime_type: sv!("model/vnd.parasolid.transmit.text") },
     mime_type_suffix { suffix: sv!("x32"), mime_type: sv!("application/x-authorware-bin") },
     mime_type_suffix { suffix: sv!("x3d"), mime_type: sv!("model/x3d+xml") },
     mime_type_suffix { suffix: sv!("x3db"), mime_type: sv!("model/x3d+fastinfoset") },
@@ -2439,6 +2437,10 @@ pub const MimeTypeSuffixes: [mime_type_suffix; 1243] = [
     mime_type_suffix { suffix: sv!("x3dv"), mime_type: sv!("model/x3d-vrml") },
     mime_type_suffix { suffix: sv!("x3dvz"), mime_type: sv!("model/x3d+vrml") },
     mime_type_suffix { suffix: sv!("x3dz"), mime_type: sv!("model/x3d+xml") },
+    // [deviation: mime_types.001] x_b/x_t sorted bytewise (after x3dz), as the bytewise lookup requires; upstream's
+    // generator sorted with localeCompare and put them before x32/x3d*
+    mime_type_suffix { suffix: sv!("x_b"), mime_type: sv!("model/vnd.parasolid.transmit.binary") },
+    mime_type_suffix { suffix: sv!("x_t"), mime_type: sv!("model/vnd.parasolid.transmit.text") },
     mime_type_suffix { suffix: sv!("xaml"), mime_type: sv!("application/xaml+xml") },
     mime_type_suffix { suffix: sv!("xap"), mime_type: sv!("application/x-silverlight-app") },
     mime_type_suffix { suffix: sv!("xar"), mime_type: sv!("application/vnd.xara") },

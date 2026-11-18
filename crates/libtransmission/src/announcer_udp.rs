@@ -566,14 +566,15 @@ impl tau_announce_request {
 //|             case TR_AF_INET:
                 TR_AF_INET => {
 //|                 response.pex = tr_pex::from_compact_ipv4(std::data(buf), std::size(buf), nullptr, 0);
-                    self.response.pex = tr_pex::from_compact_ipv4(buf.data() as *const c_void, buf.size(), std::ptr::null(), 0);
+                    // [deviation: peer_mgr.665] the compact peers are passed as the buffer's byte slice
+                    self.response.pex = tr_pex::from_compact_ipv4(buf.to_string_view(), &[]);
 //|                 break;
 // [no-equivalent: trailing break; the match arm ends the case]
                 }
 //|             case TR_AF_INET6:
                 TR_AF_INET6 => {
 //|                 response.pex6 = tr_pex::from_compact_ipv6(std::data(buf), std::size(buf), nullptr, 0);
-                    self.response.pex6 = tr_pex::from_compact_ipv6(buf.data() as *const c_void, buf.size(), std::ptr::null(), 0);
+                    self.response.pex6 = tr_pex::from_compact_ipv6(buf.to_string_view(), &[]);
 //|                 break;
 // [no-equivalent: trailing break; the match arm ends the case]
                 }
