@@ -1,0 +1,23 @@
+G0 rc=0
+GL rc=101
+GPe rc=101
+GS-tracker-smoke-utp rc=1
+GS-u7-dht-rs-to-ref rc=1
+GS-u7-dht-ref-to-rs rc=1
+GS-u7-lpd-rs-to-ref rc=1
+GS-u7-lpd-ref-to-rs rc=1
+DONE
+GL rc=0
+GPe rc=0
+GS-tracker-smoke-utp rc=1
+GS-u7-dht-rs-to-ref rc=1
+GS-u7-dht-ref-to-rs rc=1
+GS-u7-lpd-rs-to-ref rc=1
+GS-u7-lpd-ref-to-rs rc=1
+DONE2
+GS-tracker-smoke-utp rc=0
+GS-u7-dht-rs-to-ref rc=0
+GS-u7-dht-ref-to-rs rc=0
+GS-u7-lpd-rs-to-ref rc=0
+GS-u7-lpd-ref-to-rs rc=0
+DONE3
