@@ -94,7 +94,7 @@ TEST_F!(SessionTest, tb17Bug10RecheckWhileStatIsPolled, |this| {
         let tor = tor_s;
         let mut n = 0u64;
         while !stop2.load(std::sync::atomic::Ordering::SeqCst) {
-            let st = tr_torrentStat(*tor);
+            let st = tr_torrentStat(torr_mut(*tor));
             assert!(!st.is_null());
             n += 1;
         }
@@ -128,7 +128,7 @@ TEST_F!(
             <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&newdir),
         )
         .unwrap();
-        tr_torrentStart(tor);
+        tr_torrentStart(torr_mut(tor));
         let running = move || {
             // SAFETY: addr is the live torrent (owned by the session); the closure runs on the session thread.
             on_session(session, move || unsafe {
@@ -145,7 +145,7 @@ TEST_F!(
         // SAFETY: addr is the live torrent (owned by the session); the closure runs on the session thread.
         on_session(session, move || unsafe {
             let tor = addr as *mut tr_torrent;
-            tr_torrentVerify(tor);
+            tr_torrentVerify(torr_mut(tor));
             (*tor).set_location_in_session_thread(&newdir, true, std::ptr::null_mut());
         });
 

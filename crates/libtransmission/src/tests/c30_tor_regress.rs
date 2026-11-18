@@ -58,7 +58,7 @@ TEST_F!(
                     let tor = tor_s.into_inner();
                     let _ = held_tx.send(());
                     let _ = gate_rx.recv_timeout(Duration::from_secs(20));
-                    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+                    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
                 },
                 (),
             )
@@ -77,9 +77,10 @@ TEST_F!(
                 calls2.fetch_add(1, Ordering::SeqCst);
             }));
             tr_torrentRenamePath(
-                tor,
-                c"files-filled-with-zeroes/512".as_ptr(),
-                c"renamed".as_ptr(),
+                torr_mut(tor),
+                b"files-filled-with-zeroes/512",
+                b"renamed",
+
                 cb,
                 std::ptr::null_mut(),
             );
@@ -108,8 +109,8 @@ TEST_F!(
     c30Bug12TrackersStringHasNoTrailingComma,
     |this| {
         let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
-        EXPECT_EQ!(1usize, tr_torrentTrackerCount(tor));
-        let s = buildTrackersString(tor);
+        EXPECT_EQ!(1usize, tr_torrentTrackerCount(torr(tor)));
+        let s = buildTrackersString(torr(tor));
         EXPECT_FALSE!(s.ends_with(b","));
         EXPECT_EQ!(b"www.example.com:80".to_vec(), s);
     }
@@ -173,10 +174,12 @@ TEST_F!(
     |this| {
         let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
         let mut buf = [7.0f32; 4];
-        tr_torrentAmountFinished(tor, buf.as_mut_ptr(), -1);
-        tr_torrentAmountFinished(tor, buf.as_mut_ptr(), 0);
+        // BUG-13: the bin count is the slice length, so a negative count cannot be passed any more; the empty slice is the remaining no-write case.
+        tr_torrentAmountFinished(torr(tor), &mut buf[..0]);
+        tr_torrentAmountFinished(torr(tor), &mut buf[..0]);
         EXPECT_EQ!([7.0f32; 4], buf);
-        tr_torrentAmountFinished(tor, buf.as_mut_ptr(), 4);
+        tr_torrentAmountFinished(torr(tor), &mut buf[..4]);
+
         EXPECT_EQ!([1.0f32; 4], buf);
     }
 );

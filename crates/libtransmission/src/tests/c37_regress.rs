@@ -182,27 +182,31 @@ TEST_F!(SessionTest, c37_signal_order_trace, |this| {
     }
     rec(&lines, "TRACE -- changes".to_string());
     steps(Box::new(|t| {
-        tr_torrentSetFilePriorities(t, [0 as tr_file_index_t, 2].as_ptr(), 2, TR_PRI_HIGH)
+        // BUG-13: the call only queues; drain once the `&mut` is gone (BUG-11c order).
+        tr_torrentSetFilePriorities(torr_mut(t), &[0 as tr_file_index_t, 2], TR_PRI_HIGH);
+        tr_torrent::emit_pending_signals(t);
     }));
     steps(Box::new(|t| {
-        tr_torrentSetFileDLs(t, [1 as tr_file_index_t].as_ptr(), 1, false)
+        tr_torrentSetFileDLs(torr_mut(t), &[1 as tr_file_index_t], false);
+        tr_torrent::emit_pending_signals(t);
     }));
     steps(Box::new(|t| {
-        tr_torrentSetFileDLs(t, [1 as tr_file_index_t].as_ptr(), 1, true)
+        tr_torrentSetFileDLs(torr_mut(t), &[1 as tr_file_index_t], true);
+        tr_torrent::emit_pending_signals(t);
     }));
     steps(Box::new(|t| torr_mut(t).set_sequential_download(true)));
     steps(Box::new(|t| {
         torr_mut(t).set_sequential_download_from_piece(1);
     }));
     rec(&lines, "TRACE -- start".to_string());
-    steps(Box::new(|t| tr_torrentStart(t)));
+    steps(Box::new(|t| tr_torrentStart(torr_mut(t))));
     on_session(session, || ());
     rec(&lines, "TRACE -- stop".to_string());
-    steps(Box::new(|t| tr_torrentStop(t)));
+    steps(Box::new(|t| tr_torrentStop(torr_mut(t))));
     on_session(session, || ());
     rec(&lines, "TRACE -- remove".to_string());
     steps(Box::new(|t| {
-        tr_torrentRemove(t, false, None, std::ptr::null_mut())
+        tr_torrentRemove(torr_mut(t), false, None, std::ptr::null_mut())
     }));
     on_session(session, || ());
     let out = lines.lock().unwrap().clone();
@@ -233,7 +237,7 @@ TEST_F!(
         let session = this.session_;
         let seen: Arc<Mutex<Vec<(bool, bool)>>> = Arc::new(Mutex::new(Vec::new()));
         let seen2 = seen.clone();
-        let id = tr_torrentId(tor);
+        let id = tr_torrentId(torr(tor));
         let tag = torr_mut(tor)
             .files_wanted_changed_
             .observe(Box::new(move |a| {
@@ -248,7 +252,9 @@ TEST_F!(
         on_session(session, move || {
             let t = tor_addr as *mut tr_torrent;
             torr_mut(t).set_dirty(false);
-            tr_torrentSetFileDLs(t, [0 as tr_file_index_t].as_ptr(), 1, false);
+            tr_torrentSetFileDLs(torr_mut(t), &[0 as tr_file_index_t], false);
+            tr_torrent::emit_pending_signals(t);
+
         });
         let v = seen.lock().unwrap().clone();
         drop(tag);

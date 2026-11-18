@@ -1884,7 +1884,8 @@ impl tr_announcer_impl {
 // SAFETY: the contract is documented above
 pub unsafe fn addTorrent(&mut self, tor: *mut tr_torrent, callback: tr_tracker_callback) -> *mut tr_torrent_announcer {
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent(tor));
+// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
+TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
 //|
 //|     auto* ta = new tr_torrent_announcer{ this, tor };
 // SAFETY: self and tor are live, as the contract of addTorrent requires
@@ -1906,7 +1907,8 @@ return ta;
 // SAFETY: the contract is documented above
 pub unsafe fn tr_announcerCanManualAnnounce(tor: *const tr_torrent) -> bool {
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent(tor));
+// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
+TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
 //|     TR_ASSERT(tor->torrent_announcer != nullptr);
 // SAFETY: tor is a live torrent, as the assert above and upstream require
 let tor_ref: &tr_torrent = unsafe { &*tor };
@@ -2711,7 +2713,8 @@ torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STARTED, tr_time());
 // SAFETY: the contract is documented above
 pub unsafe fn tr_announcerAddBytes(tor: *mut tr_torrent, r#type: i32, n_bytes: u32) {
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent(tor));
+// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
+TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
 //|     TR_ASSERT(type == TR_ANN_UP || type == TR_ANN_DOWN || type == TR_ANN_CORRUPT);
 TR_ASSERT!(r#type == TR_ANN_UP as i32 || r#type == TR_ANN_DOWN as i32 || r#type == TR_ANN_CORRUPT as i32);
 //|
@@ -3715,7 +3718,8 @@ return view;
 // SAFETY: the contract is documented above
 pub unsafe fn tr_announcerTrackerCount(tor: *const tr_torrent) -> usize {
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent(tor));
+// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
+TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
 //|     TR_ASSERT(tor->torrent_announcer != nullptr);
 // SAFETY: tor is a live torrent, as the assert above and upstream require
 let tor_ref: &tr_torrent = unsafe { &*tor };
@@ -3743,7 +3747,8 @@ pub unsafe fn tr_announcerTracker(tor: *const tr_torrent, nth: usize) -> tr_trac
 // [no-equivalent: using-directive]
 //|
 //|     TR_ASSERT(tr_isTorrent(tor));
-TR_ASSERT!(tr_isTorrent(tor));
+// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
+TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
 //|     TR_ASSERT(tor->torrent_announcer != nullptr);
 // SAFETY: tor is a live torrent, as the assert above and upstream require
 let tor_ref: &tr_torrent = unsafe { &*tor };

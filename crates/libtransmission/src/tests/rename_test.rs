@@ -75,7 +75,7 @@ impl RenameTest {
 impl RenameTest {
     pub(crate) fn torrentRemoveAndWait(&mut self, tor: *mut tr_torrent, expected_torrent_count: usize) {
 //|         tr_torrentRemove(tor, false, nullptr, nullptr);
-        tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+        tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 //|         auto const test = [this, expected_torrent_count]()
 //|         {
         let mut test = || -> bool {
@@ -233,7 +233,8 @@ impl RenameTest {
 //|         tr_torrentRenamePath(tor, oldpath, newname, on_rename_done, &error);
         let state = Arc::new(AtomicI32::new(-1));
         let state_p = Arc::into_raw(Arc::clone(&state));
-        tr_torrentRenamePath(tor, oldpath, newname, Some(Box::new(on_rename_done)), state_p as *mut c_void);
+        tr_torrentRenamePath(torr_mut(tor), c_sv(oldpath), c_sv(newname), Some(Box::new(on_rename_done)), state_p as *mut c_void);
+
 //|         auto test = [&error]()
 //|         {
         let mut test = || -> bool {
@@ -279,14 +280,14 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|         "f6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=");
     let mut tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTQ5MDk4ZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDY6bGVuZ3RoaTE0ZTQ6bmFtZTE1OmhlbGxvLXdvcmxkLnR4dDEyOnBpZWNlIGxlbmd0aGkzMjc2OGU2OnBpZWNlczIwOukboJcrkFUYf6LvqLXBVvSHqCk6Nzpwcml2YXRlaTBlZWU=".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
-    EXPECT_TRUE!(tr_isTorrent(tor));
+    EXPECT_TRUE!(tr_isTorrent(torr(tor)));
 //|
 //|     // sanity check the info
 //|     EXPECT_EQ(tr_file_index_t{ 1 }, tor->file_count());
     let file_count_now = torr(tor).file_count();
     EXPECT_EQ!(1, file_count_now);
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
-    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(tor, 0).name));
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(torr(tor), 0).name));
 //|
 //|     // sanity check the (empty) stats
 //|     blockingTorrentVerify(tor);
@@ -338,7 +339,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "hello-world.txt", "hello/world.txt"));
     EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"hello-world.txt".as_ptr(), c"hello/world.txt".as_ptr()));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
-    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(tor, 0).name));
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(torr(tor), 0).name));
 //|
 //|     /***
 //|     ****  Now try a rename that should succeed
@@ -349,17 +350,17 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     EXPECT_TRUE(tr_sys_path_exists(tmpstr));
     EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentName(tor));
-    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentName(tor)));
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentName(torr(tor))));
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, tr_torrentName(tor), "foobar"));
-    EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, tr_torrentName(tor), c"foobar".as_ptr()));
+    EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, tr_torrentName(torr(tor)), c"foobar".as_ptr()));
 //|     EXPECT_FALSE(tr_sys_path_exists(tmpstr)); // confirm the old filename can't be found
     EXPECT_FALSE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_STREQ("foobar", tr_torrentName(tor)); // confirm the torrent's name is now 'foobar'
-    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentName(tor)));
+    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentName(torr(tor))));
 //|     EXPECT_STREQ("foobar", tr_torrentFile(tor, 0).name); // confirm the file's name is now 'foobar'
-    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentFile(tor, 0).name));
+    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentFile(torr(tor), 0).name));
 //|     auto const torrent_filename = tr_torrentFilename(tor);
-    let torrent_filename = tr_torrentFilename(tor);
+    let torrent_filename = tr_torrentFilename(torr(tor));
 //|     EXPECT_EQ(std::string::npos, torrent_filename.find("foobar")); // confirm torrent file hasn't changed
     EXPECT_EQ!(SV_NPOS, sv_find(&torrent_filename, sv!("foobar")));
 //|     tmpstr.assign(tor->current_dir(), "/foobar");
@@ -381,7 +382,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
     // SAFETY: ctor is live; it is freed only in the cleanup at the end of the test.
     let loaded = resume::load(tor, &mut resume_helper, resume::All, unsafe { &*ctor });
 //|     EXPECT_STREQ("foobar", tr_torrentName(tor));
-    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentName(tor)));
+    EXPECT_STREQ!(c"foobar", cs_opt(tr_torrentName(torr(tor))));
 //|     EXPECT_NE(decltype(loaded){ 0 }, (loaded & tr_resume::Name));
     EXPECT_NE!(0, loaded & resume::Name);
 //|
@@ -398,9 +399,9 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     EXPECT_FALSE(tr_sys_path_exists(tmpstr));
     EXPECT_FALSE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentName(tor));
-    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentName(tor)));
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentName(torr(tor))));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
-    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(tor, 0).name));
+    EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(torr(tor), 0).name));
 //|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 0, "hello, world!\n"));
     EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 0, sv!("hello, world!\n")));
 //|
@@ -462,11 +463,11 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         "dmF0ZWkwZWVl");
     let mut tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhpMTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRobDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJpdmF0ZWkwZWVl".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
-    EXPECT_TRUE!(tr_isTorrent(tor));
+    EXPECT_TRUE!(tr_isTorrent(torr(tor)));
 //|
 //|     // sanity check the info
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
-    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
+    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(torr(tor))));
 //|     EXPECT_EQ(TotalSize, tor->total_size());
     let total_size_now = torr(tor).total_size();
     EXPECT_EQ!(TotalSize as u64, total_size_now);
@@ -525,7 +526,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/catus/Kyphi", "placeholder"));
     EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, c"Felidae/Felinae/Felis/catus/Kyphi".as_ptr(), c"placeholder".as_ptr()));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/catus/placeholder", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/placeholder", cs_opt(tr_torrentFile(tor, 1).name));
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/placeholder", cs_opt(tr_torrentFile(torr(tor), 1).name));
 //|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 1, "Inquisitive\n"));
     EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 1, sv!("Inquisitive\n")));
 //|
@@ -533,7 +534,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/catus/placeholder", "Kyphi"));
     EXPECT_EQ!(0, RenameTest::torrentRenameAndWait(tor, c"Felidae/Felinae/Felis/catus/placeholder".as_ptr(), c"Kyphi".as_ptr()));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/catus/Kyphi", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/catus/Kyphi", cs_opt(tr_torrentFile(torr(tor), 1).name));
 //|     testFileExistsAndConsistsOfThisString(tor, 1, "Inquisitive\n");
     EXPECT_TRUE!(RenameTest::testFileExistsAndConsistsOfThisString(tor, 1, sv!("Inquisitive\n")));
 //|
@@ -545,9 +546,9 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let name0 = tor_file_name(tor, 0);
     EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Kyphi", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi", cs_opt(tr_torrentFile(torr(tor), 1).name));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Saffron", tr_torrentFile(tor, 2).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron", cs_opt(tr_torrentFile(tor, 2).name));
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron", cs_opt(tr_torrentFile(torr(tor), 2).name));
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
     let name3 = tor_file_name(tor, 3);
@@ -576,9 +577,9 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let name0 = tor_file_name(tor, 0);
     EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Kyphi", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Kyphi", cs_opt(tr_torrentFile(torr(tor), 1).name));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/placeholder/Saffron", tr_torrentFile(tor, 2).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron", cs_opt(tr_torrentFile(tor, 2).name));
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/placeholder/Saffron", cs_opt(tr_torrentFile(torr(tor), 2).name));
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
     let name3 = tor_file_name(tor, 3);
@@ -608,13 +609,13 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|
 //|     // remove the directory Felidae/Felinae/Felis/catus
 //|     auto str = tr_torrentFindFile(tor, 1);
-    let mut str = tr_torrentFindFile(tor, 1);
+    let mut str = tr_torrentFindFile(torr(tor), 1);
 //|     EXPECT_NE(""sv, str);
     EXPECT_NE!(sv!(""), str);
 //|     tr_sys_path_remove(str);
     tr_sys_path_remove__2(&str, None);
 //|     str = tr_torrentFindFile(tor, 2);
-    str = tr_torrentFindFile(tor, 2);
+    str = tr_torrentFindFile(torr(tor), 2);
 //|     EXPECT_NE(""sv, str);
     EXPECT_NE!(sv!(""), str);
 //|     tr_sys_path_remove(str);
@@ -633,7 +634,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let mut i: tr_file_index_t = 1;
     while i <= 2 {
 //|         str = tr_torrentFindFile(tor, i);
-        str = tr_torrentFindFile(tor, i);
+        str = tr_torrentFindFile(torr(tor), i);
 //|         EXPECT_EQ(""sv, str);
         EXPECT_EQ!(sv!(""), str);
 //|     }
@@ -651,9 +652,9 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let name0 = tor_file_name(tor, 0);
     EXPECT_EQ!(ExpectedFiles[0], name0.to_bytes());
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/foo/Kyphi", tr_torrentFile(tor, 1).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Kyphi", cs_opt(tr_torrentFile(tor, 1).name));
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Kyphi", cs_opt(tr_torrentFile(torr(tor), 1).name));
 //|     EXPECT_STREQ("Felidae/Felinae/Felis/foo/Saffron", tr_torrentFile(tor, 2).name);
-    EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Saffron", cs_opt(tr_torrentFile(tor, 2).name));
+    EXPECT_STREQ!(c"Felidae/Felinae/Felis/foo/Saffron", cs_opt(tr_torrentFile(torr(tor), 2).name));
 //|     EXPECT_EQ(ExpectedFiles[3], tr_torrentFile(tor, 3).name);
     // SAFETY: the name is a NUL-terminated string that the live torrent owns.
     let name3 = tor_file_name(tor, 3);
@@ -693,7 +694,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let mut i: tr_file_index_t = 0;
     while i < 4 {
 //|         EXPECT_STREQ(strings[i], tr_torrentFile(tor, i).name);
-        EXPECT_STREQ!(cs_opt(strings[i]), cs_opt(tr_torrentFile(tor, i).name));
+        EXPECT_STREQ!(cs_opt(strings[i]), cs_opt(tr_torrentFile(torr(tor), i).name));
 //|         testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
         // [deviation: rename_test.001] BUG-66: upstream discards this result; files 1 and 2 were deleted above and the torrent is incomplete, so they must stay absent
         if i == 1 || i == 2 {
@@ -726,7 +727,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     let mut i: tr_file_index_t = 0;
     while i < 4 {
 //|         EXPECT_STREQ(strings[i], tr_torrentFile(tor, i).name);
-        EXPECT_STREQ!(cs_opt(strings[i]), cs_opt(tr_torrentFile(tor, i).name));
+        EXPECT_STREQ!(cs_opt(strings[i]), cs_opt(tr_torrentFile(torr(tor), i).name));
 //|         testFileExistsAndConsistsOfThisString(tor, i, ExpectedContents[i]);
         // [deviation: rename_test.001] BUG-66: upstream discards this result; files 1 and 2 were deleted above and the torrent is incomplete, so they must stay absent
         if i == 1 || i == 2 {
@@ -761,25 +762,25 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|         "dmF0ZWkwZWVl");
     tor = this.createTorrentFromBase64Metainfo(ctor, c"ZDEwOmNyZWF0ZWQgYnkyNTpUcmFuc21pc3Npb24vMi42MSAoMTM0MDcpMTM6Y3JlYXRpb24gZGF0ZWkxMzU4NTU1NDIwZTg6ZW5jb2Rpbmc1OlVURi04NDppbmZvZDU6ZmlsZXNsZDY6bGVuZ3RoaTI4ZTQ6cGF0aGw3OkZlbGluYWU4OkFjaW5vbnl4NzpDaGVldGFoNzpDaGVzdGVyZWVkNjpsZW5ndGhpMTJlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNTpLeXBoaWVlZDY6bGVuZ3RoaTZlNDpwYXRobDc6RmVsaW5hZTU6RmVsaXM1OmNhdHVzNzpTYWZmcm9uZWVkNjpsZW5ndGhpMjFlNDpwYXRobDExOlBhbnRoZXJpbmFlODpQYW50aGVyYTU6VGlnZXI0OlRvbnllZWU0Om5hbWU3OkZlbGlkYWUxMjpwaWVjZSBsZW5ndGhpMzI3NjhlNjpwaWVjZXMyMDp27buFkmy8ICfNX4nsJmt0Ckm2Ljc6cHJpdmF0ZWkwZWVl".as_ptr());
 //|     EXPECT_TRUE(tr_isTorrent(tor));
-    EXPECT_TRUE!(tr_isTorrent(tor));
+    EXPECT_TRUE!(tr_isTorrent(torr(tor)));
 //|
 //|     // rename prefix of top
 //|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "Feli", "FelidaeX"));
     EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"Feli".as_ptr(), c"FelidaeX".as_ptr()));
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
-    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
+    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(torr(tor))));
 //|
 //|     // rename false path
 //|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "Felidae/FelinaeX", "Genus Felinae"));
     EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"Felidae/FelinaeX".as_ptr(), c"Genus Felinae".as_ptr()));
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
-    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
+    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(torr(tor))));
 //|
 //|     // rename filename collision
 //|     EXPECT_EQ(EINVAL, torrentRenameAndWait(tor, "Felidae/Felinae/Felis/catus/Kyphi", "Saffron"));
     EXPECT_EQ!(libc::EINVAL, RenameTest::torrentRenameAndWait(tor, c"Felidae/Felinae/Felis/catus/Kyphi".as_ptr(), c"Saffron".as_ptr()));
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
-    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
+    EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(torr(tor))));
 //|     /***
 //|     ****
 //|     ***/
@@ -836,13 +837,13 @@ TEST_F!(RenameTest, partialFile, |this| {
     let subpath2 = torr(tor).file_subpath(2);
     EXPECT_EQ!(sv!("files-filled-with-zeroes/512"), subpath2);
 //|     EXPECT_NE(0, tr_torrentFile(tor, 0).have);
-    EXPECT_NE!(0, tr_torrentFile(tor, 0).have);
+    EXPECT_NE!(0, tr_torrentFile(torr(tor), 0).have);
 //|     EXPECT_EQ(Length[0], tr_torrentFile(tor, 0).have + PieceSize);
-    EXPECT_EQ!(Length[0] as u64, tr_torrentFile(tor, 0).have.wrapping_add(PieceSize as u64));
+    EXPECT_EQ!(Length[0] as u64, tr_torrentFile(torr(tor), 0).have.wrapping_add(PieceSize as u64));
 //|     EXPECT_EQ(Length[1], tr_torrentFile(tor, 1).have);
-    EXPECT_EQ!(Length[1] as u64, tr_torrentFile(tor, 1).have);
+    EXPECT_EQ!(Length[1] as u64, tr_torrentFile(torr(tor), 1).have);
 //|     EXPECT_EQ(Length[2], tr_torrentFile(tor, 2).have);
-    EXPECT_EQ!(Length[2] as u64, tr_torrentFile(tor, 2).have);
+    EXPECT_EQ!(Length[2] as u64, tr_torrentFile(torr(tor), 2).have);
 //|     auto const* st = tr_torrentStat(tor);
     // SAFETY: tr_torrentStat returns the stat block of tor, which stays valid while tor is alive.
     let st = tor_stat(tor);
@@ -889,7 +890,7 @@ TEST_F!(RenameTest, partialFile, |this| {
 //|         auto const expected = tr_pathbuf{ tor->current_dir(), '/', strings[i] };
         let expected = tr_pathbuf::new__2((torr(tor).current_dir().sv(), b'/', strings[i]));
 //|         auto const actual = tr_torrentFindFile(tor, i);
-        let actual = tr_torrentFindFile(tor, i);
+        let actual = tr_torrentFindFile(torr(tor), i);
 //|         EXPECT_EQ(expected, actual);
         EXPECT_EQ!(expected.sv(), actual);
 //|     }

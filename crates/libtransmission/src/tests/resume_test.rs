@@ -351,7 +351,7 @@ impl ResumeTest {
 //|         {
         { let mut i: tr_file_index_t = 0; let n: tr_file_index_t = tor.file_count(); while i < n {
 //|             auto const file = tr_torrentFile(tor, i);
-            let file = tr_torrentFile(tor as *const tr_torrent, i);
+            let file = tr_torrentFile(torr(tor), i);
 //|             EXPECT_EQ(wanted[i], file.wanted) << " at file " << i;
             EXPECT_EQ!(wanted[i], file.wanted; " at file ", i);
 //|             EXPECT_EQ(priorities[i], file.priority) << " at file " << i;
@@ -901,7 +901,7 @@ TEST_F!(ResumeTest, outOfRangeNarrowingFieldsSkipped, |this| {
     EXPECT_NE!(std::ptr::null::<tr_torrent>(), tor);
     // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
     let tor_ref = unsafe { &*tor };
-    EXPECT_NE!(tr_priority_t(1), tr_torrentFile(tor, 0).priority);
+    EXPECT_NE!(tr_priority_t(1), tr_torrentFile(torr(tor), 0).priority);
     EXPECT_NE!(tr_ratiolimit(1), tor_ref.seed_ratio_mode());
     EXPECT_NE!(tr_idlelimit(1), tor_ref.idle_limit_mode());
     EXPECT_NE!(1u16, tor_ref.peer_limit());

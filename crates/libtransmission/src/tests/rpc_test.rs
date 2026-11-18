@@ -623,7 +623,7 @@ _ => {
 //|
 //|         // cleanup
 //|         tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 //|     }
 }
 //| }
@@ -690,7 +690,7 @@ EXPECT_EQ!(tag.unwrap(), 12345);
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 //| }
 });
 //|
@@ -770,7 +770,7 @@ EXPECT_FALSE!(response.has_value());
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 //| }
 });
 //|
@@ -1381,7 +1381,7 @@ EXPECT_EQ!(Vec::<tr_quark>::new(), unexpected_keys);
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 //| }
 });
 //|
@@ -1459,7 +1459,7 @@ EXPECT_EQ!(1, first_torrent_id.unwrap());
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 //| }
 });
 //|
@@ -1533,7 +1533,7 @@ EXPECT_EQ!(1, first_torrent_id.unwrap());
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 //| }
 });
 //|

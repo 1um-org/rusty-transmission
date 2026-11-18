@@ -172,9 +172,11 @@ impl Session {
         let hash = Arc::new(Mutex::new([0u8; 20]));
         let h2 = hash.clone();
         on_session(self, move || {
-            // SAFETY: tor is live until the removal below runs.
-            *h2.lock().unwrap() = unsafe { *(*tor).info_hash() };
-            tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+            // SAFETY: tor is live until the removal below runs; the reference is the only one in use on this thread.
+            let tor_ref = unsafe { &mut *tor };
+            *h2.lock().unwrap() = *tor_ref.info_hash();
+            tr_torrentRemove(tor_ref, false, None, std::ptr::null_mut());
+
         });
         let h = *hash.lock().unwrap();
         let sess = self.session as usize;

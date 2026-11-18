@@ -4210,7 +4210,7 @@ impl tr_session__LpdMediator {
         let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
 //|     if (!tr_isTorrent(tor) || !tor->allows_lpd())
         // SAFETY: tor is a live torrent of this session (as upstream)
-        if !tr_isTorrent(tor) || !unsafe { (*tor).allows_lpd() } {
+        if !tr_isTorrent(unsafe { &*tor }) || !unsafe { (*tor).allows_lpd() } {
 //|     {
 //|         return false;
             return false;
@@ -4287,7 +4287,8 @@ impl tr_session__LpdMediator {
 //|         if (tr_torrent* const tor = session_.torrents_.get(*digest); tr_isTorrent(tor))
             // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
             let tor: *mut tr_torrent = unsafe { (*self.session_).torrents_.get__2(&digest) };
-            if tr_isTorrent(tor) {
+            // SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
+            if tr_isTorrent(unsafe { &*tor }) {
 //|         {
 //|             tor->lpdAnnounceAt = announce_after;
                 // SAFETY: tor is a live torrent of this session (as upstream)
@@ -5119,7 +5120,8 @@ impl tr_session {
             // SAFETY: as above; the `&mut tr_torrents` is a temporary that ends when the candidate vector is built
             for tor in queue_helpers::get_next_queued_torrents(unsafe { (*this).torrents() }, dir, n_wanted).iter().copied() {
 //|             tr_torrentStartNow(tor);
-                tr_torrentStartNow(tor);
+                // SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
+                tr_torrentStartNow(unsafe { &mut *tor });
 //|
 //|             if (queue_start_callback_ != nullptr)
 //|             {
@@ -5928,7 +5930,8 @@ impl tr_session {
         // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); the `&mut tr_torrents` is a temporary that ends with the snapshot, so no borrow is live across tr_torrentChangeMyPort (re-entry path)
         let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents().iter().copied().collect() };
         for tor in torrents {
-            tr_torrentChangeMyPort(tor);
+            // SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
+            tr_torrentChangeMyPort(unsafe { &mut *tor });
         }
 //| }
     }

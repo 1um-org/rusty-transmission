@@ -131,7 +131,7 @@ TEST_F!(SessionTest, phase4_ltep_handshake_v_is_static_text, |this| {
         let v = ltep_handshake_v_via_socketpair(this, tor);
         EXPECT_EQ!(expected.clone(), v);
     }
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // ---- Rust-only section: BUG-04 remote-input bounds (PW-B1, PW-B2, PW-B5, PW-B6, PW-B7, PW-B8). No upstream
@@ -307,7 +307,7 @@ TEST_F!(SessionTest, bug04_entry_have_huge_without_metainfo, |this| {
     ASSERT_TRUE!(!tor.is_null());
     let out = bug04_feed(this, tor, false, None, &bug04_msg(4, &[0x0FFF_FFF0], &[]));
     EXPECT_EQ!(0, out.have_count);
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // PW-B2: a 0x7FFFFFFF length prefix on an unknown/LTEP id is refused with EMSGSIZE before it is buffered.
@@ -318,7 +318,7 @@ TEST_F!(SessionTest, bug04_entry_message_length_cap, |this| {
     wire.push(20);
     let out = bug04_feed(this, tor, false, None, &wire);
     EXPECT_TRUE!(out.events.iter().any(|e| e.0 == BUG04_ERR && e.1 == libc::EMSGSIZE));
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // PW-B8: FextReject whose offset runs past its piece must not unset the request of the aliased block (index 0 +
@@ -332,7 +332,7 @@ TEST_F!(SessionTest, bug04_entry_fext_reject_offset_outside_piece, |this| {
     let good = bug04_feed(this, tor, true, Some(5), &bug04_msg(16, &[2, 16384, 16384], &[]));
     EXPECT_TRUE!(!good.active_left);
     EXPECT_TRUE!(good.events.iter().any(|e| e.0 == BUG04_REJ));
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // PW-B8: Piece with a piece index past the last piece, or an offset past its piece, is refused with ERANGE.
@@ -344,7 +344,7 @@ TEST_F!(SessionTest, bug04_entry_piece_index_and_offset_outside_piece, |this| {
         let out = bug04_feed(this, tor, false, None, &bug04_msg(7, &[index, offset], &block));
         EXPECT_TRUE!(out.events.iter().any(|e| e.0 == BUG04_ERR && e.1 == libc::ERANGE));
     }
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // PW-B5: a ut_metadata Data message with a huge piece index must not overflow (debug panic on the parent).
@@ -356,7 +356,7 @@ TEST_F!(SessionTest, bug04_entry_ut_metadata_piece_overflow, |this| {
     tail.extend_from_slice(&[0u8; 8]);
     let out = bug04_feed(this, tor, false, None, &bug04_msg(20, &[], &tail));
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // PW-B7: an LTEP handshake with p = 70000 gives no GotPort, and ut_pex = 300 leaves ut_pex_id_ at 0 (observed as can_send_ut_pex).
@@ -368,7 +368,7 @@ TEST_F!(SessionTest, bug04_entry_ltep_port_and_ids_out_of_range, |this| {
     let out = bug04_feed(this, tor, false, None, &bug04_msg(20, &[], &tail));
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == tr_peer_event__Type::ClientGotPort.0));
     EXPECT_TRUE!(!out.ut_pex_sendable);
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // PW-B8: offset must start inside the piece and offset + length must not pass its end.
@@ -394,7 +394,7 @@ TEST_F!(SessionTest, bug38_entry_bitfield_payload_slice_path, |this| {
     let out = bug04_feed(this, tor, false, None, &bug04_msg(5, &[], &bits));
     EXPECT_EQ!(2, out.have_count);
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 TEST_F!(SessionTest, bug38_entry_piece_payload_slice_path, |this| {
@@ -408,5 +408,5 @@ TEST_F!(SessionTest, bug38_entry_piece_payload_slice_path, |this| {
     wire.extend_from_slice(&bug04_msg(7, &[1, 8192], &half));
     let out = bug04_feed(this, tor, false, None, &wire);
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });

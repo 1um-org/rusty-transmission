@@ -470,7 +470,8 @@ TEST_F!(AnnouncerTest, parseHttpAnnounceResponseDropsBadPeerPort, |this| {
 // Rust-only regression tests for ANNOUNCER-B1..B5 and UB-announcer-200 (BUG-23); upstream has no such tests.
 fn bug23_set_trackers(tor: *mut tr_torrent, list: &str) {
     let c = std::ffi::CString::new(list).unwrap();
-    assert!(tr_torrentSetTrackerList(tor, c.as_ptr()));
+    assert!(tr_torrentSetTrackerList(torr_mut(tor), Some(c.as_c_str())));
+
 }
 
 // the one raw access of these tests
@@ -489,7 +490,7 @@ TEST_F!(SessionTest, phase6_announcer_reset_keeps_callback, |this| {
     EXPECT_TRUE!(bug23_announcer(tor).callback.is_some());
     bug23_set_trackers(tor, "http://b1.example/announce");
     EXPECT_TRUE!(bug23_announcer(tor).callback.is_some());
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 TEST_F!(SessionTest, phase6_announcer_next_manual_announce_is_minimum, |this| {
@@ -509,7 +510,7 @@ TEST_F!(SessionTest, phase6_announcer_next_manual_announce_is_minimum, |this| {
     EXPECT_EQ!(3000, tr_announcerNextManualAnnounce(tor));
     tiers[0].isRunning = false;
     tiers[1].isRunning = false;
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 TEST_F!(SessionTest, phase6_announcer_reset_merges_tier_events, |this| {
@@ -526,7 +527,7 @@ TEST_F!(SessionTest, phase6_announcer_reset_merges_tier_events, |this| {
     let tiers = &bug23_announcer(tor).tiers;
     ASSERT_EQ!(1, tiers.len());
     EXPECT_TRUE!(tiers[0].announce_events.iter().any(|e| *e == TR_ANNOUNCE_EVENT_COMPLETED));
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 TEST_F!(SessionTest, phase6_announcer_tracker_view_saturates_counts, |this| {
@@ -544,7 +545,7 @@ TEST_F!(SessionTest, phase6_announcer_tracker_view_saturates_counts, |this| {
     EXPECT_EQ!(i32::MAX, view.leecherCount);
     EXPECT_EQ!(i32::MAX, view.downloadCount);
     EXPECT_EQ!(i32::MAX, view.downloader_count);
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // ANNOUNCER-B2 end to end: a huge interval stored by onAnnounceDone must not overflow the time sums
@@ -570,7 +571,7 @@ TEST_F!(SessionTest, phase6_announcer_done_huge_interval_clamped, |this| {
     EXPECT_EQ!(i32::MAX as i64, tier.announceMinIntervalSec);
     EXPECT_TRUE!(tier.manualAnnounceAllowedAt > tr_time());
     EXPECT_TRUE!(tier.announceAt > tr_time());
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
 // UB-announcer-200: a null scrape error message logs an empty message instead of panicking
@@ -587,5 +588,5 @@ TEST_F!(SessionTest, phase6_announcer_scrape_error_null_message, |this| {
     crate::announcer::on_scrape_done_helpers::on_scrape_error(session, tier, None);
     tr_logSetLevel(old_level);
     EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
-    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });

@@ -987,7 +987,7 @@ impl SessionTest {
 //|         };
         };
 //|         tr_torrentVerify(tor);
-        tr_torrentVerify(tor);
+        tr_torrentVerify(torr_mut(tor));
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
         ASSERT_TRUE!(self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting); "verify did not finish in 20 s");
@@ -1170,11 +1170,11 @@ pub(crate) fn torr_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
 }
 pub(crate) fn tor_stat<'a>(tor: *mut tr_torrent) -> &'a tr_stat {
     // SAFETY: tr_torrentStat returns a pointer to the torrent's own live stat block.
-    unsafe { &*tr_torrentStat(tor) }
+    unsafe { &*tr_torrentStat(torr_mut(tor)) }
 }
 pub(crate) fn tor_file_name<'a>(tor: *const tr_torrent, file: tr_file_index_t) -> &'a std::ffi::CStr {
     // SAFETY: tr_torrentFile returns a view whose name is a NUL-terminated string owned by the live torrent.
-    unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, file).name) }
+    unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(torr(tor), file).name) }
 }
 /// The bytes of a NUL-terminated C string handed out by the C-shaped test APIs.
 pub(crate) fn c_sv<'a>(p: *const c_char) -> &'a [u8] {

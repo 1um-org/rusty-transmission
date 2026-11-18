@@ -1,3 +1,4 @@
+#![deny(clippy::not_unsafe_ptr_arg_deref)] // BUG-13: no public fn dereferences a raw pointer argument
 use crate::*;
 use std::ffi::c_char;
 //@ upstream: libtransmission/torrent-ctor.h

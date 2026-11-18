@@ -584,7 +584,8 @@ mod p6_uc_tests {
         EXPECT_EQ!(0, tr_ioRead(tor_ref, &loc, &mut buf));
 
         // truncate file 0 (1 MiB of zeroes) to half of the first block, behind the daemon's back
-        let path = String::from_utf8(tr_torrentFindFile(tor, 0)).unwrap();
+        let path = String::from_utf8(tr_torrentFindFile(tor_ref, 0)).unwrap();
+
         std::fs::OpenOptions::new().write(true).open(&path).unwrap().set_len(8192).unwrap();
         let mut buf = vec![0xAAu8; 16384];
         EXPECT_NE!(0, tr_ioRead(tor_ref, &loc, &mut buf));

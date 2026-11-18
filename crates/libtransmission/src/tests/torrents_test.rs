@@ -46,7 +46,10 @@ pub type TorrentsTest = TransmissionTest;
 //| {
 TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     let _g = crate::shim::gtest::global_state_lock(); // [BUG-69] the log level/queue are process-global
+    // BUG-13: the torrent C-API takes references, so the torrent argument cannot be null. A torrent that belongs to no session fails `tr_isTorrent` the same way, so every call below logs once, as the null probes did. The unknown-id lookups return `None` (c40_regress.rs).
+    let mut orphan = tr_torrent::new(tr_torrent_metainfo::new());
 //|     tr_logFreeQueue(tr_logGetQueue());
+
     tr_logFreeQueue(tr_logGetQueue());
 //|     tr_logSetLevel(TR_LOG_WARN);
     tr_logSetLevel(TR_LOG_WARN);
@@ -57,257 +60,257 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     let mut expected_log_size: usize = 0;
 //|
 //|     tr_torrentSetSpeedLimit_KBps(nullptr, TR_UP, 0);
-    tr_torrentSetSpeedLimit_KBps(std::ptr::null_mut(), TR_UP, 0);
+    tr_torrentSetSpeedLimit_KBps(&mut orphan, TR_UP, 0);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentGetSpeedLimit_KBps(nullptr, TR_UP));
-    EXPECT_EQ!(0, tr_torrentGetSpeedLimit_KBps(std::ptr::null(), TR_UP));
+    EXPECT_EQ!(0, tr_torrentGetSpeedLimit_KBps(&orphan, TR_UP));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentUseSpeedLimit(nullptr, TR_UP, true);
-    tr_torrentUseSpeedLimit(std::ptr::null_mut(), TR_UP, true);
+    tr_torrentUseSpeedLimit(&mut orphan, TR_UP, true);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_FALSE(tr_torrentUsesSpeedLimit(nullptr, TR_UP));
-    EXPECT_FALSE!(tr_torrentUsesSpeedLimit(std::ptr::null(), TR_UP));
+    EXPECT_FALSE!(tr_torrentUsesSpeedLimit(&orphan, TR_UP));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentUseSessionLimits(nullptr, false);
-    tr_torrentUseSessionLimits(std::ptr::null_mut(), false);
+    tr_torrentUseSessionLimits(&mut orphan, false);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_FALSE(tr_torrentUsesSessionLimits(nullptr));
-    EXPECT_FALSE!(tr_torrentUsesSessionLimits(std::ptr::null()));
+    EXPECT_FALSE!(tr_torrentUsesSessionLimits(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetRatioMode(nullptr, TR_RATIOLIMIT_UNLIMITED);
-    tr_torrentSetRatioMode(std::ptr::null_mut(), TR_RATIOLIMIT_UNLIMITED);
+    tr_torrentSetRatioMode(&mut orphan, TR_RATIOLIMIT_UNLIMITED);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetRatioLimit(nullptr, 0.0);
-    tr_torrentSetRatioLimit(std::ptr::null_mut(), 0.0);
+    tr_torrentSetRatioLimit(&mut orphan, 0.0);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_DOUBLE_EQ(0.0, tr_torrentGetRatioLimit(nullptr));
-    EXPECT_DOUBLE_EQ!(0.0, tr_torrentGetRatioLimit(std::ptr::null()));
+    EXPECT_DOUBLE_EQ!(0.0, tr_torrentGetRatioLimit(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_FALSE(tr_torrentGetSeedRatio(nullptr, nullptr));
-    EXPECT_FALSE!(tr_torrentGetSeedRatio(std::ptr::null(), std::ptr::null_mut()));
+    EXPECT_FALSE!(tr_torrentGetSeedRatio(&orphan).is_some());
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetIdleMode(nullptr, TR_IDLELIMIT_GLOBAL);
-    tr_torrentSetIdleMode(std::ptr::null_mut(), TR_IDLELIMIT_GLOBAL);
+    tr_torrentSetIdleMode(&mut orphan, TR_IDLELIMIT_GLOBAL);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(TR_IDLELIMIT_GLOBAL, tr_torrentGetIdleMode(nullptr));
-    EXPECT_EQ!(TR_IDLELIMIT_GLOBAL, tr_torrentGetIdleMode(std::ptr::null()));
+    EXPECT_EQ!(TR_IDLELIMIT_GLOBAL, tr_torrentGetIdleMode(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetIdleLimit(nullptr, 0);
-    tr_torrentSetIdleLimit(std::ptr::null_mut(), 0);
+    tr_torrentSetIdleLimit(&mut orphan, 0);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentGetIdleLimit(nullptr));
-    EXPECT_EQ!(0, tr_torrentGetIdleLimit(std::ptr::null()));
+    EXPECT_EQ!(0, tr_torrentGetIdleLimit(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetQueuePosition(nullptr, 0);
-    tr_torrentSetQueuePosition(std::ptr::null_mut(), 0);
+    tr_torrentSetQueuePosition(&mut orphan, 0);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentRemove(nullptr, false, {}, nullptr);
-    tr_torrentRemove(std::ptr::null_mut(), false, None, std::ptr::null_mut());
+    tr_torrentRemove(&mut orphan, false, None, std::ptr::null_mut());
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetLocation(nullptr, nullptr, false, nullptr);
-    tr_torrentSetLocation(std::ptr::null_mut(), std::ptr::null(), false, std::ptr::null_mut());
+    tr_torrentSetLocation(&mut orphan, None, false, std::ptr::null_mut());
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetDownloadDir(nullptr, nullptr);
-    tr_torrentSetDownloadDir(std::ptr::null_mut(), std::ptr::null());
+    tr_torrentSetDownloadDir(&mut orphan, None);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_STREQ("", tr_torrentGetDownloadDir(nullptr));
-    EXPECT_STREQ!(c"", cs_opt(tr_torrentGetDownloadDir(std::ptr::null())));
+    EXPECT_STREQ!(c"", cs_opt(tr_torrentGetDownloadDir(&orphan)));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_STREQ("", tr_torrentGetCurrentDir(nullptr));
-    EXPECT_STREQ!(c"", cs_opt(tr_torrentGetCurrentDir(std::ptr::null())));
+    EXPECT_STREQ!(c"", cs_opt(tr_torrentGetCurrentDir(&orphan)));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentChangeMyPort(nullptr);
-    tr_torrentChangeMyPort(std::ptr::null_mut());
+    tr_torrentChangeMyPort(&mut orphan);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentManualUpdate(nullptr);
-    tr_torrentManualUpdate(std::ptr::null_mut());
+    tr_torrentManualUpdate(&mut orphan);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(nullptr, tr_torrentStat(nullptr));
-    EXPECT_EQ!(std::ptr::null(), tr_torrentStat(std::ptr::null_mut()));
+    EXPECT_EQ!(std::ptr::null(), tr_torrentStat(&mut orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentFile(nullptr, 0);
-    tr_torrentFile(std::ptr::null(), 0);
+    tr_torrentFile(&orphan, 0);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentFileCount(nullptr));
-    EXPECT_EQ!(0, tr_torrentFileCount(std::ptr::null()));
+    EXPECT_EQ!(0, tr_torrentFileCount(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentWebseed(nullptr, 0);
-    tr_torrentWebseed(std::ptr::null(), 0);
+    tr_torrentWebseed(&orphan, 0);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentWebseedCount(nullptr));
-    EXPECT_EQ!(0, tr_torrentWebseedCount(std::ptr::null()));
+    EXPECT_EQ!(0, tr_torrentWebseedCount(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentTracker(nullptr, 0);
-    tr_torrentTracker(std::ptr::null(), 0);
+    tr_torrentTracker(&orphan, 0);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentTrackerCount(nullptr));
-    EXPECT_EQ!(0, tr_torrentTrackerCount(std::ptr::null()));
+    EXPECT_EQ!(0, tr_torrentTrackerCount(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentView(nullptr);
-    tr_torrentView(std::ptr::null());
+    tr_torrentView(&orphan);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(""s, tr_torrentFilename(nullptr));
-    EXPECT_EQ!(b"".to_vec(), tr_torrentFilename(std::ptr::null()));
+    EXPECT_EQ!(b"".to_vec(), tr_torrentFilename(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentFilenameToBuf(nullptr, nullptr, 0));
-    EXPECT_EQ!(0, tr_torrentFilenameToBuf(std::ptr::null(), std::ptr::null_mut(), 0));
+    EXPECT_EQ!(0, tr_torrentFilenameToBuf(&orphan, &mut []));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(nullptr, tr_torrentPeers(nullptr, nullptr));
-    EXPECT_EQ!(std::ptr::null_mut(), tr_torrentPeers(std::ptr::null(), std::ptr::null_mut()));
+    EXPECT_EQ!(0, tr_torrentPeers(&orphan).len());
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentAvailability(nullptr, nullptr, 0);
-    tr_torrentAvailability(std::ptr::null(), std::ptr::null_mut(), 0);
+    tr_torrentAvailability(&orphan, &mut []);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentAmountFinished(nullptr, nullptr, 0);
-    tr_torrentAmountFinished(std::ptr::null(), std::ptr::null_mut(), 0);
+    tr_torrentAmountFinished(&orphan, &mut []);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentStart(nullptr);
-    tr_torrentStart(std::ptr::null_mut());
+    tr_torrentStart(&mut orphan);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentStartNow(nullptr);
-    tr_torrentStartNow(std::ptr::null_mut());
+    tr_torrentStartNow(&mut orphan);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentVerify(nullptr);
-    tr_torrentVerify(std::ptr::null_mut());
+    tr_torrentVerify(&mut orphan);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetFileDLs(nullptr, nullptr, 0, false);
-    tr_torrentSetFileDLs(std::ptr::null_mut(), std::ptr::null(), 0, false);
+    tr_torrentSetFileDLs(&mut orphan, &[], false);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(TR_PRI_NORMAL, tr_torrentGetPriority(nullptr));
-    EXPECT_EQ!(TR_PRI_NORMAL, tr_torrentGetPriority(std::ptr::null()));
+    EXPECT_EQ!(TR_PRI_NORMAL, tr_torrentGetPriority(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetPriority(nullptr, TR_PRI_NORMAL);
-    tr_torrentSetPriority(std::ptr::null_mut(), TR_PRI_NORMAL);
+    tr_torrentSetPriority(&mut orphan, TR_PRI_NORMAL);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetPeerLimit(nullptr, 0);
-    tr_torrentSetPeerLimit(std::ptr::null_mut(), 0);
+    tr_torrentSetPeerLimit(&mut orphan, 0);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentGetPeerLimit(nullptr));
-    EXPECT_EQ!(0, tr_torrentGetPeerLimit(std::ptr::null()));
+    EXPECT_EQ!(0, tr_torrentGetPeerLimit(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_FALSE(tr_torrentSetTrackerList(nullptr, nullptr));
-    EXPECT_FALSE!(tr_torrentSetTrackerList(std::ptr::null_mut(), std::ptr::null()));
+    EXPECT_FALSE!(tr_torrentSetTrackerList(&mut orphan, None));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(""s, tr_torrentGetTrackerList(nullptr));
-    EXPECT_EQ!(b"".to_vec(), tr_torrentGetTrackerList(std::ptr::null()));
+    EXPECT_EQ!(b"".to_vec(), tr_torrentGetTrackerList(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentGetTrackerListToBuf(nullptr, nullptr, 0));
-    EXPECT_EQ!(0, tr_torrentGetTrackerListToBuf(std::ptr::null(), std::ptr::null_mut(), 0));
+    EXPECT_EQ!(0, tr_torrentGetTrackerListToBuf(&orphan, &mut []));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(0, tr_torrentGetBytesLeftToAllocate(nullptr));
-    EXPECT_EQ!(0, tr_torrentGetBytesLeftToAllocate(std::ptr::null()));
+    EXPECT_EQ!(0, tr_torrentGetBytesLeftToAllocate(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_EQ(""s, tr_torrentFindFile(nullptr, 0));
-    EXPECT_EQ!(b"".to_vec(), tr_torrentFindFile(std::ptr::null(), 0));
+    EXPECT_EQ!(b"".to_vec(), tr_torrentFindFile(&orphan, 0));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentRenamePath(nullptr, nullptr, nullptr, {}, nullptr);
-    tr_torrentRenamePath(std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), None, std::ptr::null_mut());
+    tr_torrentRenamePath(&mut orphan, b"", b"", None, std::ptr::null_mut());
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentSetFilePriorities(nullptr, nullptr, 0, TR_PRI_NORMAL);
-    tr_torrentSetFilePriorities(std::ptr::null_mut(), std::ptr::null(), 0, TR_PRI_NORMAL);
+    tr_torrentSetFilePriorities(&mut orphan, &[], TR_PRI_NORMAL);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     EXPECT_FALSE(tr_torrentHasMetadata(nullptr));
-    EXPECT_FALSE!(tr_torrentHasMetadata(std::ptr::null()));
+    EXPECT_FALSE!(tr_torrentHasMetadata(&orphan));
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
@@ -560,7 +563,8 @@ TEST_F!(TorrentsPieceSpanTest, exposesFilePieceSpan, |this| {
 //|     auto tor = zeroTorrentInit(ZeroTorrentState::Complete);
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
 //|     auto file_view = tr_torrentFile(tor, 0);
-    let file_view = tr_torrentFile(tor, 0);
+    let file_view = tr_torrentFile(torr(tor), 0);
+
 //|     EXPECT_EQ(file_view.beginPiece, 0);
     EXPECT_EQ!(file_view.beginPiece, 0);
 //|     EXPECT_EQ(file_view.endPiece, 32);

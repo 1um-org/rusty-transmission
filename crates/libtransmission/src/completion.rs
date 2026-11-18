@@ -1,3 +1,4 @@
+#![deny(clippy::not_unsafe_ptr_arg_deref)] // BUG-13: no public fn dereferences a raw pointer argument
 use crate::*;
 //@ upstream: libtransmission/completion.h
 //| // This file Copyright © Mnemosyne LLC.

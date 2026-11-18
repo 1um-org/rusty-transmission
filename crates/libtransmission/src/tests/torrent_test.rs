@@ -77,7 +77,7 @@ TEST_F!(TorrentTest, queueMoveUp, |this| {
         i = i.wrapping_add(1); } }
 //|
 //|     tr_torrentsQueueMoveUp(move_torrents.data(), move_torrents.size());
-    tr_torrentsQueueMoveUp(move_torrents.as_ptr(), move_torrents.len());
+    tr_torrentsQueueMoveUp(&move_torrents);
 //|
 //|     for (size_t i = 0; i < ExpectedQueuePosition.size(); ++i)
 //|     {
@@ -125,7 +125,7 @@ TEST_F!(TorrentTest, queueMoveDown, |this| {
         i = i.wrapping_add(1); } }
 //|
 //|     tr_torrentsQueueMoveDown(move_torrents.data(), move_torrents.size());
-    tr_torrentsQueueMoveDown(move_torrents.as_ptr(), move_torrents.len());
+    tr_torrentsQueueMoveDown(&move_torrents);
 //|
 //|     for (size_t i = 0; i < ExpectedQueuePosition.size(); ++i)
 //|     {
@@ -157,7 +157,7 @@ TEST_F!(TorrentTest, useSessionLimitsAffectsBothDirections, |this| {
     EXPECT_TRUE!(down_honored);
 //|
 //|     tr_torrentUseSessionLimits(tor, false);
-    tr_torrentUseSessionLimits(tor, false);
+    tr_torrentUseSessionLimits(torr_mut(tor), false);
 //|     EXPECT_FALSE(tor->bandwidth().are_parent_limits_honored(TR_UP));
     // SAFETY: tor is the live torrent created above.
     let up_honored = unsafe { (*tor).bandwidth().are_parent_limits_honored(TR_UP) };
@@ -168,7 +168,7 @@ TEST_F!(TorrentTest, useSessionLimitsAffectsBothDirections, |this| {
     EXPECT_FALSE!(down_honored);
 //|
 //|     tr_torrentUseSessionLimits(tor, true);
-    tr_torrentUseSessionLimits(tor, true);
+    tr_torrentUseSessionLimits(torr_mut(tor), true);
 //|     EXPECT_TRUE(tor->bandwidth().are_parent_limits_honored(TR_UP));
     // SAFETY: tor is the live torrent created above.
     let up_honored = unsafe { (*tor).bandwidth().are_parent_limits_honored(TR_UP) };
@@ -214,7 +214,7 @@ TEST_F!(TorrentTest, queueMoveTop, |this| {
         i = i.wrapping_add(1); } }
 //|
 //|     tr_torrentsQueueMoveTop(move_torrents.data(), move_torrents.size());
-    tr_torrentsQueueMoveTop(move_torrents.as_ptr(), move_torrents.len());
+    tr_torrentsQueueMoveTop(&move_torrents);
 //|
 //|     for (size_t i = 0; i < ExpectedQueuePosition.size(); ++i)
 //|     {
@@ -262,7 +262,7 @@ TEST_F!(TorrentTest, queueMoveBottom, |this| {
         i = i.wrapping_add(1); } }
 //|
 //|     tr_torrentsQueueMoveBottom(move_torrents.data(), move_torrents.size());
-    tr_torrentsQueueMoveBottom(move_torrents.as_ptr(), move_torrents.len());
+    tr_torrentsQueueMoveBottom(&move_torrents);
 //|
 //|     for (size_t i = 0; i < ExpectedQueuePosition.size(); ++i)
 //|     {
