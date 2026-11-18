@@ -1,0 +1,24 @@
+daemon: -rwxr-xr-x  1 amartins  staff  4531944 Nov 18 04:43 /Users/amartins/Desktop/1um/rusty-transmission/target/c26w3root/target/linux/release/transmission-daemon
+HEAD: 86fdaf6aadd88e762ed0e2e2e8e068d8dbd82f40
+Creating torrent "/in/x.torrent"
+1 file, 25.17 MB
+96 pieces, 256 KiB each
+ done!
+run 1 seeding=1:      1    100%   25.17 MB  Done            0.0       0.0   0.00  Idle         blob.bin
+tracker started events: 1
+run 1 exit_after_session_close_s=10.97 (FinishedAt 2026-11-18T08:10:34.86867748Z)
+Closing transmission session... done.
+[2026-11-18T08:10:24.710+0000] inf session.rs:6663 Transmission version 4.1.4 (0) shutting down (session.rs:6663)
+[2026-11-18T08:10:24.710+0000] inf rpc_server.rs:2228 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2228)
+run 2 seeding=1:      1    100%   25.17 MB  Done            0.0       0.0   0.00  Idle         blob.bin
+tracker started events: 1
+run 2 exit_after_session_close_s=10.81 (FinishedAt 2026-11-18T08:10:53.82910229Z)
+[2026-11-18T08:10:43.809+0000] inf session.rs:6663 Transmission version 4.1.4 (0) shutting down (session.rs:6663)
+[2026-11-18T08:10:43.809+0000] inf rpc_server.rs:2228 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2228)
+Closing transmission session... done.
+run 3 seeding=1:      1    100%   25.17 MB  Done            0.0       0.0   0.00  Idle         blob.bin
+tracker started events: 1
+run 3 exit_after_session_close_s=10.91 (FinishedAt 2026-11-18T08:11:13.036633007Z)
+[2026-11-18T08:11:02.928+0000] inf session.rs:6663 Transmission version 4.1.4 (0) shutting down (session.rs:6663)
+[2026-11-18T08:11:02.929+0000] inf rpc_server.rs:2228 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2228)
+Closing transmission session... done.
