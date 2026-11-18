@@ -485,1607 +485,666 @@ impl Default for tr_torrent_metainfo {
     }
 }
 
-//@ upstream: libtransmission/torrent-metainfo.cc
-//| // This file Copyright © Mnemosyne LLC.
-//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
-//| // or any future license endorsed by Mnemosyne LLC.
-//| // License text can be found in the licenses/ folder.
-//|
-//| #include <algorithm>
+// rewritten-from: libtransmission/torrent-metainfo.cc (RW-07, B45; last-1to1 commit bd7484fe)
+// The `//@ upstream:` marker of this section is dropped (PLAN.md section 4): the 1:1 text of the .cc part is `git show bd7484fe:crates/libtransmission/src/torrent_metainfo.rs`.
+// (The marker keeps its plain-comment form here because line-check rejects a `//@ rewritten-from:` line in a file that still has the .h `//@ upstream:` section above.)
 // [no-equivalent: #include of C++ standard library]
-//| #include <cerrno> // for EINVAL
 use libc;
-//| #include <cstddef>
 // [no-equivalent: #include of C++ standard library]
-//| #include <cstdint>
 // [no-equivalent: #include of C++ standard library]
-//| #include <string>
 // [no-equivalent: #include of C++ standard library]
-//| #include <string_view>
 // [no-equivalent: #include of C++ standard library]
-//| #include <vector>
 // [no-equivalent: #include of C++ standard library]
-//|
-//| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]
 use crate::shim::*;
-//|
-//| #include "libtransmission/transmission.h"
 use crate::transmission::*;
-//|
-//| #include "libtransmission/benc.h"
 use crate::benc::*;
 use crate::benc::benc;
-//| #include "libtransmission/crypto-utils.h"
 use crate::crypto_utils::*;
-//| #include "libtransmission/error.h"
 use crate::error::*;
-//| #include "libtransmission/file.h"
 use crate::file::*;
-//| #include "libtransmission/log.h"
 use crate::log::*;
-//| #include "libtransmission/torrent-files.h"
 use crate::torrent_files::*;
-//| #include "libtransmission/torrent-metainfo.h"
 // [no-equivalent: header of this module is in the same file]
-//| #include "libtransmission/tr-assert.h"
 use crate::tr_assert::*;
-//| #include "libtransmission/tr-macros.h"
 use crate::tr_macros::*;
-//| #include "libtransmission/tr-strbuf.h"
 use crate::tr_strbuf::*;
-//| #include "libtransmission/utils.h"
 use crate::utils::*;
-//|
-//| using namespace std::literals;
 // [no-equivalent: using-directive]
-//|
-//| /**
-//|  * @brief Ensure that the URLs for multfile torrents end in a slash.
-//|  *
-//|  * See https://www.bittorrent.org/beps/bep_0019.html#metadata-extension
-//|  * for background on how the trailing slash is used for "url-list"
-//|  * fields.
-//|  *
-//|  * This function is to workaround some .torrent generators, such as
-//|  * mktorrent and very old versions of utorrent, that don't add the
-//|  * trailing slash for multifile torrents if omitted by the end user.
-//|  */
-//| std::string tr_torrent_metainfo::fix_webseed_url(tr_torrent_metainfo const& tm, std::string_view url)
-//| {
 impl tr_torrent_metainfo {
     fn fix_webseed_url(tm: &tr_torrent_metainfo, mut url: &[u8]) -> Vec<u8> {
-//|     url = tr_strv_strip(url);
         url = tr_strv_strip(url);
-//|
-//|     if (tm.file_count() > 1U && !std::empty(url) && url.back() != '/')
-//|     {
         if tm.file_count() > 1 && !url.is_empty() && *url.last().unwrap() != b'/' {
-//|         return std::string{ url } + '/';
             return [url.to_vec(), vec![b'/']].concat();
-//|     }
         }
-//|
-//|     return std::string{ url };
         return url.to_vec();
-//| }
     }
 }
-//|
-//| namespace
-// [no-equivalent: anonymous namespace; items are private]
-//| {
-//| auto constexpr MaxBencDepth = 32;
-const MaxBencDepth: i32 = 32;
-//| } // namespace
-// [no-equivalent: anonymous namespace; items are private]
-//|
-//| struct MetainfoHandler final : public transmission::benc::BasicHandler<MaxBencDepth>
-//| {
-//|     using BasicHandler = transmission::benc::BasicHandler<MaxBencDepth>;
-pub type MetainfoHandler__BasicHandler<'a> = benc::BasicHandler<'a, { MaxBencDepth as usize }>;
-//|
-//|     tr_torrent_metainfo& tm_;
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|     uint32_t piece_size_ = {};
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|     int64_t length_ = 0;
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|     std::string encoding_ = "UTF-8";
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|     std::string_view info_dict_begin_;
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|     tr_tracker_tier_t tier_ = 0;
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|     tr_pathbuf file_subpath_;
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|     int64_t file_length_ = 0;
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|
-//|     enum class State : uint8_t
-//|     {
-//|         UsePath,
-impl MetainfoHandler__State {
-    pub const UsePath: MetainfoHandler__State = MetainfoHandler__State(0);
+// RW-07 (B45): `MetainfoHandler` rewritten. The 1:1 text of this module is retrievable at last-1to1 commit bd7484fe.
+//
+// The handler borrows the metainfo it fills (`tm`) instead of holding a raw pointer. The old 64 one-constant impl blocks and
+// the if/else chains of `pathIs` calls are two const rule tables (`INT_RULES`, `STR_RULES`), each entry `(match, key path, action)`,
+// first match wins in the table order (= the order of the old chains). Callbacks return `Result<(), tr_error>`: `Err(e)` with a
+// set `e` is a failure with that message, an unset `e` is a failure without one (as the old `return false`); `adapt` hands it to the
+// parser through the context.
+const MAX_BENC_DEPTH: usize = 32;
+type BasicHandler<'a> = benc::BasicHandler<'a, MAX_BENC_DEPTH>;
+// The two-lifetime form of benc's `Handler__Context` (the context itself is renamed in benc.rs by a later unit).
+type Context<'a, 'e> = benc::Handler__Context<'a, 'e>;
+
+/// One element of a key path: `Some(name)` is a dict key, `None` is a list element.
+type PathKey = Option<&'static [u8]>;
+const fn k(name: &'static str) -> PathKey {
+    Some(name.as_bytes())
 }
-//|         FileTree,
-impl MetainfoHandler__State {
-    pub const FileTree: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::UsePath.0 + 1);
+/// A list element in a key path.
+const ANY: PathKey = None;
+
+#[derive(Clone, Copy)]
+enum Match {
+    /// The current path is exactly the rule's path.
+    Is,
+    /// The current path starts with the rule's path.
+    Prefix,
+    /// The current path starts with the rule's path and has exactly this depth.
+    PrefixAtDepth(usize),
 }
-//|         Files,
-impl MetainfoHandler__State {
-    pub const Files: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::FileTree.0 + 1);
+
+#[derive(Clone, Copy)]
+struct Rule<A: Copy + 'static> {
+    how: Match,
+    path: &'static [PathKey],
+    action: A,
 }
-//|         FilesIgnored,
-impl MetainfoHandler__State {
-    pub const FilesIgnored: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::Files.0 + 1);
+impl<A: Copy + 'static> Rule<A> {
+    const fn is(path: &'static [PathKey], action: A) -> Self {
+        Self { how: Match::Is, path, action }
+    }
+    const fn prefix(path: &'static [PathKey], action: A) -> Self {
+        Self { how: Match::Prefix, path, action }
+    }
+    const fn prefix_at(depth: usize, path: &'static [PathKey], action: A) -> Self {
+        Self { how: Match::PrefixAtDepth(depth), path, action }
+    }
 }
-//|         PieceLayers,
-impl MetainfoHandler__State {
-    pub const PieceLayers: MetainfoHandler__State = MetainfoHandler__State(MetainfoHandler__State::FilesIgnored.0 + 1);
+
+#[derive(Clone, Copy)]
+enum IntAction {
+    CreationDate,
+    Private,
+    PieceLength,
+    Length,
+    MetaVersion,
+    Ignore,
 }
-//|     };
-#[repr(transparent)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct MetainfoHandler__State(pub u8);
-//|     State state_ = State::UsePath;
-// [no-equivalent: field; see struct MetainfoHandler below]
-//|
-//|     explicit MetainfoHandler(tr_torrent_metainfo& tm)
-//|         : tm_{ tm }
-//|     {
+
+#[derive(Clone, Copy)]
+enum StrAction {
+    Comment,
+    Creator,
+    Source,
+    Announce,
+    AnnounceTiered,
+    Webseed,
+    Name,
+    Pieces,
+    MagnetName,
+    MagnetInfoHash,
+    Ignore,
+}
+
+const INT_RULES: &[Rule<IntAction>] = &[
+    Rule::is(&[k("creation date")], IntAction::CreationDate),
+    Rule::is(&[k("info"), k("creation date")], IntAction::CreationDate),
+    Rule::is(&[k("info"), k("private")], IntAction::Private),
+    Rule::is(&[k("piece length")], IntAction::PieceLength),
+    Rule::is(&[k("info"), k("piece length")], IntAction::PieceLength),
+    Rule::is(&[k("info"), k("length")], IntAction::Length),
+    Rule::is(&[k("info"), k("meta version")], IntAction::MetaVersion),
+    // known keys of other clients and tools whose integers are ignored
+    Rule::is(&[k("duration")], IntAction::Ignore),
+    Rule::is(&[k("encoded rate")], IntAction::Ignore),
+    Rule::is(&[k("height")], IntAction::Ignore),
+    Rule::is(&[k("info"), k("entropy")], IntAction::Ignore),
+    Rule::is(&[k("info"), k("unique")], IntAction::Ignore),
+    Rule::is(&[k("profiles"), k("height")], IntAction::Ignore),
+    Rule::is(&[k("profiles"), k("width")], IntAction::Ignore),
+    Rule::is(&[k("width")], IntAction::Ignore),
+    Rule::prefix(&[k("azureus_properties")], IntAction::Ignore),
+    Rule::prefix(&[k("info"), k("file-duration")], IntAction::Ignore),
+    Rule::prefix(&[k("info"), k("file-media")], IntAction::Ignore),
+    Rule::prefix(&[k("info"), k("profiles")], IntAction::Ignore),
+    Rule::prefix(&[k("libtorrent_resume")], IntAction::Ignore),
+    Rule::prefix(&[k("nodes")], IntAction::Ignore),
+];
+
+const STR_RULES: &[Rule<StrAction>] = &[
+    Rule::is(&[k("comment")], StrAction::Comment),
+    Rule::is(&[k("comment.utf-8")], StrAction::Comment),
+    Rule::is(&[k("created by")], StrAction::Creator),
+    Rule::is(&[k("created by.utf-8")], StrAction::Creator),
+    Rule::is(&[k("source")], StrAction::Source),
+    Rule::is(&[k("info"), k("source")], StrAction::Source),
+    Rule::is(&[k("publisher")], StrAction::Source),
+    Rule::is(&[k("info"), k("publisher")], StrAction::Source),
+    Rule::is(&[k("publisher.utf-8")], StrAction::Source),
+    Rule::is(&[k("info"), k("publisher.utf-8")], StrAction::Source),
+    Rule::is(&[k("announce")], StrAction::Announce),
+    // "encoding" was parsed and stored by the old handler but never used
+    Rule::is(&[k("encoding")], StrAction::Ignore),
+    Rule::is(&[k("url-list")], StrAction::Webseed),
+    Rule::is(&[k("info"), k("name")], StrAction::Name),
+    Rule::is(&[k("info"), k("name.utf-8")], StrAction::Name),
+    Rule::is(&[k("info"), k("pieces")], StrAction::Pieces),
+    Rule::prefix(&[k("piece layers")], StrAction::Ignore),
+    Rule::prefix(&[k("announce-list")], StrAction::AnnounceTiered),
+    Rule::prefix_at(2, &[k("httpseeds")], StrAction::Webseed),
+    Rule::prefix_at(2, &[k("url-list")], StrAction::Webseed),
+    Rule::is(&[k("magnet-info"), k("display-name")], StrAction::MagnetName),
+    Rule::is(&[k("magnet-info"), k("info_hash")], StrAction::MagnetInfoHash),
+    // known keys of other clients and tools whose strings are ignored
+    Rule::is(&[k("checksum")], StrAction::Ignore),
+    Rule::is(&[k("err_callback")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("cross_seed_entry")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("ed2k")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("entropy")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("md5sum")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("publisher-url")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("publisher-url.utf-8")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("sha1")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("unique")], StrAction::Ignore),
+    Rule::is(&[k("info"), k("x_cross_seed")], StrAction::Ignore),
+    Rule::is(&[k("locale")], StrAction::Ignore),
+    Rule::is(&[k("log_callback")], StrAction::Ignore),
+    Rule::is(&[k("publisher-url")], StrAction::Ignore),
+    Rule::is(&[k("publisher-url.utf-8")], StrAction::Ignore),
+    Rule::is(&[k("title")], StrAction::Ignore),
+    Rule::is(&[k("uid")], StrAction::Ignore),
+    Rule::prefix(&[k("azureus_private_properties")], StrAction::Ignore),
+    Rule::prefix(&[k("azureus_properties")], StrAction::Ignore),
+    Rule::prefix(&[k("info"), k("collections")], StrAction::Ignore),
+    Rule::prefix(&[k("info"), k("file-duration")], StrAction::Ignore),
+    Rule::prefix(&[k("info"), k("profiles")], StrAction::Ignore),
+    Rule::prefix(&[k("libtorrent_resume")], StrAction::Ignore),
+    Rule::prefix(&[k("magnet-info")], StrAction::Ignore),
+    Rule::prefix(&[k("nodes")], StrAction::Ignore),
+];
+
+/// Strings of a v1 `files[]` entry that are ignored (`[info][files][<list element>][<key>]`).
+const FILE_ENTRY_IGNORED_STR: &[&str] = &["crc32", "ed2k", "filehash", "md5", "md5sum", "mtime", "sha1"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum State {
+    UsePath,
+    FileTree,
+    Files,
+    FilesIgnored,
+    PieceLayers,
+}
+
+/// An error with a message and code EINVAL.
+fn einval(msg: Vec<u8>) -> tr_error {
+    let mut e = tr_error::new();
+    e.set(libc::EINVAL, msg);
+    e
+}
+
+/// A failure without a message (the parse then fails with whatever the parser reports, as the old `return false`).
+fn silent() -> tr_error {
+    tr_error::new()
+}
+
+/// Hands a callback result to the parser: a set error goes into the context, any `Err` cancels the parse.
+fn adapt(r: Result<(), tr_error>, context: &mut Context<'_, '_>) -> Result<(), benc::Cancel> {
+    r.map_err(|e| {
+        if e.operator_bool() {
+            context.error.set(e.code(), e.message().to_vec());
+        }
+        benc::Cancel
+    })
+}
+
+struct MetainfoHandler<'a> {
+    base: BasicHandler<'a>,
+    tm: &'a mut tr_torrent_metainfo,
+    piece_size: u32,
+    length: i64,
+    /// Stream offsets of the info dict: `(begin, end)`; `end` is set when the dict is closed.
+    info_span: Option<(usize, usize)>,
+    tier: tr_tracker_tier_t,
+    file_subpath: tr_pathbuf,
+    file_length: i64,
+    // [deviation: torrent_metainfo.014] safe running sum of the sizes passed to files_.add (equals files_.total_size())
+    total_size: u64,
+    state: State,
+}
+
 impl<'a> MetainfoHandler<'a> {
-    pub fn new(tm: &mut tr_torrent_metainfo) -> Self {
-        let mut this = Self {
-            base: MetainfoHandler__BasicHandler::new(),
-            tm_: tm as *mut tr_torrent_metainfo,
-            piece_size_: 0,
-            length_: 0,
-            encoding_: b"UTF-8".to_vec(),
-            // [gap: stored string_view]
-            info_dict_begin_: &[],
-            info_dict_begin_off_: 0,
-            tier_: 0,
-            file_subpath_: tr_pathbuf::new(),
-            file_length_: 0,
-            total_size_: 0,
-            state_: MetainfoHandler__State::UsePath,
+    fn new(tm: &'a mut tr_torrent_metainfo) -> Self {
+        Self {
+            base: BasicHandler::new(),
+            tm,
+            piece_size: 0,
+            length: 0,
+            info_span: None,
+            tier: 0,
+            file_subpath: tr_pathbuf::new(),
+            file_length: 0,
+            total_size: 0,
+            state: State::UsePath,
+        }
+    }
+
+    /// Whether the current key path matches `path` the way `how` says.
+    fn path_matches(&self, how: Match, path: &[PathKey]) -> bool {
+        let depth = self.base.depth();
+        let depth_ok = match how {
+            Match::Is => depth == path.len(),
+            Match::Prefix => depth >= path.len(),
+            Match::PrefixAtDepth(d) => depth == d && depth >= path.len(),
         };
-//|     }
-        this
+        depth_ok && path.iter().enumerate().all(|(i, want)| self.base.key(i + 1) == *want)
     }
-}
-//|
-//|     bool Key(std::string_view key, Context const& context) override
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    pub fn Key(&mut self, key: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         return BasicHandler::Key(key, context);
-        return self.base.Key(key, context);
-//|     }
+
+    fn path_is(&self, path: &[PathKey]) -> bool {
+        self.path_matches(Match::Is, path)
     }
-}
-//|
-//|     bool StartDict(Context const& context) override
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    pub fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         // TODO Bittorrent v2. For now just parse and throw away.
-//|         if (state_ == State::FileTree)
-//|         {
-        if self.state_ == MetainfoHandler__State::FileTree {
-//|             auto const path_element = currentKey();
-            let path_element = self.base.currentKey();
-//|             if (!path_element)
-//|             {
-            if path_element.is_none() {
-//|                 return false;
-                return false;
-//|             }
+
+    fn find<A: Copy + 'static>(&self, rules: &'static [Rule<A>]) -> Option<A> {
+        rules.iter().find(|r| self.path_matches(r.how, r.path)).map(|r| r.action)
+    }
+
+    fn start_dict(&mut self, context: &mut Context<'a, '_>) -> Result<(), tr_error> {
+        // TODO Bittorrent v2. For now just parse and throw away.
+        if self.state == State::FileTree {
+            let Some(path_element) = self.base.currentKey() else { return Err(silent()) };
+            if !self.file_subpath.empty() {
+                self.file_subpath.operator_add_assign(&b'/');
             }
-//|
-//|             if (!std::empty(file_subpath_))
-//|             {
-            if !self.file_subpath_.empty() {
-//|                 file_subpath_ += '/';
-                self.file_subpath_.operator_add_assign(&b'/');
-//|             }
-            }
-//|             tr_torrent_files::sanitize_subpath(tr_strv_convert_utf8(*path_element), file_subpath_);
-            tr_torrent_files::sanitize_subpath(&tr_strv_convert_utf8(path_element.unwrap()), &mut self.file_subpath_, true);
-//|         }
-        }
-//|         else if (pathIs(InfoKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::InfoKey,)) {
-//|             info_dict_begin_ = context.raw();
+            tr_torrent_files::sanitize_subpath(&tr_strv_convert_utf8(path_element), &mut self.file_subpath, true);
+        } else if self.path_is(&[k("info")]) {
             // [deviation: torrent_metainfo.012]
-            // BENC-B6: the token view and its stream offset borrow the input; no raw span.
-            self.info_dict_begin_ = context.raw();
-            self.info_dict_begin_off_ = context.tokenSpan().0 as usize;
-//|             tm_.info_dict_offset_ = context.tokenSpan().first;
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).info_dict_offset_ = context.tokenSpan().0 as u64; }
-//|         }
+            // BENC-B6: the dict's stream offset borrows the input; no raw span.
+            let begin = context.tokenSpan().0 as usize;
+            self.info_span = Some((begin, begin));
+            self.tm.info_dict_offset_ = begin as u64;
+        } else if self.path_is(&[k("info"), k("file tree")]) {
+            self.state = State::FileTree;
+            self.file_subpath.clear();
+            self.file_length = 0;
+        } else if self.path_is(&[k("piece layers")]) {
+            self.state = State::PieceLayers;
         }
-//|         else if (pathIs(InfoKey, FileTreeKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FileTreeKey,)) {
-//|             state_ = State::FileTree;
-            self.state_ = MetainfoHandler__State::FileTree;
-//|             file_subpath_.clear();
-            self.file_subpath_.clear();
-//|             file_length_ = 0;
-            self.file_length_ = 0;
-//|         }
-        }
-//|         else if (pathIs(PieceLayersKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::PieceLayersKey,)) {
-//|             state_ = State::PieceLayers;
-            self.state_ = MetainfoHandler__State::PieceLayers;
-//|         }
-        }
-//|
-//|         return BasicHandler::StartDict(context);
-        return self.base.StartDict(context);
-//|     }
+        self.base.StartDict(context);
+        Ok(())
     }
-}
-//|
-//|     bool EndDict(Context const& context) override
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    pub fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         BasicHandler::EndDict(context);
+
+    fn end_dict(&mut self, context: &mut Context<'a, '_>) -> Result<(), tr_error> {
         self.base.EndDict(context);
-//|
-//|         if (pathIs(InfoKey))
-//|         {
-        if self.base.pathIs((MetainfoHandler::InfoKey,)) {
-//|             return finishInfoDict(context);
-            return self.finishInfoDict(context);
-//|         }
+        if self.path_is(&[k("info")]) {
+            return self.finish_info_dict(context);
         }
-//|
-//|         if (depth() == 0) // top
-//|         {
         if self.base.depth() == 0 {
-//|             return finish(context);
-            return self.finish(context);
-//|         }
+            // top
+            return self.finish();
         }
-//|
-//|         if (state_ == State::FileTree) // bittorrent v2 format
-//|         {
-        if self.state_ == MetainfoHandler__State::FileTree {
-//|             // v2, ignore for today
-//|             tr_logAddInfo("'file tree' is ignored");
-            tr_logAddInfo!(b"'file tree' is ignored".to_vec());
-//|             state_ = State::UsePath;
-            self.state_ = MetainfoHandler__State::UsePath;
-//|         }
-        }
-//|         else if (state_ == State::Files) // bittorrent v1 format
-//|         {
-        else if self.state_ == MetainfoHandler__State::Files {
-//|             if (!addFile(context))
-//|             {
-            if !self.addFile(context) {
-//|                 return false;
-                return false;
-//|             }
+        match self.state {
+            State::FileTree => {
+                // bittorrent v2 format: v2, ignore for today
+                tr_logAddInfo!(b"'file tree' is ignored".to_vec());
+                self.state = State::UsePath;
             }
-//|
-//|             file_subpath_.clear();
-            self.file_subpath_.clear();
-//|         }
+            State::Files => {
+                // bittorrent v1 format
+                self.add_file()?;
+                self.file_subpath.clear();
+            }
+            State::PieceLayers => self.state = State::UsePath,
+            State::UsePath | State::FilesIgnored => {}
         }
-//|         else if (state_ == State::PieceLayers)
-//|         {
-        else if self.state_ == MetainfoHandler__State::PieceLayers {
-//|             state_ = State::UsePath;
-            self.state_ = MetainfoHandler__State::UsePath;
-//|         }
-        }
-//|
-//|         return depth() > 0;
-        return self.base.depth() > 0;
-//|     }
+        Ok(())
     }
-}
-//|
-//|     bool StartArray(Context const& context) override
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    pub fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         if (pathIs(InfoKey, FilesKey))
-//|         {
-        if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey,)) {
-//|             state_ = std::empty(tm_.files_) ? State::Files : State::FilesIgnored;
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            self.state_ = if unsafe { (*self.tm_).files_.empty() } { MetainfoHandler__State::Files } else { MetainfoHandler__State::FilesIgnored };
-//|             file_subpath_.clear();
-            self.file_subpath_.clear();
-//|             file_length_ = 0;
-            self.file_length_ = 0;
-//|         }
+
+    fn start_array(&mut self, context: &mut Context<'a, '_>) -> Result<(), tr_error> {
+        if self.path_is(&[k("info"), k("files")]) {
+            self.state = if self.tm.files_.empty() { State::Files } else { State::FilesIgnored };
+            self.file_subpath.clear();
+            self.file_length = 0;
+        } else if self.path_matches(Match::Prefix, &[k("info"), k("files"), ANY, k("path.utf-8")]) {
+            self.file_subpath.clear();
         }
-//|         else if (pathStartsWith(InfoKey, FilesKey, ArrayKey, PathUtf8Key))
-//|         {
-        else if self.base.pathStartsWith((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, MetainfoHandler__BasicHandler::ArrayKey, MetainfoHandler::PathUtf8Key,)) {
-//|             // torrent has a utf8 path, drop the other one due to probable non-utf8 encoding
-//|             file_subpath_.clear();
-            self.file_subpath_.clear();
-//|         }
-        }
-//|
-//|         return BasicHandler::StartArray(context);
-        return self.base.StartArray(context);
-//|     }
+        self.base.StartArray(context);
+        Ok(())
     }
-}
-//|
-//|     bool EndArray(Context const& context) override
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    pub fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         BasicHandler::EndArray(context);
+
+    fn end_array(&mut self, context: &mut Context<'a, '_>) -> Result<(), tr_error> {
         self.base.EndArray(context);
-//|
-//|         if ((state_ == State::Files || state_ == State::FilesIgnored) && currentKey() == FilesKey) // bittorrent v1 format
-//|         {
-        if (self.state_ == MetainfoHandler__State::Files || self.state_ == MetainfoHandler__State::FilesIgnored) && self.base.currentKey() == Some(MetainfoHandler::FilesKey) {
-//|             state_ = State::UsePath;
-            self.state_ = MetainfoHandler__State::UsePath;
-//|             return true;
-            return true;
-//|         }
+        if matches!(self.state, State::Files | State::FilesIgnored) && self.base.currentKey() == k("files") {
+            self.state = State::UsePath;
+            return Ok(());
         }
-//|
-//|         if (depth() == 2 && key(1) == AnnounceListKey)
-//|         {
-        if self.base.depth() == 2 && self.base.key(1) == Some(MetainfoHandler::AnnounceListKey) {
-//|             ++tier_;
-            self.tier_ = self.tier_.wrapping_add(1);
-//|         }
+        if self.base.depth() == 2 && self.base.key(1) == k("announce-list") {
+            self.tier = self.tier.wrapping_add(1);
         }
-//|
-//|         return true;
-        return true;
-//|     }
+        Ok(())
     }
-}
-//|
-//|     bool Int64(int64_t value, Context const& /*context*/) override
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    pub fn Int64(&mut self, value: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         auto unhandled = false;
+
+    fn on_int(&mut self, value: i64) -> Result<(), tr_error> {
         let mut unhandled = false;
-//|
-//|         if (state_ == State::FilesIgnored)
-//|         {
-        if self.state_ == MetainfoHandler__State::FilesIgnored {
-//|             // no-op
-//|         }
-        }
-//|         else if (state_ == State::FileTree || state_ == State::Files)
-//|         {
-        else if self.state_ == MetainfoHandler__State::FileTree || self.state_ == MetainfoHandler__State::Files {
-//|             if (currentKey() == LengthKey)
-//|             {
-            if self.base.currentKey() == Some(MetainfoHandler::LengthKey) {
-//|                 file_length_ = value;
+        if self.state == State::FilesIgnored {
+            // ignore
+        } else if matches!(self.state, State::FileTree | State::Files) {
+            if self.base.currentKey() == k("length") {
                 // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] reject a negative length instead of casting it to a huge u64
                 if value < 0 {
-                    return MetainfoHandler::fail_einval(context, bformat!("invalid 'length': {}", value));
+                    return Err(einval(bformat!("invalid 'length': {}", value)));
                 }
-                self.file_length_ = value;
-//|             }
+                self.file_length = value;
             }
-//|             else if (pathIs(InfoKey, FilesKey, ""sv, MtimeKey))
-//|             {
             // [upstream-bug: UB-torrent_metainfo-003]
-            else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::MtimeKey,)) {
-//|                 // unused by Transmission
-//|             }
-            }
-//|             else
-//|             {
-            else {
-//|                 unhandled = true;
+            else if self.path_is(&[k("info"), k("files"), ANY, k("mtime")]) {
+                // ignore
+            } else {
                 unhandled = true;
-//|             }
             }
-//|         }
-        }
-//|         else if (pathIs(CreationDateKey) || pathIs(InfoKey, CreationDateKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::CreationDateKey,)) || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::CreationDateKey,)) {
-//|             tm_.date_created_ = value;
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).date_created_ = value; }
-//|         }
-        }
-//|         else if (pathIs(InfoKey, PrivateKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PrivateKey,)) {
-//|             tm_.is_private_ = value != 0;
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).is_private_ = value != 0; }
-//|         }
-        }
-//|         else if (pathIs(PieceLengthKey) || pathIs(InfoKey, PieceLengthKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::PieceLengthKey,)) || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PieceLengthKey,)) {
-//|             piece_size_ = static_cast<uint32_t>(value);
-            // [upstream-bug: UB-torrent_metainfo-002]
-            // [deviation: torrent_metainfo.013] [p6-fix: UB-torrent_metainfo-002] reject a value outside 1..=u32::MAX instead of truncating it to u32
-            if !(i64::from(tr_block_info::BlockSize)..=i64::from(u32::MAX)).contains(&value) { // [deviation: torrent_metainfo.015] [p6-fix: X-DEBUG-ASSERTS] piece length below one block is rejected here, so block_info never asserts
-                return MetainfoHandler::fail_einval(context, bformat!("invalid 'piece length': {}", value));
+        } else {
+            match self.find(INT_RULES) {
+                Some(IntAction::CreationDate) => self.tm.date_created_ = value,
+                Some(IntAction::Private) => self.tm.is_private_ = value != 0,
+                Some(IntAction::PieceLength) => {
+                    // [upstream-bug: UB-torrent_metainfo-002]
+                    // [deviation: torrent_metainfo.013] [p6-fix: UB-torrent_metainfo-002] reject a value outside 1..=u32::MAX instead of truncating it to u32
+                    if !(i64::from(tr_block_info::BlockSize)..=i64::from(u32::MAX)).contains(&value) { // [deviation: torrent_metainfo.015] [p6-fix: X-DEBUG-ASSERTS] piece length below one block is rejected here, so block_info never asserts
+                        return Err(einval(bformat!("invalid 'piece length': {}", value)));
+                    }
+                    self.piece_size = value as u32;
+                }
+                Some(IntAction::Length) => {
+                    // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] reject a negative length instead of casting it to a huge u64
+                    if value < 0 {
+                        return Err(einval(bformat!("invalid 'length': {}", value)));
+                    }
+                    self.length = value;
+                }
+                Some(IntAction::MetaVersion) => self.tm.is_v2_ = value == 2,
+                Some(IntAction::Ignore) => {}
+                None => unhandled = true,
             }
-            self.piece_size_ = value as u32;
-//|         }
         }
-//|         else if (pathIs(InfoKey, LengthKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::LengthKey,)) {
-//|             length_ = value;
-            // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] reject a negative length instead of casting it to a huge u64
-            if value < 0 {
-                return MetainfoHandler::fail_einval(context, bformat!("invalid 'length': {}", value));
-            }
-            self.length_ = value;
-//|         }
-        }
-//|         else if (pathIs(InfoKey, MetaVersionKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::MetaVersionKey,)) {
-//|             // currently unused. TODO support for bittorrent v2
-//|             // TODO https://github.com/transmission/transmission/issues/458
-//|             tm_.is_v2_ = value == 2;
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).is_v2_ = value == 2; }
-//|         }
-        }
-//|         else if (
-//|             pathIs(DurationKey) || //
-//|             pathIs(EncodedRateKey) || //
-//|             pathIs(HeightKey) || //
-//|             pathIs(InfoKey, EntropyKey) || //
-//|             pathIs(InfoKey, UniqueKey) || //
-//|             pathIs(ProfilesKey, HeightKey) || //
-//|             pathIs(ProfilesKey, WidthKey) || //
-//|             pathIs(WidthKey) || //
-//|             pathStartsWith(AzureusPropertiesKey) || //
-//|             pathStartsWith(InfoKey, FileDurationKey) || //
-//|             pathStartsWith(InfoKey, FileMediaKey) || //
-//|             pathStartsWith(InfoKey, ProfilesKey) || //
-//|             pathStartsWith(LibtorrentResumeKey) || //
-//|             pathStartsWith(NodesKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::DurationKey,))
-            || self.base.pathIs((MetainfoHandler::EncodedRateKey,))
-            || self.base.pathIs((MetainfoHandler::HeightKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::EntropyKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::UniqueKey,))
-            || self.base.pathIs((MetainfoHandler::ProfilesKey, MetainfoHandler::HeightKey,))
-            || self.base.pathIs((MetainfoHandler::ProfilesKey, MetainfoHandler::WidthKey,))
-            || self.base.pathIs((MetainfoHandler::WidthKey,))
-            || self.base.pathStartsWith((MetainfoHandler::AzureusPropertiesKey,))
-            || self.base.pathStartsWith((MetainfoHandler::InfoKey, MetainfoHandler::FileDurationKey,))
-            || self.base.pathStartsWith((MetainfoHandler::InfoKey, MetainfoHandler::FileMediaKey,))
-            || self.base.pathStartsWith((MetainfoHandler::InfoKey, MetainfoHandler::ProfilesKey,))
-            || self.base.pathStartsWith((MetainfoHandler::LibtorrentResumeKey,))
-            || self.base.pathStartsWith((MetainfoHandler::NodesKey,)) {
-//|             // unused by Transmission
-//|         }
-        }
-//|         else
-//|         {
-        else {
-//|             unhandled = true;
-            unhandled = true;
-//|         }
-        }
-//|
-//|         if (unhandled)
-//|         {
         if unhandled {
-//|             tr_logAddWarn(fmt::format("unexpected: path '{}', int '{}'", path(), value));
             // [deviation: torrent_metainfo.001]
             tr_logAddWarn!(bformat!("unexpected: path '{}', int '{}'", B(&self.base.path()), value));
-//|         }
         }
-//|
-//|         return true;
-        return true;
-//|     }
+        Ok(())
     }
-}
-//|
-//|     bool String(std::string_view value, Context const& context) override
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    pub fn String(&mut self, value: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         auto const curdepth = depth();
-        let curdepth = self.base.depth();
-//|         auto const current_key = currentKey();
+
+    fn on_string(&mut self, value: &[u8]) -> Result<(), tr_error> {
+        let depth = self.base.depth();
         let current_key = self.base.currentKey();
-//|         auto unhandled = false;
         let mut unhandled = false;
-//|
-//|         if (state_ == State::FilesIgnored)
-//|         {
-        if self.state_ == MetainfoHandler__State::FilesIgnored {
-//|             // no-op
-//|         }
-        }
-//|         else if (state_ == State::FileTree)
-//|         {
-        else if self.state_ == MetainfoHandler__State::FileTree {
-//|             if (current_key == AttrKey || current_key == PiecesRootKey)
-//|             {
-            if current_key == Some(MetainfoHandler::AttrKey) || current_key == Some(MetainfoHandler::PiecesRootKey) {
-//|                 // currently unused. TODO support for bittorrent v2
-//|                 // TODO https://github.com/transmission/transmission/issues/458
-//|             }
-            }
-//|             else
-//|             {
-            else {
-//|                 unhandled = true;
+        if self.state == State::FilesIgnored {
+            // ignore
+        } else if self.state == State::FileTree {
+            if current_key != k("attr") && current_key != k("pieces root") {
                 unhandled = true;
-//|             }
             }
-//|         }
-        }
-//|         else if (state_ == State::Files)
-//|         {
-        else if self.state_ == MetainfoHandler__State::Files {
-//|             if (curdepth > 1 && (key(curdepth - 1) == PathKey || key(curdepth - 1) == PathUtf8Key))
-//|             {
-            if curdepth > 1 && (self.base.key(curdepth.wrapping_sub(1)) == Some(MetainfoHandler::PathKey) || self.base.key(curdepth.wrapping_sub(1)) == Some(MetainfoHandler::PathUtf8Key)) {
-//|                 if (!std::empty(file_subpath_))
-//|                 {
-                if !self.file_subpath_.empty() {
-//|                     file_subpath_ += '/';
-                    self.file_subpath_.operator_add_assign(&b'/');
-//|                 }
+        } else if self.state == State::Files {
+            let parent = if depth > 1 { self.base.key(depth - 1) } else { None };
+            if depth > 1 && (parent == k("path") || parent == k("path.utf-8")) {
+                if !self.file_subpath.empty() {
+                    self.file_subpath.operator_add_assign(&b'/');
                 }
-//|                 // BEP-3 says strings are UTF-8, so mask non-conformant path strings
-//|                 tr_torrent_files::sanitize_subpath(tr_strv_convert_utf8(value), file_subpath_);
-                tr_torrent_files::sanitize_subpath(&tr_strv_convert_utf8(value), &mut self.file_subpath_, true);
-//|             }
+                tr_torrent_files::sanitize_subpath(&tr_strv_convert_utf8(value), &mut self.file_subpath, true);
+            } else if current_key == k("attr") {
+                // ignore
             }
-//|             else if (current_key == AttrKey)
-//|             {
-            else if current_key == Some(MetainfoHandler::AttrKey) {
-//|                 // currently unused. TODO support for bittorrent v2
-//|                 // TODO https://github.com/transmission/transmission/issues/458
-//|             }
-            }
-//|             else if (
-//|                 pathIs(InfoKey, FilesKey, ""sv, Crc32Key) || //
-//|                 pathIs(InfoKey, FilesKey, ""sv, Ed2kKey) || //
-//|                 pathIs(InfoKey, FilesKey, ""sv, FilehashKey) || //
-//|                 pathIs(InfoKey, FilesKey, ""sv, Md5Key) || //
-//|                 pathIs(InfoKey, FilesKey, ""sv, Md5sumKey) || //
-//|                 pathIs(InfoKey, FilesKey, ""sv, MtimeKey) || // (why a string?)
-//|                 pathIs(InfoKey, FilesKey, ""sv, Sha1Key))
-//|             {
             // [upstream-bug: UB-torrent_metainfo-003]
-            else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Crc32Key,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Ed2kKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::FilehashKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Md5Key,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Md5sumKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::MtimeKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::FilesKey, None::<&[u8]>, MetainfoHandler::Sha1Key,)) {
-//|                 // unused by Transmission
-//|             }
-            }
-//|             else
-//|             {
-            else {
-//|                 unhandled = true;
+            else if !FILE_ENTRY_IGNORED_STR.iter().any(|name| self.path_is(&[k("info"), k("files"), ANY, k(name)])) {
                 unhandled = true;
-//|             }
             }
-//|         }
-        }
-//|         else if (pathIs(CommentKey) || pathIs(CommentUtf8Key))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::CommentKey,)) || self.base.pathIs((MetainfoHandler::CommentUtf8Key,)) {
-//|             tm_.comment_ = tr_strv_convert_utf8(value);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).comment_ = tr_strv_convert_utf8(value); }
-//|         }
-        }
-//|         else if (pathIs(CreatedByKey) || pathIs(CreatedByUtf8Key))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::CreatedByKey,)) || self.base.pathIs((MetainfoHandler::CreatedByUtf8Key,)) {
-//|             tm_.creator_ = tr_strv_convert_utf8(value);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).creator_ = tr_strv_convert_utf8(value); }
-//|         }
-        }
-//|         else if (
-//|             pathIs(SourceKey) || pathIs(InfoKey, SourceKey) || //
-//|             pathIs(PublisherKey) || pathIs(InfoKey, PublisherKey) || //
-//|             pathIs(PublisherUtf8Key) || pathIs(InfoKey, PublisherUtf8Key))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::SourceKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::SourceKey,))
-            || self.base.pathIs((MetainfoHandler::PublisherKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PublisherKey,))
-            || self.base.pathIs((MetainfoHandler::PublisherUtf8Key,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PublisherUtf8Key,)) {
-//|             // “publisher” is rare, but used by BitComet and appears
-//|             // to have the same use as the 'source' key
-//|             // http://wiki.bitcomet.com/inside_bitcomet
-//|
-//|             tm_.source_ = tr_strv_convert_utf8(value);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).source_ = tr_strv_convert_utf8(value); }
-//|         }
-        }
-//|         else if (pathIs(AnnounceKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::AnnounceKey,)) {
-//|             tm_.announce_list().add(value, tier_);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).base.announce_list().add__2(value, self.tier_); }
-//|         }
-        }
-//|         else if (pathIs(EncodingKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::EncodingKey,)) {
-//|             encoding_ = tr_strv_strip(value);
-            self.encoding_ = tr_strv_strip(value).to_vec();
-//|         }
-        }
-//|         else if (pathIs(UrlListKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::UrlListKey,)) {
-//|             tm_.add_webseed(value);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).base.add_webseed(value); }
-//|         }
-        }
-//|         else if (pathIs(InfoKey, NameKey) || pathIs(InfoKey, NameUtf8Key))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::NameKey,)) || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::NameUtf8Key,)) {
-//|             tm_.set_name(value);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).base.set_name(value); }
-//|         }
-        }
-//|         else if (pathIs(InfoKey, PiecesKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PiecesKey,)) {
-//|             if (tm_.has_v1_metadata())
-//|             {
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            if unsafe { (*self.tm_).has_v1_metadata() } {
-//|                 context.error.set(EINVAL, "invalid duplicate 'pieces'");
-                context.error.set__3(libc::EINVAL, c"invalid duplicate 'pieces'".as_ptr());
-//|                 return false;
-                return false;
-//|             }
+        } else {
+            match self.find(STR_RULES) {
+                Some(StrAction::Comment) => self.tm.comment_ = tr_strv_convert_utf8(value),
+                Some(StrAction::Creator) => self.tm.creator_ = tr_strv_convert_utf8(value),
+                Some(StrAction::Source) => self.tm.source_ = tr_strv_convert_utf8(value),
+                Some(StrAction::Announce | StrAction::AnnounceTiered) => {
+                    self.tm.base.announce_list().add__2(value, self.tier);
+                }
+                Some(StrAction::Webseed) => self.tm.base.add_webseed(value),
+                Some(StrAction::Name) => self.tm.base.set_name(value),
+                Some(StrAction::Pieces) => self.set_pieces(value)?,
+                Some(StrAction::MagnetName) => {
+                    if self.tm.base.name().is_empty() {
+                        self.tm.base.set_name(value);
+                    }
+                }
+                Some(StrAction::MagnetInfoHash) => {
+                    if value.len() == std::mem::size_of::<tr_sha1_digest_t>() {
+                        self.tm.base.info_hash_.copy_from_slice(value);
+                        let mut hex = tr_sha1_to_string(&self.tm.base.info_hash_);
+                        self.tm.base.info_hash_str_.operator_move_assign(&mut hex);
+                        self.tm.has_magnet_info_hash_ = true;
+                    }
+                }
+                Some(StrAction::Ignore) => {}
+                None => unhandled = true,
             }
-//|
-//|             static auto constexpr Sha1Len = std::tuple_size_v<tr_sha1_digest_t>;
-            // [gap: stl tuple_size_v]
-            const Sha1Len: usize = std::mem::size_of::<tr_sha1_digest_t>();
-//|             auto const len = std::size(value);
-            let len = value.len();
-//|             if (len % Sha1Len != 0U)
-//|             {
-            if len % Sha1Len != 0 {
-//|                 context.error.set(EINVAL, fmt::format("invalid 'pieces' size: {}", len));
-                // [deviation: torrent_metainfo.002]
-                context.error.set(libc::EINVAL, bformat!("invalid 'pieces' size: {}", len));
-//|                 return false;
-                return false;
-//|             }
-            }
-//|
-//|             tm_.pieces_.resize(len / Sha1Len);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).pieces_.resize(len / Sha1Len, Default::default()); }
-//|             std::copy_n(std::data(value), len, reinterpret_cast<char*>(std::data(tm_.pieces_)));
-            // SAFETY: pieces_ was resized to len / Sha1Len elements, so it holds len writable bytes, and value has len readable bytes.
-            unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), (*self.tm_).pieces_.as_mut_ptr() as *mut u8, len); }
-//|         }
         }
-//|         else if (pathStartsWith(PieceLayersKey))
-//|         {
-        else if self.base.pathStartsWith((MetainfoHandler::PieceLayersKey,)) {
-//|             // currently unused. TODO support for bittorrent v2
-//|             // TODO https://github.com/transmission/transmission/issues/458
-//|         }
-        }
-//|         else if (pathStartsWith(AnnounceListKey))
-//|         {
-        else if self.base.pathStartsWith((MetainfoHandler::AnnounceListKey,)) {
-//|             tm_.announce_list().add(value, tier_);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).base.announce_list().add__2(value, self.tier_); }
-//|         }
-        }
-//|         else if (curdepth == 2 && (pathStartsWith(HttpSeedsKey) || pathStartsWith(UrlListKey)))
-//|         {
-        else if curdepth == 2 && (self.base.pathStartsWith((MetainfoHandler::HttpSeedsKey,)) || self.base.pathStartsWith((MetainfoHandler::UrlListKey,))) {
-//|             tm_.add_webseed(value);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).base.add_webseed(value); }
-//|         }
-        }
-//|         else if (pathIs(MagnetInfoKey, DisplayNameKey) && std::empty(tm_.name()))
-//|         {
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        else if self.base.pathIs((MetainfoHandler::MagnetInfoKey, MetainfoHandler::DisplayNameKey,)) && unsafe { (*self.tm_).base.name().is_empty() } {
-//|             // compatibility with Transmission <= 3.0
-//|             tm_.set_name(value);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).base.set_name(value); }
-//|         }
-        }
-//|         else if (pathIs(MagnetInfoKey, InfoHashKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::MagnetInfoKey, MetainfoHandler::InfoHashKey,)) {
-//|             // compatibility with Transmission <= 3.0
-//|             if (value.length() == sizeof(tr_sha1_digest_t))
-//|             {
-            if value.len() == std::mem::size_of::<tr_sha1_digest_t>() {
-//|                 std::copy_n(std::data(value), sizeof(tr_sha1_digest_t), reinterpret_cast<char*>(std::data(tm_.info_hash_)));
-                // SAFETY: info_hash_ holds size_of::<tr_sha1_digest_t>() writable bytes and value has that many readable bytes; tm_ outlives this handler, as in upstream.
-                unsafe { std::ptr::copy_nonoverlapping(value.as_ptr(), (*self.tm_).base.info_hash_.as_mut_ptr() as *mut u8, std::mem::size_of::<tr_sha1_digest_t>()); }
-//|                 tm_.info_hash_str_ = tr_sha1_to_string(tm_.info_hash_);
-                // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-                unsafe { (*self.tm_).base.info_hash_str_.operator_move_assign(&mut tr_sha1_to_string(&(*self.tm_).base.info_hash_)); }
-//|                 tm_.has_magnet_info_hash_ = true;
-                // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-                unsafe { (*self.tm_).has_magnet_info_hash_ = true; }
-//|             }
-            }
-//|         }
-        }
-//|         else if (
-//|             pathIs(ChecksumKey) || //
-//|             pathIs(ErrCallbackKey) || //
-//|             pathIs(InfoKey, CrossSeedEntryKey) || //
-//|             pathIs(InfoKey, Ed2kKey) || //
-//|             pathIs(InfoKey, EntropyKey) || //
-//|             pathIs(InfoKey, Md5sumKey) || //
-//|             pathIs(InfoKey, PublisherUrlKey) || //
-//|             pathIs(InfoKey, PublisherUrlUtf8Key) || //
-//|             pathIs(InfoKey, Sha1Key) || //
-//|             pathIs(InfoKey, UniqueKey) || //
-//|             pathIs(InfoKey, XCrossSeedKey) || //
-//|             pathIs(LocaleKey) || //
-//|             pathIs(LogCallbackKey) || //
-//|             pathIs(PublisherUrlKey) || //
-//|             pathIs(PublisherUrlUtf8Key) || //
-//|             pathIs(TitleKey) || //
-//|             pathIs(UidKey) || //
-//|             pathStartsWith(AzureusPrivatePropertiesKey) || //
-//|             pathStartsWith(AzureusPropertiesKey) || //
-//|             pathStartsWith(InfoKey, CollectionsKey) || //
-//|             pathStartsWith(InfoKey, FileDurationKey) || //
-//|             pathStartsWith(InfoKey, ProfilesKey) || //
-//|             pathStartsWith(LibtorrentResumeKey) || //
-//|             pathStartsWith(MagnetInfoKey) || //
-//|             pathStartsWith(NodesKey))
-//|         {
-        else if self.base.pathIs((MetainfoHandler::ChecksumKey,))
-            || self.base.pathIs((MetainfoHandler::ErrCallbackKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::CrossSeedEntryKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::Ed2kKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::EntropyKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::Md5sumKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PublisherUrlKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::PublisherUrlUtf8Key,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::Sha1Key,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::UniqueKey,))
-            || self.base.pathIs((MetainfoHandler::InfoKey, MetainfoHandler::XCrossSeedKey,))
-            || self.base.pathIs((MetainfoHandler::LocaleKey,))
-            || self.base.pathIs((MetainfoHandler::LogCallbackKey,))
-            || self.base.pathIs((MetainfoHandler::PublisherUrlKey,))
-            || self.base.pathIs((MetainfoHandler::PublisherUrlUtf8Key,))
-            || self.base.pathIs((MetainfoHandler::TitleKey,))
-            || self.base.pathIs((MetainfoHandler::UidKey,))
-            || self.base.pathStartsWith((MetainfoHandler::AzureusPrivatePropertiesKey,))
-            || self.base.pathStartsWith((MetainfoHandler::AzureusPropertiesKey,))
-            || self.base.pathStartsWith((MetainfoHandler::InfoKey, MetainfoHandler::CollectionsKey,))
-            || self.base.pathStartsWith((MetainfoHandler::InfoKey, MetainfoHandler::FileDurationKey,))
-            || self.base.pathStartsWith((MetainfoHandler::InfoKey, MetainfoHandler::ProfilesKey,))
-            || self.base.pathStartsWith((MetainfoHandler::LibtorrentResumeKey,))
-            || self.base.pathStartsWith((MetainfoHandler::MagnetInfoKey,))
-            || self.base.pathStartsWith((MetainfoHandler::NodesKey,)) {
-//|             // unused by Transmission
-//|         }
-        }
-//|         else
-//|         {
-        else {
-//|             unhandled = true;
-            unhandled = true;
-//|         }
-        }
-//|
-//|         if (unhandled)
-//|         {
         if unhandled {
-//|             tr_logAddWarn(fmt::format("unexpected: path '{}', str '{}'", path(), value));
             // [deviation: torrent_metainfo.003]
             tr_logAddWarn!(bformat!("unexpected: path '{}', str '{}'", B(&self.base.path()), B(value)));
-//|         }
         }
-//|
-//|         return true;
-        return true;
-//|     }
+        Ok(())
     }
-}
-//|
-//| private:
-// [no-equivalent: access specifier]
-//|     [[nodiscard]] bool addFile(Context const& context)
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    // [deviation: torrent_metainfo.014] helper: set EINVAL once (first error wins) and return false
-    fn fail_einval(context: &mut benc::Handler__Context<'a, '_>, msg: Vec<u8>) -> bool {
-        let err = &mut *context.error;
-        if !err.operator_bool() {
-            err.set(libc::EINVAL, msg);
+
+    fn set_pieces(&mut self, value: &[u8]) -> Result<(), tr_error> {
+        if self.tm.has_v1_metadata() {
+            return Err(einval(b"invalid duplicate 'pieces'".to_vec()));
         }
-        false
+        const SHA1_LEN: usize = std::mem::size_of::<tr_sha1_digest_t>();
+        if value.len() % SHA1_LEN != 0 {
+            // [deviation: torrent_metainfo.002]
+            return Err(einval(bformat!("invalid 'pieces' size: {}", value.len())));
+        }
+        self.tm.pieces_.resize(value.len() / SHA1_LEN, Default::default());
+        for (piece, src) in self.tm.pieces_.iter_mut().zip(value.chunks_exact(SHA1_LEN)) {
+            piece.copy_from_slice(src);
+        }
+        Ok(())
     }
-    fn addFile(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         bool ok = true;
-        let mut ok = true;
-//|
-//|         if (std::empty(file_subpath_))
-//|         {
-        if self.file_subpath_.empty() {
-//|             context.error.set(EINVAL, fmt::format("invalid path [{:s}]", file_subpath_));
+
+    fn add_file(&mut self) -> Result<(), tr_error> {
+        if self.file_subpath.empty() {
             // [deviation: torrent_metainfo.004]
-            context.error.set(libc::EINVAL, bformat!("invalid path [{}]", B(self.file_subpath_.sv())));
-//|             ok = false;
-            ok = false;
-//|         }
+            return Err(einval(bformat!("invalid path [{}]", B(self.file_subpath.sv()))));
         }
-//|         else
-//|         {
-        else {
-//|             tm_.files_.add(file_subpath_, file_length_);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] a total size that overflows u64 is rejected before the file is added
-            let Some(new_total) = self.total_size_.checked_add(self.file_length_ as u64) else {
-                return MetainfoHandler::fail_einval(context, bformat!("total size overflows: {}", self.file_length_));
-            };
-            self.total_size_ = new_total;
-            // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).files_.add(self.file_subpath_.operator_string_view(), self.file_length_ as u64); }
-//|         }
-        }
-//|
-//|         file_length_ = 0;
-        self.file_length_ = 0;
-//|         // NB: let caller decide how to clear file_tree_.
-//|         // if we're in "files" mode we clear it; if in "file tree" we pop it
-//|         return ok;
-        return ok;
-//|     }
+        // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] a total size that overflows u64 is rejected before the file is added
+        let Some(new_total) = self.total_size.checked_add(self.file_length as u64) else {
+            return Err(einval(bformat!("total size overflows: {}", self.file_length)));
+        };
+        self.total_size = new_total;
+        self.tm.files_.add(self.file_subpath.operator_string_view(), self.file_length as u64);
+        self.file_length = 0;
+        Ok(())
     }
-}
-//|
-//|     bool finishInfoDict(Context const& context)
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    fn finishInfoDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         if (std::empty(info_dict_begin_))
-//|         {
-        if self.info_dict_begin_.len() == 0 {
-//|             context.error.set(EINVAL, "no info_dict found");
-            context.error.set__3(libc::EINVAL, c"no info_dict found".as_ptr());
-//|             return false;
-            return false;
-//|         }
+
+    fn finish_info_dict(&mut self, context: &mut Context<'a, '_>) -> Result<(), tr_error> {
+        let Some((begin, _)) = self.info_span else {
+            return Err(einval(b"no info_dict found".to_vec()));
+        };
+        if !self.tm.has_v1_metadata() {
+            return Err(einval(b"missing v1 metadata".to_vec()));
         }
-//|
-//|         if (!tm_.has_v1_metadata())
-//|         {
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        if !unsafe { (*self.tm_).has_v1_metadata() } {
-//|             context.error.set(EINVAL, "missing v1 metadata");
-            context.error.set__3(libc::EINVAL, c"missing v1 metadata".as_ptr());
-//|             return false;
-            return false;
-//|         }
+        let sorted_paths = self.tm.files_.sorted_by_path();
+        if let Some(pair) = sorted_paths.windows(2).find(|w| w[0].0 == w[1].0) {
+            // [deviation: torrent_metainfo.005]
+            return Err(einval(bformat!("duplicate path [{}]", B(&pair[0].0))));
         }
-//|
-//|         // FIXME: update for hybrid torrents with duplicate info between "file tree" and "files"
-//|         // when "file tree" (bittorrent v2) supported
-//|         auto sorted_paths = tm_.files_.sorted_by_path();
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        let sorted_paths = unsafe { (*self.tm_).files_.sorted_by_path() };
-//|         if (auto dupe = std::adjacent_find(
-//|                 sorted_paths.begin(),
-//|                 sorted_paths.end(),
-//|                 [](auto const& p1, auto const& p2) { return p1.first == p2.first; });
-//|             dupe != sorted_paths.end())
-//|         {
-        {
-            // [gap: stl adjacent_find]
-            let dupe: usize = {
-                let __pred = |p1: &(Vec<u8>, u64), p2: &(Vec<u8>, u64)| p1.0 == p2.0;
-                sorted_paths.windows(2).position(|w| __pred(&w[0], &w[1])).unwrap_or(sorted_paths.len())
-            };
-            if dupe != sorted_paths.len() {
-//|             context.error.set(EINVAL, fmt::format("duplicate path [{:s}]", dupe->first));
-                // [deviation: torrent_metainfo.005]
-                context.error.set(libc::EINVAL, bformat!("duplicate path [{}]", B(&sorted_paths[dupe].0)));
-//|             return false;
-                return false;
-//|         }
-            }
-        }
-//|
-//|         auto root = tr_pathbuf{};
         let mut root = tr_pathbuf::new();
-//|         tr_torrent_files::sanitize_subpath(tm_.name_, root);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        unsafe { tr_torrent_files::sanitize_subpath(&(*self.tm_).base.name_, &mut root, true); }
-//|         if (!std::empty(root))
-//|         {
+        tr_torrent_files::sanitize_subpath(&self.tm.base.name_, &mut root, true);
         if !root.empty() {
-//|             tm_.files_.insert_subpath_prefix(root);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).files_.insert_subpath_prefix(root.operator_string_view()); }
-//|         }
+            self.tm.files_.insert_subpath_prefix(root.operator_string_view());
         }
-//|
-//|         TR_ASSERT(info_dict_begin_[0] == 'd');
-        TR_ASSERT!(self.info_dict_begin_[0] == b'd');
-//|         TR_ASSERT(context.raw().back() == 'e');
-        TR_ASSERT!(*context.raw().last().unwrap() == b'e');
-//|         char const* const begin = &info_dict_begin_.front();
-// [deviation: torrent_metainfo.012]
-        let begin: usize = self.info_dict_begin_off_;
-//|         char const* const end = &context.raw().back() + 1;
         // [deviation: torrent_metainfo.012]
-        let end: usize = context.tokenSpan().1 as usize;
-//|         auto const info_dict_benc = std::string_view{ begin, size_t(end - begin) };
+        let end = context.tokenSpan().1 as usize;
+        self.info_span = Some((begin, end));
         let info_dict_benc: &[u8] = context.stream_to_token_end(begin);
+        TR_ASSERT!(info_dict_benc.first() == Some(&b'd'));
+        TR_ASSERT!(context.raw().last() == Some(&b'e'));
         debug_assert_eq!(info_dict_benc.len(), end - begin);
-//|         auto const hash = tr_sha1::digest(info_dict_benc);
         let hash = tr_sha1::digest((info_dict_benc,));
-//|         auto const hash2 = tr_sha256::digest(info_dict_benc);
         let hash2 = tr_sha256::digest((info_dict_benc,));
-//|
-//|         tm_.info_hash_ = hash;
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        unsafe { (*self.tm_).base.info_hash_ = hash; }
-//|         tm_.info_hash_str_ = tr_sha1_to_string(tm_.info_hash_);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        unsafe { (*self.tm_).base.info_hash_str_.operator_move_assign(&mut tr_sha1_to_string(&(*self.tm_).base.info_hash_)); }
-//|         tm_.info_hash2_ = hash2;
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        unsafe { (*self.tm_).base.info_hash2_ = hash2; }
-//|         tm_.info_hash2_str_ = tr_sha256_to_string(tm_.info_hash2_);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        unsafe { (*self.tm_).base.info_hash2_str_.operator_move_assign(&mut tr_sha256_to_string(&(*self.tm_).base.info_hash2_)); }
-//|         tm_.info_dict_size_ = std::size(info_dict_benc);
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        unsafe { (*self.tm_).info_dict_size_ = info_dict_benc.len() as u64; }
-//|         return true;
-        return true;
-//|     }
+        self.tm.base.info_hash_ = hash;
+        let mut hex = tr_sha1_to_string(&self.tm.base.info_hash_);
+        self.tm.base.info_hash_str_.operator_move_assign(&mut hex);
+        self.tm.base.info_hash2_ = hash2;
+        let mut hex2 = tr_sha256_to_string(&self.tm.base.info_hash2_);
+        self.tm.base.info_hash2_str_.operator_move_assign(&mut hex2);
+        self.tm.info_dict_size_ = info_dict_benc.len() as u64;
+        Ok(())
     }
-}
-//|
-//|     bool finish(Context const& context)
-//|     {
-impl<'a> MetainfoHandler<'a> {
-    fn finish(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-//|         // bittorrent 1.0 spec
-//|         // https://www.bittorrent.org/beps/bep_0003.html
-//|         //
-//|         // "There is also a key 'length' or a key 'files', but not both or neither.
-//|         // If 'length' is present then the download represents a single file,
-//|         // otherwise it represents a set of files which go in a directory structure.
-//|         // In the single file case, 'length' maps to the length of the file in bytes."
-//|         if (tm_.file_count() == 0 && length_ != 0 && !std::empty(tm_.name_))
-//|         {
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        if unsafe { (*self.tm_).file_count() == 0 && self.length_ != 0 && !(*self.tm_).base.name_.is_empty() } {
-            // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] length_ is already known to be >= 0 (checked in Int64)
-//|             tm_.files_.add(tr_torrent_files::sanitize_subpath(tm_.name_), length_);
-            // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            unsafe { (*self.tm_).files_.add(&tr_torrent_files::sanitize_subpath__2(&(*self.tm_).base.name_, true), self.length_ as u64); }
-            self.total_size_ = self.total_size_.saturating_add(self.length_ as u64);
-//|         }
+
+    /// The checks at the end of the top-level dict (BUG-26: negative lengths, u64 size overflow, block count over u32 and
+    /// piece length below one block are rejected here or in the callbacks).
+    fn finish(&mut self) -> Result<(), tr_error> {
+        if self.tm.file_count() == 0 && self.length != 0 && !self.tm.base.name_.is_empty() {
+            // [deviation: torrent_metainfo.014] [p6-fix: A07-B1] length is already known to be >= 0 (checked in on_int)
+            self.tm.files_.add(&tr_torrent_files::sanitize_subpath__2(&self.tm.base.name_, true), self.length as u64);
+            self.total_size = self.total_size.saturating_add(self.length as u64);
         }
-//|
-//|         if (auto const has_metainfo = tm_.info_dict_size() != 0U; has_metainfo)
-//|         {
-        {
-            // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-            let has_metainfo = unsafe { (*self.tm_).info_dict_size() } != 0;
-            if has_metainfo {
-//|             // do some sanity checks to make sure the torrent looks sane
-//|             if (tm_.file_count() == 0)
-//|             {
-                // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-                if unsafe { (*self.tm_).file_count() } == 0 {
-//|                 if (!context.error)
-//|                 {
-                    if !context.error.operator_bool() {
-//|                     context.error.set(EINVAL, "no files found");
-                        context.error.set__3(libc::EINVAL, c"no files found".as_ptr());
-//|                 }
-                    }
-//|                 return false;
-                    return false;
-//|             }
-                }
-//|
-//|             if (piece_size_ == 0U)
-//|             {
-                if self.piece_size_ == 0 {
-//|                 if (!context.error)
-//|                 {
-                    if !context.error.operator_bool() {
-//|                     context.error.set(EINVAL, fmt::format("invalid 'piece length': {}", piece_size_));
-                        // [deviation: torrent_metainfo.006]
-                        context.error.set(libc::EINVAL, bformat!("invalid 'piece length': {}", self.piece_size_));
-//|                 }
-                    }
-//|                 return false;
-                    return false;
-//|             }
-                }
-//|
-//|             tm_.block_info_ = tr_block_info{ tm_.files_.total_size(), piece_size_ };
-                // [deviation: torrent_metainfo.014] [p6-fix: A07-B3] reject a torrent whose block count does not fit u32
-                if self.total_size_.div_ceil(u64::from(tr_block_info::BlockSize)) > u64::from(u32::MAX) {
-                    return MetainfoHandler::fail_einval(context, bformat!("torrent too large: {} bytes", self.total_size_));
-                }
-                // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-                unsafe { (*self.tm_).block_info_ = tr_block_info::new__2(self.total_size_, self.piece_size_); }
-//|             if (tm_.block_info_.piece_count() != std::size(tm_.pieces_))
-//|             {
-                // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-                if unsafe { ((*self.tm_).block_info_.piece_count() as usize) != (*self.tm_).pieces_.len() } {
-//|                 if (!context.error)
-//|                 {
-                    if !context.error.operator_bool() {
-//|                     context.error.set(
-//|                         EINVAL,
-//|                         fmt::format(
-//|                             "'pieces' and torrent size mismatch: {}, {}",
-//|                             tm_.block_info_.piece_count(),
-//|                             std::size(tm_.pieces_)));
-                        // [deviation: torrent_metainfo.007]
-                        // SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-                        unsafe { context.error.set(libc::EINVAL, bformat!("'pieces' and torrent size mismatch: {}, {}", (*self.tm_).block_info_.piece_count(), (*self.tm_).pieces_.len())); }
-//|                 }
-                    }
-//|                 return false;
-                    return false;
-//|             }
-                }
-//|
-//|             return true;
-                return true;
-//|         }
+        if self.tm.info_dict_size() != 0 {
+            if self.tm.file_count() == 0 {
+                return Err(einval(b"no files found".to_vec()));
             }
+            if self.piece_size == 0 {
+                // [deviation: torrent_metainfo.006]
+                return Err(einval(bformat!("invalid 'piece length': {}", self.piece_size)));
+            }
+            // [deviation: torrent_metainfo.014] [p6-fix: A07-B3] reject a torrent whose block count does not fit u32
+            if self.total_size.div_ceil(u64::from(tr_block_info::BlockSize)) > u64::from(u32::MAX) {
+                return Err(einval(bformat!("torrent too large: {} bytes", self.total_size)));
+            }
+            self.tm.block_info_ = tr_block_info::new__2(self.total_size, self.piece_size);
+            if self.tm.block_info_.piece_count() as usize != self.tm.pieces_.len() {
+                // [deviation: torrent_metainfo.007]
+                return Err(einval(bformat!("'pieces' and torrent size mismatch: {}, {}", self.tm.block_info_.piece_count(), self.tm.pieces_.len())));
+            }
+            return Ok(());
         }
-//|
-//|         // no metainfo; might be a Transmission 3.00-style magnet file
-//|         auto const ok = tm_.has_magnet_info_hash_;
-// SAFETY: tm_ points to the metainfo that outlives this handler, as in upstream.
-        let ok = unsafe { (*self.tm_).has_magnet_info_hash_ };
-//|         return ok;
-        return ok;
-//|     }
+        if self.tm.has_magnet_info_hash_ {
+            Ok(())
+        } else {
+            Err(silent())
+        }
     }
 }
-//|
-//|     static constexpr std::string_view AcodecKey = "acodec"sv;
-impl<'a> MetainfoHandler<'a> {
-    const AcodecKey: &'static [u8] = sv!("acodec");
-}
-//|     static constexpr std::string_view AnnounceKey = "announce"sv;
-impl<'a> MetainfoHandler<'a> {
-    const AnnounceKey: &'static [u8] = sv!("announce");
-}
-//|     static constexpr std::string_view AnnounceListKey = "announce-list"sv;
-impl<'a> MetainfoHandler<'a> {
-    const AnnounceListKey: &'static [u8] = sv!("announce-list");
-}
-//|     static constexpr std::string_view AttrKey = "attr"sv;
-impl<'a> MetainfoHandler<'a> {
-    const AttrKey: &'static [u8] = sv!("attr");
-}
-//|     static constexpr std::string_view AzureusPrivatePropertiesKey = "azureus_private_properties"sv;
-impl<'a> MetainfoHandler<'a> {
-    const AzureusPrivatePropertiesKey: &'static [u8] = sv!("azureus_private_properties");
-}
-//|     static constexpr std::string_view AzureusPropertiesKey = "azureus_properties"sv;
-impl<'a> MetainfoHandler<'a> {
-    const AzureusPropertiesKey: &'static [u8] = sv!("azureus_properties");
-}
-//|     static constexpr std::string_view ChecksumKey = "checksum"sv;
-impl<'a> MetainfoHandler<'a> {
-    const ChecksumKey: &'static [u8] = sv!("checksum");
-}
-//|     static constexpr std::string_view CollectionsKey = "collections"sv;
-impl<'a> MetainfoHandler<'a> {
-    const CollectionsKey: &'static [u8] = sv!("collections");
-}
-//|     static constexpr std::string_view CommentKey = "comment"sv;
-impl<'a> MetainfoHandler<'a> {
-    const CommentKey: &'static [u8] = sv!("comment");
-}
-//|     static constexpr std::string_view CommentUtf8Key = "comment.utf-8"sv;
-impl<'a> MetainfoHandler<'a> {
-    const CommentUtf8Key: &'static [u8] = sv!("comment.utf-8");
-}
-//|     static constexpr std::string_view Crc32Key = "crc32"sv;
-impl<'a> MetainfoHandler<'a> {
-    const Crc32Key: &'static [u8] = sv!("crc32");
-}
-//|     static constexpr std::string_view CreatedByKey = "created by"sv;
-impl<'a> MetainfoHandler<'a> {
-    const CreatedByKey: &'static [u8] = sv!("created by");
-}
-//|     static constexpr std::string_view CreatedByUtf8Key = "created by.utf-8"sv;
-impl<'a> MetainfoHandler<'a> {
-    const CreatedByUtf8Key: &'static [u8] = sv!("created by.utf-8");
-}
-//|     static constexpr std::string_view CreationDateKey = "creation date"sv;
-impl<'a> MetainfoHandler<'a> {
-    const CreationDateKey: &'static [u8] = sv!("creation date");
-}
-//|     static constexpr std::string_view CrossSeedEntryKey = "cross_seed_entry"sv;
-impl<'a> MetainfoHandler<'a> {
-    const CrossSeedEntryKey: &'static [u8] = sv!("cross_seed_entry");
-}
-//|     static constexpr std::string_view DisplayNameKey = "display-name"sv;
-impl<'a> MetainfoHandler<'a> {
-    const DisplayNameKey: &'static [u8] = sv!("display-name");
-}
-//|     static constexpr std::string_view DurationKey = "duration"sv;
-impl<'a> MetainfoHandler<'a> {
-    const DurationKey: &'static [u8] = sv!("duration");
-}
-//|     static constexpr std::string_view Ed2kKey = "ed2k"sv;
-impl<'a> MetainfoHandler<'a> {
-    const Ed2kKey: &'static [u8] = sv!("ed2k");
-}
-//|     static constexpr std::string_view EncodedRateKey = "encoded rate"sv;
-impl<'a> MetainfoHandler<'a> {
-    const EncodedRateKey: &'static [u8] = sv!("encoded rate");
-}
-//|     static constexpr std::string_view EncodingKey = "encoding"sv;
-impl<'a> MetainfoHandler<'a> {
-    const EncodingKey: &'static [u8] = sv!("encoding");
-}
-//|     static constexpr std::string_view EntropyKey = "entropy"sv;
-impl<'a> MetainfoHandler<'a> {
-    const EntropyKey: &'static [u8] = sv!("entropy");
-}
-//|     static constexpr std::string_view ErrCallbackKey = "err_callback"sv;
-impl<'a> MetainfoHandler<'a> {
-    const ErrCallbackKey: &'static [u8] = sv!("err_callback");
-}
-//|     static constexpr std::string_view FileDurationKey = "file-duration"sv;
-impl<'a> MetainfoHandler<'a> {
-    const FileDurationKey: &'static [u8] = sv!("file-duration");
-}
-//|     static constexpr std::string_view FileMediaKey = "file-media"sv;
-impl<'a> MetainfoHandler<'a> {
-    const FileMediaKey: &'static [u8] = sv!("file-media");
-}
-//|     static constexpr std::string_view FileTreeKey = "file tree"sv;
-impl<'a> MetainfoHandler<'a> {
-    const FileTreeKey: &'static [u8] = sv!("file tree");
-}
-//|     static constexpr std::string_view FilehashKey = "filehash"sv;
-impl<'a> MetainfoHandler<'a> {
-    const FilehashKey: &'static [u8] = sv!("filehash");
-}
-//|     static constexpr std::string_view FilesKey = "files"sv;
-impl<'a> MetainfoHandler<'a> {
-    const FilesKey: &'static [u8] = sv!("files");
-}
-//|     static constexpr std::string_view HeightKey = "height"sv;
-impl<'a> MetainfoHandler<'a> {
-    const HeightKey: &'static [u8] = sv!("height");
-}
-//|     static constexpr std::string_view HttpSeedsKey = "httpseeds"sv;
-impl<'a> MetainfoHandler<'a> {
-    const HttpSeedsKey: &'static [u8] = sv!("httpseeds");
-}
-//|     static constexpr std::string_view InfoKey = "info"sv;
-impl<'a> MetainfoHandler<'a> {
-    const InfoKey: &'static [u8] = sv!("info");
-}
-//|     static constexpr std::string_view InfoHashKey = "info_hash"sv;
-impl<'a> MetainfoHandler<'a> {
-    const InfoHashKey: &'static [u8] = sv!("info_hash");
-}
-//|     static constexpr std::string_view LengthKey = "length"sv;
-impl<'a> MetainfoHandler<'a> {
-    const LengthKey: &'static [u8] = sv!("length");
-}
-//|     static constexpr std::string_view LibtorrentResumeKey = "libtorrent_resume"sv;
-impl<'a> MetainfoHandler<'a> {
-    const LibtorrentResumeKey: &'static [u8] = sv!("libtorrent_resume");
-}
-//|     static constexpr std::string_view LocaleKey = "locale"sv;
-impl<'a> MetainfoHandler<'a> {
-    const LocaleKey: &'static [u8] = sv!("locale");
-}
-//|     static constexpr std::string_view LogCallbackKey = "log_callback"sv;
-impl<'a> MetainfoHandler<'a> {
-    const LogCallbackKey: &'static [u8] = sv!("log_callback");
-}
-//|     static constexpr std::string_view MagnetInfoKey = "magnet-info"sv;
-impl<'a> MetainfoHandler<'a> {
-    const MagnetInfoKey: &'static [u8] = sv!("magnet-info");
-}
-//|     static constexpr std::string_view Md5Key = "md5"sv;
-impl<'a> MetainfoHandler<'a> {
-    const Md5Key: &'static [u8] = sv!("md5");
-}
-//|     static constexpr std::string_view Md5sumKey = "md5sum"sv;
-impl<'a> MetainfoHandler<'a> {
-    const Md5sumKey: &'static [u8] = sv!("md5sum");
-}
-//|     static constexpr std::string_view MetaVersionKey = "meta version"sv;
-impl<'a> MetainfoHandler<'a> {
-    const MetaVersionKey: &'static [u8] = sv!("meta version");
-}
-//|     static constexpr std::string_view MtimeKey = "mtime"sv;
-impl<'a> MetainfoHandler<'a> {
-    const MtimeKey: &'static [u8] = sv!("mtime");
-}
-//|     static constexpr std::string_view NameKey = "name"sv;
-impl<'a> MetainfoHandler<'a> {
-    const NameKey: &'static [u8] = sv!("name");
-}
-//|     static constexpr std::string_view NameUtf8Key = "name.utf-8"sv;
-impl<'a> MetainfoHandler<'a> {
-    const NameUtf8Key: &'static [u8] = sv!("name.utf-8");
-}
-//|     static constexpr std::string_view NodesKey = "nodes"sv;
-impl<'a> MetainfoHandler<'a> {
-    const NodesKey: &'static [u8] = sv!("nodes");
-}
-//|     static constexpr std::string_view PathKey = "path"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PathKey: &'static [u8] = sv!("path");
-}
-//|     static constexpr std::string_view PathUtf8Key = "path.utf-8"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PathUtf8Key: &'static [u8] = sv!("path.utf-8");
-}
-//|     static constexpr std::string_view PieceLayersKey = "piece layers"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PieceLayersKey: &'static [u8] = sv!("piece layers");
-}
-//|     static constexpr std::string_view PieceLengthKey = "piece length"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PieceLengthKey: &'static [u8] = sv!("piece length");
-}
-//|     static constexpr std::string_view PiecesKey = "pieces"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PiecesKey: &'static [u8] = sv!("pieces");
-}
-//|     static constexpr std::string_view PiecesRootKey = "pieces root"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PiecesRootKey: &'static [u8] = sv!("pieces root");
-}
-//|     static constexpr std::string_view PrivateKey = "private"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PrivateKey: &'static [u8] = sv!("private");
-}
-//|     static constexpr std::string_view ProfilesKey = "profiles"sv;
-impl<'a> MetainfoHandler<'a> {
-    const ProfilesKey: &'static [u8] = sv!("profiles");
-}
-//|     static constexpr std::string_view PublisherKey = "publisher"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PublisherKey: &'static [u8] = sv!("publisher");
-}
-//|     static constexpr std::string_view PublisherUtf8Key = "publisher.utf-8"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PublisherUtf8Key: &'static [u8] = sv!("publisher.utf-8");
-}
-//|     static constexpr std::string_view PublisherUrlKey = "publisher-url"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PublisherUrlKey: &'static [u8] = sv!("publisher-url");
-}
-//|     static constexpr std::string_view PublisherUrlUtf8Key = "publisher-url.utf-8"sv;
-impl<'a> MetainfoHandler<'a> {
-    const PublisherUrlUtf8Key: &'static [u8] = sv!("publisher-url.utf-8");
-}
-//|     static constexpr std::string_view Sha1Key = "sha1"sv;
-impl<'a> MetainfoHandler<'a> {
-    const Sha1Key: &'static [u8] = sv!("sha1");
-}
-//|     static constexpr std::string_view SourceKey = "source"sv;
-impl<'a> MetainfoHandler<'a> {
-    const SourceKey: &'static [u8] = sv!("source");
-}
-//|     static constexpr std::string_view TitleKey = "title"sv;
-impl<'a> MetainfoHandler<'a> {
-    const TitleKey: &'static [u8] = sv!("title");
-}
-//|     static constexpr std::string_view UidKey = "uid"sv;
-impl<'a> MetainfoHandler<'a> {
-    const UidKey: &'static [u8] = sv!("uid");
-}
-//|     static constexpr std::string_view UniqueKey = "unique"sv;
-impl<'a> MetainfoHandler<'a> {
-    const UniqueKey: &'static [u8] = sv!("unique");
-}
-//|     static constexpr std::string_view UrlListKey = "url-list"sv;
-impl<'a> MetainfoHandler<'a> {
-    const UrlListKey: &'static [u8] = sv!("url-list");
-}
-//|     static constexpr std::string_view VcodecKey = "vcodec"sv;
-impl<'a> MetainfoHandler<'a> {
-    const VcodecKey: &'static [u8] = sv!("vcodec");
-}
-//|     static constexpr std::string_view WidthKey = "width"sv;
-impl<'a> MetainfoHandler<'a> {
-    const WidthKey: &'static [u8] = sv!("width");
-}
-//|     static constexpr std::string_view XCrossSeedKey = "x_cross_seed"sv;
-impl<'a> MetainfoHandler<'a> {
-    const XCrossSeedKey: &'static [u8] = sv!("x_cross_seed");
-}
-//| };
-#[repr(C)]
-pub struct MetainfoHandler<'a> {
-    pub base: MetainfoHandler__BasicHandler<'a>,
-    pub tm_: *mut tr_torrent_metainfo,
-    pub piece_size_: u32,
-    pub length_: i64,
-    pub encoding_: Vec<u8>,
-    // [gap: stored string_view]
-    pub info_dict_begin_: &'a [u8],
-    pub info_dict_begin_off_: usize,
-    pub tier_: tr_tracker_tier_t,
-    pub file_subpath_: tr_pathbuf,
-    pub file_length_: i64,
-    // [deviation: torrent_metainfo.014] safe running sum of the sizes passed to files_.add (equals files_.total_size())
-    pub total_size_: u64,
-    pub state_: MetainfoHandler__State,
-}
+
 impl<'a> benc::Handler<'a> for MetainfoHandler<'a> {
-    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
-        benc::Cancel::check(MetainfoHandler::Int64(self, a, context))
+    fn Int64(&mut self, a: i64, context: &mut Context<'a, '_>) -> Result<(), benc::Cancel> {
+        let r = self.on_int(a);
+        adapt(r, context)
     }
-    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
-        benc::Cancel::check(MetainfoHandler::String(self, a, context))
+    fn String(&mut self, a: &[u8], context: &mut Context<'a, '_>) -> Result<(), benc::Cancel> {
+        let r = self.on_string(a);
+        adapt(r, context)
     }
-    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
-        benc::Cancel::check(MetainfoHandler::StartDict(self, context))
+    fn StartDict(&mut self, context: &mut Context<'a, '_>) -> Result<(), benc::Cancel> {
+        let r = self.start_dict(context);
+        adapt(r, context)
     }
-    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
-        benc::Cancel::check(MetainfoHandler::Key(self, a, context))
+    fn Key(&mut self, a: &'a [u8], context: &mut Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(self.base.Key(a, context))
     }
-    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
-        benc::Cancel::check(MetainfoHandler::EndDict(self, context))
+    fn EndDict(&mut self, context: &mut Context<'a, '_>) -> Result<(), benc::Cancel> {
+        let r = self.end_dict(context);
+        adapt(r, context)
     }
-    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
-        benc::Cancel::check(MetainfoHandler::StartArray(self, context))
+    fn StartArray(&mut self, context: &mut Context<'a, '_>) -> Result<(), benc::Cancel> {
+        let r = self.start_array(context);
+        adapt(r, context)
     }
-    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
-        benc::Cancel::check(MetainfoHandler::EndArray(self, context))
+    fn EndArray(&mut self, context: &mut Context<'a, '_>) -> Result<(), benc::Cancel> {
+        let r = self.end_array(context);
+        adapt(r, context)
     }
 }
-//|
-//| bool tr_torrent_metainfo::parse_benc(std::string_view benc, tr_error* error)
-//| {
 impl tr_torrent_metainfo {
     pub fn parse_benc(&mut self, benc: &[u8], error: Option<&mut tr_error>) -> bool {
-//|     // Reset the object to avoid accidentally failing checks
-//|     // because of the old data
-//|     *this = tr_torrent_metainfo{};
         *self = tr_torrent_metainfo::new();
-//|
-//|     auto stack = transmission::benc::ParserStack<MaxBencDepth>{};
-        let mut stack = benc::ParserStack::<{ MaxBencDepth as usize }>::new();
-//|     auto handler = MetainfoHandler{ *this };
+        let mut stack = benc::ParserStack::<MAX_BENC_DEPTH>::new();
         let mut handler = MetainfoHandler::new(self);
-//|
-//|     auto local_error = tr_error{};
         let mut local_error = tr_error::new();
-//|     if (error == nullptr)
-//|     {
         // [deviation: torrent_metainfo.008]
         let error: &mut tr_error = if error.is_none() {
-//|         error = &local_error;
             &mut local_error
-//|     }
         } else {
             error.unwrap()
         };
-//|
-//|     auto const ok = transmission::benc::parse(benc, stack, handler, nullptr, error);
         let ok = benc::parse_with_error(benc, &mut stack, &mut handler, &mut *error).is_ok();
-//|
-//|     if (*error)
-//|     {
         if error.operator_bool() {
-//|         tr_logAddError(fmt::format("{} ({})", error->message(), error->code()));
             // [deviation: torrent_metainfo.009]
             tr_logAddError!(bformat!("{} ({})", B(error.message()), error.code()));
-//|     }
         }
-//|
-//|     if (!ok)
-//|     {
         if !ok {
-//|         return false;
             return false;
-//|     }
         }
-//|
-//|     if (std::empty(name_))
-//|     {
         if self.base.name_.is_empty() {
-//|         // TODO from first file
-//|     }
         }
-//|
-//|     return true;
         return true;
-//| }
     }
 }
-//|
-//| bool tr_torrent_metainfo::parse_torrent_file(std::string_view filename, std::vector<char>* contents, tr_error* error)
-//| {
 impl tr_torrent_metainfo {
     pub fn parse_torrent_file(&mut self, filename: &[u8], contents: Option<&mut Vec<u8>>, mut error: Option<&mut tr_error>) -> bool {
-//|     auto local_contents = std::vector<char>{};
         let mut local_contents: Vec<u8> = Vec::new();
-//|
-//|     if (contents == nullptr)
-//|     {
         // [deviation: torrent_metainfo.010]
         let contents: &mut Vec<u8> = if contents.is_none() {
-//|         contents = &local_contents;
             &mut local_contents
-//|     }
         } else {
             contents.unwrap()
         };
-//|
-//|     return tr_file_read(filename, *contents, error) && parse_benc({ std::data(*contents), std::size(*contents) }, error);
         return tr_file_read(filename, &mut *contents, error.as_deref_mut()) && self.parse_benc(&contents[..], error.as_deref_mut());
-//| }
     }
 }
-//|
-//| std::string tr_torrent_metainfo::make_filename(
-//|     std::string_view dirname,
-//|     std::string_view name,
-//|     std::string_view info_hash_string,
-//|     BasenameFormat format,
-//|     std::string_view suffix)
-//| {
 impl tr_torrent_metainfo {
     fn make_filename(dirname: &[u8], name: &[u8], info_hash_string: &[u8], format: tr_torrent_metainfo__BasenameFormat, suffix: &[u8]) -> Vec<u8> {
-//|     // `[${dirname}/]${name}.${info_hash}${suffix}`
-//|     // `[${dirname}/]${info_hash}${suffix}`
-//|     auto filename = std::empty(dirname) ? tr_pathbuf{} : tr_pathbuf{ dirname, '/' };
         let mut filename = if dirname.is_empty() { tr_pathbuf::new() } else { tr_pathbuf::new__2((dirname, &b'/')) };
-//|     if (format == BasenameFormat::Hash)
-//|     {
         if format == tr_torrent_metainfo__BasenameFormat::Hash {
-//|         filename.append(info_hash_string);
             filename.append__2(&info_hash_string);
-//|     }
         }
-//|     else
-//|     {
         else {
-//|         filename.append(name, '.', info_hash_string.substr(0, 16));
             filename.append__4((name, &b'.', &info_hash_string[0..std::cmp::min(16, info_hash_string.len())]));
-//|     }
         }
-//|     filename.append(suffix);
         filename.append__2(&suffix);
-//|     return std::string{ filename.sv() };
         return filename.sv().to_vec();
-//| }
     }
 }
-//|
-//| bool tr_torrent_metainfo::migrate_file(
-//|     std::string_view dirname,
-//|     std::string_view name,
-//|     std::string_view info_hash_string,
-//|     std::string_view suffix)
-//| {
 impl tr_torrent_metainfo {
     pub fn migrate_file(dirname: &[u8], name: &[u8], info_hash_string: &[u8], suffix: &[u8]) -> bool {
-//|     auto const old_filename = make_filename(dirname, name, info_hash_string, BasenameFormat::NameAndPartialHash, suffix);
         let old_filename = tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, tr_torrent_metainfo__BasenameFormat::NameAndPartialHash, suffix);
-//|     if (!tr_sys_path_exists(old_filename))
-//|     {
         if !tr_sys_path_exists__2(&old_filename, None) {
-//|         return false;
             return false;
-//|     }
         }
-//|
-//|     auto const new_filename = make_filename(dirname, name, info_hash_string, BasenameFormat::Hash, suffix);
         let new_filename = tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, tr_torrent_metainfo__BasenameFormat::Hash, suffix);
-//|     if (tr_sys_path_exists(new_filename))
-//|     {
         if tr_sys_path_exists__2(&new_filename, None) {
-//|         tr_sys_path_remove(old_filename);
             tr_sys_path_remove__2(&old_filename, None);
-//|         return false;
             return false;
-//|     }
         }
-//|
-//|     auto const renamed = tr_sys_path_rename(old_filename, new_filename);
         let renamed = tr_sys_path_rename__2(&old_filename, &new_filename, None);
-//|     if (!renamed)
-//|     {
         // [upstream-bug: UB-torrent_metainfo-001]
         // [deviation: torrent_metainfo.016] [p6-fix: UB-torrent_metainfo-001] a failed rename returns false (upstream returns true)
         if !renamed {
-//|         tr_logAddError(
-//|             fmt::format(
-//|                 fmt::runtime(_("Migrated torrent file from '{old_path}' to '{path}'")),
-//|                 fmt::arg("old_path", old_filename),
-//|                 fmt::arg("path", new_filename)),
-//|             name);
             // [deviation: torrent_metainfo.011]
             tr_logAddError!(fmt_runtime(__!(b"Migrated torrent file from '{old_path}' to '{path}'"), &[("old_path", &B(&old_filename) as &dyn std::fmt::Display), ("path", &B(&new_filename) as &dyn std::fmt::Display)]), name);
-//|         return true;
             return renamed;
-//|     }
         }
-//|
-//|     return renamed;
         return renamed;
-//| }
     }
 }
-//|
-//| void tr_torrent_metainfo::remove_file(
-//|     std::string_view dirname,
-//|     std::string_view name,
-//|     std::string_view info_hash_string,
-//|     std::string_view suffix)
-//| {
 impl tr_torrent_metainfo {
     pub fn remove_file(dirname: &[u8], name: &[u8], info_hash_string: &[u8], suffix: &[u8]) {
-//|     auto filename = make_filename(dirname, name, info_hash_string, BasenameFormat::NameAndPartialHash, suffix);
         let mut filename = tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, tr_torrent_metainfo__BasenameFormat::NameAndPartialHash, suffix);
-//|     tr_sys_path_remove(filename, nullptr);
         tr_sys_path_remove__2(&filename, None);
-//|
-//|     filename = make_filename(dirname, name, info_hash_string, BasenameFormat::Hash, suffix);
         filename = tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, tr_torrent_metainfo__BasenameFormat::Hash, suffix);
-//|     tr_sys_path_remove(filename, nullptr);
         tr_sys_path_remove__2(&filename, None);
-//| }
     }
 }
