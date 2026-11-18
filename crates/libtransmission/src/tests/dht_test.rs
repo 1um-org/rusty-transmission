@@ -580,33 +580,35 @@ impl DhtTest__MockDht {
         this
     }
 }
+pub struct DhtTest__SharedDht(pub std::rc::Rc<std::cell::RefCell<DhtTest__MockDht>>);
 impl Default for DhtTest__MockDht {
     fn default() -> Self {
         Self::new()
     }
 }
-impl tr_dht__API for DhtTest__MockDht {
+// [deviation: dht_test.013] BUG-43a (DHT-UDP-B3): the mediator is owned by the DHT object, so the mock state is shared through this handle
+impl tr_dht__API for DhtTest__SharedDht {
     // [deviation: dht_test.001] [deviation: tr_dht.026] the trait methods carry a safety contract now (BUG-43b)
     unsafe fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, max: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, max6: *mut i32) -> i32 {
-        DhtTest__MockDht::get_nodes(self, sin, max, sin6, max6)
+        DhtTest__MockDht::get_nodes(&mut *self.0.borrow_mut(), sin, max, sin6, max6)
     }
     unsafe fn nodes(&mut self, af: i32, good_return: *mut i32, dubious_return: *mut i32, cached_return: *mut i32, incoming_return: *mut i32) -> i32 {
-        DhtTest__MockDht::nodes(self, af, good_return, dubious_return, cached_return, incoming_return)
+        DhtTest__MockDht::nodes(&mut *self.0.borrow_mut(), af, good_return, dubious_return, cached_return, incoming_return)
     }
     unsafe fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
-        DhtTest__MockDht::periodic(self, buf, buflen, from, fromlen, tosleep, callback, closure)
+        DhtTest__MockDht::periodic(&mut *self.0.borrow_mut(), buf, buflen, from, fromlen, tosleep, callback, closure)
     }
     unsafe fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
-        DhtTest__MockDht::ping_node(self, sa, salen)
+        DhtTest__MockDht::ping_node(&mut *self.0.borrow_mut(), sa, salen)
     }
     unsafe fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
-        DhtTest__MockDht::search(self, id, port, af, callback, closure)
+        DhtTest__MockDht::search(&mut *self.0.borrow_mut(), id, port, af, callback, closure)
     }
     unsafe fn init(&mut self, s: i32, s6: i32, id: *const u8, v: *const u8) -> i32 {
-        DhtTest__MockDht::init(self, s, s6, id, v)
+        DhtTest__MockDht::init(&mut *self.0.borrow_mut(), s, s6, id, v)
     }
     unsafe fn uninit(&mut self) -> i32 {
-        DhtTest__MockDht::uninit(self)
+        DhtTest__MockDht::uninit(&mut *self.0.borrow_mut())
     }
 }
 //|
@@ -778,7 +780,7 @@ impl TimerMaker for DhtTest__MockTimerMaker {
 impl DhtTest__MockMediator {
     pub fn new(event_base: *mut event_base) -> Self {
         // [deviation: dht_test.009]
-        let mut this = Self { base: tr_dht__Mediator::new(), config_dir_: Vec::new(), may_write_config_dir_: true, torrents_allowing_dht_: Vec::new(), info_hashes_: std::collections::BTreeMap::new(), mock_dht_: DhtTest__MockDht::new(), mock_timer_maker_: DhtTest__MockTimerMaker::new(event_base) };
+        let mut this = Self { base: tr_dht__Mediator::new(), config_dir_: Vec::new(), may_write_config_dir_: true, torrents_allowing_dht_: Vec::new(), info_hashes_: std::collections::BTreeMap::new(), mock_dht_: DhtTest__SharedDht(std::rc::Rc::new(std::cell::RefCell::new(DhtTest__MockDht::new()))), mock_timer_maker_: DhtTest__MockTimerMaker::new(event_base) };
 //|         }
         this
     }
@@ -858,7 +860,7 @@ return &mut self.mock_dht_;
 //|         void add_pex(tr_sha1_digest_t const& /*info_hash*/, tr_pex const* /*pex*/, size_t /*n_pex*/) override
 //|         {
 impl DhtTest__MockMediator {
-    pub fn add_pex(&mut self, _info_hash: &tr_sha1_digest_t, _pex: *const tr_pex, _n_pex: usize) {
+    pub fn add_pex(&mut self, _info_hash: &tr_sha1_digest_t, _pex: &[tr_pex]) {
 //|         }
     }
 }
@@ -883,7 +885,7 @@ pub struct DhtTest__MockMediator {
     pub may_write_config_dir_: bool,
     pub torrents_allowing_dht_: Vec<tr_torrent_id_t>,
     pub info_hashes_: std::collections::BTreeMap<tr_torrent_id_t, tr_sha1_digest_t>,
-    pub mock_dht_: DhtTest__MockDht,
+    pub mock_dht_: DhtTest__SharedDht,
     pub mock_timer_maker_: DhtTest__MockTimerMaker,
 }
 impl tr_dht__Mediator__virtual for DhtTest__MockMediator {
@@ -911,8 +913,8 @@ impl tr_dht__Mediator__virtual for DhtTest__MockMediator {
     fn api(&mut self) -> &mut dyn tr_dht__API {
         DhtTest__MockMediator::api(self)
     }
-    fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: *const tr_pex, n_pex: usize) {
-        DhtTest__MockMediator::add_pex(self, info_hash, pex, n_pex)
+    fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: &[tr_pex]) {
+        DhtTest__MockMediator::add_pex(self, info_hash, pex)
     }
 }
 //|
@@ -998,17 +1000,18 @@ const Sock6: tr_socket_t = 2000;
 //|     // Make the DHT
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, Sock4, Sock6);
 // [deviation: dht_test.007]
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, Sock4, Sock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, Sock4, Sock6);
 //|
 //|     // Confirm that dht_init() was called with the right sockets
 //|     EXPECT_EQ(Sock4, mediator.mock_dht_.dht_socket_);
-EXPECT_EQ!(Sock4, mediator.mock_dht_.dht_socket_);
+EXPECT_EQ!(Sock4, mock_dht_.borrow().dht_socket_);
 //|     EXPECT_EQ(Sock6, mediator.mock_dht_.dht_socket6_);
-EXPECT_EQ!(Sock6, mediator.mock_dht_.dht_socket6_);
+EXPECT_EQ!(Sock6, mock_dht_.borrow().dht_socket6_);
 //| }
 });
 //|
@@ -1017,24 +1020,25 @@ EXPECT_EQ!(Sock6, mediator.mock_dht_.dht_socket6_);
 TEST_F!(DhtTest, callsUninitOnDestruct, |this| {
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     EXPECT_FALSE(mediator.mock_dht_.inited_);
-EXPECT_FALSE!(mediator.mock_dht_.inited_);
+EXPECT_FALSE!(mock_dht_.borrow().inited_);
 //|
 //|     {
 {
 //|         auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|         EXPECT_TRUE(mediator.mock_dht_.inited_);
-EXPECT_TRUE!(mediator.mock_dht_.inited_);
+EXPECT_TRUE!(mock_dht_.borrow().inited_);
 //|
 //|         // dht goes out-of-scope here
 //|     }
 }
 //|
 //|     EXPECT_FALSE(mediator.mock_dht_.inited_);
-EXPECT_FALSE!(mediator.mock_dht_.inited_);
+EXPECT_FALSE!(mock_dht_.borrow().inited_);
 //| }
 });
 //|
@@ -1052,10 +1056,11 @@ tr_timeUpdate(shim::time_now());
 //|     // Make the DHT
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     // Wait for all the state nodes to be pinged
 //|     auto& pinged = mediator.mock_dht_.pinged_;
@@ -1063,12 +1068,12 @@ let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__Arbit
 //|     auto const n_expected_nodes = std::size(state_file.ipv4_nodes_) + std::size(state_file.ipv6_nodes_);
 let n_expected_nodes = state_file.ipv4_nodes_.len() + state_file.ipv6_nodes_.len();
 //|     waitFor(event_base_, [&pinged, n_expected_nodes]() { return std::size(pinged) >= n_expected_nodes; });
-waitFor__3(this.event_base_, &mut || mediator.mock_dht_.pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(5)));
+waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(5)));
 //|     auto actual_nodes_str = std::string{};
 let mut actual_nodes_str = Vec::<u8>::new();
 //|     for (auto const& [addrport, timestamp] : pinged)
 //|     {
-for DhtTest__MockDht__Pinged { addrport, timestamp } in mediator.mock_dht_.pinged_.iter() {
+for DhtTest__MockDht__Pinged { addrport, timestamp } in mock_dht_.borrow().pinged_.iter() {
 //|         actual_nodes_str += addrport.display_name();
 actual_nodes_str.extend(addrport.display_name__2());
 //|         actual_nodes_str += ',';
@@ -1080,7 +1085,7 @@ actual_nodes_str.push(b',');
 //|
 //|     // dht_init() should have been called with the state file's id
 //|     EXPECT_EQ(state_file.id_, mediator.mock_dht_.id_);
-EXPECT_EQ!(state_file.id_, mediator.mock_dht_.id_);
+EXPECT_EQ!(state_file.id_, mock_dht_.borrow().id_);
 //|
 //|     // dht_ping_nodedht_init() should have been called with state file's nodes
 //|     EXPECT_EQ(state_file.nodesString(), actual_nodes_str);
@@ -1104,10 +1109,11 @@ tr_timeUpdate(shim::time_now());
 //|     // Make the DHT
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     // Wait for all the state nodes to be pinged
 //|     auto& pinged = mediator.mock_dht_.pinged_;
@@ -1115,12 +1121,12 @@ let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__Arbit
 //|     auto const n_expected_nodes = std::size(state_file.ipv4_nodes_) + std::size(state_file.ipv6_nodes_);
 let n_expected_nodes = state_file.ipv4_nodes_.len() + state_file.ipv6_nodes_.len();
 //|     waitFor(event_base_, [&pinged, n_expected_nodes]() { return std::size(pinged) >= n_expected_nodes; });
-waitFor__3(this.event_base_, &mut || mediator.mock_dht_.pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(5)));
+waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() >= n_expected_nodes, milliseconds::from(seconds(5)));
 //|     auto actual_nodes_str = std::string{};
 let mut actual_nodes_str = Vec::<u8>::new();
 //|     for (auto const& [addrport, timestamp] : pinged)
 //|     {
-for DhtTest__MockDht__Pinged { addrport, timestamp } in mediator.mock_dht_.pinged_.iter() {
+for DhtTest__MockDht__Pinged { addrport, timestamp } in mock_dht_.borrow().pinged_.iter() {
 //|         actual_nodes_str += addrport.display_name();
 actual_nodes_str.extend(addrport.display_name__2());
 //|         actual_nodes_str += ',';
@@ -1134,7 +1140,7 @@ actual_nodes_str.push(b',');
 //|     // N.B. There is a minuscule chance for this to fail, this is
 //|     // normal because id generation is random
 //|     EXPECT_NE(state_file.id_, mediator.mock_dht_.id_);
-EXPECT_NE!(state_file.id_, mediator.mock_dht_.id_);
+EXPECT_NE!(state_file.id_, mock_dht_.borrow().id_);
 //|
 //|     // dht_ping_nodedht_init() should have been called with state file's nodes
 //|     EXPECT_EQ(state_file.nodesString(), actual_nodes_str);
@@ -1153,11 +1159,12 @@ TEST_F!(DhtTest, loadsStateFromStateFileOverflowingIdTimestamp, |this| {
     tr_timeUpdate(shim::time_now());
 
     let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
     mediator.config_dir_ = this.base.sandboxDir();
-    let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+    let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 
     // an overflowing timestamp counts as expired: the id is regenerated, and the load does not panic
-    EXPECT_NE!(state_file.id_, mediator.mock_dht_.id_);
+    EXPECT_NE!(state_file.id_, mock_dht_.borrow().id_);
 });
 
 // [deviation: dht_test.012] new regression test (DHT-UDP-B6, UB-tr_dht-002); no upstream equivalent
@@ -1169,12 +1176,13 @@ TEST_F!(DhtTest, skipsBadBootstrapPorts, |this| {
 ").unwrap();
 
     let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
     mediator.config_dir_ = this.base.sandboxDir();
-    let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+    let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 
-    waitFor__3(this.event_base_, &mut || !mediator.mock_dht_.pinged_.is_empty(), milliseconds::from(seconds(5)));
-    ASSERT_EQ!(1, mediator.mock_dht_.pinged_.len());
-    EXPECT_EQ!(tr_port::from_host(6881), mediator.mock_dht_.pinged_[0].addrport.port());
+    waitFor__3(this.event_base_, &mut || !mock_dht_.borrow().pinged_.is_empty(), milliseconds::from(seconds(5)));
+    ASSERT_EQ!(1, mock_dht_.borrow().pinged_.len());
+    EXPECT_EQ!(tr_port::from_host(6881), mock_dht_.borrow().pinged_[0].addrport.port());
 });
 
 TEST_F!(DhtTest, stopsBootstrappingWhenSwarmHealthIsGoodEnough, |this| {
@@ -1186,10 +1194,11 @@ state_file.save(&this.base.sandboxDir());
 //|     // Make the DHT
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     // Wait for N pings to occur...
 //|     auto& mock_dht = mediator.mock_dht_;
@@ -1197,14 +1206,14 @@ let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__Arbit
 //|     static auto constexpr TurnGoodAfterNthPing = size_t{ 3 };
 const TurnGoodAfterNthPing: usize = 3usize;
 //|     waitFor(event_base_, [&mock_dht]() { return std::size(mock_dht.pinged_) == TurnGoodAfterNthPing; });
-waitFor__3(this.event_base_, &mut || mediator.mock_dht_.pinged_.len() == TurnGoodAfterNthPing, milliseconds::from(seconds(5)));
+waitFor__3(this.event_base_, &mut || mock_dht_.borrow().pinged_.len() == TurnGoodAfterNthPing, milliseconds::from(seconds(5)));
 //|     EXPECT_EQ(TurnGoodAfterNthPing, std::size(mock_dht.pinged_));
-EXPECT_EQ!(TurnGoodAfterNthPing, mediator.mock_dht_.pinged_.len());
+EXPECT_EQ!(TurnGoodAfterNthPing, mock_dht_.borrow().pinged_.len());
 //|
 //|     // Now fake that libdht says the swarm is healthy.
 //|     // This should cause bootstrapping to end.
 //|     mock_dht.setHealthySwarm();
-mediator.mock_dht_.setHealthySwarm();
+mock_dht_.borrow_mut().setHealthySwarm();
 //|
 //|     // Now test to see if bootstrapping is done.
 //|     // There's not public API for `isBootstrapping()`,
@@ -1215,7 +1224,7 @@ waitFor(this.event_base_, MockTimerInterval * 10);
 //|     // Confirm that the number of nodes pinged is unchanged,
 //|     // indicating that bootstrapping is done
 //|     EXPECT_EQ(TurnGoodAfterNthPing, std::size(mock_dht.pinged_));
-EXPECT_EQ!(TurnGoodAfterNthPing, mediator.mock_dht_.pinged_.len());
+EXPECT_EQ!(TurnGoodAfterNthPing, mock_dht_.borrow().pinged_.len());
 //| }
 });
 //|
@@ -1233,13 +1242,14 @@ EXPECT_FALSE!(tr_sys_path_exists(c_str(&dat_file).as_ptr(), None));
 {
 //|         auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|         mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|         mediator.mock_dht_.setHealthySwarm();
-mediator.mock_dht_.setHealthySwarm();
+mock_dht_.borrow_mut().setHealthySwarm();
 //|
 //|         auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|         // as dht goes out of scope,
 //|         // it should save its state if the swarm is healthy
@@ -1269,15 +1279,16 @@ EXPECT_FALSE!(tr_sys_path_exists(c_str(&dat_file).as_ptr(), None));
 {
 //|         auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|         mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|         mediator.may_write_config_dir_ = false;
 mediator.may_write_config_dir_ = false;
 //|         mediator.mock_dht_.setHealthySwarm();
-mediator.mock_dht_.setHealthySwarm();
+mock_dht_.borrow_mut().setHealthySwarm();
 //|
 //|         auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|     }
 }
 //|
@@ -1300,13 +1311,14 @@ EXPECT_FALSE!(tr_sys_path_exists(c_str(&dat_file).as_ptr(), None));
 {
 //|         auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|         mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|         mediator.mock_dht_.setPoorSwarm();
-mediator.mock_dht_.setPoorSwarm();
+mock_dht_.borrow_mut().setPoorSwarm();
 //|
 //|         auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|         // as dht goes out of scope,
 //|         // it should save its state if the swarm is healthy
@@ -1345,10 +1357,11 @@ static BootstrapNodePort: std::sync::LazyLock<tr_port> = std::sync::LazyLock::ne
 //|     // Make the DHT
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     // We didn't create a 'dht.dat' file to load state from,
 //|     // so 'dht.bootstrap' should be the first nodes in the bootstrap list.
@@ -1359,11 +1372,11 @@ let expected = tr_socket_address::new__2(&tr_address::from_string(BootstrapNodeN
 //|     auto& pinged = mediator.mock_dht_.pinged_;
 // [no-equivalent: reference alias; uses are written as mediator.mock_dht_ (no reference held across the DHT callbacks)]
 //|     waitFor(event_base_, [&pinged]() { return !std::empty(pinged); }, 5s);
-waitFor__3(this.event_base_, &mut || !mediator.mock_dht_.pinged_.is_empty(), milliseconds::from(seconds(5)));
+waitFor__3(this.event_base_, &mut || !mock_dht_.borrow().pinged_.is_empty(), milliseconds::from(seconds(5)));
 //|     ASSERT_EQ(1U, std::size(pinged));
-ASSERT_EQ!(1, mediator.mock_dht_.pinged_.len());
+ASSERT_EQ!(1, mock_dht_.borrow().pinged_.len());
 //|     auto const [actual_addrport, time] = pinged.front();
-let (actual_addrport, time) = (mediator.mock_dht_.pinged_[0].addrport.clone(), mediator.mock_dht_.pinged_[0].timestamp);
+let (actual_addrport, time) = (mock_dht_.borrow().pinged_[0].addrport.clone(), mock_dht_.borrow().pinged_[0].timestamp);
 //|     EXPECT_EQ(expected.address(), actual_addrport.address());
 EXPECT_EQ!(expected.address(), actual_addrport.address());
 //|     EXPECT_EQ(expected.port(), actual_addrport.port());
@@ -1378,13 +1391,14 @@ EXPECT_EQ!(expected.display_name__2(), actual_addrport.display_name__2());
 TEST_F!(DhtTest, pingsAddedNodes, |this| {
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     EXPECT_EQ(0U, std::size(mediator.mock_dht_.pinged_));
-EXPECT_EQ!(0, mediator.mock_dht_.pinged_.len());
+EXPECT_EQ!(0, mock_dht_.borrow().pinged_.len());
 //|
 //|     auto const addr = tr_address::from_string("10.10.10.1");
 let addr = tr_address::from_string(b"10.10.10.1");
@@ -1398,11 +1412,11 @@ let Port = tr_port::from_host(128);
 dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), Port);
 //|
 //|     ASSERT_EQ(1U, std::size(mediator.mock_dht_.pinged_));
-ASSERT_EQ!(1, mediator.mock_dht_.pinged_.len());
+ASSERT_EQ!(1, mock_dht_.borrow().pinged_.len());
 //|     EXPECT_EQ(addr, mediator.mock_dht_.pinged_.front().addrport.address());
-EXPECT_EQ!(addr.clone(), Some(mediator.mock_dht_.pinged_[0].addrport.address().clone()));
+EXPECT_EQ!(addr.clone(), Some(mock_dht_.borrow().pinged_[0].addrport.address().clone()));
 //|     EXPECT_EQ(Port, mediator.mock_dht_.pinged_.front().addrport.port());
-EXPECT_EQ!(Port, mediator.mock_dht_.pinged_[0].addrport.port());
+EXPECT_EQ!(Port, mock_dht_.borrow().pinged_[0].addrport.port());
 //| }
 });
 //|
@@ -1421,6 +1435,7 @@ tr_timeUpdate(shim::time_now());
 //|
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.info_hashes_[Id] = info_hash;
 mediator.info_hashes_.insert(Id, info_hash);
 //|     mediator.torrents_allowing_dht_ = { Id };
@@ -1434,30 +1449,30 @@ mediator.config_dir_ = this.base.sandboxDir();
 //|     auto& mock_dht = mediator.mock_dht_;
 // [no-equivalent: reference alias; uses are written as mediator.mock_dht_ (a live reference would conflict with the &mut borrow in create)]
 //|     mock_dht.setHealthySwarm();
-mediator.mock_dht_.setHealthySwarm();
+mock_dht_.borrow_mut().setHealthySwarm();
 //|
 //|     auto dht = tr_dht::create(mediator, PeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, PeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), PeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     waitFor(event_base_, MockTimerInterval * 10);
 waitFor(this.event_base_, MockTimerInterval * 10);
 //|
 //|     ASSERT_EQ(2U, std::size(mock_dht.searched_));
-ASSERT_EQ!(2, mediator.mock_dht_.searched_.len());
+ASSERT_EQ!(2, mock_dht_.borrow().searched_.len());
 //|
 //|     EXPECT_EQ(info_hash, mock_dht.searched_[0].info_hash);
-EXPECT_EQ!(info_hash, mediator.mock_dht_.searched_[0].info_hash);
+EXPECT_EQ!(info_hash, mock_dht_.borrow().searched_[0].info_hash);
 //|     EXPECT_EQ(PeerPort, mock_dht.searched_[0].port);
-EXPECT_EQ!(PeerPort, mediator.mock_dht_.searched_[0].port);
+EXPECT_EQ!(PeerPort, mock_dht_.borrow().searched_[0].port);
 //|     EXPECT_EQ(AF_INET, mock_dht.searched_[0].af);
-EXPECT_EQ!(libc::AF_INET, mediator.mock_dht_.searched_[0].af);
+EXPECT_EQ!(libc::AF_INET, mock_dht_.borrow().searched_[0].af);
 //|
 //|     EXPECT_EQ(info_hash, mock_dht.searched_[1].info_hash);
-EXPECT_EQ!(info_hash, mediator.mock_dht_.searched_[1].info_hash);
+EXPECT_EQ!(info_hash, mock_dht_.borrow().searched_[1].info_hash);
 //|     EXPECT_EQ(PeerPort, mock_dht.searched_[1].port);
-EXPECT_EQ!(PeerPort, mediator.mock_dht_.searched_[1].port);
+EXPECT_EQ!(PeerPort, mock_dht_.borrow().searched_[1].port);
 //|     EXPECT_EQ(AF_INET6, mock_dht.searched_[1].af);
-EXPECT_EQ!(libc::AF_INET6, mediator.mock_dht_.searched_[1].af);
+EXPECT_EQ!(libc::AF_INET6, mock_dht_.borrow().searched_[1].af);
 //| }
 });
 //|
@@ -1466,15 +1481,16 @@ EXPECT_EQ!(libc::AF_INET6, mediator.mock_dht_.searched_[1].af);
 TEST_F!(DhtTest, callsPeriodicPeriodically, |this| {
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 //|     mediator.config_dir_ = sandboxDir();
 mediator.config_dir_ = this.base.sandboxDir();
 //|     auto dht = tr_dht::create(mediator, ArbitraryPeerPort, ArbitrarySock4, ArbitrarySock6);
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
 //|
 //|     auto& mock_dht = mediator.mock_dht_;
 // [no-equivalent: reference alias; uses are written as mediator.mock_dht_ (no reference held across the DHT callbacks)]
 //|     auto const baseline = mock_dht.n_periodic_calls_;
-let baseline = mediator.mock_dht_.n_periodic_calls_;
+let baseline = mock_dht_.borrow().n_periodic_calls_;
 //|     static auto constexpr Periods = 10;
 const Periods: i32 = 10;
 //|     waitFor(event_base_, std::chrono::duration_cast<std::chrono::milliseconds>(MockTimerInterval * Periods));
@@ -1482,23 +1498,51 @@ const Periods: i32 = 10;
 waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * (Periods as i64)));
 //|     EXPECT_NEAR(mock_dht.n_periodic_calls_, baseline + Periods, Periods / 2.0);
 // [deviation: dht_test.004]
-EXPECT_NEAR!(mediator.mock_dht_.n_periodic_calls_ as f64, (baseline + Periods as usize) as f64, Periods as f64 / 2.0);
+EXPECT_NEAR!(mock_dht_.borrow().n_periodic_calls_ as f64, (baseline + Periods as usize) as f64, Periods as f64 / 2.0);
 //| }
 });
 //|
+// [no-equivalent: Rust-only regression test for DHT-UDP-B3 (BUG-43a), deviation tr_dht.028]
+// The DHT object owns its mediator: dropping the caller's handle to the shared mock state keeps the state alive, and dropping the object frees the mediator.
+TEST_F!(DhtTest, BUG43a_objectOwnsItsMediator, |this| {
+let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+mediator.config_dir_ = this.base.sandboxDir();
+let shared = mediator.mock_dht_.0.clone();
+let weak = std::rc::Rc::downgrade(&shared);
+let dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+EXPECT_TRUE!(dht.is_some());
+drop(shared);
+EXPECT_TRUE!(weak.upgrade().is_some());
+EXPECT_TRUE!(weak.upgrade().unwrap().borrow().inited_);
+drop(dht);
+EXPECT_TRUE!(weak.upgrade().is_none());
+});
+// [no-equivalent: Rust-only test for DHT-UDP-B4 (BUG-43b), deviation tr_dht.027] handle_message takes the datagram as a slice that ends with libdht's NUL
+TEST_F!(DhtTest, BUG43b_handleMessageTakesASlice, |this| {
+let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+mediator.config_dir_ = this.base.sandboxDir();
+let mock_dht_ = mediator.mock_dht_.0.clone();
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let before = mock_dht_.borrow().n_periodic_calls_;
+let addr = tr_address::from_string(b"10.10.10.1");
+let (from, fromlen) = tr_socket_address::to_sockaddr(addr.as_ref().unwrap(), tr_port::from_host(6881));
+dht.as_mut().unwrap().handle_message(b"d1:ad2:id20:aaaaaaaaaaaaaaaaaaaaee\0", &from, fromlen);
+EXPECT_EQ!(before + 1, mock_dht_.borrow().n_periodic_calls_);
+});
 // DHT-UDP-B2 (BUG-43a): the timers must still reach the object after the owner made `&mut` calls on it. Only Miri Stacked Borrows distinguishes the old pattern.
 TEST_F!(DhtTest, BUG43a_timersFireAfterOwnerMutCall, |this| {
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
+let mock_dht_ = mediator.mock_dht_.0.clone();
 mediator.config_dir_ = this.base.sandboxDir();
-let mut dht = <dyn crate::tr_dht::tr_dht>::create(&mut mediator, *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
-let baseline = mediator.mock_dht_.n_periodic_calls_;
+let mut dht = <dyn crate::tr_dht::tr_dht>::create(Box::new(mediator), *DhtTest__ArbitraryPeerPort, DhtTest::ArbitrarySock4, DhtTest::ArbitrarySock6);
+let baseline = mock_dht_.borrow().n_periodic_calls_;
 let addr = tr_address::from_string(b"10.10.10.1");
 dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(128));
 dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(129));
 waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * 3));
 dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(130));
 waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * 3));
-EXPECT_TRUE!(mediator.mock_dht_.n_periodic_calls_ > baseline + 2);
+EXPECT_TRUE!(mock_dht_.borrow().n_periodic_calls_ > baseline + 2);
 });
 //|
 //| } // namespace libtransmission::test

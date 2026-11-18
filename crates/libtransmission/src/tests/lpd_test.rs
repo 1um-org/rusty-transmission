@@ -158,7 +158,7 @@ break;
 impl MyMediator {
 pub fn onPeerFound(&mut self, info_hash_str: &[u8], address: tr_address, port: tr_port) -> bool {
 //|         found_.insert(std::string{ info_hash_str });
-self.found_.insert(info_hash_str.to_vec());
+self.found_.borrow_mut().insert(info_hash_str.to_vec());
 //|         return found_returns_;
 return self.found_returns_;
 //|     }
@@ -184,7 +184,8 @@ struct MyMediator {
     pub port_: tr_port,
     pub allows_lpd_: bool,
     pub torrents_: Vec<tr_lpd__Mediator__TorrentInfo>,
-    pub found_: std::collections::BTreeSet<Vec<u8>>,
+    // [deviation: lpd_test.100] BUG-43a (DHT-UDP-B3): shared with the test, since the LPD object owns its mediator
+    pub found_: std::rc::Rc<std::cell::RefCell<std::collections::BTreeSet<Vec<u8>>>>,
     pub found_returns_: bool,
 }
 impl tr_lpd__Mediator for MyMediator {
@@ -221,13 +222,20 @@ return tr_strupper(tr_sha1_to_string(&makeRandomHash()));
 TEST_F!(LpdTest, HelloWorld, |this| {
 //|     auto mediator = MyMediator{ *session_ };
 let mut mediator = MyMediator::new(this.session_);
+let found_mediator = mediator.found_.clone();
 //|     auto lpd = tr_lpd::create(mediator, session_->event_base());
 // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd = <dyn tr_lpd>::create(&mut mediator, unsafe { (*this.session_).event_base() });
+let mut lpd = <dyn tr_lpd>::create(Box::new(mediator), unsafe { (*this.session_).event_base() });
 //|     EXPECT_TRUE(lpd);
 EXPECT_TRUE!(lpd.is_some());
 //|     EXPECT_EQ(0U, std::size(mediator.found_));
-EXPECT_EQ!(0, mediator.found_.len());
+EXPECT_EQ!(0, found_mediator.borrow().len());
+// [deviation: lpd_test.100] BUG-43a (DHT-UDP-B3): the LPD object owns its mediator: dropping the caller's handle to the shared mock state keeps the state alive, and dropping the object frees the mediator.
+let weak = std::rc::Rc::downgrade(&found_mediator);
+drop(found_mediator);
+EXPECT_TRUE!(weak.upgrade().is_some());
+drop(lpd);
+EXPECT_TRUE!(weak.upgrade().is_none());
 //| }
 });
 //|
@@ -237,9 +245,10 @@ EXPECT_EQ!(0, mediator.found_.len());
 TEST_F!(#[ignore] LpdTest, DISABLED_CanAnnounceAndRead, |this| {
 //|     auto mediator_a = MyMediator{ *session_ };
 let mut mediator_a = MyMediator::new(this.session_);
+let found_mediator_a = mediator_a.found_.clone();
 //|     auto lpd_a = tr_lpd::create(mediator_a, session_->event_base());
 // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_a = <dyn tr_lpd>::create(&mut mediator_a, unsafe { (*this.session_).event_base() });
+let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), unsafe { (*this.session_).event_base() });
 //|     EXPECT_TRUE(lpd_a);
 EXPECT_TRUE!(lpd_a.is_some());
 //|
@@ -258,18 +267,19 @@ info.announce_after = 0;
 //|
 //|     auto mediator_b = MyMediator{ *session_ };
 let mut mediator_b = MyMediator::new(this.session_);
+let found_mediator_b = mediator_b.found_.clone();
 //|     mediator_b.torrents_.push_back(info);
 mediator_b.torrents_.push(info);
 //|     auto lpd_b = tr_lpd::create(mediator_b, session_->event_base());
 // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_b = <dyn tr_lpd>::create(&mut mediator_b, unsafe { (*this.session_).event_base() });
+let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), unsafe { (*this.session_).event_base() });
 //|
 //|     waitFor([&mediator_a]() { return !std::empty(mediator_a.found_); }, 1s);
-waitFor(&mut || !mediator_a.found_.is_empty(), milliseconds::from(seconds(1)));
+waitFor(&mut || !found_mediator_a.borrow().is_empty(), milliseconds::from(seconds(1)));
 //|     EXPECT_EQ(1U, mediator_a.found_.count(info_hash_str));
-EXPECT_EQ!(1, mediator_a.found_.contains(&info_hash_str) as usize);
+EXPECT_EQ!(1, found_mediator_a.borrow().contains(&info_hash_str) as usize);
 //|     EXPECT_EQ(0U, mediator_b.found_.count(info_hash_str));
-EXPECT_EQ!(0, mediator_b.found_.contains(&info_hash_str) as usize);
+EXPECT_EQ!(0, found_mediator_b.borrow().contains(&info_hash_str) as usize);
 //| }
 });
 //|
@@ -279,9 +289,10 @@ EXPECT_EQ!(0, mediator_b.found_.contains(&info_hash_str) as usize);
 TEST_F!(#[ignore] LpdTest, DISABLED_canMultiAnnounce, |this| {
 //|     auto mediator_a = MyMediator{ *session_ };
 let mut mediator_a = MyMediator::new(this.session_);
+let found_mediator_a = mediator_a.found_.clone();
 //|     auto lpd_a = tr_lpd::create(mediator_a, session_->event_base());
 // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_a = <dyn tr_lpd>::create(&mut mediator_a, unsafe { (*this.session_).event_base() });
+let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), unsafe { (*this.session_).event_base() });
 //|     EXPECT_TRUE(lpd_a);
 EXPECT_TRUE!(lpd_a.is_some());
 //|
@@ -291,6 +302,7 @@ let mut info_hash_strings: [Vec<u8>; 2] = Default::default();
 let mut infos: [tr_lpd__Mediator__TorrentInfo; 2] = [tr_lpd__Mediator__TorrentInfo { info_hash_str: std::ptr::slice_from_raw_parts(std::ptr::null(), 0), activity: tr_torrent_activity(0), allows_lpd: false, announce_after: 0 }; 2];
 //|     auto mediator_b = MyMediator{ *session_ };
 let mut mediator_b = MyMediator::new(this.session_);
+let found_mediator_b = mediator_b.found_.clone();
 //|     for (size_t i = 0; i < std::size(info_hash_strings); ++i)
 //|     {
 {
@@ -327,9 +339,9 @@ mediator_b.torrents_.push(*info);
 //|
 //|     auto lpd_b = tr_lpd::create(mediator_b, session_->event_base());
 // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_b = <dyn tr_lpd>::create(&mut mediator_b, unsafe { (*this.session_).event_base() });
+let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), unsafe { (*this.session_).event_base() });
 //|     waitFor([&mediator_a]() { return !std::empty(mediator_a.found_); }, 1s);
-waitFor(&mut || !mediator_a.found_.is_empty(), milliseconds::from(seconds(1)));
+waitFor(&mut || !found_mediator_a.borrow().is_empty(), milliseconds::from(seconds(1)));
 //|
 //|     for (auto const& info : infos)
 //|     {
@@ -337,7 +349,7 @@ for info in infos.iter() {
 //|         EXPECT_EQ(1U, mediator_a.found_.count(std::string{ info.info_hash_str }));
 // SAFETY: info.info_hash_str points into info_hash_strings, which lives for the whole test
 let info_hash = unsafe { (*info.info_hash_str).to_vec() };
-EXPECT_EQ!(1, mediator_a.found_.contains(&info_hash) as usize);
+EXPECT_EQ!(1, found_mediator_a.borrow().contains(&info_hash) as usize);
 //|     }
 }
 //| }
@@ -349,9 +361,10 @@ EXPECT_EQ!(1, mediator_a.found_.contains(&info_hash) as usize);
 TEST_F!(#[ignore] LpdTest, DISABLED_DoesNotReannounceTooSoon, |this| {
 //|     auto mediator_a = MyMediator{ *session_ };
 let mut mediator_a = MyMediator::new(this.session_);
+let found_mediator_a = mediator_a.found_.clone();
 //|     auto lpd_a = tr_lpd::create(mediator_a, session_->event_base());
 // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_a = <dyn tr_lpd>::create(&mut mediator_a, unsafe { (*this.session_).event_base() });
+let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), unsafe { (*this.session_).event_base() });
 //|     EXPECT_TRUE(lpd_a);
 EXPECT_TRUE!(lpd_a.is_some());
 //|
@@ -362,6 +375,7 @@ let mut info_hash_strings: [Vec<u8>; 2] = Default::default();
 let mut infos: [tr_lpd__Mediator__TorrentInfo; 2] = [tr_lpd__Mediator__TorrentInfo { info_hash_str: std::ptr::slice_from_raw_parts(std::ptr::null(), 0), activity: tr_torrent_activity(0), allows_lpd: false, announce_after: 0 }; 2];
 //|     auto mediator_b = MyMediator{ *session_ };
 let mut mediator_b = MyMediator::new(this.session_);
+let found_mediator_b = mediator_b.found_.clone();
 //|     for (size_t i = 0; i < std::size(info_hash_strings); ++i)
 //|     {
 {
@@ -405,9 +419,9 @@ mediator_b.torrents_.push(*info);
 //|
 //|     auto lpd_b = tr_lpd::create(mediator_b, session_->event_base());
 // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_b = <dyn tr_lpd>::create(&mut mediator_b, unsafe { (*this.session_).event_base() });
+let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), unsafe { (*this.session_).event_base() });
 //|     waitFor([&mediator_a]() { return !std::empty(mediator_a.found_); }, 1s);
-waitFor(&mut || !mediator_a.found_.is_empty(), milliseconds::from(seconds(1)));
+waitFor(&mut || !found_mediator_a.borrow().is_empty(), milliseconds::from(seconds(1)));
 //|
 //|     for (auto& info : infos)
 //|     {
@@ -417,7 +431,7 @@ let expected_count = if info.announce_after <= now { 1 } else { 0 };
 //|         EXPECT_EQ(expected_count, mediator_a.found_.count(std::string{ info.info_hash_str }));
 // SAFETY: info.info_hash_str points into info_hash_strings, which lives for the whole test
 let info_hash = unsafe { (*info.info_hash_str).to_vec() };
-EXPECT_EQ!(expected_count, mediator_a.found_.contains(&info_hash) as usize);
+EXPECT_EQ!(expected_count, found_mediator_a.borrow().contains(&info_hash) as usize);
 //|     }
 }
 //| }

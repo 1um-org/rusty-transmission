@@ -604,13 +604,12 @@ fn parseAnnounceMsg(mut announce: &[u8]) -> Option<ParsedAnnounce<'_>> {
 //|     {
 impl tr_lpd_impl {
     // [deviation: tr_lpd.202] BUG-43a (DHT-UDP-B2): returns the leaked root pointer; the handle (tr_lpd_handle), the timer closures and the event userdata all hold this one pointer; the Box is rebuilt only in the handle's Drop
-    pub fn new_raw(mediator: &mut dyn tr_lpd__Mediator, event_base: *mut event_base) -> *mut Self {
+    pub fn new_raw(mediator: Box<dyn tr_lpd__Mediator>, event_base: *mut event_base) -> *mut Self {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             self_: std::ptr::null_mut(),
             cookie_: makeCookie(),
-            // [deviation: tr_lpd.013]
-            // SAFETY: the mediator outlives this object, as upstream; only the lifetime is erased
-            mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_lpd__Mediator + '_), *mut dyn tr_lpd__Mediator>(mediator as *mut (dyn tr_lpd__Mediator + '_)) },
+            // [deviation: tr_lpd.013] [deviation: tr_lpd.204] BUG-43a (DHT-UDP-B3): the object owns its mediator; the box is reclaimed in Drop
+            mediator_: Box::into_raw(mediator),
             mcast_sockets_: [TR_BAD_SOCKET; NUM_TR_AF_INET_TYPES.0 as usize],
             events_: std::array::from_fn(|_| evhelpers::event_unique_ptr::new(std::ptr::null_mut())),
             mcast_addr_: CPlain::zeroed(),
@@ -689,6 +688,9 @@ impl Drop for tr_lpd_impl {
 //|         tr_logAddTrace("Done uninitialising Local Peer Discovery");
         // [deviation: tr_lpd.014]
         tr_logAddTrace!(b"Done uninitialising Local Peer Discovery".to_vec());
+        // [deviation: tr_lpd.204] BUG-43a (DHT-UDP-B3)
+        // SAFETY: mediator_ came from Box::into_raw in new_raw, is freed exactly once here, and nothing reads it afterwards (the timers own no mediator state).
+        unsafe { drop(Box::from_raw(self.mediator_)) };
 //|     }
     }
 }
@@ -1473,7 +1475,8 @@ impl tr_lpd for tr_lpd_impl {}
 //| std::unique_ptr<tr_lpd> tr_lpd::create(Mediator& mediator, struct event_base* event_base)
 //| {
 impl dyn tr_lpd {
-    pub fn create(mediator: &mut dyn tr_lpd__Mediator, event_base: *mut event_base) -> Option<Box<dyn tr_lpd>> {
+    // [deviation: tr_lpd.204] BUG-43a (DHT-UDP-B3): the mediator is moved into the object
+    pub fn create(mediator: Box<dyn tr_lpd__Mediator>, event_base: *mut event_base) -> Option<Box<dyn tr_lpd>> {
 //|     return std::make_unique<tr_lpd_impl>(mediator, event_base);
         return Some(Box::new(tr_lpd_handle { root: tr_lpd_impl::new_raw(mediator, event_base) }));
 //| }

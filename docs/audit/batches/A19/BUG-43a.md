@@ -7,3 +7,10 @@ Miri: the timer test is not Miri-runnable (event_base_loop calls onTimer through
 Logs: ci-logs/gr-A19-BUG-43a-before.log, -after.log.
 Unsafe counts (grep -c unsafe, before -> after): timer_ev 9 -> 9, tr_dht 65 -> 64, tr_lpd 25 -> 25.
 Deferred: B3 (mediator as Box<dyn Mediator>): `create` signatures are called from session.rs:5460, 5486 and the session mediators; unchanged. port_forwarding.rs parts of B2/B3: track C.
+
+## Session part (worker A19-SES, DHT-UDP-B3 for tr_dht and tr_lpd)
+Changed: `tr_dht::create` / `tr_dht_impl::new_raw` and `tr_lpd::create` / `tr_lpd_impl::new_raw` take `Box<dyn Mediator>`; the object stores `Box::into_raw` of it (no transmute) and reclaims it in its own Drop (tr_dht.028, tr_lpd.204). `session.rs`: the `dht_mediator_` and `lpd_mediator_` fields and their initialisers are removed (session.570); `create` is called with `Box::new(tr_session__DhtMediator::new(this))` / `Box::new(tr_session__LpdMediator::new(this))`.
+Tests: `tests/dht_test.rs` mock state is shared through `DhtTest__SharedDht(Rc<RefCell<DhtTest__MockDht>>)` (dht_test.013; it replaces the `tr_dht__API` impl of the mock, same forwarding), tests read `mock_dht_.borrow()`; `tests/lpd_test.rs` `found_` is `Rc<RefCell<BTreeSet>>` (lpd_test.100). Ownership tests: `DhtTest_BUG43a_objectOwnsItsMediator` (new), LPD: assertions added to `LpdTest_HelloWorld` (no new `unsafe` allowed). Both drop the caller's handle to the shared state, check it is still alive, drop the object, check the state is freed (Weak). The defect (erased lifetime) has no runtime symptom; before the change these tests do not compile (create took `&mut`), so the before log is the baseline run of the existing module tests (66 passed).
+Logs: ci-logs/gr-A19-BUG-43s-before.log (baseline), gr-A19-BUG-43s-after.log (filters dht lpd tr_udp tr_utp session: 68 passed, 0 failed, 3 ignored). clippy -D warnings and fmt clean.
+Unsafe (grep -c unsafe, before -> after): session.rs 328->328, tr_dht.rs 64->64, tr_lpd.rs 25->25, tests/dht_test.rs 18->18, tests/lpd_test.rs 11->11.
+Still deferred: the port_forwarding.rs part of B2/B3 (forbidden file, track C).

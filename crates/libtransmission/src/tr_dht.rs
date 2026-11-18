@@ -225,7 +225,8 @@ pub trait tr_dht__Mediator__virtual {
     fn api(&mut self) -> &mut dyn tr_dht__API {
         &mut *self.base_mut().api_
     }
-    fn add_pex(&mut self, _: &tr_sha1_digest_t, pex: *const tr_pex, n_pex: usize);
+    // [deviation: tr_dht.027] BUG-43b (DHT-UDP-B4): a slice of peers instead of pointer and count
+    fn add_pex(&mut self, _: &tr_sha1_digest_t, pex: &[tr_pex]);
 }
 //|
 //|     [[nodiscard]] static std::unique_ptr<tr_dht> create(
@@ -244,7 +245,8 @@ pub trait tr_dht__Mediator__virtual {
 //| };
 pub trait tr_dht {
     fn maybe_add_node(&mut self, address: &tr_address, port: tr_port);
-    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *mut libc::sockaddr, fromlen: libc::socklen_t);
+    // [deviation: tr_dht.027] BUG-43b (DHT-UDP-B4): `msg` is the datagram followed by the NUL byte libdht requires (len >= 1, last byte 0); `from` is the sender's address storage
+    fn handle_message(&mut self, msg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t);
 }
 //@ upstream: libtransmission/tr-dht.cc
 //| // This file Copyright © Juliusz Chroboczek.
@@ -476,16 +478,15 @@ pub struct tr_dht_impl__SwarmStatus(pub u8);
 //|     {
 impl tr_dht_impl {
     // [deviation: tr_dht.025] BUG-43a (DHT-UDP-B2): returns the leaked root pointer; the handle (tr_dht_handle), the timer closures and the dht callback userdata all hold this one pointer; the Box is rebuilt only in the handle's Drop
-    pub fn new_raw(mediator: &mut dyn tr_dht__Mediator__virtual, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> *mut Self {
+    pub fn new_raw(mediator: Box<dyn tr_dht__Mediator__virtual>, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> *mut Self {
     // SAFETY: this_ptr is released only by Box::from_raw at the end of this constructor, so it stays valid while the object is built
     let this_ptr: *mut tr_dht_impl = Box::into_raw(Box::new(tr_dht_impl {
         self_: std::ptr::null_mut(),
         peer_port_: peer_port,
         udp4_socket_: udp4_socket,
         udp6_socket_: udp6_socket,
-        // [deviation: tr_dht.013]
-        // SAFETY: the mediator outlives the DHT object (it is the caller's, as upstream); only the lifetime is erased
-        mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_dht__Mediator__virtual + '_), *mut dyn tr_dht__Mediator__virtual>(mediator) },
+        // [deviation: tr_dht.013] [deviation: tr_dht.028] BUG-43a (DHT-UDP-B3): the object owns its mediator; the box is reclaimed in Drop
+        mediator_: Box::into_raw(mediator),
         state_filename_: Vec::new(),
         announce_timer_: None,
         bootstrap_timer_: None,
@@ -577,6 +578,9 @@ impl Drop for tr_dht_impl {
         unsafe { (*self.mediator_).api().uninit() };
 //|         tr_logAddTrace("Done uninitializing DHT");
         tr_logAddTrace!(bformat!("Done uninitializing DHT"));
+        // [deviation: tr_dht.028] BUG-43a (DHT-UDP-B3)
+        // SAFETY: mediator_ came from Box::into_raw in new_raw, is freed exactly once here, and nothing reads it afterwards (the timers own no mediator state).
+        unsafe { drop(Box::from_raw(self.mediator_)) };
 //|     }
     }
 }
@@ -630,10 +634,12 @@ impl tr_dht_impl {
 //|     void handle_message(unsigned char const* msg, size_t msglen, struct sockaddr* from, socklen_t fromlen) override
 //|     {
 impl tr_dht_impl {
-    pub fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *mut libc::sockaddr, fromlen: libc::socklen_t) {
+    pub fn handle_message(&mut self, msg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t) {
 //|         auto const call_again_in_n_secs = periodic(msg, msglen, from, fromlen);
-        // [deviation: tr_dht.016]
-        let call_again_in_n_secs = self.periodic(msg, msglen, from as *const tr_dht_sys::sockaddr, fromlen);
+        // [deviation: tr_dht.016] [deviation: tr_dht.027] msg carries its NUL terminator, so the length libdht gets excludes it
+        debug_assert!(msg.last() == Some(&0), "libdht requires a zero-terminated msg");
+        let msglen = msg.len().saturating_sub(1);
+        let call_again_in_n_secs = self.periodic(msg.as_ptr(), msglen, from as *const libc::sockaddr_storage as *const tr_dht_sys::sockaddr, fromlen);
 //|
 //|         // Being slightly late is fine,
 //|         // and has the added benefit of adding some jitter.
@@ -1000,7 +1006,7 @@ impl tr_dht_impl {
             let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv4(data, data_len, std::ptr::null(), 0));
 //|             self->mediator_.add_pex(hash, std::data(pex), std::size(pex));
             // SAFETY: self is the live object the library was given; its mediator outlives it
-            unsafe { (*(*self__).mediator_).add_pex(&hash, pex.as_ptr(), pex.len()) };
+            unsafe { (*(*self__).mediator_).add_pex(&hash, &pex) };
 //|         }
         }
 //|         else if (event == DHT_EVENT_VALUES6)
@@ -1010,7 +1016,7 @@ impl tr_dht_impl {
             let pex = Self::remove_bad_pex(tr_pex::from_compact_ipv6(data, data_len, std::ptr::null(), 0));
 //|             self->mediator_.add_pex(hash, std::data(pex), std::size(pex));
             // SAFETY: self is the live object the library was given; its mediator outlives it
-            unsafe { (*(*self__).mediator_).add_pex(&hash, pex.as_ptr(), pex.len()) };
+            unsafe { (*(*self__).mediator_).add_pex(&hash, &pex) };
 //|         }
         }
 //|     }
@@ -1544,16 +1550,16 @@ impl tr_dht for tr_dht_handle {
     fn maybe_add_node(&mut self, addr: &tr_address, port: tr_port) {
         self.root().maybe_add_node(addr, port)
     }
-    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *mut libc::sockaddr, fromlen: libc::socklen_t) {
-        self.root().handle_message(msg, msglen, from, fromlen)
+    fn handle_message(&mut self, msg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t) {
+        self.root().handle_message(msg, from, fromlen)
     }
 }
 impl tr_dht for tr_dht_impl {
     fn maybe_add_node(&mut self, addr: &tr_address, port: tr_port) {
         tr_dht_impl::maybe_add_node(self, addr, port)
     }
-    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *mut libc::sockaddr, fromlen: libc::socklen_t) {
-        tr_dht_impl::handle_message(self, msg, msglen, from, fromlen)
+    fn handle_message(&mut self, msg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t) {
+        tr_dht_impl::handle_message(self, msg, from, fromlen)
     }
 }
 //|
@@ -1564,7 +1570,8 @@ impl tr_dht for tr_dht_impl {
 //|     tr_socket_t udp6_socket)
 //| {
 impl dyn tr_dht {
-    pub fn create(mediator: &mut dyn tr_dht__Mediator__virtual, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> Option<Box<dyn tr_dht>> {
+    // [deviation: tr_dht.028] BUG-43a (DHT-UDP-B3): the mediator is moved into the object
+    pub fn create(mediator: Box<dyn tr_dht__Mediator__virtual>, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> Option<Box<dyn tr_dht>> {
 //|     return std::make_unique<tr_dht_impl>(mediator, peer_port, udp4_socket, udp6_socket);
         return Some(Box::new(tr_dht_handle { root: tr_dht_impl::new_raw(mediator, peer_port, udp4_socket, udp6_socket) }) as Box<dyn tr_dht>);
 //| }

@@ -126,6 +126,24 @@ fn strerror_sv(code: i32) -> &'static [u8] {
     // SAFETY: tr_strerror returns a NUL-terminated static string.
     unsafe { cstr_to_sv(tr_strerror(code)) }
 }
+// [deviation: tr_udp.203] the sockaddr length the kernel needs for a family (the whole storage for an unknown one)
+fn sockaddr_len_of_family(family: i32) -> libc::socklen_t {
+    (match family {
+        libc::AF_INET => std::mem::size_of::<libc::sockaddr_in>(),
+        libc::AF_INET6 => std::mem::size_of::<libc::sockaddr_in6>(),
+        _ => std::mem::size_of::<libc::sockaddr_storage>(),
+    }) as libc::socklen_t
+}
+// [deviation: tr_udp.203] copies a raw sockaddr of tolen bytes (clamped to the storage size) into a zeroed sockaddr_storage
+// SAFETY: `to` must be valid for reads of `tolen` bytes.
+pub unsafe fn sockaddr_to_storage(to: *const libc::sockaddr, tolen: libc::socklen_t) -> libc::sockaddr_storage {
+    // SAFETY: sockaddr_storage is plain old data; all-zero bytes are a valid value.
+    let mut ss: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let n = (tolen as usize).min(std::mem::size_of::<libc::sockaddr_storage>());
+    // SAFETY: the caller guarantees `to` is readable for tolen bytes; n <= tolen and n fits in ss, and the two do not overlap.
+    unsafe { std::ptr::copy_nonoverlapping(to as *const u8, &mut ss as *mut libc::sockaddr_storage as *mut u8, n) };
+    ss
+}
 // tr_socket_address::from_sockaddr of a local sockaddr_storage
 fn address_of_storage(from: &libc::sockaddr_storage) -> Option<tr_socket_address> {
     // SAFETY: from is a live sockaddr_storage, which is valid storage for any sockaddr family.
@@ -311,7 +329,7 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
                 buf[n_read as usize] = 0;
 //|                 session->dht_->handle_message(std::data(buf), n_read, from_sa, fromlen);
                 // SAFETY: the outer &mut dyn to dht_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)); dht_ is set (checked above) and buf holds n_read bytes followed by its NUL terminator.
-                unsafe { (*session).dht_.as_mut().unwrap().handle_message(buf.as_ptr(), n_read as usize, from_sa(&mut from), fromlen) };
+                unsafe { (*session).dht_.as_mut().unwrap().handle_message(&buf[..=(n_read as usize)], &from, fromlen) };
 //|             }
             }
 //|         }
@@ -597,18 +615,20 @@ fn drop(&mut self) {
 //| void tr_session::tr_udp_core::sendto(void const* buf, size_t buflen, struct sockaddr const* to, socklen_t const tolen) const
 //| {
 impl tr_session__tr_udp_core {
-pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockaddr, tolen: libc::socklen_t) {
+// [deviation: tr_udp.203] BUG-43b (DHT-UDP-B4): safe signature, a byte slice and a sockaddr_storage; the sockaddr length is derived from the family
+pub fn sendto(&self, buf: &[u8], to_storage: &libc::sockaddr_storage) {
+    let tolen = sockaddr_len_of_family(to_storage.ss_family as i32);
+    let to = to_storage as *const libc::sockaddr_storage as *const libc::sockaddr;
     // [deviation: tr_udp.117] errno of the failure, captured right after the failing call
     let mut err = 0;
 //|     auto const addrport = tr_socket_address::from_sockaddr(to);
-    // [deviation: net.024]
-    // SAFETY: to is a valid sockaddr for this call, as the family checks below assume.
-    let addrport = unsafe { tr_socket_address::from_sockaddr(to) };
+    // [deviation: net.024] [deviation: tr_udp.203]
+    let addrport = address_of_storage(to_storage);
 //|     if (to->sa_family != AF_INET && to->sa_family != AF_INET6)
 //|     {
     // [deviation: tr_udp.202]
-    // SAFETY: to is a valid sockaddr for this call, so its family field (the first 16 bytes) is always readable; the reference is used only to read that field.
-    let sa_family = unsafe { &*to }.sa_family as i32;
+    // [deviation: tr_udp.203]
+    let sa_family = to_storage.ss_family as i32;
     if sa_family != libc::AF_INET
         && sa_family != libc::AF_INET6
     {
@@ -640,9 +660,9 @@ pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockadd
 //|     }
 //|     else if (::sendto(sock, static_cast<char const*>(buf), buflen, 0, to, tolen) != -1)
 //|     {
-        // SAFETY: the caller of sendto guarantees buf is valid for buflen bytes, as upstream requires; the slice lives only for this call. to and tolen go to the kernel as pointer and length, as upstream.
         } else if {
-            let sent = sys_sendto(sock, unsafe { shim::slice_from_raw_parts(buf as *const u8, buflen) }, to, tolen);
+            // [deviation: tr_udp.203] buf is a slice now
+            let sent = sys_sendto(sock, buf, to, tolen);
             if sent == -1 {
                 err = shim::errno();
             }

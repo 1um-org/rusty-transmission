@@ -288,8 +288,9 @@ impl tr_session__AnnouncerUdpMediator {
 impl tr_session__AnnouncerUdpMediator {
     pub fn sendto(&mut self, buf: *const c_void, buflen: usize, addr: *const libc::sockaddr, addrlen: libc::socklen_t) {
 //|             session_.udp_core_->sendto(buf, buflen, addr, addrlen);
-        // SAFETY: session_ is live; the udp core is owned by the session (as upstream)
-        unsafe { (*self.session_).udp_core_.as_ref().unwrap().sendto(buf, buflen, addr, addrlen) };
+        // [deviation: session.569] the udp core takes a slice and a sockaddr_storage; converted here so the announcer_udp mediator call is unchanged
+        // SAFETY: session_ is live; the udp core is owned by the session (as upstream); the announcer passes a buffer of buflen bytes and an address of addrlen bytes valid for this call
+        unsafe { (*self.session_).udp_core_.as_ref().unwrap().sendto(shim::slice_from_raw_parts(buf as *const u8, buflen), &crate::tr_udp::sockaddr_to_storage(addr, addrlen)) };
 //|         }
     }
 }
@@ -424,8 +425,8 @@ impl tr_dht__Mediator__virtual for tr_session__DhtMediator {
     fn timer_maker(&mut self) -> &mut dyn TimerMaker {
         tr_session__DhtMediator::timer_maker(self)
     }
-    fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: *const tr_pex, n_pex: usize) {
-        tr_session__DhtMediator::add_pex(self, info_hash, pex, n_pex)
+    fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: &[tr_pex]) {
+        tr_session__DhtMediator::add_pex(self, info_hash, pex)
     }
 }
 //|
@@ -3636,10 +3637,9 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub dht_: Option<Box<dyn tr_dht>>,
     pub announcer_: Option<Box<dyn tr_announcer>>,
     pub announcer_udp_: Option<Box<dyn tr_announcer_udp>>,
-    pub dht_mediator_: tr_session__DhtMediator,
+    // [deviation: session.570] BUG-43a (DHT-UDP-B3): the dht_mediator_ and lpd_mediator_ fields are gone; tr_dht and tr_lpd own the mediator they are created with
     pub announcer_udp_mediator_: tr_session__AnnouncerUdpMediator,
     pub lpd_: Option<Box<dyn tr_lpd>>,
-    pub lpd_mediator_: tr_session__LpdMediator,
     pub peer_mgr_: tr_session__peer_mgr_unique_ptr,
     pub cache: Option<Box<Cache>>,
     pub web_: Option<Box<tr_web>>,
@@ -4131,14 +4131,15 @@ impl tr_session__DhtMediator {
 //| void tr_session::DhtMediator::add_pex(tr_sha1_digest_t const& info_hash, tr_pex const* pex, size_t n_pex)
 //| {
 impl tr_session__DhtMediator {
-    pub fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: *const tr_pex, n_pex: usize) {
+    // [deviation: session.571] BUG-43b (DHT-UDP-B4): pex is a slice
+    pub fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: &[tr_pex]) {
 //|     if (auto* const tor = session_.torrents().get(info_hash); tor != nullptr)
         // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
         let tor = unsafe { (*self.session_).torrents().get__2(info_hash) };
         if !tor.is_null() {
 //|     {
 //|         tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex, n_pex);
-            tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex, n_pex);
+            tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex.as_ptr(), pex.len());
 //|     }
         }
 //| }
@@ -5458,7 +5459,7 @@ impl tr_session {
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
                 let ev_base = unsafe { (*this).event_base() };
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                unsafe { (*this).lpd_ = <dyn tr_lpd>::create(&mut (*this).lpd_mediator_, ev_base) };
+                unsafe { (*this).lpd_ = <dyn tr_lpd>::create(Box::new(tr_session__LpdMediator::new(this)), ev_base) };
             } else {
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
                 unsafe { (*this).lpd_ = None };
@@ -5484,7 +5485,7 @@ impl tr_session {
             let udp_core = unsafe { (*this).udp_core_.as_deref().unwrap() };
             let (sock4, sock6) = (udp_core.socket4(), udp_core.socket6());
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).dht_ = <dyn tr_dht>::create(&mut (*this).dht_mediator_, port, sock4, sock6) };
+            unsafe { (*this).dht_ = <dyn tr_dht>::create(Box::new(tr_session__DhtMediator::new(this)), port, sock4, sock6) };
         }
 //|
 //|     if (auto const& val = new_settings.sleep_per_seconds_during_verify;
@@ -8139,10 +8140,8 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         web_: None,
         cache: None,
         peer_mgr_: tr_session__peer_mgr_unique_ptr { ptr_: std::ptr::null_mut() },
-        lpd_mediator_: tr_session__LpdMediator::new(std::ptr::null_mut()),
         lpd_: None,
         announcer_udp_mediator_: tr_session__AnnouncerUdpMediator::new(std::ptr::null_mut()),
-        dht_mediator_: tr_session__DhtMediator::new(std::ptr::null_mut()),
         announcer_udp_: None,
         announcer_: None,
         dht_: None,
@@ -8168,9 +8167,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).web_mediator_ = tr_session__WebMediator::new(this);
         (*this).web_ = tr_web::create(&mut (*this).web_mediator_);
         (*this).cache = Some(Box::new(Cache::new(&mut (*this).torrents_, crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));
-        (*this).lpd_mediator_ = tr_session__LpdMediator::new(this);
         (*this).announcer_udp_mediator_ = tr_session__AnnouncerUdpMediator::new(this);
-        (*this).dht_mediator_ = tr_session__DhtMediator::new(this);
         (*this).announcer_udp_ = <dyn tr_announcer_udp>::create(&mut (*this).announcer_udp_mediator_);
         // SAFETY: `this` is live (above). The announcer_udp_ object is reached through a raw pointer taken from the field place (addr_of_mut!), so no `&mut` to the field is live across create(); the `&mut dyn` handed to create() points at the boxed object, not at the field, and is the only access to it for the call. Re-entry path: the announcer created here is given the raw session pointer `this` and may reach `(*this).announcer_udp_` through it during create(); no `&mut` to that field is live across the call (D-115(a3)).
         let announcer_udp_field = std::ptr::addr_of_mut!((*this).announcer_udp_);

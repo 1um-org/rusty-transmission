@@ -206,9 +206,10 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|     struct sockaddr const* const to,
 //|     socklen_t const tolen)
 //| {
-fn utp_send_to(ss: &tr_session, buf: *const u8, buflen: usize, to: *const libc::sockaddr, tolen: libc::socklen_t) {
+// [deviation: tr_utp.012] BUG-43b (DHT-UDP-B4): slice and sockaddr_storage arguments, built by the caller from the libutp pointers
+fn utp_send_to(ss: &tr_session, buf: &[u8], to: &libc::sockaddr_storage) {
 //|     ss->udp_core_->sendto(buf, buflen, to, tolen);
-    ss.udp_core_.as_ref().unwrap().sendto(buf as *const std::ffi::c_void, buflen, to, tolen);
+    ss.udp_core_.as_ref().unwrap().sendto(buf, to);
 //| }
 }
 //|
@@ -249,7 +250,8 @@ unsafe extern "C" fn utp_callback(args: *mut utp_callback_arguments) -> u64 {
         UTP_SENDTO => {
 //|         utp_send_to(session, args->buf, args->len, args->address, args->address_len);
             // [deviation: tr_utp.005]
-            utp_send_to(&*session, (*args).buf, (*args).len, (*args).__bindgen_anon_1.address as *const libc::sockaddr, (*args).__bindgen_anon_2.address_len);
+            // [deviation: tr_utp.012] libutp gives a readable buffer of len bytes and an address of address_len bytes for this callback
+            utp_send_to(&*session, shim::slice_from_raw_parts((*args).buf, (*args).len), &crate::tr_udp::sockaddr_to_storage((*args).__bindgen_anon_1.address as *const libc::sockaddr, (*args).__bindgen_anon_2.address_len));
 //|         break;
 // [no-equivalent: trailing break; the match arm ends the case]
         }
