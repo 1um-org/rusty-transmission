@@ -44,7 +44,8 @@ use crate::tr_macros::*;
 //| struct tr_completion
 //| {
 //|     using PieceIsWantedFunc = std::function<bool(tr_piece_index_t piece)>;
-pub type tr_completion__PieceIsWantedFunc = Box<dyn FnMut(tr_piece_index_t) -> bool + Send>; // [p6-fix: completion-state]
+// [deviation: completion.003] a borrowed predicate passed to each call that needs it (BUG-11b), not an owned std::function member.
+pub type tr_completion__PieceIsWantedFunc<'a> = &'a dyn Fn(tr_piece_index_t) -> bool;
 //|
 //|     tr_completion(PieceIsWantedFunc&& piece_is_wanted, tr_block_info const* block_info)
 //|         : piece_is_wanted_{ std::move(piece_is_wanted) }
@@ -52,11 +53,10 @@ pub type tr_completion__PieceIsWantedFunc = Box<dyn FnMut(tr_piece_index_t) -> b
 //|         , blocks_{ block_info_->block_count() }
 //|     {
 impl tr_completion {
-    pub fn new(piece_is_wanted: tr_completion__PieceIsWantedFunc, block_info: *const tr_block_info) -> Self {
+    pub fn new(block_info: &tr_block_info) -> Self {
         // placeholder for blocks_: its mem-initialiser reads block_info_, so it is set after the literal (R4.8)
         let mut this = Self {
-            piece_is_wanted_: std::sync::Mutex::new(piece_is_wanted), // [p6-fix: completion-state]
-            block_info_: std::sync::atomic::AtomicPtr::new(block_info as *mut tr_block_info), // [p6-fix: completion-state]
+            block_info_: *block_info, // a copy: no pointer into the torrent (BUG-11b)
             state_: std::sync::Mutex::new(tr_completion__State { blocks_: tr_bitfield::new(0), size_now_: 0, epoch_: 0 }), // [p6-fix: completion-state]
             size_when_done_: tr_completion__Cache::new(None), // [p6-fix: completion-cells]
             has_valid_: tr_completion__Cache::new(None), // [p6-fix: completion-cells]
@@ -152,9 +152,9 @@ impl tr_completion {
 //|     {
 impl tr_completion {
     // [deviation: completion.003]
-    pub fn left_until_done(&self) -> u64 {
+    pub fn left_until_done(&self, wanted: tr_completion__PieceIsWantedFunc) -> u64 {
 //|         return size_when_done() - has_total();
-        return self.size_when_done().wrapping_sub(self.has_total());
+        return self.size_when_done(wanted).wrapping_sub(self.has_total());
 //|     }
     }
 }
@@ -180,9 +180,9 @@ impl tr_completion {
 //|     {
 impl tr_completion {
     // [deviation: completion.003]
-    pub fn percent_done(&self) -> f64 {
+    pub fn percent_done(&self, wanted: tr_completion__PieceIsWantedFunc) -> f64 {
 //|         auto const denom = size_when_done();
-        let denom: u64 = self.size_when_done();
+        let denom: u64 = self.size_when_done(wanted);
 //|         return denom != 0U ? std::clamp(double(size_now_) / denom, 0.0, 1.0) : 0.0;
         return if denom != 0 {
             let v: f64 = (self.has_total() as f64) / (denom as f64);
@@ -201,7 +201,7 @@ impl tr_completion {
 //|     {
 impl tr_completion {
     // [deviation: completion.003]
-    pub fn status(&self) -> tr_completeness {
+    pub fn status(&self, wanted: tr_completion__PieceIsWantedFunc) -> tr_completeness {
         // [deviation: completion.020] BUG-10: has_metainfo, has_all and size_now_ are read from ONE guard of the state (upstream reads them one by one, and the verify thread can change them in between, e.g. TR_SEED reported for a torrent whose size_now_ no longer matches); size_when_done() takes the lock itself, so it is read after the guard is released.
         let (has_metainfo, has_all, size_now): (bool, bool, u64) = {
             let st = self.state();
@@ -226,7 +226,7 @@ impl tr_completion {
 //|
 //|         if (size_now_ == size_when_done())
 //|         {
-        if size_now == self.size_when_done() {
+        if size_now == self.size_when_done(wanted) {
 //|             return TR_PARTIAL_SEED;
             return TR_PARTIAL_SEED;
 //|         }
@@ -373,8 +373,7 @@ impl tr_completion {
 #[repr(C)]
 pub struct tr_completion {
     // [deviation: completion.003]
-    piece_is_wanted_: std::sync::Mutex<tr_completion__PieceIsWantedFunc>, // [p6-fix: completion-state]
-    block_info_: std::sync::atomic::AtomicPtr<tr_block_info>, // [p6-fix: completion-state] read-only; AtomicPtr is Send + Sync
+    block_info_: tr_block_info, // a copy of the torrent's block info (BUG-11b)
     // [deviation: completion.005]
     state_: std::sync::Mutex<tr_completion__State>, // [p6-fix: completion-state]
     // [deviation: completion.001]
@@ -435,11 +434,9 @@ impl tr_completion {
         let st = self.state(); // [p6-fix: completion-state]
         self.count_has_bytes_in_span__st(&st, span) // [p6-fix: completion-state]
     } // [p6-fix: completion-state]
-    // [deviation: completion.004]
-    fn block_info(&self) -> &tr_block_info { // [p6-fix: completion-cells]
-        // SAFETY: block_info_ is the torrent's live block info, which outlives its completion, as upstream
-        unsafe { &*self.block_info_.load(std::sync::atomic::Ordering::Relaxed) } // [p6-fix: completion-cells]
-    } // [p6-fix: completion-cells]
+    fn block_info(&self) -> &tr_block_info {
+        &self.block_info_
+    }
 } // [p6-fix: completion-cells]
 //@ upstream: libtransmission/completion.cc
 //| // This file Copyright © Mnemosyne LLC.
@@ -478,16 +475,9 @@ use crate::torrent::*;
 //|     : tr_completion{ [tor](tr_piece_index_t const piece) { return tor->piece_is_wanted(piece); }, block_info }
 //| {
 impl tr_completion {
-    pub fn new__2(tor: *const tr_torrent, block_info: *const tr_block_info) -> Self {
-        let tor = std::sync::atomic::AtomicPtr::new(tor as *mut tr_torrent); // [p6-fix: completion-state] Send capture
-        let mut this = Self::new(
-            Box::new(move |piece: tr_piece_index_t| -> bool {
-                // SAFETY: the torrent outlives its completion, as upstream
-                unsafe { (*tor.load(std::sync::atomic::Ordering::Relaxed)).piece_is_wanted(piece) } // [p6-fix: completion-state]
-            }),
-            block_info,
-        );
-        this
+    // [deviation: completion.003] no torrent pointer: the torrent passes its `piece_is_wanted` to each call that needs it.
+    pub fn new__2(block_info: &tr_block_info) -> Self {
+        return Self::new(block_info);
 //| }
     }
 }
@@ -553,7 +543,7 @@ impl tr_completion {
 //| {
 impl tr_completion {
     // [deviation: completion.003]
-    fn compute_size_when_done(&self) -> u64 {
+    fn compute_size_when_done(&self, wanted: tr_completion__PieceIsWantedFunc) -> u64 {
 //|     if (has_all())
 //|     {
         if self.has_all() {
@@ -573,7 +563,7 @@ impl tr_completion {
             while piece < n_pieces {
 //|         if (piece_is_wanted_(piece))
 //|         {
-                if (self.piece_is_wanted_.lock().unwrap_or_else(|e| e.into_inner()))(piece) { // [p6-fix: completion-state]
+                if wanted(piece) {
 //|             size += block_info_->piece_size(piece);
                     let piece_size: u32 = self.block_info().piece_size__2(piece);
                     size = size.wrapping_add(piece_size as u64);
@@ -600,9 +590,9 @@ impl tr_completion {
 //| {
 impl tr_completion {
     // [deviation: completion.003]
-    // [p6-fix: completion-state] must run on the session thread (or under the torrent lock): the piece_is_wanted_
+    // [p6-fix: completion-state] must run on the session thread (or under the torrent lock): the `wanted`
     // callback reads the torrent's files_wanted_, which is not guarded by the completion's locks
-    pub fn size_when_done(&self) -> u64 {
+    pub fn size_when_done(&self, wanted: tr_completion__PieceIsWantedFunc) -> u64 {
 //|     if (!size_when_done_)
 //|     {
         // [p6-fix: completion-cells] read the cache once, so a concurrent reset cannot reach the final unwrap
@@ -610,7 +600,7 @@ impl tr_completion {
         if cached.is_none() {
             let epoch: u64 = self.epoch(); // [p6-fix: completion-state]
 //|         auto const value = compute_size_when_done();
-            let value: u64 = self.compute_size_when_done();
+            let value: u64 = self.compute_size_when_done(wanted);
 //|         size_when_done_ = value;
             self.cache_store_if_unchanged(&self.size_when_done_, epoch, value); // [p6-fix: completion-state]
 //|         return value;
@@ -1008,7 +998,7 @@ mod p6_completion_state_tests {
         let block_info = tr_block_info::new__2(total, (block_size * 64) as u32);
         let n_blocks = block_info.block_count();
         for _round in 0..400 {
-            let comp = tr_completion::new(Box::new(|_| true), &block_info as *const tr_block_info);
+            let comp = tr_completion::new(&block_info);
             let comp = &comp;
             let barrier = std::sync::Barrier::new(WRITERS + 2);
             let stop = std::sync::atomic::AtomicBool::new(false);
@@ -1077,7 +1067,7 @@ mod p6_completion_state_tests {
         let block_size = tr_block_info::BlockSize as u64;
         let total = block_size * 512;
         let block_info = tr_block_info::new__2(total, (block_size * 64) as u32);
-        let comp = tr_completion::new(Box::new(|_| true), &block_info as *const tr_block_info);
+        let comp = tr_completion::new(&block_info);
         let comp = &comp;
         let stop = std::sync::atomic::AtomicBool::new(false);
         std::thread::scope(|s| {
@@ -1088,8 +1078,8 @@ mod p6_completion_state_tests {
                         let st = comp.state();
                         assert_eq!(st.blocks_.count() as u64 * block_size, st.size_now_, "torn blocks_/size_now_");
                     }
-                    let _ = comp.size_when_done();
-                    let _ = comp.status();
+                    let _ = comp.size_when_done(&|_| true);
+                    let _ = comp.status(&|_| true);
                     comp.amount_done(tab.as_mut_ptr(), 8);
                 }
             });

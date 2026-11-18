@@ -268,7 +268,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     auto const compare_to_expected = [&, this]()
 //|     {
     // [deviation: file_piece_map_test.001]
-    let compare_to_expected = move |file_priorities: &tr_file_priorities, expected_file_priorities: &Vec<tr_priority_t>, expected_piece_priorities: &Vec<tr_priority_t>, this: &FilePieceMapTest| {
+    let compare_to_expected = |file_priorities: &tr_file_priorities, expected_file_priorities: &Vec<tr_priority_t>, expected_piece_priorities: &Vec<tr_priority_t>, this: &FilePieceMapTest| {
 //|         for (tr_file_index_t i = 0U; i < n_files; ++i)
 //|         {
         { let mut i: tr_file_index_t = 0; while i < n_files {
@@ -286,7 +286,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|             auto const expected = expected_piece_priorities[i];
             let expected = expected_piece_priorities[i as usize];
 //|             auto const actual = file_priorities.piece_priority(i);
-            let actual = file_priorities.piece_priority(i);
+            let actual = file_priorities.piece_priority(&fpm, i);
 //|             EXPECT_EQ(expected, actual) << "idx[" << i << "] expected [" << expected << "] actual [" << actual << ']';
             EXPECT_EQ!(expected, actual; "idx[", i, "] expected [", expected, "] actual [", actual, ']');
 //|         }
@@ -328,7 +328,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     auto pri = TR_PRI_HIGH;
     let mut pri = TR_PRI_HIGH;
 //|     EXPECT_TRUE(file_priorities.set(0U, pri));
-    EXPECT_TRUE!(file_priorities.set(0, pri));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 0, pri));
 //|     expected_file_priorities[0] = pri;
     expected_file_priorities[0] = pri;
 //|     for (size_t i = 0U; i < 5U; ++i)
@@ -352,7 +352,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     pri = TR_PRI_HIGH;
     pri = TR_PRI_HIGH;
 //|     EXPECT_TRUE(file_priorities.set(5U, pri));
-    EXPECT_TRUE!(file_priorities.set(5, pri));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 5, pri));
 //|     expected_file_priorities[5] = pri;
     expected_file_priorities[5] = pri;
 //|     expected_piece_priorities[5] = pri;
@@ -363,7 +363,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
     compare_to_expected(&file_priorities, &expected_file_priorities, &expected_piece_priorities, this);
 //|     // ...and that shared piece should still be the same when both are high...
 //|     EXPECT_TRUE(file_priorities.set(6U, pri));
-    EXPECT_TRUE!(file_priorities.set(6, pri));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 6, pri));
 //|     expected_file_priorities[6] = pri;
     expected_file_priorities[6] = pri;
 //|     expected_piece_priorities[5] = pri;
@@ -378,7 +378,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     pri = TR_PRI_NORMAL;
     pri = TR_PRI_NORMAL;
 //|     EXPECT_TRUE(file_priorities.set(5U, pri));
-    EXPECT_TRUE!(file_priorities.set(5, pri));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 5, pri));
 //|     expected_file_priorities[5] = pri;
     expected_file_priorities[5] = pri;
 //|     mark_file_endpoints_as_high_priority();
@@ -393,7 +393,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     {
     { let mut i: tr_file_index_t = 0; while i < n_files {
 //|         EXPECT_TRUE(file_priorities.set(i, pri));
-        EXPECT_TRUE!(file_priorities.set(i, pri));
+        EXPECT_TRUE!(file_priorities.set(&fpm, i, pri));
 //|     }
         i = i.wrapping_add(1); } }
 //|     std::fill(std::begin(expected_file_priorities), std::end(expected_file_priorities), pri);
@@ -411,7 +411,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     pri = TR_PRI_NORMAL;
     pri = TR_PRI_NORMAL;
 //|     EXPECT_TRUE(file_priorities.set(8U, pri));
-    EXPECT_TRUE!(file_priorities.set(8, pri));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 8, pri));
 //|     expected_file_priorities[8] = pri;
     expected_file_priorities[8] = pri;
 //|     expected_piece_priorities[6] = pri;
@@ -426,7 +426,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     pri = TR_PRI_HIGH;
     pri = TR_PRI_HIGH;
 //|     EXPECT_TRUE(file_priorities.set(9U, pri));
-    EXPECT_TRUE!(file_priorities.set(9, pri));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 9, pri));
 //|     expected_file_priorities[9] = pri;
     expected_file_priorities[9] = pri;
 //|     expected_piece_priorities[6] = pri;
@@ -443,7 +443,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     {
     { let mut i: tr_file_index_t = 0; while i < n_files {
 //|         EXPECT_EQ(expected_file_priorities[i] != pri, file_priorities.set(i, pri));
-        EXPECT_EQ!(expected_file_priorities[i as usize] != pri, file_priorities.set(i, pri));
+        EXPECT_EQ!(expected_file_priorities[i as usize] != pri, file_priorities.set(&fpm, i, pri));
 //|     }
         i = i.wrapping_add(1); } }
 //|     std::fill(std::begin(expected_file_priorities), std::end(expected_file_priorities), pri);
@@ -466,7 +466,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     pri = TR_PRI_HIGH;
     pri = TR_PRI_HIGH;
 //|     EXPECT_TRUE(file_priorities.set(1U, pri));
-    EXPECT_TRUE!(file_priorities.set(1, pri));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 1, pri));
 //|     expected_file_priorities[1] = pri;
     expected_file_priorities[1] = pri;
 //|     expected_piece_priorities[5] = pri;
@@ -478,7 +478,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     // Check that zero-sized files at the end of a torrent change the last piece's priority.
 //|     // file #16 byte [10P, 10P) piece [9, 10)
 //|     EXPECT_TRUE(file_priorities.set(16U, pri));
-    EXPECT_TRUE!(file_priorities.set(16, pri));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 16, pri));
 //|     expected_file_priorities[16] = pri;
     expected_file_priorities[16] = pri;
 //|     expected_piece_priorities[9] = pri;
@@ -496,7 +496,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     pri = TR_PRI_HIGH;
     pri = TR_PRI_HIGH;
 //|     EXPECT_TRUE(file_priorities.set(std::data(file_indices), std::size(file_indices), pri));
-    EXPECT_TRUE!(file_priorities.set__2(file_indices.as_ptr(), file_indices.len(), pri));
+    EXPECT_TRUE!(file_priorities.set__2(&fpm, file_indices.as_ptr(), file_indices.len(), pri));
 //|     std::fill(std::begin(expected_file_priorities), std::end(expected_file_priorities), pri);
     expected_file_priorities.fill(pri);
 //|     std::fill(std::begin(expected_piece_priorities), std::end(expected_piece_priorities), pri);
@@ -508,7 +508,7 @@ TEST_F!(FilePieceMapTest, priorities, |this| {
 //|     pri = TR_PRI_LOW;
     pri = TR_PRI_LOW;
 //|     EXPECT_TRUE(file_priorities.set(std::data(file_indices), std::size(file_indices), pri));
-    EXPECT_TRUE!(file_priorities.set__2(file_indices.as_ptr(), file_indices.len(), pri));
+    EXPECT_TRUE!(file_priorities.set__2(&fpm, file_indices.as_ptr(), file_indices.len(), pri));
 //|     std::fill(std::begin(expected_file_priorities), std::end(expected_file_priorities), pri);
     expected_file_priorities.fill(pri);
 //|     std::fill(std::begin(expected_piece_priorities), std::end(expected_piece_priorities), pri);
@@ -530,7 +530,7 @@ TEST_F!(FilePieceMapTest, priorityBounds, |this| {
 //|     auto empty_priorities = tr_file_priorities(&empty_fpm);
     let mut empty_priorities = tr_file_priorities::new(&empty_fpm);
 //|     EXPECT_FALSE(empty_priorities.set(0U, TR_PRI_HIGH));
-    EXPECT_FALSE!(empty_priorities.set(0, TR_PRI_HIGH));
+    EXPECT_FALSE!(empty_priorities.set(&empty_fpm, 0, TR_PRI_HIGH));
 //|     EXPECT_EQ(TR_PRI_NORMAL, empty_priorities.file_priority(0U));
     EXPECT_EQ!(TR_PRI_NORMAL, empty_priorities.file_priority(0));
 //|
@@ -545,11 +545,11 @@ TEST_F!(FilePieceMapTest, priorityBounds, |this| {
     EXPECT_EQ!(TR_PRI_NORMAL, file_priorities.file_priority(n_files));
 //|
 //|     EXPECT_TRUE(file_priorities.set(0U, TR_PRI_HIGH));
-    EXPECT_TRUE!(file_priorities.set(0, TR_PRI_HIGH));
+    EXPECT_TRUE!(file_priorities.set(&fpm, 0, TR_PRI_HIGH));
 //|     EXPECT_FALSE(file_priorities.set(0U, TR_PRI_HIGH));
-    EXPECT_FALSE!(file_priorities.set(0, TR_PRI_HIGH));
+    EXPECT_FALSE!(file_priorities.set(&fpm, 0, TR_PRI_HIGH));
 //|     EXPECT_FALSE(file_priorities.set(n_files, TR_PRI_LOW));
-    EXPECT_FALSE!(file_priorities.set(n_files, TR_PRI_LOW));
+    EXPECT_FALSE!(file_priorities.set(&fpm, n_files, TR_PRI_LOW));
 //|     EXPECT_EQ(TR_PRI_HIGH, file_priorities.file_priority(0U));
     EXPECT_EQ!(TR_PRI_HIGH, file_priorities.file_priority(0));
 //|     EXPECT_EQ(TR_PRI_NORMAL, file_priorities.file_priority(n_files));
@@ -558,16 +558,16 @@ TEST_F!(FilePieceMapTest, priorityBounds, |this| {
 //|     auto const invalid_files = std::array<tr_file_index_t, 2>{ 1U, n_files };
     let invalid_files: [tr_file_index_t; 2] = [1, n_files];
 //|     EXPECT_FALSE(file_priorities.set(std::data(invalid_files), std::size(invalid_files), TR_PRI_LOW));
-    EXPECT_FALSE!(file_priorities.set__2(invalid_files.as_ptr(), invalid_files.len(), TR_PRI_LOW));
+    EXPECT_FALSE!(file_priorities.set__2(&fpm, invalid_files.as_ptr(), invalid_files.len(), TR_PRI_LOW));
 //|     EXPECT_EQ(TR_PRI_NORMAL, file_priorities.file_priority(1U));
     EXPECT_EQ!(TR_PRI_NORMAL, file_priorities.file_priority(1));
 //|
 //|     constexpr auto Files = std::array<tr_file_index_t, 2>{ 1U, 2U };
     const Files: [tr_file_index_t; 2] = [1, 2];
 //|     EXPECT_TRUE(file_priorities.set(std::data(Files), std::size(Files), TR_PRI_LOW));
-    EXPECT_TRUE!(file_priorities.set__2(Files.as_ptr(), Files.len(), TR_PRI_LOW));
+    EXPECT_TRUE!(file_priorities.set__2(&fpm, Files.as_ptr(), Files.len(), TR_PRI_LOW));
 //|     EXPECT_FALSE(file_priorities.set(std::data(Files), std::size(Files), TR_PRI_LOW));
-    EXPECT_FALSE!(file_priorities.set__2(Files.as_ptr(), Files.len(), TR_PRI_LOW));
+    EXPECT_FALSE!(file_priorities.set__2(&fpm, Files.as_ptr(), Files.len(), TR_PRI_LOW));
 //|     EXPECT_EQ(TR_PRI_LOW, file_priorities.file_priority(1U));
     EXPECT_EQ!(TR_PRI_LOW, file_priorities.file_priority(1));
 //|     EXPECT_EQ(TR_PRI_LOW, file_priorities.file_priority(2U));
@@ -593,7 +593,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|     auto const compare_to_expected = [&, this]()
 //|     {
     // [deviation: file_piece_map_test.001]
-    let compare_to_expected = move |files_wanted: &tr_files_wanted, expected_files_wanted: &tr_bitfield, expected_pieces_wanted: &tr_bitfield, this: &FilePieceMapTest| {
+    let compare_to_expected = |files_wanted: &tr_files_wanted, expected_files_wanted: &tr_bitfield, expected_pieces_wanted: &tr_bitfield, this: &FilePieceMapTest| {
 //|         for (tr_file_index_t i = 0U; i < n_files; ++i)
 //|         {
         { let mut i: tr_file_index_t = 0; while i < n_files {
@@ -611,7 +611,7 @@ TEST_F!(FilePieceMapTest, wanted, |this| {
 //|             auto const expected = expected_pieces_wanted.test(i);
             let expected = expected_pieces_wanted.test(i as usize);
 //|             auto const actual = files_wanted.piece_wanted(i);
-            let actual = files_wanted.piece_wanted(i);
+            let actual = files_wanted.piece_wanted(&fpm, i);
 //|             EXPECT_EQ(expected, actual) << "idx[" << i << "] expected [" << expected << "] actual [" << actual << ']';
             EXPECT_EQ!(expected, actual; "idx[", i, "] expected [", expected, "] actual [", actual, ']');
 //|         }

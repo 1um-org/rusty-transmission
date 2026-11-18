@@ -348,11 +348,12 @@ impl tr_verify_worker__Mediator for tr_torrent__VerifyMediator {
 //|     {
 impl tr_torrent {
     pub fn new(tm: tr_torrent_metainfo) -> Box<Self> {
-        // [deviation: torrent.011]
-        // placeholder file-piece map for the files_wanted_ placeholder (whose constructor reads file_count()); both are replaced below
-        let placeholder_fpm = Box::new(tr_file_piece_map::new(&tr_torrent_metainfo::new()));
-        let placeholder_ptr: *const tr_file_piece_map = &*placeholder_fpm;
-        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+        // the members derived from the metainfo are built before it moves into the struct (no self-pointers, no placeholders: BUG-11b)
+        let fpm = tr_file_piece_map::new(&tm);
+        let files_wanted = tr_files_wanted::new(&fpm);
+        let file_priorities = tr_file_priorities::new(&fpm);
+        let completion = tr_completion::new__2(tm.block_info());
+        return Box::new(Self {
             done_: SimpleObservable::new(),
             got_bad_piece_: SimpleObservable::new(),
             piece_completed_: SimpleObservable::new(),
@@ -390,8 +391,8 @@ impl tr_torrent {
             metadata_download_: None,
             // [deviation: torrent.012]
             bandwidth_: *tr_bandwidth::new(None, false),
-            completion_: tr_completion::new__2(std::ptr::null(), &tr_block_info::new()),
-            fpm_: tr_file_piece_map::new(&tr_torrent_metainfo::new()),
+            completion_: completion,
+            fpm_: fpm,
             file_mtimes_: Vec::new(),
             bandwidth_group_: tr_interned_string::new(),
             download_dir_: tr_interned_string::new(),
@@ -399,8 +400,8 @@ impl tr_torrent {
             current_dir_: tr_interned_string::new(),
             obfuscated_hash_: [0; 20],
             eta_speed_: Default::default(), // [gap: value-init of mutable SimpleSmoothedSpeed: Cell/RefCell form]
-            files_wanted_: tr_files_wanted::new(placeholder_ptr),
-            file_priorities_: tr_file_priorities::new(placeholder_ptr),
+            files_wanted_: files_wanted,
+            file_priorities_: file_priorities,
             date_active_: 0,
             date_added_: 0,
             date_changed_: 0,
@@ -428,18 +429,8 @@ impl tr_torrent {
             sequential_download_: false,
             sequential_download_from_piece_: 0,
             start_when_stable_: false,
-            placeholder_fpm_: placeholder_fpm,
-        }));
+        });
 //|     }
-        // SAFETY: this_ptr is valid until the Box::from_raw below; the placeholders are valid values that these assignments drop, and metainfo_ and fpm_ are fields of the same box
-        unsafe {
-            (*this_ptr).fpm_ = tr_file_piece_map::new(&(*this_ptr).metainfo_);
-            (*this_ptr).files_wanted_ = tr_files_wanted::new(&(*this_ptr).fpm_ as *const tr_file_piece_map);
-            (*this_ptr).file_priorities_ = tr_file_priorities::new(&(*this_ptr).fpm_ as *const tr_file_piece_map);
-            (*this_ptr).completion_ = tr_completion::new__2(this_ptr, (*this_ptr).metainfo_.block_info());
-        }
-        // SAFETY: this_ptr comes from Box::into_raw above and is reclaimed exactly once, here
-        unsafe { Box::from_raw(this_ptr) }
     } }
 //|
 //|     void set_location(std::string_view location, bool move_from_old_path, int volatile* setme_state);
@@ -669,7 +660,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn left_until_done(&self) -> u64 {
 //|         return completion_.left_until_done();
-        return self.completion_.left_until_done();
+        return self.completion_.left_until_done(&|piece| self.piece_is_wanted(piece));
 //|     }
     } }
 //|
@@ -678,7 +669,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn size_when_done(&self) -> u64 {
 //|         return completion_.size_when_done();
-        return self.completion_.size_when_done();
+        return self.completion_.size_when_done(&|piece| self.piece_is_wanted(piece));
 //|     }
     } }
 //|
@@ -863,7 +854,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn piece_is_wanted(&self, piece: tr_piece_index_t) -> bool {
 //|         return files_wanted_.piece_wanted(piece);
-        self.files_wanted_.piece_wanted(piece)
+        self.files_wanted_.piece_wanted(&self.fpm_, piece)
 //|     }
     }
 }
@@ -905,7 +896,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn piece_priority(&self, piece: tr_piece_index_t) -> tr_priority_t {
 //|         return file_priorities_.piece_priority(piece);
-        self.file_priorities_.piece_priority(piece)
+        self.file_priorities_.piece_priority(&self.fpm_, piece)
 //|     }
     }
 }
@@ -2814,8 +2805,6 @@ pub struct tr_torrent {
     pub creator_c_: CStrTemp,
     pub source_c_: CStrTemp,
     pub file_subpath_c_: Vec<CStrTemp>,
-    // [deviation: torrent.011] heap placeholder owned by the torrent; the initial target of files_wanted_ and file_priorities_.
-    pub placeholder_fpm_: Box<tr_file_piece_map>,
     pub date_active_: i64,
     pub date_added_: i64,
     pub date_changed_: i64,
@@ -4573,7 +4562,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn on_metainfo_updated(&mut self) {
 //|     completion_ = tr_completion{ this, &block_info() };
-        self.completion_ = tr_completion::new__2(self as *mut Self, self.block_info());
+        self.completion_ = tr_completion::new__2(self.block_info());
 //|     obfuscated_hash_ = tr_sha1::digest("req2"sv, info_hash());
         // the digest reads only this torrent's info hash, which lives in the struct (a safe call)
         self.obfuscated_hash_ = tr_sha1::digest((sv!("req2"), self.info_hash()));
@@ -4582,9 +4571,9 @@ impl tr_torrent {
 //|     file_mtimes_.resize(file_count());
         self.file_mtimes_.resize(self.file_count(), 0);
 //|     file_priorities_ = tr_file_priorities{ &fpm_ };
-        self.file_priorities_ = tr_file_priorities::new(&self.fpm_ as *const tr_file_piece_map);
+        self.file_priorities_ = tr_file_priorities::new(&self.fpm_);
 //|     files_wanted_ = tr_files_wanted{ &fpm_ };
-        self.files_wanted_ = tr_files_wanted::new(&self.fpm_ as *const tr_file_piece_map);
+        self.files_wanted_ = tr_files_wanted::new(&self.fpm_);
 //|     checked_pieces_ = tr_bitfield{ size_t(piece_count()) };
         self.checked_pieces_ = tr_bitfield::new(self.piece_count() as usize);
 //| }
@@ -4740,7 +4729,7 @@ impl tr_torrent {
 //|     }
 //|
 //|     completeness_ = completion_.status();
-        self.completeness_ = self.completion_.status();
+        self.completeness_ = self.completion_.status(&|piece| self.piece_is_wanted(piece));
 //|
 //|     ctor.init_torrent_priorities(*this);
         ctor.init_torrent_priorities(self);
@@ -5410,11 +5399,11 @@ stats.percentComplete = self.completion_.percent_complete() as f32;
 stats.metadataPercentComplete = self.get_metadata_percent() as f32;
 //|
 //|     stats.percentDone = this->completion_.percent_done();
-stats.percentDone = self.completion_.percent_done() as f32;
+stats.percentDone = self.completion_.percent_done(&|piece| self.piece_is_wanted(piece)) as f32;
 //|     stats.leftUntilDone = this->completion_.left_until_done();
-stats.leftUntilDone = self.completion_.left_until_done();
+stats.leftUntilDone = self.completion_.left_until_done(&|piece| self.piece_is_wanted(piece));
 //|     stats.sizeWhenDone = this->completion_.size_when_done();
-stats.sizeWhenDone = self.completion_.size_when_done();
+stats.sizeWhenDone = self.completion_.size_when_done(&|piece| self.piece_is_wanted(piece));
 //|
 //|     auto const verify_progress = this->verify_progress();
 let verify_progress = self.verify_progress();
@@ -6350,7 +6339,7 @@ impl tr_torrent {
 //|
 //|     if (auto const new_completeness = completion_.status(); completeness_ != new_completeness)
 //|     {
-        let new_completeness = self.completion_.status();
+        let new_completeness = self.completion_.status(&|piece| self.piece_is_wanted(piece));
         if self.completeness_ != new_completeness {
 //|         bool const recent_change = bytes_downloaded_.during_this_session() != 0U;
             let recent_change = self.bytes_downloaded_.during_this_session() != 0;
@@ -6650,7 +6639,7 @@ impl tr_torrent {
 //|
 //|     if (file_priorities_.set(files, file_count, priority))
 //|     {
-        if self.file_priorities_.set__2(files, file_count, priority) {
+        if self.file_priorities_.set__2(&self.fpm_, files, file_count, priority) {
 //|         priority_changed_.emit(this, files, file_count, priority);
             // [deviation: torrent.552] D-111(a): the signal receiver is derived from the raw `this` pointer taken once here (no `&mut tr_torrent` is used for the call); observers get that pointer.
             // SAFETY: this is the live torrent; the `&mut` to the signal field stays live while the observers run, and an observer that re-enters the torrent through `this` and touches that same signal aliases it; the `&mut self` receiver is itself live across the emit, so an observer that reaches the torrent by another pointer (e.g. `session->torrents().get(id)`) aliases it too (Phase 4 Miri list, D-106(a), D-111(a))

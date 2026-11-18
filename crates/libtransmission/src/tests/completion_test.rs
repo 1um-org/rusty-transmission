@@ -52,9 +52,16 @@ impl TestTorrent {
     // [deviation: completion_test.002]
     pub fn makeCompletion(this: *const TestTorrent, block_info: &tr_block_info) -> tr_completion {
 //|         return { [this](tr_piece_index_t const piece) { return dnd_pieces.count(piece) == 0; }, &block_info };
-        let this__p = std::sync::atomic::AtomicPtr::new(this as *mut TestTorrent); // [p6-fix: completion-state] the callback must be Send
-        // SAFETY: the torrent outlives the completion that holds this closure, as upstream's captured this
-        return tr_completion::new(Box::new(move |piece: tr_piece_index_t| unsafe { !(*this__p.load(std::sync::atomic::Ordering::Relaxed)).dnd_pieces.contains(&piece) }), block_info as *const tr_block_info);
+        // the completion keeps no predicate (BUG-11b): the tests pass `TestTorrent::wanted` to each call.
+        let _ = this;
+        return tr_completion::new(block_info);
+    }
+    // the dnd-set predicate that `makeCompletion` used to capture, now passed per call
+    pub fn wanted(this: *const TestTorrent) -> impl Fn(tr_piece_index_t) -> bool {
+        move |piece: tr_piece_index_t| {
+            // SAFETY: the torrent outlives the call, as upstream's captured this
+            unsafe { !(*this).dnd_pieces.contains(&piece) }
+        }
 //|     }
     }
 }
@@ -92,19 +99,19 @@ TEST_F!(CompletionTest, MagnetLink, |this| {
 //|     EXPECT_FALSE(completion.has_piece(0));
     EXPECT_FALSE!(completion.has_piece(0));
 //|     EXPECT_DOUBLE_EQ(0.0, completion.percent_done());
-    EXPECT_DOUBLE_EQ!(0.0, completion.percent_done());
+    EXPECT_DOUBLE_EQ!(0.0, completion.percent_done(&TestTorrent::wanted(&raw const torrent)));
 //|     EXPECT_DOUBLE_EQ(0.0, completion.percent_complete());
     EXPECT_DOUBLE_EQ!(0.0, completion.percent_complete());
 //|     EXPECT_EQ(TR_LEECH, completion.status());
-    EXPECT_EQ!(TR_LEECH, completion.status());
+    EXPECT_EQ!(TR_LEECH, completion.status(&TestTorrent::wanted(&raw const torrent)));
 //|     EXPECT_EQ(0, completion.has_total());
     EXPECT_EQ!(0, completion.has_total());
 //|     EXPECT_EQ(0, completion.has_valid());
     EXPECT_EQ!(0, completion.has_valid());
 //|     EXPECT_EQ(0, completion.left_until_done());
-    EXPECT_EQ!(0, completion.left_until_done());
+    EXPECT_EQ!(0, completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //|     EXPECT_EQ(0, completion.size_when_done());
-    EXPECT_EQ!(0, completion.size_when_done());
+    EXPECT_EQ!(0, completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //| }
 });
 //|
@@ -320,7 +327,7 @@ TEST_F!(CompletionTest, percentCompleteAndDone, |this| {
 //|     EXPECT_DOUBLE_EQ(0.0, completion.percent_complete());
     EXPECT_DOUBLE_EQ!(0.0, completion.percent_complete());
 //|     EXPECT_DOUBLE_EQ(0.0, completion.percent_done());
-    EXPECT_DOUBLE_EQ!(0.0, completion.percent_done());
+    EXPECT_DOUBLE_EQ!(0.0, completion.percent_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // add half the pieces
 //|     for (size_t i = 0; i < 32; ++i)
@@ -336,7 +343,7 @@ TEST_F!(CompletionTest, percentCompleteAndDone, |this| {
 //|     EXPECT_DOUBLE_EQ(0.5, completion.percent_complete());
     EXPECT_DOUBLE_EQ!(0.5, completion.percent_complete());
 //|     EXPECT_DOUBLE_EQ(0.5, completion.percent_done());
-    EXPECT_DOUBLE_EQ!(0.5, completion.percent_done());
+    EXPECT_DOUBLE_EQ!(0.5, completion.percent_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // but marking some of the pieces we have as unwanted
 //|     // should not change percent_done
@@ -357,7 +364,7 @@ TEST_F!(CompletionTest, percentCompleteAndDone, |this| {
 //|     EXPECT_DOUBLE_EQ(0.5, completion.percent_complete());
     EXPECT_DOUBLE_EQ!(0.5, completion.percent_complete());
 //|     EXPECT_DOUBLE_EQ(0.5, completion.percent_done());
-    EXPECT_DOUBLE_EQ!(0.5, completion.percent_done());
+    EXPECT_DOUBLE_EQ!(0.5, completion.percent_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // but marking some of the pieces we DON'T have as unwanted
 //|     // SHOULD change percent_done
@@ -378,7 +385,7 @@ TEST_F!(CompletionTest, percentCompleteAndDone, |this| {
 //|     EXPECT_DOUBLE_EQ(0.5, completion.percent_complete());
     EXPECT_DOUBLE_EQ!(0.5, completion.percent_complete());
 //|     EXPECT_DOUBLE_EQ(2.0 / 3.0, completion.percent_done());
-    EXPECT_DOUBLE_EQ!(2.0 / 3.0, completion.percent_done());
+    EXPECT_DOUBLE_EQ!(2.0 / 3.0, completion.percent_done(&TestTorrent::wanted(&raw const torrent)));
 //| }
 });
 //|
@@ -462,13 +469,13 @@ TEST_F!(CompletionTest, leftUntilDone, |this| {
 //|     auto completion = torrent.makeCompletion(block_info);
     let mut completion = TestTorrent::makeCompletion(torrent__p, &block_info);
 //|     EXPECT_EQ(block_info.total_size(), completion.left_until_done());
-    EXPECT_EQ!(block_info.total_size(), completion.left_until_done());
+    EXPECT_EQ!(block_info.total_size(), completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // check that adding the final piece adjusts by block_info.final_piece_size
 //|     completion.add_piece(block_info.piece_count() - 1);
     completion.add_piece(block_info.piece_count().wrapping_sub(1));
 //|     EXPECT_EQ(block_info.total_size() - block_info.piece_size(block_info.piece_count() - 1), completion.left_until_done());
-    EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size__2(block_info.piece_count().wrapping_sub(1)) as u64), completion.left_until_done());
+    EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size__2(block_info.piece_count().wrapping_sub(1)) as u64), completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // check that adding a non-final piece adjusts by block_info.pieceSize()
 //|     completion.add_piece(0);
@@ -476,13 +483,13 @@ TEST_F!(CompletionTest, leftUntilDone, |this| {
 //|     EXPECT_EQ(
 //|         block_info.total_size() - block_info.piece_size(block_info.piece_count() - 1) - block_info.piece_size(),
 //|         completion.left_until_done());
-    EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size__2(block_info.piece_count().wrapping_sub(1)) as u64).wrapping_sub(block_info.piece_size() as u64), completion.left_until_done());
+    EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size__2(block_info.piece_count().wrapping_sub(1)) as u64).wrapping_sub(block_info.piece_size() as u64), completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // check that removing the final piece adjusts by block_info.final_piece_size
 //|     completion.remove_piece(block_info.piece_count() - 1);
     completion.remove_piece(block_info.piece_count().wrapping_sub(1));
 //|     EXPECT_EQ(block_info.total_size() - block_info.piece_size(), completion.left_until_done());
-    EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size() as u64), completion.left_until_done());
+    EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size() as u64), completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // check that dnd-flagging a piece we already have affects nothing
 //|     torrent.dnd_pieces.insert(0);
@@ -492,7 +499,7 @@ TEST_F!(CompletionTest, leftUntilDone, |this| {
 //|     completion.invalidate_size_when_done();
     completion.invalidate_size_when_done();
 //|     EXPECT_EQ(block_info.total_size() - block_info.piece_size(), completion.left_until_done());
-    EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size() as u64), completion.left_until_done());
+    EXPECT_EQ!(block_info.total_size().wrapping_sub(block_info.piece_size() as u64), completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //|     torrent.dnd_pieces.clear();
     // [deviation: completion_test.002]
     // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
@@ -508,7 +515,7 @@ TEST_F!(CompletionTest, leftUntilDone, |this| {
 //|     completion.invalidate_size_when_done();
     completion.invalidate_size_when_done();
 //|     EXPECT_EQ(block_info.total_size() - (block_info.piece_size() * uint64_t{ 2U }), completion.left_until_done());
-    EXPECT_EQ!(block_info.total_size().wrapping_sub((block_info.piece_size() as u64).wrapping_mul(2)), completion.left_until_done());
+    EXPECT_EQ!(block_info.total_size().wrapping_sub((block_info.piece_size() as u64).wrapping_mul(2)), completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //|     torrent.dnd_pieces.clear();
     // [deviation: completion_test.002]
     // SAFETY: torrent__p points at the live local `torrent`, which is only reached through it from here on, as C++'s captured `this`
@@ -520,13 +527,13 @@ TEST_F!(CompletionTest, leftUntilDone, |this| {
 //|     completion.remove_piece(0);
     completion.remove_piece(0);
 //|     EXPECT_EQ(block_info.total_size(), completion.left_until_done());
-    EXPECT_EQ!(block_info.total_size(), completion.left_until_done());
+    EXPECT_EQ!(block_info.total_size(), completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // check that adding a block adjusts by block_info.block_size
 //|     completion.add_block(0);
     completion.add_block(0);
 //|     EXPECT_EQ(block_info.total_size() - tr_block_info::BlockSize, completion.left_until_done());
-    EXPECT_EQ!(block_info.total_size().wrapping_sub(tr_block_info::BlockSize as u64), completion.left_until_done());
+    EXPECT_EQ!(block_info.total_size().wrapping_sub(tr_block_info::BlockSize as u64), completion.left_until_done(&TestTorrent::wanted(&raw const torrent)));
 //| }
 });
 //|
@@ -548,19 +555,19 @@ TEST_F!(CompletionTest, sizeWhenDone, |this| {
 //|     auto completion = torrent.makeCompletion(block_info);
     let mut completion = TestTorrent::makeCompletion(torrent__p, &block_info);
 //|     EXPECT_EQ(block_info.total_size(), completion.size_when_done());
-    EXPECT_EQ!(block_info.total_size(), completion.size_when_done());
+    EXPECT_EQ!(block_info.total_size(), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|     completion.add_block(0);
     completion.add_block(0);
 //|     EXPECT_EQ(block_info.total_size(), completion.size_when_done());
-    EXPECT_EQ!(block_info.total_size(), completion.size_when_done());
+    EXPECT_EQ!(block_info.total_size(), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|     completion.add_piece(0);
     completion.add_piece(0);
 //|     EXPECT_EQ(block_info.total_size(), completion.size_when_done());
-    EXPECT_EQ!(block_info.total_size(), completion.size_when_done());
+    EXPECT_EQ!(block_info.total_size(), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|     completion.remove_piece(0);
     completion.remove_piece(0);
 //|     EXPECT_EQ(block_info.total_size(), completion.size_when_done());
-    EXPECT_EQ!(block_info.total_size(), completion.size_when_done());
+    EXPECT_EQ!(block_info.total_size(), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // check that flagging complete pieces as dnd does not affect size_when_done
 //|     for (size_t i = 0; i < 32; ++i)
@@ -580,7 +587,7 @@ TEST_F!(CompletionTest, sizeWhenDone, |this| {
 //|     completion.invalidate_size_when_done();
     completion.invalidate_size_when_done();
 //|     EXPECT_EQ(block_info.total_size(), completion.size_when_done());
-    EXPECT_EQ!(block_info.total_size(), completion.size_when_done());
+    EXPECT_EQ!(block_info.total_size(), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|
 //|     // check that flagging missing pieces as dnd does not affect size_when_done
 //|     for (size_t i = 32; i < 48; ++i)
@@ -598,7 +605,7 @@ TEST_F!(CompletionTest, sizeWhenDone, |this| {
 //|     completion.invalidate_size_when_done();
     completion.invalidate_size_when_done();
 //|     EXPECT_EQ(block_info.total_size() - (uint64_t{ 16U } * block_info.piece_size()), completion.size_when_done());
-    EXPECT_EQ!(block_info.total_size().wrapping_sub(16u64.wrapping_mul(block_info.piece_size() as u64)), completion.size_when_done());
+    EXPECT_EQ!(block_info.total_size().wrapping_sub(16u64.wrapping_mul(block_info.piece_size() as u64)), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //| }
 });
 //|
@@ -897,30 +904,30 @@ TEST_F!(CompletionTest, wantNone, |this| {
     completion.invalidate_size_when_done();
 //|
 //|     EXPECT_LE(completion.has_total(), completion.size_when_done());
-    EXPECT_LE!(completion.has_total(), completion.size_when_done());
+    EXPECT_LE!(completion.has_total(), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|     EXPECT_EQ(completion.has_total(), block_info.BlockSize);
     EXPECT_EQ!(completion.has_total(), tr_block_info::BlockSize as u64);
 //|     EXPECT_EQ(completion.size_when_done(), block_info.BlockSize);
-    EXPECT_EQ!(completion.size_when_done(), tr_block_info::BlockSize as u64);
+    EXPECT_EQ!(completion.size_when_done(&TestTorrent::wanted(&raw const torrent)), tr_block_info::BlockSize as u64);
 //|     EXPECT_LE(completion.left_until_done(), completion.size_when_done());
-    EXPECT_LE!(completion.left_until_done(), completion.size_when_done());
+    EXPECT_LE!(completion.left_until_done(&TestTorrent::wanted(&raw const torrent)), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|     EXPECT_EQ(completion.left_until_done(), 0);
-    EXPECT_EQ!(completion.left_until_done(), 0);
+    EXPECT_EQ!(completion.left_until_done(&TestTorrent::wanted(&raw const torrent)), 0);
 //|
 //|     // but we magically get a block anyway
 //|     completion.add_block(1);
     completion.add_block(1);
 //|
 //|     EXPECT_LE(completion.has_total(), completion.size_when_done());
-    EXPECT_LE!(completion.has_total(), completion.size_when_done());
+    EXPECT_LE!(completion.has_total(), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|     EXPECT_EQ(completion.has_total(), 2 * block_info.BlockSize);
     EXPECT_EQ!(completion.has_total(), tr_block_info::BlockSize.wrapping_mul(2) as u64);
 //|     EXPECT_EQ(completion.size_when_done(), 2 * block_info.BlockSize);
-    EXPECT_EQ!(completion.size_when_done(), tr_block_info::BlockSize.wrapping_mul(2) as u64);
+    EXPECT_EQ!(completion.size_when_done(&TestTorrent::wanted(&raw const torrent)), tr_block_info::BlockSize.wrapping_mul(2) as u64);
 //|     EXPECT_LE(completion.left_until_done(), completion.size_when_done());
-    EXPECT_LE!(completion.left_until_done(), completion.size_when_done());
+    EXPECT_LE!(completion.left_until_done(&TestTorrent::wanted(&raw const torrent)), completion.size_when_done(&TestTorrent::wanted(&raw const torrent)));
 //|     EXPECT_EQ(completion.left_until_done(), 0);
-    EXPECT_EQ!(completion.left_until_done(), 0);
+    EXPECT_EQ!(completion.left_until_done(&TestTorrent::wanted(&raw const torrent)), 0);
 //| }
 });
 

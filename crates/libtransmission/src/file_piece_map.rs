@@ -171,8 +171,9 @@ pub struct tr_file_piece_map {
 //|         : fpm_{ fpm }
 //|     {
 impl tr_file_priorities {
-pub fn new(fpm: *const tr_file_piece_map) -> Self {
-let mut this = Self { fpm_: fpm, priorities_: Vec::new() };
+// [deviation: file_piece_map.004] the piece map is not stored (BUG-11b): every method that needs it takes `&tr_file_piece_map`.
+pub fn new(_fpm: &tr_file_piece_map) -> Self {
+let mut this = Self { priorities_: Vec::new() };
 //|     }
 this } }
 //|
@@ -197,15 +198,7 @@ this } }
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_file_priorities {
-    fpm_: *const tr_file_piece_map,
     priorities_: Vec<tr_priority_t>,
-}
-impl tr_file_priorities {
-    /// The piece map this object was created for.
-    fn fpm(&self) -> &tr_file_piece_map {
-        // SAFETY: fpm_ outlives this object, as upstream; the map is only read through this reference.
-        unsafe { &*self.fpm_ }
-    }
 }
 //|
 //| class tr_files_wanted
@@ -242,15 +235,7 @@ return self.wanted_.test(file);
 #[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_files_wanted {
-    fpm_: *const tr_file_piece_map,
     wanted_: tr_bitfield,
-}
-impl tr_files_wanted {
-    /// The piece map this object was created for.
-    fn fpm(&self) -> &tr_file_piece_map {
-        // SAFETY: fpm_ outlives this object, as upstream; the map is only read through this reference.
-        unsafe { &*self.fpm_ }
-    }
 }
 
 //@ upstream: libtransmission/file-piece-map.cc
@@ -536,10 +521,10 @@ return tr_file_piece_map__file_offset_t { index: file_index, offset: file_offset
 //| bool tr_file_priorities::set(tr_file_index_t const file, tr_priority_t const new_priority)
 //| {
 impl tr_file_priorities {
-pub fn set(&mut self, file: tr_file_index_t, new_priority: tr_priority_t) -> bool {
+pub fn set(&mut self, fpm: &tr_file_piece_map, file: tr_file_index_t, new_priority: tr_priority_t) -> bool {
 //|     if (file >= fpm_->file_count())
 //|     {
-if file >= self.fpm().file_count() {
+if file >= fpm.file_count() {
 //|         return false;
 return false;
 //|     }
@@ -558,7 +543,7 @@ return false;
 //|
 //|         priorities_.assign(fpm_->file_count(), TR_PRI_NORMAL);
 self.priorities_.clear();
-self.priorities_.resize(self.fpm().file_count(), TR_PRI_NORMAL);
+self.priorities_.resize(fpm.file_count(), TR_PRI_NORMAL);
 //|         priorities_.shrink_to_fit();
 self.priorities_.shrink_to_fit();
 //|     }
@@ -572,10 +557,10 @@ return std::mem::replace(&mut self.priorities_[file], new_priority) != new_prior
 //| bool tr_file_priorities::set(tr_file_index_t const* const files, size_t const n, tr_priority_t const new_priority)
 //| {
 impl tr_file_priorities {
-pub fn set__2(&mut self, files: *const tr_file_index_t, n: usize, new_priority: tr_priority_t) -> bool {
+pub fn set__2(&mut self, fpm: &tr_file_piece_map, files: *const tr_file_index_t, n: usize, new_priority: tr_priority_t) -> bool {
 //|     if (std::any_of(files, files + n, [n_files = fpm_->file_count()](tr_file_index_t file) { return file >= n_files; }))
 //|     {
-let n_files: usize = self.fpm().file_count();
+let n_files: usize = fpm.file_count();
 // SAFETY: files..files+n is the caller's range, as upstream.
 let files_sl: &[tr_file_index_t] = unsafe { shim::slice_from_raw_parts(files, n) };
 if files_sl.iter().any(move |file| *file >= n_files) {
@@ -590,7 +575,7 @@ let mut ret = false;
 //|     {
 { let mut i: usize = 0; while i < n {
 //|         ret |= set(files[i], new_priority);
-ret |= self.set(files_sl[i], new_priority);
+ret |= self.set(fpm, files_sl[i], new_priority);
 //|     }
 i = i.wrapping_add(1); } }
 //|     return ret;
@@ -618,13 +603,13 @@ return self.priorities_[file];
 //| tr_priority_t tr_file_priorities::piece_priority(tr_piece_index_t const piece) const
 //| {
 impl tr_file_priorities {
-pub fn piece_priority(&self, piece: tr_piece_index_t) -> tr_priority_t {
+pub fn piece_priority(&self, fpm: &tr_file_piece_map, piece: tr_piece_index_t) -> tr_priority_t {
 //|     // increase priority if a file begins or ends in this piece
 //|     // because that makes life easier for code/users using at incomplete files.
 //|     // Xrefs: f2daeb242, https://forum.transmissionbt.com/viewtopic.php?t=10473
 //|     if (fpm_->is_edge_piece(piece))
 //|     {
-if self.fpm().is_edge_piece(piece) {
+if fpm.is_edge_piece(piece) {
 //|         return TR_PRI_HIGH;
 return TR_PRI_HIGH;
 //|     }
@@ -633,7 +618,7 @@ return TR_PRI_HIGH;
 //|     // check the priorities of the files that touch this piece
 //|     if (auto const [begin_file, end_file] = fpm_->file_span_for_piece(piece); end_file <= std::size(priorities_))
 //|     {
-{ let tr_file_piece_map__file_span_t { begin: begin_file, end: end_file } = self.fpm().file_span_for_piece(piece);
+{ let tr_file_piece_map__file_span_t { begin: begin_file, end: end_file } = fpm.file_span_for_piece(piece);
 if end_file <= self.priorities_.len() {
 //|         auto const begin = std::begin(priorities_) + begin_file;
 let begin = begin_file;
@@ -670,9 +655,9 @@ return TR_PRI_NORMAL;
 //|     , wanted_{ fpm->file_count() }
 //| {
 impl tr_files_wanted {
-pub fn new(fpm: *const tr_file_piece_map) -> Self {
-// SAFETY: fpm outlives this object, as upstream.
-let mut this = Self { fpm_: fpm, wanted_: tr_bitfield::new(unsafe { (*fpm).file_count() }) };
+// [deviation: file_piece_map.004] the piece map is only read for its file count; it is not stored (BUG-11b).
+pub fn new(fpm: &tr_file_piece_map) -> Self {
+let mut this = Self { wanted_: tr_bitfield::new(fpm.file_count()) };
 //|     wanted_.set_has_all(); // by default we want all files
 this.wanted_.set_has_all();
 //| }
@@ -706,7 +691,7 @@ idx = idx.wrapping_add(1); } }
 //| bool tr_files_wanted::piece_wanted(tr_piece_index_t const piece) const
 //| {
 impl tr_files_wanted {
-pub fn piece_wanted(&self, piece: tr_piece_index_t) -> bool {
+pub fn piece_wanted(&self, fpm: &tr_file_piece_map, piece: tr_piece_index_t) -> bool {
 //|     if (wanted_.has_all())
 //|     {
 if self.wanted_.has_all() {
@@ -716,7 +701,7 @@ return true;
 }
 //|
 //|     auto const [begin, end] = fpm_->file_span_for_piece(piece);
-let tr_file_piece_map__file_span_t { begin, end } = self.fpm().file_span_for_piece(piece);
+let tr_file_piece_map__file_span_t { begin, end } = fpm.file_span_for_piece(piece);
 //|     return wanted_.count(begin, end) != 0U;
 return self.wanted_.count__2(begin, end) != 0;
 //| }

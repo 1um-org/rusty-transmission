@@ -1,0 +1,241 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0061]: this function takes 2 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:172:22
+    |
+172 |     let completion = crate::completion::tr_completion::new(&bi);
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ --- argument #1 of type `Box<(dyn FnMut(u32) -> bool + Send + 'static)>` is missing
+    |
+note: associated function defined here
+   --> crates/libtransmission/src/completion.rs:55:12
+    |
+ 55 |     pub fn new(piece_is_wanted: tr_completion__PieceIsWantedFunc, block_info: *const tr_block_info) -> Self {
+    |            ^^^ -------------------------------------------------
+help: provide the argument
+    |
+172 |     let completion = crate::completion::tr_completion::new(/* Box<dyn FnMut(u32) -> bool + Send> */, &bi);
+    |                                                            +++++++++++++++++++++++++++++++++++++++++
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:180:27
+    |
+180 |     assert_eq!(completion.size_when_done(&all), 4 * piece_size as u64);
+    |                           ^^^^^^^^^^^^^^ ---- unexpected argument of type `&{closure@crates/libtransmission/src/tests/tb17_regress.rs:179:15: 179:36}`
+    |
+note: method defined here
+   --> crates/libtransmission/src/completion.rs:605:12
+    |
+605 |     pub fn size_when_done(&self) -> u64 {
+    |            ^^^^^^^^^^^^^^
+help: remove the extra argument
+    |
+180 -     assert_eq!(completion.size_when_done(&all), 4 * piece_size as u64);
+180 +     assert_eq!(completion.size_when_done(), 4 * piece_size as u64);
+    |
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:181:27
+    |
+181 |     assert_eq!(completion.left_until_done(&all), 3 * piece_size as u64);
+    |                           ^^^^^^^^^^^^^^^ ---- unexpected argument of type `&{closure@crates/libtransmission/src/tests/tb17_regress.rs:179:15: 179:36}`
+    |
+note: method defined here
+   --> crates/libtransmission/src/completion.rs:155:12
+    |
+155 |     pub fn left_until_done(&self) -> u64 {
+    |            ^^^^^^^^^^^^^^^
+help: remove the extra argument
+    |
+181 -     assert_eq!(completion.left_until_done(&all), 3 * piece_size as u64);
+181 +     assert_eq!(completion.left_until_done(), 3 * piece_size as u64);
+    |
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:182:27
+    |
+182 |     assert_eq!(completion.percent_done(&all), 0.25);
+    |                           ^^^^^^^^^^^^ ---- unexpected argument of type `&{closure@crates/libtransmission/src/tests/tb17_regress.rs:179:15: 179:36}`
+    |
+note: method defined here
+   --> crates/libtransmission/src/completion.rs:183:12
+    |
+183 |     pub fn percent_done(&self) -> f64 {
+    |            ^^^^^^^^^^^^
+help: remove the extra argument
+    |
+182 -     assert_eq!(completion.percent_done(&all), 0.25);
+182 +     assert_eq!(completion.percent_done(), 0.25);
+    |
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:186:27
+    |
+186 |     assert_eq!(completion.size_when_done(&only3), 2 * piece_size as u64);
+    |                           ^^^^^^^^^^^^^^ ------ unexpected argument of type `&{closure@crates/libtransmission/src/tests/tb17_regress.rs:185:17: 185:38}`
+    |
+note: method defined here
+   --> crates/libtransmission/src/completion.rs:605:12
+    |
+605 |     pub fn size_when_done(&self) -> u64 {
+    |            ^^^^^^^^^^^^^^
+help: remove the extra argument
+    |
+186 -     assert_eq!(completion.size_when_done(&only3), 2 * piece_size as u64);
+186 +     assert_eq!(completion.size_when_done(), 2 * piece_size as u64);
+    |
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:187:27
+    |
+187 |     assert_eq!(completion.left_until_done(&only3), piece_size as u64);
+    |                           ^^^^^^^^^^^^^^^ ------ unexpected argument of type `&{closure@crates/libtransmission/src/tests/tb17_regress.rs:185:17: 185:38}`
+    |
+note: method defined here
+   --> crates/libtransmission/src/completion.rs:155:12
+    |
+155 |     pub fn left_until_done(&self) -> u64 {
+    |            ^^^^^^^^^^^^^^^
+help: remove the extra argument
+    |
+187 -     assert_eq!(completion.left_until_done(&only3), piece_size as u64);
+187 +     assert_eq!(completion.left_until_done(), piece_size as u64);
+    |
+
+error[E0061]: this method takes 0 arguments but 1 argument was supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:188:27
+    |
+188 |     assert_eq!(completion.status(&only3), TR_LEECH);
+    |                           ^^^^^^ ------ unexpected argument of type `&{closure@crates/libtransmission/src/tests/tb17_regress.rs:185:17: 185:38}`
+    |
+note: method defined here
+   --> crates/libtransmission/src/completion.rs:204:12
+    |
+204 |     pub fn status(&self) -> tr_completeness {
+    |            ^^^^^^
+help: remove the extra argument
+    |
+188 -     assert_eq!(completion.status(&only3), TR_LEECH);
+188 +     assert_eq!(completion.status(), TR_LEECH);
+    |
+
+error[E0061]: this method takes 2 arguments but 3 arguments were supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:206:19
+    |
+206 |     assert!(prios.set(&fpm, 2, TR_PRI_LOW));
+    |                   ^^^ ---- unexpected argument #1 of type `&file_piece_map::tr_file_piece_map`
+    |
+note: method defined here
+   --> crates/libtransmission/src/file_piece_map.rs:539:8
+    |
+539 | pub fn set(&mut self, file: tr_file_index_t, new_priority: tr_priority_t) -> bool {
+    |        ^^^
+help: remove the extra argument
+    |
+206 -     assert!(prios.set(&fpm, 2, TR_PRI_LOW));
+206 +     assert!(prios.set(2, TR_PRI_LOW));
+    |
+
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:208:21
+    |
+208 |     assert!(wanted2.piece_wanted(&fpm, 0));
+    |                     ^^^^^^^^^^^^ ---- unexpected argument #1 of type `&file_piece_map::tr_file_piece_map`
+    |
+note: method defined here
+   --> crates/libtransmission/src/file_piece_map.rs:709:8
+    |
+709 | pub fn piece_wanted(&self, piece: tr_piece_index_t) -> bool {
+    |        ^^^^^^^^^^^^
+help: remove the extra argument
+    |
+208 -     assert!(wanted2.piece_wanted(&fpm, 0));
+208 +     assert!(wanted2.piece_wanted(0));
+    |
+
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:209:22
+    |
+209 |     assert!(!wanted2.piece_wanted(&fpm, 1));
+    |                      ^^^^^^^^^^^^ ---- unexpected argument #1 of type `&file_piece_map::tr_file_piece_map`
+    |
+note: method defined here
+   --> crates/libtransmission/src/file_piece_map.rs:709:8
+    |
+709 | pub fn piece_wanted(&self, piece: tr_piece_index_t) -> bool {
+    |        ^^^^^^^^^^^^
+help: remove the extra argument
+    |
+209 -     assert!(!wanted2.piece_wanted(&fpm, 1));
+209 +     assert!(!wanted2.piece_wanted(1));
+    |
+
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:210:22
+    |
+210 |     assert!(!wanted2.piece_wanted(&fpm, 2));
+    |                      ^^^^^^^^^^^^ ---- unexpected argument #1 of type `&file_piece_map::tr_file_piece_map`
+    |
+note: method defined here
+   --> crates/libtransmission/src/file_piece_map.rs:709:8
+    |
+709 | pub fn piece_wanted(&self, piece: tr_piece_index_t) -> bool {
+    |        ^^^^^^^^^^^^
+help: remove the extra argument
+    |
+210 -     assert!(!wanted2.piece_wanted(&fpm, 2));
+210 +     assert!(!wanted2.piece_wanted(2));
+    |
+
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:211:21
+    |
+211 |     assert!(wanted2.piece_wanted(&fpm, 3));
+    |                     ^^^^^^^^^^^^ ---- unexpected argument #1 of type `&file_piece_map::tr_file_piece_map`
+    |
+note: method defined here
+   --> crates/libtransmission/src/file_piece_map.rs:709:8
+    |
+709 | pub fn piece_wanted(&self, piece: tr_piece_index_t) -> bool {
+    |        ^^^^^^^^^^^^
+help: remove the extra argument
+    |
+211 -     assert!(wanted2.piece_wanted(&fpm, 3));
+211 +     assert!(wanted2.piece_wanted(3));
+    |
+
+error[E0061]: this method takes 2 arguments but 3 arguments were supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:214:19
+    |
+214 |     assert!(prios.set(&fpm, 2, TR_PRI_HIGH));
+    |                   ^^^ ---- unexpected argument #1 of type `&file_piece_map::tr_file_piece_map`
+    |
+note: method defined here
+   --> crates/libtransmission/src/file_piece_map.rs:539:8
+    |
+539 | pub fn set(&mut self, file: tr_file_index_t, new_priority: tr_priority_t) -> bool {
+    |        ^^^
+help: remove the extra argument
+    |
+214 -     assert!(prios.set(&fpm, 2, TR_PRI_HIGH));
+214 +     assert!(prios.set(2, TR_PRI_HIGH));
+    |
+
+error[E0061]: this method takes 2 arguments but 3 arguments were supplied
+   --> crates/libtransmission/src/tests/tb17_regress.rs:218:20
+    |
+218 |     assert!(!prios.set(&empty, 0, TR_PRI_HIGH));
+    |                    ^^^ ------ unexpected argument #1 of type `&file_piece_map::tr_file_piece_map`
+    |
+note: method defined here
+   --> crates/libtransmission/src/file_piece_map.rs:539:8
+    |
+539 | pub fn set(&mut self, file: tr_file_index_t, new_priority: tr_priority_t) -> bool {
+    |        ^^^
+help: remove the extra argument
+    |
+218 -     assert!(!prios.set(&empty, 0, TR_PRI_HIGH));
+218 +     assert!(!prios.set(0, TR_PRI_HIGH));
+    |
+
+For more information about this error, try `rustc --explain E0061`.
+error: could not compile `libtransmission` (lib test) due to 14 previous errors

@@ -159,3 +159,61 @@ TEST_F!(SessionTest, tb17Bug11aTorrentStatsThroughSharedRef, |this| {
     EXPECT_EQ!(left, stats.leftUntilDone);
     EXPECT_EQ!(size, stats.sizeWhenDone);
 });
+
+// [BUG-11b] tr_completion keeps a copy of the block info and takes the wanted predicate per call: nothing it holds
+// points into the torrent (or into the caller's block info), so moving it or changing the original is harmless.
+// (On the parent the completion held a pointer to the block info and a predicate closure over the torrent pointer:
+// these calls do not compile there.)
+#[test]
+fn tb17Bug11bCompletionHoldsNoBackPointer() {
+    use crate::block_info::*;
+    let piece_size: u32 = 16 * 1024;
+    let mut bi = tr_block_info::new__2(4 * piece_size as u64, piece_size);
+    let completion = crate::completion::tr_completion::new(&bi);
+    completion.add_piece(0);
+    // the caller's block info changes shape: the completion keeps its own copy
+    bi = tr_block_info::new__2(8 * piece_size as u64, piece_size);
+    assert_eq!(bi.total_size(), 8 * piece_size as u64);
+    // and the completion moves (into a Box, out again): nothing dangles
+    let completion = *Box::new(completion);
+    let all = |_: tr_piece_index_t| true;
+    assert_eq!(completion.size_when_done(&all), 4 * piece_size as u64);
+    assert_eq!(completion.left_until_done(&all), 3 * piece_size as u64);
+    assert_eq!(completion.percent_done(&all), 0.25);
+    // the predicate is the caller's, per call: only piece 3 wanted + piece 0 already had
+    completion.invalidate_size_when_done();
+    let only3 = |p: tr_piece_index_t| p == 3;
+    assert_eq!(completion.size_when_done(&only3), 2 * piece_size as u64);
+    assert_eq!(completion.left_until_done(&only3), piece_size as u64);
+    assert_eq!(completion.status(&only3), TR_LEECH);
+}
+
+// [BUG-11b] tr_files_wanted and tr_file_priorities do not store the piece map: the map is passed per call, so the
+// structs clone safely and outlive the map they were created from.
+#[test]
+fn tb17Bug11bFilesWantedAndPrioritiesTakeMapPerCall() {
+    use crate::block_info::*;
+    use crate::file_piece_map::*;
+    let piece_size: u32 = 16 * 1024;
+    let bi = tr_block_info::new__2(4 * piece_size as u64, piece_size);
+    let sizes = [piece_size as u64, 2 * piece_size as u64, piece_size as u64];
+    let (mut wanted, mut prios) = {
+        let fpm = tr_file_piece_map::new__2(&bi, &sizes);
+        (tr_files_wanted::new(&fpm), tr_file_priorities::new(&fpm))
+    }; // the map they were made from is gone
+    let fpm = tr_file_piece_map::new__2(&bi, &sizes);
+    wanted.set(1, false);
+    assert!(prios.set(&fpm, 2, TR_PRI_LOW));
+    let (wanted2, prios2) = (wanted.clone(), prios.clone());
+    assert!(wanted2.piece_wanted(&fpm, 0));
+    assert!(!wanted2.piece_wanted(&fpm, 1));
+    assert!(!wanted2.piece_wanted(&fpm, 2));
+    assert!(wanted2.piece_wanted(&fpm, 3));
+    assert_eq!(prios2.file_priority(2), TR_PRI_LOW);
+    // the clone is independent of the original
+    assert!(prios.set(&fpm, 2, TR_PRI_HIGH));
+    assert_eq!(prios2.file_priority(2), TR_PRI_LOW);
+    // an empty map rejects every file index
+    let empty = tr_file_piece_map::new__2(&tr_block_info::new(), &[]);
+    assert!(!prios.set(&empty, 0, TR_PRI_HIGH));
+}
