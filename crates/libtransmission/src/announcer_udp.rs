@@ -831,6 +831,7 @@ impl tau_tracker {
                 shim::fmt_runtime(__!(b"{ip_protocol} connection failed"), &[("ip_protocol", &shim::B(tr_ip_protocol_to_sv(ip_protocol)) as &dyn std::fmt::Display)])
             };
 //|             fail_all(true, false, errmsg);
+            // [deviation: announcer_udp.601]
             // BUG-25: only the failed family's requests fail (see fail_family); upstream fails both families
             // SAFETY: this is the live tracker; fail_family takes the raw receiver because the callbacks it runs can re-enter the tracker
             unsafe { Self::fail_family(this, ip_protocol, true, false, &errmsg); }

@@ -1053,3 +1053,5 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - A12-B7: fixed in audit (BUG-44, D-3710). tr_num_parse_range kept the values parsed before a malformed fragment and had no bound; a malformed fragment now gives an empty result and a cap of max values is enforced. DEV utils.107, remote.1623.
 - A12-B16: fixed in audit (BUG-44, D-3710). tr_strerror used the non-thread-safe strerror; it now returns owned text from strerror_r. DEV utils.103.
 - UB-utils-002: fixed in audit (BUG-44, D-3710). tr_strratio compared the (int)-truncated ratio with the sentinels, so -1.5 read as None and -2.5 as Inf; the compare is now exact. DEV utils.108.
+## Fixed in audit (BUG-25)
+- UB-announcer_udp-001: fixed in audit (BUG-25, D-3930). A connect ERROR in one IP family called fail_all and failed the other family's announces and scrapes; now only the failed family's requests fail (plus UNSPEC requests when no other family is up). DEV announcer_udp.601.
