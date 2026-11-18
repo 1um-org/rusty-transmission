@@ -1246,6 +1246,7 @@ pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: &mut [u8], mut bytes_read
 /// ```
 /// use libtransmission::file_posix::tr_sys_file_read_at_slice;
 /// ```
+// [deviation: file_posix.114]
 pub fn tr_sys_file_read_at_slice(handle: tr_sys_file_t, buffer: &mut [u8], offset: u64, mut bytes_read: Option<&mut u64>, mut error: Option<&mut tr_error>) -> bool {
     let size: u64 = buffer.len() as u64;
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);

@@ -605,6 +605,7 @@ impl tr_bandwidth {
             let mut bytes: u64 = 0;
 //|         uint64_t const cutoff = now - interval_msec;
             // [upstream-bug: UB-bandwidth-001]
+            // [deviation: bandwidth.008]
             let cutoff: u64 = now.saturating_sub(interval_msec as u64);
 //|
 //|         for (int i = r.newest_; r.date_[i] > cutoff;)
@@ -779,6 +780,7 @@ impl tr_bandwidth {
 // [no-equivalent: preprocessor directive]
 //|         TR_ASSERT(new_parent->parent_ != this);
             // [upstream-bug: UB-bandwidth-002]
+            // [deviation: bandwidth.009]
             // Walk the whole parent chain of new_parent: linking self under a descendant of self would form a cycle.
             {
                 let me = self as *const Self;

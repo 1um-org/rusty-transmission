@@ -273,6 +273,7 @@ self.read_bytes(std::slice::from_mut(setme));
 //|     void write(libtransmission::BufferReader<T>& buf, bool is_piece_data)
 //|     {
 impl tr_peerIo {
+    // [deviation: peer_io.122]
     pub fn write(&mut self, buf: &mut dyn BufferReader<u8>, is_piece_data: bool) {
 //|         auto const n_bytes = std::size(buf);
 let n_bytes = buf.size();
