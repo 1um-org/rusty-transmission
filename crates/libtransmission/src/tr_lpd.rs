@@ -66,7 +66,7 @@ use crate::net::*;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_lpd__Mediator__TorrentInfo {
-    // [gap: stored string_view]
+    // [gap: stored string_view, now an owned 40-byte copy]
     // [deviation: tr_lpd.018]
     pub info_hash_str: [u8; 40],
     pub activity: tr_torrent_activity,
