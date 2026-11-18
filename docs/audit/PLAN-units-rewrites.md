@@ -66,6 +66,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 ### RW-09 `web.rs` core + libcurl FFI → `curl` crate (net-web R1; deps step 5)
 - Design: `tr_web { shared: Arc<Shared>, thread }`, `Shared { queue: Mutex<VecDeque<Task>>, cv, deadline: AtomicI64, running: AtomicUsize, mediator: Arc<dyn Mediator+Send+Sync> }`; curl thread owns `Multi`, easy pool, paused map, running `Vec<Box<Task>>`; `curl::easy::Easy2<Handler>` replaces C callbacks and `PRIVATE`; pause via `WriteError::Pause`; ~7 raw calls in one `curl_raw` module (share, `SOCKOPTFUNCTION`, `NETRC_FILE`); mediator snapshot taken on the session thread (NW-B3 kept); invalid URLs complete at once (NW-B2 kept).
 - Where: `web.rs:429-2219`; `utils.rs` curl init `:1622-1717`; session mediator `session.rs:3644-3645, 4310-4371, 8120`.
+- PORT-01: this unit also takes the curl `setopt` sites with `long` arguments (PORT-01 in `docs/audit/PLAN-units-rustify-dc.md`): typed `c_long` or the curl crate's setter, never i64.
 - Medium (pause/resume, deadline, connection reuse) · web_test, GS (tracker-smoke, u7-trk-*, u7-ws-*, u8-*), GRPC (by-URL, blocklist-update, port-test), GDC smoke; shutdown repro of BUG-54 unchanged · UNS-06, BUG-40, BUG-54, UNS-00 · n · sonnet · L
 
 ### RW-10 `webseed.rs` (net-web R2; U12 carry-over, D-607)
@@ -163,6 +164,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 ### RW-24 `transmission-remote` (utils-daemon R1; curl crate for remote)
 - Design: typed getopt `enum Opt`; one static table `(Opt, mode mask, Target, key, ValueKind)` for session-set/torrent-set arms incl. on/off pairs; `send_request(method, params, id) -> Result`; `print_field`/`yes_no`/`fmt_limit`; bounded `flush` loop; `Mode` bitflags (own consts, no crate); curl via the `curl` crate.
 - Where: `crates/utils/src/remote.rs` (6930 lines).
+- PORT-01: this unit also takes the curl `setopt` sites with `long` arguments (PORT-01 in `docs/audit/PLAN-units-rustify-dc.md`): typed `c_long` or the curl crate's setter, never i64.
 - Medium (output bytes are the contract) · GL (`tools/difftest/lib-remote.sh` byte diff vs reference), GRPC, new golden tests for `-i`/`-l`/`-si`/`-st` against recorded stub responses · BUG-51b, UNS-19, RW-09 · y · sonnet · L
 
 ### RW-25 daemon (utils-daemon R2)

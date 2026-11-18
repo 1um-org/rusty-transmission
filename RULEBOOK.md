@@ -84,6 +84,10 @@ Forms ruled during the port that were first logged as "RULEBOOK 1.5 candidates".
 - Where a deviation covers a `let` between its tag and its SAFETY line: deviation tag first, then SAFETY (D-102(e), D-097).
 - `unsafe` inside macro arguments: hoisted to a `let` line with its own SAFETY line (R5j-3 F1); in a plain `if` condition it is not hoisted (D-133(c), D-130(d)3).
 - `Box<Self>` retag and trait-object re-entry (`&mut dyn` outer, raw inherent inner): not rule gaps; Miri list items with SAFETY notes at the call sites (D-102(k), D-106(a); docs/phase4/miri-list.md).
+- `if let` / let-else nullable guards (former candidate R5n-4, against R4.10): accepted as written (D-5060).
+- Plain `+= 1` loop counters (former candidate R5n-3 K3, against R4.18.3): accepted as written (D-5060).
+- Tag, `let`, then SAFETY line order (former candidate R5a-1 C5; only the tag-then-SAFETY part is ruled above): accepted as written (D-5060).
+- Rulebook observations T5l-1 and T5l-4 (former candidates, no ruling before D-5060): accepted as written; no rule change (D-5060).
 
 ---
 

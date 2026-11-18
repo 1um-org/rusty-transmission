@@ -71,6 +71,22 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Where: vendor/, Cargo.lock, scripts/miri.sh.
 - Low · GM(timer_test), G0, cargo-deny · CG (vendor/ held by track C) · n · sonnet · S
 
+### HK-15 PUID/PGID guard in the daemon image entrypoint (D-5070, IMG option B)
+- What: users who set PUID/PGID (linuxserver style) expect remapping; the image runs as `USER 1000:1000` by design and silently ignores them, then fails with permission errors. Entrypoint: when PUID/PGID is set and differs from `id -u` / `id -g`, exit 1 with a message that points to `--user`; equal values are accepted. The non-root design stays (no root start). The opt-in root-start variant is not planned.
+- Where: `docker/daemon/entrypoint.sh` (check before the /config test), `scripts/docker-smoke.sh` (new step 5c: `-e PUID=4242 -e PGID=4242` as the default user expects exit 1 and the message; `-e PUID=1000 -e PGID=1000` healthy; `--user 4242:4242 -e PUID=4242 -e PGID=4242` healthy), image docs line.
+- Low · image build both platforms (`scripts/docker-build.sh`), docker-smoke both platforms, docker-ci (entrypoint is in the source hash) · none · y · sonnet · S
+
+### HK-16 CycloneDX SBOM in the daemon image, generated offline (D-5070, IMG option A)
+- What: the builder stage writes a CycloneDX 1.5 JSON from `cargo metadata --offline --locked` (normal dependencies of `daemon` and `utils`), Cargo.lock checksums and a jq filter; the runtime stage appends the Debian package list from `dpkg-query`. Copied to `/usr/share/doc/transmission/sbom.cdx.json`; label `org.rusty-transmission.sbom-file`. Generated from files already hashed, so the source hash does not change for other files. No network and no vendored SBOM tool; BuildKit `--sbom` needs a registry scanner (online only, an option for the user's release pipeline).
+- Where: `docker/daemon/Dockerfile` (builder and runtime stages), new `docker/daemon/sbom.jq`, `docker/daemon/Dockerfile.dockerignore` (allow entry), `scripts/docker-smoke.sh` (file exists; `jq -e '.bomFormat == "CycloneDX"'`; contains `daemon` and `serde`; component count).
+- Risks: duplicate crate names (key by package id, not name); missing license fields (omit the entry, do not invent one).
+- Low-medium · image build both platforms, docker-smoke both platforms, docker-ci (hash unchanged outside sbom.jq), determinism check (two builds give an identical file) · IMG labels (dd331bc5) · n · sonnet · M
+
+### HK-17 amd64 emulated test lane (BUG-71, D-5050)
+- What: a script option that runs `cargo test --workspace` under linux/amd64 emulation: throwaway `FROM rust:1.100.0-trixie` amd64 image with the apt build deps; check `uname -m` is x86_64 first (recipe: ci-logs/test-A44-CHAR-amd64.log). Run with every checkpoint docker-ci. Why: the amd64 test suite never ran in docker-ci, so the three phase5_regress char tests failed on amd64 from D-1663 until BUG-71. Cold build about 7 min.
+- Where: `scripts/docker-ci.sh` (option) or a new `scripts/amd64-tests.sh`; no port code.
+- Low · one run green on port · BUG-71 (done) · y · sonnet · S
+
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
 - Low · G0 offline; GDC · HK-01 · y · sonnet · S

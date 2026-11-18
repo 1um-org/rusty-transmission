@@ -105,3 +105,8 @@
 | TB17-F | 26d3fa0c0c699ef30104cf7546ff2ccc355b8c26 | subjects on port | restore: git branch TB17-F 26d3fa0c0c699ef30104cf7546ff2ccc355b8c26 |
 | TB17-S | fc8637d971ebfa1380316326952bc4eb7369184e | subjects on port | restore: git branch TB17-S fc8637d971ebfa1380316326952bc4eb7369184e |
 | TB17-T | f59510e444c5b181fa0479136dec6bd8d987eeae | subjects on port | restore: git branch TB17-T f59510e444c5b181fa0479136dec6bd8d987eeae |
+| A29-shut | 0f93668e5b2391bf586679639d6afd7df8dd0c70 | subject on port (e221aefd); run/ logs kept in ci-logs/A29-shut-run/ (D-5085) | restore: git branch A29-shut 0f93668e5b2391bf586679639d6afd7df8dd0c70 |
+| A38-GT | 78ba6504d7f086bc6e9391ddcf01efa710c149ca | patch-id equal to port 244372ed; scripts not kept (D-5085) | restore: git branch A38-GT 78ba6504d7f086bc6e9391ddcf01efa710c149ca |
+| A11 | 9296a3f57a29e677b38e54af8c590b9a2354bd3e | empty on port; nothing unique (D-5085) | restore: git branch A11 9296a3f57a29e677b38e54af8c590b9a2354bd3e |
+| C18R | cbacf66a544373104a4453386ce6e531e8a58cab | code on port (patch-ids); first C18 gate logs kept in ci-logs/ (D-5085) | restore: git branch C18R cbacf66a544373104a4453386ce6e531e8a58cab |
+| C18S | 3e3fdd2fe589bed94078b83d68540f44a224a125 | one commit, logs kept in ci-logs/ (D-5085) | restore: git branch C18S 3e3fdd2fe589bed94078b83d68540f44a224a125 |

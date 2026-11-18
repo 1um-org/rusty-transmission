@@ -80,6 +80,21 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 
 ---
 
+## Portability (D-5080; 32-bit is not a built target; PORT.md)
+
+### PORT-01 64-bit-only type assumptions: C `long`, `off_t`, `time_t`, `statvfs`, size accumulators
+- What: correct on the built targets (linux/arm64, linux/amd64), wrong on a 32-bit target: curl `setopt` varargs passed as i64 (curl reads C `long`), `posix_fallocate` truncation above 2 GiB, `statvfs` EOVERFLOW on large volumes, torrent file sizes and per-mime sums above 4 GiB, `time_t` narrowing in `fmt_strftime` (2038). Fixes are neutral on 64-bit.
+- Where: `web.rs:1537-1743` (15 setopt lines; consts at :1276, :1280) and `crates/utils/src/remote.rs:4498,4502,4507,4511,4554,4560,4671`, `get_timeout_secs` (:4614): `c_long`; `file_posix.rs:219`: `posix_fallocate64` / `off64_t`; `file_capacity.rs:416-426`: `statvfs64`; `torrent_files.rs:677,685`: u64 map values; `makemeta.rs:494,653`: u64 file size; `blocklist.rs:1023,1091`: `usize::try_from`; `shim/fmt.rs:291,310`: `time_t::try_from`, None on failure.
+- Deps: the curl lines are absorbed by RW-09 (web.rs) and RW-24 (remote.rs), which move to the curl crate; do not edit them before. Other lines wait for their hot-file owners: file_posix.rs and file_capacity.rs now; torrent_files.rs after BUG-55c; blocklist.rs after UNS-14; shim/fmt.rs after BUG-50b rest and UNS-03.
+- Gates: G0; `cargo check --workspace --target <32-bit>` once PORT-02 exists; new tests runnable on 64-bit: torrent_files mime sizes summing above 2^32; makemeta with a 5 GiB file size through `TorrentFile::new`; `fmt_strftime_checked` returns None for an out-of-range value; blocklist size guard. Unchanged results of makemeta_test, file_capacity, torrent_files and blocklist tests.
+- Low · as above · see Deps · n · sonnet · S (non-curl rows, about 40 lines; the curl rows are in RW-09 and RW-24)
+
+### PORT-02 32-bit check lane (only if the OWNER declares 32-bit in scope)
+- What: a 32-bit target in the dev image (for example `i686-unknown-linux-gnu` with multilib gcc, or an armv7 cross toolchain) with the sysroot that bindgen and the vendored C libraries need, and one check wrapper under `scripts/`. Production image and docker-ci platforms unchanged. Fallback if the sysroot is too costly: `cargo check` of the pure-Rust library parts for the 32-bit target (not tried).
+- Why: no gate catches a 32-bit regression while no 32-bit target is installed (the dev image has only aarch64, ci-logs/port-A44-PORT-check.log); PORT-01 cannot meet its own gate without it.
+- Gates: `cargo check --workspace --target <32-bit>` passes at base after PORT-01.
+- Low · the check above · PORT-01 · y · sonnet · M (sysroot setup). If the OWNER does not want 32-bit: close the portability row as "audited, 6 latent sites, not a supported target" (D-5080); the PORT-01 non-curl rows are still cheap hygiene.
+
 ## Final unit: dead code (user clarification, binding)
 
 Starts only when every BUG, UNS, RW and RS unit is done and green, including a full GDC NO_CACHE. Removal log: `docs/audit/dead-code-removal-log.md` with one row per item: item, file:line, evidence (compiler output / grep), production callers (must be 0), tests removed or adapted (name and file), commit.

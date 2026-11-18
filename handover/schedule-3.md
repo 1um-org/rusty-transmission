@@ -4,19 +4,19 @@ True at `port` a3471b84 (A39 landed). Replaces schedule.md and schedule-2.md. Re
 Sources: `git log port`, DECISIONS D-614..D-666 and COORD blocks to D-4620, `handover/coord-29.md`..`coord-38.md`, `target/sched/inflight-{A,B,C}.txt`, `docs/audit/PLAN-units-*.md`.
 Paths drop `crates/libtransmission/src/`. Hot files: S `session.rs`, T `torrent.rs`, PM `peer_mgr.rs`, PMsg `peer_msgs.rs`, R `rpcimpl.rs`, RS `rpc_server.rs`, V `variant*.rs`, FX `tests/test_fixtures.rs`, CG `Cargo.toml/Cargo.lock/vendor`. W = wide (one opus worker, list in `handover/wide-files.md` or written before start). File lists are plan/grep-derived: re-check with `cargo check` before publishing an in-flight list.
 
-## 1. Status of every unit (187 = 186 in `docs/audit/PLAN-units-*.md` + BUG-70, D-4530)
+## 1. Status of every unit (193 = 192 in `docs/audit/PLAN-units-*.md` + BUG-70, D-4530; BUG-71, HK-15..17, PORT-01..02 added by COORD 44, D-5050..D-5080)
 
-### 1a. Done (103)
+### 1a. Done (104)
 | Group | Units |
 |---|---|
 | HK (15) | HK-01..14, UNS-00 |
-| BUG (72) | 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11a, 11b, 11c, 12, 14, 15a, 15b, 16a, 16b, 16c, 17, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43a, 43c, 43d, 44, 45, 46, 47, 50a, 50c, 51a, 51b, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 70 |
+| BUG (73) | 01, 02, 03, 04, 05, 06, 07, 08, 09, 10, 11a, 11b, 11c, 12, 14, 15a, 15b, 16a, 16b, 16c, 17, 19, 20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43a, 43c, 43d, 44, 45, 46, 47, 50a, 50c, 51a, 51b, 52, 53, 54, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 70, 71 |
 | UNS (11) | 13a, 13b, 13c, 17b, 20 (rest moved to RS-16), 21, 22, 23, 24, 25, 26 |
 | RW (5) | 02, 02b, 23, 28, 30 |
 
 Batches complete: B01, B02, B03 (docker-ci PASS); B04, B05, B07, B09 at 0629ecfd (their docker-ci is B41's run, D-664); B06 at fbf06414 (docker-ci owed, §3).
 
-### 1b. Partial (7), in flight (5), open (72)
+### 1b. Partial (7), in flight (5), open (77)
 | Unit | Status | Open part, where written |
 |---|---|---|
 | BUG-43b | partial | Mediator `sendto` raw trait signature (trait in announcer.rs, impl session.rs:289, :328) and announcer.rs:341 `handle_message` raw pointers (D-4500) |
@@ -31,6 +31,7 @@ Batches complete: B01, B02, B03 (docker-ci PASS); B04, B05, B07, B09 at 0629ecfd
 | BUG (2) | open | BUG-55a, 55c |
 | UNS (15) | open | UNS-01, 02, 03, 04, 06, 07, 08, 09a, 09b, 10, 11, 14, 16, 18, 19 |
 | RW (33), RS (17), DC (5) | open | all except RW-02, 02b, 11, 23, 26, 28, 30 |
+| HK-15..17, PORT-01..02 (5) | open | new units of COORD 44 (D-5050..D-5080): HK-15..17 are scripts and image; PORT-01 non-curl rows wait for their hot-file owners (§2) |
 
 ## 2. Open and partial units: unmet deps, files, width, size
 Only unmet deps are listed. "C40" = waits for track C's cell.
@@ -74,6 +75,11 @@ Only unmet deps are listed. "C40" = waits for track C's cell.
 | RS-02..16 | own RW units (RS-12 ← RW-31f; RS-16 ← UNS-20 rest) | one area each | | M (07, 09: S) |
 | RS-17 | RS-02..16 | all tests | W | M |
 | DC-01→02→03→04→05 | all RS | removal log; crates; transmission.rs public API; sys crates (CG); final | 02, 03: W | M, M, M, S, M |
+| HK-15 | – | docker/daemon/entrypoint.sh, scripts/docker-smoke.sh, image docs | | S
+| HK-16 | IMG labels (dd331bc5, branch A44) | docker/daemon/Dockerfile, docker/daemon/sbom.jq (new), Dockerfile.dockerignore, scripts/docker-smoke.sh | | M
+| HK-17 | BUG-71 (0dc9df31, done) | scripts/docker-ci.sh or scripts/amd64-tests.sh | | S
+| PORT-01 | RW-09 and RW-24 take the curl lines; torrent_files after BUG-55c; blocklist after UNS-14; shim/fmt.rs after BUG-50b rest and UNS-03 | web.rs, remote.rs, file_posix.rs, file_capacity.rs, torrent_files.rs, makemeta.rs, blocklist.rs, shim/fmt.rs | | S
+| PORT-02 | none (only if the OWNER declares 32-bit in scope) | docker/dev image, scripts/ | | M
 
 ## 3. Owed items (all open; each needs a run, a unit or a home before "done", D-650)
 Sources marked `@3ca2bbef` are files removed in the next commit.
@@ -84,16 +90,12 @@ Sources marked `@3ca2bbef` are files removed in the next commit.
 | evidence | BUG-09: per-phase request-timeout counter in PMsg + collect in `scripts/u11.sh` (PMsg held by C40) | D-4140, D-661 |
 | evidence | shellcheck not installed (scripts checked with `bash -n` only) | D-2104/2105, coord-29 |
 | evidence | HK-13 log rotation tested offline only | coord-15.md@3ca2bbef |
-| evidence | `docker-ci.sh` `host_hash`: verify vendor/ changes invalidate a cached PASS | coord-4.md:9@3ca2bbef |
 | evidence | u11 uTP stall tail: 9 of 57 runs over 100 s after the fix (all recovered); not explained | phase-6.md item 8@3ca2bbef |
 | evidence | Miri-only evidence: BUG-38 compaction UB, BUG-43a timer, BUG-43b SB defect, BUG-39 DISKIO-B18; BUG-43a/b GM blocked by FFI | D-2304, D-2501, D-2502, D-1651 |
 | evidence | No GR: BUG-02 i8 clamp (>127 peers), BUG-14 B19, BUG-20 A05-B9, BUG-21 A05-B6/B8, BUG-27 LTEP metadata_size peer test, BUG-28 verify queue, BUG-41 getSiteName, BUG-43c B7 log, BUG-04 PW-B6 helper-level only, BUG-65 no failing-before; DHT-UDP-B7 read-error log untested | D-1703, D-2101, D-1206, D-1204, D-1210, D-2901, D-1212, D-2201, coord-19.md@3ca2bbef |
-| evidence | Check against `docs/audit/miri-tb-baseline.md`: Variant `&mut`-from-`&self` delegation (`find__2`, variant.rs ~206; for UNS-12/RW-05); Phase-4 Miri candidates (web.rs mutex Box retag, cache.rs `read_block` live `&tr_torrent`, port_forwarding timer closure, verify.rs slot pointer, `Box<Self>` in announcer ctors, `&mut dyn tr_announcer_udp`, `shim::AsyncFuture`, shim OutputIt, watchdir_test.002) | phase-1.md:111, phase-2-wave-{1..4}.md@3ca2bbef |
-| evidence | Check UPSTREAM_BUGS status: UB-quark-001 (unchecked index), UB-session-552 (group limits on restart), UB-utils-004 (likely closed by BUG-44); UB-announce_list-001 and UB-crypto_utils_openssl-001 fixed without regression test | phase-5.md, phase-6.md@3ca2bbef |
-| evidence | VariantTest_variantFromBufFuzz: Miri timeout (50 min, not UB): add to the Miri allow/timeout list | coord-25.md@3ca2bbef |
 | deferred | BUG-15a rest: allowsUTP, useIncompleteDir, shouldPauseAddedTorrents read `settings_` unlocked off-thread; SESSION-B13 lock callbacks keep `unlock_raw` → UNS-02 / RW-17 | coord-26.md@3ca2bbef |
 | deferred | BUG-11c rest: `got_metainfo_` fires under `&mut` in set_metainfo (from PMsg:3275); compat wrappers drain with a live `&mut` (resume.rs, torrent_ctor.rs, init paths, PMsg, tests/move_test.rs:205); wishlist-mediator `*mut tr_torrent` (C40 BUG-55b) → RW-27 | coord-37 |
-| deferred | B31: `Cache::new` unused param (S:8265); bandwidth owners T:4681, :6516, S:7272 still `&mut` forms; parsed-key interning on iter() (api_compat.rs:1363, RPC convert_keys); `tr_quark` `c_str()` raw `*const c_char`; `scripts/miri.sh` `tests::` filter misses `bandwidth::p6_bandwidth_tests` | coord-31, D-664 |
+| deferred | B31: `Cache::new` unused param (S:8265); bandwidth owners T:4681, :6516, S:7272 still `&mut` forms; parsed-key interning on iter() (api_compat.rs:1363, RPC convert_keys); `tr_quark` `c_str()` raw `*const c_char` | coord-31, D-664 |
 | deferred | R:1609 `tr_announcerNextManualAnnounce` (BUG-24 B8 step 1 rest) | coord-33 |
 | deferred | UNS-05 non-pointer payloads S:4411, :6634, T:7655 need `+ Send` on callback/Timer types; S +7 raw-receiver `unsafe fn` (BUG-16b) → RS units | coord-32@3ca2bbef, D-3600 |
 | deferred | UNS-20 rest: 3 dup2 (difftest-peer.rs, difftest-lib.rs, main.rs) and 12 trait-forced `unsafe fn` in lib_dht.rs → RS-16 | D-654 |
@@ -101,13 +103,16 @@ Sources marked `@3ca2bbef` are files removed in the next commit.
 | deferred | BUG-50c SHIM-B16 unsafe → UNS-16; BUG-17 `c_str` removal → DC; ip_cache `update_addr` wrapper no caller → DC; S `alt_speed_mediator_` unused → DC; dead x509 and platform `*ToBuf` → DC | D-1622, A19/BUG-17.md, coord-17, coord-36 |
 | deferred | BUG-06 PW-B9 test socket pairs stay raw fds; BUG-53 libpsl link-test path (check after UNS-24) | D-1801, B02 |
 | deferred | `zeroTorrentInit` writes 1 byte per syscall (RpcTest_idAsync slow under low CPU) → RS-17 candidate | coord-15.md@3ca2bbef |
-| deferred | BUG-61: harness failure message omits errno (`harness_common.h:39`) | coord-29 |
 | deferred | `docs/upstream-watch/worklist-4.1.x.md` stale (18 lines) | `handover/upstream-watch.md` |
-| optional | OWNER to rule (not in the plan): portability (`c_long`/`size_t` on 32-bit, clients.rs signed `char` on x86_64, D-057); image extras (PUID/PGID, OCI labels, SBOM); native x86_64 CI runner; cosmetic (non-`const fn` `duration_cast`/`from_host`, casts copy_test.rs:50,63 FX:832, ~50 DEV rows without code tag, OVERLOADS.tsv `get_if__3/__4`, RULEBOOK 1.5 candidates) | phase-2-wave-*.md, phase-5.md@3ca2bbef |
+| done/units | Portability (`c_long`/`size_t` on 32-bit): PORT-01, PORT-02 (D-5080); clients.rs signed `char` on x86_64: D-5050, BUG-71, HK-17 (owner choice of D-1663 vs signed still open); image extras: OCI labels done (D-5070), PUID/PGID HK-15, SBOM HK-16; cosmetics: closed or ruled (D-5060); native x86_64 CI runner: tell user | D-5050..D-5080 |
+| evidence | tb17Bug11aQueueMediatorIsPassedPerCall: Miri-only test-failed (`queue.from_file` returns empty under Miri, not diagnosed); tb17_regress must not enter a Miri gate until it is fixed | D-5011, docs/audit/batches/A44/MIRI.md |
+| evidence | port_forwarding timer closure (port_forwarding.rs ~141-300): no test exercises it, so Miri has no evidence; M-02 (announcer_udp_test) and F-08 (web_test) now stop at the FFI call before their retag: unverified | D-5011 |
+| evidence | amd64 test suite is not in docker-ci (found by hand as BUG-71): HK-17 | D-5050 |
 | exceptions | PD-8 growth: BUG-15b +27 (UNS-05 removes); BUG-24 B8 +79 (RW-20/21 take back, D-3910/3930); S +7 and +22 test (D-3600); sys_net.rs +10 moved (D-4240). Test-only unsafe growth accepted: D-1213, D-1711, D-1712, D-1906, D-2101, D-2509, D-3006. GL/GPe BUG-45 client diffs (D-1602; classifiers should label them); BUG-43c GL dht 31 diffs (D-2400); ut_udp slow-announce:35 differs by BUG-25; UNS-23 gzip CRC fallback DEV rpcimpl.506; UNS-26 DEV natpmp.010/011; UNS-13a rustix not adopted (D-3000); RUSTSEC-2024-0436 ignored until 2027-02-17; BUG-60 comparers not merged (D-1414); compile-failure "before" runs (D-1601, D-1801) | as listed |
 | gates | Last docker-ci PASS 28be2fb8 (D-4400). B41 runs it on 0629ecfd (batch run for B04, B05, B07, B09). B06 complete at fbf06414: covered by the next checkpoint. TB17 pre-C18 head gates not re-run (D-2309). Batch docker-ci owed for B08, B10, B11 and later (§4c) | D-649, D-652, D-664 |
 | tell user | Permission-denied, not worked around: `docs/audit/files/tools/rpcdiff/report.py.md` not written (D-622); stale lock removal `target/heavyA1.lock`, `heavyB.lock`, `heavyB1.lock` (D-628, D-631, D-661, D-664; left in place); rsync into a worktree `upstream/` (coord-22); `target/wt/A11-BUG-29-before` not fully deletable, root-owned (coord-11); A29 `merge --ff-only` (D-656; OWNER merged on the user's "Merge.", D-657). A gate worker deleted 76 identical untracked ci-logs copies outside its brief (D-656) | as listed |
 | tell user | Runs left to the user: real-torrent acceptance, 72 h soak (owner-handover), RW-30 default-path run (uses the soak's names, D-661). `target/soak-long` and `soak-*` images measured, not deleted (D-665) | D-661, D-665 |
+| tell user | Native x86_64 CI runner needs hardware (not an agent task) | D-5070 |
 | leftovers | Cleanup COORD 42 in flight (D-665): its `handover/coord-42.md` lists what remains. At 3ca2bbef: 105 worktrees, 123 local branches, 4 stashes (TB13-gate-mods, TB13-gate-mods-2, B03 WIP, C10 p4 log edits: ci-log copies), copy roots `target/{a35root-1,a35root-2,a38root-base,a38root-head,a39root-*,b25-gate-copy,b31-*-gate-copy*,c33root-1,g2root}`; 38 GiB free | `git worktree list`, `git branch`, `ls target` |
 
 ## 4. Next cells
@@ -117,7 +122,7 @@ Rule: a cell starts when its deps are on `port` and its files are disjoint from 
 | Step | Track A | Track B | Track C |
 |---|---|---|---|
 | now | idle (A39 landed a3471b84, D-4590) | B41 (COORD 41): docker-ci 0629ecfd, UNS-12, RW-11, RW-26 | C40 (COORD 40): BUG-13, BUG-55b |
-| next | Checkpoint docker-ci once B41 and C40 land (D-649; covers B06); scripts-only owed items (§3: miri.sh filter, host_hash, Miri fuzz allow row, BUG-61 errno message) | UNS-19 (after UNS-12) → RW-03 → RW-04 → RW-05 (V; handler hunks in torrent_metainfo/announcer_http) | BUG-55a (S + callers) → BUG-55c; with BUG-43b rest + UNS-17a rest and BUG-69 rest (S) |
+| next | Checkpoint docker-ci once B41 and C40 land (D-649; covers B06); A44 done (D-5000..D-5085, paperwork cell); fillers HK-15, HK-16, HK-17 (scripts/image) and PORT-01 non-curl rows after their hot-file owners | UNS-19 (after UNS-12) → RW-03 → RW-04 → RW-05 (V; handler hunks in torrent_metainfo/announcer_http) | BUG-55a (S + callers) → BUG-55c; with BUG-43b rest + UNS-17a rest and BUG-69 rest (S) |
 | then | UNS-01 → UNS-02 (+ BUG-15a rest) (R, PM, S after C hands S) | RW-06 → RW-07 → (RW-16 after UNS-11) | BUG-49 rest + UNS-15 rest (near-W; after C40 frees PMsg/PM) |
 | last BUG | BUG-50b rest W (35 files; then batch B10 complete with BUG-49 rest) | beside it only outside its list | beside it only outside its list |
 
@@ -154,11 +159,12 @@ RS-01, RS-17, DC-02, DC-03 run alone (they touch every crate); only scripts-only
 ## 5. Totals
 | Category | Units | Done | Partial | In flight | Open |
 |---|---|---|---|---|---|
-| HK (incl. UNS-00) | 15 | 15 | 0 | 0 | 0 |
-| BUG | 80 | 72 | 4 (43b, 49, 50b, 69) | 2 (13, 55b) | 2 (55a, 55c) |
+| HK (incl. UNS-00) | 18 | 15 | 0 | 0 | 3 |
+| BUG | 81 | 73 | 4 (43b, 49, 50b, 69) | 2 (13, 55b) | 2 (55a, 55c) |
 | UNS | 30 | 11 | 3 (05, 15, 17a) | 1 (12) | 15 |
 | RW | 40 | 5 | 0 | 2 (11, 26) | 33 |
 | RS / DC | 17 / 5 | 0 | 0 | 0 | 17 / 5 |
-| All | 187 | 103 | 7 | 5 | 72 |
+| PORT | 2 | 0 | 0 | 0 | 2 |
+| All | 193 | 104 | 7 | 5 | 77 |
 
 Latest gate on `port` (A39, D-4590, `ci-logs/ci-A39c.log`): CI PASSED, 1182 passed / 0 failed / 12 ignored summed over all test binaries (libtransmission binary 1057), count-unsafe TOTAL 3363, MISSING 0, devcheck 0. Last docker-ci PASS arm64 + amd64 at 28be2fb8. Unsafe path (PLAN §6): 3926 at start; ≤ 2,500 after the UNS category; ≤ 1,000 after rewrites; target ≤ 950 incl. shim.

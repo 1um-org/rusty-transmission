@@ -10,3 +10,7 @@ M-02	announcer_udp_test
 N-01	ip_cache_test
 F-08	web_test
 T-01	tests::variant_test::VariantTest_variantFromBufFuzz	timeout
+# D-5011 (COORD 44): the test's own CStr::from_ptr on a static string of the native libnatpmp (-Zmiri-native-lib); Miri artifact, no port source defect.
+F-09	tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp	UB
+# D-5011 (COORD 44): makemeta_test tests hit the 600 s Miri timeout (SB and TB); not UB.
+T-02	makemeta_test	timeout

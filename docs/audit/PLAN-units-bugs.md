@@ -438,3 +438,8 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: interning two overlapping strings from two threads could hand out different ids. B31's BUG-34 (`quark_new_locked`) holds one lock over search, len and push. Stress test `bug70_concurrent_overlapping_interning_maps_back` added (A39); A38's announce_list intern lock removed.
 - Where: `quark.rs` (~3053), `tests/quark_test.rs`, `announce_list.rs` (3 sites).
 - Status: closed by BUG-34 (B31), stress test added (A39).
+
+### BUG-71 phase5_regress char tests expect signed `char` output on every target (D-5050)
+- What: after BUG-45 (D-1663) the three `Phase5Regress_clients_{blizzard_formatter,transmission_formatter,bitspirit}_char_signedness` tests still expected the signed-`char` C++ output and FAILED on linux/amd64 (3 FAILED, 26 passed in the emulated run). docker-ci never runs the amd64 test suite. Now they expect the unsigned output on every target; no library code.
+- Where: `crates/libtransmission/src/tests/phase5_regress.rs`.
+- Status: done in A44 (commit 0dc9df31, cherry-pick of 5005d9f6; D-5050). amd64 after: 3 passed (ci-logs/gr-A44-P5R-amd64-after.log); arm64 after: 3 passed (ci-logs/gr-A44-P5R-arm64-after.log). Lane that runs amd64 tests: HK-17.
