@@ -1015,3 +1015,5 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - A03-B10: fixed in audit (BUG-10, D-2301). completion status() reads has_metainfo, has_all and size_now_ from one guard. DEV completion.020.
 - A07-B11: fixed in audit (BUG-10, D-2301). torrent_magnet_test reads the torrent state on the session thread. DEV torrent_magnet_test.020.
 
+## Fixed in audit (BUG-64)
+- BUG-64 (found by BUG-62, swarm step 9): fixed in audit (BUG-64, D-2302). A verify aborted by the completion move (verify_remove in set_location_in_session_thread) never restarted a torrent it had stopped; the move now queues the verify again on the new location, so the verify-done step restarts it. Test SessionTest_tb17Bug64VerifyAbortedByMoveRestartsTorrent. DEV torrent.581.
