@@ -1036,3 +1036,13 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 
 ## Fixed in audit (BUG-16b)
 - UB-session-551: fixed in audit (BUG-16b, D-3610). The early `message-level` read used the bool accessor, so integer levels 2-6 were never applied at start-up; it now reads an i64 through apply_early_log_level. Tests SessionTest_bug16bEarlyLogLevelAcceptsAllLevels (fails before, passes after) and SessionTest_bug16bInitWithMessageLevel5. The anchor `[upstream-bug: UB-session-551]` stays in tr_sessionInit. Supersedes the "not fixed" note above (line 880).
+## Fixed in audit (BUG-12)
+- A03-B5: fixed in audit (BUG-12, D-3620). The session-thread closures of start, stop, remove, set_location and rename_path captured the raw torrent pointer; a queued closure could run after an inline remove freed it. They now capture (id, session) and re-resolve on the session thread, and drop the task when the torrent is gone or deleting. Test SessionTest_c30Bug12QueuedRenameAfterRemoveIsDropped. DEV torrent.582.
+- A03-B6: fixed in audit (BUG-12, D-3620). The verify-done debug line divided by 1 + duration_secs from the wall clock; a clock step back could panic or wrap. The duration is clamped at 0. Test c30Bug12VerifyRateSurvivesClockStepBack. DEV torrent.583.
+- A03-B7: fixed in audit (BUG-12, D-3620). buildTrackersString tested i < n, always true, so TR_TORRENT_TRACKERS ended with a stray comma. Test SessionTest_c30Bug12TrackersStringHasNoTrailingComma. DEV torrent.584.
+- A03-B8: fixed in audit (BUG-12, D-3620). Session idle-seeding and peer limits above 65535 were narrowed to u16 with `as` (70000 became 4464). They are clamped to u16::MAX. Test SessionTest_c30Bug12LimitsAboveU16AreClamped. DEV torrent.585, torrent_ctor.105.
+- A03-B9: fixed in audit (BUG-12, D-3620). tr_torrentAmountFinished with a negative n_tabs wrote out of bounds, and tabs above the block count were 0/0 NaN. amount_done now writes exact bins, and n_tabs < 1 writes nothing. Tests c30Bug12AmountDoneBinsCoverAllBlocks, SessionTest_c30Bug12AmountFinishedNegativeTabsWritesNothing. DEV torrent.586, completion.021.
+- A03-B12: fixed in audit (BUG-12, D-3620). create_empty_files discarded the results of directory create, open and close; a failure now logs a warning naming the path. Test SessionTest_c30Bug12CreateEmptyFilesLogsFailure. DEV torrent.587.
+
+## Fixed in audit (BUG-10 rest)
+- TORRENT-XTHREAD (residual after D-2301): fixed in audit (BUG-10 rest, D-3621). on_verify_started and on_verify_done set verify_state_ on the verify worker thread; the write is now posted to the session thread (post_verify_state, FIFO with the on_piece_checked post). Test SessionTest_c30Bug10VerifyStateIsWrittenOnSessionThread. DEV torrent.589.
