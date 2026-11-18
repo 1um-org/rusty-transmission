@@ -550,7 +550,9 @@ impl Ord for TorrentFile {
 //|
 //| void walkTree(std::string_view const top, std::string_view const subpath, std::set<TorrentFile>& files)
 //| {
-pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>) {
+// [deviation: makemeta.302]
+// [p6-fix: BUG-36] `failed` is set when a directory cannot be listed (findFiles then returns no files)
+pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>, failed: &mut bool) {
 //|     TR_ASSERT(!std::empty(top));
     TR_ASSERT!(!top.is_empty());
 //|     TR_ASSERT(!std::empty(subpath));
@@ -607,20 +609,36 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>) {
         TR_SYS_PATH_IS_DIRECTORY => {
 //|         for (auto const& name : tr_sys_dir_get_files(path))
 //|         {
-            for name in tr_sys_dir_get_files(path.as_ref(), &mut tr_basename_is_not_dotfile, None).iter() {
+            // [deviation: makemeta.302]
+            let names = match tr_sys_dir_get_files_checked(path.as_ref(), &mut tr_basename_is_not_dotfile) {
+                Ok(names) => names,
+                Err(error) => {
+                    tr_logAddWarn!(shim::fmt_runtime(
+                        __!(b"Skipping '{path}': {error} ({error_code})"),
+                        &[
+                            ("path", &shim::B(path.as_ref()) as &dyn std::fmt::Display),
+                            ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
+                            ("error_code", &error.code() as &dyn std::fmt::Display),
+                        ]
+                    ));
+                    *failed = true;
+                    return;
+                }
+            };
+            for name in names.iter() {
 //|             if (!std::empty(subpath))
 //|             {
                 if !subpath.is_empty() {
 //|                 walkTree(top, tr_pathbuf{ subpath, '/', name }, files);
                     let tmp = tr_pathbuf::new__2((&subpath, &b'/', name));
-                    walkTree(top, tmp.as_ref(), files);
+                    walkTree(top, tmp.as_ref(), files, failed);
 //|             }
 //|             else
 //|             {
                 } else {
 //|                 walkTree(top, name, files);
                     // [upstream-bug: UB-makemeta-004]
-                    walkTree(top, name, files);
+                    walkTree(top, name, files, failed);
 //|             }
                 }
 //|         }
@@ -660,7 +678,12 @@ fn findFiles(top: &[u8], subpath: &[u8]) -> tr_torrent_files {
 //|     auto tmp = std::set<TorrentFile>{};
     let mut tmp: BTreeSet<find_files_helpers::TorrentFile> = BTreeSet::new();
 //|     walkTree(top, subpath, tmp);
-    find_files_helpers::walkTree(top, subpath, &mut tmp);
+    // [deviation: makemeta.302]
+    let mut failed = false;
+    find_files_helpers::walkTree(top, subpath, &mut tmp, &mut failed);
+    if failed {
+        return tr_torrent_files::new();
+    }
 //|     auto files = tr_torrent_files{};
     let mut files = tr_torrent_files::new();
 //|     for (auto const& file : tmp)

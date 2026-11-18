@@ -903,7 +903,15 @@ fn getFilenamesInDir(folder: &[u8]) -> Vec<Vec<u8>> {
         p
     };
 //|     auto files = tr_sys_dir_get_files(folder);
-    let mut files = tr_sys_dir_get_files(folder, &mut tr_basename_is_not_dotfile, None);
+    // [deviation: blocklist.102]
+    // [p6-fix: BUG-36] a listing error is logged (the result stays empty) instead of being dropped
+    let mut files = match tr_sys_dir_get_files_checked(folder, &mut tr_basename_is_not_dotfile) {
+        Ok(files) => files,
+        Err(error) => {
+            tr_logAddWarn!(bformat!("Couldn't list '{}': {} ({})", shim::B(folder), shim::B(error.message()), error.code()));
+            Vec::new()
+        }
+    };
 //|     for (auto& file : files)
 //|     {
     for file in files.iter_mut() {

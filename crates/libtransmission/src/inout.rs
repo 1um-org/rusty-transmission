@@ -173,6 +173,12 @@ if !tr_sys_file_write_at(fd, buf as *const c_void, buflen, file_offset, Some(&mu
 return false;
 //|         }
 }
+// [deviation: inout.010]
+// [p6-fix: BUG-36] a 0-byte write makes no progress: fail instead of looping forever
+if n_written == 0 {
+    error.set_from_errno(libc::EIO);
+    return false;
+}
 //|
 //|         buf += n_written;
 buf = buf.wrapping_add(n_written as usize);

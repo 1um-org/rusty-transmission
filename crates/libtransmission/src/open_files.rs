@@ -333,6 +333,12 @@ fn preallocate_file_full(fd: tr_sys_file_t, mut length: u64, mut error: Option<&
             let mut bytes_written: u64 = 0;
 //|             success = tr_sys_file_write(fd, std::data(buf), this_pass, &bytes_written, &local_error);
             success = tr_sys_file_write(fd, buf.as_ptr() as *const c_void, this_pass, Some(&mut bytes_written), Some(&mut local_error));
+            // [deviation: open_files.011]
+            // [p6-fix: BUG-36] a 0-byte write makes no progress: fail instead of looping forever
+            if success && bytes_written == 0 {
+                local_error.set_from_errno(libc::EIO);
+                success = false;
+            }
 //|             length -= bytes_written;
             length = length.wrapping_sub(bytes_written);
 //|         }
@@ -482,7 +488,20 @@ impl tr_open_files {
 //|     flags |= TR_SYS_FILE_READ;
         flags |= TR_SYS_FILE_READ.0 as i32;
 //|     auto const fd = tr_sys_file_open(filename, flags, 0666, &error);
-        let fd: tr_sys_file_t = tr_sys_file_open(filename.operator_auto() as *const c_char, flags, 0o666, Some(&mut error));
+        // [deviation: open_files.010]
+        // [p6-fix: BUG-36] O_CREAT|O_EXCL decides already_existed: the stat above can race with another creator
+        let mut already_existed = already_existed;
+        let mut fd: tr_sys_file_t = TR_BAD_SYS_FILE;
+        if writable && !already_existed {
+            let mut excl_error = tr_error::new();
+            fd = tr_sys_file_open(filename.operator_auto() as *const c_char, flags | (TR_SYS_FILE_EXCL.0 as i32), 0o666, Some(&mut excl_error));
+            if fd == TR_BAD_SYS_FILE && excl_error.code() == libc::EEXIST {
+                already_existed = true;
+            }
+        }
+        if fd == TR_BAD_SYS_FILE {
+            fd = tr_sys_file_open(filename.operator_auto() as *const c_char, flags, 0o666, Some(&mut error));
+        }
 //|     if (!is_open(fd))
 //|     {
         if !is_open(fd) {

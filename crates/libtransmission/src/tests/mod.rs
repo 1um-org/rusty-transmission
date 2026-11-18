@@ -337,6 +337,7 @@ pub mod uns24_psl_oracle;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod uns25_openssl_oracle;
+pub mod bug36_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]

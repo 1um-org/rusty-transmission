@@ -666,6 +666,13 @@ while file_size > 0 {
 //|         }
     }
 //|
+    // [deviation: file_posix.105]
+    // [p6-fix: BUG-36] a 0-byte copy_file_range with data left means the source is shorter than stat said: fail instead of looping forever
+    if copied == 0 {
+        errno_cpy = libc::EIO;
+        error.as_deref_mut().unwrap().set_from_errno(libc::EIO);
+        break;
+    }
 //|         TR_ASSERT(copied >= 0 && ((uint64_t)copied) <= file_size);
     TR_ASSERT!(copied >= 0 && ((copied as u64) <= file_size));
 //|         TR_ASSERT(copied >= 0 && ((uint64_t)copied) <= chunk_size);
@@ -797,6 +804,12 @@ if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
 //|                 }
         }
 //|
+        // [deviation: file_posix.105]
+        // [p6-fix: BUG-36] 0 bytes read (source shorter than stat said) or a short/zero write makes no progress: fail instead of looping forever
+        if bytes_read == 0 || bytes_written != bytes_read {
+            error.as_deref_mut().unwrap().set_from_errno(libc::EIO);
+            break;
+        }
 //|                 TR_ASSERT(bytes_read == bytes_written);
         TR_ASSERT!(bytes_read == bytes_written);
 //|                 TR_ASSERT(bytes_written <= file_size);
@@ -814,9 +827,18 @@ if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
 //|
 //|     /* cleanup */
 //|     tr_sys_file_close(out);
-tr_sys_file_close(out, None);
+// [deviation: file_posix.106]
+// [p6-fix: BUG-36] the destination close is checked: on failure the partial destination is removed and the source kept
+let mut out_close_error = tr_error::new();
+let out_closed = tr_sys_file_close(out, Some(&mut out_close_error));
 //|     tr_sys_file_close(in);
 tr_sys_file_close(r#in, None);
+if !out_closed {
+    error.as_deref_mut().unwrap().set_from_errno(out_close_error.code());
+    error.as_deref_mut().unwrap().prefix_message(b"Unable to close destination file: ");
+    tr_sys_path_remove(dst_path, None);
+    return false;
+}
 //|
 //|     if (file_size != 0)
 //|     {
@@ -931,6 +953,10 @@ if (flags & item.symbolic_mask) == item.symbolic_value {
 //|     }
 }
 //|
+    // [deviation: file.103]
+    if (flags & (TR_SYS_FILE_EXCL.0 as i32)) != 0 {
+        native_flags |= libc::O_EXCL;
+    }
 //|     tr_sys_file_t const ret = open(path, native_flags, permissions);
 // SAFETY: path is a NUL-terminated C string supplied by the caller.
 let ret: tr_sys_file_t = unsafe { libc::open(path, native_flags, permissions) };
@@ -1114,6 +1140,11 @@ pub fn tr_sys_file_read_at(handle: tr_sys_file_t, buffer: *mut c_void, size: u64
 //|         error->set_from_errno(errno);
         error.as_deref_mut().unwrap().set_from_errno(shim::errno());
 //|     }
+    }
+    // [deviation: file_posix.107]
+    // [p6-fix: UB-file_posix-004] a read that hits end of file (0 bytes, size > 0) records an error instead of leaving a stale errno
+    else if error.is_some() && my_bytes_read == 0 && size > 0 {
+        error.as_deref_mut().unwrap().set_from_errno(libc::EIO);
     }
 //|
 //|     return ret;
@@ -1442,6 +1473,19 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //| bool tr_sys_file_lock([[maybe_unused]] tr_sys_file_t handle, [[maybe_unused]] int operation, tr_error* error)
 //| {
 pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option<&mut tr_error>) -> bool {
+// [deviation: file_posix.108]
+// [p6-fix: UB-file_posix-003] an invalid operation fails with EINVAL before the (debug-build) asserts and before any fcntl
+{
+    const __SHX: i32 = (TR_SYS_FILE_LOCK_SH.0 as i32) | (TR_SYS_FILE_LOCK_EX.0 as i32);
+    let known: i32 = __SHX | (TR_SYS_FILE_LOCK_NB.0 as i32);
+    let sh_or_ex = operation & __SHX;
+    if (operation & !known) != 0 || sh_or_ex == 0 || sh_or_ex == __SHX {
+        if let Some(e) = error.as_deref_mut() {
+            e.set_from_errno(libc::EINVAL);
+        }
+        return false;
+    }
+}
 //|     TR_ASSERT(handle != TR_BAD_SYS_FILE);
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
 //|     TR_ASSERT((operation & ~(TR_SYS_FILE_LOCK_SH | TR_SYS_FILE_LOCK_EX | TR_SYS_FILE_LOCK_NB)) == 0);
@@ -1495,7 +1539,7 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
     let native_operation: i32 = if (operation & (TR_SYS_FILE_LOCK_NB.0 as i32)) != 0 { libc::F_OFD_SETLK } else { libc::F_OFD_SETLKW };
 //|
 //|     auto result = std::optional<bool>{};
-    let mut result: Option<bool> = None;
+    let mut result: Option<bool> = if (operation & (__SH | __EX)) != __SH && (operation & (__SH | __EX)) != __EX { Some(false) } else { None };
 //|     while (!result)
 //|     {
     while result.is_none() {

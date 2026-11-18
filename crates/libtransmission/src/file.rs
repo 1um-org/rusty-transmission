@@ -83,6 +83,9 @@ pub const TR_SYS_FILE_SEQUENTIAL: tr_sys_file_open_flags_t = tr_sys_file_open_fl
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct tr_sys_file_open_flags_t(pub u8);
+// [deviation: file.103]
+// [p6-fix: BUG-36] Rust-only flag: with TR_SYS_FILE_CREATE it maps to O_EXCL, so the open itself tells whether the file already existed
+pub const TR_SYS_FILE_EXCL: tr_sys_file_open_flags_t = tr_sys_file_open_flags_t(1 << 5);
 //|
 //| enum tr_sys_file_lock_flags_t : uint8_t
 //| {
@@ -735,6 +738,15 @@ pub fn tr_sys_dir_get_files(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool, 
 //|     {
     { let info = tr_sys_path_get_info(folder, 0, None); if !info.is_some() || !info.as_ref().unwrap().isFolder() {
 //|         return {};
+        // [deviation: file.101]
+        // [p6-fix: BUG-36] a missing or non-folder path records an error (the stat errno, or ENOTDIR) instead of looking like an empty folder
+        if let Some(e) = error.as_deref_mut() {
+            if info.is_none() {
+                tr_sys_path_get_info(folder, 0, Some(e));
+            } else {
+                e.set_from_errno(libc::ENOTDIR);
+            }
+        }
         return Vec::new();
 //|     }
     } }
@@ -780,4 +792,12 @@ pub fn tr_sys_dir_get_files(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool, 
 //|     }
     }
 //| }
+}
+
+// [deviation: file.102]
+// [p6-fix: BUG-36] Result form of tr_sys_dir_get_files: Err when the folder cannot be listed (callers such as makemeta fail on it)
+pub fn tr_sys_dir_get_files_checked(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool) -> Result<Vec<Vec<u8>>, tr_error> {
+    let mut error = tr_error::new();
+    let files = tr_sys_dir_get_files(folder, test, Some(&mut error));
+    if error.operator_bool() { Err(error) } else { Ok(files) }
 }

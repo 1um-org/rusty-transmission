@@ -1,0 +1,26 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 21.94s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/8482451b3180f555/out/libtransmission-8482451b3180f555)
+
+running 5 tests
+test tests::bug36_regress::Bug36OpenFilesTest_exclusive_create_decides_already_existed ... ok
+test tests::bug36_regress::bug36_copy_of_source_shorter_than_stat_terminates_with_error ... ok
+test tests::bug36_regress::bug36_dir_get_files_reports_error ... ok
+test tests::bug36_regress::bug36_invalid_lock_operation_is_einval ... ok
+test tests::bug36_regress::bug36_read_at_eof_sets_error ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 899 filtered out; finished in 1.09s
+
+=== file_test
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 885 filtered out; finished in 17.14s
+=== open_files_test
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 894 filtered out; finished in 8.79s
+=== inout
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 903 filtered out; finished in 1.04s
+=== makemeta
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 887 filtered out; finished in 0.49s
+=== blocklist
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 898 filtered out; finished in 3.68s
+=== p6_u
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 875 filtered out; finished in 3.89s
+=== phase6_regress
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 900 filtered out; finished in 0.90s
