@@ -1,0 +1,16 @@
+blz FE 81|Blizzard Downloader -1-127
+blz 80 80|Blizzard Downloader -127-128
+blz 7F 7F|Blizzard Downloader 128127
+blz FF FF|Blizzard Downloader 0-1
+tr 80 10Z|Transmission x.10 (Dev)
+tr FF 10Z|Transmission x.10 (Dev)
+tr 7F 10Z|Transmission x.1.0 (Dev)
+tr 34 10Z|Transmission 4.1.0 (Dev)
+tr 33 10Z|Transmission 3.01
+bs 00 90 B S|BitSpirit -112
+bs 00 FF B S|BitSpirit -1
+bs 00 05|BitSpirit 5
+bs 00 00|BitSpirit 1
+mainline M€|BitTorrent
+az -AZ€|Azureus / Vuze x.x.x.x
+-UT€|\xc2\xb5Torrent 0.1.0 (Dev)

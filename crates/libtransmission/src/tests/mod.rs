@@ -388,3 +388,4 @@ pub mod c30_tor_regress;
 pub mod c37_regress;
 pub mod c40_regress;
 pub mod tb17_regress;
+pub mod a44_char_regress;
