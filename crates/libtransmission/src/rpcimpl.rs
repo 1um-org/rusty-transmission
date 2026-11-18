@@ -4083,7 +4083,9 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<&[u8]>() {
 //|             {
 //|                 tgt.setDefaultTrackers(*val);
-tgt.setDefaultTrackers(val);
+// BUG-16b (D-653): raw receiver, no `&mut tr_session` live across the announcer re-entry
+// SAFETY: `tgt` is the live session; it is not used after the raw pointer is derived
+unsafe { tr_session::setDefaultTrackers__raw(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
