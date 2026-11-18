@@ -618,11 +618,11 @@ impl tr_verify_worker {
         if lock.verify_thread_id_.is_none() {
 //|         auto thread = std::thread(&tr_verify_worker::verify_thread_func, this);
             // [deviation: verify.001]
-            // SAFETY: the worker is heap-pinned (Box) and outlives its detached thread; the thread only reads locks, atomics and condvars through it
-            let this_send = unsafe { shim::AssertSend::new(self as *const tr_verify_worker) };
+            // the worker is heap-pinned (Box) and outlives its detached thread; the thread only reads locks, atomics and condvars through it
+            let this_send = shim::SendPtr::new(self as *const tr_verify_worker as *mut tr_verify_worker);
             // [deviation: verify.003]
             // SAFETY: the worker is heap-pinned (Box) and outlives its detached thread, as in upstream; the thread only uses the shared reference, and every field it reaches is a lock, an atomic or a condvar.
-            let thread = std::thread::spawn(move || { let this_send = this_send; unsafe { &*this_send.into_inner() }.verify_thread_func() });
+            let thread = std::thread::spawn(move || { let this_send = this_send; unsafe { &*this_send.get() }.verify_thread_func() });
 //|         verify_thread_id_ = thread.get_id();
             lock.verify_thread_id_ = Some(thread.thread().id());
 //|         thread.detach();

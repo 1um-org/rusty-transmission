@@ -42,7 +42,7 @@ pub use global::UnsafeGlobal;
 pub use iter::{back_inserter, copy, copy_n, transform, BackInserter, OutputIt};
 pub use locale::std_locale;
 pub use ptr::{
-    make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SharedPtr, WeakPtr,
+    make_shared, make_shared_esft, AssertSend, EnableSharedFromThis, SendPtr, SharedPtr, WeakPtr,
 };
 pub use slice::{
     equal_range, from_chars_int, from_chars_int_into, nullptr_t, slice_from_raw_parts,

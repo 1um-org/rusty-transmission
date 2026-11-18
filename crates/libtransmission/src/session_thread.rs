@@ -444,8 +444,7 @@ impl tr_session_thread_impl {
             evbase_: make_event_base(),
             thread_: None,
             shared_: std::sync::Arc::new(tr_session_thread_impl__Shared {
-                work_queue_: std::cell::UnsafeCell::new(tr_session_thread_impl__work_queue_t::new()),
-                work_queue_mutex_: shim::Mutex::new(),
+                work_queue_: std::sync::Mutex::new(tr_session_thread_impl__work_queue_t::new()),
                 thread_id_: std::sync::OnceLock::new(),
                 is_looping_mutex_: shim::Mutex::new(),
                 is_looping_cv_: shim::Condvar::new(),
@@ -469,12 +468,11 @@ impl tr_session_thread_impl {
 //|         thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_base());
         let evbase = this.event_base();
         // [deviation: session_thread.004]
-        // SAFETY: evbase is the event base this thread will own and run; the shared state behind the Arc is used by the new thread only through its locks and atomics
-        let args = unsafe { shim::AssertSend::new((std::sync::Arc::clone(&shared), evbase)) };
+        // the event base is only used by the new thread; the shared state behind the Arc is used by it only through its locks and atomics
+        let args = (std::sync::Arc::clone(&shared), shim::SendPtr::new(evbase));
         this.thread_ = Some(std::thread::spawn(move || {
-            let a = args;
-            let (p, e) = a.into_inner();
-            tr_session_thread_impl::session_thread_func(&p, e)
+            let (p, e) = args;
+            tr_session_thread_impl::session_thread_func(&p, e.get())
         }));
 //|         thread_id_ = thread_.get_id();
         let _ = shared.thread_id_.set(this.thread_.as_ref().unwrap().thread().id());
@@ -536,7 +534,7 @@ impl Drop for tr_session_thread_impl {
         drop(shared);
         debug_assert!(std::sync::Arc::get_mut(&mut self.shared_).is_some());
         if let Some(shared) = std::sync::Arc::get_mut(&mut self.shared_) {
-            drop(std::mem::take(shared.work_queue_.get_mut()));
+            drop(std::mem::take(shared.work_queue_.get_mut().unwrap_or_else(|e| e.into_inner())));
         }
     }
 }
@@ -567,12 +565,10 @@ impl tr_session_thread_impl {
     // [deviation: session_thread.011]
     pub fn queue(&mut self, func: Box<dyn FnOnce() + Send>) {
 //|         work_queue_mutex_.lock();
-        let mut work_queue_mutex_guard = self.shared_.work_queue_mutex_.lock();
 //|         work_queue_.emplace_back(std::move(func));
-        // SAFETY: work_queue_mutex_ is held by the guard above, so no other thread touches work_queue_.
-        unsafe { (*self.shared_.work_queue_.get()).push_back(func) };
 //|         work_queue_mutex_.unlock();
-        work_queue_mutex_guard.unlock();
+        // [deviation: session_thread.012] the queue owns its mutex (`Mutex<VecDeque>`), so the guard is a statement-scoped temporary
+        self.shared_.work_queue_.lock().unwrap_or_else(|e| e.into_inner()).push_back(func);
 //|
 //|         event_active(work_queue_event_.get(), 0, {});
         // SAFETY: work_queue_event_ is a live event owned by this object.
@@ -609,7 +605,7 @@ impl tr_session_thread_impl {
 // [deviation: session_thread.011]
 pub type tr_session_thread_impl__callback = Box<dyn FnOnce() + Send>;
 //|     using work_queue_t = std::list<callback>;
-pub type tr_session_thread_impl__work_queue_t = std::collections::LinkedList<tr_session_thread_impl__callback>;
+pub type tr_session_thread_impl__work_queue_t = std::collections::VecDeque<tr_session_thread_impl__callback>;
 //|
 //|     void session_thread_func(struct event_base* evbase)
 //|     {
@@ -696,14 +692,11 @@ impl tr_session_thread_impl {
 //|
 //|         // steal the work queue
 //|         auto work_queue_lock = std::unique_lock(work_queue_mutex_);
-        let mut work_queue_lock = this.work_queue_mutex_.lock();
 //|         auto work_queue = work_queue_t{};
-        let mut work_queue = tr_session_thread_impl__work_queue_t::new();
 //|         std::swap(work_queue, work_queue_);
-        // SAFETY: the guard above holds work_queue_mutex_, so no other thread touches work_queue_.
-        unsafe { std::mem::swap(&mut work_queue, &mut *this.work_queue_.get()) };
 //|         work_queue_lock.unlock();
-        work_queue_lock.unlock();
+        // [deviation: session_thread.012] the queue owns its mutex; `mem::take` swaps it out under the lock, which is released at the end of the statement
+        let work_queue = std::mem::take(&mut *this.work_queue_.lock().unwrap_or_else(|e| e.into_inner()));
 //|
 //|         // process the work queue
 //|         for (auto const& func : work_queue)
@@ -759,9 +752,7 @@ pub(crate) struct tr_session_thread_impl__Shared {
     is_looping_mutex_: shim::Mutex,
     // [deviation: session_thread.008]
     thread_id_: std::sync::OnceLock<std::thread::ThreadId>,
-    work_queue_mutex_: shim::Mutex,
-    // guarded by work_queue_mutex_
-    work_queue_: std::cell::UnsafeCell<tr_session_thread_impl__work_queue_t>,
+    work_queue_: std::sync::Mutex<tr_session_thread_impl__work_queue_t>,
 }
 impl tr_session_thread_impl__Shared {
     fn am_in_session_thread(&self) -> bool {

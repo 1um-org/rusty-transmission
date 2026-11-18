@@ -772,12 +772,12 @@ let lock = unsafe { (*this_ptr).tasks_mutex_.lock() };
 // [deviation: web.026]
 // SAFETY: this_ptr is the box leaked above; the field is only read, and the cell it points to is never reached by the curl thread.
 let curl_thread_cell = unsafe { (*this_ptr).curl_thread };
-// SAFETY: the Impl outlives its curl thread, which ~Impl joins; the thread reaches it only through the fields its own comments name
-let this_send = unsafe { AssertSend::new(this_ptr) };
+// the Impl outlives its curl thread, which ~Impl joins; the thread reaches it only through the fields its own comments name
+let this_send = SendPtr::new(this_ptr);
 // [deviation: web.026]
 // SAFETY: curl_thread_cell is the live cell allocated above, owned by this spawner until ~Impl; no Impl field is written after the spawn.
 unsafe { *curl_thread_cell = Some(std::thread::spawn(move || {
-    let this_ptr = this_send.into_inner();
+    let this_ptr = this_send.get();
     // [deviation: web.023]
     // SAFETY: the Impl outlives its curl thread, which ~Impl joins; the id cell is written once, by this thread.
     let _ = unsafe { &(*this_ptr).curl_thread_id }.set(std::thread::current().id());

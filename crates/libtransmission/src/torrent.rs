@@ -4449,12 +4449,12 @@ unsafe { (*tor).is_deleting_ = true };
 //|
 //|     tor->session->run_in_session_thread(tr_torrentRemoveInSessionThread, tor, delete_flag, delete_func, delete_user_data);
 // [deviation: torrent.582] re-resolved by id on the session thread (a torrent being deleted is still removed; a second remove finds nothing and is a no-op)
-// SAFETY: delete_user_data is only handed back to delete_func on the session thread, as upstream
-let delete_user_data = unsafe { shim::AssertSend::new(delete_user_data) };
+// delete_user_data is only handed back to delete_func on the session thread, as upstream
+let delete_user_data = shim::SendPtr::new(delete_user_data);
 // SAFETY: tor is a live torrent, as upstream
 let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
 run_for_torrent_with(session, id, false, move |tor| {
-    tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data.into_inner());
+    tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data.get());
 }, || {});
 //| }
 }
@@ -6068,11 +6068,11 @@ impl tr_torrent__VerifyMediator {
         // [deviation: torrent.580] BUG-10: this runs on the verify worker thread; upstream mutates the torrent right here, which races the session thread (tr_torrentStat, completion, save_resume_file). The bookkeeping is posted to the session thread instead, keyed by torrent id like on_verify_done's closure; the session queue is FIFO and on_verify_done posts after the last piece, so every piece is applied before the verify-done step.
         // SAFETY: tor_ is live for the mediator's lifetime (upstream contract); only the id and the session pointer are read.
         let (tor_id, session) = unsafe { ((*self.tor_).id(), (*self.tor_).session) };
-        // SAFETY: tor_id is a plain id and session outlives the tasks its thread runs (upstream contract)
-        let captured = unsafe { shim::AssertSend::new((tor_id, session)) };
+        let captured = (tor_id, SessionPtr::new(session));
         // SAFETY: session is live; the session thread outlives the torrents it runs (upstream contract).
         unsafe { tr_session::run_in_session_thread(session, move || {
-            let (tor_id, session) = captured.into_inner();
+            let (tor_id, session) = captured;
+            let session = session.get();
             // SAFETY: session is live on the session thread (upstream contract); tor is the live torrent found by id on that thread and is checked non-null before any dereference; the accesses are raw place expressions and no `&mut tr_torrent` is held (D-111(a)).
             unsafe {
                 let tor: *mut tr_torrent = (*session).torrents().get(tor_id);
@@ -6151,9 +6151,8 @@ impl tr_torrent__VerifyMediator {
             let tor_id = unsafe { (*self.tor_).id() };
             // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
             let session = unsafe { (*self.tor_).session };
-            // [deviation: torrent.404] the session-thread closure captures `(tor_id, session)` through `shim::AssertSend`, as webseed.rs does; the torrent pointer itself is not captured.
-            // SAFETY: tor_id is a plain id and session outlives the tasks its thread runs (upstream contract)
-            let captured = unsafe { shim::AssertSend::new((tor_id, session)) };
+            // [deviation: torrent.404] the session-thread closure captures `(tor_id, session)` through `SessionPtr`, as webseed.rs does; the torrent pointer itself is not captured.
+            let captured = (tor_id, SessionPtr::new(session));
 //|         tor_->session->run_in_session_thread(
 //|             // Do not capture the torrent pointer directly, or else we will crash if program
 //|             // execution reaches this point while the session thread is about to free this torrent.
@@ -6162,7 +6161,8 @@ impl tr_torrent__VerifyMediator {
             // SAFETY: session is live; the session thread outlives the torrents it runs (upstream contract).
             unsafe {
                 tr_session::run_in_session_thread(session, move || {
-                    let (tor_id, session) = captured.into_inner();
+                    let (tor_id, session) = captured;
+                    let session = session.get();
 //|                 auto* const tor = session->torrents().get(tor_id);
                     // SAFETY: session is live on the session thread (upstream contract).
                     let tor = unsafe { (*session).torrents().get(tor_id) };

@@ -400,6 +400,32 @@ impl<T> AssertSend<T> {
     }
 }
 
+/// A raw pointer that may be moved to another thread. The pointer is inert: it is `Send` because moving an address
+/// is harmless; every dereference is `unsafe` at the use site, which states why the pointee is live and unshared
+/// there (UNS-05). The one `unsafe impl Send` for these pointers lives here.
+pub struct SendPtr<T>(*mut T);
+
+// SAFETY: the wrapper only carries the address; it is never dereferenced through the wrapper, and each dereference
+// elsewhere is `unsafe` with its own argument that the pointee is live and not raced on the receiving thread.
+unsafe impl<T> Send for SendPtr<T> {}
+
+impl<T> Clone for SendPtr<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+impl<T> Copy for SendPtr<T> {}
+
+impl<T> SendPtr<T> {
+    pub fn new(p: *mut T) -> Self {
+        SendPtr(p)
+    }
+    /// A method (not a field read) so that a closure captures the whole `SendPtr`, which is `Send`, not the raw field.
+    pub fn get(self) -> *mut T {
+        self.0
+    }
+}
+
 impl<T> Deref for AssertSend<T> {
     type Target = T;
     fn deref(&self) -> &T {
