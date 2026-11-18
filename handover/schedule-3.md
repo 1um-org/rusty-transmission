@@ -23,7 +23,7 @@ Batches complete: B01, B02, B03 (docker-ci PASS); B04, B05, B07, B09 at 0629ecfd
 | BUG-49 | partial | raw forms kept as thin wrappers until callers move: `docs/audit/batches/C34/BUG-49-fixer-note.md` (D-659) |
 | BUG-50b | partial | SHIM-B10 injective `bformat!`, SHIM-B9 argument kind (D-1619), fallible writers at all call sites (D-1612); W, `handover/wide-files.md` |
 | BUG-69 | partial | session.rs bug14 tests under `global_state_lock` and port 51413; log-state racers session.rs:4808/5214/5309, rpc_server.rs:2816-2838, tests/c30_tor_regress.rs:216-238, tests/torrent_metainfo_test.rs:154 (D-4570); natpmp 5351 AddrInUse cause. Goal: full `scripts/asan.sh test` rc 0 |
-| UNS-05 | partial | session_modes.rs site, after C46 (A47, D-5305; peer_io.rs and peer_msgs_test done); non-pointer payloads → RS (§3) |
+| UNS-05 | done bar §3 (A47, D-5305, D-5308) | non-pointer payloads → RS (§3) only |
 | UNS-15 | partial | BUG-49 raw wrappers, tzset, tests/log_queue.rs raw list API; platform `*ToBuf` → DC (coord-36) |
 | UNS-17a | partial | lpd `info_hash_str` (built in S:4252); Mediator `sendto` (= BUG-43b rest) |
 | UNS-12, RW-11, RW-26 | in flight B41 | `target/sched/inflight-B.txt`; also docker-ci on 0629ecfd |
@@ -47,8 +47,8 @@ Only unmet deps are listed. "C40" = waits for track C's cell.
 | UNS-01 | – | shim/global.rs, R, PM | | S |
 | UNS-02 (+ BUG-15a rest, §3) | – | shim/conc.rs, S, T:468, PM (13 sites) | | S |
 | UNS-03 | – | shim/iter.rs, shim/fmt.rs, net, web_utils, webseed, announcer_http, R, PM, show.rs, remote.rs, utils.rs | W | M |
-| UNS-04 | partial (A47, D-5304) | rest after C46: `.get()` sites in PM (tr_peer_info), tr_peerIo, session.rs mediators, tr_ip_cache | near-W | L |
-| UNS-05 rest | partial (A47, D-5305) | session_modes.rs (after C46) | | S |
+| UNS-04 | done bar raw sites (A47, D-5304, D-5307) | raw sites moved: SharedPtr<dyn tr_peerMsgs> → RW-14/15; tr_peerIo + flush callback → UNS-09a; session.rs ip_cache_ mediators → later RW/UNS units of session.rs, ip_cache.rs | near-W | L |
+| UNS-05 rest | done (A47, D-5308) | none; §3 payloads → RS | | – |
 | UNS-06 | – | web.rs, announcer_http.rs, R, webseed.rs, ip_cache.rs | | M |
 | UNS-07 | 13, UNS-05 | T, resume.rs, R | | L |
 | UNS-08 | UNS-02 | PM, PMsg, resume.rs, tests/tr_peer_info_test.rs | | M |
