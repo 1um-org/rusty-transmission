@@ -18,7 +18,7 @@ pub struct MockDht {
     pub pinged: Rc<RefCell<Vec<String>>>,
 }
 impl tr_dht__API for MockDht {
-    fn get_nodes(
+    unsafe fn get_nodes(
         &mut self,
         _: *mut tr_dht_sys::sockaddr_in,
         _: *mut i32,
@@ -27,7 +27,7 @@ impl tr_dht__API for MockDht {
     ) -> i32 {
         0
     }
-    fn nodes(
+    unsafe fn nodes(
         &mut self,
         _: i32,
         good: *mut i32,
@@ -45,7 +45,7 @@ impl tr_dht__API for MockDht {
         }
         0
     }
-    fn periodic(
+    unsafe fn periodic(
         &mut self,
         _: *const std::ffi::c_void,
         _: usize,
@@ -57,14 +57,14 @@ impl tr_dht__API for MockDht {
     ) -> i32 {
         0
     }
-    fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, _: i32) -> i32 {
+    unsafe fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, _: i32) -> i32 {
         // SAFETY: sa is the address passed by the DHT.
         if let Some(a) = unsafe { tr_socket_address::from_sockaddr(sa as *const libc::sockaddr) } {
             self.pinged.borrow_mut().push(esc(&a.display_name__2()));
         }
         0
     }
-    fn search(
+    unsafe fn search(
         &mut self,
         _: *const u8,
         _: i32,
@@ -74,10 +74,10 @@ impl tr_dht__API for MockDht {
     ) -> i32 {
         0
     }
-    fn init(&mut self, _: i32, _: i32, _: *const u8, _: *const u8) -> i32 {
+    unsafe fn init(&mut self, _: i32, _: i32, _: *const u8, _: *const u8) -> i32 {
         0
     }
-    fn uninit(&mut self) -> i32 {
+    unsafe fn uninit(&mut self) -> i32 {
         0
     }
 }
@@ -155,7 +155,7 @@ impl tr_dht__Mediator__virtual for MockMediator {
     fn api(&mut self) -> &mut dyn tr_dht__API {
         &mut self.dht
     }
-    fn add_pex(&mut self, _: &tr_sha1_digest_t, _: *const tr_pex, _: usize) {}
+    fn add_pex(&mut self, _: &tr_sha1_digest_t, _: &[tr_pex]) {}
 }
 
 pub fn run(content: &[u8], lineno: usize) -> String {
@@ -170,7 +170,7 @@ pub fn run(content: &[u8], lineno: usize) -> String {
     mediator.config_dir = dir.clone().into_bytes();
     let n_lines = content.iter().filter(|&&c| c == b'\n').count() as u64 + 2;
     {
-        let _dht = <dyn tr_dht>::create(&mut mediator, tr_port::from_host(909), 404, 418);
+        let _dht = <dyn tr_dht>::create(Box::new(mediator), tr_port::from_host(909), 404, 418);
         let deadline =
             std::time::Instant::now() + std::time::Duration::from_millis(60 + n_lines * 12);
         while std::time::Instant::now() < deadline {
