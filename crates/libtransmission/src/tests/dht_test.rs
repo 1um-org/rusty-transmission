@@ -1544,6 +1544,5 @@ dht.as_mut().unwrap().maybe_add_node(addr.as_ref().unwrap(), tr_port::from_host(
 waitFor(this.event_base_, duration_cast::<milliseconds>(MockTimerInterval * 3));
 EXPECT_TRUE!(mock_dht_.borrow().n_periodic_calls_ > baseline + 2);
 });
-//|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]

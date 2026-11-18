@@ -207,7 +207,7 @@ TEST_F!(SessionAltSpeedsTest, canActivate, |this| {
     const Now: i64 = SessionAltSpeedsTest::ArbitraryTimestamp1;
 //|     auto mediator = MockMediator{};
     let mediator = SessionAltSpeedsTest__MockMediator::new();
-//|     mediator.current_time_.set(Now);
+//|     mediator.current_time_ = Now;
     mediator.current_time_.set(Now);
 //|
 //|     auto alt_speeds = tr_session_alt_speeds{ mediator };
@@ -225,11 +225,11 @@ TEST_F!(SessionAltSpeedsTest, canActivate, |this| {
     EXPECT_EQ!(changed_value, alt_speeds.is_active());
 //|     ASSERT_EQ(1U, std::size(mediator.changelog_));
     ASSERT_EQ!(1, mediator.changelog_.borrow().len());
-//|     EXPECT_EQ(changed_value, mediator.changelog_.borrow()[0].is_active);
+//|     EXPECT_EQ(changed_value, mediator.changelog_[0].is_active);
     EXPECT_EQ!(changed_value, mediator.changelog_.borrow()[0].is_active);
-//|     EXPECT_EQ(Reason, mediator.changelog_.borrow()[0].reason);
+//|     EXPECT_EQ(Reason, mediator.changelog_[0].reason);
     EXPECT_EQ!(Reason, mediator.changelog_.borrow()[0].reason);
-//|     EXPECT_EQ(Now, mediator.changelog_.borrow()[0].timestamp);
+//|     EXPECT_EQ(Now, mediator.changelog_[0].timestamp);
     EXPECT_EQ!(Now, mediator.changelog_.borrow()[0].timestamp);
 //| }
 });
@@ -242,7 +242,7 @@ TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 //|
 //|     auto now = midnightSundayMorning(); // midnight
     let mut now = SessionAltSpeedsTest::midnightSundayMorning();
-//|     mediator.current_time_.set(now);
+//|     mediator.current_time_ = now;
     mediator.current_time_.set(now);
 //|
 //|     auto alt_speeds = tr_session_alt_speeds{ mediator };
@@ -263,7 +263,7 @@ TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 //|     // Confirm that walking up to the threshold, but not crossing it, does not enable
 //|     now += std::chrono::duration_cast<std::chrono::seconds>(59min).count();
     now += duration_cast::<seconds>(minutes(59)).count();
-//|     mediator.current_time_.set(now);
+//|     mediator.current_time_ = now;
     mediator.current_time_.set(now);
 //|     alt_speeds.check_scheduler();
     alt_speeds.check_scheduler();
@@ -273,17 +273,17 @@ TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 //|     // Confirm that crossing the threshold does enable
 //|     now += std::chrono::duration_cast<std::chrono::seconds>(1min).count();
     now += duration_cast::<seconds>(minutes(1)).count();
-//|     mediator.current_time_.set(now);
+//|     mediator.current_time_ = now;
     mediator.current_time_.set(now);
 //|     alt_speeds.check_scheduler();
     alt_speeds.check_scheduler();
 //|     ASSERT_EQ(n_changes + 1, std::size(mediator.changelog_));
     ASSERT_EQ!(n_changes.wrapping_add(1), mediator.changelog_.borrow().len());
-//|     EXPECT_EQ(true, mediator.changelog_.borrow()[n_changes].is_active);
+//|     EXPECT_EQ(true, mediator.changelog_[n_changes].is_active);
     EXPECT_EQ!(true, mediator.changelog_.borrow()[n_changes].is_active);
-//|     EXPECT_EQ(ChangeReason::Scheduler, mediator.changelog_.borrow()[n_changes].reason);
+//|     EXPECT_EQ(ChangeReason::Scheduler, mediator.changelog_[n_changes].reason);
     EXPECT_EQ!(SessionAltSpeedsTest__ChangeReason::Scheduler, mediator.changelog_.borrow()[n_changes].reason);
-//|     EXPECT_EQ(now, mediator.changelog_.borrow()[n_changes].timestamp);
+//|     EXPECT_EQ(now, mediator.changelog_[n_changes].timestamp);
     EXPECT_EQ!(now, mediator.changelog_.borrow()[n_changes].timestamp);
 //|     ++n_changes;
     n_changes = n_changes.wrapping_add(1);
@@ -291,7 +291,7 @@ TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 //|     // Confirm that walking up to the threshold, but not crossing it, does not disable
 //|     now += std::chrono::duration_cast<std::chrono::seconds>(59min).count();
     now += duration_cast::<seconds>(minutes(59)).count();
-//|     mediator.current_time_.set(now);
+//|     mediator.current_time_ = now;
     mediator.current_time_.set(now);
 //|     alt_speeds.check_scheduler();
     alt_speeds.check_scheduler();
@@ -301,17 +301,17 @@ TEST_F!(SessionAltSpeedsTest, canSchedule, |this| {
 //|     // Confirm that crossing the threshold does disable
 //|     now += std::chrono::duration_cast<std::chrono::seconds>(1min).count();
     now += duration_cast::<seconds>(minutes(1)).count();
-//|     mediator.current_time_.set(now);
+//|     mediator.current_time_ = now;
     mediator.current_time_.set(now);
 //|     alt_speeds.check_scheduler();
     alt_speeds.check_scheduler();
 //|     ASSERT_EQ(n_changes + 1, std::size(mediator.changelog_));
     ASSERT_EQ!(n_changes.wrapping_add(1), mediator.changelog_.borrow().len());
-//|     EXPECT_EQ(false, mediator.changelog_.borrow()[n_changes].is_active);
+//|     EXPECT_EQ(false, mediator.changelog_[n_changes].is_active);
     EXPECT_EQ!(false, mediator.changelog_.borrow()[n_changes].is_active);
-//|     EXPECT_EQ(ChangeReason::Scheduler, mediator.changelog_.borrow()[n_changes].reason);
+//|     EXPECT_EQ(ChangeReason::Scheduler, mediator.changelog_[n_changes].reason);
     EXPECT_EQ!(SessionAltSpeedsTest__ChangeReason::Scheduler, mediator.changelog_.borrow()[n_changes].reason);
-//|     EXPECT_EQ(now, mediator.changelog_.borrow()[n_changes].timestamp);
+//|     EXPECT_EQ(now, mediator.changelog_[n_changes].timestamp);
     EXPECT_EQ!(now, mediator.changelog_.borrow()[n_changes].timestamp);
 //| }
 });
