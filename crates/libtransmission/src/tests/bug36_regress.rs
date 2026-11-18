@@ -98,16 +98,22 @@ fn bug36_invalid_lock_operation_is_einval() {
 fn bug36_dir_get_files_reports_error() {
     let dir = scratch_dir("dirs");
     let missing = dir.join("no-such-dir");
-    let err = tr_sys_dir_get_files_checked(missing.as_os_str().as_bytes(), &mut |_: &[u8]| true).expect_err("missing folder must be an error");
+    let mut err = tr_error::new();
+    tr_sys_dir_get_files(missing.as_os_str().as_bytes(), &mut |_: &[u8]| true, Some(&mut err));
+    assert!(err.operator_bool(), "missing folder must be an error");
     assert_eq!(err.code(), libc::ENOENT);
 
     let plain = dir.join("plain.txt");
     std::fs::write(&plain, b"x").unwrap();
-    assert!(tr_sys_dir_get_files_checked(plain.as_os_str().as_bytes(), &mut |_: &[u8]| true).is_err(), "non-folder must be an error");
+    let mut err = tr_error::new();
+    tr_sys_dir_get_files(plain.as_os_str().as_bytes(), &mut |_: &[u8]| true, Some(&mut err));
+    assert!(err.operator_bool(), "non-folder must be an error");
 
     std::fs::write(dir.join("a.txt"), b"x").unwrap();
-    let files = tr_sys_dir_get_files_checked(dir.as_os_str().as_bytes(), &mut |n: &[u8]| n == b"a.txt");
-    assert_eq!(files.ok(), Some(vec![b"a.txt".to_vec()]));
+    let mut err = tr_error::new();
+    let files = tr_sys_dir_get_files(dir.as_os_str().as_bytes(), &mut |n: &[u8]| n == b"a.txt", Some(&mut err));
+    assert!(!err.operator_bool());
+    assert_eq!(files, vec![b"a.txt".to_vec()]);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

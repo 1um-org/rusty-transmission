@@ -610,21 +610,20 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>, f
 //|         for (auto const& name : tr_sys_dir_get_files(path))
 //|         {
             // [deviation: makemeta.302]
-            let names = match tr_sys_dir_get_files_checked(path.as_ref(), &mut tr_basename_is_not_dotfile) {
-                Ok(names) => names,
-                Err(error) => {
-                    tr_logAddWarn!(shim::fmt_runtime(
-                        __!(b"Skipping '{path}': {error} ({error_code})"),
-                        &[
-                            ("path", &shim::B(path.as_ref()) as &dyn std::fmt::Display),
-                            ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
-                            ("error_code", &error.code() as &dyn std::fmt::Display),
-                        ]
-                    ));
-                    *failed = true;
-                    return;
-                }
-            };
+            let mut error = tr_error::new();
+            let names = tr_sys_dir_get_files(path.as_ref(), &mut tr_basename_is_not_dotfile, Some(&mut error));
+            if error.operator_bool() {
+                tr_logAddWarn!(shim::fmt_runtime(
+                    __!(b"Skipping '{path}': {error} ({error_code})"),
+                    &[
+                        ("path", &shim::B(path.as_ref()) as &dyn std::fmt::Display),
+                        ("error", &shim::B(error.message()) as &dyn std::fmt::Display),
+                        ("error_code", &error.code() as &dyn std::fmt::Display),
+                    ]
+                ));
+                *failed = true;
+                return;
+            }
             for name in names.iter() {
 //|             if (!std::empty(subpath))
 //|             {

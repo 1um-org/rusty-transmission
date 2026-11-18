@@ -6669,13 +6669,12 @@ use super::*;
 pub fn get_remaining_files(folder: &[u8], queue_order: &mut Vec<Vec<u8>>) -> Vec<Vec<u8>> {
     // [deviation: session.569]
     // [p6-fix: BUG-36] a listing error is logged (the result stays empty) instead of being dropped
-    let mut files = match tr_sys_dir_get_files_checked(folder, &mut |_: &[u8]| true) {
-        Ok(files) => files,
-        Err(error) => {
-            tr_logAddWarn!(bformat!("Couldn't list '{}': {} ({})", shim::B(folder), shim::B(error.message()), error.code()));
-            Vec::new()
-        }
-    };
+    let mut error = crate::error::tr_error::new();
+    let mut files = tr_sys_dir_get_files(folder, &mut |_: &[u8]| true, Some(&mut error));
+    if error.operator_bool() {
+        tr_logAddWarn!(bformat!("Couldn't list '{}': {} ({})", shim::B(folder), shim::B(error.message()), error.code()));
+        files = Vec::new();
+    }
     let mut ret: Vec<Vec<u8>> = Vec::with_capacity(files.len());
     queue_order.sort();
     files.sort();

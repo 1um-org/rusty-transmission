@@ -4,14 +4,14 @@
 - `file_posix.rs` `tr_sys_path_copy`: a 0-byte `copy_file_range` (source shorter than stat) fails with EIO instead of looping (DEV file_posix.105); the user-space fallback fails on 0-byte read or short/zero write (same row); the destination close is checked: on failure error "Unable to close destination file", partial destination removed, source kept (file_posix.106). Signature unchanged.
 - `tr_sys_file_read_at`: EOF (0 bytes, size > 0) sets EIO (file_posix.107, UB-file_posix-004). The inout.007 EIO fix stays (now redundant, harmless).
 - `tr_sys_file_lock`: invalid operation (none/both of SH,EX, unknown bits) returns false with EINVAL before the debug asserts and before any fcntl (file_posix.108, UB-file_posix-003). The `_` match arm also yields `Some(false)` so no fcntl is reached.
-- `file.rs`: `tr_sys_dir_get_files` records ENOENT/ENOTDIR for a missing/non-folder path (file.101); new `tr_sys_dir_get_files_checked -> Result<Vec<Vec<u8>>, tr_error>` (file.102); Rust-only flag `TR_SYS_FILE_EXCL` (1<<5, file.103), mapped to `O_EXCL` in `tr_sys_file_open`.
+- `file.rs`: `tr_sys_dir_get_files` records ENOENT/ENOTDIR for a missing/non-folder path (file.101); Rust-only flag `TR_SYS_FILE_EXCL` (1<<5, file.103), mapped to `O_EXCL` in `tr_sys_file_open`.
 - `open_files.rs`: writable open of a not-yet-seen file first tries `O_CREAT|O_EXCL`; EEXIST sets `already_existed` (open_files.010); preallocate fallback loop fails on 0-byte write (open_files.011).
 - `inout.rs` `write_entire_buf`: 0-byte write fails with EIO (inout.010).
 - `makemeta.rs`: `walkTree` takes `failed: &mut bool`; a directory listing error is logged and `findFiles` returns no files (makemeta.302).
-- `session.rs` `get_remaining_files` and `blocklist.rs` `getFilenamesInDir` use the checked form and log a warning on Err (session.569, blocklist.102); result stays empty on error.
+- `session.rs` `get_remaining_files` and `blocklist.rs` `getFilenamesInDir` check the `error` out-param and log a warning on Err (session.569, blocklist.102); result stays empty on error.
 
 ## Deviations / scope notes
-- `tr_sys_dir_get_files` keeps its `Vec` + `error` signature (watchdir.rs:317 calls it and is off limits); the Result API is the new `_checked` fn. watchdir.rs can move to it later.
+- `tr_sys_dir_get_files` keeps the upstream `Vec` + `error` out-param signature (the single function; no Result variant); the error is now reliably reported through it (file.101). Callers check it as above; watchdir.rs is unchanged (upstream behaviour).
 - Copy-destination close failure cannot be induced through any entry point (close of a local fd does not fail); covered by code only. The 0-byte progress loops are covered by the sysfs-copy test (parent hangs, fixed returns Err).
 - Not done: a shared `read_exact_at`/`write_all_at` helper (the loops each got a local 0-byte check); `tr_sys_file_read`/`write`/preallocate-helper loops in file_posix have no loop of their own.
 
