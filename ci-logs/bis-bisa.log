@@ -1,0 +1,44 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling clang-sys v1.9.1
+   Compiling libc v0.2.191
+   Compiling prettyplease v0.2.37
+   Compiling nom v7.1.3
+   Compiling bindgen v0.72.1
+   Compiling regex v1.13.1
+   Compiling quote v1.0.47
+   Compiling syn v2.0.119
+   Compiling openssl-sys v0.9.118
+   Compiling cexpr v0.6.0
+   Compiling cmake v0.1.58
+   Compiling openssl v0.10.82
+   Compiling crc32fast v1.5.5
+   Compiling flate2 v1.1.11
+   Compiling openssl-macros v0.1.1
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 47.99s
+up: u11bisa
+git af425bfd bin=/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C18Rb/target/linux-u11/release sha=1ed1d0a2cc27e9b2
+U11_TAG=u11bisa
+U11_SECONDS=240
+{"runs": 4, "ok": 0, "stalls": 4, "stall_recovered": 0, "stall_unrecovered": 4, "failed": 0}
+2026-11-18T02:51:48Z STALL-UNRECOVERED rsl3 run 1 (300 s after detection)
+2026-11-18T02:51:48Z STALL-UNRECOVERED rsl1 run 1 (300 s after detection)
+2026-11-18T02:51:48Z STALL-UNRECOVERED rsl4 run 1 (300 s after detection)
+2026-11-18T02:51:51Z U11-END {"runs": 4, "ok": 0, "stalls": 4, "stall_recovered": 0, "stall_unrecovered": 4, "failed": 0}
+stall json files: 4
+u11bisa-driver-1 Exited (0) 16 seconds ago
+u11bisa-ref1-1 Up 5 minutes
+u11bisa-rsl4-1 Up 5 minutes
+u11bisa-rsl1-1 Up 5 minutes
+u11bisa-rsl3-1 Up 5 minutes
+u11bisa-tracker-1 Up 5 minutes
+u11bisa-rsl2-1 Up 5 minutes
+u11bisa-rs1-1 Up 5 minutes
+down: u11bisa

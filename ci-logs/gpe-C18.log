@@ -1,0 +1,121 @@
+gpe2 lock taken
+slot /Users/amartins/Desktop/1um/rusty-transmission/target/heavyC1.lock
+==> build C++ driver (reference image)
+built /w/target/difftest-peer/cpp-driver-peer
+==> build Rust driver (dev image)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+error[E0050]: method `pad` has 3 parameters but the declaration in trait `pad` has 2
+   --> tools/difftest/src/bin/difftest_peer/session_modes.rs:563:12
+    |
+563 |     fn pad(&self, setme: *mut c_void, _max_bytes: usize) -> usize {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected 2 parameters, found 3
+    |
+    = note: `pad` from trait: `fn(&Self, &mut [u8]) -> usize`
+help: remove the extra parameter to match the trait
+    |
+563 -     fn pad(&self, setme: *mut c_void, _max_bytes: usize) -> usize {
+563 +     fn pad(&self, setme: *mut c_void) -> usize {
+    |
+
+error[E0061]: this method takes 2 arguments but 3 arguments were supplied
+   --> tools/difftest/src/bin/difftest-peer.rs:365:11
+    |
+365 |         f.encrypt(data.as_ptr(), data.len(), enc.as_mut_ptr());
+    |           ^^^^^^^                ----------  ---------------- unexpected argument #3 of type `*mut u8`
+    |                                  |
+    |                                  expected `&mut [u8]`, found `usize`
+    |
+note: expected `&[u8]`, found `*const u8`
+   --> tools/difftest/src/bin/difftest-peer.rs:365:19
+    |
+365 |         f.encrypt(data.as_ptr(), data.len(), enc.as_mut_ptr());
+    |                   ^^^^^^^^^^^^^
+    = note: expected reference `&[u8]`
+             found raw pointer `*const u8`
+note: method defined here
+   --> crates/libtransmission/src/peer_mse.rs:178:12
+    |
+178 |     pub fn encrypt(&mut self, buf_in: &[u8], buf_out: &mut [u8]) {
+    |            ^^^^^^^
+help: try removing the method call
+    |
+365 -         f.encrypt(data.as_ptr(), data.len(), enc.as_mut_ptr());
+365 +         f.encrypt(data, data.len(), enc.as_mut_ptr());
+    |
+help: remove the extra argument
+    |
+365 -         f.encrypt(data.as_ptr(), data.len(), enc.as_mut_ptr());
+365 +         f.encrypt(/* &[u8] */, /* &mut [u8] */);
+    |
+
+error[E0061]: this method takes 2 arguments but 3 arguments were supplied
+   --> tools/difftest/src/bin/difftest-peer.rs:366:11
+    |
+366 |         f.decrypt(data.as_ptr(), data.len(), dec.as_mut_ptr());
+    |           ^^^^^^^                ----------  ---------------- unexpected argument #3 of type `*mut u8`
+    |                                  |
+    |                                  expected `&mut [u8]`, found `usize`
+    |
+note: expected `&[u8]`, found `*const u8`
+   --> tools/difftest/src/bin/difftest-peer.rs:366:19
+    |
+366 |         f.decrypt(data.as_ptr(), data.len(), dec.as_mut_ptr());
+    |                   ^^^^^^^^^^^^^
+    = note: expected reference `&[u8]`
+             found raw pointer `*const u8`
+note: method defined here
+   --> crates/libtransmission/src/peer_mse.rs:147:12
+    |
+147 |     pub fn decrypt(&mut self, buf_in: &[u8], buf_out: &mut [u8]) {
+    |            ^^^^^^^
+help: try removing the method call
+    |
+366 -         f.decrypt(data.as_ptr(), data.len(), dec.as_mut_ptr());
+366 +         f.decrypt(data, data.len(), dec.as_mut_ptr());
+    |
+help: remove the extra argument
+    |
+366 -         f.decrypt(data.as_ptr(), data.len(), dec.as_mut_ptr());
+366 +         f.decrypt(/* &[u8] */, /* &mut [u8] */);
+    |
+
+error[E0061]: this method takes 2 arguments but 3 arguments were supplied
+   --> tools/difftest/src/bin/difftest-peer.rs:368:11
+    |
+368 |         f.encrypt(data.as_ptr(), data.len(), enc2.as_mut_ptr());
+    |           ^^^^^^^                ----------  ----------------- unexpected argument #3 of type `*mut u8`
+    |                                  |
+    |                                  expected `&mut [u8]`, found `usize`
+    |
+note: expected `&[u8]`, found `*const u8`
+   --> tools/difftest/src/bin/difftest-peer.rs:368:19
+    |
+368 |         f.encrypt(data.as_ptr(), data.len(), enc2.as_mut_ptr());
+    |                   ^^^^^^^^^^^^^
+    = note: expected reference `&[u8]`
+             found raw pointer `*const u8`
+note: method defined here
+   --> crates/libtransmission/src/peer_mse.rs:178:12
+    |
+178 |     pub fn encrypt(&mut self, buf_in: &[u8], buf_out: &mut [u8]) {
+    |            ^^^^^^^
+help: try removing the method call
+    |
+368 -         f.encrypt(data.as_ptr(), data.len(), enc2.as_mut_ptr());
+368 +         f.encrypt(data, data.len(), enc2.as_mut_ptr());
+    |
+help: remove the extra argument
+    |
+368 -         f.encrypt(data.as_ptr(), data.len(), enc2.as_mut_ptr());
+368 +         f.encrypt(/* &[u8] */, /* &mut [u8] */);
+    |
+
+Some errors have detailed explanations: E0050, E0061.
+For more information about an error, try `rustc --explain E0050`.
+error: could not compile `difftest` (bin "difftest-peer") due to 4 previous errors

@@ -1,0 +1,4 @@
+519M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-shut/run/soak/dl/ref1
+461M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-shut/run/soak/dl/ref2
+324M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-shut/run/soak/dl/rs1
+511M	/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-shut/run/soak/dl/rs2

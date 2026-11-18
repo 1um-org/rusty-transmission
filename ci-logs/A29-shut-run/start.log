@@ -1,0 +1,15 @@
+start_utc=2026-11-18T10:39:04Z
+start_epoch=1794998344
+soak_timeout_s=300
+workload_seconds=180
+expected_end_utc=2026-11-18T10:44:04Z
+git_head=b187a0abbfaf570c79891bb94bcdc29c3f3a4c94
+git_dirty_crates=
+daemon_binary=/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-rt/target/linux/release/transmission-daemon (copied to run/bin/)
+daemon_binary_mtime=2026-11-18T06:14:15-0300
+daemon_sha256=d7869e83cf41d76beabe2e40a6d6f032bcd1a27d00214fb4419ff85a130573cb
+remote_sha256=e057d923beaa7eec1b10fca6fabf78354839e70351c3ded535efbf6acbd857ce
+reference_image=sha256:1c38d3cb4e968a8541c8ff1ad279aa19610aca89d480ffe7ef6c06679a15e08b
+dev_image=sha256:578fa2a735e7aeb0e980485a96e0559bd317fdf58009ec40fddc0c7df70b2f80
+ntorrents=40 workers=3
+network_internal=true
