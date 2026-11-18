@@ -28,8 +28,10 @@ fn makemeta_checksums_of_truncated_file_report_error_instead_of_hanging() {
     let file = dir.join("payload.bin");
     std::fs::write(&file, vec![0x5au8; 100_000]).unwrap();
 
-    // leaked on purpose: with the bug present the worker thread keeps using it after the assertion fails
+    // leaked while the test runs: with the bug present the worker thread keeps using it after the assertion fails.
+    // It is reclaimed below once the worker has reported success (the thread no longer touches it after `send`).
     let builder: &'static mut tr_metainfo_builder = Box::leak(Box::new(tr_metainfo_builder::new(file.to_str().unwrap().as_bytes())));
+    let reclaim = builder as *mut tr_metainfo_builder;
     assert_eq!(builder.total_size(), 100_000);
     // shrink the file after the scan
     std::fs::OpenOptions::new().write(true).open(&file).unwrap().set_len(10).unwrap();
@@ -46,6 +48,8 @@ fn makemeta_checksums_of_truncated_file_report_error_instead_of_hanging() {
     });
     let got = rx.recv_timeout(Duration::from_secs(20));
     assert_eq!(got, Ok(true), "make_checksums must return an error for a truncated file");
+    // SAFETY: `reclaim` came from Box::leak above; the worker finished with the builder before it sent the result, and nothing else holds it.
+    drop(unsafe { Box::from_raw(reclaim) });
     let _ = std::fs::remove_dir_all(&dir);
 }
 

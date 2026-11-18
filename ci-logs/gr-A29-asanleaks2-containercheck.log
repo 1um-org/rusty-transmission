@@ -1,0 +1,32 @@
+=== asan build 2026-11-18T10:08:17Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 48.87s
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 46.27s
+test binaries: 44
+=== asan test 2026-11-18T10:10:04Z: 4 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+utils	rc=0	clean	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 989 filtered out; finished in 0.00s 
+tests::strbuf_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 975 filtered out; finished in 0.01s 
+peer_io	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 987 filtered out; finished in 1.09s 
+tests::open_files_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 980 filtered out; finished in 1.13s 
+=== asan test 2026-11-18T10:10:49Z: 16 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+pkg:tr-dht-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libevent-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-curl-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libutp-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:daemon	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-crcany-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libb64-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libdeflate-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libnatpmp-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libpsl-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-openssl-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-wildmat-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:line-check	rc=101	test-failed	test result: FAILED. 3 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 
+pkg:utils	rc=101	test-failed	test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-miniupnpc-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:difftest	rc=101	test-failed	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filt

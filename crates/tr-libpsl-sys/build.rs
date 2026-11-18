@@ -91,7 +91,12 @@ fn main() {
         .allowlist_type("psl_error_t")
         .allowlist_type("psl_ctx_t")
         .rustified_enum("psl_error_t")
-        .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))
+        // The header is generated into OUT_DIR above on every run; letting bindgen register it
+        // (rerun-if-changed) makes the package dirty on every cargo invocation. Its inputs
+        // (libpsl.h.in, version.txt) are already registered explicitly.
+        .parse_callbacks(Box::new(
+            bindgen::CargoCallbacks::new().rerun_on_header_files(false),
+        ))
         .generate()
         .expect("bindgen failed")
         .write_to_file(out.join("bindings.rs"))

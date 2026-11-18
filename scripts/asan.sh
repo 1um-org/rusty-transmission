@@ -117,9 +117,21 @@ smoke)
 test)
   [ -s "$out/test-bins.tsv" ] || build
   groups="${*:-ALL}"
-  run_group() { # name  cargo-args...   (cargo sets cwd and env like a normal `cargo test`)
+  run_group() { # name  selection words [-- libtest filter]; runs the prebuilt test executables directly (see pre-phase below)
     n="$1"; shift; f="$out/test-${n//[:\/ ]/_}.txt"
-    timeout "$ASAN_TEST_TIMEOUT" cargo +"$NIGHTLY" test --target aarch64-unknown-linux-gnu "$@" >"$f" 2>&1; rc=$?
+    spec="$*"; sel="${spec%% -- *}"; flt=""; case "$spec" in *" -- "*) flt="${spec#* -- }";; esac
+    idx=$(awk -F'\t' -v s="$sel" '$1 == s {print $2}' "$out/sel.tsv")
+    : >"$f"; rc=0
+    while IFS="$(printf '\t')" read -r dir exe; do
+      [ -n "$exe" ] || continue
+      (cd "$dir" && CARGO_MANIFEST_DIR="$dir" timeout "$ASAN_TEST_TIMEOUT" "$exe" $flt) >>"$f" 2>&1; r=$?
+      [ "$rc" -ne 0 ] || rc=$r
+    done <"$out/exes/$idx.tsv"
+    case "$n" in pkg:*) # doc tests of the package (no test executable); a package without a lib has none
+      timeout "$ASAN_TEST_TIMEOUT" cargo +"$NIGHTLY" test --doc --target aarch64-unknown-linux-gnu $sel >>"$f.doc" 2>&1; r=$?
+      if [ "$r" -ne 0 ] && ! grep -q "no library targets found" "$f.doc"; then [ "$rc" -ne 0 ] || rc=$r; fi
+      cat "$f.doc" >>"$f"; rm -f "$f.doc";;
+    esac
     # verdict lines go to the log; the group's exit status is the verdict (xargs exits 123 if any group fails)
     vo=$(asan_verdict "$f" "$n" "$rc"); v=$?
     printf '%s\n' "$vo" | tee -a "$log"
@@ -144,6 +156,23 @@ test)
   } | tee "$out/groups.bin" | tr '\0' '\n' | paste - - >"$out/groups.tsv"
   if [ ! -s "$out/groups.bin" ]; then say "=== asan test FAILED: no test groups selected (test --list empty?)"; exit 1; fi
   say "=== asan test $(date -u +%FT%TZ): $(wc -l <"$out/groups.tsv") groups, ASAN_OPTIONS=$ASAN_OPTIONS"
+  # Pre-phase, serial: build every distinct cargo selection and record its test executables (manifest dir, path).
+  # A cargo invocation in a parallel group relinks the test binary other groups are running (tr-libpsl-sys' build
+  # script is dirty on every cargo run, which rebuilds libtransmission): the sanitizer symbolizer then fails with
+  # "No such file", so the groups execute the prebuilt binaries directly and never call cargo for them.
+  rm -rf "$out/exes"; mkdir -p "$out/exes"; : >"$out/sel.tsv"; i=0
+  while read -r sel; do
+    i=$((i+1))
+    cg test --target $tgt $sel --no-run --message-format=json 2>>"$out/warmup.log" | python3 -I -c '
+import sys, json, os
+for l in sys.stdin:
+    try: m = json.loads(l)
+    except Exception: continue
+    if m.get("reason") == "compiler-artifact" and m.get("profile", {}).get("test") and m.get("executable"):
+        print(os.path.dirname(m["manifest_path"]) + "\t" + m["executable"])' >"$out/exes/$i.tsv"
+    [ -s "$out/exes/$i.tsv" ] || say "no test executables for selection: $sel"
+    printf '%s\t%s\n' "$sel" "$i" >>"$out/sel.tsv"
+  done < <(tr '\0' '\n' <"$out/groups.bin" | paste - - | cut -f2 | sed 's/ -- .*//' | sort -u)
   xargs -0 -n2 -P "${ASAN_JOBS:-4}" bash -c 'run_group "$0" $1' <"$out/groups.bin"
   ;;
 *) echo "unknown mode $mode" >&2; exit 2 ;;
