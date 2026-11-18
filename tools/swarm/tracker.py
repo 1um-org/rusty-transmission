@@ -333,13 +333,19 @@ class ThreadingUDP(socketserver.ThreadingMixIn, socketserver.UDPServer):
     allow_reuse_address = True
 
 
+class TrackerHTTPServer(ThreadingHTTPServer):
+    # BUG-68: socketserver's default listen backlog is 5. A session_close makes every daemon send its stop announces at once
+    # (4 daemons x ~28 torrents); the overflowing SYNs are dropped and retried after 1, 3 and 7 s, so one daemon looked 8 s slow to exit.
+    request_queue_size = 256
+    daemon_threads = True
+
+
 def main():
     import signal
     signal.signal(signal.SIGTERM, lambda *a: os._exit(0))
     udp = ThreadingUDP(("0.0.0.0", PORT), UdpHandler)
     threading.Thread(target=udp.serve_forever, daemon=True).start()
-    httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
-    httpd.daemon_threads = True
+    httpd = TrackerHTTPServer(("0.0.0.0", PORT), Handler)
     log("tracker listening on tcp+udp %d config=%s" % (PORT, json.dumps(CONFIG)))
     try:
         httpd.serve_forever()
