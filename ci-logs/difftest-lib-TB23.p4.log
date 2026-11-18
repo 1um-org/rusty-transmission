@@ -1,0 +1,124 @@
+== driver modes (C++ reference vs Rust release)
+mode          cases   agree  differ unclas what
+pct            6488    6488       0      0 tr_truncd / tr_strpercent / tr_strratio over doubles
+ratio          2990    2990       0      0 tr_getRatio + tr_strratio over u64 pairs
+values         3908    3908       0      0 Values::Memory/Storage/Speed (ctor, to_string(buf,len), count)
+clients        1819    1793      26      0 tr_clientForId (format_to_n heavy)
+addr            556     556       0      0 tr_address / tr_socket_address parse + display_name
+num            6829    6829       0      0 tr_num_parse int/double variants (fast_float, from_chars)
+range           401     401       0      0 tr_num_parse_range
+utf8           5277    5277       0      0 tr_strv_replace_invalid / tr_strv_convert_utf8 (utfcpp)
+dh              137     137       0      0 peer-mse DH public key and secret (wide-integer powm)
+observable      888     888       0      0 SimpleObservable emission order (small::map)
+mime            908     908       0      0 tr_torrent_files::primary_mime_type (small::unordered_map)
+transports      302     302       0      0 tr_session::Settings preferred_transports load/save (small::max_size_unordered_set)
+fpm             627     627       0      0 tr_file_piece_map (small::set edge pieces): spans, is_edge_piece, file_offset
+dht              82      51      31     31 tr_dht bootstrap file (tr_dht.020 port parse), seen through ping_node
+
+== Rust debug profile (debug_assertions, overflow checks) vs Rust release, same cases
+pct         0 of 6488 records differ from release
+ratio       0 of 2990 records differ from release
+values      0 of 3908 records differ from release
+clients     0 of 1819 records differ from release
+addr        0 of 556 records differ from release
+num         0 of 6829 records differ from release
+range       0 of 401 records differ from release
+utf8        0 of 5277 records differ from release
+dh          0 of 137 records differ from release
+observable  0 of 888 records differ from release
+mime        0 of 908 records differ from release
+transports  0 of 302 records differ from release
+fpm         0 of 627 records differ from release
+dht         0 of 82 records differ from release
+
+== difference classes (driver modes)
+class A  clients-equal_range    mode=clients  count=26  clients.rs tr_clientForId: std::equal_range translated as two partition_point calls; the Clients table is not partitioned for keys under the prefix pairs -WT/-WT-, M/Mbrst, Q/QVOD, so libstdc++'s mid-point search and the two binary searches pick different entries
+class ?  UNCLASSIFIED           mode=dht      count=31  unclassified
+
+-- examples: mode=clients tag=clients-equal_range (first 6 of 26)
+  case 255: 4d62727374393531334c746f6126573751494039 80
+    cpp: name=BitTorrent
+    rs : name=burst! 9.1.L
+  case 283: 4d627273743130393327293d40756f714f5b3738 2
+    cpp: name=B
+    rs : name=b
+  case 409: 4d62727374303030302d33732b6850213f2b6e21 80
+    cpp: name=BitTorrent
+    rs : name=burst! 0.0.-
+  case 423: 51564f44397a395a2d2f226a555f5a6b6d61696e 80
+    cpp: name=Queen Bee
+    rs : name=QVOD 9.61.9.35
+  case 493: 51564f443431353543475d4e72215d715c686f55 80
+    cpp: name=Queen Bee
+    rs : name=QVOD 4.1.5.5
+  case 679: 4d627273742d427642546928562c2f4f74482c35 80
+    cpp: name=BitTorrent b.st.B
+    rs : name=burst! -.v.T
+-- examples: mode=dht tag=UNCLASSIFIED (first 6 of 31)
+  case 7: 3132372e302e302e312036353533360a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 8: 3132372e302e302e312036353533370a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 9: 3132372e302e302e312039393939390a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 10: 3132372e302e302e31203130303030300a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 11: 3132372e302e302e3120343239343936373239350a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 12: 3132372e302e302e3120343239343936373239360a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+
+== whole-program runs (C++ reference binaries vs Rust binaries; stdout, stderr, exit code, produced files)
+program      runs  agree differ
+transmission-show    442    442      0
+transmission-create     20     20      0
+transmission-edit     21     21      0
+
+== transmission-remote vs canned server (3 data profiles: typical, edge, random; stdout, stderr, exit code, request bodies)
+runs 580  agree 574  differ 6
+class ?  UNCLASSIFIED     runs=3  unclassified
+class A-low  list-tie-order   runs=3  remote.rs print_torrent_list: std::sort translated as sort_unstable_by; rows with equal addedDate come out in another order than libstdc++'s introsort when there are more than 16 torrents (C++ order is unspecified but deterministic); same row set. RULEBOOK std::sort mapping; sibling of DEV show.183
+-- examples: remote tag=UNCLASSIFIED (first 4 of 3)
+  run edge.218: transmission-remote -ne -l
+    rc cpp: 0
+    rc rs : 1
+  run random.176: transmission-remote -ne -l
+    rc cpp: 0
+    rc rs : 1
+  run typical.162: transmission-remote -ne -l
+    rc cpp: 0
+    rc rs : 1
+-- examples: remote tag=list-tie-order (first 4 of 3)
+  run edge.001: transmission-remote -l
+    out cpp:     13*   100%  9007.2 TB  1 days          1.0  1099511627.8   99.9  Queued       café € 日本語.mkv
+    out rs :      7    100%    1.02 kB  1 min      1000000.0     100.0   0.01  Idle         percent%20sign {braces} {0}
+  run edge.139: transmission-remote -t all -l
+    out cpp:     13*   100%  9007.2 TB  1 days          1.0  1099511627.8   99.9  Queued       café € 日本語.mkv
+    out rs :      7    100%    1.02 kB  1 min      1000000.0     100.0   0.01  Idle         percent%20sign {braces} {0}
+  run edge.217: transmission-remote -b -l
+    out cpp:     13*   100%  9007.2 TB  1 days          1.0  1099511627.8   99.9  Queued       café € 日本語.mkv
+    out rs :      7    100%    1.02 kB  1 min      1000000.0     100.0   0.01  Idle         percent%20sign {braces} {0}
+
+== remote.361 (CURLAUTH_ANY): transmission-remote against an authenticating stand-in server
+  server mode none      request log identical (2 requests)
+  server mode basic     request log identical (4 requests)
+  server mode digest    request log identical (4 requests)
+  server mode both      request log identical (4 requests)
+  server mode ntlm-only request log identical (5 requests)
+  C value in the reference image : CURLAUTH_ANY=ffffffffffffffef CURLAUTH_DIGEST_IE=10 sizeof_long=8
+  C value in the dev image       : CURLAUTH_ANY=ffffffffffffffef CURLAUTH_DIGEST_IE=10 sizeof_long=8
+  Rust expression `!(1i64 << 4)`  : CURLAUTH_ANY=ffffffffffffffef
+  result: agree
+
+== session.455 (QueueInterval / SaveInterval)
+  C++ (session.cc compiled): QueueInterval_ms=1000 SaveInterval_ms=360000
+  Rust (session.rs)        : QueueInterval_ms=1000 SaveInterval_ms=360000
+  result: agree
+
+unclassified driver differences: 34
