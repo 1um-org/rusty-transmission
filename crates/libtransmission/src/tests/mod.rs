@@ -367,3 +367,8 @@ pub mod uns23_gzip_parity;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod bug08_regress;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
+pub mod bug09_regress;

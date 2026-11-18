@@ -743,6 +743,22 @@ const PeerReqQDefault: u32 = 500;
 //| // meet our bandwidth goals for the next N seconds
 //| auto constexpr RequestBufSecs = time_t{ 10 };
 const RequestBufSecs: i64 = 10;
+
+// BUG-09 (UB-peer_io-001 residual, not upstream behaviour): under a download limit the request queue (at least 32 blocks) can need
+// longer than the fixed 25 s timeout to drain, so late blocks were cancelled and re-requested, which stalled limited uTP downloads.
+// Scale the timeout by the time the whole queue needs at the allowed rate; without a limit it stays RequestTimeoutSecs.
+const RequestTimeoutMaxSecs: i64 = 600;
+pub(crate) fn request_timeout_secs_for(allowed_bytes_per_sec: Option<u64>, queue_depth: usize) -> i64 {
+    let base = tr_peerMsgsImpl::RequestTimeoutSecs;
+    match allowed_bytes_per_sec {
+        Some(rate) if rate > 0 => {
+            let queue_bytes = (queue_depth as u64).saturating_mul(tr_block_info::BlockSize as u64);
+            let drain_secs = i64::try_from(queue_bytes.div_ceil(rate)).unwrap_or(i64::MAX);
+            base.saturating_add(drain_secs).min(RequestTimeoutMaxSecs.max(base))
+        }
+        _ => base,
+    }
+}
 //|
 //| // ---
 //|
@@ -1341,7 +1357,19 @@ impl tr_peerMsgsImpl {
         TR_ASSERT!(!(*this).base.client_is_choked());
 //|
 //|         auto const timeout = tr_time() + RequestTimeoutSecs;
-        let timeout = tr_time() + Self::RequestTimeoutSecs;
+        // BUG-09 (UB-peer_io-001 residual): the timeout scales with the download limit
+        // the download limit that applies to this peer (torrent limit, session limit), if any; the derefs sit in this fn's own unchecked-pointer context
+        let mut allowed_rate: Option<u64> = None;
+        if (*tor).uses_speed_limit(TR_PEER_TO_CLIENT) {
+            allowed_rate = Some((*tor).speed_limit(TR_PEER_TO_CLIENT).base_quantity());
+        }
+        if (*tor).uses_session_limits() {
+            if let Some(session_limit) = (*(*this).base.base.session).active_speed_limit(TR_PEER_TO_CLIENT) {
+                let v = session_limit.base_quantity();
+                allowed_rate = Some(allowed_rate.map_or(v, |l| l.min(v)));
+            }
+        }
+        let timeout = tr_time() + request_timeout_secs_for(allowed_rate, (*this).desired_request_count_);
 //|         for (auto const *span = block_spans, *span_end = span + n_spans; span != span_end; ++span)
 //|         {
         { for span in block_spans.iter() {
