@@ -1,0 +1,5 @@
+=== asan test 2026-11-18T09:53:45Z: 2 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+  UNALLOWED other: ?? @ ??:0
+tests::tb17_regress	rc=1	LEAK-EXIT+LEAK(other)	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1000 filtered out; finished in 5.58s 
+  UNALLOWED rust-project: <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global: @ torrent.rs:8039
+tests::c30_tor_regress	rc=1	LEAK-EXIT+LEAK(rust-project)	test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 998 filtered out; finished in 7.93s 
