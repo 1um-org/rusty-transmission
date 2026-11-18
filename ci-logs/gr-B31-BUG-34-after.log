@@ -1,13 +1,15 @@
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
    Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `test` profile [unoptimized] target(s) in 12.14s
+    Finished `test` profile [unoptimized] target(s) in 18.55s
      Running unittests src/lib.rs (target/linux/debug/build/libtransmission/016df20bd16cb767/out/libtransmission-016df20bd16cb767)
 
-running 4 tests
+running 6 tests
 test tests::quark_test::bug34_concurrent_new_quark_is_consistent ... ok
+test tests::quark_test::bug34_info_hash_comes_from_raw_info_bytes_past_cap ... ok
 test tests::quark_test::bug34_interned_c_str_is_nul_terminated ... ok
 test tests::quark_test::bug34_nul_in_key_is_not_truncated_and_interned_once ... ok
 test tests::quark_test::bug34_parsed_dict_keys_do_not_grow_table_unboundedly ... ok
+test tests::quark_test::bug34_past_cap_parse_succeeds_and_known_keys_stay ... ok
 
-test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 995 filtered out; finished in 2.92s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 995 filtered out; finished in 3.39s
 

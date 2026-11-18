@@ -16,6 +16,7 @@ use crate::*;
 //|
 //| #include <libtransmission/quark.h>
 use crate::quark::*;
+use crate::variant::{tr_variant__Map, tr_variant__Vector};
 //|
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
@@ -156,4 +157,56 @@ fn bug34_interned_c_str_is_nul_terminated() {
     let r = crate::interned_string::tr_interned_string::new__3(b"bug34-runtime-str");
     // SAFETY: as above.
     assert_eq!(unsafe { *r.c_str().add(r.size()) }, 0);
+}
+
+// Fill the parser-minted quark budget so that the next unknown key cannot be interned.
+fn bug34_exhaust_parsed_budget() {
+    let mut n = 0u64;
+    loop {
+        let key = format!("exhaust{}x{n}", std::process::id());
+        if crate::quark::tr_quark_new_parsed(key.as_bytes()).is_none() {
+            return;
+        }
+        n += 1;
+        assert!(n < 100_000, "parsed-key cap never reached");
+    }
+}
+
+// Past the cap an unknown key is dropped with its value and the parse still succeeds with the known keys intact.
+#[test]
+fn bug34_past_cap_parse_succeeds_and_known_keys_stay() {
+    bug34_exhaust_parsed_budget();
+    let unk = format!("pastcap{}", std::process::id());
+    let benc = format!("d4:name3:abc{}:{}d1:ai1e1:bli2eee4:pathl2:xyee", unk.len(), unk);
+    let var = crate::variant::tr_variant_serde::benc().parse(benc.as_bytes()).expect("benc parse past the cap");
+    let map = var.get_if__2::<tr_variant__Map>().expect("map");
+    assert_eq!(map.value_if::<&[u8]>(TR_KEY_name), Some(&b"abc"[..]));
+    let path = map.vec_[map.find__2(TR_KEY_path)].1.get_if__2::<tr_variant__Vector>().expect("list");
+    assert_eq!(path[0].value_if__2::<&[u8]>(), Some(&b"xy"[..]));
+    assert_eq!(map.vec_.len(), 2, "the dropped key must not be in the map");
+    assert_eq!(tr_quark_lookup(unk.as_bytes()), None);
+    let json = format!("{{\"name\":\"abc\",\"{unk}\":{{\"a\":[1,2,{{\"b\":3}}]}},\"path\":[\"xy\"]}}");
+    let var = crate::variant::tr_variant_serde::json().parse(json.as_bytes()).expect("json parse past the cap");
+    let map = var.get_if__2::<tr_variant__Map>().expect("map");
+    assert_eq!(map.value_if::<&[u8]>(TR_KEY_name), Some(&b"abc"[..]));
+    assert_eq!(map.vec_.len(), 2);
+    assert_eq!(tr_quark_lookup(unk.as_bytes()), None);
+}
+
+// The info-hash is the SHA-1 of the raw info-dict bytes: an unknown key inside `info` (dropped by the variant
+// parsers past the cap) cannot change it.
+#[test]
+fn bug34_info_hash_comes_from_raw_info_bytes_past_cap() {
+    bug34_exhaust_parsed_budget();
+    let mut info: Vec<u8> = Vec::new();
+    info.extend_from_slice(b"d6:lengthi5e4:name1:a12:piece lengthi16384e6:pieces20:");
+    info.extend_from_slice(&[7u8; 20]);
+    info.extend_from_slice(format!("{}:{}i1e", 7 + std::process::id().to_string().len(), format!("unknown{}", std::process::id())).as_bytes());
+    info.extend_from_slice(b"e");
+    let mut torrent = b"d4:info".to_vec();
+    torrent.extend_from_slice(&info);
+    torrent.extend_from_slice(b"e");
+    let mut tm = crate::torrent_metainfo::tr_torrent_metainfo::new();
+    assert!(tm.parse_benc(&torrent, None));
+    assert_eq!(*tm.base.info_hash(), crate::crypto_utils::tr_sha1::digest((&info[..],)));
 }

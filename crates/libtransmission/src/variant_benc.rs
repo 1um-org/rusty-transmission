@@ -239,6 +239,8 @@ impl MyHandler {
             inplace_: inplace,
             stack_: std::collections::VecDeque::new(),
             key_: None,
+            skip_value_: false,
+            dropped_: Vec::new(),
         };
 //|     }
         this
@@ -333,11 +335,10 @@ impl MyHandler {
 impl MyHandler {
     pub fn Key(&mut self, sv: &[u8], _: &benc::Handler__Context) -> bool {
 //|         key_ = tr_quark_new(sv);
-        // [deviation: variant_benc.010] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse fails
+        // [deviation: variant_benc.010] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse
+        // succeeds and the key's value is consumed into a scratch node that is dropped with the handler
         self.key_ = tr_quark_new_parsed(sv);
-        if self.key_.is_none() {
-            return false;
-        }
+        self.skip_value_ = self.key_.is_none();
 //|
 //|         return true;
         return true;
@@ -444,6 +445,12 @@ impl MyHandler {
                 self.key_ = None;
 //|         }
             }
+            else if self.skip_value_ && !parent.is_null() && node_mut(&parent).holds_alternative::<tr_variant__Map>() {
+                // [deviation: variant_benc.010] value of a key that could not be interned: parsed into a node nobody reads
+                self.skip_value_ = false;
+                self.dropped_.push(Box::new(tr_variant::new()));
+                node = &mut **self.dropped_.last_mut().unwrap() as *mut tr_variant;
+            }
         }
 //|
 //|         return node;
@@ -459,6 +466,8 @@ pub struct MyHandler {
     pub inplace_: bool,
     pub stack_: std::collections::VecDeque<*mut tr_variant>,
     pub key_: Option<tr_quark>,
+    pub skip_value_: bool,
+    pub dropped_: Vec<Box<tr_variant>>,
 }
 /// Reborrows a node of the tree under construction. Private to this module: every pointer passed in is
 /// non-null and comes from `get_node()` (a node just added to the tree) or from `stack_` (nodes pushed by

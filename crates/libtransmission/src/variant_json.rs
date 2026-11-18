@@ -96,6 +96,7 @@ impl json_to_variant_handler {
             prealloc_guess_: [0; json_to_variant_handler::MaxDepth],
             cur_key_: Vec::new(),
             stack_: VecDeque::new(),
+            dropped_: Vec::new(),
         };
 //|         stack_.emplace(top);
 this.stack_.push_back(top);
@@ -234,10 +235,6 @@ if copy {
 // [deviation: variant_json.012]
 self.cur_key_.clear();
 self.cur_key_.extend_from_slice(str);
-// [deviation: variant_json.016] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse fails
-if tr_quark_new_parsed(str).is_none() {
-    return false;
-}
 //|             cur_key_ = key_buf_;
 //|         }
 }
@@ -247,9 +244,6 @@ else {
 //|             cur_key_ = std::string_view{ str, len };
 self.cur_key_.clear();
 self.cur_key_.extend_from_slice(str);
-if tr_quark_new_parsed(str).is_none() {
-    return false;
-}
 //|         }
 }
 //|         return true;
@@ -351,7 +345,8 @@ TR_ASSERT!(top.get_if::<tr_variant__Vector>().unwrap().len() == len as usize);
 //|         {
 else if top.holds_alternative::<tr_variant__Map>() {
 //|             TR_ASSERT(std::size(*top->get_if<tr_variant::Map>()) == len);
-TR_ASSERT!(top.get_if::<tr_variant__Map>().unwrap().size() == len as usize);
+// [deviation: variant_json.016] keys dropped past the quark cap make the map smaller than the parsed length
+TR_ASSERT!(top.get_if::<tr_variant__Map>().unwrap().size() <= len as usize);
 //|         }
     }
 }
@@ -402,11 +397,17 @@ let mut tmp: Vec<u8> = Vec::new();
 //|             std::swap(cur_key_, tmp);
 std::mem::swap(&mut self.cur_key_, &mut tmp);
 //|             return tr_variantDictAdd(parent, tr_quark_new(tmp));
-let key = tr_quark_new_parsed(&tmp).unwrap_or(TR_KEY_NONE); // already interned by Key()
+// [deviation: variant_json.016] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse
+// succeeds and the value goes to a scratch node that is dropped with the handler
+let key = tr_quark_new_parsed(&tmp);
 // keep the buffer's capacity for the next key
 tmp.clear();
 self.cur_key_ = tmp;
-return tr_variantDictAdd(Some(self.top_mut()), key);
+if let Some(key) = key {
+    return tr_variantDictAdd(Some(self.top_mut()), key);
+}
+self.dropped_.push(Box::new(tr_variant::new()));
+return &mut **self.dropped_.last_mut().unwrap() as *mut tr_variant;
 //|         }
 }
 //|
@@ -453,10 +454,12 @@ impl json_to_variant_handler {
 //| };
 // [deviation: variant_json.001]
 #[repr(C)]
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct json_to_variant_handler {
     prealloc_guess_: [usize; json_to_variant_handler::MaxDepth],
     cur_key_: Vec<u8>,
+    // values of keys that could not be interned (past the quark cap): parsed here and dropped with the handler
+    dropped_: Vec<Box<tr_variant>>,
     stack_: VecDeque<*mut tr_variant>,
 }
 impl rapidjson::Handler for json_to_variant_handler {
