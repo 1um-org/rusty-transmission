@@ -68,7 +68,7 @@ use crate::net::*;
 pub struct tr_lpd__Mediator__TorrentInfo {
     // [gap: stored string_view]
     // [deviation: tr_lpd.018]
-    pub info_hash_str: *const [u8],
+    pub info_hash_str: [u8; 40],
     pub activity: tr_torrent_activity,
     pub allows_lpd: bool,
     pub announce_after: i64,
@@ -202,8 +202,7 @@ fn sys_sendto<T: CPlain>(sock: tr_socket_t, buf: &[u8], to: &T) -> isize {
 }
 // the info-hash string of a mediator torrent entry (upstream's string_view field)
 fn torrent_info_hash_str(tor: &tr_lpd__Mediator__TorrentInfo) -> &[u8] {
-    // SAFETY: the view points into the mediator's torrent info, which outlives this call (the string_view contract of tr_lpd__Mediator__TorrentInfo).
-    unsafe { &*tor.info_hash_str }
+    &tor.info_hash_str
 }
 // memcpy(&dst, &src, len) of the leading sockaddr bytes of a sockaddr_storage into a sockaddr_in or sockaddr_in6
 fn copy_sockaddr<T: CPlain>(dst: &mut T, src: &libc::sockaddr_storage, len: libc::socklen_t) {

@@ -139,8 +139,7 @@ pub fn setNextAnnounceTime(&mut self, info_hash_str: &[u8], announce_after: i64)
 for tor in self.torrents_.iter_mut() {
 //|             if (tor.info_hash_str == info_hash_str)
 //|             {
-// SAFETY: tor.info_hash_str points at a hash string owned by the test, which lives for the whole test
-if unsafe { &*tor.info_hash_str } == info_hash_str {
+if tor.info_hash_str[..] == *info_hash_str {
 //|                 tor.announce_after = announce_after;
 tor.announce_after = announce_after;
 //|                 break;
@@ -258,9 +257,9 @@ EXPECT_TRUE!(lpd_a.is_some());
 //|     auto const info_hash_str = makeRandomHashString();
 let info_hash_str = makeRandomHashString();
 //|     auto info = tr_lpd::Mediator::TorrentInfo{};
-let mut info = tr_lpd__Mediator__TorrentInfo { info_hash_str: std::ptr::slice_from_raw_parts(std::ptr::null(), 0), activity: tr_torrent_activity(0), allows_lpd: false, announce_after: 0 };
+let mut info = tr_lpd__Mediator__TorrentInfo { info_hash_str: [0u8; 40], activity: tr_torrent_activity(0), allows_lpd: false, announce_after: 0 };
 //|     info.info_hash_str = info_hash_str;
-info.info_hash_str = info_hash_str.as_slice() as *const [u8];
+info.info_hash_str.copy_from_slice(&info_hash_str);
 //|     info.activity = TR_STATUS_SEED;
 info.activity = TR_STATUS_SEED;
 //|     info.allows_lpd = true;
@@ -300,7 +299,7 @@ EXPECT_TRUE!(lpd_a.is_some());
 //|     auto info_hash_strings = std::array<std::string, 2>{};
 let mut info_hash_strings: [Vec<u8>; 2] = Default::default();
 //|     auto infos = std::array<tr_lpd::Mediator::TorrentInfo, 2>{};
-let mut infos: [tr_lpd__Mediator__TorrentInfo; 2] = [tr_lpd__Mediator__TorrentInfo { info_hash_str: std::ptr::slice_from_raw_parts(std::ptr::null(), 0), activity: tr_torrent_activity(0), allows_lpd: false, announce_after: 0 }; 2];
+let mut infos: [tr_lpd__Mediator__TorrentInfo; 2] = [tr_lpd__Mediator__TorrentInfo { info_hash_str: [0u8; 40], activity: tr_torrent_activity(0), allows_lpd: false, announce_after: 0 }; 2];
 //|     auto mediator_b = MyMediator{ *session_ };
 let mut mediator_b = MyMediator::new(this.session_);
 let found_mediator_b = mediator_b.found_.clone();
@@ -318,7 +317,7 @@ let info = &mut infos[i];
 *info_hash_string = makeRandomHashString();
 //|
 //|         info.info_hash_str = info_hash_string;
-info.info_hash_str = info_hash_string.as_slice() as *const [u8];
+info.info_hash_str.copy_from_slice(info_hash_string);
 //|         info.activity = TR_STATUS_SEED;
 info.activity = TR_STATUS_SEED;
 //|         info.allows_lpd = true;
@@ -347,8 +346,7 @@ waitFor(&mut || !found_mediator_a.borrow().is_empty(), milliseconds::from(second
 //|     {
 for info in infos.iter() {
 //|         EXPECT_EQ(1U, mediator_a.found_.count(std::string{ info.info_hash_str }));
-// SAFETY: info.info_hash_str points into info_hash_strings, which lives for the whole test
-let info_hash = unsafe { (*info.info_hash_str).to_vec() };
+let info_hash = info.info_hash_str.to_vec();
 EXPECT_EQ!(1, found_mediator_a.borrow().contains(&info_hash) as usize);
 //|     }
 }
@@ -371,7 +369,7 @@ EXPECT_TRUE!(lpd_a.is_some());
 //|     auto info_hash_strings = std::array<std::string, 2>{};
 let mut info_hash_strings: [Vec<u8>; 2] = Default::default();
 //|     auto infos = std::array<tr_lpd::Mediator::TorrentInfo, 2>{};
-let mut infos: [tr_lpd__Mediator__TorrentInfo; 2] = [tr_lpd__Mediator__TorrentInfo { info_hash_str: std::ptr::slice_from_raw_parts(std::ptr::null(), 0), activity: tr_torrent_activity(0), allows_lpd: false, announce_after: 0 }; 2];
+let mut infos: [tr_lpd__Mediator__TorrentInfo; 2] = [tr_lpd__Mediator__TorrentInfo { info_hash_str: [0u8; 40], activity: tr_torrent_activity(0), allows_lpd: false, announce_after: 0 }; 2];
 //|     auto mediator_b = MyMediator{ *session_ };
 let mut mediator_b = MyMediator::new(this.session_);
 let found_mediator_b = mediator_b.found_.clone();
@@ -389,7 +387,7 @@ let info = &mut infos[i];
 *info_hash_string = makeRandomHashString();
 //|
 //|         info.info_hash_str = info_hash_string;
-info.info_hash_str = info_hash_string.as_slice() as *const [u8];
+info.info_hash_str.copy_from_slice(info_hash_string);
 //|         info.activity = TR_STATUS_SEED;
 info.activity = TR_STATUS_SEED;
 //|         info.allows_lpd = true;
@@ -427,8 +425,7 @@ for info in infos.iter_mut() {
 //|         auto const expected_count = info.announce_after <= now ? 1U : 0U;
 let expected_count = if info.announce_after <= now { 1 } else { 0 };
 //|         EXPECT_EQ(expected_count, mediator_a.found_.count(std::string{ info.info_hash_str }));
-// SAFETY: info.info_hash_str points into info_hash_strings, which lives for the whole test
-let info_hash = unsafe { (*info.info_hash_str).to_vec() };
+let info_hash = info.info_hash_str.to_vec();
 EXPECT_EQ!(expected_count, found_mediator_a.borrow().contains(&info_hash) as usize);
 //|     }
 }

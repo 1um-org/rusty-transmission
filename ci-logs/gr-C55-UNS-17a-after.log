@@ -1,0 +1,23 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.54s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 14 tests
+test tests::lpd_test::LpdTest_DISABLED_CanAnnounceAndRead ... ignored
+test tests::lpd_test::LpdTest_DISABLED_DoesNotReannounceTooSoon ... ignored
+test tests::lpd_test::LpdTest_DISABLED_canMultiAnnounce ... ignored
+test tests::lpd_test::LpdTest_HelloWorld ... ok
+test tr_lpd::p6_u13_tests::announce_message_round_trips_through_borrowed_parse ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_lpd::p6_u13_tests::copy_sockaddr_copies_the_address_and_port ... ok
+test tr_lpd::p6_u13_tests::parse_rejects_truncated_and_accepts_empty_cookie ... ok
+test tr_lpd::p6_u13_tests::strerror_sv_names_the_errno ... ok
+test tr_lpd::p6_u13_tests::sys_event_add_ignores_a_null_event ... ok
+test tr_lpd::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_lpd::p6_u13_tests::sys_sendto_delivers_a_datagram_to_a_sockaddr_in ... ok
+test tr_lpd::p6_u13_tests::sys_setsockopt_and_bind_work_on_a_fresh_socket ... ok
+
+test result: ok. 11 passed; 0 failed; 3 ignored; 0 measured; 1099 filtered out; finished in 0.97s
+

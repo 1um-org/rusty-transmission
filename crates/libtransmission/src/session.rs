@@ -4267,7 +4267,7 @@ impl tr_session__LpdMediator {
 //|     {
 //|         auto info = tr_lpd::Mediator::TorrentInfo{};
             let mut info = tr_lpd__Mediator__TorrentInfo {
-                info_hash_str: std::ptr::slice_from_raw_parts(std::ptr::null(), 0),
+                info_hash_str: [0u8; 40],
                 // SAFETY: tor is a live torrent of this session (as upstream)
                 activity: unsafe { (*tor).activity() },
                 allows_lpd: false,
@@ -4275,7 +4275,7 @@ impl tr_session__LpdMediator {
             };
 //|         info.info_hash_str = tor->info_hash_string();
             // SAFETY: tor is a live torrent of this session (as upstream)
-            info.info_hash_str = unsafe { (*tor).info_hash_string().sv() } as *const [u8];
+            info.info_hash_str.copy_from_slice(unsafe { (*tor).info_hash_string().sv() });
 //|         info.activity = tor->activity();
             // SAFETY: tor is a live torrent of this session (as upstream)
             info.activity = unsafe { (*tor).activity() };
