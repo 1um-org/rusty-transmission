@@ -1,0 +1,128 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.44s
+=== bug38
+test tests::bug38_regress::bug38_short_name_read_message_uses_expected_length ... ok
+test tests::bug38_regress::bug38_stackbuffer_compaction_keeps_content ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 904 filtered out; finished in 0.00s
+=== buffer_test
+test tests::buffer_test::BufferTest_Numbers ... ok
+test tests::buffer_test::BufferTest_startsWithInMultiSegment ... ok
+test tests::buffer_test::BufferTest_startsWithInSingleSegment ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 903 filtered out; finished in 0.01s
+=== watchdir_test
+test tests::watchdir_test::WatchDir_WatchDirTest_construct_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_construct_1 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_initialScan_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_initialScan_1 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_watch_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_watch_1 ... ok
+test result: ok. 6 passed; 0 failed; 2 ignored; 0 measured; 898 filtered out; finished in 4.96s
+=== file_test
+test tests::file_test::FileTest_dirCreate ... ok
+test tests::file_test::FileTest_dirCreateTemp ... ok
+test tests::file_test::FileTest_dirOpen ... ok
+test tests::file_test::FileTest_dirRead ... ok
+test tests::file_test::FileTest_fileCopy ... ok
+test tests::file_test::FileTest_fileOpen ... ok
+test tests::file_test::FileTest_filePreallocate ... ok
+test tests::file_test::FileTest_fileTruncate ... ok
+test tests::file_test::FileTest_getInfo ... ok
+test tests::file_test::FileTest_pathBasename ... ok
+test tests::file_test::FileTest_pathDirname ... ok
+test tests::file_test::FileTest_pathExists ... ok
+test tests::file_test::FileTest_pathIsRelative ... ok
+test tests::file_test::FileTest_pathIsSame ... ok
+test tests::file_test::FileTest_pathNativeSeparators ... ok
+test tests::file_test::FileTest_pathRemove ... ok
+test tests::file_test::FileTest_pathRename ... ok
+test tests::file_test::FileTest_pathResolve ... ok
+test tests::file_test::FileTest_readFile ... ok
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 887 filtered out; finished in 17.23s
+=== bug36
+test tests::bug36_regress::Bug36OpenFilesTest_exclusive_create_decides_already_existed ... ok
+test tests::bug36_regress::bug36_copy_of_source_shorter_than_stat_terminates_with_error ... ok
+test tests::bug36_regress::bug36_dir_get_files_reports_error ... ok
+test tests::bug36_regress::bug36_invalid_lock_operation_is_einval ... ok
+test tests::bug36_regress::bug36_read_at_eof_sets_error ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 901 filtered out; finished in 0.86s
+=== makemeta
+test tests::makemeta_test::MakemetaTest_announceMultiTracker ... ok
+test tests::makemeta_test::MakemetaTest_announceSingleTracker ... ok
+test tests::makemeta_test::MakemetaTest_anonymizeFalse ... ok
+test tests::makemeta_test::MakemetaTest_anonymizeTrue ... ok
+test tests::makemeta_test::MakemetaTest_cancelMidHashIsObserved ... ok
+test tests::makemeta_test::MakemetaTest_comment ... ok
+test tests::makemeta_test::MakemetaTest_isPrivate ... ok
+test tests::makemeta_test::MakemetaTest_nameIsRootMultifile ... ok
+test tests::makemeta_test::MakemetaTest_nameIsRootSingleFile ... ok
+test tests::makemeta_test::MakemetaTest_pieceSize ... ok
+test tests::makemeta_test::MakemetaTest_privateAndSourceHasDifferentInfoHash ... ok
+test tests::makemeta_test::MakemetaTest_saveRefusesEmptyBenc ... ok
+test tests::makemeta_test::MakemetaTest_singleFile ... ok
+test tests::makemeta_test::MakemetaTest_source ... ok
+test tests::makemeta_test::MakemetaTest_webseeds ... ok
+test tests::p6_ue_regress::makemeta_checksums_of_truncated_file_report_error_instead_of_hanging ... ok
+test tests::p6_ue_regress::makemeta_keeps_files_whose_names_differ_only_by_case ... ok
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 889 filtered out; finished in 1.09s
+=== blocklist
+test tests::blocklist_test::BlocklistTest_p6CidrPrefix32IsASingleAddress ... ok
+test tests::blocklist_test::BlocklistTest_parsing ... ok
+test tests::blocklist_test::BlocklistTest_updating ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 900 filtered out; finished in 3.95s
+=== peer_io
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 903 filtered out; finished in 2.66s
+=== handshake
+test tests::handshake_test::HandshakeTest_incomingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_incomingEncryptedUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintextUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_outgoingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_outgoingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_padLenFromBufferSizeNoWrap ... ok
+test tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 898 filtered out; finished in 7.27s
+=== peer_msgs
+test tests::peer_msgs_test::PeerMsgs_boundsBlockRangeInPiece ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsHaveIndexCapWithoutMetainfo ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsLtepPortAndExtId ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMessageLenCapped ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMetadataPieceNoOverflow ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsPieceIndexInRange ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsRequestEndNoWrap ... ok
+test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_fext_reject_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_have_huge_without_metainfo ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ltep_port_and_ids_out_of_range ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_message_length_cap ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_piece_index_and_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ut_metadata_piece_overflow ... ok
+test tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text ... ok
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 891 filtered out; finished in 9.46s
+=== announcer_udp
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 893 filtered out; finished in 2.42s
+OK crates/libtransmission/src/file.rs (2 sections, 604 lines)
+OK crates/libtransmission/src/tr_buffer.rs (1 sections, 322 lines)
+OK crates/libtransmission/src/watchdir.rs (2 sections, 195 lines)
+OK crates/libtransmission/src/watchdir_base.rs (1 sections, 155 lines)
+OK crates/libtransmission/src/watchdir_generic.rs (1 sections, 64 lines)
+OK crates/libtransmission/src/watchdir_inotify.rs (1 sections, 212 lines)

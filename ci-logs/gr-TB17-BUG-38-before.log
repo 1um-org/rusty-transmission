@@ -1,0 +1,12 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+error[E0432]: unresolved import `crate::watchdir_inotify::filename_short_read_message`
+ --> crates/libtransmission/src/tests/bug38_regress.rs:3:5
+  |
+3 | use crate::watchdir_inotify::filename_short_read_message;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^---------------------------
+  |                              |
+  |                              no `filename_short_read_message` in `watchdir_inotify`
+
+For more information about this error, try `rustc --explain E0432`.
+error: could not compile `libtransmission` (lib test) due to 1 previous error

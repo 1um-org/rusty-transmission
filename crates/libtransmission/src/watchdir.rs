@@ -107,6 +107,8 @@ static Watchdir__generic_rescan_interval_: std::sync::atomic::AtomicI64 = std::s
 //| };
 pub trait Watchdir {
     fn dirname(&self) -> &[u8];
+    // [deviation: watchdir.006] [p6-fix: BUG-38] stands in for dynamic_cast<impl::BaseWatchdir*>: every implementation has a BaseWatchdir
+    fn base_mut(&mut self) -> &mut BaseWatchdir;
 }
 //|
 //| } // namespace libtransmission
@@ -310,11 +312,15 @@ impl BaseWatchdir {
 impl BaseWatchdir {
     pub(crate) fn scan(&mut self) {
 //|     auto error = tr_error{};
-        let mut error = tr_error::new();
+        // [p6-fix: BUG-38] Result form of tr_sys_dir_get_files: the files found before an error are not processed on Err (upstream processes them)
+        let (files, error) = match tr_sys_dir_get_files_checked(&self.dirname_, &mut tr_basename_is_not_dotfile) {
+            Ok(files) => (files, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
 //|
 //|     for (auto const& file : tr_sys_dir_get_files(dirname_, tr_basename_is_not_dotfile, &error))
 //|     {
-        for file in tr_sys_dir_get_files(&self.dirname_, &mut tr_basename_is_not_dotfile, Some(&mut error)).iter() {
+        for file in files.iter() {
 //|         processFile(file);
             self.processFile(file);
 //|     }
@@ -322,7 +328,7 @@ impl BaseWatchdir {
 //|
 //|     if (error)
 //|     {
-        if error.operator_bool() {
+        if let Some(error) = error {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't read '{path}': {error} ({error_code})")),

@@ -744,10 +744,8 @@ impl<const N: usize, value_type: Copy + PartialEq + Default> StackBuffer<N, valu
 //|                 auto const size = this->size();
                         let size = self.size();
 //|                 std::copy(data(), data() + size, std::data(buf_));
-                        // SAFETY: data() holds size() values and buf_ has room for them; the forward copy is safe for an overlapping destination before the source, as upstream
-                        unsafe {
-                            shim::copy(shim::slice_from_raw_parts(self.data(), size), self.buf_.as_mut_ptr());
-                        }
+                        // [deviation: tr_buffer.004] [p6-fix: BUG-38] copy_within replaces the raw-pointer copy made while a shared slice over the source was live (DISKIO-B12)
+                        self.buf_.copy_within(self.begin_pos_..self.end_pos_, 0);
 //|                 begin_pos_ = 0;
                         self.begin_pos_ = 0;
 //|                 end_pos_ = size;

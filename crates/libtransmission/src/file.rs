@@ -733,7 +733,15 @@ use crate::tr_assert::*;
 //|     std::function<bool(std::string_view)> const& test,
 //|     tr_error* error)
 //| {
-pub fn tr_sys_dir_get_files(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool, mut error: Option<&mut tr_error>) -> Vec<Vec<u8>> {
+// [deviation: file.102]
+// [p6-fix: BUG-36, BUG-38] the Result form is the only form: Err when the folder cannot be listed. The upstream `tr_error* error` out-parameter becomes the Err value (named _checked; the single function)
+pub fn tr_sys_dir_get_files_checked(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool) -> Result<Vec<Vec<u8>>, tr_error> {
+    let mut error_storage = tr_error::new();
+    let files = tr_sys_dir_get_files_impl(folder, test, &mut error_storage);
+    if error_storage.operator_bool() { Err(error_storage) } else { Ok(files) }
+}
+fn tr_sys_dir_get_files_impl(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool, error_storage: &mut tr_error) -> Vec<Vec<u8>> {
+    let mut error: Option<&mut tr_error> = Some(error_storage);
 //|     if (auto const info = tr_sys_path_get_info(folder); !info || !info->isFolder())
 //|     {
     { let info = tr_sys_path_get_info(folder, 0, None); if !info.is_some() || !info.as_ref().unwrap().isFolder() {
@@ -792,12 +800,4 @@ pub fn tr_sys_dir_get_files(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool, 
 //|     }
     }
 //| }
-}
-
-// [deviation: file.102]
-// [p6-fix: BUG-36] Result form of tr_sys_dir_get_files: Err when the folder cannot be listed (callers such as makemeta fail on it)
-pub fn tr_sys_dir_get_files_checked(folder: &[u8], test: &mut dyn FnMut(&[u8]) -> bool) -> Result<Vec<Vec<u8>>, tr_error> {
-    let mut error = tr_error::new();
-    let files = tr_sys_dir_get_files(folder, test, Some(&mut error));
-    if error.operator_bool() { Err(error) } else { Ok(files) }
 }

@@ -53,6 +53,7 @@ use crate::utils::*;
 use crate::watchdir::*;
 //| #include "libtransmission/watchdir-base.h"
 use crate::watchdir_base::r#impl::*;
+use crate::watchdir_generic::Leaked;
 //|
 //| struct event_base;
 // [no-equivalent: forward declaration]
@@ -84,23 +85,24 @@ impl INotifyWatchdir {
 //|         : BaseWatchdir{ dirname, std::move(callback), timer_maker }
 //|     {
 impl INotifyWatchdir {
-    pub fn new(dirname: &[u8], callback: Watchdir__Callback, timer_maker: &mut dyn TimerMaker, evbase: *mut event_base) -> Box<Self> {
-        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+    pub fn new(dirname: &[u8], callback: Watchdir__Callback, timer_maker: &mut dyn TimerMaker, evbase: *mut event_base) -> Leaked<Self> {
+        // [p6-fix: BUG-38] the object lives in a never-moved allocation owned by Leaked (libevent holds its address); it is not re-boxed before Drop
+        let this = Leaked::new(Self {
             base: BaseWatchdir::new(dirname, callback, timer_maker),
             infd_: -1,
             inwd_: -1,
             event_: std::ptr::null_mut(),
-        }));
+        });
+        let this_ptr: *mut Self = this.as_ptr();
 //|         init(evbase);
-        // SAFETY: this_ptr was leaked above and stays live until it is reclaimed at the end of this constructor; init and scan run before the object is handed out.
+        // SAFETY: this_ptr addresses the Leaked allocation, live for the whole constructor; init and scan run before the object is handed out.
         unsafe {
             (*this_ptr).init(evbase);
 //|         scan();
             (*this_ptr).base.scan();
         }
 //|     }
-        // SAFETY: this_ptr was leaked above and is reclaimed exactly once, here, as the returned box.
-        unsafe { Box::from_raw(this_ptr) }
+        this
     } }
 //|
 //|     INotifyWatchdir(INotifyWatchdir&&) = delete;
@@ -379,13 +381,8 @@ impl INotifyWatchdir {
 //|                         fmt::arg("expected_size", sizeof(ev)),
 //|                         fmt::arg("actual_size", nread)));
                 // [deviation: watchdir_inotify.007]
-                tr_logAddError!(shim::fmt_runtime(
-                    __!(b"Couldn't read filename: expected {expected_size}, got {actual_size}"),
-                    &[
-                        ("expected_size", &std::mem::size_of::<libc::inotify_event>() as &dyn std::fmt::Display),
-                        ("actual_size", &nread as &dyn std::fmt::Display),
-                    ]
-                ));
+                // [deviation: watchdir_inotify.010] [p6-fix: BUG-38] the expected size of the name is ev.len (upstream passes sizeof(ev)); the message is built by filename_short_read_message
+                tr_logAddError!(filename_short_read_message(ev.len as usize, nread));
 //|                 break;
                 break;
 //|             }
@@ -409,17 +406,30 @@ impl INotifyWatchdir {
 //|     struct bufferevent* event_ = nullptr;
 // [no-equivalent: field; see struct INotifyWatchdir below]
 //| };
+// Rust-only (BUG-38, DISKIO-B11): the message of a short read of an event's file name.
+pub(crate) fn filename_short_read_message(expected_size: usize, actual_size: usize) -> Vec<u8> {
+    shim::fmt_runtime(
+        __!(b"Couldn't read filename: expected {expected_size}, got {actual_size}"),
+        &[
+            ("expected_size", &expected_size as &dyn std::fmt::Display),
+            ("actual_size", &actual_size as &dyn std::fmt::Display),
+        ],
+    )
+}
 #[repr(C)]
 struct INotifyWatchdir {
     // [deviation: watchdir_inotify.009]
-    base: Box<BaseWatchdir>,
+    base: Leaked<BaseWatchdir>,
     infd_: i32,
     inwd_: i32,
     event_: *mut bufferevent,
 }
-impl Watchdir for INotifyWatchdir {
+impl Watchdir for Leaked<INotifyWatchdir> {
     fn dirname(&self) -> &[u8] {
         self.base.dirname()
+    }
+    fn base_mut(&mut self) -> &mut BaseWatchdir {
+        &mut self.base
     }
 }
 //|
@@ -435,7 +445,7 @@ impl Watchdir for INotifyWatchdir {
 impl dyn Watchdir {
     pub fn create(dirname: &[u8], callback: Watchdir__Callback, timer_maker: &mut dyn TimerMaker, evbase: *mut event_base) -> Option<Box<dyn Watchdir>> {
 //|     return std::make_unique<INotifyWatchdir>(dirname, std::move(callback), timer_maker, evbase);
-        return Some(INotifyWatchdir::new(dirname, callback, timer_maker, evbase));
+        return Some(Box::new(INotifyWatchdir::new(dirname, callback, timer_maker, evbase)));
 //| }
     } }
 //|

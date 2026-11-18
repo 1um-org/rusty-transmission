@@ -42,6 +42,7 @@ use crate::shim::time::*;
 use crate::timer::*;
 //| #include "libtransmission/watchdir.h"
 use crate::watchdir::*;
+use crate::watchdir_generic::Leaked;
 //|
 //| namespace libtransmission::impl
 // [no-equivalent: namespace flattened]
@@ -64,8 +65,9 @@ use super::*;
 //|     {
 impl BaseWatchdir {
     // this escapes during construction (the retry timer captures it), so the object is boxed (D-046)
-    pub fn new(dirname: &[u8], callback: Watchdir__Callback, timer_maker: &mut dyn TimerMaker) -> Box<Self> {
-        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+    // [deviation: watchdir_base.004] [p6-fix: BUG-38] the allocation is leaked into a NonNull and owned by `Leaked`, never re-boxed before Drop (DISKIO-B14)
+    pub fn new(dirname: &[u8], callback: Watchdir__Callback, timer_maker: &mut dyn TimerMaker) -> Leaked<Self> {
+        let mut this = Leaked::new(Self {
             dirname_: dirname.to_vec(),
             callback_: callback,
             retry_timer_: timer_maker.create(),
@@ -73,18 +75,15 @@ impl BaseWatchdir {
             handled_: BTreeSet::new(),
             retry_duration_: milliseconds::from(seconds(5)),
             timeout_duration_: seconds(15),
-        }));
+        });
+        let this_ptr: *mut Self = this.as_ptr();
 //|         retry_timer_->set_callback([this]() { onRetryTimer(); });
-        // SAFETY: this_ptr is the box leaked above, and the timer it is set on is owned by that object
-        unsafe {
-            (*this_ptr).retry_timer_.as_mut().unwrap().set_callback(Box::new(move || {
-                // SAFETY: the timer is owned by the object this_ptr points to, so the object outlives every call
-                unsafe { (*this_ptr).onRetryTimer() }
-            }));
-        }
+        this.retry_timer_.as_mut().unwrap().set_callback(Box::new(move || {
+            // SAFETY: the timer is owned by the object this_ptr points to (never moved), so the object outlives every call
+            unsafe { (*this_ptr).onRetryTimer() }
+        }));
 //|     }
-        // SAFETY: this_ptr was leaked above and is reclaimed exactly once, here, as the returned box
-        unsafe { Box::from_raw(this_ptr) }
+        this
     }
 }
 //|
@@ -340,6 +339,9 @@ pub struct BaseWatchdir {
 impl Watchdir for BaseWatchdir {
     fn dirname(&self) -> &[u8] {
         BaseWatchdir::dirname(self)
+    }
+    fn base_mut(&mut self) -> &mut BaseWatchdir {
+        self
     }
 }
 //|

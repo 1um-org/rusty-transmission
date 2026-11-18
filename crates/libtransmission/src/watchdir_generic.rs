@@ -55,28 +55,24 @@ impl GenericWatchdir {
         rescan_interval: milliseconds,
     ) -> Box<Self> {
         // [deviation: watchdir_generic.001]
+        // [p6-fix: BUG-38] the base lives in a never-moved allocation (Leaked); the timer closure holds only a pointer to it, not to the outer box that is returned and moved
         let base = BaseWatchdir::new(dirname, callback, timer_maker);
-        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+        let base_ptr: *mut BaseWatchdir = base.as_ptr();
+        let mut this = Box::new(Self {
             base,
             rescan_timer_: timer_maker.create(),
-        }));
+        });
 //|         rescan_timer_->set_callback([this]() { scan(); });
-        // SAFETY: this_ptr is the box leaked above, and the rescan timer it is set on is owned by that object
-        unsafe {
-            (*this_ptr).rescan_timer_.as_mut().unwrap().set_callback(Box::new(move || {
-                // SAFETY: the timer is owned by the object this_ptr points to, so the object outlives every call
-                unsafe { (*this_ptr).base.scan() }
-            }));
-        }
+        this.rescan_timer_.as_mut().unwrap().set_callback(Box::new(move || {
+            // SAFETY: the timer is owned by the object that owns the base allocation, so base_ptr outlives every call
+            unsafe { (*base_ptr).scan() }
+        }));
 //|         rescan_timer_->start_repeating(rescan_interval);
-        // SAFETY: the rescan timer is present, set just above
-        unsafe { (*this_ptr).rescan_timer_.as_mut().unwrap().start_repeating(rescan_interval) };
+        this.rescan_timer_.as_mut().unwrap().start_repeating(rescan_interval);
 //|         scan();
-        // SAFETY: this_ptr is the leaked box above, still valid
-        unsafe { (*this_ptr).base.scan() };
+        this.base.scan();
 //|     }
-        // SAFETY: this_ptr was leaked above and is reclaimed exactly once, here, as the returned box
-        unsafe { Box::from_raw(this_ptr) }
+        this
     }
 }
 //|
@@ -87,12 +83,15 @@ impl GenericWatchdir {
 //| };
 #[repr(C)]
 struct GenericWatchdir {
-    base: Box<BaseWatchdir>,
+    base: Leaked<BaseWatchdir>,
     rescan_timer_: Option<Box<dyn Timer>>,
 }
 impl Watchdir for GenericWatchdir {
     fn dirname(&self) -> &[u8] {
         self.base.dirname()
+    }
+    fn base_mut(&mut self) -> &mut BaseWatchdir {
+        &mut self.base
     }
 }
 //|
@@ -134,3 +133,33 @@ impl dyn Watchdir {
 //|
 //| } // namespace libtransmission
 // [no-equivalent: namespace flattened]
+/// Owner of a heap value whose address was handed out as a raw pointer (timer closures, libevent):
+/// the value stays in place for its whole life, is only reached through the pointer, and is freed in Drop.
+pub(crate) struct Leaked<T>(std::ptr::NonNull<T>);
+impl<T> Leaked<T> {
+    pub fn new(value: T) -> Self {
+        Leaked(std::ptr::NonNull::from(Box::leak(Box::new(value))))
+    }
+    pub fn as_ptr(&self) -> *mut T {
+        self.0.as_ptr()
+    }
+}
+impl<T> std::ops::Deref for Leaked<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        // SAFETY: the pointer is live until Drop
+        unsafe { self.0.as_ref() }
+    }
+}
+impl<T> std::ops::DerefMut for Leaked<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: the pointer is live until Drop and this is the owner
+        unsafe { self.0.as_mut() }
+    }
+}
+impl<T> Drop for Leaked<T> {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from Box::leak and is freed exactly once, here
+        drop(unsafe { Box::from_raw(self.0.as_ptr()) });
+    }
+}

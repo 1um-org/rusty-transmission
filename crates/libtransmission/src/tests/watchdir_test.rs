@@ -246,9 +246,8 @@ impl Drop for EvBaseOwner {
 }
 // [deviation: watchdir_test.002]
 fn base_watchdir_of(w: &mut dyn Watchdir) -> Option<&mut crate::watchdir_base::r#impl::BaseWatchdir> {
-    // SAFETY: every Watchdir implementation (GenericWatchdir, INotifyWatchdir) is #[repr(C)] with a `Box<BaseWatchdir>` as its first field, so the data pointer addresses that box; stands in for dynamic_cast<impl::BaseWatchdir*>.
-    let b = unsafe { &mut *(w as *mut dyn Watchdir as *mut Box<crate::watchdir_base::r#impl::BaseWatchdir>) };
-    Some(&mut **b)
+    // [p6-fix: BUG-38] Watchdir::base_mut stands in for dynamic_cast<impl::BaseWatchdir*> (no layout cast)
+    Some(w.base_mut())
 }
 // [deviation: watchdir_test.005]
 impl WithParam<WatchMode> for WatchDirTest {
