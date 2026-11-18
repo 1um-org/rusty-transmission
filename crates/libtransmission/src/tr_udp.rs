@@ -70,11 +70,15 @@ fn sys_getsockopt_int(fd: tr_socket_t, level: i32, name: i32, value: &mut i32, l
 }
 // bind(sock, ss, sslen)
 fn sys_bind(sock: tr_socket_t, ss: &libc::sockaddr_storage, sslen: libc::socklen_t) -> i32 {
+    // [deviation: tr_udp.115] BUG-43b (DHT-UDP-B4): a caller length larger than the storage is clamped to it
+    let sslen = sslen.min(std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t);
     // SAFETY: ss is a live sockaddr_storage, large enough for any sockaddr; bind only reads the first sslen bytes of it, and the kernel rejects a length that does not match the family.
     unsafe { libc::bind(sock, ss as *const libc::sockaddr_storage as *const libc::sockaddr, sslen) }
 }
 // recvfrom(s, buf, buf.len(), 0, from, fromlen)
 fn sys_recvfrom(s: tr_socket_t, buf: &mut [u8], from: &mut libc::sockaddr_storage, fromlen: &mut libc::socklen_t) -> isize {
+    // [deviation: tr_udp.115] BUG-43b (DHT-UDP-B4): a caller length larger than the storage is clamped to it, so the kernel never writes past `from`
+    *fromlen = (*fromlen).min(std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t);
     // SAFETY: buf is a live slice and recvfrom writes at most buf.len() bytes into it; from and fromlen are live exclusive references and the kernel writes at most *fromlen bytes into from (callers pass its size).
     unsafe { libc::recvfrom(s, buf.as_mut_ptr() as *mut c_void, buf.len(), 0, from as *mut libc::sockaddr_storage as *mut libc::sockaddr, fromlen) }
 }
@@ -101,6 +105,21 @@ fn sys_event_add(ev: &evhelpers::event_unique_ptr) -> i32 {
     }
     // SAFETY: p is the live event the owner holds (non-null, checked above); a null timeout means no timer.
     unsafe { event_add(p, std::ptr::null()) }
+}
+// [deviation: tr_udp.116] BUG-43b (DHT-UDP-B9): event_add failure (or a null event_new result) closes the socket so callers see "no socket" instead of a socket nobody polls
+fn event_add_or_close(ev: &mut evhelpers::event_unique_ptr, sock: &mut tr_socket_t, protocol: &str) {
+    if sys_event_add(ev) == 0 {
+        return;
+    }
+    tr_logAddWarn!(bformat!("Couldn't watch the UDP {} socket for reads; closing it", protocol));
+    ev.reset(std::ptr::null_mut());
+    tr_net_close_socket(*sock);
+    *sock = TR_BAD_SOCKET;
+}
+// [deviation: tr_udp.117] BUG-43b (DHT-UDP-B8): the sendto warning text from the errno captured right after the failing call
+fn sendto_failed_message(display_name: &[u8], err: i32) -> Vec<u8> {
+    let error_str = strerror_sv(err);
+    shim::fmt_runtime(__!(b"Couldn't send to {address}: {errno} ({error})"), &[("address", &B(display_name) as &dyn std::fmt::Display), ("errno", &err as &dyn std::fmt::Display), ("error", &B(error_str) as &dyn std::fmt::Display)])
 }
 // tr_strerror(code) as a byte string
 fn strerror_sv(code: i32) -> &'static [u8] {
@@ -443,7 +462,7 @@ pub fn new(session: &mut tr_session, udp_port: tr_port) -> Self {
                 // SAFETY: the session and its event base outlive this socket; the callback receives the session pointer, as upstream passes &session_.
                 this.udp4_event_.reset(unsafe { event_new((*this.session_).event_base(), this.udp4_socket_, (EV_READ | EV_PERSIST) as i16, Some(event_callback), this.session_ as *mut c_void) });
 //|             event_add(udp4_event_.get(), nullptr);
-                sys_event_add(&this.udp4_event_);
+                event_add_or_close(&mut this.udp4_event_, &mut this.udp4_socket_, "IPv4");
 //|         }
             }
 //|     }
@@ -522,7 +541,7 @@ pub fn new(session: &mut tr_session, udp_port: tr_port) -> Self {
                 // SAFETY: the session and its event base outlive this socket; the callback receives the session pointer, as upstream passes &session_.
                 this.udp6_event_.reset(unsafe { event_new((*this.session_).event_base(), this.udp6_socket_, (EV_READ | EV_PERSIST) as i16, Some(event_callback), this.session_ as *mut c_void) });
 //|             event_add(udp6_event_.get(), nullptr);
-                sys_event_add(&this.udp6_event_);
+                event_add_or_close(&mut this.udp6_event_, &mut this.udp6_socket_, "IPv6");
 //|         }
             }
 //|     }
@@ -579,6 +598,8 @@ fn drop(&mut self) {
 //| {
 impl tr_session__tr_udp_core {
 pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockaddr, tolen: libc::socklen_t) {
+    // [deviation: tr_udp.117] errno of the failure, captured right after the failing call
+    let mut err = 0;
 //|     auto const addrport = tr_socket_address::from_sockaddr(to);
     // [deviation: net.024]
     // SAFETY: to is a valid sockaddr for this call, as the family checks below assume.
@@ -593,6 +614,7 @@ pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockadd
     {
 //|         errno = EAFNOSUPPORT;
         shim::set_errno(libc::EAFNOSUPPORT);
+        err = shim::errno();
 //|     }
 //|     else if (auto const sock = to->sa_family == AF_INET ? udp4_socket_ : udp6_socket_; !is_valid_socket(sock))
 //|     {
@@ -619,7 +641,13 @@ pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockadd
 //|     else if (::sendto(sock, static_cast<char const*>(buf), buflen, 0, to, tolen) != -1)
 //|     {
         // SAFETY: the caller of sendto guarantees buf is valid for buflen bytes, as upstream requires; the slice lives only for this call. to and tolen go to the kernel as pointer and length, as upstream.
-        } else if sys_sendto(sock, unsafe { shim::slice_from_raw_parts(buf as *const u8, buflen) }, to, tolen) != -1 {
+        } else if {
+            let sent = sys_sendto(sock, unsafe { shim::slice_from_raw_parts(buf as *const u8, buflen) }, to, tolen);
+            if sent == -1 {
+                err = shim::errno();
+            }
+            sent != -1
+        } {
 //|         return;
             return;
 //|     }
@@ -642,9 +670,8 @@ pub fn sendto(&self, buf: *const c_void, buflen: usize, to: *const libc::sockadd
 //|             fmt::arg("address", display_name),
 //|             fmt::arg("errno", errno),
 //|             fmt::arg("error", tr_strerror(errno))));
-    let error_str = strerror_sv(shim::errno());
     // [deviation: tr_udp.114]
-    tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't send to {address}: {errno} ({error})"), &[("address", &B(&display_name) as &dyn std::fmt::Display), ("errno", &shim::errno() as &dyn std::fmt::Display), ("error", &B(error_str) as &dyn std::fmt::Display)]));
+    tr_logAddWarn!(sendto_failed_message(&display_name, err));
 //| }
 }
 }
@@ -708,5 +735,48 @@ mod p6_u13_tests {
     fn sys_event_add_ignores_a_null_event_and_strerror_sv_names_the_errno() {
         assert_eq!(sys_event_add(&evhelpers::event_unique_ptr::new(std::ptr::null_mut())), -1);
         assert_eq!(strerror_sv(libc::ENOENT), b"No such file or directory");
+    }
+
+    // [BUG-43b] DHT-UDP-B4: an oversized caller length is clamped to the storage size before the kernel sees it
+    #[test]
+    fn bug43b_sys_recvfrom_clamps_an_oversized_fromlen() {
+        let rx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_nonblocking(true).unwrap();
+        let mut buf = [0u8; 16];
+        let mut from: libc::sockaddr_storage = tr_socket_address::to_sockaddr(&tr_address::any(TR_AF_INET), tr_port::from_host(0)).0;
+        let mut len: libc::socklen_t = 4096;
+        // nothing was sent: recvfrom fails with EAGAIN and leaves *fromlen as the wrapper passed it
+        assert_eq!(sys_recvfrom(rx.as_raw_fd(), &mut buf, &mut from, &mut len), -1);
+        assert!(len as usize <= std::mem::size_of::<libc::sockaddr_storage>(), "fromlen {} exceeds the storage", len);
+    }
+
+    #[test]
+    fn bug43b_sys_bind_clamps_an_oversized_sslen() {
+        let sock = sys_socket(libc::PF_INET);
+        assert!(is_valid_socket(sock));
+        let (ss, _) = tr_socket_address::to_sockaddr(&tr_address::any(TR_AF_INET), tr_port::from_host(0));
+        assert_eq!(sys_bind(sock, &ss, 4096), 0);
+        tr_net_close_socket(sock);
+    }
+
+    // [BUG-43b] DHT-UDP-B9: a failed event_add (here a null event) resets the socket
+    #[test]
+    fn bug43b_event_add_failure_closes_and_resets_the_socket() {
+        let mut sock = sys_socket(libc::PF_INET);
+        assert!(is_valid_socket(sock));
+        let mut ev = evhelpers::event_unique_ptr::new(std::ptr::null_mut());
+        event_add_or_close(&mut ev, &mut sock, "IPv4");
+        assert_eq!(sock, TR_BAD_SOCKET);
+        assert!(ev.get().is_null());
+    }
+
+    // [BUG-43b] DHT-UDP-B8: the warning shows the errno it was given (EAFNOSUPPORT for a non-IP sockaddr)
+    #[test]
+    fn bug43b_sendto_failed_message_names_the_given_errno() {
+        let msg = sendto_failed_message(b"unix:/x", libc::EAFNOSUPPORT);
+        let text = String::from_utf8_lossy(&msg).to_string();
+        assert!(text.contains(&format!("{}", libc::EAFNOSUPPORT)), "{}", text);
+        assert!(text.contains("unix:/x"), "{}", text);
+        assert!(text.contains(&String::from_utf8_lossy(strerror_sv(libc::EAFNOSUPPORT)).to_string()), "{}", text);
     }
 }

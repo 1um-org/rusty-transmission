@@ -166,7 +166,12 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|
 //|     utp_getpeername(utp_sock, from, &fromlen);
     // [deviation: tr_utp.002]
-    utp_getpeername(utp_sock, from as *mut tr_libutp_sys::sockaddr, &mut fromlen);
+    // [deviation: tr_utp.010] BUG-43b (DHT-UDP-B11): a failed utp_getpeername is reported and the socket closed, instead of the misleading "Unknown socket family"
+    if utp_getpeername(utp_sock, from as *mut tr_libutp_sys::sockaddr, &mut fromlen) != 0 {
+        tr_logAddWarn!(__!(b"couldn't get peer name").to_vec());
+        utp_close(utp_sock);
+        return;
+    }
 //|
 //|     if (auto addrport = tr_socket_address::from_sockaddr(reinterpret_cast<struct sockaddr*>(&from_storage)); addrport)
 //|     {
@@ -311,16 +316,16 @@ fn restart_timer(session: &mut tr_session) {
 //|
 //| void timer_callback(void* vsession)
 //| {
-fn timer_callback(vsession: *mut c_void) {
+// [deviation: tr_utp.011] BUG-43b (DHT-UDP-B4): the C-style void* path is gone; the timer closure passes the typed session pointer, and the function has a safety contract
+// SAFETY: session is the live session that registered this timer.
+unsafe fn timer_callback(session: *mut tr_session) {
 //|     auto* session = static_cast<tr_session*>(vsession);
-    let session = vsession as *mut tr_session;
 //|
 //|     utp_check_timeouts(session->utp_context);
-    // SAFETY: session is the live session that registered this timer, and its utp_context is live until tr_utp_close.
-    unsafe { utp_check_timeouts((*session).utp_context) };
+    // SAFETY: its utp_context is live until tr_utp_close.
+    utp_check_timeouts((*session).utp_context);
 //|     restart_timer(session);
-    // SAFETY: session is the live session that registered this timer.
-    restart_timer(unsafe { &mut *session });
+    restart_timer(&mut *session);
 //| }
 }
 //| } // namespace
@@ -372,7 +377,7 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
 //|     session->utp_context = ctx;
     (*session).utp_context = ctx;
 //|     session->utp_timer = session->timerMaker().create(timer_callback, session);
-    (*session).utp_timer = (*session).timerMaker().create__3(Some(timer_callback), session as *mut c_void);
+    (*session).utp_timer = (*session).timerMaker().create__2(Box::new(move || unsafe { timer_callback(session) }));
 //|     restart_timer(session);
     restart_timer(&mut *session);
 //| }

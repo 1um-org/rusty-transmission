@@ -586,26 +586,26 @@ impl Default for DhtTest__MockDht {
     }
 }
 impl tr_dht__API for DhtTest__MockDht {
-    // [deviation: dht_test.001]
-    fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, max: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, max6: *mut i32) -> i32 {
+    // [deviation: dht_test.001] [deviation: tr_dht.026] the trait methods carry a safety contract now (BUG-43b)
+    unsafe fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, max: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, max6: *mut i32) -> i32 {
         DhtTest__MockDht::get_nodes(self, sin, max, sin6, max6)
     }
-    fn nodes(&mut self, af: i32, good_return: *mut i32, dubious_return: *mut i32, cached_return: *mut i32, incoming_return: *mut i32) -> i32 {
+    unsafe fn nodes(&mut self, af: i32, good_return: *mut i32, dubious_return: *mut i32, cached_return: *mut i32, incoming_return: *mut i32) -> i32 {
         DhtTest__MockDht::nodes(self, af, good_return, dubious_return, cached_return, incoming_return)
     }
-    fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+    unsafe fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         DhtTest__MockDht::periodic(self, buf, buflen, from, fromlen, tosleep, callback, closure)
     }
-    fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
+    unsafe fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
         DhtTest__MockDht::ping_node(self, sa, salen)
     }
-    fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+    unsafe fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         DhtTest__MockDht::search(self, id, port, af, callback, closure)
     }
-    fn init(&mut self, s: i32, s6: i32, id: *const u8, v: *const u8) -> i32 {
+    unsafe fn init(&mut self, s: i32, s6: i32, id: *const u8, v: *const u8) -> i32 {
         DhtTest__MockDht::init(self, s, s6, id, v)
     }
-    fn uninit(&mut self) -> i32 {
+    unsafe fn uninit(&mut self) -> i32 {
         DhtTest__MockDht::uninit(self)
     }
 }

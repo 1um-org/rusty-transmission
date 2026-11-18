@@ -1,0 +1,48 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.47s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 4 tests
+test tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... FAILED
+test tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... FAILED
+test tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... FAILED
+test tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... FAILED
+
+failures:
+
+---- tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen stdout ----
+
+thread 'tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen' (331) panicked at crates/libtransmission/src/tr_lpd.rs:1601:9:
+assertion `left == right` failed
+  left: -1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen stdout ----
+
+thread 'tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen' (332) panicked at crates/libtransmission/src/tr_lpd.rs:1593:9:
+fromlen 4096 exceeds the storage
+
+---- tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen stdout ----
+
+thread 'tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen' (333) panicked at crates/libtransmission/src/tr_udp.rs:730:9:
+assertion `left == right` failed
+  left: -1
+ right: 0
+
+---- tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen stdout ----
+
+thread 'tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen' (334) panicked at crates/libtransmission/src/tr_udp.rs:722:9:
+fromlen 4096 exceeds the storage
+
+
+failures:
+    tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen
+    tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen
+    tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen
+    tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 916 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
