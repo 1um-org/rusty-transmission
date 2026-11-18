@@ -336,6 +336,7 @@ use crate::utils::*;
 //| {
 impl tr_announce_list {
     // BUG-24 (ANNOUNCER-B8, suggested DEV announce_list.NNN): C++ takes (urls*, tiers*, n) and trusts n; here the slices carry the length, so n is the shorter of the two
+    // [deviation: announce_list.002]
     pub fn set(&mut self, announce_urls: &[&std::ffi::CStr], tiers: &[tr_tracker_tier_t]) -> usize {
 //|     trackers_.clear();
         self.trackers_.clear();

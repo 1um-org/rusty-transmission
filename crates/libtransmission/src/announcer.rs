@@ -303,6 +303,7 @@ pub trait tr_announcer_udp__Mediator {
     fn sendto(&mut self, buf: *const c_void, buflen: usize, addr: *const libc::sockaddr, addrlen: libc::socklen_t);
     fn announce_ip(&self) -> Option<tr_address>;
     // [gap: Rust-only provided method] BUG-24 (ANNOUNCER-B10): a mediator whose lookup needs no mediator state returns it here, once, and the lookup thread then runs it on owned inputs; `None` keeps the lookup going through `dns_lookup`
+    // [deviation: announcer.659]
     fn dns_resolver(&self) -> Option<tr_announcer_udp__Resolver> { None }
     // [gap: provided trait method; its body is defined in announcer_udp.rs as tr_announcer_udp__Mediator__dns_lookup]
     fn dns_lookup(&self, ip_protocol: tr_address_type, name: &[u8], service: u16, log_name: &[u8]) -> Option<tr_socket_address> {
@@ -841,6 +842,7 @@ pub struct tr_announcer_impl {
     pub session: *mut tr_session,
 }
 // [gap: Rust-only] BUG-24 (ANNOUNCER-B9): the session owns the announcer through this handle; the announcer allocation itself never moves through a `Box`, so the upkeep timer's pointer and every call below derive from the same raw root
+// [deviation: announcer.659]
 pub struct tr_announcer_root {
     inner: std::ptr::NonNull<tr_announcer_impl>,
 }
