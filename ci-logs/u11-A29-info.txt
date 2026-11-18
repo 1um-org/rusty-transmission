@@ -1,0 +1,8 @@
+git 5f2a1f78 bin=/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-rt/target/linux/release sha=d7869e83cf41d76b
+U11_TAG=u11a29
+U11_MIB=16
+U11_PIECE_KIB=512
+U11_STALL_S=25
+U11_LEECHERS=2
+U11_SECONDS=600
+U11_CHAOS=alt,seedlim,flap,noise

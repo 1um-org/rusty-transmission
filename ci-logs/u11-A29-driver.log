@@ -1,0 +1,156 @@
+2026-11-18T09:31:53Z u11 driver start: tag=u11a29 leechers=2 size=16 MiB piece=512 KiB seconds=600 max_runs=1000000 chaos=['alt', 'flap', 'noise', 'seedlim'] stall_s=25.0
+2026-11-18T09:31:53Z daemon ref1 ready 4.1.4 (0)
+2026-11-18T09:31:53Z daemon rs1 ready 4.1.4 (0)
+2026-11-18T09:31:53Z daemon rsl1 ready 4.1.4 (0)
+2026-11-18T09:31:53Z daemon rsl2 ready 4.1.4 (0)
+2026-11-18T09:31:54Z seeders ready: 8 torrents on each
+2026-11-18T09:32:03Z ALT rsl1 on
+2026-11-18T09:32:06Z RUN-OK rsl2 run 1 11.6s maxgap=10.6s
+2026-11-18T09:32:08Z RUN-OK rsl1 run 1 13.6s maxgap=10.6s
+2026-11-18T09:32:13Z ALT rsl1 off
+2026-11-18T09:32:17Z RUN-OK rsl1 run 2 8.1s maxgap=7.1s
+2026-11-18T09:32:18Z RUN-OK rsl2 run 2 11.6s maxgap=10.6s
+2026-11-18T09:32:19Z ALT rsl1 on
+2026-11-18T09:32:28Z ALT rsl1 off
+2026-11-18T09:32:30Z RUN-OK rsl2 run 3 11.6s maxgap=6.6s
+2026-11-18T09:32:30Z RUN-OK rsl1 run 3 12.1s maxgap=6.5s
+2026-11-18T09:32:39Z RUN-OK rsl1 run 4 8.1s maxgap=7.0s
+2026-11-18T09:32:41Z RUN-OK rsl2 run 4 10.1s maxgap=9.1s
+2026-11-18T09:32:47Z ALT rsl1 on
+2026-11-18T09:32:51Z RUN-OK rsl1 run 5 11.1s maxgap=4.5s
+2026-11-18T09:32:52Z ALT rsl2 on
+2026-11-18T09:33:00Z RUN-OK rsl2 run 5 18.6s maxgap=4.5s
+2026-11-18T09:33:02Z ALT rsl1 off
+2026-11-18T09:33:08Z ALT rsl2 off
+2026-11-18T09:33:11Z RUN-OK rsl1 run 6 19.1s maxgap=5.5s
+2026-11-18T09:33:13Z ALT rsl1 on
+2026-11-18T09:33:14Z RUN-OK rsl2 run 6 13.6s maxgap=6.5s
+2026-11-18T09:33:26Z RUN-OK rsl1 run 7 13.6s maxgap=6.6s
+2026-11-18T09:33:32Z ALT rsl1 off
+2026-11-18T09:33:33Z RUN-OK rsl2 run 7 17.6s maxgap=7.6s
+2026-11-18T09:33:41Z RUN-OK rsl2 run 8 7.0s maxgap=4.5s
+2026-11-18T09:33:42Z RUN-OK rsl1 run 8 16.2s maxgap=4.6s
+2026-11-18T09:33:45Z ALT rsl2 on
+2026-11-18T09:33:50Z ALT rsl1 on
+2026-11-18T09:33:53Z RUN-OK rsl2 run 9 11.1s maxgap=7.6s
+2026-11-18T09:33:54Z RUN-OK rsl1 run 9 10.6s maxgap=7.6s
+2026-11-18T09:33:55Z ALT rsl1 off
+2026-11-18T09:34:01Z RUN-OK rsl1 run 10 6.5s maxgap=5.5s
+2026-11-18T09:34:03Z ALT rsl1 on
+2026-11-18T09:34:07Z RUN-OK rsl2 run 10 13.6s maxgap=10.6s
+2026-11-18T09:34:11Z RUN-OK rsl1 run 11 9.5s maxgap=6.5s
+2026-11-18T09:34:16Z ALT rsl2 off
+2026-11-18T09:34:16Z RUN-OK rsl2 run 11 8.6s maxgap=5.6s
+2026-11-18T09:34:24Z RUN-OK rsl1 run 12 13.1s maxgap=8.1s
+2026-11-18T09:34:29Z ALT rsl1 off
+2026-11-18T09:34:30Z RUN-OK rsl2 run 12 12.6s maxgap=2.0s
+2026-11-18T09:34:35Z ALT rsl1 on
+2026-11-18T09:34:45Z ALT rsl1 off
+2026-11-18T09:34:45Z RUN-OK rsl2 run 13 14.1s maxgap=5.5s
+2026-11-18T09:34:50Z RUN-OK rsl1 run 13 25.1s maxgap=5.5s
+2026-11-18T09:34:50Z RUN-OK rsl2 run 14 4.5s maxgap=3.5s
+2026-11-18T09:34:58Z ALT rsl1 on
+2026-11-18T09:35:00Z RUN-OK rsl2 run 15 9.0s maxgap=7.5s
+2026-11-18T09:35:01Z RUN-OK rsl1 run 14 10.6s maxgap=7.6s
+2026-11-18T09:35:10Z ALT rsl2 on
+2026-11-18T09:35:12Z RUN-OK rsl1 run 15 9.6s maxgap=5.5s
+2026-11-18T09:35:13Z RUN-OK rsl2 run 16 13.1s maxgap=8.1s
+2026-11-18T09:35:26Z ALT rsl2 off
+2026-11-18T09:35:27Z RUN-OK rsl2 run 17 13.1s maxgap=8.1s
+2026-11-18T09:35:28Z RUN-OK rsl1 run 16 14.6s maxgap=4.5s
+2026-11-18T09:35:37Z RUN-OK rsl2 run 18 10.1s maxgap=8.6s
+2026-11-18T09:35:39Z ALT rsl2 on
+2026-11-18T09:35:41Z RUN-OK rsl1 run 17 12.6s maxgap=9.6s
+2026-11-18T09:35:49Z ALT rsl1 off
+2026-11-18T09:35:50Z RUN-OK rsl1 run 18 8.1s maxgap=6.1s
+2026-11-18T09:35:51Z RUN-OK rsl2 run 19 12.6s maxgap=9.5s
+2026-11-18T09:36:01Z RUN-OK rsl2 run 20 9.1s maxgap=6.1s
+2026-11-18T09:36:06Z RUN-OK rsl1 run 19 15.1s maxgap=10.1s
+2026-11-18T09:36:06Z ALT rsl1 on
+2026-11-18T09:36:11Z ALT rsl2 off
+2026-11-18T09:36:13Z RUN-OK rsl2 run 21 10.1s maxgap=4.5s
+2026-11-18T09:36:21Z RUN-OK rsl1 run 20 14.6s maxgap=9.0s
+2026-11-18T09:36:24Z ALT rsl2 on
+2026-11-18T09:36:27Z RUN-OK rsl2 run 22 14.6s maxgap=9.6s
+2026-11-18T09:36:33Z RUN-OK rsl1 run 21 11.1s maxgap=5.6s
+2026-11-18T09:36:39Z ALT rsl2 off
+2026-11-18T09:36:43Z RUN-OK rsl2 run 23 14.6s maxgap=9.1s
+2026-11-18T09:36:43Z RUN-OK rsl1 run 22 10.1s maxgap=7.6s
+2026-11-18T09:36:49Z RUN-OK rsl2 run 24 5.0s maxgap=4.0s
+2026-11-18T09:36:53Z ALT rsl1 off
+2026-11-18T09:36:54Z RUN-OK rsl1 run 23 9.0s maxgap=6.0s
+2026-11-18T09:36:59Z ALT rsl2 on
+2026-11-18T09:37:03Z RUN-OK rsl1 run 24 8.6s maxgap=1.0s
+2026-11-18T09:37:06Z RUN-OK rsl2 run 25 16.1s maxgap=6.0s
+2026-11-18T09:37:06Z ALT rsl2 off
+2026-11-18T09:37:12Z RUN-OK rsl1 run 25 7.6s maxgap=4.5s
+2026-11-18T09:37:12Z ALT rsl2 on
+2026-11-18T09:37:15Z RUN-OK rsl2 run 26 9.1s maxgap=5.6s
+2026-11-18T09:37:20Z RUN-OK rsl1 run 26 7.6s maxgap=6.0s
+2026-11-18T09:37:23Z ALT rsl1 on
+2026-11-18T09:37:34Z RUN-OK rsl2 run 27 17.1s maxgap=7.0s
+2026-11-18T09:37:37Z RUN-OK rsl1 run 27 16.1s maxgap=3.0s
+2026-11-18T09:37:39Z ALT rsl2 off
+2026-11-18T09:37:48Z ALT rsl2 on
+2026-11-18T09:37:50Z RUN-OK rsl2 run 28 15.6s maxgap=7.0s
+2026-11-18T09:37:50Z RUN-OK rsl1 run 28 12.6s maxgap=4.0s
+2026-11-18T09:38:02Z ALT rsl2 off
+2026-11-18T09:38:03Z RUN-OK rsl2 run 29 12.6s maxgap=10.1s
+2026-11-18T09:38:03Z RUN-OK rsl1 run 29 11.6s maxgap=8.6s
+2026-11-18T09:38:07Z ALT rsl1 off
+2026-11-18T09:38:16Z RUN-OK rsl1 run 30 12.1s maxgap=10.1s
+2026-11-18T09:38:16Z RUN-OK rsl2 run 30 13.1s maxgap=11.1s
+2026-11-18T09:38:22Z RUN-OK rsl1 run 31 5.1s maxgap=4.0s
+2026-11-18T09:38:25Z RUN-OK rsl2 run 31 8.1s maxgap=7.1s
+2026-11-18T09:38:26Z ALT rsl2 on
+2026-11-18T09:38:27Z RUN-OK rsl1 run 32 4.5s maxgap=3.5s
+2026-11-18T09:38:39Z RUN-OK rsl1 run 33 10.6s maxgap=5.5s
+2026-11-18T09:38:40Z RUN-OK rsl2 run 32 14.1s maxgap=5.5s
+2026-11-18T09:38:41Z ALT rsl1 on
+2026-11-18T09:38:46Z ALT rsl2 off
+2026-11-18T09:38:47Z RUN-OK rsl2 run 33 7.1s maxgap=6.1s
+2026-11-18T09:38:49Z RUN-OK rsl1 run 34 9.6s maxgap=6.5s
+2026-11-18T09:38:54Z RUN-OK rsl1 run 35 4.0s maxgap=1.0s
+2026-11-18T09:38:55Z RUN-OK rsl2 run 34 7.6s maxgap=6.5s
+2026-11-18T09:39:01Z ALT rsl2 on
+2026-11-18T09:39:05Z RUN-OK rsl2 run 35 8.6s maxgap=5.6s
+2026-11-18T09:39:08Z RUN-OK rsl1 run 36 13.1s maxgap=10.1s
+2026-11-18T09:39:09Z ALT rsl2 off
+2026-11-18T09:39:13Z RUN-OK rsl2 run 36 7.6s maxgap=6.6s
+2026-11-18T09:39:24Z RUN-OK rsl1 run 37 15.1s maxgap=7.1s
+2026-11-18T09:39:24Z RUN-OK rsl2 run 37 11.1s maxgap=5.5s
+2026-11-18T09:39:27Z ALT rsl2 on
+2026-11-18T09:39:32Z ALT rsl2 off
+2026-11-18T09:39:41Z ALT rsl1 off
+2026-11-18T09:39:47Z RUN-OK rsl2 run 38 21.2s maxgap=5.5s
+2026-11-18T09:39:47Z RUN-OK rsl1 run 38 22.2s maxgap=6.1s
+2026-11-18T09:39:53Z ALT rsl1 on
+2026-11-18T09:40:08Z RUN-OK rsl1 run 39 20.2s maxgap=6.0s
+2026-11-18T09:40:09Z RUN-OK rsl2 run 39 22.2s maxgap=6.6s
+2026-11-18T09:40:10Z ALT rsl1 off
+2026-11-18T09:40:25Z RUN-OK rsl1 run 40 16.1s maxgap=8.6s
+2026-11-18T09:40:25Z ALT rsl2 on
+2026-11-18T09:40:27Z RUN-OK rsl2 run 40 17.6s maxgap=7.6s
+2026-11-18T09:40:29Z RUN-OK rsl1 run 41 3.5s maxgap=2.5s
+2026-11-18T09:40:36Z ALT rsl2 off
+2026-11-18T09:40:39Z RUN-OK rsl1 run 42 8.6s maxgap=7.1s
+2026-11-18T09:40:41Z ALT rsl2 on
+2026-11-18T09:40:44Z RUN-OK rsl2 run 41 16.2s maxgap=9.1s
+2026-11-18T09:40:51Z ALT rsl2 off
+2026-11-18T09:40:52Z RUN-OK rsl1 run 43 12.1s maxgap=10.6s
+2026-11-18T09:40:56Z RUN-OK rsl2 run 42 11.6s maxgap=4.6s
+2026-11-18T09:40:59Z RUN-OK rsl1 run 44 5.0s maxgap=4.0s
+2026-11-18T09:41:10Z ALT rsl2 on
+2026-11-18T09:41:11Z RUN-OK rsl2 run 43 14.6s maxgap=10.6s
+2026-11-18T09:41:21Z RUN-OK rsl2 run 44 8.6s maxgap=4.5s
+2026-11-18T09:41:21Z RUN-OK rsl1 run 45 22.2s maxgap=8.6s
+2026-11-18T09:41:27Z ALT rsl2 off
+2026-11-18T09:41:30Z RUN-OK rsl2 run 45 7.0s maxgap=4.5s
+2026-11-18T09:41:31Z RUN-OK rsl1 run 46 9.0s maxgap=5.5s
+2026-11-18T09:41:41Z RUN-OK rsl2 run 46 10.6s maxgap=7.1s
+2026-11-18T09:41:43Z ALT rsl2 on
+2026-11-18T09:41:43Z RUN-OK rsl1 run 47 11.6s maxgap=6.0s
+2026-11-18T09:41:55Z RUN-OK rsl1 run 48 11.6s maxgap=7.0s
+2026-11-18T09:41:56Z RUN-OK rsl2 run 47 14.1s maxgap=9.0s
+2026-11-18T09:41:58Z ALT rsl2 off
+2026-11-18T09:41:58Z U11-END {"runs": 95, "ok": 95, "stalls": 0, "stall_recovered": 0, "stall_unrecovered": 0, "failed": 0}
