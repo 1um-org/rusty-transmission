@@ -1587,6 +1587,7 @@ impl tr_announcer_udp_impl {
 //|
 //|         auto const socket_address = tr_socket_address::from_sockaddr(from);
         // [deviation: net.024]
+        // [deviation: announcer_udp.602]
         // BUG-43b (DHT-UDP-B9): the sender's address counts only when fromlen covers the sockaddr its family needs
         let family_len = match from.ss_family as i32 { libc::AF_INET => std::mem::size_of::<libc::sockaddr_in>(), libc::AF_INET6 => std::mem::size_of::<libc::sockaddr_in6>(), _ => 0 };
         let socket_address = if (fromlen as usize) >= family_len { crate::sys_net::address_of_storage(from) } else { None };
