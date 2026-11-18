@@ -234,6 +234,10 @@ if copy {
 // [deviation: variant_json.012]
 self.cur_key_.clear();
 self.cur_key_.extend_from_slice(str);
+// [deviation: variant_json.016] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse fails
+if tr_quark_new_parsed(str).is_none() {
+    return false;
+}
 //|             cur_key_ = key_buf_;
 //|         }
 }
@@ -243,6 +247,9 @@ else {
 //|             cur_key_ = std::string_view{ str, len };
 self.cur_key_.clear();
 self.cur_key_.extend_from_slice(str);
+if tr_quark_new_parsed(str).is_none() {
+    return false;
+}
 //|         }
 }
 //|         return true;
@@ -395,7 +402,7 @@ let mut tmp: Vec<u8> = Vec::new();
 //|             std::swap(cur_key_, tmp);
 std::mem::swap(&mut self.cur_key_, &mut tmp);
 //|             return tr_variantDictAdd(parent, tr_quark_new(tmp));
-let key = tr_quark_new(&tmp);
+let key = tr_quark_new_parsed(&tmp).unwrap_or(TR_KEY_NONE); // already interned by Key()
 // keep the buffer's capacity for the next key
 tmp.clear();
 self.cur_key_ = tmp;

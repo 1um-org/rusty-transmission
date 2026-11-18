@@ -333,7 +333,11 @@ impl MyHandler {
 impl MyHandler {
     pub fn Key(&mut self, sv: &[u8], _: &benc::Handler__Context) -> bool {
 //|         key_ = tr_quark_new(sv);
-        self.key_ = Some(tr_quark_new(sv));
+        // [deviation: variant_benc.010] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse fails
+        self.key_ = tr_quark_new_parsed(sv);
+        if self.key_.is_none() {
+            return false;
+        }
 //|
 //|         return true;
         return true;

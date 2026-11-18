@@ -29,7 +29,7 @@ use crate::quark::*;
 //|     tr_interned_string() = default;
 impl tr_interned_string {
     pub fn new() -> Self {
-        Self { quark_: TR_KEY_NONE, sv_: &[] }
+        Self { quark_: TR_KEY_NONE, sv_: c"".to_bytes() }
     }
 }
 impl Default for tr_interned_string {
@@ -42,7 +42,7 @@ impl Default for tr_interned_string {
 //|     {
 impl tr_interned_string {
     pub fn new__2(quark: tr_quark) -> Self {
-        let mut this = Self { quark_: quark, sv_: &[] };
+        let mut this = Self { quark_: quark, sv_: c"".to_bytes() };
         this.sv_ = tr_quark_get_string_view(this.quark_);
 //|     }
         this
