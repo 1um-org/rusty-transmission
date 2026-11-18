@@ -33,7 +33,8 @@ TEST_F!(
     bug15aSetterOffThreadIsAppliedOnSessionThread,
     |this| {
         let sp = SessionPtr::new(this.session_);
-        let before = tr_sessionIsPexEnabled(this.session_);
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        let before = unsafe { tr_sessionIsPexEnabled(this.session_) };
         EXPECT_TRUE!(before);
 
         let (gate_tx, gate_rx) = mpsc::channel::<()>();
@@ -53,16 +54,20 @@ TEST_F!(
             .recv_timeout(Duration::from_secs(20))
             .expect("session thread did not reach the gate");
 
-        let setter = std::thread::spawn(move || tr_sessionSetPexEnabled(sp.get(), false));
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        let setter =
+            std::thread::spawn(move || unsafe { tr_sessionSetPexEnabled(sp.get(), false) });
         setter.join().unwrap();
 
         // the session thread is still gated: the write must not have happened on the setter's thread
-        let early = tr_sessionIsPexEnabled(this.session_);
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        let early = unsafe { tr_sessionIsPexEnabled(this.session_) };
         gate_tx.send(()).unwrap();
         EXPECT_TRUE!(early);
 
         on_session(sp, || {});
-        EXPECT_FALSE!(tr_sessionIsPexEnabled(this.session_));
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        EXPECT_FALSE!(unsafe { tr_sessionIsPexEnabled(this.session_) });
     }
 );
 
@@ -74,7 +79,8 @@ TEST_F!(SessionTest, bug15aGetterOffThreadTakesSessionLock, |this| {
     let lock = unsafe { tr_session::unique_lock(this.session_) };
     let (tx, rx) = mpsc::channel::<bool>();
     let getter = std::thread::spawn(move || {
-        let v = tr_sessionIsPexEnabled(sp.get());
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        let v = unsafe { tr_sessionIsPexEnabled(sp.get()) };
         let _ = tx.send(v);
     });
     let early = rx.recv_timeout(Duration::from_millis(300));
@@ -92,22 +98,27 @@ TEST_F!(SessionTest, bug15aPollingGetterVersusToggler, |this| {
     let getter = std::thread::spawn(move || {
         let mut n = 0u64;
         while !done2.load(std::sync::atomic::Ordering::SeqCst) {
-            let _ = tr_sessionIsPexEnabled(sp.get());
-            let _ = tr_sessionGetPeerPort(sp.get() as *const tr_session);
+            // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+            let _ = unsafe { tr_sessionIsPexEnabled(sp.get()) };
+            // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+            let _ = unsafe { tr_sessionGetPeerPort(sp.get() as *const tr_session) };
             n += 1;
         }
         n
     });
     let toggler = std::thread::spawn(move || {
         for i in 0..2000 {
-            tr_sessionSetPexEnabled(sp.get(), i % 2 == 0);
+            // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+            unsafe { tr_sessionSetPexEnabled(sp.get(), i % 2 == 0) };
         }
-        tr_sessionSetPexEnabled(sp.get(), false);
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetPexEnabled(sp.get(), false) };
     });
     toggler.join().unwrap();
     on_session(sp, || {});
     done.store(true, std::sync::atomic::Ordering::SeqCst);
     let polls = getter.join().unwrap();
     EXPECT_TRUE!(polls > 0);
-    EXPECT_FALSE!(tr_sessionIsPexEnabled(this.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_FALSE!(unsafe { tr_sessionIsPexEnabled(this.session_) });
 });

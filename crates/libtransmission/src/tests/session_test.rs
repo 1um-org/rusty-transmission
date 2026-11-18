@@ -96,7 +96,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         EXPECT_EQ!(value, got);
 //|
 //|         tr_sessionSetDownloadDir(session, std::string(value).c_str());
-        tr_sessionSetDownloadDir(session, shim::c_str(&value.to_vec()).as_ptr());
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetDownloadDir(session, shim::c_str(&value.to_vec()).as_ptr()) };
 //|         EXPECT_EQ(value, session->downloadDir());
         // SAFETY: session is the live session created in SetUp().
         let got = unsafe { (*session).downloadDir() };
@@ -109,7 +110,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
     }
 //|
 //|     tr_sessionSetDownloadDir(session, nullptr);
-    tr_sessionSetDownloadDir(session, std::ptr::null());
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetDownloadDir(session, std::ptr::null()) };
 //|     EXPECT_EQ(""sv, session->downloadDir());
     // SAFETY: session is the live session created in SetUp().
     let got = unsafe { (*session).downloadDir() };
@@ -137,7 +139,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         EXPECT_EQ!(value, got);
 //|
 //|         tr_sessionSetIncompleteDir(session, std::string(value).c_str());
-        tr_sessionSetIncompleteDir(session, shim::c_str(&value.to_vec()).as_ptr());
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetIncompleteDir(session, shim::c_str(&value.to_vec()).as_ptr()) };
 //|         EXPECT_EQ(value, session->incompleteDir());
         // SAFETY: session is the live session created in SetUp().
         let got = unsafe { (*session).incompleteDir() };
@@ -150,7 +153,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
     }
 //|
 //|     tr_sessionSetIncompleteDir(session, nullptr);
-    tr_sessionSetIncompleteDir(session, std::ptr::null());
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetIncompleteDir(session, std::ptr::null()) };
 //|     EXPECT_EQ(""sv, session->incompleteDir());
     // SAFETY: session is the live session created in SetUp().
     let got = unsafe { (*session).incompleteDir() };
@@ -181,7 +185,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
             EXPECT_EQ!(value, got);
 //|
 //|             tr_sessionSetScript(session, type, std::string(value).c_str());
-            tr_sessionSetScript(session, r#type, shim::c_str(&value.to_vec()).as_ptr());
+            // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+            unsafe { tr_sessionSetScript(session, r#type, shim::c_str(&value.to_vec()).as_ptr()) };
 //|             EXPECT_EQ(value, session->script(type));
             // SAFETY: session is the live session created in SetUp().
             let got = unsafe { (*session).script(r#type) };
@@ -194,7 +199,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         }
 //|
 //|         tr_sessionSetScript(session, type, nullptr);
-        tr_sessionSetScript(session, r#type, std::ptr::null());
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetScript(session, r#type, std::ptr::null()) };
 //|         EXPECT_EQ(""sv, session->script(type));
         // SAFETY: session is the live session created in SetUp().
         let got = unsafe { (*session).script(r#type) };
@@ -215,16 +221,19 @@ TEST_F!(SessionTest, propertiesApi, |this| {
             let got = unsafe { (*session).useScript__2(r#type) };
             EXPECT_EQ!(value, got);
 //|             EXPECT_EQ(value, tr_sessionIsScriptEnabled(session, type));
-            EXPECT_EQ!(value, tr_sessionIsScriptEnabled(session, r#type));
+            // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+            EXPECT_EQ!(value, unsafe { tr_sessionIsScriptEnabled(session, r#type) });
 //|
 //|             tr_sessionSetScriptEnabled(session, type, value);
-            tr_sessionSetScriptEnabled(session, r#type, value);
+            // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+            unsafe { tr_sessionSetScriptEnabled(session, r#type, value) };
 //|             EXPECT_EQ(value, session->useScript(type));
             // SAFETY: session is the live session created in SetUp().
             let got = unsafe { (*session).useScript__2(r#type) };
             EXPECT_EQ!(value, got);
 //|             EXPECT_EQ(value, tr_sessionIsScriptEnabled(session, type));
-            EXPECT_EQ!(value, tr_sessionIsScriptEnabled(session, r#type));
+            // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+            EXPECT_EQ!(value, unsafe { tr_sessionIsScriptEnabled(session, r#type) });
 //|         }
         }
 //|     }
@@ -243,16 +252,19 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         let got = unsafe { (*session).useIncompleteDir() };
         EXPECT_EQ!(value, got);
 //|         EXPECT_EQ(value, tr_sessionIsIncompleteDirEnabled(session));
-        EXPECT_EQ!(value, tr_sessionIsIncompleteDirEnabled(session));
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        EXPECT_EQ!(value, unsafe { tr_sessionIsIncompleteDirEnabled(session) });
 //|
 //|         tr_sessionSetIncompleteDirEnabled(session, value);
-        tr_sessionSetIncompleteDirEnabled(session, value);
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetIncompleteDirEnabled(session, value) };
 //|         EXPECT_EQ(value, session->useIncompleteDir());
         // SAFETY: session is the live session created in SetUp().
         let got = unsafe { (*session).useIncompleteDir() };
         EXPECT_EQ!(value, got);
 //|         EXPECT_EQ(value, tr_sessionIsIncompleteDirEnabled(session));
-        EXPECT_EQ!(value, tr_sessionIsIncompleteDirEnabled(session));
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        EXPECT_EQ!(value, unsafe { tr_sessionIsIncompleteDirEnabled(session) });
 //|     }
     }
 //|
@@ -274,7 +286,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         EXPECT_EQ!(value, got);
 //|
 //|         tr_blocklistSetURL(session, std::string(value).c_str());
-        tr_blocklistSetURL(session, shim::c_str(&value.to_vec()).as_ptr());
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_blocklistSetURL(session, shim::c_str(&value.to_vec()).as_ptr()) };
 //|         EXPECT_EQ(value, session->blocklistUrl());
         // SAFETY: session is the live session created in SetUp().
         let got = unsafe { (*session).blocklistUrl() };
@@ -287,7 +300,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
     }
 //|
 //|     tr_blocklistSetURL(session, nullptr);
-    tr_blocklistSetURL(session, std::ptr::null());
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_blocklistSetURL(session, std::ptr::null()) };
 //|     EXPECT_EQ(""sv, session->blocklistUrl());
     // SAFETY: session is the live session created in SetUp().
     let got = unsafe { (*session).blocklistUrl() };
@@ -303,7 +317,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
 //|     {
     for value in [sv!("foo"), sv!("bar"), sv!("")] {
 //|         tr_sessionSetRPCUsername(session, std::string{ value }.c_str());
-        tr_sessionSetRPCUsername(session, shim::c_str(&value.to_vec()).as_ptr());
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetRPCUsername(session, shim::c_str(&value.to_vec()).as_ptr()) };
 //|         EXPECT_EQ(value, tr_sessionGetRPCUsername(session));
         // SAFETY: the session returns a NUL-terminated string that it owns.
         let got = unsafe { shim::cstr_to_sv(tr_sessionGetRPCUsername(session)) };
@@ -312,7 +327,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
     }
 //|
 //|     tr_sessionSetRPCUsername(session, nullptr);
-    tr_sessionSetRPCUsername(session, std::ptr::null());
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCUsername(session, std::ptr::null()) };
 //|     EXPECT_EQ(""sv, tr_sessionGetRPCUsername(session));
     // SAFETY: the session returns a NUL-terminated string that it owns.
     let got = unsafe { shim::cstr_to_sv(tr_sessionGetRPCUsername(session)) };
@@ -325,7 +341,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
 //|         auto const value = "foo"sv;
         let value = sv!("foo");
 //|         tr_sessionSetRPCPassword(session, std::string{ value }.c_str());
-        tr_sessionSetRPCPassword(session, shim::c_str(&value.to_vec()).as_ptr());
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetRPCPassword(session, shim::c_str(&value.to_vec()).as_ptr()) };
 //|         EXPECT_NE(value, tr_sessionGetRPCPassword(session));
         // SAFETY: the session returns a NUL-terminated string that it owns.
         let got = unsafe { shim::cstr_to_sv(tr_sessionGetRPCPassword(session)) };
@@ -346,7 +363,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
 //|         auto const salted = tr_ssha1(plaintext);
         let salted = tr_ssha1(plaintext);
 //|         tr_sessionSetRPCPassword(session, salted.c_str());
-        tr_sessionSetRPCPassword(session, shim::c_str(&salted).as_ptr());
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetRPCPassword(session, shim::c_str(&salted).as_ptr()) };
 //|         EXPECT_EQ(salted, tr_sessionGetRPCPassword(session));
         // SAFETY: the session returns a NUL-terminated string that it owns.
         let got = unsafe { shim::cstr_to_sv(tr_sessionGetRPCPassword(session)) };
@@ -367,17 +385,20 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         let got = unsafe { (*session).blocklist_enabled() };
         EXPECT_EQ!(value, got);
 //|         EXPECT_EQ(value, tr_blocklistIsEnabled(session));
-        EXPECT_EQ!(value, tr_blocklistIsEnabled(session));
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        EXPECT_EQ!(value, unsafe { tr_blocklistIsEnabled(session) });
 //|
 //|         tr_sessionSetIncompleteDirEnabled(session, value);
         // [deviation: session_test.014] upstream calls tr_sessionSetIncompleteDirEnabled here (copy-paste slip); the loop must exercise tr_blocklistSetEnabled.
-        tr_blocklistSetEnabled(session, value);
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_blocklistSetEnabled(session, value) };
 //|         EXPECT_EQ(value, session->blocklist_enabled());
         // SAFETY: session is the live session created in SetUp().
         let got = unsafe { (*session).blocklist_enabled() };
         EXPECT_EQ!(value, got);
 //|         EXPECT_EQ(value, tr_blocklistIsEnabled(session));
-        EXPECT_EQ!(value, tr_blocklistIsEnabled(session));
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        EXPECT_EQ!(value, unsafe { tr_blocklistIsEnabled(session) });
 //|     }
     }
 //| }
@@ -616,9 +637,11 @@ TEST_F!(SessionTest, honorsSettings, |this| {
     let port_random = unsafe { (*this.session_).isPortRandom() };
     EXPECT_FALSE!(port_random);
 //|     EXPECT_FALSE(tr_sessionUsesAltSpeedTime(session_));
-    EXPECT_FALSE!(tr_sessionUsesAltSpeedTime(this.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_FALSE!(unsafe { tr_sessionUsesAltSpeedTime(this.session_) });
 //|     EXPECT_FALSE(tr_sessionIsRPCEnabled(session_));
-    EXPECT_FALSE!(tr_sessionIsRPCEnabled(this.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_FALSE!(unsafe { tr_sessionIsRPCEnabled(this.session_) });
 //|
 //|     // Choose a setting from each of [tr_session, tr_session_alt_speeds, tr_rpc_server] to test all of them.
 //|     // These are all `false` by default
@@ -644,12 +667,15 @@ TEST_F!(SessionTest, honorsSettings, |this| {
     let port_random = unsafe { (*session).isPortRandom() };
     EXPECT_TRUE!(port_random);
 //|     EXPECT_TRUE(tr_sessionUsesAltSpeedTime(session));
-    EXPECT_TRUE!(tr_sessionUsesAltSpeedTime(session));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_TRUE!(unsafe { tr_sessionUsesAltSpeedTime(session) });
 //|     EXPECT_TRUE(tr_sessionIsRPCEnabled(session));
-    EXPECT_TRUE!(tr_sessionIsRPCEnabled(session));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_TRUE!(unsafe { tr_sessionIsRPCEnabled(session) });
 //|
 //|     tr_sessionClose(session);
-    tr_sessionClose(session, 15);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionClose(session, 15) };
 //| }
 });
 //|
@@ -662,16 +688,21 @@ TEST_F!(SessionTest, savesSettings, |this| {
     let port_random = unsafe { (*this.session_).isPortRandom() };
     EXPECT_FALSE!(port_random);
 //|     EXPECT_FALSE(tr_sessionUsesAltSpeedTime(session_));
-    EXPECT_FALSE!(tr_sessionUsesAltSpeedTime(this.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_FALSE!(unsafe { tr_sessionUsesAltSpeedTime(this.session_) });
 //|     EXPECT_FALSE(tr_sessionIsRPCEnabled(session_));
-    EXPECT_FALSE!(tr_sessionIsRPCEnabled(this.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_FALSE!(unsafe { tr_sessionIsRPCEnabled(this.session_) });
 //|
 //|     tr_sessionSetPeerPortRandomOnStart(session_, true);
-    tr_sessionSetPeerPortRandomOnStart(this.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetPeerPortRandomOnStart(this.session_, true) };
 //|     tr_sessionUseAltSpeedTime(session_, true);
-    tr_sessionUseAltSpeedTime(this.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionUseAltSpeedTime(this.session_, true) };
 //|     tr_sessionSetRPCEnabled(session_, true);
-    tr_sessionSetRPCEnabled(this.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCEnabled(this.session_, true) };
 //|
 //|     // Choose a setting from each of [tr_session, tr_session_alt_speeds, tr_rpc_server] to test all of them.
 //|     auto settings = tr_sessionGetSettings(session_);
@@ -730,7 +761,8 @@ TEST_F!(SessionTest, loadTorrentsThenMagnets, |this| {
     // SAFETY: ctor was just returned by tr_ctorNew() above and is freed below.
     unsafe { (*ctor).set_paused(TR_FORCE, false) };
 //|     EXPECT_EQ(tr_sessionLoadTorrents(session_, ctor), 1U);
-    EXPECT_EQ!(tr_sessionLoadTorrents(this.session_, &mut *ctor), 1);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(unsafe { tr_sessionLoadTorrents(this.session_, &mut *ctor) }, 1);
 //|     tr_ctorFree(ctor);
     tr_ctorFree(ctor);
 //|
@@ -757,9 +789,11 @@ fn configDirIsContended(config_dir: &[u8], settings: &tr_variant) -> bool {
 //|     auto* const session = tr_sessionInit(config_dir, false, settings);
 let session = tr_sessionInit(config_dir, false, settings);
 //|     auto const is_contended = tr_sessionConfigDirIsContended(session);
-let is_contended = tr_sessionConfigDirIsContended(session);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+let is_contended = unsafe { tr_sessionConfigDirIsContended(session) };
 //|     tr_sessionClose(session, 1);
-tr_sessionClose(session, 1);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionClose(session, 1) };
 //|     return is_contended;
 return is_contended;
 //| }
@@ -830,12 +864,14 @@ TEST_F!(SessionTest, doesNotWriteToAConfigDirAnotherSessionHolds, |this| {
 //|     auto* const session = tr_sessionInit(sandboxDir(), false, settings);
     let session = tr_sessionInit(&this.base.sandboxDir(), false, &settings);
 //|     ASSERT_TRUE(tr_sessionConfigDirIsContended(session));
-    ASSERT_TRUE!(tr_sessionConfigDirIsContended(session));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    ASSERT_TRUE!(unsafe { tr_sessionConfigDirIsContended(session) });
 //|     tr_sessionSaveSettings(session, sandboxDir().c_str(), settings);
     // SAFETY: session is the live session created above and is closed below.
-    tr_sessionSaveSettings(unsafe { &*session }, c_str(&this.base.sandboxDir()).as_ptr(), &settings);
+    unsafe { tr_sessionSaveSettings(unsafe { &*session }, c_str(&this.base.sandboxDir()).as_ptr(), &settings) };
 //|     tr_sessionClose(session, 1);
-    tr_sessionClose(session, 1);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionClose(session, 1) };
 //|
 //|     auto after = std::map<std::string, std::string>{};
     let mut after = std::collections::BTreeMap::<Vec<u8>, Vec<u8>>::new();
@@ -915,9 +951,11 @@ TEST_F!(SessionTest, startsOnAConfigDirItCannotLock, |this| {
     let status = unsafe { (*session).configDirLockStatus() };
     EXPECT_EQ!(tr_config_dir_lock__Status::Unavailable, status);
 //|     EXPECT_FALSE(tr_sessionConfigDirIsContended(session));
-    EXPECT_FALSE!(tr_sessionConfigDirIsContended(session));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_FALSE!(unsafe { tr_sessionConfigDirIsContended(session) });
 //|     tr_sessionClose(session, 1);
-    tr_sessionClose(session, 1);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionClose(session, 1) };
 //| }
 });
 //|
@@ -941,12 +979,14 @@ TEST_F!(SessionTest, p6BandwidthGroupLimitsSurviveRestart, |this| {
     // SAFETY: session is the live session created above; no other reference to it is held during this call.
     unsafe { (*session).getBandwidthGroup(b"p6group").set_limits(&limits); }
     // SAFETY: session is the live session created above.
-    tr_sessionSaveSettings(unsafe { &*session }, c_str(&dir).as_ptr(), &settings);
-    tr_sessionClose(session, 1);
+    unsafe { tr_sessionSaveSettings(unsafe { &*session }, c_str(&dir).as_ptr(), &settings) };
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionClose(session, 1) };
     let session = tr_sessionInit(&dir, false, &settings);
     // SAFETY: session is the live session created above and is closed below.
     let (down, up) = unsafe { (*session).bandwidthGroups().iter().find(|(name, _)| name.sv() == b"p6group").map(|(_, g)| { let l = g.as_deref().unwrap().get_limits(); (l.down_limit.count(SpeedUnits::KByps), l.up_limit.count(SpeedUnits::KByps)) }).unwrap_or((-1.0, -1.0)) };
-    tr_sessionClose(session, 1);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionClose(session, 1) };
     EXPECT_EQ!(77.0, down);
     EXPECT_EQ!(33.0, up);
 });
@@ -954,18 +994,28 @@ TEST_F!(SessionTest, p6BandwidthGroupLimitsSurviveRestart, |this| {
 // [p6-fix: BUG-19 tail] not translated from upstream: out-of-range values reaching the two session setters (RPC
 // session_set, C API) are rejected and the old value kept; they used to abort in debug and wrap to usize::MAX in release.
 TEST_F!(SessionTest, bug19TailRejectsNonPositiveNarrowing, |this| {
-    tr_sessionSetQueueStalledMinutes(this.session_, 7);
-    tr_sessionSetAntiBruteForceThreshold(this.session_, 9);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetQueueStalledMinutes(this.session_, 7) };
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetAntiBruteForceThreshold(this.session_, 9) };
     for bad in [0, -1, i32::MIN] {
-        tr_sessionSetQueueStalledMinutes(this.session_, bad);
-        tr_sessionSetAntiBruteForceThreshold(this.session_, bad);
-        EXPECT_EQ!(7usize, tr_sessionGetQueueStalledMinutes(this.session_));
-        EXPECT_EQ!(9, tr_sessionGetAntiBruteForceThreshold(this.session_));
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetQueueStalledMinutes(this.session_, bad) };
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionSetAntiBruteForceThreshold(this.session_, bad) };
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        EXPECT_EQ!(7usize, unsafe { tr_sessionGetQueueStalledMinutes(this.session_) });
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        EXPECT_EQ!(9, unsafe { tr_sessionGetAntiBruteForceThreshold(this.session_) });
     }
-    tr_sessionSetQueueStalledMinutes(this.session_, i32::MAX);
-    tr_sessionSetAntiBruteForceThreshold(this.session_, i32::MAX);
-    EXPECT_EQ!(i32::MAX as usize, tr_sessionGetQueueStalledMinutes(this.session_));
-    EXPECT_EQ!(i32::MAX, tr_sessionGetAntiBruteForceThreshold(this.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetQueueStalledMinutes(this.session_, i32::MAX) };
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetAntiBruteForceThreshold(this.session_, i32::MAX) };
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(i32::MAX as usize, unsafe { tr_sessionGetQueueStalledMinutes(this.session_) });
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(i32::MAX, unsafe { tr_sessionGetAntiBruteForceThreshold(this.session_) });
 });
 // [deviation: session_test.051] Rust-only regression test for BUG-17 (alphabet modulo bias)
 #[test]

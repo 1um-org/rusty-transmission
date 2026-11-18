@@ -198,7 +198,10 @@ TEST_F!(SessionTest, c30Bug12CreateEmptyFilesLogsFailure, |this| {
         Some(&mut error)
     ));
     tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
-    let dl = cs(tr_sessionGetDownloadDir(session)).to_bytes().to_vec();
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    let dl = cs(unsafe { tr_sessionGetDownloadDir(session) })
+        .to_bytes()
+        .to_vec();
     let dl = std::path::PathBuf::from(
         <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&dl),
     );

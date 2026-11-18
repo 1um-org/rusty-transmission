@@ -3011,7 +3011,8 @@ pub(crate) fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
 //|     auto const blocklist_size = tr_blocklistSetContent(session, filename);
     // feed it to the session and give the client a response
     let filename_c = shim::c_str(filename.sv());
-    let blocklist_size = tr_blocklistSetContent(session, filename_c.as_ptr());
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    let blocklist_size = unsafe { tr_blocklistSetContent(session, filename_c.as_ptr()) };
 //|     data->args_out.try_emplace(TR_KEY_blocklist_size, blocklist_size);
     // SAFETY: as above
     unsafe { (*data).args_out.try_emplace(TR_KEY_blocklist_size, blocklist_size) };
@@ -3843,7 +3844,8 @@ map.entry(
 //|         TR_KEY_alt_speed_down,
 TR_KEY_alt_speed_down).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeed_KBps(&src, TR_DOWN); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeed_KBps(src as *const tr_session, TR_DOWN)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeed_KBps(src as *const tr_session, TR_DOWN) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3851,7 +3853,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeed_KBps(&tgt, TR_DOWN, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_down), err) { tr_sessionSetAltSpeed_KBps(tgt as *mut tr_session, TR_DOWN, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_down), err) { unsafe { tr_sessionSetAltSpeed_KBps(tgt as *mut tr_session, TR_DOWN, v) }; }
 //|             }
 }
 //|         });
@@ -3863,7 +3866,8 @@ map.entry(
 //|         TR_KEY_alt_speed_enabled,
 TR_KEY_alt_speed_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionUsesAltSpeed(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionUsesAltSpeed(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionUsesAltSpeed(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3871,7 +3875,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionUseAltSpeed(&tgt, *val);
-tr_sessionUseAltSpeed(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionUseAltSpeed(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -3883,7 +3888,8 @@ map.entry(
 //|         TR_KEY_alt_speed_time_begin,
 TR_KEY_alt_speed_time_begin).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedBegin(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedBegin(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeedBegin(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3891,7 +3897,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeedBegin(&tgt, static_cast<size_t>(*val));
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_time_begin), err) { tr_sessionSetAltSpeedBegin(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_time_begin), err) { unsafe { tr_sessionSetAltSpeedBegin(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -3903,7 +3910,8 @@ map.entry(
 //|         TR_KEY_alt_speed_time_day,
 TR_KEY_alt_speed_time_day).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedDay(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedDay(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeedDay(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3911,7 +3919,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeedDay(&tgt, static_cast<tr_sched_day>(*val));
-if let Some(v) = arg_or_err(arg_in_range::<u8>(val, TR_KEY_alt_speed_time_day), err) { tr_sessionSetAltSpeedDay(tgt as *mut tr_session, tr_sched_day(v)); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<u8>(val, TR_KEY_alt_speed_time_day), err) { unsafe { tr_sessionSetAltSpeedDay(tgt as *mut tr_session, tr_sched_day(v)) }; }
 //|             }
 }
 //|         });
@@ -3923,7 +3932,8 @@ map.entry(
 //|         TR_KEY_alt_speed_time_enabled,
 TR_KEY_alt_speed_time_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionUsesAltSpeedTime(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionUsesAltSpeedTime(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionUsesAltSpeedTime(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3931,7 +3941,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionUseAltSpeedTime(&tgt, *val);
-tr_sessionUseAltSpeedTime(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionUseAltSpeedTime(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -3943,7 +3954,8 @@ map.entry(
 //|         TR_KEY_alt_speed_time_end,
 TR_KEY_alt_speed_time_end).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedEnd(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedEnd(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeedEnd(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3951,7 +3963,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeedEnd(&tgt, static_cast<size_t>(*val));
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_time_end), err) { tr_sessionSetAltSpeedEnd(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_time_end), err) { unsafe { tr_sessionSetAltSpeedEnd(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -3963,7 +3976,8 @@ map.entry(
 //|         TR_KEY_alt_speed_up,
 TR_KEY_alt_speed_up).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeed_KBps(&src, TR_UP); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeed_KBps(src as *const tr_session, TR_UP)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeed_KBps(src as *const tr_session, TR_UP) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3971,7 +3985,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeed_KBps(&tgt, TR_UP, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_up), err) { tr_sessionSetAltSpeed_KBps(tgt as *mut tr_session, TR_UP, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_up), err) { unsafe { tr_sessionSetAltSpeed_KBps(tgt as *mut tr_session, TR_UP, v) }; }
 //|             }
 }
 //|         });
@@ -3983,7 +3998,8 @@ map.entry(
 //|         TR_KEY_anti_brute_force_enabled,
 TR_KEY_anti_brute_force_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAntiBruteForceEnabled(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAntiBruteForceEnabled(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAntiBruteForceEnabled(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3991,7 +4007,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetAntiBruteForceEnabled(&tgt, *val);
-tr_sessionSetAntiBruteForceEnabled(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetAntiBruteForceEnabled(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4003,7 +4020,8 @@ map.entry(
 //|         TR_KEY_anti_brute_force_threshold,
 TR_KEY_anti_brute_force_threshold).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAntiBruteForceThreshold(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAntiBruteForceThreshold(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAntiBruteForceThreshold(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -4011,7 +4029,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAntiBruteForceThreshold(&tgt, static_cast<int>(*val));
-if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_anti_brute_force_threshold), err) { tr_sessionSetAntiBruteForceThreshold(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_anti_brute_force_threshold), err) { unsafe { tr_sessionSetAntiBruteForceThreshold(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -4043,7 +4062,8 @@ map.entry(
 //|         TR_KEY_blocklist_size,
 TR_KEY_blocklist_size).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_blocklistGetRuleCount(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_blocklistGetRuleCount(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_blocklistGetRuleCount(src as *const tr_session) }) }),
 //|         nullptr);
 None));
 //|
@@ -4073,7 +4093,8 @@ map.entry(
 //|         TR_KEY_cache_size_mib,
 TR_KEY_cache_size_mib).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetCacheLimit_MB(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetCacheLimit_MB(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetCacheLimit_MB(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -4081,7 +4102,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetCacheLimit_MB(&tgt, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_cache_size_mib), err) { tr_sessionSetCacheLimit_MB(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_cache_size_mib), err) { unsafe { tr_sessionSetCacheLimit_MB(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -4127,7 +4149,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetDHTEnabled(&tgt, *val);
-tr_sessionSetDHTEnabled(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetDHTEnabled(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4189,7 +4212,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueEnabled(&tgt, TR_DOWN, *val);
-tr_sessionSetQueueEnabled(tgt as *mut tr_session, TR_DOWN, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetQueueEnabled(tgt as *mut tr_session, TR_DOWN, val) };
 //|             }
 }
 //|         });
@@ -4209,7 +4233,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueSize(&tgt, TR_DOWN, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_download_queue_size), err) { tr_sessionSetQueueSize(tgt as *mut tr_session, TR_DOWN, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_download_queue_size), err) { unsafe { tr_sessionSetQueueSize(tgt as *mut tr_session, TR_DOWN, v) }; }
 //|             }
 }
 //|         });
@@ -4249,7 +4274,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetIdleLimit(&tgt, *val);
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_idle_seeding_limit), err) { tr_sessionSetIdleLimit(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_idle_seeding_limit), err) { unsafe { tr_sessionSetIdleLimit(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -4269,7 +4295,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetIdleLimited(&tgt, *val);
-tr_sessionSetIdleLimited(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetIdleLimited(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4340,7 +4367,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetLPDEnabled(&tgt, *val);
-tr_sessionSetLPDEnabled(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetLPDEnabled(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4360,7 +4388,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetPeerLimit(&tgt, *val);
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_global), err) { tr_sessionSetPeerLimit(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_global), err) { unsafe { tr_sessionSetPeerLimit(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -4380,7 +4409,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetPeerLimitPerTorrent(&tgt, *val);
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_per_torrent), err) { tr_sessionSetPeerLimitPerTorrent(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_per_torrent), err) { unsafe { tr_sessionSetPeerLimitPerTorrent(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -4400,7 +4430,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetPeerPort(&tgt, *val);
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_port), err) { tr_sessionSetPeerPort(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_port), err) { unsafe { tr_sessionSetPeerPort(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -4420,7 +4451,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPeerPortRandomOnStart(&tgt, *val);
-tr_sessionSetPeerPortRandomOnStart(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetPeerPortRandomOnStart(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4440,7 +4472,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPexEnabled(&tgt, *val);
-tr_sessionSetPexEnabled(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetPexEnabled(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4452,7 +4485,8 @@ map.entry(
 //|         TR_KEY_port_forwarding_enabled,
 TR_KEY_port_forwarding_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionIsPortForwardingEnabled(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionIsPortForwardingEnabled(src as *const tr_session)) }),
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionIsPortForwardingEnabled(src as *const tr_session) }) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -4460,7 +4494,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPortForwardingEnabled(&tgt, *val);
-tr_sessionSetPortForwardingEnabled(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetPortForwardingEnabled(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4500,7 +4535,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueStalledEnabled(&tgt, *val);
-tr_sessionSetQueueStalledEnabled(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetQueueStalledEnabled(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4520,7 +4556,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueStalledMinutes(&tgt, static_cast<int>(*val));
-if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_queue_stalled_minutes), err) { tr_sessionSetQueueStalledMinutes(tgt as *mut tr_session, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_queue_stalled_minutes), err) { unsafe { tr_sessionSetQueueStalledMinutes(tgt as *mut tr_session, v) }; }
 //|             }
 }
 //|         });
@@ -4540,7 +4577,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetIncompleteFileNamingEnabled(&tgt, *val);
-tr_sessionSetIncompleteFileNamingEnabled(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetIncompleteFileNamingEnabled(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4598,7 +4636,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<f64>() {
 //|             {
 //|                 tr_sessionSetRatioLimit(&tgt, *val);
-tr_sessionSetRatioLimit(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetRatioLimit(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4618,7 +4657,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetRatioLimited(&tgt, *val);
-tr_sessionSetRatioLimited(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetRatioLimited(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4638,7 +4678,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueEnabled(&tgt, TR_UP, *val);
-tr_sessionSetQueueEnabled(tgt as *mut tr_session, TR_UP, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetQueueEnabled(tgt as *mut tr_session, TR_UP, val) };
 //|             }
 }
 //|         });
@@ -4658,7 +4699,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueSize(&tgt, TR_UP, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_seed_queue_size), err) { tr_sessionSetQueueSize(tgt as *mut tr_session, TR_UP, v); }
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_seed_queue_size), err) { unsafe { tr_sessionSetQueueSize(tgt as *mut tr_session, TR_UP, v) }; }
 //|             }
 }
 //|         });
@@ -4723,7 +4765,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionLimitSpeed(&tgt, TR_DOWN, *val);
-tr_sessionLimitSpeed(tgt as *mut tr_session, TR_DOWN, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionLimitSpeed(tgt as *mut tr_session, TR_DOWN, val) };
 //|             }
 }
 //|         });
@@ -4764,7 +4807,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionLimitSpeed(&tgt, TR_UP, *val);
-tr_sessionLimitSpeed(tgt as *mut tr_session, TR_UP, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionLimitSpeed(tgt as *mut tr_session, TR_UP, val) };
 //|             }
 }
 //|         });
@@ -4784,7 +4828,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPaused(&tgt, !*val);
-tr_sessionSetPaused(tgt as *mut tr_session, !val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetPaused(tgt as *mut tr_session, !val) };
 //|             }
 }
 //|         });
@@ -4808,7 +4853,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetDeleteSource(&tgt, *val);
-tr_sessionSetDeleteSource(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetDeleteSource(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });
@@ -4832,7 +4878,8 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetUTPEnabled(&tgt, *val);
-tr_sessionSetUTPEnabled(tgt as *mut tr_session, val);
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+unsafe { tr_sessionSetUTPEnabled(tgt as *mut tr_session, val) };
 //|             }
 }
 //|         });

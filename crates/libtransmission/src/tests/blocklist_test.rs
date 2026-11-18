@@ -84,7 +84,8 @@ impl Fixture for BlocklistTest {
 //| {
 TEST_F!(BlocklistTest, parsing, |this| {
 //|     EXPECT_EQ(0U, tr_blocklistGetRuleCount(session_));
-    EXPECT_EQ!(0, tr_blocklistGetRuleCount(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(0, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
 //|
 //|     // init the blocklist
 //|     auto const path = tr_pathbuf{ session_->configDir(), "/blocklists/level1"sv };
@@ -93,19 +94,25 @@ TEST_F!(BlocklistTest, parsing, |this| {
 //|     createFileWithContents(path, Contents1);
     SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents1.as_ptr() as *const c_void);
 //|     tr_sessionReloadBlocklists(session_);
-    tr_sessionReloadBlocklists(this.base.session_);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_TRUE(tr_blocklistExists(session_));
-    EXPECT_TRUE!(tr_blocklistExists(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_TRUE!(unsafe { tr_blocklistExists(this.base.session_) });
 //|     EXPECT_EQ(size_t{ 6 }, tr_blocklistGetRuleCount(session_));
-    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(6, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
 //|
 //|     // enable the blocklist
 //|     EXPECT_FALSE(tr_blocklistIsEnabled(session_));
-    EXPECT_FALSE!(tr_blocklistIsEnabled(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_FALSE!(unsafe { tr_blocklistIsEnabled(this.base.session_) });
 //|     tr_blocklistSetEnabled(session_, true);
-    tr_blocklistSetEnabled(this.base.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_blocklistSetEnabled(this.base.session_, true) };
 //|     EXPECT_TRUE(tr_blocklistIsEnabled(session_));
-    EXPECT_TRUE!(tr_blocklistIsEnabled(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_TRUE!(unsafe { tr_blocklistIsEnabled(this.base.session_) });
 //|
 //|     // test blocked addresses
 //|     EXPECT_FALSE(addressIsBlocked("0.0.0.1"));
@@ -168,39 +175,48 @@ TEST_F!(BlocklistTest, updating, |this| {
 //|
 //|     // no blocklist to start with...
 //|     EXPECT_EQ(0U, tr_blocklistGetRuleCount(session_));
-    EXPECT_EQ!(0, tr_blocklistGetRuleCount(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(0, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
 //|
 //|     // test that updated source files will get loaded
 //|     createFileWithContents(path, Contents1);
     SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents1.as_ptr() as *const c_void);
 //|     tr_sessionReloadBlocklists(session_);
-    tr_sessionReloadBlocklists(this.base.session_);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
-    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(6, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
 //|
 //|     // test that updated source files will get loaded
 //|     createFileWithContents(path, Contents2);
     SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents2.as_ptr() as *const c_void);
 //|     tr_sessionReloadBlocklists(session_);
-    tr_sessionReloadBlocklists(this.base.session_);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_EQ(7U, tr_blocklistGetRuleCount(session_));
-    EXPECT_EQ!(7, tr_blocklistGetRuleCount(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(7, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
 //|
 //|     // test that updated source files will get loaded
 //|     createFileWithContents(path, Contents1);
     SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents1.as_ptr() as *const c_void);
 //|     tr_sessionReloadBlocklists(session_);
-    tr_sessionReloadBlocklists(this.base.session_);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
-    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(6, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
 //|
 //|     // ensure that new files, if bad, get skipped
 //|     createFileWithContents(path, "# nothing useful\n");
     SandboxedTest::createFileWithContents__3(path.sv(), c"# nothing useful\n".as_ptr() as *const c_void);
 //|     tr_sessionReloadBlocklists(session_);
-    tr_sessionReloadBlocklists(this.base.session_);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
-    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session_));
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(6, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
 //|
 //|     // cleanup
 //| }
@@ -216,9 +232,12 @@ TEST_F!(BlocklistTest, p6CidrPrefix32IsASingleAddress, |this| {
     // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
     let path = tr_pathbuf::new__2((unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")));
     SandboxedTest::createFileWithContents__3(path.sv(), c"1.2.3.4/32\n5.6.7.8/33\n".as_ptr() as *const c_void);
-    tr_sessionReloadBlocklists(this.base.session_);
-    EXPECT_EQ!(1, tr_blocklistGetRuleCount(this.base.session_));
-    tr_blocklistSetEnabled(this.base.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionReloadBlocklists(this.base.session_) };
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    EXPECT_EQ!(1, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_blocklistSetEnabled(this.base.session_, true) };
     EXPECT_TRUE!(this.addressIsBlocked(b"1.2.3.4"));
     EXPECT_FALSE!(this.addressIsBlocked(b"1.2.3.3"));
     EXPECT_FALSE!(this.addressIsBlocked(b"1.2.3.5"));

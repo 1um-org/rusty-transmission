@@ -35,7 +35,8 @@ TEST_F!(SessionTest, bug16bInitWithMessageLevel5, |this| {
     tr_logSetLevel(TR_LOG_ERROR);
     let session = tr_sessionInit(&this.base.sandboxDir(), false, &settings);
     EXPECT_EQ!(5u8, tr_logGetLevel().0);
-    tr_sessionClose(session, 15);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionClose(session, 15) };
     tr_logSetLevel(saved);
 });
 

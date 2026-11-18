@@ -3815,7 +3815,8 @@ let session = tor.session;
 //|
 //|     if (tr_sessionIsScriptEnabled(session, type))
 //|     {
-if tr_sessionIsScriptEnabled(session, r#type) {
+// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+if unsafe { tr_sessionIsScriptEnabled(session, r#type) } {
 //|         torrentCallScript(tor, session->script(type));
 // SAFETY: session is live, as upstream
 script_helpers::torrentCallScript(tor, unsafe { (*session).script(r#type) });

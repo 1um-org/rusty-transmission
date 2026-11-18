@@ -92,7 +92,8 @@ TEST_F!(
         let session = this.session_;
         this.session_ = std::ptr::null_mut();
         let t0 = std::time::Instant::now();
-        tr_sessionClose(session, 15);
+        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionClose(session, 15) };
         let took = t0.elapsed();
         eprintln!("tr_sessionClose took {took:?}");
         EXPECT_TRUE!(took < std::time::Duration::from_secs(12));

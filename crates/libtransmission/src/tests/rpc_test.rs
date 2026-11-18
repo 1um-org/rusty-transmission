@@ -1995,8 +1995,10 @@ fn rw23_header<'a>(response: &'a str, name: &str) -> Option<&'a str> {
 
 TEST_F!(RpcTest, Rw23HttpHandshakeAndReply, |this| {
     let port = rw23_free_port();
-    tr_sessionSetRPCPort(this.session_, port);
-    tr_sessionSetRPCEnabled(this.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCPort(this.session_, port) };
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCEnabled(this.session_, true) };
     // no session id: 409 carries the id and the rpc version
     let r = rw23_roundtrip(port, "GET /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
     assert!(r.starts_with("HTTP/1.1 409 "), "{r}");
@@ -2028,11 +2030,14 @@ TEST_F!(RpcTest, Rw23HttpHandshakeAndReply, |this| {
 
 TEST_F!(RpcTest, Rw23DisableStopsTheListenerAndEnableRestarts, |this| {
     let port = rw23_free_port();
-    tr_sessionSetRPCPort(this.session_, port);
-    tr_sessionSetRPCEnabled(this.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCPort(this.session_, port) };
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCEnabled(this.session_, true) };
     let r = rw23_roundtrip(port, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
     assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
-    tr_sessionSetRPCEnabled(this.session_, false);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCEnabled(this.session_, false) };
     let mut refused = false;
     for _ in 0..100 {
         if std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
@@ -2042,7 +2047,8 @@ TEST_F!(RpcTest, Rw23DisableStopsTheListenerAndEnableRestarts, |this| {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     assert!(refused, "the listener stayed up after disabling the server");
-    tr_sessionSetRPCEnabled(this.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCEnabled(this.session_, true) };
     let r = rw23_roundtrip(port, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
     assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
 });
@@ -2051,11 +2057,14 @@ TEST_F!(RpcTest, Rw23DisableStopsTheListenerAndEnableRestarts, |this| {
 TEST_F!(RpcTest, Rw23PortChangeRestartsTheListener, |this| {
     let (p1, p2) = (rw23_free_port(), rw23_free_port());
     assert_ne!(p1, p2);
-    tr_sessionSetRPCPort(this.session_, p1);
-    tr_sessionSetRPCEnabled(this.session_, true);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCPort(this.session_, p1) };
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCEnabled(this.session_, true) };
     let r = rw23_roundtrip(p1, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
     assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
-    tr_sessionSetRPCPort(this.session_, p2);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionSetRPCPort(this.session_, p2) };
     let r = rw23_roundtrip(p2, "OPTIONS /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
     assert!(r.starts_with("HTTP/1.1 200 "), "{r}");
 });
@@ -2080,7 +2089,8 @@ TEST_F!(RpcTest, Rw23SessionCloseWithRequestInFlight, |this| {
     let body = r#"{"method":"session-stats"}"#;
     let req = format!("POST /transmission/rpc HTTP/1.1\r\nHost: localhost\r\nX-Transmission-Session-Id: {id}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
     s.write_all(req.as_bytes()).unwrap();
-    tr_sessionClose(session, 15);
+    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
+    unsafe { tr_sessionClose(session, 15) };
     let mut out = Vec::new();
     let _ = s.read_to_end(&mut out);
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err(), "the listener outlived the session");

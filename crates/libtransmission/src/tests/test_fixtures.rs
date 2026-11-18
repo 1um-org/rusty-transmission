@@ -830,7 +830,7 @@ impl SessionTest {
 //|                     tr_sessionGetIncompleteDir(session_) :
 //|                     tr_sessionGetDownloadDir(session_);
                     // SAFETY: session_ is the live session created in SetUp().
-                    let base: *const c_char = if state == SessionTest__ZeroTorrentState::Partial && tr_sessionIsIncompleteDirEnabled(unsafe { &*self.session_ }) { tr_sessionGetIncompleteDir(unsafe { &*self.session_ }) } else { tr_sessionGetDownloadDir(unsafe { &*self.session_ }) };
+                    let base: *const c_char = if state == SessionTest__ZeroTorrentState::Partial && unsafe { tr_sessionIsIncompleteDirEnabled(unsafe { &*self.session_ }) } { unsafe { tr_sessionGetIncompleteDir(unsafe { &*self.session_ }) } } else { unsafe { tr_sessionGetDownloadDir(unsafe { &*self.session_ }) } };
 //|                 auto const& subpath = metainfo->file_subpath(i);
                     // SAFETY: `metainfo` points into the live `ctor`.
                     let subpath: &Vec<u8> = unsafe { (*metainfo).file_subpath(i) };
@@ -1068,7 +1068,7 @@ impl SessionTest {
         if !self.session_.is_null() {
 //|             tr_sessionClose(session_, DeadlineSecs);
             // SAFETY: session_ is the live session created in SetUp().
-            tr_sessionClose(self.session_, DeadlineSecs);
+            unsafe { tr_sessionClose(self.session_, DeadlineSecs) };
 //|             session_ = nullptr;
             self.session_ = std::ptr::null_mut();
 //|         }

@@ -126,7 +126,8 @@ impl Session {
     }
 
     pub fn teardown(self) {
-        tr_sessionClose(self.session, 5);
+        // SAFETY: self.session is the live session created by this harness (BUG-55a, SESSION-B2)
+        unsafe { tr_sessionClose(self.session, 5) };
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 
