@@ -79,6 +79,7 @@ use crate::tr_assert::*;
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
+use crate::sys_net::{CPlain, address_of_storage};
 //|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
@@ -147,7 +148,7 @@ const UtpInterval: milliseconds = milliseconds(50);
 // SAFETY: utp_sock is the live socket that libutp hands to its accept callback, and session is the live session that owns it; session is not borrowed across utp_close, because libutp can re-enter utp_callback with the same session.
 unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|     auto from_storage = sockaddr_storage{};
-    let mut from_storage: libc::sockaddr_storage = std::mem::zeroed();
+    let mut from_storage: libc::sockaddr_storage = CPlain::zeroed();
 //|     auto* const from = reinterpret_cast<sockaddr*>(&from_storage);
     let from = &mut from_storage as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     socklen_t fromlen = sizeof(from_storage);
@@ -177,8 +178,7 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|     {
     {
         // [deviation: net.024]
-        // SAFETY: from is the local from_storage, which is live here and holds the peer address utp_getpeername wrote.
-        let addrport = unsafe { tr_socket_address::from_sockaddr(from) };
+        let addrport = address_of_storage(&from_storage);
         if addrport.is_some() {
 //|         session->addIncoming({ *addrport, utp_sock });
             // [deviation: tr_utp.009]

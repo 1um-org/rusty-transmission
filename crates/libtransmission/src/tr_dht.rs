@@ -38,6 +38,7 @@ use libc;
 //|
 //| #include <dht/dht.h>
 use tr_dht_sys::*;
+use crate::sys_net::CPlain;
 //|
 //| #include "libtransmission/transmission.h"
 use crate::transmission::*;
@@ -119,6 +120,14 @@ use crate::tr_macros::*;
 // [no-equivalent: body emitted in trait tr_dht__API below]
 //|         }
 //|     };
+// the node counts of one address family, as dht_nodes reports them
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct tr_dht__NodeCounts {
+    pub good: i32,
+    pub dubious: i32,
+    pub cached: i32,
+    pub incoming: i32,
+}
 pub trait tr_dht__API {
     // [deviation: tr_dht.007] [deviation: tr_dht.026] BUG-43b (DHT-UDP-B4): the methods take raw pointers, so they carry a safety contract
     /// # Safety
@@ -128,12 +137,12 @@ pub trait tr_dht__API {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         dht_get_nodes(sin, num, sin6, num6)
     }
-    /// # Safety
-    /// The pointers must be valid for the dht library, as the C API requires.
-    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
-    unsafe fn nodes(&mut self, af: i32, good_return: *mut i32, dubious_return: *mut i32, cached_return: *mut i32, incoming_return: *mut i32) -> i32 {
-        // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
-        dht_nodes(af, good_return, dubious_return, cached_return, incoming_return)
+    // [deviation: tr_dht.030] the four node counts come back in one struct instead of four out-pointers (the cached count is always asked for; upstream passes nullptr for it)
+    fn nodes(&mut self, af: i32) -> tr_dht__NodeCounts {
+        let mut c = tr_dht__NodeCounts::default();
+        // SAFETY: the four pointers are live exclusive references to fields of c, valid for the dht library as the C API requires
+        unsafe { dht_nodes(af, &mut c.good, &mut c.dubious, &mut c.cached, &mut c.incoming) };
+        c
     }
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
@@ -380,10 +389,11 @@ pub extern "C" fn dht_blacklisted(sa: *const tr_dht_sys::sockaddr, salen: i32) -
 #[no_mangle]
 pub extern "C" fn dht_hash(hash_return: *mut c_void, hash_size: i32, v1: *const c_void, len1: i32, v2: *const c_void, len2: i32, v3: *const c_void, len3: i32) {
 //|         auto* setme = reinterpret_cast<std::byte*>(hash_return);
-    let setme: *mut u8 = hash_return as *mut u8;
+    // [deviation: tr_dht.031] the output buffer is viewed once as a slice (empty for a null or non-positive request), so the fill and the copy are safe slice operations
+    // SAFETY: hash_return is a buffer of hash_size bytes, as the dht library passes it; the slice is created only for a non-null pointer and a positive size.
+    let setme: &mut [u8] = if hash_return.is_null() || hash_size <= 0 { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(hash_return as *mut u8, hash_size as usize) } };
 //|         std::fill_n(static_cast<char*>(hash_return), hash_size, '\0');
-    // SAFETY: hash_return is a buffer of hash_size bytes, as the dht library passes it
-    unsafe { for i in 0..(hash_size as usize) { *(hash_return as *mut u8).add(i) = 0; } }
+    setme.fill(0);
 //|
 //|         auto const sv1 = std::string_view{ static_cast<char const*>(v1), size_t(len1) };
     // SAFETY: v1 points to len1 bytes, as the dht library passes them
@@ -397,8 +407,8 @@ pub extern "C" fn dht_hash(hash_return: *mut c_void, hash_size: i32, v1: *const 
 //|         auto const digest = tr_sha1::digest(sv1, sv2, sv3);
     let digest = tr_sha1::digest((sv1, sv2, sv3));
 //|         std::copy_n(std::data(digest), std::min(size_t(hash_size), std::size(digest)), setme);
-    // SAFETY: setme has hash_size bytes, as the dht library passes it
-    unsafe { shim::copy_n(&digest[..], std::cmp::min(hash_size as usize, digest.len()), setme) };
+    let n = setme.len().min(digest.len());
+    setme[..n].copy_from_slice(&digest[..n]);
 //|     }
 }
 //|
@@ -600,8 +610,7 @@ impl tr_dht_impl {
 //|         {
         if addr.is_ipv4() {
 //|             auto sin = sockaddr_in{};
-            // SAFETY: sockaddr_in is plain data, all-zero is a valid value
-            let mut sin: tr_dht_sys::sockaddr_in = unsafe { std::mem::zeroed() };
+            let mut sin: tr_dht_sys::sockaddr_in = CPlain::zeroed();
 //|             sin.sin_family = AF_INET;
             sin.sin_family = libc::AF_INET as libc::sa_family_t;
 //|             sin.sin_addr = addr.addr.addr4;
@@ -619,8 +628,7 @@ impl tr_dht_impl {
 //|         {
         else if addr.is_ipv6() {
 //|             auto sin6 = sockaddr_in6{};
-            // SAFETY: sockaddr_in6 is plain data, all-zero is a valid value
-            let mut sin6: tr_dht_sys::sockaddr_in6 = unsafe { std::mem::zeroed() };
+            let mut sin6: tr_dht_sys::sockaddr_in6 = CPlain::zeroed();
 //|             sin6.sin6_family = AF_INET6;
             sin6.sin6_family = libc::AF_INET6 as libc::sa_family_t;
 //|             sin6.sin6_addr = addr.addr.addr6;
@@ -711,14 +719,12 @@ impl tr_dht_impl {
         }
 //|
 //|         int good = 0;
-        let mut good: i32 = 0;
 //|         int dubious = 0;
-        let mut dubious: i32 = 0;
 //|         int incoming = 0;
-        let mut incoming: i32 = 0;
 //|         mediator_.api().nodes(family, &good, &dubious, nullptr, &incoming);
-        // SAFETY: the mediator outlives the DHT object, and good, dubious, incoming are live locals
-        unsafe { (*self.mediator_).api().nodes(family, &mut good, &mut dubious, std::ptr::null_mut(), &mut incoming) };
+        // [deviation: tr_dht.030]
+        // SAFETY: the mediator outlives the DHT object
+        let tr_dht__NodeCounts { good, dubious, incoming, .. } = unsafe { (*self.mediator_).api().nodes(family) };
 //|
 //|         if (setme_node_count != nullptr)
 //|         {
@@ -1037,6 +1043,11 @@ impl tr_dht_impl {
 //|
 //|     void save_state() const
 //|     {
+// the 16 address bytes of a libdht in6_addr (a bindgen union of byte and word views of the same 16 bytes)
+fn in6_addr_bytes(a: &tr_dht_sys::in6_addr) -> [u8; 16] {
+    // SAFETY: in6_addr is 16 bytes of plain data, so reading it as [u8; 16] is valid for any value.
+    unsafe { std::mem::transmute_copy::<tr_dht_sys::in6_addr, [u8; 16]>(a) }
+}
 impl tr_dht_impl {
     fn save_state(&self) {
 //|         static auto constexpr MaxNodes = 300;
@@ -1054,11 +1065,9 @@ impl tr_dht_impl {
         const Compact6Len: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6.0 as usize] as usize;
 //|
 //|         auto sins4 = std::array<struct sockaddr_in, MaxNodes>{};
-        // SAFETY: sockaddr_in is plain data, all-zero is a valid value
-        let mut sins4: [tr_dht_sys::sockaddr_in; MaxNodes] = unsafe { std::mem::zeroed() };
+        let mut sins4: [tr_dht_sys::sockaddr_in; MaxNodes] = [CPlain::zeroed(); MaxNodes];
 //|         auto sins6 = std::array<struct sockaddr_in6, MaxNodes>{};
-        // SAFETY: sockaddr_in6 is plain data, all-zero is a valid value
-        let mut sins6: [tr_dht_sys::sockaddr_in6; MaxNodes] = unsafe { std::mem::zeroed() };
+        let mut sins6: [tr_dht_sys::sockaddr_in6; MaxNodes] = [CPlain::zeroed(); MaxNodes];
 //|         auto num4 = int{ MaxNodes };
         let mut num4: i32 = MaxNodes as i32;
 //|         auto num6 = int{ MaxNodes };
@@ -1084,37 +1093,24 @@ impl tr_dht_impl {
 //|         {
         if num4 > 0 {
 //|             auto compact = std::array<char, MaxNodes * CompactLen>{};
-            let mut compact: [u8; MaxNodes * CompactLen] = [0; MaxNodes * CompactLen];
+            // [deviation: tr_dht.030] the compact node string is built with extend_from_slice over the filled entries (no raw output pointer)
+            let mut compact: Vec<u8> = Vec::with_capacity(MaxNodes * CompactLen);
 //|             char* out = std::data(compact);
-            let mut out: *mut u8 = compact.as_mut_ptr();
+// [no-equivalent: the output pointer is replaced by the growing Vec]
 //|             for (auto const* in = std::data(sins4), *end = in + num4; in != end; ++in)
 //|             {
-            {
-                let mut r#in: *const tr_dht_sys::sockaddr_in = sins4.as_ptr();
-                // SAFETY: num4 entries of sins4 are valid, as the library filled them
-                let end: *const tr_dht_sys::sockaddr_in = unsafe { r#in.add(num4 as usize) };
-                while r#in != end {
+            for entry in &sins4[..(num4.max(0) as usize).min(MaxNodes)] {
 //|                 memcpy(out, &in->sin_addr, CompactAddrLen);
-                    // SAFETY: out has room for MaxNodes * CompactLen bytes and r#in points at a live entry
-                    unsafe { libc::memcpy(out as *mut c_void, std::ptr::addr_of!((*r#in).sin_addr) as *const c_void, CompactAddrLen) };
 //|                 out += CompactAddrLen;
-                    // SAFETY: out has room for MaxNodes * CompactLen bytes, as above; out stays inside that buffer
-                    out = unsafe { out.add(CompactAddrLen) };
+                compact.extend_from_slice(&entry.sin_addr.s_addr.to_ne_bytes()[..CompactAddrLen]);
 //|                 memcpy(out, &in->sin_port, PortLen); // saved in network byte order
-                    // SAFETY: as above; the port is saved in network byte order
-                    unsafe { libc::memcpy(out as *mut c_void, std::ptr::addr_of!((*r#in).sin_port) as *const c_void, PortLen) };
 //|                 out += PortLen;
-                    // SAFETY: as above; the port bytes stay inside the output buffer
-                    out = unsafe { out.add(PortLen) };
+                compact.extend_from_slice(&entry.sin_port.to_ne_bytes()[..PortLen]);
 //|             }
-                    // SAFETY: r#in steps through the live entries of the input array; the loop bound keeps it in range
-                    r#in = unsafe { r#in.add(1) };
-                }
             }
 //|
 //|             tr_variantDictAddRaw(&benc, TR_KEY_nodes, std::data(compact), out - std::data(compact));
-            // SAFETY: out points into compact, so the offset is in range
-            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes, &compact[..unsafe { out.offset_from(compact.as_ptr()) } as usize]);
+            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes, &compact[..]);
 //|         }
         }
 //|
@@ -1122,37 +1118,24 @@ impl tr_dht_impl {
 //|         {
         if num6 > 0 {
 //|             auto compact6 = std::array<char, MaxNodes * Compact6Len>{};
-            let mut compact6: [u8; MaxNodes * Compact6Len] = [0; MaxNodes * Compact6Len];
+            // [deviation: tr_dht.030]
+            let mut compact6: Vec<u8> = Vec::with_capacity(MaxNodes * Compact6Len);
 //|             char* out6 = std::data(compact6);
-            let mut out6: *mut u8 = compact6.as_mut_ptr();
+// [no-equivalent: the output pointer is replaced by the growing Vec]
 //|             for (auto const* in = std::data(sins6), *end = in + num6; in != end; ++in)
 //|             {
-            {
-                let mut r#in: *const tr_dht_sys::sockaddr_in6 = sins6.as_ptr();
-                // SAFETY: num6 entries of sins6 are valid, as the library filled them
-                let end: *const tr_dht_sys::sockaddr_in6 = unsafe { r#in.add(num6 as usize) };
-                while r#in != end {
+            for entry in &sins6[..(num6.max(0) as usize).min(MaxNodes)] {
 //|                 memcpy(out6, &in->sin6_addr, Compact6AddrLen);
-                    // SAFETY: out6 has room for MaxNodes * Compact6Len bytes and r#in points at a live entry
-                    unsafe { libc::memcpy(out6 as *mut c_void, std::ptr::addr_of!((*r#in).sin6_addr) as *const c_void, Compact6AddrLen) };
 //|                 out6 += Compact6AddrLen;
-                    // SAFETY: out6 has room for MaxNodes * Compact6Len bytes, as above; out6 stays inside that buffer
-                    out6 = unsafe { out6.add(Compact6AddrLen) };
+                compact6.extend_from_slice(&in6_addr_bytes(&entry.sin6_addr)[..Compact6AddrLen]);
 //|                 memcpy(out6, &in->sin6_port, PortLen); // saved in network byte order
-                    // SAFETY: as above; the port is saved in network byte order
-                    unsafe { libc::memcpy(out6 as *mut c_void, std::ptr::addr_of!((*r#in).sin6_port) as *const c_void, PortLen) };
 //|                 out6 += PortLen;
-                    // SAFETY: as above; the port bytes stay inside the output buffer
-                    out6 = unsafe { out6.add(PortLen) };
+                compact6.extend_from_slice(&entry.sin6_port.to_ne_bytes()[..PortLen]);
 //|             }
-                    // SAFETY: r#in steps through the live entries of the input array; the loop bound keeps it in range
-                    r#in = unsafe { r#in.add(1) };
-                }
             }
 //|
 //|             tr_variantDictAddRaw(&benc, TR_KEY_nodes6, std::data(compact6), out6 - std::data(compact6));
-            // SAFETY: out6 points into compact6, so the offset is in range
-            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes6, &compact6[..unsafe { out6.offset_from(compact6.as_ptr()) } as usize]);
+            tr_variantDictAddRaw(Some(&mut benc), TR_KEY_nodes6, &compact6[..]);
 //|         }
         }
 //|
@@ -1400,8 +1383,7 @@ impl tr_dht_impl {
 impl tr_dht_impl {
     fn get_nodes_from_name(name: *const c_char, port_in: tr_port, nodes: &mut tr_dht_impl__Nodes) {
 //|         auto hints = addrinfo{};
-        // SAFETY: addrinfo is plain data, all-zero is a valid value
-        let mut hints: libc::addrinfo = unsafe { std::mem::zeroed() };
+        let mut hints: libc::addrinfo = CPlain::zeroed();
 //|         hints.ai_socktype = SOCK_DGRAM;
         hints.ai_socktype = libc::SOCK_DGRAM;
 //|         hints.ai_family = AF_UNSPEC;

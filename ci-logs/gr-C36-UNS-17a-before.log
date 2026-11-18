@@ -1,0 +1,122 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cfg-if v1.0.5
+   Compiling glob v0.3.4
+   Compiling prettyplease v0.2.37
+   Compiling libc v0.2.191
+   Compiling clang-sys v1.9.1
+   Compiling memchr v2.8.3
+   Compiling minimal-lexical v0.2.1
+   Compiling regex-syntax v0.8.11
+   Compiling nom v7.1.3
+   Compiling syn v2.0.119
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bindgen v0.72.1
+   Compiling either v1.19.0
+   Compiling bitflags v2.13.2
+   Compiling itertools v0.13.0
+   Compiling regex v1.13.1
+   Compiling cexpr v0.6.0
+   Compiling find-msvc-tools v0.1.15
+   Compiling rustc-hash v2.1.3
+   Compiling shlex v2.0.1
+   Compiling log v0.4.35
+   Compiling shlex v1.3.0
+   Compiling cc v1.11.2
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling cmake v0.1.58
+   Compiling crc32fast v1.5.5
+   Compiling openssl-sys v0.9.118
+   Compiling paste v1.0.15
+   Compiling adler2 v2.0.1
+   Compiling openssl v0.10.82
+   Compiling simd-adler32 v0.3.10
+   Compiling foreign-types-shared v0.1.1
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling base64 v0.22.1
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 51.45s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 60 tests
+test announcer_udp::bug24_tests::bug24_dns_lookup_runs_on_the_resolver_not_the_mediator ... ok
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... ok
+test announcer_udp::bug43b_tests::bug43b_tracker_sendto_takes_a_slice ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read ... ok
+test shim::rapidjson::tests::json_test_elements_output ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::dht_test::DhtTest_BUG43a_objectOwnsItsMediator ... ok
+test tests::dht_test::DhtTest_BUG43a_timersFireAfterOwnerMutCall ... ok
+test tests::dht_test::DhtTest_BUG43b_handleMessageTakesASlice ... ok
+test tests::dht_test::DhtTest_announcesTorrents ... ok
+test tests::dht_test::DhtTest_callsPeriodicPeriodically ... ok
+test tests::dht_test::DhtTest_callsUninitOnDestruct ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateIfSwarmIsBad ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateToAConfigDirAnotherSessionHolds ... ok
+test tests::dht_test::DhtTest_initsWithCorrectSockets ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileOverflowingIdTimestamp ... ok
+test tests::dht_test::DhtTest_pingsAddedNodes ... ok
+test tests::dht_test::DhtTest_savesStateIfSwarmIsGood ... ok
+test tests::dht_test::DhtTest_skipsBadBootstrapPorts ... ok
+test tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough ... ok
+test tests::dht_test::DhtTest_usesBootstrapFile ... ok
+test tests::lpd_test::LpdTest_DISABLED_CanAnnounceAndRead ... ignored
+test tests::lpd_test::LpdTest_DISABLED_DoesNotReannounceTooSoon ... ignored
+test tests::lpd_test::LpdTest_DISABLED_canMultiAnnounce ... ignored
+test tests::lpd_test::LpdTest_HelloWorld ... ok
+test tr_lpd::p6_u13_tests::announce_message_round_trips_through_borrowed_parse ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_lpd::p6_u13_tests::copy_sockaddr_copies_the_address_and_port ... ok
+test tr_lpd::p6_u13_tests::parse_rejects_truncated_and_accepts_empty_cookie ... ok
+test tr_lpd::p6_u13_tests::strerror_sv_names_the_errno ... ok
+test tr_lpd::p6_u13_tests::sys_event_add_ignores_a_null_event ... ok
+test tr_lpd::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_lpd::p6_u13_tests::sys_sendto_delivers_a_datagram_to_a_sockaddr_in ... ok
+test tr_lpd::p6_u13_tests::sys_setsockopt_and_bind_work_on_a_fresh_socket ... ok
+test tr_udp::p6_u13_tests::bug43b_event_add_failure_closes_and_resets_the_socket ... ok
+test tr_udp::p6_u13_tests::bug43b_sendto_failed_message_names_the_given_errno ... ok
+test tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_udp::p6_u13_tests::socket_options_and_bind_wrappers_work_and_buffers_read_back ... ok
+test tr_udp::p6_u13_tests::sys_event_add_ignores_a_null_event_and_strerror_sv_names_the_errno ... ok
+test tr_udp::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_udp::p6_u13_tests::sys_sendto_delivers_a_datagram_to_the_given_sockaddr_bytes ... ok
+
+test result: ok. 57 passed; 0 failed; 3 ignored; 0 measured; 968 filtered out; finished in 8.79s
+

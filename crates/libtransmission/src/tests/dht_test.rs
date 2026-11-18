@@ -321,45 +321,34 @@ return 0;
 //|         int nodes(int /*af*/, int* good, int* dubious, int* cached, int* incoming) override
 //|         {
 impl DhtTest__MockDht {
-    pub fn nodes(&mut self, af: i32, good: *mut i32, dubious: *mut i32, cached: *mut i32, incoming: *mut i32) -> i32 {
+    pub fn nodes(&mut self, af: i32) -> tr_dht__NodeCounts {
 //|             if (good != nullptr)
 //|             {
-if !good.is_null() {
+// [no-equivalent: the out-pointers and their null checks are replaced by the returned counts struct]
 //|                 *good = good_;
-// SAFETY: good was checked for null on the line above.
-unsafe { *good = self.good_ };
 //|             }
-}
 //|
 //|             if (dubious != nullptr)
 //|             {
-if !dubious.is_null() {
+// [no-equivalent: the out-pointers and their null checks are replaced by the returned counts struct]
 //|                 *dubious = dubious_;
-// SAFETY: dubious was checked for null on the line above.
-unsafe { *dubious = self.dubious_ };
 //|             }
-}
 //|
 //|             if (cached != nullptr)
 //|             {
-if !cached.is_null() {
+// [no-equivalent: the out-pointers and their null checks are replaced by the returned counts struct]
 //|                 *cached = cached_;
-// SAFETY: cached was checked for null on the line above.
-unsafe { *cached = self.cached_ };
 //|             }
-}
 //|
 //|             if (incoming != nullptr)
 //|             {
-if !incoming.is_null() {
+// [no-equivalent: the out-pointers and their null checks are replaced by the returned counts struct]
 //|                 *incoming = incoming_;
-// SAFETY: incoming was checked for null on the line above.
-unsafe { *incoming = self.incoming_ };
 //|             }
-}
 //|
 //|             return 0;
-return 0;
+// [deviation: dht_test.014] returns the four counts instead of 0 (see tr_dht__API::nodes)
+tr_dht__NodeCounts { good: self.good_, dubious: self.dubious_, cached: self.cached_, incoming: self.incoming_ }
 //|         }
     }
 }
@@ -591,9 +580,8 @@ impl tr_dht__API for DhtTest__SharedDht {
     unsafe fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, max: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, max6: *mut i32) -> i32 {
         DhtTest__MockDht::get_nodes(&mut *self.0.borrow_mut(), sin, max, sin6, max6)
     }
-    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock only forwards the pointers unchanged
-    unsafe fn nodes(&mut self, af: i32, good_return: *mut i32, dubious_return: *mut i32, cached_return: *mut i32, incoming_return: *mut i32) -> i32 {
-        DhtTest__MockDht::nodes(&mut *self.0.borrow_mut(), af, good_return, dubious_return, cached_return, incoming_return)
+    fn nodes(&mut self, af: i32) -> tr_dht__NodeCounts {
+        DhtTest__MockDht::nodes(&mut *self.0.borrow_mut(), af)
     }
     // SAFETY: the caller upholds the trait's `# Safety` contract; the mock only forwards the pointers unchanged
     unsafe fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {

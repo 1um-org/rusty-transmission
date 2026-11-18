@@ -214,6 +214,11 @@ return tr_strupper(tr_sha1_to_string(&makeRandomHash()));
 //| }
 }
 //|
+// the libevent base of the fixture's session (UNS-17a: one unsafe here instead of one per test)
+fn session_event_base(session: *mut tr_session) -> *mut tr_libevent_sys::event_base {
+    // SAFETY: session is the session opened by the fixture in SetUp, which stays alive until TearDown.
+    unsafe { (*session).event_base() }
+}
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
 //|
@@ -224,8 +229,7 @@ TEST_F!(LpdTest, HelloWorld, |this| {
 let mut mediator = MyMediator::new(this.session_);
 let found_mediator = mediator.found_.clone();
 //|     auto lpd = tr_lpd::create(mediator, session_->event_base());
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd = <dyn tr_lpd>::create(Box::new(mediator), unsafe { (*this.session_).event_base() });
+let mut lpd = <dyn tr_lpd>::create(Box::new(mediator), session_event_base(this.session_));
 //|     EXPECT_TRUE(lpd);
 EXPECT_TRUE!(lpd.is_some());
 //|     EXPECT_EQ(0U, std::size(mediator.found_));
@@ -247,8 +251,7 @@ TEST_F!(#[ignore] LpdTest, DISABLED_CanAnnounceAndRead, |this| {
 let mut mediator_a = MyMediator::new(this.session_);
 let found_mediator_a = mediator_a.found_.clone();
 //|     auto lpd_a = tr_lpd::create(mediator_a, session_->event_base());
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), unsafe { (*this.session_).event_base() });
+let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), session_event_base(this.session_));
 //|     EXPECT_TRUE(lpd_a);
 EXPECT_TRUE!(lpd_a.is_some());
 //|
@@ -271,8 +274,7 @@ let found_mediator_b = mediator_b.found_.clone();
 //|     mediator_b.torrents_.push_back(info);
 mediator_b.torrents_.push(info);
 //|     auto lpd_b = tr_lpd::create(mediator_b, session_->event_base());
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), unsafe { (*this.session_).event_base() });
+let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), session_event_base(this.session_));
 //|
 //|     waitFor([&mediator_a]() { return !std::empty(mediator_a.found_); }, 1s);
 waitFor(&mut || !found_mediator_a.borrow().is_empty(), milliseconds::from(seconds(1)));
@@ -291,8 +293,7 @@ TEST_F!(#[ignore] LpdTest, DISABLED_canMultiAnnounce, |this| {
 let mut mediator_a = MyMediator::new(this.session_);
 let found_mediator_a = mediator_a.found_.clone();
 //|     auto lpd_a = tr_lpd::create(mediator_a, session_->event_base());
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), unsafe { (*this.session_).event_base() });
+let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), session_event_base(this.session_));
 //|     EXPECT_TRUE(lpd_a);
 EXPECT_TRUE!(lpd_a.is_some());
 //|
@@ -338,8 +339,7 @@ mediator_b.torrents_.push(*info);
 }
 //|
 //|     auto lpd_b = tr_lpd::create(mediator_b, session_->event_base());
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), unsafe { (*this.session_).event_base() });
+let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), session_event_base(this.session_));
 //|     waitFor([&mediator_a]() { return !std::empty(mediator_a.found_); }, 1s);
 waitFor(&mut || !found_mediator_a.borrow().is_empty(), milliseconds::from(seconds(1)));
 //|
@@ -363,8 +363,7 @@ TEST_F!(#[ignore] LpdTest, DISABLED_DoesNotReannounceTooSoon, |this| {
 let mut mediator_a = MyMediator::new(this.session_);
 let found_mediator_a = mediator_a.found_.clone();
 //|     auto lpd_a = tr_lpd::create(mediator_a, session_->event_base());
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), unsafe { (*this.session_).event_base() });
+let mut lpd_a = <dyn tr_lpd>::create(Box::new(mediator_a), session_event_base(this.session_));
 //|     EXPECT_TRUE(lpd_a);
 EXPECT_TRUE!(lpd_a.is_some());
 //|
@@ -418,8 +417,7 @@ mediator_b.torrents_.push(*info);
 }
 //|
 //|     auto lpd_b = tr_lpd::create(mediator_b, session_->event_base());
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), unsafe { (*this.session_).event_base() });
+let mut lpd_b = <dyn tr_lpd>::create(Box::new(mediator_b), session_event_base(this.session_));
 //|     waitFor([&mediator_a]() { return !std::empty(mediator_a.found_); }, 1s);
 waitFor(&mut || !found_mediator_a.borrow().is_empty(), milliseconds::from(seconds(1)));
 //|
