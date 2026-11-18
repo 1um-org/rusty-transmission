@@ -315,7 +315,7 @@ return (biggest_begin, biggest_end);
 //| int Cache::write_contiguous(CIter const& begin, CIter const& end) const
 //| {
 impl Cache {
-fn write_contiguous(&self, begin: &usize, end: &usize) -> i32 {
+fn write_contiguous(&self, torrents: &tr_torrents, begin: &usize, end: &usize) -> i32 {
 //|     // The most common case without an extra data copy.
 //|     auto const* out = std::data(*begin->buf);
 let mut out: &[u8] = &self.blocks_[*begin].buf.as_deref().unwrap()[..];
@@ -337,9 +337,9 @@ if ((*end as isize) - (*begin as isize)) > 1 {
 //|             [](size_t sum, auto const& block) { return sum + std::size(*block.buf); });
 let buflen: usize = self.blocks_[*begin..*end].iter().fold(0usize, |sum: usize, block: &Cache__CacheBlock| sum.wrapping_add(block.buf.as_deref().unwrap().len()));
 //|         buf.resize(buflen);
-buf.resize(buflen, 0);
+buf.reserve(buflen);
 //|         auto* walk = std::data(buf);
-let mut walk: *mut u8 = buf.as_mut_ptr();
+// [gap: the walk pointer is the end of buf; blocks are appended with extend_from_slice]
 //|         for (auto iter = begin; iter != end; ++iter)
 //|         {
 { let mut iter: usize = *begin; while iter != *end {
@@ -348,13 +348,11 @@ TR_ASSERT!(self.blocks_[*begin].key.0 == self.blocks_[iter].key.0);
 //|             TR_ASSERT(begin->key.second + std::distance(begin, iter) == iter->key.second);
 TR_ASSERT!((self.blocks_[*begin].key.1 as i64) + (((iter as isize) - (*begin as isize)) as i64) == (self.blocks_[iter].key.1 as i64));
 //|             walk = std::copy_n(std::data(*iter->buf), std::size(*iter->buf), walk);
-// SAFETY: walk has room for every block, since buflen is the sum of their sizes.
-walk = unsafe { shim::copy_n(&self.blocks_[iter].buf.as_deref().unwrap()[..], self.blocks_[iter].buf.as_deref().unwrap().len(), walk) };
+buf.extend_from_slice(&self.blocks_[iter].buf.as_deref().unwrap()[..]);
 //|         }
 iter += 1; } }
 //|         TR_ASSERT(std::data(buf) + std::size(buf) == walk);
-// SAFETY: walk is one past the last byte written into buf.
-TR_ASSERT!(unsafe { buf.as_ptr().add(buf.len()) } == walk);
+TR_ASSERT!(buf.len() == buflen);
 //|         out = std::data(buf);
 out = &buf[..];
 //|         outlen = std::size(buf);
@@ -366,8 +364,7 @@ outlen = buf.len();
 //|     auto const& [torrent_id, block] = begin->key;
 let (torrent_id, block) = self.blocks_[*begin].key;
 //|     auto* const tor = torrents_.get(torrent_id);
-// SAFETY: torrents_ points to the torrent registry that outlives this cache, as upstream.
-let tor: *mut tr_torrent = unsafe { (*self.torrents_).get(torrent_id) };
+let tor: *mut tr_torrent = torrents.get(torrent_id);
 //|     if (tor == nullptr)
 //|     {
 if tor.is_null() {
@@ -405,7 +402,7 @@ return 0;
 //| int Cache::set_limit(Memory const max_size)
 //| {
 impl Cache {
-pub fn set_limit(&mut self, max_size: Cache__Memory) -> i32 {
+pub fn set_limit(&mut self, torrents: &tr_torrents, max_size: Cache__Memory) -> i32 {
 //|     max_blocks_ = get_max_blocks(max_size);
 self.max_blocks_ = Cache::get_max_blocks(max_size);
 //|     tr_logAddDebug(fmt::format("Maximum cache size set to {} ({} blocks)", max_size.to_string(), max_blocks_));
@@ -414,7 +411,7 @@ self.max_blocks_ = Cache::get_max_blocks(max_size);
 tr_logAddDebug!(bformat!("Maximum cache size set to {} ({} blocks)", B(&max_size.to_string__2()), self.max_blocks_));
 //|
 //|     return cache_trim();
-return self.cache_trim();
+return self.cache_trim(torrents);
 //| }
 } }
 //|
@@ -434,7 +431,7 @@ this } }
 //| int Cache::write_block(tr_torrent_id_t const tor_id, tr_block_index_t const block, std::unique_ptr<BlockData> writeme)
 //| {
 impl Cache {
-pub fn write_block(&mut self, tor_id: tr_torrent_id_t, block: tr_block_index_t, writeme: Option<Box<Cache__BlockData>>) -> i32 {
+pub fn write_block_in(&mut self, torrents: &tr_torrents, tor_id: tr_torrent_id_t, block: tr_block_index_t, writeme: Option<Box<Cache__BlockData>>) -> i32 {
 //|     if (max_blocks_ == 0U)
 //|     {
 if self.max_blocks_ == 0 {
@@ -445,8 +442,7 @@ TR_ASSERT!(self.blocks_.is_empty());
 //|         // already has a cache layer for the very purpose of this cache
 //|         // https://github.com/transmission/transmission/pull/5668
 //|         auto* const tor = torrents_.get(tor_id);
-// SAFETY: torrents_ points to the torrent registry that outlives this cache, as upstream.
-let tor: *mut tr_torrent = unsafe { (*self.torrents_).get(tor_id) };
+let tor: *mut tr_torrent = torrents.get(tor_id);
 //|         return tor == nullptr ? EINVAL : tr_ioWrite(*tor, tor->block_loc(block), std::size(*writeme), std::data(*writeme));
 return if tor.is_null() { libc::EINVAL } else {
 // SAFETY: tor is live when non-null, as checked above.
@@ -480,7 +476,7 @@ self.cache_writes_.set(self.cache_writes_.get().wrapping_add(1));
 self.cache_write_bytes_.set(self.cache_write_bytes_.get().wrapping_add(self.blocks_[iter].buf.as_deref().unwrap().len()));
 //|
 //|     return cache_trim();
-return self.cache_trim_for(Some(tor_id));
+return self.cache_trim_for(torrents, Some(tor_id));
 //| }
 } }
 //|
@@ -514,47 +510,63 @@ return self.blocks_.len();
 //| {
 impl Cache {
 // [deviation: cache.005]
-// SAFETY: this points to a live Cache; no whole-object &mut is held across the tail call tr_ioRead.
-pub unsafe fn read_block(this: *mut Cache, tor: &tr_torrent, loc: &tr_block_info__Location, len: usize, setme: *mut u8) -> i32 {
+// [deviation: cache.005] the buffer is a slice (its length is `len`) and the registry is a per-call argument.
+pub fn read_block_slice(&mut self, torrents: &tr_torrents, tor: &tr_torrent, loc: &tr_block_info__Location, setme: &mut [u8]) -> i32 {
+let len: usize = setme.len();
+let me: &mut Cache = self;
 //|     if (auto const iter = get_block(tor, loc); iter != std::end(blocks_))
 //|     {
-// SAFETY: this is live (see the function note); the borrow ends with the call.
-// SAFETY: this is live (see the function note); this exclusive borrow ends before tr_ioRead below.
-let me: &mut Cache = unsafe { &mut *this };
 { let iter: usize = me.get_block(tor, loc); if iter != me.blocks_.len() {
 //|         std::copy_n(std::begin(*iter->buf), len, setme);
-// SAFETY: setme has room for len bytes, as upstream read_block requires.
 // [deviation: cache.006] serve from block_offset, and only when the whole request lies inside the cached block.
 let off: usize = loc.block_offset as usize;
 if off + len <= me.blocks_[iter].buf.as_deref().unwrap().len() {
-// SAFETY: setme has room for len bytes (see above).
-let _ = unsafe { shim::copy_n(&me.blocks_[iter].buf.as_deref().unwrap()[off..off + len], len, setme) };
+setme.copy_from_slice(&me.blocks_[iter].buf.as_deref().unwrap()[off..off + len]);
 //|         return {};
 return 0;
 }
 //|     }
 } }
 //|
-//|     XX flush the cached blocks that overlap [byte, byte+len) before reading the disk.
+//|     return tr_ioRead(tor, loc, len, setme);
+// [deviation: cache.006] flush the cached blocks that overlap [byte, byte+len) before reading the disk.
 let tor_id: tr_torrent_id_t = tor.id();
 let first: tr_block_index_t = tor.block_info().byte_loc(loc.byte).block;
 let last: tr_block_index_t = tor.block_info().byte_loc(loc.byte + (len.max(1) as u64) - 1).block;
 let lo: usize = me.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &(tor_id, first)));
 let hi: usize = me.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &(tor_id, last + 1)));
-if me.flush_span(&lo, &hi) != 0 {
+if me.flush_span(torrents, &lo, &hi) != 0 {
 return libc::EIO;
 }
-// SAFETY: setme has room for len bytes, as upstream read_block requires (the raw API is kept for peer_msgs.rs, deferred).
-return tr_ioRead(tor, loc, if len == 0 { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(setme, len) } });
+return tr_ioRead(tor, loc, setme);
 //| }
 } }
+// DEFERRED (BUG-31 files): the raw entry points below keep peer_msgs.rs:4003/4536 and webseed.rs:1011 compiling unchanged; they
+// go with the stored `torrents_` pointer once those callers pass `&session.torrents_` to write_block_in / read_block_slice.
+impl Cache {
+pub fn write_block(&mut self, tor_id: tr_torrent_id_t, block: tr_block_index_t, writeme: Option<Box<Cache__BlockData>>) -> i32 {
+// SAFETY: torrents_ points to the torrent registry that outlives this cache, as upstream.
+let torrents: &tr_torrents = unsafe { &*self.torrents_ };
+self.write_block_in(torrents, tor_id, block, writeme)
+}
+// SAFETY: this points to a live Cache; no whole-object &mut is held across the tail call tr_ioRead.
+pub unsafe fn read_block(this: *mut Cache, tor: &tr_torrent, loc: &tr_block_info__Location, len: usize, setme: *mut u8) -> i32 {
+// SAFETY: this is live (see the function note); the exclusive borrow ends before tr_ioRead inside the call.
+let me: &mut Cache = unsafe { &mut *this };
+// SAFETY: torrents_ points to the torrent registry that outlives this cache, as upstream.
+let torrents: &tr_torrents = unsafe { &*me.torrents_ };
+// SAFETY: setme has room for len bytes, as upstream read_block requires.
+let buf: &mut [u8] = if len == 0 { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(setme, len) } };
+me.read_block_slice(torrents, tor, loc, buf)
+}
+}
 //|
 //| // ---
 //|
 //| int Cache::flush_span(CIter const& begin, CIter const& end)
 //| {
 impl Cache {
-fn flush_span(&mut self, begin: &usize, end: &usize) -> i32 {
+fn flush_span(&mut self, torrents: &tr_torrents, begin: &usize, end: &usize) -> i32 {
 //|     for (auto span_begin = begin; span_begin < end;)
 //|     {
 { let mut span_begin: usize = *begin; while span_begin < *end {
@@ -563,7 +575,7 @@ let span_end: usize = Cache::find_span_end(&self.blocks_, &span_begin, end);
 //|
 //|         if (auto const err = write_contiguous(span_begin, span_end); err != 0)
 //|         {
-{ let err = self.write_contiguous(&span_begin, &span_end); if err != 0 {
+{ let err = self.write_contiguous(torrents, &span_begin, &span_end); if err != 0 {
 //|             return err;
 return err;
 //|         }
@@ -584,7 +596,7 @@ return 0;
 //| int Cache::flush_file(tr_torrent const& tor, tr_file_index_t const file)
 //| {
 impl Cache {
-pub fn flush_file(&mut self, tor: &tr_torrent, file: tr_file_index_t) -> i32 {
+pub fn flush_file(&mut self, torrents: &tr_torrents, tor: &tr_torrent, file: tr_file_index_t) -> i32 {
 //|     auto const tor_id = tor.id();
 let tor_id: tr_torrent_id_t = tor.id();
 //|     auto const [block_begin, block_end] = tor.block_span_for_file(file);
@@ -596,20 +608,20 @@ let tr_block_span_t { begin: block_begin, end: block_end } = tor.block_span_for_
 //|         std::lower_bound(std::begin(blocks_), std::end(blocks_), std::make_pair(tor_id, block_end), CompareCacheBlockByKey));
 let lo: usize = self.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &(tor_id, block_begin)));
 let hi: usize = self.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &(tor_id, block_end)));
-return self.flush_span(&lo, &hi);
+return self.flush_span(torrents, &lo, &hi);
 //| }
 } }
 //|
 //| int Cache::flush_torrent(tr_torrent_id_t const tor_id)
 //| {
 impl Cache {
-pub fn flush_torrent(&mut self, tor_id: tr_torrent_id_t) -> i32 {
+pub fn flush_torrent(&mut self, torrents: &tr_torrents, tor_id: tr_torrent_id_t) -> i32 {
 //|     return flush_span(
 //|         std::lower_bound(std::begin(blocks_), std::end(blocks_), std::make_pair(tor_id, 0), CompareCacheBlockByKey),
 //|         std::lower_bound(std::begin(blocks_), std::end(blocks_), std::make_pair(tor_id + 1, 0), CompareCacheBlockByKey));
 let lo: usize = self.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &(tor_id, 0)));
 let hi: usize = self.blocks_.partition_point(|e| Cache::CompareCacheBlockByKey.operator_call__2(e, &(tor_id + 1, 0)));
-return self.flush_span(&lo, &hi);
+return self.flush_span(torrents, &lo, &hi);
 //| }
 } }
 //|
@@ -623,7 +635,7 @@ self.blocks_.retain(|b| b.key.0 != tor_id);
 }
 }
 impl Cache {
-fn flush_biggest(&mut self, caller: Option<tr_torrent_id_t>) -> i32 {
+fn flush_biggest(&mut self, torrents: &tr_torrents, caller: Option<tr_torrent_id_t>) -> i32 {
 //|     auto const [begin, end] = find_biggest_span(std::begin(blocks_), std::end(blocks_));
 let (begin, end) = Cache::find_biggest_span(&self.blocks_, &0usize, &self.blocks_.len());
 //|
@@ -639,7 +651,7 @@ return 0;
 let owner = self.blocks_[begin].key.0;
 //|     if (auto const err = write_contiguous(begin, end); err != 0)
 //|     {
-{ let err = self.write_contiguous(&begin, &end); if err != 0 {
+{ let err = self.write_contiguous(torrents, &begin, &end); if err != 0 {
 // [deviation: cache.009] an error flushing another torrent's span is reported to that torrent (tr_ioWrite sets its local error and stops it), logged, and not returned to the writer.
 if caller.is_some() && caller != Some(owner) {
 tr_logAddError!(bformat!("Cache write error {} for torrent {}", err, owner));
@@ -661,18 +673,18 @@ return 0;
 //| int Cache::cache_trim()
 //| {
 impl Cache {
-fn cache_trim(&mut self) -> i32 {
-return self.cache_trim_for(None);
+fn cache_trim(&mut self, torrents: &tr_torrents) -> i32 {
+return self.cache_trim_for(torrents, None);
 }
 }
 impl Cache {
-fn cache_trim_for(&mut self, caller: Option<tr_torrent_id_t>) -> i32 {
+fn cache_trim_for(&mut self, torrents: &tr_torrents, caller: Option<tr_torrent_id_t>) -> i32 {
 //|     while (std::size(blocks_) > max_blocks_)
 //|     {
 while self.blocks_.len() > self.max_blocks_ {
 //|         if (auto const err = flush_biggest(); err != 0)
 //|         {
-{ let err = self.flush_biggest(caller); if err != 0 {
+{ let err = self.flush_biggest(torrents, caller); if err != 0 {
 //|             return err;
 return err;
 //|         }

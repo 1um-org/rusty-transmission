@@ -109,6 +109,10 @@ pub trait Watchdir {
     fn dirname(&self) -> &[u8];
     // [deviation: watchdir.006] [p6-fix: BUG-38] stands in for dynamic_cast<impl::BaseWatchdir*>: every implementation has a BaseWatchdir
     fn base_mut(&mut self) -> &mut BaseWatchdir;
+    // [deviation: watchdir.006] the tests set the retry duration through the trait object, with no downcast
+    fn set_retry_duration(&mut self, retry_duration: milliseconds) {
+        self.base_mut().setRetryDuration(retry_duration);
+    }
 }
 //|
 //| } // namespace libtransmission
@@ -253,16 +257,16 @@ impl BaseWatchdir {
         if action == Watchdir__Action::Retry {
 //|         auto const [iter, added] = pending_.try_emplace(std::string{ basename });
             // [deviation: watchdir.003]
-            let (iter, added) = match self.pending_.entry(basename.to_vec()) {
-                std::collections::btree_map::Entry::Vacant(e) => (e.insert(BaseWatchdir__Pending::new()) as *mut BaseWatchdir__Pending, true),
-                std::collections::btree_map::Entry::Occupied(e) => (e.into_mut() as *mut BaseWatchdir__Pending, false),
+            let (mut info, _added): (BaseWatchdir__Pending, bool) = match self.pending_.entry(basename.to_vec()) {
+                std::collections::btree_map::Entry::Vacant(e) => (*e.insert(BaseWatchdir__Pending::new()), true),
+                std::collections::btree_map::Entry::Occupied(e) => (*e.get(), false),
             };
+
 //|
 //|         auto const now = std::chrono::steady_clock::now();
             let now = steady_clock::now();
 //|         auto& info = iter->second;
-            // SAFETY: iter points into self.pending_, which is neither resized nor erased while info is in use (erase happens after its last use); the raw pointer only avoids overlapping borrows of self.
-            let info = unsafe { &mut *iter };
+            // [gap: info is a local copy of the Copy entry, written back after its last change]
 //|         ++info.strikes;
             info.strikes = info.strikes.wrapping_add(1);
 //|         info.last_kick_at = now;
@@ -290,7 +294,8 @@ impl BaseWatchdir {
 //|         {
             else {
 //|             setNextKickTime(info);
-                Self::setNextKickTime(info, self.retry_duration_);
+                Self::setNextKickTime(&mut info, self.retry_duration_);
+                self.pending_.insert(basename.to_vec(), info);
 //|             restartTimerIfPending();
                 self.restartTimerIfPending();
 //|         }

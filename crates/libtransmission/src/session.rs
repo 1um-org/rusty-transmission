@@ -7069,7 +7069,7 @@ pub fn tr_sessionSetCacheLimit_MB(session: *mut tr_session, mbytes: usize) {
 //|     session->cache->set_limit(Memory{ mbytes, Memory::Units::MBytes });
     // SAFETY: session is live; the cache exists once the session is initialised (as upstream)
     let _ = unsafe {
-        (*session).cache.as_deref_mut().unwrap().set_limit(crate::values::Memory::new__2(
+        (*session).cache.as_deref_mut().unwrap().set_limit(&(*session).torrents_, crate::values::Memory::new__2(
             mbytes as u64,
             crate::values::MemoryUnits::MBytes,
         ))
@@ -7862,7 +7862,7 @@ pub fn verify_add(&mut self, tor: *mut tr_torrent) {
 //|
 // [deviation: session.453] `const noexcept` becomes `&mut self`: upstream's unique_ptr<Cache> lets a const member call the non-const Cache; Rust's Option<Box<Cache>> does not.
 pub fn flush_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
-    let _ = self.cache.as_deref_mut().unwrap().flush_torrent(tor_id);
+    let _ = self.cache.as_deref_mut().unwrap().flush_torrent(&self.torrents_, tor_id);
 }
 //| void tr_session::close_torrent_files(tr_torrent_id_t const tor_id) noexcept
 //| {
@@ -7873,7 +7873,7 @@ pub fn flush_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
 // [deviation: session.459] a failed close-flush is logged and its blocks discarded, not dropped silently (DISKIO-B2).
 pub fn close_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
     let cache = self.cache.as_deref_mut().unwrap();
-    if cache.flush_torrent(tor_id) != 0 {
+    if cache.flush_torrent(&self.torrents_, tor_id) != 0 {
         tr_logAddError!(bformat!("Failed to flush torrent {}; its unwritten data is lost", tor_id));
         cache.discard_torrent(tor_id);
     }
@@ -7886,7 +7886,7 @@ pub fn close_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
 //| }
 //|
 pub fn close_torrent_file(&mut self, tor: &tr_torrent, file_num: tr_file_index_t) {
-    let _ = self.cache.as_deref_mut().unwrap().flush_file(tor, file_num);
+    let _ = self.cache.as_deref_mut().unwrap().flush_file(&self.torrents_, tor, file_num);
     self.openFiles().close_file(tor.id(), file_num);
 }
 }

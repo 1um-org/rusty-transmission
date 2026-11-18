@@ -31,6 +31,7 @@ use crate::error::*;
 use crate::file::*;
 //| #include <libtransmission/open-files.h>
 use crate::open_files::*;
+use crate::session::tr_session;
 //| #include <libtransmission/tr-strbuf.h>
 use crate::tr_strbuf::*;
 //|
@@ -51,10 +52,14 @@ const PreallocateFull: tr_open_files__Preallocation = tr_open_files__Preallocati
 //|
 //| TEST_F(OpenFilesTest, getCachedFailsIfNotCached)
 //| {
+// One place for the fixture's raw session pointer; it is live for the whole test (owned by the fixture).
+fn sess<'a>(session: *mut tr_session) -> &'a mut tr_session {
+    // SAFETY: the session is the one opened in SetUp, alive until TearDown; tests are single-threaded.
+    unsafe { &mut *session }
+}
 TEST_F!(OpenFilesTest, getCachedFailsIfNotCached, |this| {
 //|     auto const fd = session_->openFiles().get(0, 0, false);
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let fd = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let fd = sess(this.session_).openFiles().get(0, 0, false);
 //|     EXPECT_FALSE(fd);
 EXPECT_FALSE!(fd.is_some());
 //| }
@@ -72,14 +77,12 @@ SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
 //|     // confirm that it's not pre-cached
 //|     EXPECT_FALSE(session_->openFiles().get(0, 0, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let cached = sess(this.session_).openFiles().get(0, 0, false);
 EXPECT_FALSE!(cached.is_some());
 //|
 //|     // confirm that we can cache the file
 //|     auto fd = session_->openFiles().get(0, 0, false, filename, PreallocateFull, std::size(Contents));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut fd = unsafe { (*this.session_).openFiles() }.get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
+let mut fd = sess(this.session_).openFiles().get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
 //|     EXPECT_TRUE(fd.has_value());
 EXPECT_TRUE!(fd.is_some());
 //|     assert(fd.has_value());
@@ -112,16 +115,13 @@ let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
 //|     EXPECT_FALSE(session_->openFiles().get(0, 0, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let cached = sess(this.session_).openFiles().get(0, 0, false);
 EXPECT_FALSE!(cached.is_some());
 //|     EXPECT_TRUE(session_->openFiles().get(0, 0, false, filename, PreallocateFull, std::size(Contents)));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
+let cached = sess(this.session_).openFiles().get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
 EXPECT_TRUE!(cached.is_some());
 //|     EXPECT_TRUE(session_->openFiles().get(0, 0, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let cached = sess(this.session_).openFiles().get(0, 0, false);
 EXPECT_TRUE!(cached.is_some());
 //| }
 });
@@ -137,15 +137,12 @@ let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
 //|     EXPECT_FALSE(session_->openFiles().get(0, 0, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let cached = sess(this.session_).openFiles().get(0, 0, false);
 EXPECT_FALSE!(cached.is_some());
 //|     auto const fd1 = session_->openFiles().get(0, 0, false, filename, PreallocateFull, std::size(Contents));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let fd1 = unsafe { (*this.session_).openFiles() }.get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
+let fd1 = sess(this.session_).openFiles().get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
 //|     auto const fd2 = session_->openFiles().get(0, 0, false);
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let fd2 = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let fd2 = sess(this.session_).openFiles().get(0, 0, false);
 //|     EXPECT_TRUE(fd1.has_value());
 EXPECT_TRUE!(fd1.is_some());
 //|     EXPECT_TRUE(fd2.has_value());
@@ -171,22 +168,18 @@ SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
 //|     // cache it in ro mode
 //|     EXPECT_FALSE(session_->openFiles().get(0, 0, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let cached = sess(this.session_).openFiles().get(0, 0, false);
 EXPECT_FALSE!(cached.is_some());
 //|     EXPECT_TRUE(session_->openFiles().get(0, 0, false, filename, PreallocateFull, std::size(Contents)));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
+let cached = sess(this.session_).openFiles().get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
 EXPECT_TRUE!(cached.is_some());
 //|
 //|     // now try to get it in r/w mode
 //|     EXPECT_TRUE(session_->openFiles().get(0, 0, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let cached = sess(this.session_).openFiles().get(0, 0, false);
 EXPECT_TRUE!(cached.is_some());
 //|     EXPECT_FALSE(session_->openFiles().get(0, 0, true));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, true);
+let cached = sess(this.session_).openFiles().get(0, 0, true);
 EXPECT_FALSE!(cached.is_some());
 //| }
 });
@@ -203,8 +196,7 @@ SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
 //|     // cache a file read-only mode
 //|     auto fd = session_->openFiles().get(0, 0, false, filename, PreallocateFull, std::size(Contents));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut fd = unsafe { (*this.session_).openFiles() }.get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
+let mut fd = sess(this.session_).openFiles().get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
 //|     EXPECT_TRUE(fd.has_value());
 EXPECT_TRUE!(fd.is_some());
 //|     assert(fd.has_value());
@@ -231,16 +223,14 @@ let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.
 EXPECT_FALSE!(tr_sys_path_exists__2(&filename, None));
 //|
 //|     auto fd = session_->openFiles().get(0, 0, false);
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let mut fd = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let mut fd = sess(this.session_).openFiles().get(0, 0, false);
 //|     EXPECT_FALSE(fd);
 EXPECT_FALSE!(fd.is_some());
 //|     EXPECT_FALSE(tr_sys_path_exists(filename));
 EXPECT_FALSE!(tr_sys_path_exists__2(&filename, None));
 //|
 //|     fd = session_->openFiles().get(0, 0, true, filename, PreallocateFull, std::size(Contents));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-fd = unsafe { (*this.session_).openFiles() }.get__2(0, 0, true, filename.sv(), PreallocateFull, Contents.len() as u64);
+fd = sess(this.session_).openFiles().get__2(0, 0, true, filename.sv(), PreallocateFull, Contents.len() as u64);
 //|     EXPECT_TRUE(fd.has_value());
 EXPECT_TRUE!(fd.is_some());
 //|     assert(fd.has_value());
@@ -264,23 +254,19 @@ SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
 //|     // cache a file read-only mode
 //|     EXPECT_TRUE(session_->openFiles().get(0, 0, false, filename, PreallocateFull, std::size(Contents)));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
+let cached = sess(this.session_).openFiles().get__2(0, 0, false, filename.sv(), PreallocateFull, Contents.len() as u64);
 EXPECT_TRUE!(cached.is_some());
 //|     EXPECT_TRUE(session_->openFiles().get(0, 0, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let cached = sess(this.session_).openFiles().get(0, 0, false);
 EXPECT_TRUE!(cached.is_some());
 //|
 //|     // close the file
 //|     session_->openFiles().close_file(0, 0);
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-unsafe { (*this.session_).openFiles() }.close_file(0, 0);
+sess(this.session_).openFiles().close_file(0, 0);
 //|
 //|     // confirm that its fd is no longer cached
 //|     EXPECT_FALSE(session_->openFiles().get(0, 0, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(0, 0, false);
+let cached = sess(this.session_).openFiles().get(0, 0, false);
 EXPECT_FALSE!(cached.is_some());
 //| }
 });
@@ -298,8 +284,7 @@ let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/a.txt")));
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|     EXPECT_TRUE(session_->openFiles().get(TorId, 1, false, filename, PreallocateFull, std::size(Contents)));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get__2(TorId, 1, false, filename.sv(), PreallocateFull, Contents.len() as u64);
+let cached = sess(this.session_).openFiles().get__2(TorId, 1, false, filename.sv(), PreallocateFull, Contents.len() as u64);
 EXPECT_TRUE!(cached.is_some());
 //|
 //|     filename.assign(sandboxDir(), "/b.txt");
@@ -307,34 +292,27 @@ filename.assign((&this.base.sandboxDir(), sv!("/b.txt")));
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|     EXPECT_TRUE(session_->openFiles().get(TorId, 3, false, filename, PreallocateFull, std::size(Contents)));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get__2(TorId, 3, false, filename.sv(), PreallocateFull, Contents.len() as u64);
+let cached = sess(this.session_).openFiles().get__2(TorId, 3, false, filename.sv(), PreallocateFull, Contents.len() as u64);
 EXPECT_TRUE!(cached.is_some());
 //|
 //|     // confirm that closing a different torrent does not affect these files
 //|     session_->openFiles().close_torrent(TorId + 1);
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-unsafe { (*this.session_).openFiles() }.close_torrent(TorId + 1);
+sess(this.session_).openFiles().close_torrent(TorId + 1);
 //|     EXPECT_TRUE(session_->openFiles().get(TorId, 1, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(TorId, 1, false);
+let cached = sess(this.session_).openFiles().get(TorId, 1, false);
 EXPECT_TRUE!(cached.is_some());
 //|     EXPECT_TRUE(session_->openFiles().get(TorId, 3, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(TorId, 3, false);
+let cached = sess(this.session_).openFiles().get(TorId, 3, false);
 EXPECT_TRUE!(cached.is_some());
 //|
 //|     // confirm that closing this torrent closes and uncaches the files
 //|     session_->openFiles().close_torrent(TorId);
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-unsafe { (*this.session_).openFiles() }.close_torrent(TorId);
+sess(this.session_).openFiles().close_torrent(TorId);
 //|     EXPECT_FALSE(session_->openFiles().get(TorId, 1, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(TorId, 1, false);
+let cached = sess(this.session_).openFiles().get(TorId, 1, false);
 EXPECT_FALSE!(cached.is_some());
 //|     EXPECT_FALSE(session_->openFiles().get(TorId, 3, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get(TorId, 3, false);
+let cached = sess(this.session_).openFiles().get(TorId, 3, false);
 EXPECT_FALSE!(cached.is_some());
 //| }
 });
@@ -361,8 +339,7 @@ while i < LargerThanCacheLimit {
 // [deviation: open_files_test.001]
 let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), &bformat!("/file-{}.txt", i)));
 //|         EXPECT_TRUE(session_->openFiles().get(TorId, i, true, filename, PreallocateFull, std::size(Contents)));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-let cached = unsafe { (*this.session_).openFiles() }.get__2(TorId, i as usize, true, filename.sv(), PreallocateFull, Contents.len() as u64);
+let cached = sess(this.session_).openFiles().get__2(TorId, i as usize, true, filename.sv(), PreallocateFull, Contents.len() as u64);
 EXPECT_TRUE!(cached.is_some());
 //|     }
 i += 1;
@@ -386,8 +363,7 @@ while i < LargerThanCacheLimit {
 // [deviation: open_files_test.002]
 let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), &bformat!("/file-{}.txt", i)));
 //|         results[i] = static_cast<bool>(session_->openFiles().get(TorId, i, false));
-// SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
-results[i as usize] = unsafe { (*this.session_).openFiles() }.get(TorId, i as usize, false).is_some();
+results[i as usize] = sess(this.session_).openFiles().get(TorId, i as usize, false).is_some();
 //|     }
 i += 1;
 }

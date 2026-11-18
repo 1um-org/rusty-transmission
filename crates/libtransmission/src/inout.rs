@@ -467,8 +467,8 @@ let block_len: u32 = tor.block_size(block);
 //|         if (auto const success = cache->read_block(tor, block_loc, block_len, std::data(buffer)) == 0; !success)
 //|         {
 // [deviation: cache.005]
-// SAFETY: tor.session is the live session that owns this torrent, as upstream; the cache slot is re-borrowed per block, and only a raw Cache pointer is passed on, so no &mut is held across tr_ioRead.
-{ let success = unsafe { crate::cache::Cache::read_block((*(&raw mut (*tor.session).cache)).as_deref_mut().unwrap() as *mut crate::cache::Cache, tor, &block_loc, block_len as usize, buffer.as_mut_ptr()) } == 0; if !success {
+// SAFETY: tor.session is the live session that owns this torrent, as upstream; only the boxed Cache and the registry field are borrowed (re-borrowed per block), never the whole session, so nothing is held across tr_ioRead's own session access.
+{ let success = unsafe { (*tor.session).cache.as_deref_mut().unwrap().read_block_slice(&(*tor.session).torrents_, tor, &block_loc, &mut buffer[..block_len as usize]) } == 0; if !success {
 //|             return {};
 return None;
 //|         }

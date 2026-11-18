@@ -13,6 +13,7 @@ use crate::cache::*;
 use crate::inout::*;
 use crate::session::tr_session;
 use crate::torrent::tr_torrent;
+use crate::torrents::tr_torrents;
 use crate::block_info::*;
 use crate::transmission::*;
 use super::test_fixtures::*;
@@ -34,9 +35,11 @@ TEST_F!(SessionTest, cacheTrimErrorOnSessionThreadIsDeterministic, |this| {
             let tor: &mut tr_torrent = unsafe { &mut *tor };
             // SAFETY: as above; the cache is owned by the live session.
             let cache: &mut Cache = unsafe { (*session).cache.as_deref_mut().unwrap() };
+            // SAFETY: as above; the registry is a different field of the live session.
+            let torrents: &tr_torrents = unsafe { &(*session).torrents_ };
             let bs = tr_block_info::BlockSize as usize;
             let tor_id = tor.id();
-            let _ = cache.set_limit(crate::values::Memory::new__2(32, crate::values::MemoryUnits::KBytes));
+            let _ = cache.set_limit(torrents, crate::values::Memory::new__2(32, crate::values::MemoryUnits::KBytes));
             let dir = String::from_utf8(tor.current_dir().sv().to_vec()).unwrap();
             for f in 0..tor.file_count() {
                 // SAFETY: session is live; see above.
@@ -45,10 +48,10 @@ TEST_F!(SessionTest, cacheTrimErrorOnSessionThreadIsDeterministic, |this| {
             let sub = std::path::Path::new(&dir).join("files-filled-with-zeroes");
             std::fs::remove_dir_all(&sub).unwrap();
             std::fs::write(&sub, b"x").unwrap();
-            let e0 = cache.write_block(tor_id, 0, Some(Box::new(vec![7u8; bs])));
-            let e1 = cache.write_block(tor_id, 1, Some(Box::new(vec![8u8; bs])));
+            let e0 = cache.write_block_in(torrents, tor_id, 0, Some(Box::new(vec![7u8; bs])));
+            let e1 = cache.write_block_in(torrents, tor_id, 1, Some(Box::new(vec![8u8; bs])));
             // a write for another torrent trims the span; the error must not reach that writer
-            let e2 = cache.write_block(9999, 0, Some(Box::new(vec![1u8; bs])));
+            let e2 = cache.write_block_in(torrents, 9999, 0, Some(Box::new(vec![1u8; bs])));
             let _ = tx.send((e0, e1, e2, 0));
         }, ());
     }

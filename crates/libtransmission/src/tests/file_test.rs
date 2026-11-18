@@ -1,4 +1,5 @@
 use crate::*;
+use std::os::unix::ffi::OsStrExt;
 //@ upstream: tests/libtransmission/file-test.cc
 //| // This file Copyright (C) 2013-2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -113,7 +114,8 @@ impl FileTest {
 // [no-equivalent: preprocessor directive]
 //|         return symlink(src_path, dst_path) != -1;
         // SAFETY: src_path and dst_path are NUL-terminated strings, as the callers pass them.
-        return unsafe { libc::symlink(src_path, dst_path) != -1 };
+        let (src, dst) = unsafe { (std::ffi::CStr::from_ptr(src_path), std::ffi::CStr::from_ptr(dst_path)) };
+        return std::os::unix::fs::symlink(std::ffi::OsStr::from_bytes(src.to_bytes()), std::ffi::OsStr::from_bytes(dst.to_bytes())).is_ok();
 //| #else
 // [no-equivalent-block: out-of-scope platform]
 //|         auto const wide_src_path = tr_win32_utf8_to_native(src_path);
@@ -136,7 +138,8 @@ impl FileTest {
 // [no-equivalent: preprocessor directive]
 //|         return link(src_path, dst_path) != -1;
         // SAFETY: src_path and dst_path are NUL-terminated strings, as the callers pass them.
-        return unsafe { libc::link(src_path, dst_path) != -1 };
+        let (src, dst) = unsafe { (std::ffi::CStr::from_ptr(src_path), std::ffi::CStr::from_ptr(dst_path)) };
+        return std::fs::hard_link(std::ffi::OsStr::from_bytes(src.to_bytes()), std::ffi::OsStr::from_bytes(dst.to_bytes())).is_ok();
 //| #else
 // [no-equivalent-block: out-of-scope platform]
 //|         auto const wide_src_path = tr_win32_utf8_to_native(src_path);
@@ -225,11 +228,10 @@ impl FileTest {
 //| #ifndef _WIN32
 // [no-equivalent: preprocessor directive]
 //|         struct stat sb = {};
-        // SAFETY: libc::stat is plain data for which all-zero bytes are a valid value.
-        let mut sb: libc::stat = unsafe { std::mem::zeroed() };
+        // SAFETY: path is a NUL-terminated string, as the callers pass it.
+        let path = unsafe { std::ffi::CStr::from_ptr(path) };
 //|         return stat(path, &sb) != -1 && (sb.st_mode & 0777) == permissions;
-        // SAFETY: path is a NUL-terminated string and sb is a valid stat buffer.
-        return unsafe { libc::stat(path, &mut sb) != -1 } && ((sb.st_mode as u32) & 0o777) == permissions;
+        return match std::fs::metadata(std::ffi::OsStr::from_bytes(path.to_bytes())) { Ok(m) => (std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o777) == permissions, Err(_) => false };
 //| #else
 // [no-equivalent-block: out-of-scope platform]
 //|         /* No UNIX permissions on Windows */
@@ -1719,8 +1721,7 @@ TEST_F!(FileTest, fileCopy, |this| {
 //|
 //|     // source file exists but is inaccessible
 //|     (void)chmod(path1, 0);
-    // SAFETY: path1 is a NUL-terminated path held by tr_pathbuf, and chmod only reads it.
-    let _ = unsafe { libc::chmod(path1.operator_auto() as *const c_char, 0) };
+    let _ = std::fs::set_permissions(std::str::from_utf8(path1.sv()).unwrap(), std::os::unix::fs::PermissionsExt::from_mode(0));
 //|     EXPECT_FALSE(tr_sys_path_copy(path1, test_dir, &error));
     EXPECT_FALSE!(tr_sys_path_copy(path1.operator_auto() as *const c_char, test_dir.operator_auto() as *const c_char, Some(&mut error)));
 //|     EXPECT_TRUE(error);
@@ -1728,8 +1729,7 @@ TEST_F!(FileTest, fileCopy, |this| {
 //|     error = {};
     error = tr_error::new();
 //|     (void)chmod(path1, 0600);
-    // SAFETY: path1 is a NUL-terminated path held by tr_pathbuf, and chmod only reads it.
-    let _ = unsafe { libc::chmod(path1.operator_auto() as *const c_char, 0o600) };
+    let _ = std::fs::set_permissions(std::str::from_utf8(path1.sv()).unwrap(), std::os::unix::fs::PermissionsExt::from_mode(0o600));
 //|
 //|     // source file exists but target is invalid
 //|     EXPECT_FALSE(tr_sys_path_copy(path1, test_dir, &error));

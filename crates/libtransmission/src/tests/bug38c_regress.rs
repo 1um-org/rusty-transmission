@@ -1,8 +1,8 @@
 //! BUG-38 (inout part) regression test. Not translated.
-use crate::*;
 use crate::inout::*;
 use crate::shim::gtest::*;
 use crate::tests::test_fixtures::*;
+use crate::*;
 
 pub type Bug38cTest = SessionTest;
 

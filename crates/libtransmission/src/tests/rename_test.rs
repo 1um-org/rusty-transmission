@@ -61,6 +61,15 @@ use crate::shim::gtest::*;
 //| {
 // [no-equivalent: namespace flattened]
 //|
+// One place for the test's raw torrent pointer; it is live for the whole test (owned by the session).
+fn torr<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
+    // SAFETY: tor is the live torrent the test created; the session outlives the test body.
+    unsafe { &*tor }
+}
+fn torr_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
+    // SAFETY: as torr; the test body is the only user of the torrent at that point.
+    unsafe { &mut *tor }
+}
 //| class RenameTest : public SessionTest
 //| {
 //|     static auto constexpr MaxWaitMsec = 3000;
@@ -172,8 +181,7 @@ impl RenameTest {
     pub(crate) fn testFileExistsAndConsistsOfThisString(tor: *const tr_torrent, file_index: tr_file_index_t, str: &[u8]) -> bool {
 //|         if (auto const found = tor->find_file(file_index); found)
 //|         {
-        // SAFETY: tor is the live torrent the caller passes in.
-        { let found = unsafe { (*tor).find_file(file_index) }; if found.is_some() {
+        { let found = torr(tor).find_file(file_index); if found.is_some() {
 //|             EXPECT_TRUE(tr_sys_path_exists(found->filename()));
             EXPECT_TRUE!(tr_sys_path_exists__2(found.as_ref().unwrap().filename(), None));
 //|             auto contents = std::vector<char>{};
@@ -206,8 +214,7 @@ impl RenameTest {
 //|         EXPECT_EQ(total_size, tst->leftUntilDone);
         EXPECT_EQ!(total_size, tst.leftUntilDone);
 //|         EXPECT_EQ(total_size, tor->total_size());
-        // SAFETY: tor is the live torrent the caller passes in.
-        let total_size_now = unsafe { (*tor).total_size() };
+        let total_size_now = torr(tor).total_size();
         EXPECT_EQ!(total_size, total_size_now);
 //|         EXPECT_EQ(0, tst->haveValid);
         EXPECT_EQ!(0, tst.haveValid);
@@ -285,8 +292,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|
 //|     // sanity check the info
 //|     EXPECT_EQ(tr_file_index_t{ 1 }, tor->file_count());
-    // SAFETY: tor is the live torrent returned by createTorrentFromBase64Metainfo above.
-    let file_count_now = unsafe { (*tor).file_count() };
+    let file_count_now = torr(tor).file_count();
     EXPECT_EQ!(1, file_count_now);
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentFile(tor, 0).name);
     EXPECT_STREQ!(c"hello-world.txt", cs_opt(tr_torrentFile(tor, 0).name));
@@ -298,8 +304,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
     RenameTest::expectHaveNone(tor, TotalSize as u64);
 //|
 //|     createSingleFileTorrentContents(tor->current_dir().sv());
-    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
-    RenameTest::createSingleFileTorrentContents(unsafe { (*tor).current_dir() }.sv());
+    RenameTest::createSingleFileTorrentContents(torr(tor).current_dir().sv());
 //|
 //|     // sanity check the stats again, now that we've added the file
 //|     blockingTorrentVerify(tor);
@@ -349,8 +354,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     ***/
 //|
 //|     auto tmpstr = tr_pathbuf{ tor->current_dir(), "/hello-world.txt" };
-    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
-    let mut tmpstr = tr_pathbuf::new__2((unsafe { (*tor).current_dir() }.sv(), sv!("/hello-world.txt")));
+    let mut tmpstr = tr_pathbuf::new__2((torr(tor).current_dir().sv(), sv!("/hello-world.txt")));
 //|     EXPECT_TRUE(tr_sys_path_exists(tmpstr));
     EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentName(tor));
@@ -368,8 +372,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     EXPECT_EQ(std::string::npos, torrent_filename.find("foobar")); // confirm torrent file hasn't changed
     EXPECT_EQ!(SV_NPOS, sv_find(&torrent_filename, sv!("foobar")));
 //|     tmpstr.assign(tor->current_dir(), "/foobar");
-    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
-    tmpstr.assign((unsafe { (*tor).current_dir() }.sv(), sv!("/foobar")));
+    tmpstr.assign((torr(tor).current_dir().sv(), sv!("/foobar")));
 //|     EXPECT_TRUE(tr_sys_path_exists(tmpstr)); // confirm the file's name is now 'foobar' on the disk
     EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 0, "hello, world!\n")); // confirm the contents are right
@@ -396,8 +399,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     ***/
 //|
 //|     tmpstr.assign(tor->current_dir(), "/foobar");
-    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
-    tmpstr.assign((unsafe { (*tor).current_dir() }.sv(), sv!("/foobar")));
+    tmpstr.assign((torr(tor).current_dir().sv(), sv!("/foobar")));
 //|     EXPECT_TRUE(tr_sys_path_exists(tmpstr));
     EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "foobar", "hello-world.txt"));
@@ -475,12 +477,10 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|     EXPECT_STREQ("Felidae", tr_torrentName(tor));
     EXPECT_STREQ!(c"Felidae", cs_opt(tr_torrentName(tor)));
 //|     EXPECT_EQ(TotalSize, tor->total_size());
-    // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    let total_size_now = unsafe { (*tor).total_size() };
+    let total_size_now = torr(tor).total_size();
     EXPECT_EQ!(TotalSize as u64, total_size_now);
 //|     EXPECT_EQ(tr_file_index_t{ 4 }, tor->file_count());
-    // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    let file_count_now = unsafe { (*tor).file_count() };
+    let file_count_now = torr(tor).file_count();
     EXPECT_EQ!(4, file_count_now);
 //|
 //|     for (tr_file_index_t i = 0; i < 4; ++i)
@@ -503,8 +503,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
 //|
 //|     // build the local data
 //|     createMultifileTorrentContents(tor->current_dir().sv());
-    // SAFETY: tor is live; current_dir() returns the interned directory string by value.
-    RenameTest::createMultifileTorrentContents(unsafe { (*tor).current_dir() }.sv());
+    RenameTest::createMultifileTorrentContents(torr(tor).current_dir().sv());
 //|
 //|     // sanity check the (full) stats
 //|     blockingTorrentVerify(tor);
@@ -575,8 +574,7 @@ TEST_F!(RenameTest, multifileTorrent, |this| {
     resume::save(tor, &resume_helper);
 //|     // this is a bit dodgy code-wise, but let's make sure the .resume file got the name
 //|     tor->set_file_subpath(1, "gabba gabba hey"sv);
-    // SAFETY: tor is live; resume_helper still refers to *tor, as upstream does, and is not used again before resume::load below.
-    unsafe { (*tor).set_file_subpath(1, sv!("gabba gabba hey")) };
+    torr_mut(tor).set_file_subpath(1, sv!("gabba gabba hey"));
 //|     auto const loaded = tr_resume::load(tor, resume_helper, tr_resume::All, *ctor);
     // SAFETY: ctor is live; it is freed only in the cleanup at the end of this test.
     let loaded = resume::load(tor, &mut resume_helper, resume::All, unsafe { &*ctor });
@@ -819,28 +817,22 @@ TEST_F!(RenameTest, partialFile, |this| {
 //|     auto* tor = zeroTorrentInit(ZeroTorrentState::Partial);
     let mut tor = this.base.zeroTorrentInit(SessionTest__ZeroTorrentState::Partial);
 //|     EXPECT_EQ(TotalSize, tor->total_size());
-    // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    let total_size_now = unsafe { (*tor).total_size() };
+    let total_size_now = torr(tor).total_size();
     EXPECT_EQ!(TotalSize, total_size_now);
 //|     EXPECT_EQ(PieceSize, tor->piece_size());
-    // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    let piece_size_now = unsafe { (*tor).piece_size() };
+    let piece_size_now = torr(tor).piece_size();
     EXPECT_EQ!(PieceSize, piece_size_now);
 //|     EXPECT_EQ(PieceCount, tor->piece_count());
-    // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    let piece_count_now = unsafe { (*tor).piece_count() };
+    let piece_count_now = torr(tor).piece_count();
     EXPECT_EQ!(PieceCount, piece_count_now);
 //|     EXPECT_EQ("files-filled-with-zeroes/1048576"sv, tor->file_subpath(0));
-    // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    let subpath0 = unsafe { (*tor).file_subpath(0) };
+    let subpath0 = torr(tor).file_subpath(0);
     EXPECT_EQ!(sv!("files-filled-with-zeroes/1048576"), subpath0);
 //|     EXPECT_EQ("files-filled-with-zeroes/4096"sv, tor->file_subpath(1));
-    // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    let subpath1 = unsafe { (*tor).file_subpath(1) };
+    let subpath1 = torr(tor).file_subpath(1);
     EXPECT_EQ!(sv!("files-filled-with-zeroes/4096"), subpath1);
 //|     EXPECT_EQ("files-filled-with-zeroes/512"sv, tor->file_subpath(2));
-    // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-    let subpath2 = unsafe { (*tor).file_subpath(2) };
+    let subpath2 = torr(tor).file_subpath(2);
     EXPECT_EQ!(sv!("files-filled-with-zeroes/512"), subpath2);
 //|     EXPECT_NE(0, tr_torrentFile(tor, 0).have);
     EXPECT_NE!(0, tr_torrentFile(tor, 0).have);
@@ -880,8 +872,7 @@ TEST_F!(RenameTest, partialFile, |this| {
     let mut i: tr_file_index_t = 0;
     while i < 3 {
 //|         EXPECT_EQ(strings[i], tor->file_subpath(i));
-        // SAFETY: tor is the live torrent from the setup above; it is removed only at the end of this test.
-        let subpath_i = unsafe { (*tor).file_subpath(i) };
+        let subpath_i = torr(tor).file_subpath(i);
         EXPECT_EQ!(strings[i], subpath_i);
 //|     }
         i = i.wrapping_add(1);
@@ -895,8 +886,7 @@ TEST_F!(RenameTest, partialFile, |this| {
     let mut i: tr_file_index_t = 0;
     while i < 3 {
 //|         auto const expected = tr_pathbuf{ tor->current_dir(), '/', strings[i] };
-        // SAFETY: tor is live; current_dir() returns the interned directory string by value.
-        let expected = tr_pathbuf::new__2((unsafe { (*tor).current_dir() }.sv(), b'/', strings[i]));
+        let expected = tr_pathbuf::new__2((torr(tor).current_dir().sv(), b'/', strings[i]));
 //|         auto const actual = tr_torrentFindFile(tor, i);
         let actual = tr_torrentFindFile(tor, i);
 //|         EXPECT_EQ(expected, actual);

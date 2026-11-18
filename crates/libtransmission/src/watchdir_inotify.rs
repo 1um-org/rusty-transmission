@@ -154,6 +154,12 @@ impl Drop for INotifyWatchdir {
 // [no-equivalent: access specifier]
 //|     void init(struct event_base* evbase)
 //|     {
+// The text of an errno value, as tr_strerror gives it (std's Display adds an " (os error N)" suffix, cut here).
+fn errno_message(code: i32) -> Vec<u8> {
+    let full = std::io::Error::from_raw_os_error(code).to_string();
+    let suffix = format!(" (os error {})", code);
+    full.strip_suffix(suffix.as_str()).unwrap_or(full.as_str()).as_bytes().to_vec()
+}
 impl INotifyWatchdir {
     fn init(&mut self, evbase: *mut event_base) {
 //|         infd_ = inotify_init();
@@ -171,13 +177,12 @@ impl INotifyWatchdir {
 //|                     fmt::arg("error", tr_strerror(error_code)),
 //|                     fmt::arg("error_code", error_code)));
             // [deviation: watchdir_inotify.001]
-            // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
-            let error_str = unsafe { cstr_to_sv(tr_strerror(error_code)) };
+            let error_str = errno_message(error_code);
             tr_logAddError!(shim::fmt_runtime(
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
                     ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
-                    ("error", &B(error_str) as &dyn std::fmt::Display),
+                    ("error", &B(&error_str) as &dyn std::fmt::Display),
                     ("error_code", &error_code as &dyn std::fmt::Display),
                 ]
             ));
@@ -201,13 +206,12 @@ impl INotifyWatchdir {
 //|                     fmt::arg("error", tr_strerror(error_code)),
 //|                     fmt::arg("error_code", error_code)));
             // [deviation: watchdir_inotify.002]
-            // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
-            let error_str = unsafe { cstr_to_sv(tr_strerror(error_code)) };
+            let error_str = errno_message(error_code);
             tr_logAddError!(shim::fmt_runtime(
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
                     ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
-                    ("error", &B(error_str) as &dyn std::fmt::Display),
+                    ("error", &B(&error_str) as &dyn std::fmt::Display),
                     ("error_code", &error_code as &dyn std::fmt::Display),
                 ]
             ));
@@ -231,13 +235,12 @@ impl INotifyWatchdir {
 //|                     fmt::arg("error", tr_strerror(error_code)),
 //|                     fmt::arg("error_code", error_code)));
             // [deviation: watchdir_inotify.003]
-            // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
-            let error_str = unsafe { cstr_to_sv(tr_strerror(error_code)) };
+            let error_str = errno_message(error_code);
             tr_logAddError!(shim::fmt_runtime(
                 __!(b"Couldn't watch '{path}': {error} ({error_code})"),
                 &[
                     ("path", &B(self.base.dirname()) as &dyn std::fmt::Display),
-                    ("error", &B(error_str) as &dyn std::fmt::Display),
+                    ("error", &B(&error_str) as &dyn std::fmt::Display),
                     ("error_code", &error_code as &dyn std::fmt::Display),
                 ]
             ));
@@ -275,8 +278,7 @@ impl INotifyWatchdir {
 impl INotifyWatchdir {
     fn handleInotifyEvent(&mut self, event: *mut bufferevent) {
 //|         auto ev = inotify_event{};
-        // SAFETY: inotify_event is a plain C struct for which all-zero is a valid value.
-        let mut ev: libc::inotify_event = unsafe { std::mem::zeroed() };
+        let mut ev: libc::inotify_event = libc::inotify_event { wd: 0, mask: 0, cookie: 0, len: 0 };
 //|         auto name = std::string{};
         let mut name: Vec<u8> = Vec::new();
 //|
@@ -299,12 +301,11 @@ impl INotifyWatchdir {
 //|                         fmt::arg("error", tr_strerror(error_code)),
 //|                         fmt::arg("error_code", error_code)));
                 // [deviation: watchdir_inotify.004]
-                // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
-                let error_str = unsafe { cstr_to_sv(tr_strerror(error_code)) };
+                let error_str = errno_message(error_code);
                 tr_logAddError!(shim::fmt_runtime(
                     __!(b"Couldn't read event: {error} ({error_code})"),
                     &[
-                        ("error", &B(error_str) as &dyn std::fmt::Display),
+                        ("error", &B(&error_str) as &dyn std::fmt::Display),
                         ("error_code", &error_code as &dyn std::fmt::Display),
                     ]
                 ));
@@ -358,12 +359,11 @@ impl INotifyWatchdir {
 //|                         fmt::arg("error", tr_strerror(error_code)),
 //|                         fmt::arg("error_code", error_code)));
                 // [deviation: watchdir_inotify.006]
-                // SAFETY: tr_strerror returns a valid NUL-terminated string; cstr_to_sv only reads it
-                let error_str = unsafe { cstr_to_sv(tr_strerror(error_code)) };
+                let error_str = errno_message(error_code);
                 tr_logAddError!(shim::fmt_runtime(
                     __!(b"Couldn't read filename: {error} ({error_code})"),
                     &[
-                        ("error", &B(error_str) as &dyn std::fmt::Display),
+                        ("error", &B(&error_str) as &dyn std::fmt::Display),
                         ("error_code", &error_code as &dyn std::fmt::Display),
                     ]
                 ));

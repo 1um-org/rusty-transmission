@@ -158,9 +158,9 @@ impl WatchDirTest {
         let mut watchdir = watchdir;
         // [gap: dynamic_cast to impl::BaseWatchdir via as_any_mut on the Watchdir trait object]
         // [deviation: watchdir_test.002]
-        if let Some(base_watchdir) = watchdir.as_mut().and_then(|w| base_watchdir_of(&mut **w)) {
+        if let Some(base_watchdir) = watchdir.as_mut() {
 //|             base_watchdir->setRetryDuration(RetryDuration);
-            base_watchdir.setRetryDuration(RetryDuration);
+            base_watchdir.set_retry_duration(RetryDuration);
 //|         }
         }
 //|
@@ -243,11 +243,6 @@ impl Drop for EvBaseOwner {
         // SAFETY: the pointer came from event_base_new() and is freed exactly once, by the last owner (event_base_free deleter).
         unsafe { event_base_free(self.0) };
     }
-}
-// [deviation: watchdir_test.002]
-fn base_watchdir_of(w: &mut dyn Watchdir) -> Option<&mut crate::watchdir_base::r#impl::BaseWatchdir> {
-    // [p6-fix: BUG-38] Watchdir::base_mut stands in for dynamic_cast<impl::BaseWatchdir*> (no layout cast)
-    Some(w.base_mut())
 }
 // [deviation: watchdir_test.005]
 impl WithParam<WatchMode> for WatchDirTest {
@@ -480,11 +475,11 @@ TEST_P!(#[ignore] WatchDirTest, DISABLED_retry, |this| {
 //|     auto* const base_watchdir = dynamic_cast<impl::BaseWatchdir*>(watchdir.get());
     // [gap: dynamic_cast to impl::BaseWatchdir via as_any_mut on the Watchdir trait object]
     // [deviation: watchdir_test.002]
-    let base_watchdir = base_watchdir_of(&mut **watchdir.as_mut().unwrap());
+    let base_watchdir = watchdir.as_mut();
 //|     ASSERT_TRUE(base_watchdir != nullptr);
     ASSERT_TRUE!(base_watchdir.is_some());
 //|     base_watchdir->setRetryDuration(FastRetryWaitTime);
-    base_watchdir.unwrap().setRetryDuration(FastRetryWaitTime);
+    base_watchdir.unwrap().set_retry_duration(FastRetryWaitTime);
 //|
 //|     processEvents(SlowRetryWaitTime);
     this.processEvents(SlowRetryWaitTime);
