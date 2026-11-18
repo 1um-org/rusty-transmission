@@ -1,0 +1,60 @@
+== after fix: lib tests bug31
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.62s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 5 tests
+test tests::variant_test::bug31_add_raw_takes_slices ... ok
+test tests::variant_test::bug31_benc_inplace_strings_outlive_input ... ok
+test tests::variant_test::bug31_list_and_dict_reserve_are_total_capacity ... ok
+test tests::variant_test::bug31_map_reserve_is_total_capacity ... ok
+test tests::variant_test::bug31_merge_does_not_overallocate ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 962 filtered out; finished in 0.00s
+
+== doctests variant (compile_fail)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.61s
+   Doc-tests libtransmission
+
+running 2 tests
+test crates/libtransmission/src/variant.rs - variant::tr_variant::unmanaged_string (line 544) - compile fail ... ok
+test crates/libtransmission/src/variant.rs - variant::tr_variant::value_if__2 (line 928) - compile fail ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.05s
+
+
+== compile_fail reasons (stable rustdoc does not check error codes, so the two doctest bodies were compiled by hand against the fixed rlib)
+== doctest value_if__2 body
+error[E0597]: `v` does not live long enough
+  |         ^ borrowed value does not live long enough
+== doctest unmanaged_string body
+error[E0597]: `buf` does not live long enough
+  |          |                            borrowed value does not live long enough
+  |          argument requires that `buf` is borrowed for `'static`
+
+== module tests (lib: variant json benc serializer api_compat makemeta peer_msgs resume rpc dht settings phase6_regress torrent_magnet torrent_queue; utils; daemon)
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+test result: ok. 225 passed; 0 failed; 2 ignored; 0 measured; 740 filtered out; finished in 68.47s
+     Running unittests src/lib.rs (target/linux/debug/build/daemon/c5ad3babf7618e62/out/daemon-c5ad3babf7618e62)
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/transmission-daemon.rs (target/linux/debug/build/daemon/a3fad5e8692644ea/out/transmission_daemon-a3fad5e8692644ea)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/lib.rs (target/linux/debug/build/utils/17c014dec80a8dfc/out/utils-17c014dec80a8dfc)
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+     Running unittests src/bin/transmission-create.rs (target/linux/debug/build/utils/ddfa31615d55fb38/out/transmission_create-ddfa31615d55fb38)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/transmission-edit.rs (target/linux/debug/build/utils/9118ebdb7cc0cd45/out/transmission_edit-9118ebdb7cc0cd45)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/transmission-remote.rs (target/linux/debug/build/utils/b4bc292f688c7dea/out/transmission_remote-b4bc292f688c7dea)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running unittests src/bin/transmission-show.rs (target/linux/debug/build/utils/1d2fba498923d1b9/out/transmission_show-1d2fba498923d1b9)
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+     Running src/tests/p6_u18_utils.rs (target/linux/debug/build/utils/c9a78565d6b7aab8/out/p6_u18_utils-c9a78565d6b7aab8)
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+     Running src/tests/p6_ud_edit.rs (target/linux/debug/build/utils/d9813b8f8a31fe0b/out/p6_ud_edit-d9813b8f8a31fe0b)
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+     Running src/tests/run_transmission_show.rs (target/linux/debug/build/utils/3a21efc799415f09/out/run_transmission_show-3a21efc799415f09)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

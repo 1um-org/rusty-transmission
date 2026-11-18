@@ -1,0 +1,174 @@
+== base 5d26aac4 + GR tests only (no fix): lib tests bug31
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 59.74s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 4 tests
+test tests::variant_test::bug31_benc_inplace_strings_outlive_input ... FAILED
+test tests::variant_test::bug31_list_and_dict_reserve_are_total_capacity ... FAILED
+test tests::variant_test::bug31_map_reserve_is_total_capacity ... FAILED
+test tests::variant_test::bug31_merge_does_not_overallocate ... FAILED
+
+failures:
+
+---- tests::variant_test::bug31_benc_inplace_strings_outlive_input stdout ----
+
+thread 'tests::variant_test::bug31_benc_inplace_strings_outlive_input' (4800) panicked at crates/libtransmission/src/tests/variant_test.rs:1570:5:
+assertion `left == right` failed
+  left: Some([22, 72, 20])
+ right: Some([97, 98, 99])
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::variant_test::bug31_list_and_dict_reserve_are_total_capacity stdout ----
+
+thread 'tests::variant_test::bug31_list_and_dict_reserve_are_total_capacity' (4801) panicked at crates/libtransmission/src/tests/variant_test.rs:1604:5:
+list capacity 192: size 64 + reserve 64 asks for 128 in total
+
+---- tests::variant_test::bug31_map_reserve_is_total_capacity stdout ----
+
+thread 'tests::variant_test::bug31_map_reserve_is_total_capacity' (4802) panicked at crates/libtransmission/src/tests/variant_test.rs:1592:5:
+capacity 164: reserve(100) on 64 entries must ask for 100 in total
+
+---- tests::variant_test::bug31_merge_does_not_overallocate stdout ----
+
+thread 'tests::variant_test::bug31_merge_does_not_overallocate' (4803) panicked at crates/libtransmission/src/tests/variant_test.rs:1620:5:
+capacity 192: merging 64 keys into 64 asks for 128 in total
+
+
+failures:
+    tests::variant_test::bug31_benc_inplace_strings_outlive_input
+    tests::variant_test::bug31_list_and_dict_reserve_are_total_capacity
+    tests::variant_test::bug31_map_reserve_is_total_capacity
+    tests::variant_test::bug31_merge_does_not_overallocate
+
+test result: FAILED. 0 passed; 4 failed; 0 ignored; 0 measured; 962 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+== doctests variant (compile_fail)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.06s
+   Doc-tests libtransmission
+
+running 2 tests
+test crates/libtransmission/src/variant.rs - variant::tr_variant::unmanaged_string (line 543) - compile fail ... FAILED
+test crates/libtransmission/src/variant.rs - variant::tr_variant::value_if__2 (line 925) - compile fail ... FAILED
+
+failures:
+
+---- crates/libtransmission/src/variant.rs - variant::tr_variant::unmanaged_string (line 543) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+---- crates/libtransmission/src/variant.rs - variant::tr_variant::value_if__2 (line 925) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    crates/libtransmission/src/variant.rs - variant::tr_variant::unmanaged_string (line 543)
+    crates/libtransmission/src/variant.rs - variant::tr_variant::value_if__2 (line 925)
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 6 filtered out; finished in 1.61s
+
+error: doctest failed, to rerun pass `-p libtransmission --doc`
+
+== Miri (Stacked Borrows) on base + GR tests: MIRI_ONLY=bug31_benc_inplace scripts/miri.sh variant_test
+=== miri.sh 2026-11-18T06:33:28Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=3000s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+966
+=== summary
+      1 UB
+FAIL: tests::variant_test::bug31_benc_inplace_strings_outlive_input [UB: constructing invalid value of type &[u8]: encountered a dangling reference (use-after-free) @ crates/libtransmission/src/variant.rs:1749:38]
+=== miri run: failing rows=1 known=0 xargs_rc=0
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.51s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/a43de3d02c3ffb6a/out/libtransmission-a43de3d02c3ffb6a)
+
+running 1 test
+test tests::variant_test::bug31_benc_inplace_strings_outlive_input ... error: Undefined Behavior: constructing invalid value of type &[u8]: encountered a dangling reference (use-after-free)
+    --> crates/libtransmission/src/variant.rs:1749:38
+     |
+1749 |                 return Some(unsafe { &**v });
+     |                                      ^^^^ Undefined Behavior occurred here
+     |
+     = help: this indicates a bug in the program: it performed an invalid operation, and caused Undefined Behavior
+     = help: see https://doc.rust-lang.org/nightly/reference/behavior-considered-undefined.html for further information
+     = note: this is on thread `tests::variant_`
+     = note: stack backtrace:
+             0: <&[u8] as variant::tr_variant__ValueIf>::value_if
+                 at crates/libtransmission/src/variant.rs:1749:38: 1749:42
+             1: variant::tr_variant::value_if__2::<&[u8]>
+                 at crates/libtransmission/src/variant.rs:938:16: 938:35
+             2: variant::tr_variant__Map::value_if::<&[u8]>
+                 at crates/libtransmission/src/variant.rs:402:24: 402:61
+             3: tests::variant_test::bug31_benc_inplace_strings_outlive_input
+                 at crates/libtransmission/src/tests/variant_test.rs:1570:16: 1570:50
+             4: tests::variant_test::bug31_benc_inplace_strings_outlive_input::{closure#0}
+                 at crates/libtransmission/src/tests/variant_test.rs:1564:46: 1564:46
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+error: aborting due to 1 previous error
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/bin/cargo-miri runner /w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/a43de3d02c3ffb6a/out/libtransmission-a43de3d02c3ffb6a --exact 'tests::variant_test::bug31_benc_inplace_strings_outlive_input'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.
+
+== type-level GR (VARIANT-B3): bug31_add_raw_takes_slices on base: cargo test -p libtransmission --lib bug31_add_raw (old ptr+len API rejects &[u8])
+error[E0061]: this function takes 4 arguments but 3 arguments were supplied
+    --> crates/libtransmission/src/tests/variant_test.rs:1627:5
+     |
+1627 |     tr_variantDictAddRaw(Some(&mut dict), TR_KEY_name, &[]);
+     |     ^^^^^^^^^^^^^^^^^^^^----------------------------------- argument #4 of type `usize` is missing
+     |
+note: expected `*const c_void`, found `&[_; 0]`
+    --> crates/libtransmission/src/tests/variant_test.rs:1627:56
+     |
+1627 |     tr_variantDictAddRaw(Some(&mut dict), TR_KEY_name, &[]);
+     |                                                        ^^^
+     = note: expected raw pointer `*const libc::c_void`
+                  found reference `&[_; 0]`
+--
+     |
+
+error[E0061]: this function takes 4 arguments but 3 arguments were supplied
+    --> crates/libtransmission/src/tests/variant_test.rs:1628:5
+     |
+1628 |     tr_variantDictAddRaw(Some(&mut dict), TR_KEY_path, b"\x00\x01raw");
+     |     ^^^^^^^^^^^^^^^^^^^^---------------------------------------------- argument #4 of type `usize` is missing
+     |
+note: expected `*const c_void`, found `&[u8; 5]`
+    --> crates/libtransmission/src/tests/variant_test.rs:1628:56
+     |
+1628 |     tr_variantDictAddRaw(Some(&mut dict), TR_KEY_path, b"\x00\x01raw");
+     |                                                        ^^^^^^^^^^^^^^
+     = note: expected raw pointer `*const libc::c_void`
+                  found reference `&'static [u8; 5]`
+--
+     |
+
+error[E0061]: this function takes 3 arguments but 2 arguments were supplied
+    --> crates/libtransmission/src/tests/variant_test.rs:1630:5
+     |
+1630 |     tr_variantListAddRaw(Some(&mut list), b"ab\x00c");
+     |     ^^^^^^^^^^^^^^^^^^^^----------------------------- argument #3 of type `usize` is missing
+     |
+note: expected `*const c_void`, found `&[u8; 4]`
+    --> crates/libtransmission/src/tests/variant_test.rs:1630:43
+     |
+1630 |     tr_variantListAddRaw(Some(&mut list), b"ab\x00c");
+     |                                           ^^^^^^^^^^
+     = note: expected raw pointer `*const libc::c_void`
+                  found reference `&'static [u8; 4]`
+--
+     |
+
+error[E0061]: this function takes 3 arguments but 2 arguments were supplied
+    --> crates/libtransmission/src/tests/variant_test.rs:1631:5
+     |
+1631 |     tr_variantListAddRaw(Some(&mut list), &[]);
+     |     ^^^^^^^^^^^^^^^^^^^^---------------------- argument #3 of type `usize` is missing
+     |
+note: expected `*const c_void`, found `&[_; 0]`
+    --> crates/libtransmission/src/tests/variant_test.rs:1631:43
+     |
+1631 |     tr_variantListAddRaw(Some(&mut list), &[]);
+     |                                           ^^^
+     = note: expected raw pointer `*const libc::c_void`
