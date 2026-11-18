@@ -77,6 +77,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `announcer.rs:1150-1210, 2710-2794, 3427-3542`; `announcer_udp.rs:511, 537, 589, 1814-1872`; `announce_list.rs:347, 644-697`; `tests/announce_list_test.rs`, `tests/announcer_udp_test.rs`.
 - Removes ~45 + ~43 tests. Low-medium · G0, GS (tracker-smoke, -utp, u7-trk-*), GRPC (`trackerStats`) · BUG-24, BUG-25, UNS-06 · y · sonnet · M
 - Status (B54, D-6030): partial; announcer.rs `scrape_info` is the URL key and `currentTracker` returns `Option<&..>` (unsafe 225 -> 194), announce_list.rs 4 -> 1 (`url_view`), announce_list_test 26 -> 0, announcer_udp_test 36 -> 24. Deferred: DNS via std (log text would change), announcer_udp.rs (136, unchanged), trackerView `format_to_n` (track C), `tr_url_parsed_t` offsets (web_utils.rs). Notes: docs/audit/batches/B54/UNS10-fixer-note.md
+- Status (B57, D-6321): DNS rest closed by ruling D-682: getaddrinfo kept (text not byte-equal under std); announcer_udp.rs items done in RW-21; tr_url_parsed_t offsets stay with web_utils.rs (track C).
 
 ### UNS-11 metainfo/resume/magnet local (metainfo U2, U4, U5, U8, U9)
 - What: `resume.rs` `&mut tr_torrent` everywhere, `Option<&'static str>` errors, owned `Vec<&[u8]>`; `u8::to_ascii_uppercase`; slice base32/`Vec<u8>` magnet; `copy_from_slice` metadata pieces; tests with fixture borrows and RAII ctor.

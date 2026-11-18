@@ -150,6 +150,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `tau_tracker` with `&mut self`, requests in `VecDeque`, one generic `process<T: Request>(&mut VecDeque<T>, f) -> Vec<Completion>` replacing the four walks; completions run after mutation; `Rc<RefCell<AnnounceData>>`; DNS with owned inputs and `Send+Sync` resolver; `tau_action_t: TryFrom<u32>`.
 - Where: `announcer_udp.rs` (107 blocks + 11 `unsafe fn`).
 - Medium · announcer_udp_test (19, Miri-clean), GS (tracker-smoke-utp), `ut_udp.sh slow-announce`, wire-capture differential vs reference · BUG-25, UNS-10 · y (RW-20 different file) · sonnet · M
+- Status (B57, D-6320, D-6321): done except the parts of D-102(a)/(b) superseded for announcer_udp.rs (see D-6320); `TryFrom<u32>` for `tau_action_t` dropped; DNS stays on `getaddrinfo` (D-6321).
 
 ## RPC and CLI
 

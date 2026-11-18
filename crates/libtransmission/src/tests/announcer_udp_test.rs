@@ -58,6 +58,7 @@ use crate::utils_ev::evhelpers;
 //|
 //| #include <libtransmission/announcer.h>
 use crate::announcer::*;
+use crate::log::*;
 //| #include <libtransmission/announcer-common.h>
 use crate::announcer_common::*;
 //| #include <libtransmission/crypto-utils.h> // for tr_rand_obj()
@@ -2479,6 +2480,41 @@ fn bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short() {
     }
     // the real fromlen: the very same datagram is accepted
     assert!(announcer.handle_message(&arr[..size], &from, fromlen));
+}
+
+// [no-equivalent: RW-21 golden test, D-682] the warning logged for a failed lookup keeps the C++ text: address, port, family, the
+// getaddrinfo message and its numeric code. A resolver that cannot find the host (a `.invalid` name never resolves) must produce a
+// warning of exactly this shape, whatever the platform's message and code are; `getaddrinfo` stays because std's lookup error carries
+// neither the message nor the code (see docs/audit/batches/B57/RW21-fixer-note.md).
+#[test]
+fn rw21_dns_lookup_failure_logs_the_cxx_text_shape() {
+    let _lock = global_state_lock();
+    tr_logSetLevel(TR_LOG_WARN);
+    tr_logSetQueueEnabled(true);
+    let _ = tr_logGetQueue_vec();
+    let found = crate::announcer_udp::tr_announcer_udp__Mediator__dns_lookup(TR_AF_INET, b"rw21-nosuchhost.invalid", 6969, b"rw21-log-name");
+    let queue = tr_logGetQueue_vec();
+    tr_logSetQueueEnabled(false);
+    assert!(found.is_none());
+    let message = queue.iter().find(|m| m.name == b"rw21-log-name").expect("the failed lookup logs a warning");
+    assert_eq!(TR_LOG_WARN, message.level);
+    let text = String::from_utf8(message.message.clone()).unwrap();
+    let prefix = "Couldn't look up 'rw21-nosuchhost.invalid:6969' in IPv4: ";
+    assert!(text.starts_with(prefix), "{text}");
+    // "<gai_strerror text> (<numeric code>)": a non-empty text, then the code in parentheses at the very end
+    let rest = &text[prefix.len()..];
+    let open = rest.rfind(" (").expect("the numeric code follows the text");
+    assert!(open > 0, "{text}");
+    let code = rest[open + 2..].strip_suffix(')').expect("the text ends with the closing parenthesis");
+    assert!(code.parse::<i32>().is_ok_and(|c| c != 0), "{text}");
+}
+
+// [no-equivalent: RW-21 golden test, D-682] the exact byte format of the failure warning, pinned with a fixed code and message
+// (the platform's getaddrinfo text varies; the format around it does not).
+#[test]
+fn rw21_dns_failure_message_format_is_pinned() {
+    let text = crate::announcer_udp::dns_failure_message(b"tracker.example", 6969, TR_AF_INET6, b"Name or service not known", -2);
+    assert_eq!(b"Couldn't look up 'tracker.example:6969' in IPv6: Name or service not known (-2)".to_vec(), text);
 }
 
 /// UNS-10: the one place the tests build `sockaddr_storage{}`; concentrated, not removed.
