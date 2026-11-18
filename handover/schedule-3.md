@@ -47,7 +47,7 @@ Only unmet deps are listed. "C40" = waits for track C's cell.
 | UNS-01 | – | shim/global.rs, R, PM | | S |
 | UNS-02 (+ BUG-15a rest, §3) | – | shim/conc.rs, S, T:468, PM (13 sites) | | S |
 | UNS-03 | – | shim/iter.rs, shim/fmt.rs, net, web_utils, webseed, announcer_http, R, PM, show.rs, remote.rs, utils.rs | W | M |
-| UNS-04 | – | shim/ptr.rs + `.get()` sites in PM, peer_io, ip_cache, announcer_udp, mediators | near-W | L |
+| UNS-04 | partial (A47, D-5304) | rest after C46: `.get()` sites in PM (tr_peer_info), tr_peerIo, session.rs mediators, tr_ip_cache | near-W | L |
 | UNS-05 rest | – | session_modes.rs, peer_io.rs, tests/peer_msgs_test.rs | | S |
 | UNS-06 | – | web.rs, announcer_http.rs, R, webseed.rs, ip_cache.rs | | M |
 | UNS-07 | 13, UNS-05 | T, resume.rs, R | | L |
