@@ -1,0 +1,136 @@
+
+==> [a] cargo fmt --all --check
+
+==> [b] cargo build --workspace --all-targets
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+error[E0053]: method `get_nodes` has an incompatible type for trait
+  --> tools/difftest/src/bin/../lib_dht.rs:21:5
+   |
+21 | /     fn get_nodes(
+22 | |         &mut self,
+23 | |         _: *mut tr_dht_sys::sockaddr_in,
+24 | |         _: *mut i32,
+25 | |         _: *mut tr_dht_sys::sockaddr_in6,
+26 | |         _: *mut i32,
+27 | |     ) -> i32 {
+   | |____________^ expected unsafe fn, found safe fn
+   |
+   = note: expected signature `unsafe fn(&mut MockDht, _, _, _, _) -> _`
+              found signature `fn(&mut MockDht, _, _, _, _) -> _`
+
+error[E0053]: method `nodes` has an incompatible type for trait
+  --> tools/difftest/src/bin/../lib_dht.rs:30:5
+   |
+30 | /     fn nodes(
+31 | |         &mut self,
+32 | |         _: i32,
+33 | |         good: *mut i32,
+...  |
+36 | |         incoming: *mut i32,
+37 | |     ) -> i32 {
+   | |____________^ expected unsafe fn, found safe fn
+   |
+   = note: expected signature `unsafe fn(&mut MockDht, _, _, _, _, _) -> _`
+              found signature `fn(&mut MockDht, _, _, _, _, _) -> _`
+
+error[E0053]: method `periodic` has an incompatible type for trait
+  --> tools/difftest/src/bin/../lib_dht.rs:48:5
+   |
+48 | /     fn periodic(
+49 | |         &mut self,
+50 | |         _: *const std::ffi::c_void,
+51 | |         _: usize,
+...  |
+56 | |         _: *mut std::ffi::c_void,
+57 | |     ) -> i32 {
+   | |____________^ expected unsafe fn, found safe fn
+   |
+   = note: expected signature `unsafe fn(&mut MockDht, _, _, _, _, _, Option<_>, _) -> _`
+              found signature `fn(&mut MockDht, _, _, _, _, _, Option<_>, _) -> _`
+
+error[E0053]: method `ping_node` has an incompatible type for trait
+  --> tools/difftest/src/bin/../lib_dht.rs:60:5
+   |
+60 |     fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, _: i32) -> i32 {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected unsafe fn, found safe fn
+   |
+   = note: expected signature `unsafe fn(&mut MockDht, _, _) -> _`
+              found signature `fn(&mut MockDht, _, _) -> _`
+
+error[E0053]: method `search` has an incompatible type for trait
+  --> tools/difftest/src/bin/../lib_dht.rs:67:5
+   |
+67 | /     fn search(
+68 | |         &mut self,
+69 | |         _: *const u8,
+70 | |         _: i32,
+...  |
+73 | |         _: *mut std::ffi::c_void,
+74 | |     ) -> i32 {
+   | |____________^ expected unsafe fn, found safe fn
+   |
+   = note: expected signature `unsafe fn(&mut MockDht, _, _, _, Option<_>, _) -> _`
+              found signature `fn(&mut MockDht, _, _, _, Option<_>, _) -> _`
+
+error[E0053]: method `init` has an incompatible type for trait
+  --> tools/difftest/src/bin/../lib_dht.rs:77:5
+   |
+77 |     fn init(&mut self, _: i32, _: i32, _: *const u8, _: *const u8) -> i32 {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected unsafe fn, found safe fn
+   |
+   = note: expected signature `unsafe fn(&mut MockDht, _, _, _, _) -> _`
+              found signature `fn(&mut MockDht, _, _, _, _) -> _`
+
+error[E0053]: method `uninit` has an incompatible type for trait
+  --> tools/difftest/src/bin/../lib_dht.rs:80:5
+   |
+80 |     fn uninit(&mut self) -> i32 {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected unsafe fn, found safe fn
+   |
+   = note: expected signature `unsafe fn(&mut MockDht) -> _`
+              found signature `fn(&mut MockDht) -> _`
+
+error[E0050]: method `add_pex` has 4 parameters but the declaration in trait `add_pex` has 3
+   --> tools/difftest/src/bin/../lib_dht.rs:158:16
+    |
+158 |     fn add_pex(&mut self, _: &tr_sha1_digest_t, _: *const tr_pex, _: usize) {}
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected 3 parameters, found 4
+    |
+    = note: `add_pex` from trait: `fn(&mut Self, &[u8; 20], &[tr_pex])`
+help: remove the extra parameter to match the trait
+    |
+158 -     fn add_pex(&mut self, _: &tr_sha1_digest_t, _: *const tr_pex, _: usize) {}
+158 +     fn add_pex(&mut self, _: &tr_sha1_digest_t, _: *const tr_pex) {}
+    |
+
+error[E0308]: mismatched types
+    --> tools/difftest/src/bin/../lib_dht.rs:173:41
+     |
+ 173 |         let _dht = <dyn tr_dht>::create(&mut mediator, tr_port::from_host(909), 404, 418);
+     |                    -------------------- ^^^^^^^^^^^^^ expected `Box<dyn tr_dht__Mediator__virtual>`, found `&mut MockMediator`
+     |                    |
+     |                    arguments to this function are incorrect
+     |
+     = note:         expected struct `Box<(dyn tr_dht__Mediator__virtual + 'static)>`
+             found mutable reference `&mut MockMediator`
+note: associated function defined here
+    --> crates/libtransmission/src/tr_dht.rs:1574:12
+     |
+1574 |     pub fn create(mediator: Box<dyn tr_dht__Mediator__virtual>, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_sock...
+     |            ^^^^^^
+
+Some errors have detailed explanations: E0050, E0053, E0308.
+For more information about an error, try `rustc --explain E0050`.
+error: could not compile `difftest` (bin "difftest-lib") due to 9 previous errors
+warning: build failed, waiting for other jobs to finish...

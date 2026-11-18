@@ -1,0 +1,150 @@
+# swarm scenario u7-dht-rs-to-ref  2026-11-18T04:13:03Z  profile=release  log-level=info  udp-route=1
+# git 80e0155a  rs binary: 4425408 Nov 18 00:40
+# reference image sha256:1c38d3cb4e96  dev image sha256:578fa2a735e7
+ Network swa_swarm Creating 
+ Network swa_swarm Created 
+ Volume swa_rs1-cfg Creating 
+ Volume swa_rs1-cfg Created 
+ Volume swa_rs1-dl Creating 
+ Volume swa_rs1-dl Created 
+ Volume swa_rs2-cfg Creating 
+ Volume swa_rs2-cfg Created 
+ Volume swa_rs2-dl Creating 
+ Volume swa_rs2-dl Created 
+ Volume swa_ref1-cfg Creating 
+ Volume swa_ref1-cfg Created 
+ Volume swa_ref1-dl Creating 
+ Volume swa_ref1-dl Created 
+ Volume swa_ref2-cfg Creating 
+ Volume swa_ref2-cfg Created 
+ Volume swa_ref2-dl Creating 
+ Volume swa_ref2-dl Created 
+ Container swa-rs2-1 Creating 
+ Container swa-rs1-1 Creating 
+ Container swa-ref1-1 Creating 
+ Container swa-tracker-1 Creating 
+ Container swa-ref2-1 Creating 
+ Container swa-rs1-1 Created 
+ Container swa-tracker-1 Created 
+ Container swa-ref1-1 Created 
+ Container swa-rs2-1 Created 
+ Container swa-ref2-1 Created 
+ Container swa-tracker-1 Starting 
+ Container swa-ref1-1 Starting 
+ Container swa-ref2-1 Starting 
+ Container swa-rs1-1 Starting 
+ Container swa-rs2-1 Starting 
+ Container swa-ref1-1 Started 
+ Container swa-ref2-1 Started 
+ Container swa-tracker-1 Started 
+ Container swa-rs2-1 Started 
+ Container swa-rs1-1 Started 
+# network swa_swarm internal=true
+# ---- driver
+ Volume swa_work Creating 
+ Volume swa_work Created 
+ Container swa-ref2-1 Running 
+ Container swa-rs2-1 Running 
+ Container swa-ref1-1 Running 
+ Container swa-webseed-1 Creating 
+ Container swa-tracker-1 Running 
+ Container swa-rs1-1 Running 
+ Container swa-dhtlab-1 Creating 
+ Container swa-webseed-1 Created 
+ Container swa-dhtlab-1 Created 
+ Container swa-webseed-1 Starting 
+ Container swa-dhtlab-1 Starting 
+ Container swa-dhtlab-1 Started 
+ Container swa-webseed-1 Started 
+ Container swa-driver-run-9e68b8141368 Creating 
+ Container swa-driver-run-9e68b8141368 Created 
+04:13:04 daemons ready: {"ref1": "4.1.4 (0)", "ref2": "4.1.4 (0)", "rs1": "4.1.4 (0)", "rs2": "4.1.4 (0)"}
+04:13:04 === scenario u7-dht-rs-to-ref: U7 DHT: Rust seeds, reference leeches; no tracker; DHT bootstrapped from the local dhtlab nodes
+04:13:04 payload dht: 1 file(s), 4194304 bytes, ih 06f74ac35119
+04:13:30 dht rs1>ref1: rs1 announced to the DHT 25s after DHT start
+04:13:41 dht rs1>ref1: ref1 complete in 11.50s
+04:13:42 EVIDENCE dht rs1>ref1 :: {"dht": {"lab_counters": {"announce_bad_token": 0, "announce_peer": 5, "find_node": 14, "get_peers": 18, "get_peers_with_values": 9, "handler_error": 0, "parse_error": 0, "ping": 36, "unknown": 0}, "lab_daemons_seen": 4, "lab_events_tail": ["04:13:29 announce_peer 06f74ac35119 from 192.168.148.6:51413 port=51413", "04:13:29 announce_peer 06f74ac35119 from 192.168.148.6:51413 port=51413", "04:13:29 announce_peer 06f74ac35119 from 192.168.148.6:51413 port=51413", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)", "04:13:30 get_peers 06f74ac35119 from 192.168.148.2:51413 -> 1 value(s)"], "leecher_peers_from": {"from_cache": 0, "from_dht": 1, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "seeder_peers_from": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "dht_ready_announce_s": 25.4, "from_seeders": {"ref1": {"rs1": 3145728}}, "peers": {"ref1": {"192.168.148.6": {"enc": true, "first_s": 1.44, "flags": ["EH", "KEH", "DEH"], "incoming": false, "to_client": 3145728, "to_peer": 0, "utp": false}}, "rs1": {"192.168.148.2": {"enc": true, "first_s": 1.44, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 3148224, "utp": false}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 1, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}}
+04:13:42 TIMING scenario=u7-dht-rs-to-ref payload=dht rs1>ref1 bytes=4194304 seeders=rs1 leecher=ref1 secs=11.50 first_byte_s=10.47 xfer_s=1.02 mib_per_s=0.35 xfer_mib_per_s=3.91
+04:13:42 RESULT scenario=u7-dht-rs-to-ref status=PASS rounds=1 passed=1 duration=37.2s
+# ---- container states (service status exit-code oom-killed restart-count finished-at)
+tracker running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+# ---- logs tracker
+04:13:04.231 tracker listening on tcp+udp 6969 config={"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+# ---- logs ref1
+default route via tracker (192.168.148.4) installed
+[2026-11-18T04:13:04.120+0000] inf ip-cache.cc:385 Cached IPv4 source address 192.168.148.2 (ip-cache.cc:385)
+[2026-11-18T04:13:04.120+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-18T04:13:04.120+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-18T04:13:04.120+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-18T04:13:04.120+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-18T04:13:04.120+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-18T04:13:04.120+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-18T04:13:04.120+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-18T04:13:04.120+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-18T04:13:04.120+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-18T04:13:04.120+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-18T04:13:04.120+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-18T04:13:04.121+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-18T04:13:04.848+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-18T04:13:04.848+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-18T04:13:04.851+0000] WRN tr-dht.cc:578 Couldn't look up 'dht.transmissionbt.com:6881': Temporary failure in name resolution (-3) (tr-dht.cc:578)
+[2026-11-18T04:13:41.789+0000] inf dht.bin Removing torrent (torrent.cc:800)
+[2026-11-18T04:13:41.789+0000] inf dht.bin Pausing torrent (torrent.cc:712)
+# ---- logs ref2
+default route via tracker (192.168.148.4) installed
+[2026-11-18T04:13:04.240+0000] inf ip-cache.cc:385 Cached IPv4 source address 192.168.148.5 (ip-cache.cc:385)
+[2026-11-18T04:13:04.240+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-18T04:13:04.240+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-18T04:13:04.240+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-18T04:13:04.240+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-18T04:13:04.240+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-18T04:13:04.240+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-18T04:13:04.240+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-18T04:13:04.240+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-18T04:13:04.240+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-18T04:13:04.240+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-18T04:13:04.241+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-18T04:13:04.242+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-18T04:13:04.849+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-18T04:13:04.849+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-18T04:13:04.853+0000] WRN tr-dht.cc:578 Couldn't look up 'dht.transmissionbt.com:6881': Temporary failure in name resolution (-3) (tr-dht.cc:578)
+# ---- logs rs1
+default route via tracker (192.168.148.4) installed
+[2026-11-18T04:13:04.223+0000] inf ip_cache.rs:969 Cached IPv4 source address 192.168.148.6 (ip_cache.rs:969)
+[2026-11-18T04:13:04.236+0000] inf session.rs:4516 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4516)
+[2026-11-18T04:13:04.236+0000] inf session.rs:4516 Listening to incoming peer connections on [::]:51413 (session.rs:4516)
+[2026-11-18T04:13:04.236+0000] inf tr_udp.rs:472 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:472)
+[2026-11-18T04:13:04.236+0000] inf tr_udp.rs:551 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:551)
+[2026-11-18T04:13:04.237+0000] inf rpc_server.rs:2268 Added '127.0.0.1' to host whitelist (rpc_server.rs:2268)
+[2026-11-18T04:13:04.237+0000] inf rpc_server.rs:2268 Added '::1' to host whitelist (rpc_server.rs:2268)
+[2026-11-18T04:13:04.237+0000] inf rpc_server.rs:2552 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2552)
+[2026-11-18T04:13:04.237+0000] WRN rpc_server.rs:2578 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2578)
+[2026-11-18T04:13:04.237+0000] inf rpc_server.rs:2171 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2171)
+[2026-11-18T04:13:04.237+0000] inf daemon.rs:1758 Loading settings from '/cfg' (daemon.rs:1758)
+[2026-11-18T04:13:04.237+0000] ERR utils.rs:675 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:675)
+[2026-11-18T04:13:04.849+0000] inf tr_udp.rs:472 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:472)
+[2026-11-18T04:13:04.849+0000] inf tr_udp.rs:551 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:551)
+[2026-11-18T04:13:04.854+0000] WRN tr_dht.rs:1421 Couldn't look up 'dht.transmissionbt.com:6881': Temporary failure in name resolution (-3) (tr_dht.rs:1421)
+[2026-11-18T04:13:41.788+0000] inf dht.bin Removing torrent (torrent.rs:4473)
+[2026-11-18T04:13:41.788+0000] inf dht.bin Pausing torrent (torrent.rs:4295)
+# ---- logs rs2
+default route via tracker (192.168.148.4) installed
+[2026-11-18T04:13:04.229+0000] inf ip_cache.rs:969 Cached IPv4 source address 192.168.148.3 (ip_cache.rs:969)
+[2026-11-18T04:13:04.234+0000] inf session.rs:4516 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4516)
+[2026-11-18T04:13:04.234+0000] inf session.rs:4516 Listening to incoming peer connections on [::]:51413 (session.rs:4516)
+[2026-11-18T04:13:04.234+0000] inf tr_udp.rs:472 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:472)
+[2026-11-18T04:13:04.234+0000] inf tr_udp.rs:551 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:551)
+[2026-11-18T04:13:04.234+0000] inf rpc_server.rs:2268 Added '127.0.0.1' to host whitelist (rpc_server.rs:2268)
+[2026-11-18T04:13:04.234+0000] inf rpc_server.rs:2268 Added '::1' to host whitelist (rpc_server.rs:2268)
+[2026-11-18T04:13:04.234+0000] inf rpc_server.rs:2552 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2552)
+[2026-11-18T04:13:04.234+0000] WRN rpc_server.rs:2578 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2578)
+[2026-11-18T04:13:04.234+0000] inf rpc_server.rs:2171 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2171)
+[2026-11-18T04:13:04.234+0000] inf daemon.rs:1758 Loading settings from '/cfg' (daemon.rs:1758)
+[2026-11-18T04:13:04.235+0000] ERR utils.rs:675 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:675)
+[2026-11-18T04:13:04.850+0000] inf tr_udp.rs:472 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:472)
+[2026-11-18T04:13:04.850+0000] inf tr_udp.rs:551 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:551)
+[2026-11-18T04:13:04.855+0000] WRN tr_dht.rs:1421 Couldn't look up 'dht.transmissionbt.com:6881': Temporary failure in name resolution (-3) (tr_dht.rs:1421)
