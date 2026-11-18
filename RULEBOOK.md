@@ -70,6 +70,21 @@ Contents: 1 Line format/files · 2 Names · 3 Design rule · 4 Construct mapping
 ### 1.5 Comments
 Upstream comments are `//|` lines, never doc comments. Own `//`/`///` notes allowed if they do not alter a `//|` run.
 
+### 1.6 Recorded forms (former candidates)
+Forms ruled during the port that were first logged as "RULEBOOK 1.5 candidates". They add no rule; each line is the form as ruled.
+- C-API-shaped getter returning `c_str()` of an owned string: reuse the done-module precedent (`interned_string.rs`, `session_id.rs`, `webseed.rs` `*_c_` caches); otherwise the owner keeps one NUL-terminated copy refreshed where the string changes, no per-call `Box::leak` (D-106(b)).
+- Private C++ fields read as places by a parent module: `pub`, accepted; §2.3 has no narrower form (D-106(e)).
+- String macro concatenated into a `const`: `concat!(..., NAME!(), ...)` when `NAME` is a literal `macro_rules!` (R4.22 all-literal case, no tag); otherwise the folded literal with a `[deviation: test]` tag and reason (D-130(b)).
+- `let x = x.unwrap();` after `ASSERT_TRUE!(x.is_some())` is the R4.10 consequence, accepted as is (D-130(c)).
+- Anonymous namespace inside a named namespace whose items are `pub(crate)` for the parent (reverse of R2.3): a `// [gap: ...]` tag with that reason at the module line (D-130(d)C1, D-131).
+- `TR_ASSERT` on a reference-typed parameter: `[gap: TR_ASSERT on a reference-typed parameter]` plus a DEV row, body `TR_ASSERT!(true)` (D-102(f), DEV announcer.650).
+- Range-for whose body borrows the container again: an index loop over `0..len()` evaluated once, `compile` DEV row and tag (D-102(f), DEV announcer.651).
+- Trait method with no Rust provider (`Mediator::dns_lookup` forwarder): kept as a gap (D-102(g)).
+- `[no-equivalent: local reference alias ...]` tag: precedent `torrent_magnet.rs` stands (D-102(k)).
+- Where a deviation covers a `let` between its tag and its SAFETY line: deviation tag first, then SAFETY (D-102(e), D-097).
+- `unsafe` inside macro arguments: hoisted to a `let` line with its own SAFETY line (R5j-3 F1); in a plain `if` condition it is not hoisted (D-133(c), D-130(d)3).
+- `Box<Self>` retag and trait-object re-entry (`&mut dyn` outer, raw inherent inner): not rule gaps; Miri list items with SAFETY notes at the call sites (D-102(k), D-106(a); docs/phase4/miri-list.md).
+
 ---
 
 ## 2. Names → names.md
