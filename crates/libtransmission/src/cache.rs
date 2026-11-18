@@ -177,7 +177,6 @@ use std::cell::Cell;
 // [gap: mutable members are Cell; the const member functions update them]
 #[repr(C)]
 pub struct Cache {
-    torrents_: *mut tr_torrents,
     blocks_: Cache__Blocks,
     max_blocks_: usize,
     disk_writes_: Cell<usize>,
@@ -421,8 +420,8 @@ return self.cache_trim(torrents);
 //| {
 impl Cache {
 // [deviation: cache.004]
-pub fn new(torrents: &mut tr_torrents, max_size: Cache__Memory) -> Self {
-let mut this = Self { torrents_: torrents as *mut tr_torrents, blocks_: Vec::new(), max_blocks_: Cache::get_max_blocks(max_size), disk_writes_: Cell::new(0), disk_write_bytes_: Cell::new(0), cache_writes_: Cell::new(0), cache_write_bytes_: Cell::new(0) };
+pub fn new(_torrents: &mut tr_torrents, max_size: Cache__Memory) -> Self {
+let mut this = Self { blocks_: Vec::new(), max_blocks_: Cache::get_max_blocks(max_size), disk_writes_: Cell::new(0), disk_write_bytes_: Cell::new(0), cache_writes_: Cell::new(0), cache_write_bytes_: Cell::new(0) };
 //| }
 this } }
 //|
@@ -431,6 +430,21 @@ this } }
 //| int Cache::write_block(tr_torrent_id_t const tor_id, tr_block_index_t const block, std::unique_ptr<BlockData> writeme)
 //| {
 impl Cache {
+/// Writes a block through the caller's registry. The raw entry points that went through a stored registry
+/// pointer (`write_block`, `read_block`) are gone (UNS-13c, B31):
+///
+/// ```compile_fail
+/// fn f(cache: &mut libtransmission::cache::Cache) { cache.write_block(1, 0, None); }
+/// ```
+///
+/// ```compile_fail
+/// use libtransmission::cache::Cache;
+/// let _ = Cache::read_block;
+/// ```
+///
+/// ```
+/// fn f(cache: &mut libtransmission::cache::Cache, torrents: &libtransmission::torrents::tr_torrents) { cache.write_block_in(torrents, 1, 0, None); }
+/// ```
 pub fn write_block_in(&mut self, torrents: &tr_torrents, tor_id: tr_torrent_id_t, block: tr_block_index_t, writeme: Option<Box<Cache__BlockData>>) -> i32 {
 //|     if (max_blocks_ == 0U)
 //|     {
@@ -541,25 +555,6 @@ return libc::EIO;
 return tr_ioRead(tor, loc, setme);
 //| }
 } }
-// DEFERRED (BUG-31 files): the raw entry points below keep peer_msgs.rs:4003/4536 and webseed.rs:1011 compiling unchanged; they
-// go with the stored `torrents_` pointer once those callers pass `&session.torrents_` to write_block_in / read_block_slice.
-impl Cache {
-pub fn write_block(&mut self, tor_id: tr_torrent_id_t, block: tr_block_index_t, writeme: Option<Box<Cache__BlockData>>) -> i32 {
-// SAFETY: torrents_ points to the torrent registry that outlives this cache, as upstream.
-let torrents: &tr_torrents = unsafe { &*self.torrents_ };
-self.write_block_in(torrents, tor_id, block, writeme)
-}
-// SAFETY: this points to a live Cache; no whole-object &mut is held across the tail call tr_ioRead.
-pub unsafe fn read_block(this: *mut Cache, tor: &tr_torrent, loc: &tr_block_info__Location, len: usize, setme: *mut u8) -> i32 {
-// SAFETY: this is live (see the function note); the exclusive borrow ends before tr_ioRead inside the call.
-let me: &mut Cache = unsafe { &mut *this };
-// SAFETY: torrents_ points to the torrent registry that outlives this cache, as upstream.
-let torrents: &tr_torrents = unsafe { &*me.torrents_ };
-// SAFETY: setme has room for len bytes, as upstream read_block requires.
-let buf: &mut [u8] = if len == 0 { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(setme, len) } };
-me.read_block_slice(torrents, tor, loc, buf)
-}
-}
 //|
 //| // ---
 //|

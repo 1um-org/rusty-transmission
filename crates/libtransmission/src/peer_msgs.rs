@@ -3992,7 +3992,7 @@ impl tr_peerMsgsImpl {
             .cache
             .as_deref_mut()
             .unwrap()
-            .write_block((*tor).id(), block, block_data);
+            .write_block_in(&session.torrents_, (*tor).id(), block, block_data);
         if err != 0 {
             return err;
         }
@@ -4522,11 +4522,16 @@ impl tr_peerMsgsImpl {
         if ok {
 //|     {
 //|         ok = session->cache->read_block(tor_, tor_.piece_loc(req.index, req.offset), req.length, std::data(buf)) == 0;
-            // SAFETY: the session and its cache outlive this peer; the cache pointer is taken as `unique_ptr::get()` (R4.14) and no `&mut` is held across the call (cache.005).
-            ok = unsafe {
-                let cache: *mut Cache = (*self.base.base.session).cache.as_deref_mut().map_or(std::ptr::null_mut(), |r| r as *mut Cache);
-                Cache::read_block(cache, &*tor, &(*tor).piece_loc(req.index, req.offset, 0), req.length as usize, buf.as_mut_ptr())
-            } == 0;
+            // SAFETY: the session outlives every peer it owns; no other borrow of its cache or registry is live here.
+            let session = unsafe { &mut *self.base.base.session };
+            // SAFETY: tor_ is the torrent that owns this peer and outlives it.
+            let tor_ref = unsafe { &*tor };
+            ok = session.cache.as_deref_mut().unwrap().read_block_slice(
+                &session.torrents_,
+                tor_ref,
+                &tor_ref.piece_loc(req.index, req.offset, 0),
+                &mut buf[..req.length as usize],
+            ) == 0;
 //|     }
         }
 //|
@@ -4536,8 +4541,7 @@ impl tr_peerMsgsImpl {
 //|         blocks_sent_to_peer.add(now_sec, 1);
             self.base.base.blocks_sent_to_peer.add(now_sec, 1);
 //|         auto const piece_data = std::string_view{ reinterpret_cast<char const*>(std::data(buf)), req.length };
-            // SAFETY: buf holds BlockSize bytes and req.length <= BlockSize was checked by is_valid_request.
-            let piece_data: &[u8] = unsafe { shim::slice_from_raw_parts(buf.as_ptr(), req.length as usize) };
+            let piece_data: &[u8] = &buf[..req.length as usize];
 //|         return protocol_send_message(BtPeerMsgs::Piece, req.index, req.offset, piece_data);
             return self.protocol_send_message(BtPeerMsgs::Piece, (req.index, req.offset, piece_data));
 //|     }

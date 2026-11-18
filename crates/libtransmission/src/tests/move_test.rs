@@ -146,9 +146,9 @@ TEST_P!(IncompleteDirTest, incompleteDir, |this| {
     EXPECT_EQ!(path.sv(), tr_torrentFindFile(tor, 1));
 //|     EXPECT_EQ(tor->piece_size(), tr_torrentStat(tor)->leftUntilDone);
     // SAFETY: tor is the live torrent returned by zeroTorrentInit above.
-    let piece_size = unsafe { (*tor).piece_size() };
+    let piece_size = torr(tor).piece_size();
     // SAFETY: tr_torrentStat returns the stat block of tor, which is valid while tor is alive.
-    let tst = unsafe { &*tr_torrentStat(tor) };
+    let tst = tor_stat(tor);
     EXPECT_EQ!(piece_size as u64, tst.leftUntilDone);
 //|
 //|     auto completeness = TR_LEECH;
@@ -265,7 +265,7 @@ struct TestIncompleteDirData {
     this.base.blockingTorrentVerify(tor);
 //|     EXPECT_EQ(0, tr_torrentStat(tor)->leftUntilDone);
     // SAFETY: tr_torrentStat returns the stat block of tor, which is valid while tor is alive.
-    let tst = unsafe { &*tr_torrentStat(tor) };
+    let tst = tor_stat(tor);
     EXPECT_EQ!(0, tst.leftUntilDone);
 //|
 //|     auto test = [&completeness]()
@@ -336,7 +336,7 @@ pub type MoveTest = SessionTest;
 TEST_F!(MoveTest, setLocation, |this| {
 //|     auto const target_dir = tr_pathbuf{ session_->configDir(), "/target"sv };
     // SAFETY: session_ is the live session of this fixture.
-    let target_dir = tr_pathbuf::new__2((unsafe { (*this.session_).configDir() }, sv!("/target")));
+    let target_dir = tr_pathbuf::new__2((this.session().configDir(), sv!("/target")));
 //|     tr_sys_dir_create(target_dir.data(), TR_SYS_DIR_CREATE_PARENTS, 0777, nullptr);
     tr_sys_dir_create__2(&target_dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
 //|
@@ -347,7 +347,7 @@ TEST_F!(MoveTest, setLocation, |this| {
     this.blockingTorrentVerify(tor);
 //|     EXPECT_EQ(0, tr_torrentStat(tor)->leftUntilDone);
     // SAFETY: tr_torrentStat returns the stat block of tor, which is valid while tor is alive.
-    let tst = unsafe { &*tr_torrentStat(tor) };
+    let tst = tor_stat(tor);
     EXPECT_EQ!(0, tst.leftUntilDone);
 //|
 //|     // now move it
@@ -376,7 +376,7 @@ TEST_F!(MoveTest, setLocation, |this| {
     this.blockingTorrentVerify(tor);
 //|     EXPECT_EQ(0, tr_torrentStat(tor)->leftUntilDone);
     // SAFETY: tr_torrentStat returns the stat block of tor, which is valid while tor is alive.
-    let tst = unsafe { &*tr_torrentStat(tor) };
+    let tst = tor_stat(tor);
     EXPECT_EQ!(0, tst.leftUntilDone);
 //|
 //|     // confirm the files really got moved

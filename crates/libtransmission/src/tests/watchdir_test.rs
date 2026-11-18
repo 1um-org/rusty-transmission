@@ -302,16 +302,15 @@ TEST_P!(WatchDirTest, initialScan, |this| {
 //|     {
     {
 //|         auto called = false;
-        let mut called = false;
+        let called = std::rc::Rc::new(std::cell::Cell::new(false));
 //|         auto callback = [&called](std::string_view /*dirname*/, std::string_view /*basename*/)
 //|         {
 //|             called = true;
 //|             return Watchdir::Action::Done;
 //|         };
-        let called__p: *mut bool = &mut called;
+        let called_cb = called.clone();
         let callback = move |_dirname: &[u8], _basename: &[u8]| {
-            // SAFETY: called outlives every call of the closure, as in upstream
-            unsafe { *called__p = true; }
+            called_cb.set(true);
             Watchdir__Action::Done
         };
 //|         auto watchdir = createWatchDir(path, callback);
@@ -321,7 +320,7 @@ TEST_P!(WatchDirTest, initialScan, |this| {
 //|         processEvents();
         this.processEvents(ProcessEventsTimeout);
 //|         EXPECT_FALSE(called);
-        EXPECT_FALSE!(called);
+        EXPECT_FALSE!(called.get());
 //|     }
     }
 //|
@@ -336,16 +335,15 @@ TEST_P!(WatchDirTest, initialScan, |this| {
 //|     {
     {
 //|         auto names = std::set<std::string>{};
-        let mut names = std::collections::BTreeSet::<Vec<u8>>::new();
+        let names = std::rc::Rc::new(std::cell::RefCell::new(std::collections::BTreeSet::<Vec<u8>>::new()));
 //|         auto callback = [&names](std::string_view /*dirname*/, std::string_view basename)
 //|         {
 //|             names.insert(std::string{ basename });
 //|             return Watchdir::Action::Done;
 //|         };
-        let names__p: *mut std::collections::BTreeSet<Vec<u8>> = &mut names;
+        let names_cb = names.clone();
         let callback = move |_dirname: &[u8], basename: &[u8]| {
-            // SAFETY: names outlives every call of the closure, as in upstream
-            unsafe { (*names__p).insert(basename.to_vec()); }
+            names_cb.borrow_mut().insert(basename.to_vec());
             Watchdir__Action::Done
         };
 //|         auto watchdir = createWatchDir(path, callback);
@@ -355,9 +353,9 @@ TEST_P!(WatchDirTest, initialScan, |this| {
 //|         processEvents();
         this.processEvents(ProcessEventsTimeout);
 //|         EXPECT_EQ(1U, std::size(names));
-        EXPECT_EQ!(1usize, names.len());
+        EXPECT_EQ!(1usize, names.borrow().len());
 //|         EXPECT_EQ(base_name, *names.begin());
-        EXPECT_EQ!(base_name, names.iter().next().unwrap().as_slice());
+        EXPECT_EQ!(base_name, names.borrow().iter().next().unwrap().as_slice());
 //|     }
     }
 //| }
@@ -371,16 +369,15 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|
 //|     // create a new watchdir and confirm it's empty
 //|     auto names = std::vector<std::string>{};
-    let mut names: Vec<Vec<u8>> = Vec::new();
+    let names = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Vec<u8>>::new()));
 //|     auto callback = [&names](std::string_view /*dirname*/, std::string_view basename)
 //|     {
 //|         names.emplace_back(basename);
 //|         return Watchdir::Action::Done;
 //|     };
-    let names__p: *mut Vec<Vec<u8>> = &mut names;
+    let names_cb = names.clone();
     let callback = move |_dirname: &[u8], basename: &[u8]| {
-        // SAFETY: names outlives every call of the closure, as in upstream
-        unsafe { (*names__p).push(basename.to_vec()); }
+        names_cb.borrow_mut().push(basename.to_vec());
         Watchdir__Action::Done
     };
 //|     auto watchdir = createWatchDir(dirname, callback);
@@ -390,7 +387,7 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|     EXPECT_TRUE(watchdir);
     EXPECT_TRUE!(watchdir.is_some());
 //|     EXPECT_TRUE(std::empty(names));
-    EXPECT_TRUE!(names.is_empty());
+    EXPECT_TRUE!(names.borrow().is_empty());
 //|
 //|     // test that a new file in an empty directory shows up
 //|     auto const file1 = "test1"sv;
@@ -400,18 +397,18 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|     processEvents();
     this.processEvents(ProcessEventsTimeout);
 //|     EXPECT_EQ(1U, std::size(names));
-    EXPECT_EQ!(1usize, names.len());
+    EXPECT_EQ!(1usize, names.borrow().len());
 //|     if (!std::empty(names))
 //|     {
-    if !names.is_empty() {
+    if !names.borrow().is_empty() {
 //|         EXPECT_EQ(file1, names.front());
-        EXPECT_EQ!(file1, names.first().unwrap().as_slice());
+        EXPECT_EQ!(file1, names.borrow().first().unwrap().as_slice());
 //|     }
     }
 //|
 //|     // test that a new file in a nonempty directory shows up
-//|     names.clear();
-    names.clear();
+//|     names.borrow_mut().clear();
+    names.borrow_mut().clear();
 //|     auto const file2 = "test2"sv;
     let file2 = sv!("test2");
 //|     createFile(dirname, file2);
@@ -421,24 +418,24 @@ TEST_P!(WatchDirTest, watch, |this| {
 //|     processEvents();
     this.processEvents(ProcessEventsTimeout);
 //|     EXPECT_EQ(1U, std::size(names));
-    EXPECT_EQ!(1usize, names.len());
+    EXPECT_EQ!(1usize, names.borrow().len());
 //|     if (!std::empty(names))
 //|     {
-    if !names.is_empty() {
+    if !names.borrow().is_empty() {
 //|         EXPECT_EQ(file2, names.front());
-        EXPECT_EQ!(file2, names.first().unwrap().as_slice());
+        EXPECT_EQ!(file2, names.borrow().first().unwrap().as_slice());
 //|     }
     }
 //|
 //|     // test that folders don't trigger the callback
-//|     names.clear();
-    names.clear();
+//|     names.borrow_mut().clear();
+    names.borrow_mut().clear();
 //|     createDir(dirname, "test3"sv);
     WatchDirTest::createDir(&dirname, sv!("test3"));
 //|     processEvents();
     this.processEvents(ProcessEventsTimeout);
 //|     EXPECT_TRUE(std::empty(names));
-    EXPECT_TRUE!(names.is_empty());
+    EXPECT_TRUE!(names.borrow().is_empty());
 //| }
 });
 //|
@@ -454,16 +451,15 @@ TEST_P!(#[ignore] WatchDirTest, DISABLED_retry, |this| {
 //|     // Create a file and return 'retry' back to the watchdir code from our callback.
 //|     // This should cause the wd to wait a bit and try again.
 //|     auto names = std::vector<std::string>{};
-    let mut names: Vec<Vec<u8>> = Vec::new();
+    let names = std::rc::Rc::new(std::cell::RefCell::new(Vec::<Vec<u8>>::new()));
 //|     auto callback = [&names](std::string_view /*dirname*/, std::string_view basename)
 //|     {
 //|         names.emplace_back(basename);
 //|         return Watchdir::Action::Retry;
 //|     };
-    let names__p: *mut Vec<Vec<u8>> = &mut names;
+    let names_cb = names.clone();
     let callback = move |_dirname: &[u8], basename: &[u8]| {
-        // SAFETY: names outlives every call of the closure, as in upstream
-        unsafe { (*names__p).push(basename.to_vec()); }
+        names_cb.borrow_mut().push(basename.to_vec());
         Watchdir__Action::Retry
     };
 //|     auto watchdir = createWatchDir(path, callback);
@@ -484,7 +480,7 @@ TEST_P!(#[ignore] WatchDirTest, DISABLED_retry, |this| {
 //|     processEvents(SlowRetryWaitTime);
     this.processEvents(SlowRetryWaitTime);
 //|     EXPECT_EQ(0U, std::size(names));
-    EXPECT_EQ!(0usize, names.len());
+    EXPECT_EQ!(0usize, names.borrow().len());
 //|
 //|     auto const test_file = "test.txt"sv;
     let test_file = sv!("test.txt");
@@ -493,10 +489,10 @@ TEST_P!(#[ignore] WatchDirTest, DISABLED_retry, |this| {
 //|     processEvents(SlowRetryWaitTime);
     this.processEvents(SlowRetryWaitTime);
 //|     EXPECT_LE(2U, std::size(names));
-    EXPECT_LE!(2usize, names.len());
+    EXPECT_LE!(2usize, names.borrow().len());
 //|     for (auto const& name : names)
 //|     {
-    for name in names.iter() {
+    for name in names.borrow().iter() {
 //|         EXPECT_EQ(test_file, name);
         EXPECT_EQ!(test_file, name.as_slice());
 //|     }

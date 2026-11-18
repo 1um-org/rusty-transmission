@@ -11,7 +11,7 @@
 - Module tests: lib filters bug38, peer_msgs, webseed, cache all pass.
 
 ## Unsafe (grep -c unsafe, base -> now)
-peer_msgs.rs 94 -> see below, webseed.rs 92 -> 92, tests/peer_msgs_test.rs 15 -> 15.
+peer_msgs.rs 94 -> 92, webseed.rs 92 -> 92, tests/peer_msgs_test.rs 15 -> 15.
 
 ## Behaviour changes / records
 None. No DEV row, no UPSTREAM_BUGS entry.

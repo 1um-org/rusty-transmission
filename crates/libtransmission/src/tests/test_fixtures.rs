@@ -1154,6 +1154,40 @@ impl Fixture for SessionTest {
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
 
+// Safe accessors for the raw pointers the C-shaped fixtures hand out (UNS-13c, B31): one place each for the unsafe,
+// so the tests that use them carry none. The session owns the torrent and outlives the test body.
+pub(crate) fn torr<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
+    // SAFETY: tor is a live torrent the test created; the session that owns it outlives the test body.
+    unsafe { &*tor }
+}
+pub(crate) fn torr_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
+    // SAFETY: as torr; the test body is the only user of the torrent at that point.
+    unsafe { &mut *tor }
+}
+pub(crate) fn tor_stat<'a>(tor: *mut tr_torrent) -> &'a tr_stat {
+    // SAFETY: tr_torrentStat returns a pointer to the torrent's own live stat block.
+    unsafe { &*tr_torrentStat(tor) }
+}
+pub(crate) fn tor_file_name<'a>(tor: *const tr_torrent, file: tr_file_index_t) -> &'a std::ffi::CStr {
+    // SAFETY: tr_torrentFile returns a view whose name is a NUL-terminated string owned by the live torrent.
+    unsafe { std::ffi::CStr::from_ptr(tr_torrentFile(tor, file).name) }
+}
+/// The bytes of a NUL-terminated C string handed out by the C-shaped test APIs.
+pub(crate) fn c_sv<'a>(p: *const c_char) -> &'a [u8] {
+    // SAFETY: callers pass a NUL-terminated string that outlives the borrow (test-only helper).
+    unsafe { cstr_to_sv(p) }
+}
+impl SessionTest {
+    pub(crate) fn session(&self) -> &tr_session {
+        // SAFETY: session_ is set by SetUp and stays live until TearDown.
+        unsafe { &*self.session_ }
+    }
+    pub(crate) fn session_mut(&mut self) -> &mut tr_session {
+        // SAFETY: as session; the fixture is borrowed mutably, so this is the only reference from the test thread.
+        unsafe { &mut *self.session_ }
+    }
+}
+
 /// Borrow a C string from a raw `char*` produced by the C-shaped test APIs; null is `None` (for `EXPECT_STREQ`).
 pub(crate) fn cs_opt<'a>(p: *const c_char) -> Option<&'a std::ffi::CStr> {
     // SAFETY: callers pass null or a NUL-terminated string that outlives the borrow (test-only helper).

@@ -390,7 +390,7 @@ impl RemoveTest {
         let mut file_func = |filename: *const c_char| {
 //|             filenames.emplace(filename);
             // SAFETY: filename is a NUL-terminated C string passed by depthFirstWalk(), as upstream.
-            filenames.insert(unsafe { cstr_to_sv(filename) }.to_vec());
+            filenames.insert(c_sv(filename).to_vec());
 //|         };
         };
 //|
@@ -622,7 +622,7 @@ TEST_F!(RemoveTest, PreservesDirectoryHierarchyIfPossible, |this| {
 //|         tr_sys_path_rename(filename, tr_pathbuf{ recycle_bin, '/', tr_sys_path_basename(filename) });
         // C++ picks the char const* overload here: the T const& template is removed by its decltype(&T::c_str) SFINAE for T = char const*, and tr_strbuf converts through operator auto (tr-strbuf.h).
         // SAFETY: filename is a NUL-terminated C string passed by depthFirstWalk(), as upstream.
-        tr_sys_path_rename(filename, tr_pathbuf::new__2((&recycle_bin, &b'/', tr_sys_path_basename(unsafe { cstr_to_sv(filename) }, None))).operator_auto() as *const c_char, None);
+        tr_sys_path_rename(filename, tr_pathbuf::new__2((&recycle_bin, &b'/', tr_sys_path_basename(c_sv(filename), None))).operator_auto() as *const c_char, None);
 //|     };
     };
 //|     files.remove(parent, "tmpdir_prefix"sv, recycle_func);

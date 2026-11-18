@@ -1008,7 +1008,7 @@ impl tr_webseed_task {
                             unsafe {
                                 (*webseed).base.base.active_requests.unset(block as usize);
 //|                         session->cache->write_block(tor_id, block, std::move(data));
-                                (*session).cache.as_mut().unwrap().write_block(tor_id, block, data);
+                                (*session).cache.as_mut().unwrap().write_block_in(&(*session).torrents_, tor_id, block, data);
 //|                         webseed->publish(tr_peer_event::GotBlock(torrent->block_info(), block));
                                 tr_webseed_impl::publish(webseed, &tr_peer_event::GotBlock((*torrent).block_info(), block));
                             }
