@@ -44,6 +44,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `done_func: Box<dyn FnOnce(&FetchResponse)>` owning its state; drop `done_func_user_data: void*`; `create` returns `Box` not `Option`.
 - Where: `web.rs:63, 185, 2185-2187`; users `announcer_http.rs:351, 1037, 1373-1395` (funnels `announce_data_mut`, `scrape_data_mut`, `session_ref` deleted), `rpcimpl.rs` idle data `:450, 2518-3363, 5134-5213`, `webseed.rs:445, 876-877`, `ip_cache.rs`.
 - Removes ~11 (announcer_http) + ~27 (rpcimpl idle record, now an owned `Box<IdleData>`). Medium · G0, GRPC (torrent-add by URL, blocklist-update, port-test), GS (tracker-smoke, u7-ws-*) · BUG-40 · n (rpcimpl, web) · sonnet · M
+- Status (B54, D-6000): partial. Done: `FetchOptions` owned closure (`with_closure`, `done_func_user_data` removed), announcer_http `Arc<Mutex>` (SharedAnnounce)/`Box` state in `web::LeakUnrun` (unrun state leaked, as base), `with_closure` requires a `Send` closure (funnels deleted), rpcimpl owned idle `Box`, webseed task captured, ip_cache unchanged; unsafe 3332 -> 3286 (announcer_http 31 -> 9, rpcimpl 152 -> 128, ip_cache 24 -> 24); drop-once tests in bug40_regress.rs. Rest: `tr_web::create` Option and `FetchResponse::user_data`/4-arg `new` (held callers, RW-09 and UNS-19 rest), announcer.rs `*mut tr_session` (UNS-10), torrent.rs rename callback void* (UNS-07 rest), webseed task raw pointer.
 
 ## Module-local removals
 

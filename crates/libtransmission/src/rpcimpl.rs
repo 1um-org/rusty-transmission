@@ -465,14 +465,14 @@ pub(crate) struct tr_rpc_idle_data { // [deviation: rpcimpl.256] pub(crate) so t
 //| void tr_rpc_idle_done(struct tr_rpc_idle_data* data, JsonRpc::Error::Code code, std::string_view errmsg)
 //| {
 // [deviation: rpcimpl.103]
-fn tr_rpc_idle_done(data: *mut tr_rpc_idle_data, code: Error::Code, errmsg: &[u8]) {
+fn tr_rpc_idle_done(data: Box<tr_rpc_idle_data>, code: Error::Code, errmsg: &[u8]) {
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
 //|     if (!data->is_jsonrpc || data->id.has_value())
 //|     {
-    // SAFETY: data is the idle record created for this request (as upstream); it is taken over here and freed at the end (upstream delete)
-    let mut data: Box<tr_rpc_idle_data> = unsafe { Box::from_raw(data) };
+    // the idle record is owned: it is taken over here and freed at the end (upstream delete)
+    let mut data = data;
     if !data.is_jsonrpc || data.id.has_value() {
 //|         auto const is_success = code == Error::SUCCESS;
         let is_success = code == Error::SUCCESS;
@@ -2673,17 +2673,16 @@ fn torrentRenamePathDone(
     // [no-equivalent: using-directive]
 //|
 //|     auto* const data = static_cast<struct tr_rpc_idle_data*>(user_data);
-    let data = user_data as *mut tr_rpc_idle_data;
+    // SAFETY: user_data is the Box<tr_rpc_idle_data> that torrentRenamePath leaked for this callback (the torrent rename callback API carries a void*); this callback runs once and takes it back
+    let mut data = unsafe { Box::from_raw(user_data as *mut tr_rpc_idle_data) };
 //|
 //|     data->args_out.try_emplace(TR_KEY_id, tor->id());
-    // SAFETY: user_data is the idle record passed to rename_path; it is live until tr_rpc_idle_done, and tor is the torrent the rename callback reports (its id is read here)
-    unsafe {
-        (*data).args_out.try_emplace(TR_KEY_id, (*tor).id() as i64);
+    // SAFETY: tor is the torrent the rename callback reports (its id is read here)
+    data.args_out.try_emplace(TR_KEY_id, unsafe { (*tor).id() } as i64);
 //|     data->args_out.try_emplace(TR_KEY_path, oldpath);
-        (*data).args_out.try_emplace(TR_KEY_path, oldpath);
+    data.args_out.try_emplace(TR_KEY_path, oldpath);
 //|     data->args_out.try_emplace(TR_KEY_name, newname);
-        (*data).args_out.try_emplace(TR_KEY_name, newname);
-    }
+    data.args_out.try_emplace(TR_KEY_name, newname);
 //|
 //|     if (error == 0)
 //|     {
@@ -2703,7 +2702,7 @@ fn torrentRenamePathDone(
 //|
 //| void torrentRenamePath(tr_session* session, tr_variant::Map const& args_in, struct tr_rpc_idle_data* idle_data)
 //| {
-fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut tr_rpc_idle_data) {
+fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Box<tr_rpc_idle_data>) {
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
@@ -2735,7 +2734,7 @@ fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_d
         },
     ));
     // SAFETY: torrents[0] is the live torrent from getTorrents; the callback runs later on the session thread
-    unsafe { (*torrents[0]).rename_path(oldpath, newname, callback, idle_data as *mut c_void) };
+    unsafe { (*torrents[0]).rename_path(oldpath, newname, callback, Box::into_raw(idle_data) as *mut c_void) };
 //| }
 }
 //|
@@ -2743,7 +2742,7 @@ fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_d
 //|
 //| void onPortTested(tr_web::FetchResponse const& web_response)
 //| {
-fn onPortTested(web_response: &tr_web__FetchResponse) {
+fn onPortTested(data: Box<tr_rpc_idle_data>, web_response: &tr_web__FetchResponse) {
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
@@ -2752,20 +2751,18 @@ fn onPortTested(web_response: &tr_web__FetchResponse) {
     let body = &web_response.body;
     let primary_ip = &web_response.primary_ip;
 //|     auto* data = static_cast<tr_rpc_idle_data*>(user_data);
-    let data = web_response.user_data as *mut tr_rpc_idle_data;
+    let mut data = data;
 //|
 //|     if (auto const addr = tr_address::from_string(primary_ip);
 //|         !data->args_out.value_if<std::string_view>(TR_KEY_ip_protocol).has_value() && addr && addr->is_valid())
 //|     {
     let addr = tr_address::from_string(primary_ip);
-    // SAFETY: data is the idle record of this request, live until tr_rpc_idle_done (as upstream)
-    let has_ip_protocol = unsafe { (*data).args_out.value_if::<&[u8]>(TR_KEY_ip_protocol).is_some() };
+    let has_ip_protocol = data.args_out.value_if::<&[u8]>(TR_KEY_ip_protocol).is_some();
     if !has_ip_protocol {
         if let Some(addr) = addr.filter(|a| a.is_valid__2()) {
 //|         data->args_out.try_emplace(TR_KEY_ip_protocol, addr->is_ipv4() ? "ipv4"sv : "ipv6"sv);
             let proto = if addr.is_ipv4() { sv!("ipv4") } else { sv!("ipv6") };
-            // SAFETY: as above
-            unsafe { (*data).args_out.try_emplace(TR_KEY_ip_protocol, proto) };
+            data.args_out.try_emplace(TR_KEY_ip_protocol, proto);
 //|     }
         }
     }
@@ -2797,8 +2794,7 @@ fn onPortTested(web_response: &tr_web__FetchResponse) {
 //|     auto const port_is_open = tr_strv_starts_with(body, '1');
     let port_is_open = tr_strv_starts_with(body, b'1');
 //|     data->args_out.try_emplace(TR_KEY_port_is_open, port_is_open);
-    // SAFETY: as above
-    unsafe { (*data).args_out.try_emplace(TR_KEY_port_is_open, port_is_open) };
+    data.args_out.try_emplace(TR_KEY_port_is_open, port_is_open);
 //|     tr_rpc_idle_done(data, Error::SUCCESS, {});
     tr_rpc_idle_done(data, Error::SUCCESS, &[]);
 //| }
@@ -2806,7 +2802,8 @@ fn onPortTested(web_response: &tr_web__FetchResponse) {
 //|
 //| void portTest(tr_session* session, tr_variant::Map const& args_in, struct tr_rpc_idle_data* idle_data)
 //| {
-fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut tr_rpc_idle_data) {
+fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Box<tr_rpc_idle_data>) {
+    let mut idle_data = idle_data;
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
@@ -2831,8 +2828,7 @@ fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut
 //|             ip_proto = tr_web::FetchOptions::IPProtocol::V4;
             ip_proto = Some(tr_web__FetchOptions__IPProtocol::V4);
 //|             idle_data->args_out.try_emplace(TR_KEY_ip_protocol, "ipv4"sv);
-            // SAFETY: idle_data is the live idle record (as upstream)
-            unsafe { (*idle_data).args_out.try_emplace(TR_KEY_ip_protocol, sv!("ipv4")) };
+            idle_data.args_out.try_emplace(TR_KEY_ip_protocol, sv!("ipv4"));
 //|         }
 //|         else if (*val == "ipv6"sv)
 //|         {
@@ -2840,8 +2836,7 @@ fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut
 //|             ip_proto = tr_web::FetchOptions::IPProtocol::V6;
             ip_proto = Some(tr_web__FetchOptions__IPProtocol::V6);
 //|             idle_data->args_out.try_emplace(TR_KEY_ip_protocol, "ipv6"sv);
-            // SAFETY: as above
-            unsafe { (*idle_data).args_out.try_emplace(TR_KEY_ip_protocol, sv!("ipv6")) };
+            idle_data.args_out.try_emplace(TR_KEY_ip_protocol, sv!("ipv6"));
 //|         }
 //|         else
 //|         {
@@ -2862,8 +2857,8 @@ fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut
 //|     };
     let mut options = tr_web__FetchOptions::new(
         &url,
-        Box::new(|r: &tr_web__FetchResponse| onPortTested(r)),
-        idle_data as *mut c_void,
+        owned_done(idle_data, onPortTested),
+        std::ptr::null_mut(),
         tr_web__FetchOptions::DefaultTimeoutSecs,
     );
 //|     options.timeout_secs = TimeoutSecs;
@@ -2885,7 +2880,7 @@ fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut
 //|
 //| void onBlocklistFetched(tr_web::FetchResponse const& web_response)
 //| {
-pub(crate) fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
+fn onBlocklistFetched_owned(data: Box<tr_rpc_idle_data>, web_response: &tr_web__FetchResponse) {
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
@@ -2893,10 +2888,9 @@ pub(crate) fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
     let status = web_response.status;
     let body = &web_response.body;
 //|     auto* data = static_cast<struct tr_rpc_idle_data*>(user_data);
-    let data = web_response.user_data as *mut tr_rpc_idle_data;
+    let mut data = data;
 //|     auto* const session = data->session;
-    // SAFETY: data is the idle record of this request, live until tr_rpc_idle_done (as upstream)
-    let session = unsafe { (*data).session };
+    let session = data.session;
 //|
 //|     if (status != 200)
 //|     {
@@ -3013,18 +3007,24 @@ pub(crate) fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     let blocklist_size = unsafe { tr_blocklistSetContent(session, filename_c.as_ptr()) };
 //|     data->args_out.try_emplace(TR_KEY_blocklist_size, blocklist_size);
-    // SAFETY: as above
-    unsafe { (*data).args_out.try_emplace(TR_KEY_blocklist_size, blocklist_size) };
+    data.args_out.try_emplace(TR_KEY_blocklist_size, blocklist_size);
 //|     tr_sys_path_remove(filename);
     tr_sys_path_remove(filename_c.as_ptr(), None);
 //|     tr_rpc_idle_done(data, Error::SUCCESS, {});
     tr_rpc_idle_done(data, Error::SUCCESS, &[]);
 //| }
 }
+/// Entry point for callers that carry the idle record in `FetchResponse::user_data` (the BUG-20 GR test in the held
+/// tests/rpc_test.rs); takes over that `Box::into_raw` pointer. Production passes the owned record through the closure.
+pub(crate) fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
+    // SAFETY: user_data is a Box<tr_rpc_idle_data> leaked with Box::into_raw by the caller, which hands it over here exactly once
+    let data = unsafe { Box::from_raw(web_response.user_data as *mut tr_rpc_idle_data) };
+    onBlocklistFetched_owned(data, web_response);
+}
 //|
 //| void blocklistUpdate(tr_session* session, tr_variant::Map const& /*args_in*/, struct tr_rpc_idle_data* idle_data)
 //| {
-fn blocklistUpdate(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut tr_rpc_idle_data) {
+fn blocklistUpdate(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Box<tr_rpc_idle_data>) {
 //|     session->fetch(
 //|         {
 //|             session->blocklistUrl(),
@@ -3035,8 +3035,8 @@ fn blocklistUpdate(session: *mut tr_session, args_in: &tr_variant__Map, idle_dat
     let url = unsafe { (*session).blocklistUrl() };
     let options = tr_web__FetchOptions::new(
         url,
-        Box::new(|r: &tr_web__FetchResponse| onBlocklistFetched(r)),
-        idle_data as *mut c_void,
+        owned_done(idle_data, onBlocklistFetched_owned),
+        std::ptr::null_mut(),
         tr_web__FetchOptions::DefaultTimeoutSecs,
     );
     // SAFETY: session is the live session (raw receiver, D-115 a1)
@@ -3048,7 +3048,8 @@ fn blocklistUpdate(session: *mut tr_session, args_in: &tr_variant__Map, idle_dat
 //|
 //| void add_torrent_impl(struct tr_rpc_idle_data* data, tr_ctor& ctor)
 //| {
-fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
+fn add_torrent_impl(data: Box<tr_rpc_idle_data>, ctor: &mut tr_ctor) {
+    let mut data = data;
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
@@ -3061,8 +3062,7 @@ fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
     if tor.is_null() && duplicate_of.is_null() {
 //|     {
 //|         tr_rpc_idle_done(data, Error::CORRUPT_TORRENT, {});
-        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
-        unsafe { tr_rpc_idle_done(data, Error::CORRUPT_TORRENT, &[]) };
+        tr_rpc_idle_done(data, Error::CORRUPT_TORRENT, &[]);
 //|         return;
         return;
 //|     }
@@ -3082,18 +3082,14 @@ fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
     if !duplicate_of.is_null() {
 //|     {
 //|         data->args_out.try_emplace(
-        // SAFETY: pointer is live for the duration of this RPC call (as upstream)
-        unsafe {
 //|             TR_KEY_torrent_duplicate,
-            (*data).args_out.try_emplace(
-                TR_KEY_torrent_duplicate,
+        data.args_out.try_emplace(
+            TR_KEY_torrent_duplicate,
 //|             make_torrent_info(duplicate_of, TrFormat::Object, std::data(Fields), std::size(Fields)));
-                make_torrent_info(duplicate_of, TrFormat::Object, Fields.as_ptr(), Fields.len()),
-            );
-        };
+            make_torrent_info(duplicate_of, TrFormat::Object, Fields.as_ptr(), Fields.len()),
+        );
 //|         tr_rpc_idle_done(data, Error::SUCCESS, {});
-        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
-        unsafe { tr_rpc_idle_done(data, Error::SUCCESS, &[]) };
+        tr_rpc_idle_done(data, Error::SUCCESS, &[]);
 //|         return;
         return;
 //|     }
@@ -3101,20 +3097,16 @@ fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
 //|
 //|     data->session->rpcNotify(TR_RPC_TORRENT_ADDED, tor);
     // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    unsafe { tr_session::rpcNotify((*data).session, TR_RPC_TORRENT_ADDED, tor) };
+    unsafe { tr_session::rpcNotify(data.session, TR_RPC_TORRENT_ADDED, tor) };
 //|     data->args_out.try_emplace(
-    // SAFETY: pointer is live for the duration of this RPC call (as upstream)
-    unsafe {
 //|         TR_KEY_torrent_added,
-        (*data).args_out.try_emplace(
-            TR_KEY_torrent_added,
+    data.args_out.try_emplace(
+        TR_KEY_torrent_added,
 //|         make_torrent_info(tor, TrFormat::Object, std::data(Fields), std::size(Fields)));
-            make_torrent_info(tor, TrFormat::Object, Fields.as_ptr(), Fields.len()),
-        );
-    };
+        make_torrent_info(tor, TrFormat::Object, Fields.as_ptr(), Fields.len()),
+    );
 //|     tr_rpc_idle_done(data, Error::SUCCESS, {});
-    // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
-    unsafe { tr_rpc_idle_done(data, Error::SUCCESS, &[]) };
+    tr_rpc_idle_done(data, Error::SUCCESS, &[]);
 //| }
 }
 //|
@@ -3132,24 +3124,23 @@ fn add_torrent_impl(data: *mut tr_rpc_idle_data, ctor: &mut tr_ctor) {
 // [no-equivalent: field; see struct add_torrent_idle_data below]
 //| };
 pub struct add_torrent_idle_data {
-    pub data: *mut tr_rpc_idle_data,
+    pub data: Box<tr_rpc_idle_data>,
     pub ctor: tr_ctor,
 }
 impl add_torrent_idle_data {
-    pub fn new(data_in: *mut tr_rpc_idle_data, ctor_in: tr_ctor) -> Self {
+    pub fn new(data_in: Box<tr_rpc_idle_data>, ctor_in: tr_ctor) -> Self {
         Self { data: data_in, ctor: ctor_in }
     }
 }
 //|
 //| void onMetadataFetched(tr_web::FetchResponse const& web_response)
 //| {
-fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
+fn onMetadataFetched(data: add_torrent_idle_data, web_response: &tr_web__FetchResponse) {
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, user_data] = web_response;
     let status = web_response.status;
     let body = &web_response.body;
-    let user_data = web_response.user_data;
 //|     auto* data = static_cast<struct add_torrent_idle_data*>(user_data);
-    let data = user_data as *mut add_torrent_idle_data;
+    let add_torrent_idle_data { data: idle, mut ctor } = data;
 //|
 //|     tr_logAddTrace(
 //|         fmt::format(
@@ -3172,11 +3163,9 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
     if status == 200 || status == 221 {
 //|     {
 //|         data->ctor.set_metainfo(body);
-        // SAFETY: data is the live idle record of this request (as upstream's `data->`)
-        unsafe { (*data).ctor.set_metainfo(body, None) };
+        ctor.set_metainfo(body, None);
 //|         add_torrent_impl(data->data, data->ctor);
-        // SAFETY: data is the live idle record of this request (as upstream's `data->`)
-        unsafe { add_torrent_impl((*data).data, &mut (*data).ctor) };
+        add_torrent_impl(idle, &mut ctor);
 //|     }
     }
 //|     else
@@ -3187,7 +3176,7 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
         unsafe {
 //|             data->data,
             tr_rpc_idle_done(
-                (*data).data,
+                idle,
 //|             JsonRpc::Error::HTTP_ERROR,
                 Error::HTTP_ERROR,
 //|             fmt::format(
@@ -3208,8 +3197,8 @@ fn onMetadataFetched(web_response: &tr_web__FetchResponse) {
     }
 //|
 //|     delete data;
-    // SAFETY: data is the idle record allocated with Box::into_raw for this request and is freed exactly once here (upstream delete)
-    unsafe { drop(Box::from_raw(data)) };
+    // the ctor is dropped here; the idle record was consumed above
+    drop(ctor);
 //| }
 }
 //|
@@ -3279,12 +3268,12 @@ fn torrent_add_check_args(args: &tr_variant__Map) -> Result<(), ErrorInfo> {
 //|
 //| void torrentAdd(tr_session* session, tr_variant::Map const& args_in, tr_rpc_idle_data* idle_data)
 //| {
-fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *mut tr_rpc_idle_data) {
+fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Box<tr_rpc_idle_data>) {
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
 //|     TR_ASSERT(idle_data != nullptr);
-    TR_ASSERT!(!idle_data.is_null());
+    // idle_data is an owned Box and cannot be null
 //|
 //|     auto const filename = args_in.value_if<std::string_view>(TR_KEY_filename).value_or(""sv);
     let filename = args_in.value_if::<&[u8]>(TR_KEY_filename).unwrap_or(&[]);
@@ -3300,8 +3289,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     if let Some((code, msg)) = bad_args {
 //|     {
 //|         tr_rpc_idle_done(idle_data, Error::INVALID_PARAMS, "no filename or metainfo specified"sv);
-        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
-        unsafe { tr_rpc_idle_done(idle_data, code, &msg) };
+        tr_rpc_idle_done(idle_data, code, &msg);
 //|         return;
         return;
 //|     }
@@ -3313,8 +3301,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     if download_dir.is_some_and(|d| tr_sys_path_is_relative(d)) {
 //|     {
 //|         tr_rpc_idle_done(idle_data, Error::PATH_NOT_ABSOLUTE, "download directory path is not absolute"sv);
-        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
-        unsafe { tr_rpc_idle_done(idle_data, Error::PATH_NOT_ABSOLUTE, b"download directory path is not absolute") };
+        tr_rpc_idle_done(idle_data, Error::PATH_NOT_ABSOLUTE, b"download directory path is not absolute");
 //|         return;
         return;
 //|     }
@@ -3422,8 +3409,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
         if err != Error::SUCCESS {
 //|         {
 //|             tr_rpc_idle_done(idle_data, err, errmsg);
-            // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
-            unsafe { tr_rpc_idle_done(idle_data, err, &errmsg) };
+            tr_rpc_idle_done(idle_data, err, &errmsg);
 //|             return;
             return;
 //|         }
@@ -3459,7 +3445,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     if isCurlURL(filename) {
 //|     {
 //|         auto* const d = new add_torrent_idle_data{ idle_data, std::move(ctor) };
-        let d = Box::into_raw(Box::new(add_torrent_idle_data::new(idle_data, ctor)));
+        let d = add_torrent_idle_data::new(idle_data, ctor);
 //|         auto options = tr_web::FetchOptions{
 //|             filename,
 //|             [](tr_web::FetchResponse const& r) { onMetadataFetched(r); },
@@ -3467,8 +3453,8 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
 //|         };
         let mut options = tr_web__FetchOptions::new(
             filename,
-            Box::new(|r: &tr_web__FetchResponse| onMetadataFetched(r)),
-            d as *mut c_void,
+            owned_done(d, onMetadataFetched),
+            std::ptr::null_mut(),
             tr_web__FetchOptions::DefaultTimeoutSecs,
         );
 //|         options.cookies = cookies;
@@ -3510,8 +3496,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: *m
     if !ok {
 //|     {
 //|         tr_rpc_idle_done(idle_data, Error::UNRECOGNIZED_INFO, {});
-        // SAFETY: the idle record is live until tr_rpc_idle_done consumes it (as upstream)
-        unsafe { tr_rpc_idle_done(idle_data, Error::UNRECOGNIZED_INFO, &[]) };
+        tr_rpc_idle_done(idle_data, Error::UNRECOGNIZED_INFO, &[]);
 //|         return;
         return;
 //|     }
@@ -5203,8 +5188,19 @@ static sync_handlers: std::sync::LazyLock<BTreeMap<tr_quark, (SyncHandler, bool)
 ]));
 //|
 //| using AsyncHandler = void (*)(tr_session*, tr_variant::Map const&, tr_rpc_idle_data*);
-type AsyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idle_data)>;
-fn async_handler_some(f: fn(*mut tr_session, &tr_variant__Map, *mut tr_rpc_idle_data)) -> AsyncHandler { Some(f) }
+type AsyncHandler = Option<fn(*mut tr_session, &tr_variant__Map, Box<tr_rpc_idle_data>)>;
+fn async_handler_some(f: fn(*mut tr_session, &tr_variant__Map, Box<tr_rpc_idle_data>)) -> AsyncHandler { Some(f) }
+/// Wraps a done function that consumes an owned `state`: the fetch closure owns it, so no `void*` round trip. The
+/// web layer calls `done_func` at most once; `done` consumes the state. A request dropped unrun leaks it (as the base).
+fn owned_done<T: 'static>(state: T, done: fn(T, &tr_web__FetchResponse)) -> tr_web__FetchDoneFunc {
+    // SAFETY: the state (non-Send callbacks, raw session pointer) is touched and dropped only by `done`, on the session thread; a closure dropped unrun (web shutdown, torn-down job queue) leaks it via `LeakUnrun`, so nothing of it is ever dropped or used on another thread, as at base where the raw user data was never freed
+    let mut state = crate::web::LeakUnrun::new(unsafe { shim::AssertSend::new(state) });
+    tr_web__FetchOptions::send_done(move |r: &tr_web__FetchResponse| {
+        if let Some(s) = state.take() {
+            done(s.into_inner(), r);
+        }
+    })
+}
 //|
 //| auto const async_handlers = small::max_size_map<tr_quark, std::pair<AsyncHandler, bool /*has_side_effects*/>, 4U>{ {
 static async_handlers: std::sync::LazyLock<BTreeMap<tr_quark, (AsyncHandler, bool)>> = std::sync::LazyLock::new(|| BTreeMap::<tr_quark, (AsyncHandler, bool)>::from([
@@ -5323,16 +5319,13 @@ let method_key = tr_quark_new(method_name);
 //|
 //|     auto* const data = new tr_rpc_idle_data{};
 // [deviation: rpcimpl.402]
-    let data: *mut tr_rpc_idle_data = Box::into_raw(Box::new(tr_rpc_idle_data { id: tr_variant::default(), session: std::ptr::null_mut(), args_out: tr_variant__Map::new(), callback: Box::new(noop_response_callback), is_jsonrpc: false }));
+    let mut data: Box<tr_rpc_idle_data> = Box::new(tr_rpc_idle_data { id: tr_variant::default(), session: std::ptr::null_mut(), args_out: tr_variant__Map::new(), callback: Box::new(noop_response_callback), is_jsonrpc: false });
 //|     data->session = session;
-// SAFETY: data was just allocated and is not shared yet
-unsafe { (*data).session = session; }
+data.session = session;
 //|     data->is_jsonrpc = is_jsonrpc;
-// SAFETY: data was just allocated and is not shared yet
-unsafe { (*data).is_jsonrpc = is_jsonrpc; }
+data.is_jsonrpc = is_jsonrpc;
 //|     data->callback = std::move(callback);
-// SAFETY: data was just allocated and is not shared yet
-unsafe { (*data).callback = callback.unwrap(); }
+data.callback = callback.unwrap();
 //|
 //|     if (auto iter = map->find(TR_KEY_id); iter != std::end(*map))
 //|     {
@@ -5343,8 +5336,7 @@ let id: &tr_variant = &map.unwrap().entry_at(iter).1;
 //|         {
 if !is_valid_id(id) {
 //|             data->id = nullptr;
-// SAFETY: data was just allocated and is not shared yet
-unsafe { (*data).id.operator_assign(shim::nullptr_t); }
+data.id.operator_assign(shim::nullptr_t);
 //|             tr_rpc_idle_done(data, Error::INVALID_REQUEST, "id type must be String, Number, or Null"sv);
 tr_rpc_idle_done(data, Error::INVALID_REQUEST, sv!("id type must be String, Number, or Null"));
 //|             return;
@@ -5352,14 +5344,12 @@ return;
 //|         }
 }
 //|         data->id.merge(id);
-// SAFETY: data was just allocated and is not shared yet
-unsafe { (*data).id.merge(id); }
+data.id.merge(id);
 //|     }
 }
 //|
 //|     auto const is_notification = is_jsonrpc && !data->id.has_value();
-// SAFETY: data is the live idle record of this request (as upstream's `data->`)
-let is_notification = is_jsonrpc && !unsafe { (*data).id.has_value() };
+let is_notification = is_jsonrpc && !data.id.has_value();
 //|
 //|     if (auto const handler = async_handlers.find(method_key); handler != std::end(async_handlers))
 //|     {
@@ -5399,8 +5389,7 @@ return;
 }
 //|
 //|         auto const [err, errmsg] = func(session, *params, data->args_out);
-// SAFETY: data is the live idle record of this request (as upstream's `data->`)
-let (err, errmsg) = (func.unwrap())(session, params.unwrap(), unsafe { &mut (*data).args_out });
+let (err, errmsg) = (func.unwrap())(session, params.unwrap(), &mut data.args_out);
 //|         tr_rpc_idle_done(data, err, errmsg);
 tr_rpc_idle_done(data, err, &errmsg);
 //|         return;

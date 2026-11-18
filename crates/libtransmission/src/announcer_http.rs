@@ -144,7 +144,7 @@ const MaxBencDepth: i32 = 8;
 // [no-equivalent: anonymous namespace; items are private]
 //| namespace announce_helpers
 //| {
-mod announce_helpers {
+pub(crate) mod announce_helpers {
     use super::*;
 //| [[nodiscard]] constexpr std::string_view get_event_string(tr_announce_request const& req)
 //| {
@@ -205,21 +205,35 @@ pub struct http_announce_data {
     pub succeeded: bool,
     pub log_name: Vec<u8>,
 }
+/// The announce state shared by the IPv4 and IPv6 fetch closures (UNS-06). The Arc refcount is atomic; the state is
+/// only touched and (via `release`, when all responses are in) dropped by the done function on the session thread;
+/// a closure dropped unrun leaves it leaked, as at base.
+#[derive(Clone)]
+pub struct SharedAnnounce(std::sync::Arc<std::sync::Mutex<crate::web::LeakUnrun<shim::AssertSend<http_announce_data>>>>);
+impl SharedAnnounce {
+    pub fn new(data: http_announce_data) -> Self {
+        // SAFETY: the state (`on_response` is not Send) is only touched, and dropped, by the done function on the session thread, under the mutex; a closure dropped unrun leaks it via `LeakUnrun` rather than dropping it on the curl thread, as at base where the raw state was never freed
+        Self(std::sync::Arc::new(std::sync::Mutex::new(crate::web::LeakUnrun::new(unsafe { shim::AssertSend::new(data) }))))
+    }
+    pub fn borrow(&self) -> std::sync::MutexGuard<'_, crate::web::LeakUnrun<shim::AssertSend<http_announce_data>>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn borrow_mut(&self) -> std::sync::MutexGuard<'_, crate::web::LeakUnrun<shim::AssertSend<http_announce_data>>> {
+        self.borrow()
+    }
+}
 //|
 //| bool handleAnnounceResponse(tr_web::FetchResponse const& web_response, tr_announce_response& response)
 //| {
-pub fn handleAnnounceResponse(web_response: &tr_web__FetchResponse, response: &mut tr_announce_response) -> bool {
+pub fn handleAnnounceResponse(web_response: &tr_web__FetchResponse, response: &mut tr_announce_response, log_name: &[u8]) -> bool {
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
 let status = web_response.status;
 let body = &web_response.body;
 let primary_ip = &web_response.primary_ip;
 let did_connect = web_response.did_connect;
 let did_timeout = web_response.did_timeout;
-let vdata = web_response.user_data;
+// the request state is owned by the fetch closure, which passes its log name in
 //|     auto const& log_name = static_cast<http_announce_data const*>(vdata)->log_name;
-let data_ptr = vdata as *mut http_announce_data;
-// SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-let log_name = &unsafe { announce_data_mut(&data_ptr) }.log_name;
 //|
 //|     response.did_connect = did_connect;
 response.did_connect = did_connect;
@@ -281,28 +295,25 @@ tr_announcerParseHttpAnnounceResponse(response, body, log_name);
 //|
 //| void onAnnounceDone(tr_web::FetchResponse const& web_response)
 //| {
-pub fn onAnnounceDone(web_response: &tr_web__FetchResponse) {
+pub fn onAnnounceDone(data: &SharedAnnounce, web_response: &tr_web__FetchResponse) {
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
 let status = web_response.status;
 let body = &web_response.body;
 let primary_ip = &web_response.primary_ip;
 let did_connect = web_response.did_connect;
 let did_timeout = web_response.did_timeout;
-let vdata = web_response.user_data;
 //|     auto* const data = static_cast<http_announce_data*>(vdata);
-let data = vdata as *mut http_announce_data;
+// the request state is owned (shared by the IPv4 and IPv6 closures) through `data`
 //|
 //|     auto const got_all_responses = ++data->requests_answered_count == data->requests_sent_count;
 let got_all_responses = {
-    // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-    let d = unsafe { announce_data_mut(&data) };
+    let mut d = data.borrow_mut();
     d.requests_answered_count = d.requests_answered_count.wrapping_add(1);
     d.requests_answered_count == d.requests_sent_count
 };
 //|
 //|     TR_ASSERT(data->on_response);
-// SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-let has_on_response = unsafe { announce_data_mut(&data) }.on_response.is_some();
+let has_on_response = data.borrow().on_response.is_some();
 TR_ASSERT!(has_on_response);
 //|     if (data->on_response)
 //|     {
@@ -310,32 +321,26 @@ TR_ASSERT!(has_on_response);
 //|         tr_announce_response response;
         let mut response = tr_announce_response::new();
 //|         response.info_hash = data->info_hash;
-        // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-        response.info_hash = unsafe { announce_data_mut(&data) }.info_hash;
+        response.info_hash = data.borrow().info_hash;
 //|
 //|         if (handleAnnounceResponse(web_response, response))
 //|         {
-        if handleAnnounceResponse(web_response, &mut response) {
+        if handleAnnounceResponse(web_response, &mut response, &data.borrow().log_name) {
 //|             data->on_response(response);
-            // the callback does not free data
-            // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-            (unsafe { announce_data_mut(&data) }.on_response.as_mut().unwrap())(&response);
+            // the callback does not touch data
+            (data.borrow_mut().on_response.as_mut().unwrap())(&response);
 //|             data->succeeded = true;
-            // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-            unsafe { announce_data_mut(&data) }.succeeded = true;
+            data.borrow_mut().succeeded = true;
 //|         }
         }
 //|         else if (!data->succeeded)
 //|         {
-        // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-        else if !unsafe { announce_data_mut(&data) }.succeeded {
+        else if !data.borrow().succeeded {
 //|             if (!data->failed_response || tr_announce_response::compare_failed(*data->failed_response, response) < 0)
 //|             {
-            // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-            if { let d = unsafe { announce_data_mut(&data) }; d.failed_response.is_none() || tr_announce_response::compare_failed(d.failed_response.as_ref().unwrap(), &response) < 0 } {
+            if { let d = data.borrow(); d.failed_response.is_none() || tr_announce_response::compare_failed(d.failed_response.as_ref().unwrap(), &response) < 0 } {
 //|                 data->failed_response = std::move(response);
-                // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-                unsafe { announce_data_mut(&data) }.failed_response = Some(response);
+                data.borrow_mut().failed_response = Some(response);
 //|             }
             }
 //|
@@ -344,8 +349,7 @@ TR_ASSERT!(has_on_response);
             if got_all_responses {
 //|                 data->on_response(*data->failed_response);
                 // failed_response was set above or by an earlier response; the callback does not free data
-                // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-                { let d = unsafe { announce_data_mut(&data) }; (d.on_response.as_mut().unwrap())(d.failed_response.as_ref().unwrap()); }
+                { let mut d = data.borrow_mut(); let d = &mut ***d; (d.on_response.as_mut().unwrap())(d.failed_response.as_ref().unwrap()); }
 //|             }
             }
 //|         }
@@ -358,8 +362,8 @@ TR_ASSERT!(has_on_response);
 //|     {
     if got_all_responses {
 //|         delete data;
-        // SAFETY: data came from Box::into_raw in tr_tracker_http_announce; no more responses are expected, so this is the last use
-        unsafe { drop(Box::from_raw(data)) };
+        // the state is dropped here, on the session thread, once every response is in
+        data.borrow_mut().release();
 //|     }
     }
 //| }
@@ -524,7 +528,8 @@ pub fn tr_tracker_http_announce(session: *mut tr_session, request: &tr_announce_
 // [no-equivalent: using-directive]
 //|
 //|     auto* const d = new http_announce_data{ request.info_hash, std::move(on_response), request.log_name };
-let d = Box::into_raw(Box::new(announce_helpers::http_announce_data::new(request.info_hash, on_response, &request.log_name)));
+// the state is shared by the IPv4 and IPv6 fetch closures and released by the last response
+let d = announce_helpers::SharedAnnounce::new(announce_helpers::http_announce_data::new(request.info_hash, on_response, &request.log_name));
 //|
 //|     /* There are two alternative techniques for announcing both IPv4 and
 //|        IPv6 addresses. Previous version of BEP-7 suggests adding "ipv4="
@@ -539,13 +544,17 @@ let d = Box::into_raw(Box::new(announce_helpers::http_announce_data::new(request
 //|     auto url = tr_urlbuf{};
 let mut url = tr_urlbuf::new();
 //|     announce_url_new(url, session, request);
-// SAFETY: the pointer is the live, uniquely accessed session that the fetch callback was handed, as session_ref documents
-announce_helpers::announce_url_new(&mut url, unsafe { session_ref(&session) }, request);
+// SAFETY: session is the live session passed by the caller, as upstream requires; the shared borrow ends with this block, before `tr_session::fetch` mutates web_ through the raw pointer
+let (use_announce_ip, announce_ip) = unsafe {
+    let session_ref: &tr_session = &*session;
+    announce_helpers::announce_url_new(&mut url, session_ref, request);
+    (session_ref.useAnnounceIP(), session_ref.announceIP())
+};
 //|     auto options = tr_web::FetchOptions{ url.sv(), onAnnounceDone, d };
 let mut options = tr_web__FetchOptions::new(
     url.sv(),
-    Box::new(announce_helpers::onAnnounceDone),
-    d as *mut c_void,
+    tr_web__FetchOptions::send_done({ let d = d.clone(); move |r: &tr_web__FetchResponse| announce_helpers::onAnnounceDone(&d, r) }),
+    std::ptr::null_mut(),
     tr_web__FetchOptions::DefaultTimeoutSecs,
 );
 //|     options.timeout_secs = TrAnnounceTimeoutSec;
@@ -578,22 +587,17 @@ let do_make_request = |protocol_name: &[u8], opt: tr_web__FetchOptions| {
 static use_curl_workaround: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| tr_web__Impl::get_curl_version() < 0x074D00);
 //|     if (use_curl_workaround || session->useAnnounceIP())
 //|     {
-    // SAFETY: the pointer is the live, uniquely accessed session that the fetch callback was handed, as session_ref documents
-    if *use_curl_workaround || unsafe { session_ref(&session) }.useAnnounceIP() {
+    if *use_curl_workaround || use_announce_ip {
 //|         if (session->useAnnounceIP())
 //|         {
-        // SAFETY: the pointer is the live, uniquely accessed session that the fetch callback was handed, as session_ref documents
-        if unsafe { session_ref(&session) }.useAnnounceIP() {
+        if use_announce_ip {
 //|             options.url += format_ip_arg(session->announceIP());
-            // SAFETY: the pointer is the live, uniquely accessed session that the fetch callback was handed, as session_ref documents
-            let announce_ip = unsafe { session_ref(&session) }.announceIP();
             options.url.extend_from_slice(&announce_helpers::format_ip_arg(announce_ip));
 //|         }
         }
 //|
 //|         d->requests_sent_count = 1;
-        // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-        unsafe { announce_data_mut(&d) }.requests_sent_count = 1;
+        d.borrow_mut().requests_sent_count = 1;
 //|         do_make_request(""sv, std::move(options));
         do_make_request(b"", options);
 //|     }
@@ -601,8 +605,7 @@ static use_curl_workaround: std::sync::LazyLock<bool> = std::sync::LazyLock::new
 //|     {
     } else {
 //|         d->requests_sent_count = 2;
-        // SAFETY: the pointer is the live, uniquely accessed request state that the fetch callback was handed, as announce_data_mut documents
-        unsafe { announce_data_mut(&d) }.requests_sent_count = 2;
+        d.borrow_mut().requests_sent_count = 2;
 //|
 //|         // First try to send the announce via IPv4
 //|         auto ipv4_options = options;
@@ -610,8 +613,7 @@ static use_curl_workaround: std::sync::LazyLock<bool> = std::sync::LazyLock::new
         // [deviation: announcer_http.118]
         let mut ipv4_options = tr_web__FetchOptions {
             url: options.url.clone(),
-            done_func: Some(Box::new(announce_helpers::onAnnounceDone)),
-            done_func_user_data: options.done_func_user_data,
+            done_func: Some(tr_web__FetchOptions::send_done({ let d = d.clone(); move |r: &tr_web__FetchResponse| announce_helpers::onAnnounceDone(&d, r) })),
             cookies: options.cookies.clone(),
             range: options.range,
             speed_limit_tag: options.speed_limit_tag,
@@ -1012,20 +1014,17 @@ pub struct scrape_data {
 //|
 //| void onScrapeDone(tr_web::FetchResponse const& web_response)
 //| {
-pub fn onScrapeDone(web_response: &tr_web__FetchResponse) {
+pub fn onScrapeDone(data_ref: &mut scrape_data, web_response: &tr_web__FetchResponse) {
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
 let status = web_response.status;
 let body = &web_response.body;
 let primary_ip = &web_response.primary_ip;
 let did_connect = web_response.did_connect;
 let did_timeout = web_response.did_timeout;
-let vdata = web_response.user_data;
 //|     auto* const data = static_cast<scrape_data*>(vdata);
-let data = vdata as *mut scrape_data;
 //|
 //|     auto& response = data->response();
-// SAFETY: the pointer is the live, uniquely accessed scrape state that the fetch callback was handed, as scrape_data_mut documents
-let data_ref = unsafe { scrape_data_mut(&data) };
+// the scrape state is owned by the fetch closure and passed in by `&mut`
 let response = &mut data_ref.response_;
 //|     response.did_connect = did_connect;
 response.did_connect = did_connect;
@@ -1062,8 +1061,7 @@ tr_logAddTrace!(bformat!("Got scrape response for '{}'", B(scrape_url_sv)), log_
 //|     data->invoke_callback();
     data_ref.invoke_callback();
 //|     delete data;
-    // SAFETY: data came from Box::into_raw in tr_tracker_http_scrape, and this is its last use
-    unsafe { drop(Box::from_raw(data)) };
+    // the state is dropped with the fetch closure that owns it
 //| }
 }
 //|
@@ -1128,12 +1126,16 @@ pub fn tr_tracker_http_scrape(session: *mut tr_session, request: &tr_scrape_requ
     // [deviation: announcer_http.159]
     tr_logAddTrace!(bformat!("Sending scrape to libcurl: '{}'", B(scrape_url.sv())), &request.log_name);
 //|     auto options = tr_web::FetchOptions{ scrape_url, onScrapeDone, d };
-    // ownership of the scrape state passes to the fetch; onScrapeDone frees it
-    let d = Box::into_raw(d);
-    let mut options = tr_web__FetchOptions::new(
+    // ownership of the scrape state passes to the fetch closure
+    // SAFETY: the scrape state (its non-Send response_func_) is touched and dropped only by the done function on the session thread; a closure dropped unrun leaks it via `LeakUnrun`, so it is never dropped on another thread, as at base where the raw state was never freed
+    let mut d = crate::web::LeakUnrun::new(unsafe { shim::AssertSend::new(d) });
+    let mut options = tr_web__FetchOptions::with_closure(
         scrape_url.sv(),
-        Box::new(scrape_helpers::onScrapeDone),
-        d as *mut c_void,
+        move |r: &tr_web__FetchResponse| {
+            if let Some(mut s) = d.take() {
+                scrape_helpers::onScrapeDone(&mut s, r);
+            }
+        },
         tr_web__FetchOptions::DefaultTimeoutSecs,
     );
 //|     options.timeout_secs = TrScrapeTimeoutSec;
@@ -1393,46 +1395,6 @@ impl<'a> benc::Handler<'a> for ScrapeHandler<'a> {
 
 // ---
 // Rust-only helpers (no upstream counterpart): they confine the raw-pointer and FFI operations of this module.
-
-/// Reborrows the request state that `tr_tracker_http_announce` handed to `fetch()` via `Box::into_raw`.
-/// Every caller passes either that pointer or `FetchResponse::user_data` (the same pointer); the state is freed
-/// only at the end of the last `onAnnounceDone`, requests complete on the session thread, and each returned
-/// reference is used for the duration of one expression, so no other reference to the state is live. The result
-/// borrows the pointer variable passed in, so it cannot outlive the caller's local; callers must not keep it
-/// across a call that frees or re-enters the state.
-/// # Safety
-/// the pointer must be the live, non-null, uniquely accessed request state, with no other reference to it live while the result is used.
-// SAFETY: the contract is documented above
-unsafe fn announce_data_mut(p: &*mut announce_helpers::http_announce_data) -> &mut announce_helpers::http_announce_data {
-    let p = *p;
-    debug_assert!(!p.is_null());
-    // SAFETY: see above: p is the live, non-null, uniquely accessed request state.
-    unsafe { &mut *p }
-}
-
-/// As `announce_data_mut`, for the scrape state `tr_tracker_http_scrape` handed to `fetch()`; freed at the end of
-/// `onScrapeDone`.
-/// # Safety
-/// as `announce_data_mut`, for the scrape state.
-// SAFETY: the contract is documented above
-unsafe fn scrape_data_mut(p: &*mut scrape_helpers::scrape_data) -> &mut scrape_helpers::scrape_data {
-    let p = *p;
-    debug_assert!(!p.is_null());
-    // SAFETY: see announce_data_mut: p is the live, non-null, uniquely accessed scrape state.
-    unsafe { &mut *p }
-}
-
-/// Reborrows the session that called `tr_tracker_http_announce`; callers use the result for one call and never
-/// keep it across `tr_session::fetch` (which mutates the session's web_ through the raw pointer).
-/// # Safety
-/// the pointer must be a live, non-null session while the result is used.
-// SAFETY: the contract is documented above
-unsafe fn session_ref(session: &*mut tr_session) -> &tr_session {
-    let session = *session;
-    debug_assert!(!session.is_null());
-    // SAFETY: the caller of tr_tracker_http_announce passes the live session, as upstream requires; it outlives the call.
-    unsafe { &*session }
-}
 
 /// `tr_webGetResponseStr()` result as a byte string.
 fn response_str_to_sv(response_str: *const std::ffi::c_char) -> &'static [u8] {

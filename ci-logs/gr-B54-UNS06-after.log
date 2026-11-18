@@ -1,0 +1,48 @@
++ cd /w
++ cargo fmt --all -- --check
++ cargo build --workspace --all-targets
++ tail -30
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 30.95s
++ cargo clippy --all-targets -- -D warnings
++ tail -30
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.45s
++ for f in web rpc webseed ip_cache bug40 bug54 announcer
++ cargo test -p libtransmission --lib web -- --test-threads=4
++ grep -E '^test result|FAILED|panicked|failed'
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 1099 filtered out; finished in 2.12s
++ for f in web rpc webseed ip_cache bug40 bug54 announcer
++ cargo test -p libtransmission --lib rpc -- --test-threads=4
++ grep -E '^test result|FAILED|panicked|failed'
+test result: ok. 50 passed; 0 failed; 2 ignored; 0 measured; 1062 filtered out; finished in 8.47s
++ for f in web rpc webseed ip_cache bug40 bug54 announcer
++ cargo test -p libtransmission --lib webseed -- --test-threads=4
++ grep -E '^test result|FAILED|panicked|failed'
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1113 filtered out; finished in 0.05s
++ for f in web rpc webseed ip_cache bug40 bug54 announcer
++ cargo test -p libtransmission --lib ip_cache -- --test-threads=4
++ grep -E '^test result|FAILED|panicked|failed'
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1109 filtered out; finished in 0.01s
++ for f in web rpc webseed ip_cache bug40 bug54 announcer
++ cargo test -p libtransmission --lib bug40 -- --test-threads=4
++ grep -E '^test result|FAILED|panicked|failed'
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1108 filtered out; finished in 1.01s
++ for f in web rpc webseed ip_cache bug40 bug54 announcer
++ cargo test -p libtransmission --lib bug54 -- --test-threads=4
++ grep -E '^test result|FAILED|panicked|failed'
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1112 filtered out; finished in 10.76s
++ for f in web rpc webseed ip_cache bug40 bug54 announcer
++ cargo test -p libtransmission --lib announcer -- --test-threads=4
++ grep -E '^test result|FAILED|panicked|failed'
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (22510) panicked at crates/libtransmission/src/announcer_udp.rs:2151:9:
+assertion `left == right` failed
+test result: FAILED. 33 passed; 1 failed; 0 ignored; 0 measured; 1080 filtered out; finished in 3.91s
+error: test failed, to rerun pass `-p libtransmission --lib`

@@ -60,6 +60,7 @@ pub struct tr_web__FetchResponse {
     pub primary_ip: Vec<u8>,
     pub did_connect: bool,
     pub did_timeout: bool,
+    /// Always null: the done closure owns its state. Kept only for the held test helpers that build responses.
     pub user_data: *mut c_void,
 }
 impl tr_web__FetchResponse {
@@ -108,12 +109,60 @@ pub struct tr_web__FetchOptions__IPProtocol(pub u8);
 //|             , done_func_user_data{ done_func_user_data_in }
 //|             , timeout_secs{ timeout_secs_in }
 //|         {
+/// State owned by a fetch done closure that is touched and dropped only on the session thread, in the run path.
+/// If the closure is dropped unrun (web shutdown on the curl thread, a torn-down job queue) the state is leaked, never
+/// dropped there, as upstream where it is a raw `done_func_user_data` that nothing frees (UNS-06).
+pub struct LeakUnrun<T>(Option<T>);
+impl<T> LeakUnrun<T> {
+    pub fn new(v: T) -> Self {
+        Self(Some(v))
+    }
+    /// Takes the state out; the caller (the run path, on the session thread) then owns and drops it.
+    pub fn take(&mut self) -> Option<T> {
+        self.0.take()
+    }
+    /// Drops the state now; call only from the run path on the session thread.
+    pub fn release(&mut self) {
+        drop(self.0.take());
+    }
+}
+impl<T> Drop for LeakUnrun<T> {
+    fn drop(&mut self) {
+        // unrun state is leaked, not dropped on whichever thread drops the closure
+        std::mem::forget(self.0.take());
+    }
+}
+impl<T> std::ops::Deref for LeakUnrun<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        self.0.as_ref().expect("state already released")
+    }
+}
+impl<T> std::ops::DerefMut for LeakUnrun<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        self.0.as_mut().expect("state already released")
+    }
+}
 impl tr_web__FetchOptions {
+    /// Compatibility constructor for callers that still pass the C++ `done_func_user_data` slot (always null): the
+    /// closure owns its state, so the slot is gone; use `with_closure` in new code.
     pub fn new(url_in: &[u8], done_func_in: tr_web__FetchDoneFunc, done_func_user_data_in: *mut c_void, timeout_secs_in: seconds) -> Self {
+        debug_assert!(done_func_user_data_in.is_null(), "done_func_user_data is gone: capture the state in the closure");
+        Self::with_boxed(url_in, done_func_in, timeout_secs_in)
+    }
+    /// Boxes a done function, the compiler checking that it is `Send` (it may be dropped on the curl thread).
+    pub fn send_done<F: FnMut(&tr_web__FetchResponse) + Send + 'static>(f: F) -> tr_web__FetchDoneFunc {
+        Box::new(f)
+    }
+    /// `done_func` owns its state (captured by the closure); it is dropped after it ran, or with the request.
+    /// The closure must be `Send`: a pending request is dropped on the curl thread at web shutdown, and the closure with it.
+    pub fn with_closure<F: FnMut(&tr_web__FetchResponse) + Send + 'static>(url_in: &[u8], done_func_in: F, timeout_secs_in: seconds) -> Self {
+        Self::with_boxed(url_in, Self::send_done(done_func_in), timeout_secs_in)
+    }
+    fn with_boxed(url_in: &[u8], done_func_in: tr_web__FetchDoneFunc, timeout_secs_in: seconds) -> Self {
         let mut this = Self {
             url: url_in.to_vec(),
             done_func: Some(done_func_in),
-            done_func_user_data: done_func_user_data_in,
             cookies: None,
             range: None,
             speed_limit_tag: None,
@@ -182,7 +231,6 @@ impl tr_web__FetchOptions {
 pub struct tr_web__FetchOptions {
     pub url: Vec<u8>,
     pub done_func: Option<tr_web__FetchDoneFunc>,
-    pub done_func_user_data: *mut c_void,
     pub cookies: Option<Vec<u8>>,
     pub range: Option<(u64, u64)>,
     pub speed_limit_tag: Option<i32>,
@@ -939,7 +987,6 @@ if parsed.is_some() {
 }
 //|
 //|             response.user_data = options_.done_func_user_data;
-this.response.user_data = this.options_.done_func_user_data;
 //|
 //|             if (options_.range)
 //|             {

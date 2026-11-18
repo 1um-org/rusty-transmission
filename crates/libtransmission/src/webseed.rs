@@ -1072,14 +1072,14 @@ impl tr_webseed_task {
 //| {
 impl tr_webseed_task {
     // The task and the webseed are reached through raw pointers with field place expressions only, so no `&mut` to either is live across use_fetched_blocks, on_rejection, request_next_chunk or on_idle, which re-enter them (D-070..D-072).
-    fn on_partial_data_fetched(web_response: &tr_web__FetchResponse) {
+    fn on_partial_data_fetched(task: *mut tr_webseed_task, web_response: &tr_web__FetchResponse) {
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, vtask] = web_response;
-        let tr_web__FetchResponse { status, body, user_data: vtask, .. } = web_response;
+        let tr_web__FetchResponse { status, body, .. } = web_response;
 //|     auto const success = status == 206;
         let success = *status == 206;
 //|
 //|     auto* const task = static_cast<tr_webseed_task*>(vtask);
-        let task: *mut tr_webseed_task = *vtask as *mut tr_webseed_task;
+        // the task pointer is captured by the fetch closure
 //|
 //|     if (task->dead)
 //|     {
@@ -1222,10 +1222,9 @@ impl tr_webseed_task {
         // SAFETY: `this` and tor are alive (see the function note); webseed_ is alive while its tasks are, as upstream
         makeUrl(unsafe { &*(*this).webseed_ }, unsafe { (*tor).file_subpath(file_index) }, shim::back_inserter(&mut url));
 //|     auto options = tr_web::FetchOptions{ url.sv(), on_partial_data_fetched, this };
-        let mut options = tr_web__FetchOptions::new(
+        let mut options = tr_web__FetchOptions::with_closure(
             url.sv(),
-            Box::new(tr_webseed_task::on_partial_data_fetched),
-            this as *mut c_void,
+            { let this = shim::SendPtr::new(this); move |r: &tr_web__FetchResponse| tr_webseed_task::on_partial_data_fetched(this.get(), r) },
             tr_web__FetchOptions::DefaultTimeoutSecs,
         );
 //|     options.range.emplace(file_offset, file_offset + this_chunk - 1);
