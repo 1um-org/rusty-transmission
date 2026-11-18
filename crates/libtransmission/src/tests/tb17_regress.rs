@@ -147,7 +147,6 @@ TEST_F!(
             let tor = addr as *mut tr_torrent;
             tr_torrentVerify(torr_mut(tor));
             (*tor).set_location_in_session_thread(&newdir, true, None);
-
         });
 
         EXPECT_TRUE!(waitFor(

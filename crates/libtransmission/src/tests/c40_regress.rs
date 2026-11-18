@@ -1,0 +1,91 @@
+// C40 BUG-13 regression tests (not translated from upstream; no line format, no ledger row): the torrent C-API takes
+// `&tr_torrent` / `&mut tr_torrent` and slices, the lookups return `Option<&mut tr_torrent>`, the out-params are returns.
+use super::test_fixtures::*;
+use crate::shim::gtest::*;
+use crate::torrent::*;
+use crate::torrent_metainfo::tr_torrent_metainfo;
+use crate::transmission::*;
+use crate::*;
+
+// A lookup by an unknown id, an unknown metainfo or an unknown or absent magnet link is `None` (it was a null pointer).
+TEST_F!(
+    SessionTest,
+    c40_lookups_of_unknown_torrents_are_none,
+    |this| {
+        let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        let id = tr_torrentId(torr(tor));
+        EXPECT_TRUE!(tr_torrentFindFromId(this.session(), id + 1000).is_none());
+        EXPECT_TRUE!(tr_torrentFindFromId(this.session(), -1).is_none());
+        EXPECT_TRUE!(tr_torrentFindFromMagnetLink(this.session(), None).is_none());
+        EXPECT_TRUE!(tr_torrentFindFromMagnetLink(
+            this.session(),
+            Some(b"magnet:?xt=urn:btih:0000000000000000000000000000000000000001")
+        )
+        .is_none());
+        EXPECT_TRUE!(
+            tr_torrentFindFromMagnetLink(this.session(), Some(b"not a magnet link")).is_none()
+        );
+        let other = tr_torrent_metainfo::new();
+        EXPECT_TRUE!(tr_torrentFindFromMetainfo(this.session(), &other).is_none());
+    }
+);
+
+// The same lookups of a real torrent are `Some` and reach that very torrent.
+TEST_F!(SessionTest, c40_lookups_of_a_real_torrent_find_it, |this| {
+    let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    let id = tr_torrentId(torr(tor));
+    let by_id = tr_torrentFindFromId(this.session(), id).map(|t| t as *mut tr_torrent);
+    EXPECT_EQ!(Some(tor), by_id);
+    let tm = torr(tor).metainfo().clone();
+    let by_meta = tr_torrentFindFromMetainfo(this.session(), &tm).map(|t| t as *mut tr_torrent);
+    EXPECT_EQ!(Some(tor), by_meta);
+    let magnet = torr(tor).magnet();
+    let by_magnet = tr_torrentFindFromMagnetLink(this.session(), Some(&magnet[..]))
+        .map(|t| t as *mut tr_torrent);
+    EXPECT_EQ!(Some(tor), by_magnet);
+});
+
+// The reference API gives the answers the pointer API gave on a real torrent: getters, setters, out-params as returns.
+TEST_F!(
+    SessionTest,
+    c40_reference_api_behaves_like_the_pointer_api,
+    |this| {
+        let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        EXPECT_TRUE!(tr_isTorrent(torr(tor)));
+        EXPECT_NE!(0, tr_torrentFileCount(torr(tor)));
+        // out-param `ratio` is a return: unset, then set
+        tr_torrentSetRatioMode(torr_mut(tor), TR_RATIOLIMIT_SINGLE);
+        tr_torrentSetRatioLimit(torr_mut(tor), 2.5);
+        EXPECT_EQ!(Some(2.5), tr_torrentGetSeedRatio(torr(tor)));
+        tr_torrentSetRatioMode(torr_mut(tor), TR_RATIOLIMIT_UNLIMITED);
+        EXPECT_EQ!(None, tr_torrentGetSeedRatio(torr(tor)));
+        // peer limit and speed limit
+        tr_torrentSetPeerLimit(torr_mut(tor), 17);
+        EXPECT_EQ!(17, tr_torrentGetPeerLimit(torr(tor)));
+        tr_torrentSetSpeedLimit_KBps(torr_mut(tor), TR_UP, 33);
+        EXPECT_EQ!(33, tr_torrentGetSpeedLimit_KBps(torr(tor), TR_UP));
+        // the filename buffer: the length is the slice length, the result is the full length either way
+        let full = tr_torrentFilename(torr(tor));
+        let mut small = [0u8; 3];
+        EXPECT_EQ!(full.len(), tr_torrentFilenameToBuf(torr(tor), &mut small));
+        let mut big = vec![0xAAu8; full.len() + 1];
+        EXPECT_EQ!(full.len(), tr_torrentFilenameToBuf(torr(tor), &mut big));
+        EXPECT_EQ!(&full[..], &big[..full.len()]);
+        EXPECT_EQ!(0u8, big[full.len()]);
+        // the peers are an owned slice (no peers on a fresh torrent)
+        let peers = tr_torrentPeers(torr(tor));
+        EXPECT_EQ!(0, peers.len());
+        tr_torrentPeersFree(peers);
+        // the progress bins are a slice; an empty slice writes nothing
+        let mut bins = [7.0f32; 4];
+        tr_torrentAmountFinished(torr(tor), &mut bins[..0]);
+        EXPECT_EQ!([7.0f32; 4], bins);
+        tr_torrentAmountFinished(torr(tor), &mut bins);
+        EXPECT_EQ!([1.0f32; 4], bins);
+        // a torrent that belongs to no session fails the validity test the way the null pointer did
+        let orphan = tr_torrent::new(tr_torrent_metainfo::new());
+        EXPECT_FALSE!(tr_isTorrent(&orphan));
+        EXPECT_FALSE!(tr_isTorrent_ptr(std::ptr::null()));
+        EXPECT_TRUE!(tr_isTorrent_ptr(tor));
+    }
+);

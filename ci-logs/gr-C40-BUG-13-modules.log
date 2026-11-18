@@ -1,0 +1,242 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 204 tests
+test completion::p6_completion_cells_tests::cache_concurrent_reader_writer ... ok
+test completion::p6_completion_state_tests::concurrent_bulk_mutators_and_stale_cache_store ... ok
+test completion::p6_completion_state_tests::concurrent_mutation_keeps_blocks_and_size_now_consistent ... ok
+test rpc_server::bug21_tests::bind_unix_socket_rejects_an_over_long_path ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test rpc_server::bug21_tests::simple_response_body_escapes_the_text ... ok
+test rpc_server::bug21_tests::socket_mode_text_matches_alt_form_octal ... ok
+test rpc_server::rw23_tests::construction_starts_nothing ... ok
+test rpc_server::rw23_tests::ev_buf_owns_and_frees_its_buffer ... ok
+test rpc_server::rw23_tests::ev_request_rejects_a_null_request ... ok
+test rpc_server::rw23_tests::handle_drop_without_a_session_does_nothing ... ok
+test rpc_server::rw23_tests::reply_token_dies_when_the_server_is_stopped_or_restarted ... ok
+test rpc_server::rw23_tests::reply_token_dies_with_the_server ... ok
+test rpc_server::rw23_tests::reply_token_does_not_keep_the_server_alive ... ok
+test rpc_server::rw23_tests::the_trampoline_ignores_a_null_request ... ok
+test rpc_server::rw23_tests::with_retry_timer_is_a_no_op_without_a_timer ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseFailureReason ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseNoPeers ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexCompact ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexList ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMulti ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithMissing ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithUnexpected ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts ... ok
+test tests::bug54_regress::SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker ... ok
+test tests::bug54_regress::bug54_web_deadline_releases_is_idle_with_a_silent_tracker ... ok
+test tests::c30_ses_regress::SessionTest_bug16bDhtMediatorAndRawReceivers ... ok
+test tests::c30_ses_regress::SessionTest_bug16bEarlyLogLevelAcceptsAllLevels ... ok
+test tests::c30_ses_regress::SessionTest_bug16bInitWithMessageLevel5 ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug10VerifyStateIsWrittenOnSessionThread ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12AmountFinishedNegativeTabsWritesNothing ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12CreateEmptyFilesLogsFailure ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12InvalidModesAreRejectedWithoutAbort ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12LimitsAboveU16AreClamped ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12QueuedRenameAfterRemoveIsDropped ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12TrackersStringHasNoTrailingComma ... ok
+test tests::c30_tor_regress::c30Bug12AmountDoneBinsCoverAllBlocks ... ok
+test tests::c30_tor_regress::c30Bug12VerifyRateSurvivesClockStepBack ... ok
+test tests::c37_regress::SessionTest_c37_files_wanted_signal_after_mutation ... ok
+test tests::c37_regress::SessionTest_c37_signal_order_trace ... ok
+test tests::c40_regress::SessionTest_c40_lookups_of_a_real_torrent_find_it ... ok
+test tests::c40_regress::SessionTest_c40_lookups_of_unknown_torrents_are_none ... ok
+test tests::c40_regress::SessionTest_c40_reference_api_behaves_like_the_pointer_api ... ok
+test tests::completion_test::CompletionTest_MagnetLink ... ok
+test tests::completion_test::CompletionTest_amountDone ... ok
+test tests::completion_test::CompletionTest_amountDoneMoreTabsThanBlocksBug05 ... ok
+test tests::completion_test::CompletionTest_countHasBytesInSpan ... ok
+test tests::completion_test::CompletionTest_countMissingBytesInPiece ... ok
+test tests::completion_test::CompletionTest_createPieceBitfield ... ok
+test tests::completion_test::CompletionTest_hasBlock ... ok
+test tests::completion_test::CompletionTest_hasBlocks ... ok
+test tests::completion_test::CompletionTest_hasNone ... ok
+test tests::completion_test::CompletionTest_hasPiece ... ok
+test tests::completion_test::CompletionTest_hasTotalAndValid ... ok
+test tests::completion_test::CompletionTest_leftUntilDone ... ok
+test tests::completion_test::CompletionTest_percentCompleteAndDone ... ok
+test tests::completion_test::CompletionTest_setBlocks ... ok
+test tests::completion_test::CompletionTest_setHasPiece ... ok
+test tests::completion_test::CompletionTest_sizeWhenDone ... ok
+test tests::completion_test::CompletionTest_wantNone ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_0 ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_1 ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_2 ... ok
+test tests::move_test::MoveTest_setLocation ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsBlockRangeInPiece ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsHaveIndexCapWithoutMetainfo ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsLtepPortAndExtId ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMessageLenCapped ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMetadataPieceNoOverflow ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsPieceIndexInRange ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsRequestEndNoWrap ... ok
+test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_fext_reject_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_have_huge_without_metainfo ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ltep_port_and_ids_out_of_range ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_message_length_cap ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_piece_index_and_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ut_metadata_piece_overflow ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_bitfield_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_piece_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text ... ok
+test tests::remove_test::RemoveTest_LeavesNonJunkAlone ... ok
+test tests::remove_test::RemoveTest_LeavesSiblingsAlone ... ok
+test tests::remove_test::RemoveTest_PreservesDirectoryHierarchyIfPossible ... ok
+test tests::remove_test::RemoveTest_RemovesLeftoverJunk ... ok
+test tests::remove_test::RemoveTest_RemovesSingleFile ... ok
+test tests::remove_test::RemoveTest_RemovesSubtree ... ok
+test tests::rename_test::RenameTest_multifileTorrent ... ok
+test tests::rename_test::RenameTest_partialFile ... ok
+test tests::rename_test::RenameTest_singleFilenameTorrent ... ok
+test tests::resume_test::ResumeTest_legacyTimeCheckedBaseOverflowUnchecked ... ok
+test tests::resume_test::ResumeTest_legacyTimeCheckedShortListUnchecked ... ok
+test tests::resume_test::ResumeTest_outOfRangeNarrowingFieldsSkipped ... ok
+test tests::resume_test::ResumeTest_oversizedBlocksBlobNeedsVerify ... ok
+test tests::resume_test::ResumeTest_p6TimeCheckedEmptyListLoads ... ok
+test tests::resume_test::ResumeTest_savedDndAndPrioritiesFullLengthLists ... ok
+test tests::resume_test::ResumeTest_savedDndAndPrioritiesListsOfUnusableLength ... ok
+test tests::resume_test::ResumeTest_savedDndAndPrioritiesListsWrittenWithoutZeroLengthFiles ... ok
+test tests::resume_test::ResumeTest_savedDndAndPrioritiesShortListsWithoutZeroLengthFiles ... ok
+test tests::resume_test::ResumeTest_savedFilenamesEntryCollidingWithUnlistedFile ... ok
+test tests::resume_test::ResumeTest_savedFilenamesFullLengthList ... ok
+test tests::resume_test::ResumeTest_savedFilenamesFullLengthListWithDuplicate ... ok
+test tests::resume_test::ResumeTest_savedFilenamesListLongerThanFileCount ... ok
+test tests::resume_test::ResumeTest_savedFilenamesListOfUnusableLength ... ok
+test tests::resume_test::ResumeTest_savedFilenamesListWrittenWithoutZeroLengthFiles ... ok
+test tests::resume_test::ResumeTest_savedFilenamesShortListWithoutZeroLengthFiles ... ok
+test tests::resume_test::ResumeTest_savedFilenamesUnusableEntry ... ok
+test tests::resume_test::ResumeTest_savedMtimesListWrittenWithoutZeroLengthFiles ... ok
+test tests::rpc_test::RpcTest_BlocklistGzipBombRejected ... ok
+test tests::rpc_test::RpcTest_Bug19NoneCallbackDoesNotPanic ... ok
+test tests::rpc_test::RpcTest_Bug19SessionSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentAddNumericRange ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentIdIsNotNarrowed ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetKeepsFirstError ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TrackerAndFileIdsAreNotNarrowed ... ok
+test tests::rpc_test::RpcTest_EmptyRequest ... ok
+test tests::rpc_test::RpcTest_JsonRpcWrongVersion ... ok
+test tests::rpc_test::RpcTest_NotArrayOrObject ... ok
+test tests::rpc_test::RpcTest_NotificationAsync ... ok
+test tests::rpc_test::RpcTest_NotificationSync ... ok
+test tests::rpc_test::RpcTest_Rw23DisableStopsTheListenerAndEnableRestarts ... ok
+test tests::rpc_test::RpcTest_Rw23HttpHandshakeAndReply ... ok
+test tests::rpc_test::RpcTest_Rw23PortChangeRestartsTheListener ... ok
+test tests::rpc_test::RpcTest_Rw23SessionCloseWithRequestInFlight ... ok
+test tests::rpc_test::RpcTest_batch ... ok
+test tests::rpc_test::RpcTest_idAsync ... ok
+test tests::rpc_test::RpcTest_idSync ... ok
+test tests::rpc_test::RpcTest_idWrongType ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::rpc_test::RpcTest_tagAsyncLegacy ... ok
+test tests::rpc_test::RpcTest_tagNoHandler ... ok
+test tests::rpc_test::RpcTest_tagNoHandlerLegacy ... ok
+test tests::rpc_test::RpcTest_tagSyncLegacy ... ok
+test tests::rpc_test::RpcTest_torrentGet ... ok
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceError ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceErrorLegacy ... ok
+test tests::torrent_files_test::TorrentFilesTest_add ... ok
+test tests::torrent_files_test::TorrentFilesTest_clear ... ok
+test tests::torrent_files_test::TorrentFilesTest_find ... ok
+test tests::torrent_files_test::TorrentFilesTest_hasAnyLocalData ... ok
+test tests::torrent_files_test::TorrentFilesTest_isSubpathPortable ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeType ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeTypeVideoMp4 ... ok
+test tests::torrent_files_test::TorrentFilesTest_setPath ... ok
+test tests::torrent_files_test::bug30_move_trace_names_destination ... ok
+test tests::torrent_files_test::bug30_sanitize_subpath_empty_path_keeps_append_me ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_getMetadataPiece ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_p6NoWebseedsNoUrlList ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_p6WebseedsAreSavedAsUrlList ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_setMetadataPiece ... ok
+test tests::torrent_magnet_test::is_valid_metadata_size_rejects_sizes_above_the_cap ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_AndroidTorrent ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedList ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedString ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_HoffmanStyleWebseeds ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_bucket ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_ctorSaveContents ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_magnetInfoHash ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_magnetLink ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_migrateFileReturnsFalseWhenRenameFails ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseAcceptsFileMd5sumKey ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzz ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzzRegressions ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsFileSizeOverflow ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsMoreBlocksThanU32 ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsNegativeFileLength ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsPieceLengthBelowBlockSize ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_pathKeyTest ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_piecesKeyTest ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_utf8Test ... ok
+test tests::torrent_queue_test::TorrentQueueTest_addRemoveToFromQueue ... ok
+test tests::torrent_queue_test::TorrentQueueTest_setQueuePos ... ok
+test tests::torrent_queue_test::TorrentQueueTest_toFromFile ... ok
+test tests::torrent_test::TorrentTest_queueMoveBottom ... ok
+test tests::torrent_test::TorrentTest_queueMoveDown ... ok
+test tests::torrent_test::TorrentTest_queueMoveTop ... ok
+test tests::torrent_test::TorrentTest_queueMoveUp ... ok
+test tests::torrent_test::TorrentTest_useSessionLimitsAffectsBothDirections ... ok
+test tests::torrents_test::TorrentsPieceSpanTest_exposesFilePieceSpan ... ok
+test tests::torrents_test::TorrentsTest_invalidArgsAreLogged ... ok
+test tests::torrents_test::TorrentsTest_rangedLoop ... ok
+test tests::torrents_test::TorrentsTest_removedSince ... ok
+test tests::torrents_test::TorrentsTest_simpleTests ... ok
+test tests::uns23_gzip_parity::rpc_gzip_round_trips_through_libdeflate_and_back ... ok
+test torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit ... ok
+test torrent_ctor::p6_ctor_tests::files_wanted_and_priorities_copy_the_slice ... ok
+test torrent_ctor::p6_ctor_tests::null_c_strings_read_as_empty_and_fallbacks_come_from_the_session ... ok
+test verify::p6_worker_tests::worker_runs_a_queued_torrent_then_the_destructor_returns ... ok
+test verify::p6_worker_tests::worker_runs_two_torrents_in_turn ... ok
+
+test result: ok. 202 passed; 0 failed; 2 ignored; 0 measured; 863 filtered out; finished in 154.20s
+
+[2026-11-18T15:26:07.829+0000] session.rs:5224: Transmission version 4.1.4 (0) starting
+[2026-11-18T15:26:07.830+0000] cache.rs:410: Maximum cache size set to 4 MiB (256 blocks)
+[2026-11-18T15:26:07.830+0000] ip_cache.rs:969: Cached IPv4 source address 192.168.215.3
+[2026-11-18T15:26:07.830+0000] ip_cache.rs:801: Successfully updated source IPv4 address to 192.168.215.3
+[2026-11-18T15:26:07.830+0000] ip_cache.rs:814: Couldn't obtain source IPv6 address: Network is unreachable (101)
+[2026-11-18T15:26:07.830+0000] net.rs:1985: Couldn't bind port 51413 on 0.0.0.0: Address already in use (98) -- Is another copy of Transmission already running?
+[2026-11-18T15:26:07.830+0000] net.rs:1985: Couldn't bind port 51413 on ::: Address already in use (98) -- Is another copy of Transmission already running?
+[2026-11-18T15:26:07.830+0000] port_forwarding_natpmp.rs:250: initnatpmp succeeded (0)
+[2026-11-18T15:26:07.831+0000] port_forwarding_natpmp.rs:250: sendpublicaddressrequest succeeded (2)
+[2026-11-18T15:26:07.831+0000] port_forwarding.rs:511: State changed from 'Not forwarded' to 'Starting'
+[2026-11-18T15:26:07.831+0000] tr_udp.rs:413: Bound UDP IPv4 address 0.0.0.0:51413
+[2026-11-18T15:26:07.831+0000] tr_udp.rs:492: Bound UDP IPv6 address [::]:51413
+[2026-11-18T15:26:07.832+0000] tr_lpd.rs:733: Initialising IPv4 Local Peer Discovery
+[2026-11-18T15:26:07.832+0000] tr_lpd.rs:904: IPv4 Local Peer Discovery initialised
+[2026-11-18T15:26:07.832+0000] tr_lpd.rs:733: Initialising IPv6 Local Peer Discovery
+[2026-11-18T15:26:07.832+0000] net.rs:2343: Find interface index for ::
+[2026-11-18T15:26:07.832+0000] net.rs:2652: Unsupported address family 17
+[2026-11-18T15:26:07.832+0000] net.rs:2652: Unsupported address family 17
+[2026-11-18T15:26:07.832+0000] net.rs:2463: Could not find interface index for ::
+[2026-11-18T15:26:07.832+0000] tr_lpd.rs:697: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-18T15:26:07.832+0000] tr_dht.rs:533: Starting DHT on port 51413
+[2026-11-18T15:26:07.838+0000] rpc_server.rs:2586: setting password-enabled to 'false'
+[2026-11-18T15:26:07.838+0000] rpc_server.rs:2442: Added '127.0.0.1' to host whitelist
+[2026-11-18T15:26:07.838+0000] rpc_server.rs:2442: Added '::1' to host whitelist
+[2026-11-18T15:26:07.838+0000] rpc_server.rs:2554: setting our username to ''
+[2026-11-18T15:26:07.838+0000] rpc_server.rs:2573: setting our salted password
+[2026-11-18T15:26:07.838+0000] session.rs:6680: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T15:26:08.748+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T15:26:08.748+0000] ip_cache.rs:893: Successfully updated global IPv4 address to 201.92.135.216 using https://ip4.transmissionbt.com/
+[2026-11-18T15:26:08.753+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T15:26:08.753+0000] ip_cache.rs:893: Successfully updated global IPv4 address to 201.92.135.216 using https://ip4.transmissionbt.com/

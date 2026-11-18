@@ -80,7 +80,6 @@ TEST_F!(
                 torr_mut(tor),
                 b"files-filled-with-zeroes/512",
                 b"renamed",
-
                 cb,
                 std::ptr::null_mut(),
             );

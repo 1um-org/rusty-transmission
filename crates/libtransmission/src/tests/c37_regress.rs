@@ -241,7 +241,8 @@ TEST_F!(
         let tag = torr_mut(tor)
             .files_wanted_changed_
             .observe(Box::new(move |a| {
-                let by_id: *mut tr_torrent = tr_torrentFindFromId(session_ref(session), id).map_or(std::ptr::null_mut(), |t| t as *mut tr_torrent);
+                let by_id: *mut tr_torrent = tr_torrentFindFromId(session_ref(session), id)
+                    .map_or(std::ptr::null_mut(), |t| t as *mut tr_torrent);
 
                 let dirty = torr(by_id).is_dirty();
                 seen2
@@ -255,7 +256,6 @@ TEST_F!(
             torr_mut(t).set_dirty(false);
             tr_torrentSetFileDLs(torr_mut(t), &[0 as tr_file_index_t], false);
             tr_torrent::emit_pending_signals(t);
-
         });
         let v = seen.lock().unwrap().clone();
         drop(tag);

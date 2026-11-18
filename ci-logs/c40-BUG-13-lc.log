@@ -1,0 +1,32 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+OK crates/daemon/src/daemon.rs (2 sections, 1206 lines)
+OK crates/libtransmission/src/announcer.rs (2 sections, 2000 lines)
+OK crates/libtransmission/src/completion.rs (2 sections, 431 lines)
+OK crates/libtransmission/src/inout.rs (2 sections, 318 lines)
+OK crates/libtransmission/src/peer_mgr.rs (2 sections, 3579 lines)
+OK crates/libtransmission/src/resume.rs (2 sections, 1182 lines)
+OK crates/libtransmission/src/rpcimpl.rs (2 sections, 3041 lines)
+OK crates/libtransmission/src/session.rs (2 sections, 3830 lines)
+OK crates/libtransmission/src/tests/announcer_test.rs (1 sections, 309 lines)
+OK crates/libtransmission/src/tests/move_test.rs (1 sections, 196 lines)
+OK crates/libtransmission/src/tests/peer_mgr_wishlist_test.rs (1 sections, 2625 lines)
+OK crates/libtransmission/src/tests/peer_msgs_test.rs (1 sections, 10 lines)
+OK crates/libtransmission/src/tests/rename_test.rs (1 sections, 497 lines)
+OK crates/libtransmission/src/tests/resume_test.rs (1 sections, 472 lines)
+OK crates/libtransmission/src/tests/rpc_test.rs (1 sections, 941 lines)
+OK crates/libtransmission/src/tests/session_test.rs (1 sections, 484 lines)
+OK crates/libtransmission/src/tests/test_fixtures.rs (1 sections, 559 lines)
+OK crates/libtransmission/src/tests/torrent_metainfo_test.rs (1 sections, 271 lines)
+OK crates/libtransmission/src/tests/torrent_test.rs (1 sections, 150 lines)
+OK crates/libtransmission/src/tests/torrents_test.rs (1 sections, 319 lines)
+OK crates/libtransmission/src/torrent.rs (2 sections, 4171 lines)
+OK crates/libtransmission/src/torrent_ctor.rs (2 sections, 477 lines)
+OK crates/libtransmission/src/torrents.rs (2 sections, 249 lines)
+OK crates/libtransmission/src/webseed.rs (2 sections, 550 lines)
+checked 1764 DEV rows, 186 WITHDRAWN, active 1578, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0

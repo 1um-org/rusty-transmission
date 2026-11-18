@@ -3286,13 +3286,11 @@ pub fn tr_torrentFindFromMetainfo<'a>(session: &'a tr_session, metainfo: &tr_tor
 //| tr_torrent* tr_torrentFindFromMagnetLink(tr_session* session, char const* magnet_link)
 //| {
 pub fn tr_torrentFindFromMagnetLink<'a>(session: &'a tr_session, magnet_link: Option<&[u8]>) -> Option<&'a mut tr_torrent> {
-
 //|     return magnet_link == nullptr ? nullptr : session->torrents().get(magnet_link);
     let Some(magnet_link) = magnet_link else {
         return None;
     };
     // SAFETY: as tr_torrentFindFromId.
-
     return unsafe { session.torrents__2().get__4(magnet_link).as_mut() };
 //| }
 }

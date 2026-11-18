@@ -177,7 +177,6 @@ impl Session {
             let tor_ref = unsafe { &mut *tor };
             *h2.lock().unwrap() = *tor_ref.info_hash();
             tr_torrentRemove(tor_ref, false, None, std::ptr::null_mut());
-
         });
         let h = *hash.lock().unwrap();
         let sess = self.session as usize;
