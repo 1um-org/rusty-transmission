@@ -566,17 +566,10 @@ fn arg_or_err<T>(res: Result<T, ErrorInfo>, err: &mut ErrorInfo) -> Option<T> {
     }
 }
 
-// BUG-13: the one place that turns a torrent pointer handed out by `getTorrents` or a session lookup into the reference the torrent C-API takes.
+// BUG-13: `torrent_mut`/`torrent_ref` turn a torrent pointer handed out by `getTorrents` or a session lookup into the reference the torrent C-API takes.
 // The request handlers run on the session thread, which owns the torrents; each reference lives for one call and none is held across the
 // `rpcNotify`/`emit_pending_signals` calls that take the raw pointer.
-fn torrent_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
-    // SAFETY: tor is a live torrent of the session (from getTorrents or a session lookup); the caller holds no other reference to it for the call.
-    unsafe { &mut *tor }
-}
-fn torrent_ref<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
-    // SAFETY: as torrent_mut, for a read-only use.
-    unsafe { &*tor }
-}
+use crate::torrent::{torrent_from_ptr as torrent_ref, torrent_from_ptr_mut as torrent_mut};
 
 //| [[nodiscard]] auto getTorrents(tr_session* session, tr_variant::Map const& args)
 //| {

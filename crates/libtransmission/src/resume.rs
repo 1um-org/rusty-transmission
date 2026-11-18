@@ -713,8 +713,7 @@ unsafe { (*tor).use_speed_limit(dir, b.unwrap()) };
 //|     {
 { let b = map.value_if::<bool>(TR_KEY_use_global_speed_limit); if b.is_some() {
 //|         tr_torrentUseSessionLimits(tor, *b);
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-tr_torrentUseSessionLimits(unsafe { &mut *tor }, b.unwrap());
+tr_torrentUseSessionLimits(torrent_from_ptr_mut(tor), b.unwrap());
 //|     }
 } }
 //| }
@@ -1385,8 +1384,7 @@ fn load_progress(map: &tr_variant__Map, tor: *mut tr_torrent, helper: &mut tr_to
 //| {
 fn load_from_file(tor: *mut tr_torrent, helper: &mut tr_torrent__ResumeHelper, fields_to_load: fields_t) -> fields_t {
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|
 //|     tr_torrent_metainfo::migrate_file(tor->session->resumeDir(), tor->name(), tor->info_hash_string(), ".resume"sv);
 // SAFETY: tor is the live torrent the caller passed and no reference to it outlives this statement.
@@ -1641,8 +1639,7 @@ if (fields_to_load & BandwidthPriority) != 0 {
 //|         {
 { let i = map.value_if::<i64>(TR_KEY_bandwidth_priority).and_then(|v| i8::try_from(v).ok()); if i.is_some() && crate::bandwidth::tr_isPriority(tr_priority_t(i.unwrap())) { // [deviation: resume.502]
 //|             tr_torrentSetPriority(tor, static_cast<tr_priority_t>(*i));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-tr_torrentSetPriority(unsafe { &mut *tor }, tr_priority_t(i.unwrap()));
+tr_torrentSetPriority(torrent_from_ptr_mut(tor), tr_priority_t(i.unwrap()));
 //|             fields_loaded |= tr_resume::BandwidthPriority;
 fields_loaded |= BandwidthPriority;
 //|         }
@@ -1906,8 +1903,7 @@ return set_from_ctor(tor, helper, fields, ctor, TR_FALLBACK);
 //| {
 pub fn load(tor: *mut tr_torrent, helper: &mut tr_torrent__ResumeHelper, mut fields_to_load: fields_t, ctor: &tr_ctor) -> fields_t {
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|
 //|     auto ret = fields_t{};
 let mut ret: fields_t = 0;
@@ -1933,8 +1929,7 @@ return ret;
 pub fn save(tor: *mut tr_torrent, helper: &tr_torrent__ResumeHelper) {
 //|     if (!tr_isTorrent(tor))
 //|     {
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-if !tr_isTorrent(unsafe { &*tor }) {
+if !tr_isTorrent_ptr(tor) {
 //|         return;
 return;
 //|     }

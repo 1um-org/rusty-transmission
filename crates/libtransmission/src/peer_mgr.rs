@@ -4551,8 +4551,7 @@ unsafe {
 // [no-equivalent: using-directive]
 //|
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|     auto const lock = tor->unique_lock();
 // [deviation: peer_mgr.601]
 let lock = tr_torrent::unique_lock(tor);
@@ -4696,8 +4695,7 @@ pub fn tr_peerMgrAddTorrent(manager: *mut tr_peerMgr, tor: *mut tr_torrent) {
 // SAFETY: tor is a live torrent that is not yet attached to a swarm, as upstream requires
 unsafe {
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|     auto const lock = tor->unique_lock();
 // [deviation: peer_mgr.601]
 let lock = tr_torrent::unique_lock(tor);
@@ -4745,8 +4743,7 @@ pub fn tr_peerMgrTorrentAvailability(tor: *const tr_torrent, tab: *mut i8, n_tab
 // SAFETY: tab points to n_tabs writable entries, as upstream requires
 unsafe {
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|     TR_ASSERT(tab != nullptr);
 TR_ASSERT!(!tab.is_null());
 //|     TR_ASSERT(n_tabs > 0);
@@ -4810,8 +4807,7 @@ pub fn tr_peerMgrGetDesiredAvailable(tor: *const tr_torrent) -> u64 {
 // SAFETY: tor is a live torrent, as upstream requires
 unsafe {
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|
 //|     // common shortcuts...
 //|
@@ -4882,8 +4878,7 @@ pub fn tr_peerMgrWebseed(tor: *const tr_torrent, i: usize) -> tr_webseed_view {
 // SAFETY: tor is a live torrent with a swarm, as upstream requires
 unsafe {
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|     TR_ASSERT(tor->swarm != nullptr);
 TR_ASSERT!(!(*tor).swarm.is_null());
 //|     size_t const n = std::size(tor->swarm->webseeds);
@@ -5102,8 +5097,7 @@ pub fn tr_peerMgrPeerStats(tor: *const tr_torrent, setme_count: *mut usize) -> *
 // SAFETY: tor is a live torrent with a swarm, as upstream requires
 unsafe {
 //|     TR_ASSERT(tr_isTorrent(tor));
-// SAFETY: the caller holds a live torrent and no other reference to it is live during this call.
-TR_ASSERT!(tr_isTorrent(unsafe { &*tor }));
+TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|     TR_ASSERT(tor->swarm->manager != nullptr);
 TR_ASSERT!(!(*(*tor).swarm).manager.is_null());
 //|

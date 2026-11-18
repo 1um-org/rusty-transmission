@@ -2953,6 +2953,23 @@ pub fn tr_isTorrent(tor: &tr_torrent) -> bool {
 return !tor.session.is_null();
 //| }
 }
+// BUG-13 (DEFERRED to BUG-55b for the wishlist mediator in peer_mgr.rs): the raw-pointer form of `tr_isTorrent` for the callers that still hold a torrent pointer (peer_mgr.rs, announcer.rs, session-thread callbacks); the null test is the `tor != nullptr` half of the upstream check.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub fn tr_isTorrent_ptr(tor: *const tr_torrent) -> bool {
+    // SAFETY: a non-null torrent pointer is live for the call (upstream's contract).
+    return !tor.is_null() && !unsafe { &*tor }.session.is_null();
+}
+// BUG-13 (DEFERRED to BUG-55b for the wishlist mediator): the two raw-pointer bridges for callers that hold a torrent pointer from a session lookup, a signal observer or a session-thread callback. The reference lives for one call; no other reference to the torrent is live meanwhile, and none is held across `emit_pending_signals`.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub fn torrent_from_ptr<'a>(tor: *const tr_torrent) -> &'a tr_torrent {
+    // SAFETY: tor is a live torrent of its session (the caller got it from the session or a callback of it).
+    unsafe { &*tor }
+}
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub fn torrent_from_ptr_mut<'a>(tor: *mut tr_torrent) -> &'a mut tr_torrent {
+    // SAFETY: as torrent_from_ptr; the caller holds no other reference to the torrent for the call.
+    unsafe { &mut *tor }
+}
 //|
 //| #define tr_logAddCriticalTor(tor, msg) tr_logAddCritical(msg, (tor)->name())
 // [deviation: torrent.151] `tor` is the torrent place (`$tor`), so `->` becomes `.`.
