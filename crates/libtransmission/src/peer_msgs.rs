@@ -1369,6 +1369,7 @@ impl tr_peerMsgsImpl {
                 allowed_rate = Some(allowed_rate.map_or(v, |l| l.min(v)));
             }
         }
+        // [deviation: peer_msgs.475]
         let timeout = tr_time() + request_timeout_secs_for(allowed_rate, (*this).desired_request_count_);
 //|         for (auto const *span = block_spans, *span_end = span + n_spans; span != span_end; ++span)
 //|         {
