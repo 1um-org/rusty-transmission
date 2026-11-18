@@ -915,3 +915,279 @@ TEST_F!(ResumeTest, resumeHelperSafePathRoundTrip, |this| {
     EXPECT_EQ!(12345, helper.date_added());
     tr_ctorFree(ctor);
 });
+
+// ---- RW-16 golden tests (A56; not translated from upstream) ------------------------------------------------
+// They pin what `resume::load` does with fixed .resume inputs (resulting torrent state and returned fields mask)
+// and the exact bytes `resume::save` writes, so the rewrite of resume.rs can be checked against the 1:1 code.
+
+fn rw16_s(v: &[u8]) -> tr_variant {
+    tr_variant::new__2(v.to_vec())
+}
+
+fn rw16_i(v: i64) -> tr_variant {
+    tr_variant::new__2(v)
+}
+
+fn rw16_ints(v: &[i64]) -> tr_variant__Vector {
+    v.iter().map(|x| rw16_i(*x)).collect()
+}
+
+fn rw16_bools(v: &[bool]) -> tr_variant__Vector {
+    v.iter().map(|x| tr_variant::new__2(*x)).collect()
+}
+
+fn rw16_strs(v: &[&[u8]]) -> tr_variant__Vector {
+    v.iter().map(|x| rw16_s(x)).collect()
+}
+
+// A readable dump of everything resume::load can touch.
+fn rw16_dump(h: &mut tr_torrent__ResumeHelper) -> String {
+    let mut o = String::new();
+    {
+        let t = h.tor();
+        let n = t.file_count();
+        o += &format!("corrupt={} down={} up={} maxpeers={} prio={} seq={} seqfrom={}\n", t.bytes_corrupt_.ever(), t.bytes_downloaded_.ever(), t.bytes_uploaded_.ever(), t.peer_limit(), t.get_priority().0, t.is_sequential_download(), t.sequential_download_from_piece());
+        o += &format!("dir={} inc={} name={} group={} labels={:?}\n", String::from_utf8_lossy(t.download_dir().sv()), String::from_utf8_lossy(t.incomplete_dir().sv()), String::from_utf8_lossy(t.name()), String::from_utf8_lossy(t.bandwidth_group().sv()), t.labels().iter().map(|l| String::from_utf8_lossy(l.sv()).to_string()).collect::<Vec<_>>());
+        for d in [TR_DOWN, TR_UP] {
+            o += &format!("limit[{}]={} use={} ", d.0, t.speed_limit(d).base_quantity(), t.uses_speed_limit(d));
+        }
+        o += &format!("global={}\n", t.uses_session_limits());
+        o += &format!("ratio={} mode={} idle={} idlemode={}\n", t.seed_ratio(), t.seed_ratio_mode().0, t.idle_limit_minutes(), t.idle_limit_mode().0);
+        for i in 0..n {
+            let f = tr_torrentFile(t, i);
+            o += &format!("file{} {} wanted={} prio={}\n", i, String::from_utf8_lossy(t.file_subpath(i)), f.wanted, f.priority.0);
+        }
+        o += &format!("checked={:?} all={}\n", (0..t.piece_count()).map(|p| t.is_piece_checked(p)).collect::<Vec<_>>(), t.has_all());
+    }
+    o += &format!("added={} done={} active={} seeding={} downloading={} start={}\n", if (h.date_added() - crate::utils::tr_time()).abs() < 3600 { -1 } else { h.date_added() }, h.date_done(), h.date_active(), h.seconds_seeding(0), h.seconds_downloading(0), h.start_when_stable());
+    o += &format!("mtimes={:?}\n", h.file_mtimes());
+    o
+}
+
+// Add a torrent (sizes), replace its .resume by `resume`, run resume::load on a fresh helper and return (mask, dump).
+fn rw16_load(this: &ResumeTest, file_sizes: &Vec<u64>, resume: tr_variant__Map) -> (resume::fields_t, String) {
+    let tor = this.torrentInitPtr(file_sizes, savedFilenames(&canonicalSubpaths(file_sizes.len())));
+    let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
+    let filename = helper.tor().resume_file();
+    let mut serde = tr_variant_serde::benc();
+    assert!(serde.to_file(&tr_variant::new__2(resume), &filename));
+    let ctor = tr_ctorNew(this.base.session());
+    let mask = resume::load(&mut helper, resume::All, &ctor);
+    tr_ctorFree(ctor);
+    let dl = String::from_utf8_lossy(this.base.session().downloadDir()).to_string();
+    let dump = rw16_dump(&mut helper).replace(&dl, "<DL>");
+    (mask, dump)
+}
+
+fn rw16_check(name: &str, got: (resume::fields_t, String)) {
+    match rw16_expected(name) {
+        Some((mask, dump)) => {
+            assert_eq!(got.1, dump, "state dump of {}", name);
+            assert_eq!(got.0, mask, "fields mask of {}", name);
+        }
+        None => panic!("RW16GOLDEN {} mask={}
+{}RW16END", name, got.0, got.1),
+    }
+}
+
+fn rw16_check_save(bytes: &str) {
+    match rw16_expected("save") {
+        Some((_, want)) => assert_eq!(bytes, want, "saved bytes"),
+        None => panic!("RW16GOLDEN save
+{}
+RW16END", bytes),
+    }
+}
+
+fn rw16_expected(name: &str) -> Option<(resume::fields_t, &'static str)> {
+    match name {
+        "badent" => Some((1054304, "corrupt=0 down=0 up=0 maxpeers=50 prio=0 seq=false seqfrom=0\ndir=<DL> inc= name=root group= labels=[]\nlimit[1]=100000 use=false limit[0]=100000 use=false global=true\nratio=2 mode=0 idle=30 idlemode=0\nfile0 root/d0 wanted=false prio=0\nfile1 root/f1 wanted=false prio=2\nfile2 root/f2 wanted=true prio=-1\nchecked=[false, false] all=false\nadded=-1 done=0 active=0 seeding=0 downloading=0 start=true\nmtimes=[0, 0, 0]\n")),
+        "dup" => Some((5648, "corrupt=0 down=0 up=0 maxpeers=50 prio=0 seq=false seqfrom=0\ndir=<DL> inc= name=root group= labels=[]\nlimit[1]=100000 use=false limit[0]=100000 use=false global=true\nratio=2 mode=0 idle=30 idlemode=0\nfile0 root/f0 wanted=true prio=0\nfile1 root/f1 wanted=true prio=0\nfile2 root/f2 wanted=true prio=0\nchecked=[false, false] all=true\nadded=-1 done=0 active=0 seeding=0 downloading=0 start=true\nmtimes=[0, 0, 0]\n")),
+        "empty" => Some((5632, "corrupt=0 down=0 up=0 maxpeers=50 prio=0 seq=false seqfrom=0\ndir=<DL> inc= name=root group= labels=[]\nlimit[1]=100000 use=false limit[0]=100000 use=false global=true\nratio=2 mode=0 idle=30 idlemode=0\nfile0 root/f0 wanted=true prio=0\nfile1 root/f1 wanted=true prio=0\nfile2 root/f2 wanted=true prio=0\nchecked=[false, false] all=false\nadded=-1 done=0 active=0 seeding=0 downloading=0 start=true\nmtimes=[0, 0, 0]\n")),
+        "full" => Some((67108863, "corrupt=11 down=222 up=3333 maxpeers=17 prio=1 seq=true seqfrom=1\ndir=/golden/dl inc=/golden/inc name=golden name group=grp labels=[\"red\", \"blue\"]\nlimit[1]=1000 use=true limit[0]=7000 use=false global=false\nratio=2.5 mode=1 idle=99 idlemode=1\nfile0 root/a0 wanted=true prio=1\nfile1 root/a1 wanted=false prio=0\nfile2 root/a2 wanted=false prio=-1\nchecked=[false, false] all=false\nadded=1600000001 done=1600000002 active=1600000003 seeding=44 downloading=55 start=true\nmtimes=[0, 0, 0]\n")),
+        "skip" => Some((1054304, "corrupt=0 down=0 up=0 maxpeers=50 prio=0 seq=false seqfrom=0\ndir=<DL> inc= name=root group= labels=[]\nlimit[1]=100000 use=false limit[0]=100000 use=false global=true\nratio=2 mode=0 idle=30 idlemode=0\nfile0 root/b0 wanted=false prio=1\nfile1 root/f1 wanted=true prio=0\nfile2 root/b2 wanted=true prio=-1\nchecked=[false, false] all=false\nadded=-1 done=0 active=0 seeding=0 downloading=0 start=true\nmtimes=[0, 0, 0]\n")),
+        "range" => Some((202304, "corrupt=0 down=0 up=0 maxpeers=50 prio=0 seq=false seqfrom=0\ndir=<DL> inc= name=root group= labels=[]\nlimit[1]=100000 use=false limit[0]=100000 use=false global=true\nratio=1.5 mode=0 idle=30 idlemode=0\nfile0 root/f0 wanted=true prio=0\nfile1 root/f1 wanted=true prio=0\nfile2 root/f2 wanted=true prio=0\nchecked=[false, false] all=false\nadded=-1 done=0 active=0 seeding=0 downloading=0 start=true\nmtimes=[0, 0, 0]\n")),
+        "badblk" => Some((5648, "corrupt=0 down=0 up=0 maxpeers=50 prio=0 seq=false seqfrom=0\ndir=<DL> inc= name=root group= labels=[]\nlimit[1]=100000 use=false limit[0]=100000 use=false global=true\nratio=2 mode=0 idle=30 idlemode=0\nfile0 root/f0 wanted=true prio=0\nfile1 root/f1 wanted=true prio=0\nfile2 root/f2 wanted=true prio=0\nchecked=[false, false] all=false\nadded=-1 done=0 active=0 seeding=0 downloading=0 start=true\nmtimes=[0, 0, 0]\n")),
+        "bitf" => Some((5648, "corrupt=0 down=0 up=0 maxpeers=50 prio=0 seq=false seqfrom=0\ndir=<DL> inc= name=root group= labels=[]\nlimit[1]=100000 use=false limit[0]=100000 use=false global=true\nratio=2 mode=0 idle=30 idlemode=0\nfile0 root/f0 wanted=true prio=0\nfile1 root/f1 wanted=true prio=0\nfile2 root/f2 wanted=true prio=0\nchecked=[false, false] all=false\nadded=-1 done=0 active=0 seeding=0 downloading=0 start=true\nmtimes=[0, 0, 0]\n")),
+        "unusable" => Some((5632, "corrupt=0 down=0 up=0 maxpeers=50 prio=0 seq=false seqfrom=0\ndir=<DL> inc= name=root group= labels=[]\nlimit[1]=100000 use=false limit[0]=100000 use=false global=true\nratio=2 mode=0 idle=30 idlemode=0\nfile0 root/f0 wanted=true prio=0\nfile1 root/f1 wanted=true prio=0\nfile2 root/f2 wanted=true prio=0\nchecked=[false, false] all=false\nadded=-1 done=0 active=0 seeding=0 downloading=0 start=true\nmtimes=[0, 0, 0]\n")),
+        "save" => Some((0, "d13:activity-datei1600000003e10:added-datei1600000001e18:bandwidth-priorityi1e7:corrupti11e11:destination10:/golden/dl3:dndli0ei1ei1ee9:done-datei1600000002e10:downloadedi222e24:downloading-time-secondsi55e5:filesl7:root/a07:root/a17:root/a2e5:group3:grp10:idle-limitd10:idle-limiti99e9:idle-modei1ee14:incomplete-dir11:/golden/inc6:labelsl3:red4:bluee9:max-peersi17e4:name11:golden name6:pausedi0e8:priorityli1ei0ei-1ee8:progressd6:blocks4:none6:mtimesli0ei0ei0ee6:pieces4:nonee11:ratio-limitd11:ratio-limit8:2.50000010:ratio-modei1ee20:seeding-time-secondsi44e19:sequential_downloadi1e30:sequential_download_from_piecei1e16:speed-limit-downd9:speed-Bpsi1000e22:use-global-speed-limiti0e15:use-speed-limiti1ee14:speed-limit-upd9:speed-Bpsi7000e22:use-global-speed-limiti0e15:use-speed-limiti0ee8:uploadedi3333ee")),
+        _ => None,
+    }
+}
+
+fn rw16_full_map() -> tr_variant__Map {
+    let mut m = tr_variant__Map::new__2(40);
+    m.try_emplace(TR_KEY_corrupt, rw16_i(11));
+    m.try_emplace(TR_KEY_downloaded, rw16_i(222));
+    m.try_emplace(TR_KEY_uploaded, rw16_i(3333));
+    m.try_emplace(TR_KEY_max_peers, rw16_i(17));
+    m.try_emplace(TR_KEY_paused, tr_variant::new__2(false));
+    m.try_emplace(TR_KEY_added_date, rw16_i(1_600_000_001));
+    m.try_emplace(TR_KEY_done_date, rw16_i(1_600_000_002));
+    m.try_emplace(TR_KEY_activity_date, rw16_i(1_600_000_003));
+    m.try_emplace(TR_KEY_seeding_time_seconds, rw16_i(44));
+    m.try_emplace(TR_KEY_downloading_time_seconds, rw16_i(55));
+    m.try_emplace(TR_KEY_bandwidth_priority, rw16_i(1));
+    m.try_emplace(TR_KEY_sequential_download, tr_variant::new__2(true));
+    m.try_emplace(TR_KEY_sequential_download_from_piece, rw16_i(1));
+    m.try_emplace(TR_KEY_destination, rw16_s(b"/golden/dl"));
+    m.try_emplace(TR_KEY_incomplete_dir, rw16_s(b"/golden/inc"));
+    m.try_emplace(TR_KEY_peers2, tr_variant__Vector::new());
+    m.try_emplace(TR_KEY_files, rw16_strs(&[b"root/a0", b"root/a1", b"root/a2"]));
+    m.try_emplace(TR_KEY_dnd, rw16_bools(&[false, true, true]));
+    m.try_emplace(TR_KEY_priority, rw16_ints(&[1, 0, -1]));
+    let mut down = tr_variant__Map::new__2(3);
+    down.try_emplace(TR_KEY_speed_Bps, rw16_i(1000));
+    down.try_emplace(TR_KEY_use_speed_limit, tr_variant::new__2(true));
+    down.try_emplace(TR_KEY_use_global_speed_limit, tr_variant::new__2(false));
+    m.try_emplace(TR_KEY_speed_limit_down, down);
+    let mut up = tr_variant__Map::new__2(2);
+    up.try_emplace(TR_KEY_speed, rw16_i(7));
+    m.try_emplace(TR_KEY_speed_limit_up, up);
+    let mut ratio = tr_variant__Map::new__2(2);
+    ratio.try_emplace(TR_KEY_ratio_limit, tr_variant::new__2(2.5f64));
+    ratio.try_emplace(TR_KEY_ratio_mode, rw16_i(1));
+    m.try_emplace(TR_KEY_ratio_limit, ratio);
+    let mut idle = tr_variant__Map::new__2(2);
+    idle.try_emplace(TR_KEY_idle_limit, rw16_i(99));
+    idle.try_emplace(TR_KEY_idle_mode, rw16_i(1));
+    m.try_emplace(TR_KEY_idle_limit, idle);
+    m.try_emplace(TR_KEY_name, rw16_s(b"  golden name  "));
+    m.try_emplace(TR_KEY_labels, rw16_strs(&[b"red", b"", b"blue"]));
+    m.try_emplace(TR_KEY_group, rw16_s(b"grp"));
+    let mut prog = tr_variant__Map::new__2(3);
+    prog.try_emplace(TR_KEY_mtimes, rw16_ints(&[0, 0, 0]));
+    prog.try_emplace(TR_KEY_pieces, rw16_s(b"none"));
+    prog.try_emplace(TR_KEY_blocks, rw16_s(b"none"));
+    m.try_emplace(TR_KEY_progress, prog);
+    m
+}
+
+const RW16_SIZES: [u64; 3] = [100, 0, 50000];
+
+TEST_F!(ResumeTest, rw16LoadFullFile, |this| {
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), rw16_full_map());
+    rw16_check("full", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadEmptyAndMissingKeys, |this| {
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), tr_variant__Map::new__2(1));
+    rw16_check("empty", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadOutOfRange, |this| {
+    let mut m = tr_variant__Map::new__2(30);
+    m.try_emplace(TR_KEY_corrupt, rw16_i(-1));
+    m.try_emplace(TR_KEY_downloaded, rw16_i(-5));
+    m.try_emplace(TR_KEY_uploaded, rw16_i(-1));
+    m.try_emplace(TR_KEY_max_peers, rw16_i(65536));
+    m.try_emplace(TR_KEY_bandwidth_priority, rw16_i(5));
+    m.try_emplace(TR_KEY_sequential_download_from_piece, rw16_i(4_294_967_296));
+    let mut ratio = tr_variant__Map::new__2(2);
+    ratio.try_emplace(TR_KEY_ratio_limit, tr_variant::new__2(1.5f64));
+    ratio.try_emplace(TR_KEY_ratio_mode, rw16_i(256));
+    m.try_emplace(TR_KEY_ratio_limit, ratio);
+    let mut idle = tr_variant__Map::new__2(2);
+    idle.try_emplace(TR_KEY_idle_limit, rw16_i(70000));
+    idle.try_emplace(TR_KEY_idle_mode, rw16_i(-1));
+    m.try_emplace(TR_KEY_idle_limit, idle);
+    m.try_emplace(TR_KEY_priority, rw16_ints(&[200, 128, -129]));
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), m);
+    rw16_check("range", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadMisalignedLists, |this| {
+    // zero-length file at index 1: lists of 2 entries are the legacy "skip empty files" form
+    let mut m = tr_variant__Map::new__2(10);
+    m.try_emplace(TR_KEY_files, rw16_strs(&[b"root/b0", b"root/b2"]));
+    m.try_emplace(TR_KEY_dnd, rw16_bools(&[true, false]));
+    m.try_emplace(TR_KEY_priority, rw16_ints(&[1, -1]));
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), m);
+    rw16_check("skip", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadUnusableLists, |this| {
+    let mut m = tr_variant__Map::new__2(10);
+    m.try_emplace(TR_KEY_files, rw16_strs(&[b"root/c0"]));
+    m.try_emplace(TR_KEY_dnd, rw16_bools(&[true, true, true, true]));
+    m.try_emplace(TR_KEY_priority, rw16_ints(&[1]));
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), m);
+    rw16_check("unusable", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadBadEntriesInLists, |this| {
+    let mut m = tr_variant__Map::new__2(10);
+    let mut files = rw16_strs(&[b"root/d0", b"", b"root/d0"]);
+    files[2] = rw16_i(3);
+    m.try_emplace(TR_KEY_files, files);
+    let mut dnd = rw16_bools(&[true, false, false]);
+    dnd[0] = rw16_i(1);
+    dnd[1] = tr_variant::new__2(true);
+    m.try_emplace(TR_KEY_dnd, dnd);
+    let mut pr = rw16_ints(&[1, 2, 3]);
+    pr[0] = rw16_s(b"x");
+    pr[2] = rw16_i(-1);
+    m.try_emplace(TR_KEY_priority, pr);
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), m);
+    rw16_check("badent", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadDuplicateAndProgress, |this| {
+    let mut m = tr_variant__Map::new__2(10);
+    m.try_emplace(TR_KEY_files, rw16_strs(&[b"root/e", b"root/e", b"root/x"]));
+    let mut prog = tr_variant__Map::new__2(4);
+    prog.try_emplace(TR_KEY_mtimes, rw16_ints(&[5, 6]));
+    prog.try_emplace(TR_KEY_pieces, rw16_s(b"all"));
+    prog.try_emplace(TR_KEY_blocks, rw16_s(b"all"));
+    m.try_emplace(TR_KEY_progress, prog);
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), m);
+    rw16_check("dup", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadProgressBadBlocks, |this| {
+    let mut m = tr_variant__Map::new__2(10);
+    let mut prog = tr_variant__Map::new__2(4);
+    prog.try_emplace(TR_KEY_pieces, rw16_s(b"all"));
+    prog.try_emplace(TR_KEY_blocks, rw16_i(7));
+    m.try_emplace(TR_KEY_progress, prog);
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), m);
+    rw16_check("badblk", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadProgressBitfieldKey, |this| {
+    let mut m = tr_variant__Map::new__2(10);
+    let mut prog = tr_variant__Map::new__2(4);
+    prog.try_emplace(TR_KEY_bitfield, rw16_s(b"\x00\x00"));
+    m.try_emplace(TR_KEY_progress, prog);
+    let got = rw16_load(this, &RW16_SIZES.to_vec(), m);
+    rw16_check("bitf", got);
+});
+
+TEST_F!(ResumeTest, rw16LoadNotADict, |this| {
+    let tor = this.torrentInitPtr(&RW16_SIZES.to_vec(), savedFilenames(&canonicalSubpaths(3)));
+    let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
+    let filename = helper.tor().resume_file();
+    let mut serde = tr_variant_serde::benc();
+    assert!(serde.to_file(&rw16_s(b"hello"), &filename));
+    let ctor = tr_ctorNew(this.base.session());
+    let mask = resume::load(&mut helper, resume::All, &ctor);
+    tr_ctorFree(ctor);
+    assert_eq!(mask, 5632);
+});
+
+// After a full load, save() must write exactly these bytes (keys sorted by benc).
+TEST_F!(ResumeTest, rw16SaveBytes, |this| {
+    let tor = this.torrentInitPtr(&RW16_SIZES.to_vec(), savedFilenames(&canonicalSubpaths(3)));
+    let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
+    let filename = helper.tor().resume_file();
+    let mut serde = tr_variant_serde::benc();
+    assert!(serde.to_file(&tr_variant::new__2(rw16_full_map()), &filename));
+    let ctor = tr_ctorNew(this.base.session());
+    resume::load(&mut helper, resume::All, &ctor);
+    tr_ctorFree(ctor);
+    // overwrite with garbage so a failed save cannot pass by leaving the loaded file in place
+    assert!(std::fs::write(String::from_utf8_lossy(&filename).as_ref(), b"junk").is_ok());
+    resume::save(&mut helper);
+    let bytes = std::fs::read(String::from_utf8_lossy(&filename).as_ref()).unwrap();
+    rw16_check_save(&String::from_utf8_lossy(&bytes));
+});
