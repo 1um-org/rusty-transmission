@@ -156,6 +156,122 @@ const O_SEQUENTIAL: i32 = 0;
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
 //|
+// UNS-13a: the file layer is built on std; these private helpers are the only places that touch raw descriptors or C strings.
+use std::ffi::{CStr, CString, OsStr};
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::io::{FromRawFd, IntoRawFd};
+use std::path::Path;
+
+/// Records the errno of a failed std call (callers and the tr_error read errno afterwards) and returns it.
+fn os_errno(e: &std::io::Error) -> i32 {
+    let code: i32 = e.raw_os_error().unwrap_or(libc::EIO);
+    shim::set_errno(code);
+    return code;
+}
+
+/// A byte string as a path (an embedded NUL makes the std call fail with EINVAL).
+fn bytes_path(path: &[u8]) -> &Path {
+    return Path::new(OsStr::from_bytes(path));
+}
+
+/// The C string handed to the raw-pointer entry points as a path.
+fn c_path<'a>(path: *const c_char) -> &'a Path {
+    // SAFETY: the raw-pointer entry points keep their C contract: path is a live NUL-terminated string for the whole call.
+    return bytes_path(unsafe { CStr::from_ptr(path) }.to_bytes());
+}
+
+/// Runs `f` on a `File` view of an open descriptor. The descriptor is not owned and never closed here; an invalid
+/// descriptor value fails with EBADF, as the system call would.
+fn with_fd<R>(fd: tr_sys_file_t, f: impl FnOnce(&File) -> std::io::Result<R>) -> std::io::Result<R> {
+    if fd < 0 {
+        return Err(std::io::Error::from_raw_os_error(libc::EBADF));
+    }
+    // SAFETY: fd is a non-negative descriptor value; the File is wrapped in ManuallyDrop so it never closes it, and it does not outlive f.
+    let file = std::mem::ManuallyDrop::new(unsafe { File::from_raw_fd(fd) });
+    return f(&file);
+}
+
+/// copy_file_range(2) with both file positions (std has no equivalent).
+fn copy_file_range_fds(src: tr_sys_file_t, dst: tr_sys_file_t, len: usize) -> isize {
+    // SAFETY: plain system call on two descriptor values; null offsets make the kernel use and advance the file positions.
+    return unsafe { libc::copy_file_range(src, std::ptr::null_mut(), dst, std::ptr::null_mut(), len, 0) };
+}
+
+/// close(2) (std cannot report the result of closing a raw descriptor).
+fn close_fd(fd: tr_sys_file_t) -> bool {
+    // SAFETY: close() on a descriptor value; an invalid descriptor only yields an error return.
+    return unsafe { libc::close(fd) } != -1;
+}
+
+/// fallocate(2).
+fn fallocate_fd(fd: tr_sys_file_t, size: u64) -> bool {
+    // SAFETY: fallocate64() on a descriptor value; failure is reported by the return value.
+    return unsafe { libc::fallocate64(fd, 0, 0, size as libc::off64_t) } == 0;
+}
+
+/// posix_fallocate(3).
+fn posix_fallocate_fd(fd: tr_sys_file_t, size: u64) -> bool {
+    // SAFETY: posix_fallocate() on a descriptor value; failure is reported by the return value.
+    return unsafe { libc::posix_fallocate(fd, 0, size as libc::off_t) } == 0;
+}
+
+/// fcntl(2) with an OFD lock request (std has no equivalent); the result of the call is returned as is.
+fn lock_ofd(fd: tr_sys_file_t, operation: i32, fl: &mut libc::flock) -> bool {
+    // SAFETY: fl is a live flock struct and fd a descriptor value, per fcntl(2).
+    return unsafe { libc::fcntl(fd, operation, fl as *mut libc::flock) } != -1;
+}
+
+/// Six random characters for a temporary name (the mkstemp / mkdtemp alphabet).
+fn temp_suffix() -> [u8; 6] {
+    use std::hash::{BuildHasher, Hasher};
+    const Alphabet: &[u8; 62] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u32(std::process::id());
+    hasher.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    let mut bits: u64 = hasher.finish();
+    let mut out: [u8; 6] = [0; 6];
+    for ch in out.iter_mut() {
+        *ch = Alphabet[(bits % 62) as usize];
+        bits /= 62;
+    }
+    return out;
+}
+
+/// The mkstemp / mkdtemp loop: fills the trailing "XXXXXX" of `template` with random characters and calls `create`
+/// until it stops failing with EEXIST. Fails with EINVAL when the template does not end in six X.
+fn create_from_template<T>(template: &mut [u8], mut create: impl FnMut(&Path) -> std::io::Result<T>) -> Result<T, i32> {
+    const Tries: usize = 10_000;
+    let n = template.len();
+    if n < 6 || &template[n - 6..] != b"XXXXXX" {
+        shim::set_errno(libc::EINVAL);
+        return Err(libc::EINVAL);
+    }
+    for _ in 0..Tries {
+        template[n - 6..].copy_from_slice(&temp_suffix());
+        match create(bytes_path(template)) {
+            Ok(v) => return Ok(v),
+            Err(e) if e.raw_os_error() == Some(libc::EEXIST) => continue,
+            Err(e) => return Err(os_errno(&e)),
+        }
+    }
+    shim::set_errno(libc::EEXIST);
+    return Err(libc::EEXIST);
+}
+
+/// mkdir(2) through std (`DirBuilder`, not recursive).
+fn mkdir_mode(path: &[u8], permissions: i32) -> Result<(), i32> {
+    return std::fs::DirBuilder::new().mode(permissions as u32).create(bytes_path(path)).map_err(|e| os_errno(&e));
+}
+
+/// An open directory: the std iterator, the dot entries readdir would return, and the name last returned.
+struct DirHandle {
+    entries: std::fs::ReadDir,
+    dots: u8,
+    current: CString,
+}
 //| namespace
 //| {
 // [no-equivalent: anonymous namespace; items are private]
@@ -209,8 +325,10 @@ pub fn tr_sys_path_exists(path: *const c_char, mut error: Option<&mut tr_error>)
 TR_ASSERT!(!path.is_null());
 //|
 //|     bool const ret = access(path, F_OK) != -1;
-// SAFETY: path is a NUL-terminated C string supplied by the caller, as in upstream.
-let ret: bool = unsafe { libc::access(path, libc::F_OK) } != -1;
+let ret: bool = match std::fs::metadata(c_path(path)) {
+    Ok(_) => true,
+    Err(e) => { os_errno(&e); false }
+};
 //|
 //|     if (error != nullptr && !ret && errno != ENOENT)
 //|     {
@@ -229,31 +347,32 @@ return ret;
 //| {
 pub fn tr_sys_path_get_info(path: &[u8], flags: i32, mut error: Option<&mut tr_error>) -> Option<tr_sys_path_info> {
 //|     struct stat sb = {};
-// SAFETY: libc::stat is plain data for which all-zero bytes are a valid value.
-let mut sb: libc::stat = unsafe { std::mem::zeroed() };
 //|
 //|     bool ok = false;
 let mut ok: bool = false;
 //|     auto const szpath = tr_pathbuf{ path };
-let szpath = tr_pathbuf::new__2((&path,));
+let stat_result: std::io::Result<std::fs::Metadata>;
 //|
 //|     if ((flags & TR_SYS_PATH_NO_FOLLOW) == 0)
 //|     {
 if (flags & (TR_SYS_PATH_NO_FOLLOW.0 as i32)) == 0 {
 //|         ok = stat(szpath, &sb) != -1;
-// SAFETY: szpath is NUL-terminated and sb is a live stat buffer.
-ok = unsafe { libc::stat(szpath.operator_auto() as *const c_char, &mut sb) } != -1;
+stat_result = std::fs::metadata(bytes_path(path));
 //|     }
 }
 //|     else
 //|     {
 else {
 //|         ok = lstat(szpath, &sb) != -1;
-// SAFETY: szpath is NUL-terminated and sb is a live stat buffer.
-ok = unsafe { libc::lstat(szpath.operator_auto() as *const c_char, &mut sb) } != -1;
+stat_result = std::fs::symlink_metadata(bytes_path(path));
 //|     }
 }
 //|
+let sb_opt: Option<std::fs::Metadata> = match stat_result {
+    Ok(m) => Some(m),
+    Err(e) => { os_errno(&e); None }
+};
+ok = sb_opt.is_some();
 //|     if (!ok)
 //|     {
 if !ok {
@@ -271,18 +390,19 @@ if let Some(error) = error.as_deref_mut() {
 }
 //|
 //|     auto info = tr_sys_path_info{};
+let sb: std::fs::Metadata = sb_opt.unwrap();
 let mut info = tr_sys_path_info { r#type: tr_sys_path_type_t(0), size: 0, last_modified_at: 0 };
 //|
 //|     if (S_ISREG(sb.st_mode))
 //|     {
-if shim::sys::S_ISREG(sb.st_mode) {
+if sb.file_type().is_file() {
 //|         info.type = TR_SYS_PATH_IS_FILE;
     info.r#type = TR_SYS_PATH_IS_FILE;
 //|     }
 }
 //|     else if (S_ISDIR(sb.st_mode))
 //|     {
-else if shim::sys::S_ISDIR(sb.st_mode) {
+else if sb.file_type().is_dir() {
 //|         info.type = TR_SYS_PATH_IS_DIRECTORY;
     info.r#type = TR_SYS_PATH_IS_DIRECTORY;
 //|     }
@@ -296,9 +416,9 @@ else {
 }
 //|
 //|     info.size = static_cast<uint64_t>(sb.st_size);
-info.size = sb.st_size as u64;
+info.size = sb.len();
 //|     info.last_modified_at = sb.st_mtime;
-info.last_modified_at = sb.st_mtime as i64;
+info.last_modified_at = sb.mtime();
 //|
 //|     return info;
 return Some(info);
@@ -324,18 +444,20 @@ TR_ASSERT!(!path2.is_null());
 //|     bool ret = false;
 let mut ret: bool = false;
 //|     struct stat sb1 = {};
-// SAFETY: libc::stat is plain data for which all-zero bytes are a valid value.
-let mut sb1: libc::stat = unsafe { std::mem::zeroed() };
 //|     struct stat sb2 = {};
-// SAFETY: libc::stat is plain data for which all-zero bytes are a valid value.
-let mut sb2: libc::stat = unsafe { std::mem::zeroed() };
 //|
 //|     if (stat(path1, &sb1) != -1 && stat(path2, &sb2) != -1)
 //|     {
-// SAFETY: path1 and path2 are NUL-terminated C strings supplied by the caller; sb1 and sb2 are live stat buffers.
-if unsafe { libc::stat(path1, &mut sb1) } != -1 && unsafe { libc::stat(path2, &mut sb2) } != -1 {
+let stat_both = match std::fs::metadata(c_path(path1)) {
+    Ok(sb1) => match std::fs::metadata(c_path(path2)) {
+        Ok(sb2) => Some((sb1, sb2)),
+        Err(e) => { os_errno(&e); None }
+    },
+    Err(e) => { os_errno(&e); None }
+};
+if let Some((sb1, sb2)) = stat_both {
 //|         ret = sb1.st_dev == sb2.st_dev && sb1.st_ino == sb2.st_ino;
-    ret = sb1.st_dev == sb2.st_dev && sb1.st_ino == sb2.st_ino;
+    ret = sb1.dev() == sb2.dev() && sb1.ino() == sb2.ino();
 //|     }
 }
 //|     else if (error != nullptr && errno != ENOENT)
@@ -355,20 +477,18 @@ return ret;
 //| {
 pub fn tr_sys_path_resolve(path: &[u8], mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|     auto const szpath = tr_pathbuf{ path };
-let szpath = tr_pathbuf::new__2((&path,));
 //|     auto buf = std::array<char, PATH_MAX>{};
-let mut buf: [u8; libc::PATH_MAX as usize] = [0; libc::PATH_MAX as usize];
 //|
 //|     if (auto const* const ret = realpath(szpath, std::data(buf)); ret != nullptr)
 //|     {
 {
-// SAFETY: szpath is NUL-terminated and buf holds PATH_MAX bytes, as realpath() requires.
-let ret = unsafe { libc::realpath(szpath.operator_auto() as *const c_char, buf.as_mut_ptr() as *mut c_char) };
-if !ret.is_null() {
+match std::fs::canonicalize(bytes_path(path)) {
+    Ok(resolved) => {
 //|         return ret;
-    // SAFETY: realpath() returned a NUL-terminated string inside buf, which is still alive.
-    return unsafe { shim::cstr_to_sv(ret as *const c_char) }.to_vec();
+        return resolved.into_os_string().into_vec();
 //|     }
+    }
+    Err(e) => { os_errno(&e); }
 } }
 //|
 //|     if (error != nullptr)
@@ -516,8 +636,10 @@ TR_ASSERT!(!src_path.is_null());
 TR_ASSERT!(!dst_path.is_null());
 //|
 //|     bool const ret = rename(src_path, dst_path) != -1;
-// SAFETY: src_path and dst_path are NUL-terminated C strings supplied by the caller.
-let ret: bool = unsafe { libc::rename(src_path, dst_path) } != -1;
+let ret: bool = match std::fs::rename(c_path(src_path), c_path(dst_path)) {
+    Ok(()) => true,
+    Err(e) => { os_errno(&e); false }
+};
 //|
 //|     if (error != nullptr && !ret)
 //|     {
@@ -569,8 +691,7 @@ if error.is_none() {
 // [no-equivalent: preprocessor directive]
 //|
 //|     auto const info = tr_sys_path_get_info(src_path, 0, error);
-// SAFETY: src_path is a NUL-terminated C string supplied by the caller.
-let info = tr_sys_path_get_info(unsafe { shim::cstr_to_sv(src_path) }, 0, error.as_deref_mut());
+let info = tr_sys_path_get_info(c_path(src_path).as_os_str().as_bytes(), 0, error.as_deref_mut());
 //|     if (!info)
 //|     {
 if info.is_none() {
@@ -635,8 +756,7 @@ while file_size > 0 {
 //|         size_t const chunk_size = std::min({ file_size, uint64_t{ SSIZE_MAX }, uint64_t{ INT32_MAX } });
     let chunk_size: usize = std::cmp::min(std::cmp::min(file_size, isize::MAX as u64), i32::MAX as u64) as usize;
 //|         auto const copied = copy_file_range(in, nullptr, out, nullptr, chunk_size, 0);
-    // SAFETY: r#in and out are open descriptors; null offsets make the kernel use and advance the file positions.
-    let copied = unsafe { libc::copy_file_range(r#in, std::ptr::null_mut(), out, std::ptr::null_mut(), chunk_size, 0) };
+    let copied = copy_file_range_fds(r#in, out, chunk_size);
 //|
 //|         TR_ASSERT(copied == -1 || copied >= 0); /* -1 for error; some non-negative value otherwise. */
     TR_ASSERT!(copied == -1 || copied >= 0);
@@ -764,8 +884,11 @@ if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
 //|         /* in case we have no pending errno, be kind enough to report any error */
 //|         if (lseek(in, 0, SEEK_SET) == -1 || lseek(out, 0, SEEK_SET) == -1)
 //|         {
-    // SAFETY: r#in and out are open descriptors.
-    if unsafe { libc::lseek(r#in, 0, libc::SEEK_SET) } == -1 || unsafe { libc::lseek(out, 0, libc::SEEK_SET) } == -1 {
+    let rewound = with_fd(r#in, |f| (&*f).seek(SeekFrom::Start(0))).and_then(|_| with_fd(out, |f| (&*f).seek(SeekFrom::Start(0))));
+    if let Err(e) = &rewound {
+        os_errno(e);
+    }
+    if rewound.is_err() {
 //|             if (errno_cpy == 0)
 //|             {
     if errno_cpy == 0 {
@@ -870,8 +993,15 @@ pub fn tr_sys_path_remove(path: *const c_char, mut error: Option<&mut tr_error>)
 TR_ASSERT!(!path.is_null());
 //|
 //|     bool const ret = remove(path) != -1;
-// SAFETY: path is a NUL-terminated C string supplied by the caller.
-let ret: bool = unsafe { libc::remove(path) } != -1;
+// remove(3): unlink, then rmdir when the path is a directory (EISDIR)
+let ret: bool = match std::fs::remove_file(c_path(path)) {
+    Ok(()) => true,
+    Err(e) if e.raw_os_error() == Some(libc::EISDIR) => match std::fs::remove_dir(c_path(path)) {
+        Ok(()) => true,
+        Err(e) => { os_errno(&e); false }
+    },
+    Err(e) => { os_errno(&e); false }
+};
 //|
 //|     if (error != nullptr && !ret)
 //|     {
@@ -958,8 +1088,18 @@ if (flags & item.symbolic_mask) == item.symbolic_value {
         native_flags |= libc::O_EXCL;
     }
 //|     tr_sys_file_t const ret = open(path, native_flags, permissions);
-// SAFETY: path is a NUL-terminated C string supplied by the caller.
-let ret: tr_sys_file_t = unsafe { libc::open(path, native_flags, permissions) };
+let mut open_options = std::fs::OpenOptions::new();
+match native_flags & libc::O_ACCMODE {
+    libc::O_RDWR => { open_options.read(true).write(true); }
+    libc::O_WRONLY => { open_options.write(true); }
+    _ => { open_options.read(true); }
+}
+// everything but the access mode (O_CREAT, O_TRUNC, O_EXCL, ...) goes through as raw flags; std adds O_CLOEXEC itself
+open_options.custom_flags(native_flags & !libc::O_ACCMODE).mode(permissions as u32);
+let ret: tr_sys_file_t = match open_options.open(c_path(path)) {
+    Ok(file) => file.into_raw_fd(),
+    Err(e) => { os_errno(&e); TR_BAD_SYS_FILE }
+};
 //|
 //|     if (ret != TR_BAD_SYS_FILE)
 //|     {
@@ -993,8 +1133,12 @@ pub fn tr_sys_file_open_temp(path_template: *mut c_char, mut error: Option<&mut 
     TR_ASSERT!(!path_template.is_null());
 //|
 //|     tr_sys_file_t const ret = mkstemp(path_template);
-    // SAFETY: path_template is a caller-supplied, NUL-terminated, writable template, as mkstemp requires.
-    let ret: tr_sys_file_t = unsafe { libc::mkstemp(path_template) };
+    // SAFETY: path_template is a caller-supplied, NUL-terminated, writable template, as mkstemp requires; the slice covers its characters (not the NUL) and is dropped before this function returns.
+    let template: &mut [u8] = unsafe { std::slice::from_raw_parts_mut(path_template as *mut u8, CStr::from_ptr(path_template).to_bytes().len()) };
+    let ret: tr_sys_file_t = match create_from_template(template, |p| std::fs::OpenOptions::new().read(true).write(true).create_new(true).mode(0o600).open(p)) {
+        Ok(file) => file.into_raw_fd(),
+        Err(_) => TR_BAD_SYS_FILE,
+    };
 //|
 //|     if (error != nullptr && ret == TR_BAD_SYS_FILE)
 //|     {
@@ -1019,8 +1163,7 @@ pub fn tr_sys_file_close(handle: tr_sys_file_t, mut error: Option<&mut tr_error>
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
 //|
 //|     bool const ret = close(handle) != -1;
-    // SAFETY: close() on a descriptor value; invalid descriptors only yield an error return.
-    let ret: bool = unsafe { libc::close(handle) } != -1;
+    let ret: bool = close_fd(handle);
 //|
 //|     if (error != nullptr && !ret)
 //|     {
@@ -1047,8 +1190,10 @@ pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: &mut [u8], mut bytes_read
     let mut ret: bool = false;
 //|
 //|     auto const my_bytes_read = read(handle, buffer, size);
-    // SAFETY: the slice is valid for writes of buffer.len() bytes.
-    let my_bytes_read: isize = unsafe { libc::read(handle, buffer.as_mut_ptr() as *mut c_void, buffer.len()) };
+    let my_bytes_read: isize = match with_fd(handle, |f| (&*f).read(buffer)) {
+        Ok(n) => n as isize,
+        Err(e) => { os_errno(&e); -1 }
+    };
 //|     static_assert(sizeof(*bytes_read) >= sizeof(my_bytes_read));
     const _: () = assert!(std::mem::size_of::<u64>() >= std::mem::size_of::<isize>());
 //|
@@ -1105,8 +1250,10 @@ pub fn tr_sys_file_read_at_slice(handle: tr_sys_file_t, buffer: &mut [u8], offse
 // [no-equivalent: preprocessor directive]
 //|
 //|     auto const my_bytes_read = pread(handle, buffer, size, offset);
-    // SAFETY: the slice is valid for writes of buffer.len() bytes.
-    let my_bytes_read: isize = unsafe { libc::pread(handle, buffer.as_mut_ptr() as *mut c_void, buffer.len(), offset as libc::off_t) };
+    let my_bytes_read: isize = match with_fd(handle, |f| f.read_at(buffer, offset)) {
+        Ok(n) => n as isize,
+        Err(e) => { os_errno(&e); -1 }
+    };
 //|
 //| #else
 // [no-equivalent-block: inactive configuration (HAVE_PREAD)]
@@ -1179,8 +1326,10 @@ pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: &[u8], mut bytes_written
     let mut ret: bool = false;
 //|
 //|     auto const my_bytes_written = write(handle, buffer, size);
-    // SAFETY: the slice is valid for reads of buffer.len() bytes.
-    let my_bytes_written: isize = unsafe { libc::write(handle, buffer.as_ptr() as *const c_void, buffer.len()) };
+    let my_bytes_written: isize = match with_fd(handle, |f| (&*f).write(buffer)) {
+        Ok(n) => n as isize,
+        Err(e) => { os_errno(&e); -1 }
+    };
 //|     static_assert(sizeof(*bytes_written) >= sizeof(my_bytes_written));
     const _: () = assert!(std::mem::size_of::<u64>() >= std::mem::size_of::<isize>());
 //|
@@ -1236,8 +1385,10 @@ pub fn tr_sys_file_write_at(handle: tr_sys_file_t, buffer: &[u8], offset: u64, m
 // [no-equivalent: preprocessor directive]
 //|
 //|     auto const my_bytes_written = pwrite(handle, buffer, size, offset);
-    // SAFETY: the slice is valid for reads of buffer.len() bytes.
-    let my_bytes_written: isize = unsafe { libc::pwrite(handle, buffer.as_ptr() as *const c_void, buffer.len(), offset as libc::off_t) };
+    let my_bytes_written: isize = match with_fd(handle, |f| f.write_at(buffer, offset)) {
+        Ok(n) => n as isize,
+        Err(e) => { os_errno(&e); -1 }
+    };
 //|
 //| #else
 // [no-equivalent-block: inactive configuration (HAVE_PWRITE)]
@@ -1285,8 +1436,10 @@ pub fn tr_sys_file_truncate(handle: tr_sys_file_t, size: u64, mut error: Option<
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
 //|
 //|     bool const ret = ftruncate(handle, size) != -1;
-    // SAFETY: ftruncate() on a descriptor value; invalid descriptors only yield an error return.
-    let ret: bool = unsafe { libc::ftruncate(handle, size as libc::off_t) } != -1;
+    let ret: bool = match with_fd(handle, |f| f.set_len(size)) {
+        Ok(()) => true,
+        Err(e) => { os_errno(&e); false }
+    };
 //|
 //|     if (error != nullptr && !ret)
 //|     {
@@ -1314,8 +1467,7 @@ mod preallocate_helpers {
 //| {
     pub fn preallocate_fallocate64(handle: tr_sys_file_t, size: u64) -> bool {
 //|     return fallocate64(handle, 0, 0, size) == 0;
-        // SAFETY: fallocate64() on a descriptor value; failure is reported by the return value.
-        return unsafe { libc::fallocate64(handle, 0, 0, size as libc::off64_t) } == 0;
+        return fallocate_fd(handle, size);
 //| }
     }
 //| #endif
@@ -1378,8 +1530,7 @@ mod preallocate_helpers {
 //| {
     pub fn full_preallocate_posix(handle: tr_sys_file_t, size: u64) -> bool {
 //|     return posix_fallocate(handle, 0, size) == 0;
-        // SAFETY: posix_fallocate() on a descriptor value; failure is reported by the return value.
-        return unsafe { libc::posix_fallocate(handle, 0, size as libc::off_t) } == 0;
+        return posix_fallocate_fd(handle, size);
 //| }
     }
 //| #endif
@@ -1512,8 +1663,7 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
 // [no-equivalent: preprocessor directive]
 //|
 //|     struct flock fl = {};
-    // SAFETY: libc::flock is a plain C struct; all-zero is a valid value, as upstream's `= {}`.
-    let mut fl: libc::flock = unsafe { std::mem::zeroed() };
+    let mut fl = libc::flock { l_type: 0, l_whence: 0, l_start: 0, l_len: 0, l_pid: 0 };
 //|
 //|     switch (operation & (TR_SYS_FILE_LOCK_SH | TR_SYS_FILE_LOCK_EX))
 //|     {
@@ -1560,8 +1710,7 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
     while result.is_none() {
 //|         if (fcntl(handle, native_operation, &fl) != -1)
 //|         {
-        // SAFETY: fl is a live flock struct and handle an open descriptor, per fcntl(2).
-        if unsafe { libc::fcntl(handle, native_operation, &mut fl as *mut libc::flock) } != -1 {
+        if lock_ofd(handle, native_operation, &mut fl) {
 //|             result = true;
             result = Some(true);
 //|         }
@@ -1641,9 +1790,7 @@ pub fn tr_sys_file_lock_error_is_contended(error: &tr_error) -> bool {
 //| {
 pub fn tr_sys_dir_get_current(mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|     auto buf = std::vector<char>{};
-    let mut buf: Vec<u8> = Vec::new();
 //|     buf.resize(PATH_MAX);
-    buf.resize(libc::PATH_MAX as usize, 0);
 //|
 //|     for (;;)
 //|     {
@@ -1651,13 +1798,13 @@ pub fn tr_sys_dir_get_current(mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|         if (char const* const ret = getcwd(std::data(buf), std::size(buf)); ret != nullptr)
 //|         {
         {
-            // SAFETY: buf is a live, writable buffer of buf.len() bytes, per getcwd(3).
-            let ret: *const c_char = unsafe { libc::getcwd(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) } as *const c_char;
-            if !ret.is_null() {
+            match std::env::current_dir() {
+                Ok(cwd) => {
 //|             return ret;
-                // SAFETY: on success getcwd() leaves a NUL-terminated string in buf.
-                return unsafe { cstr_to_sv(ret) }.to_vec();
+                    return cwd.into_os_string().into_vec();
 //|         }
+                }
+                Err(e) => { os_errno(&e); }
             }
         }
 //|
@@ -1665,8 +1812,8 @@ pub fn tr_sys_dir_get_current(mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|         {
         if shim::errno() == libc::ERANGE {
 //|             buf.resize(std::size(buf) * 2U);
-            buf.resize(buf.len().wrapping_mul(2), 0);
 //|             continue;
+            // std::env::current_dir grows its buffer itself, so ERANGE never reaches here; keep the loop shape anyway
             continue;
 //|         }
         }
@@ -1725,8 +1872,7 @@ fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -
         }
 //|         if (!info && mkdir(subpath, permissions) == -1)
 //|         {
-        // SAFETY: subpath is a live NUL-terminated path buffer, per mkdir(2).
-        if info.is_none() && unsafe { libc::mkdir(subpath.operator_auto() as *const libc::c_char, permissions as libc::mode_t) } == -1 {
+        if info.is_none() && mkdir_mode(subpath.operator_string_view(), permissions).is_err() {
 //|             if (error != nullptr)
 //|             {
             if error.is_some() {
@@ -1789,15 +1935,7 @@ pub fn tr_sys_dir_create(path: &[u8], flags: i32, permissions: i32, mut error: O
 //|     {
     else {
 //|         ret = mkdir(path, permissions) != -1;
-        ret = match std::ffi::CString::new(path) {
-            // SAFETY: cpath is a live NUL-terminated copy of the path, per mkdir(2).
-            Ok(cpath) => (unsafe { libc::mkdir(cpath.as_ptr(), permissions as libc::mode_t) }) != -1,
-            Err(_) => {
-                // an embedded NUL cannot name a path
-                shim::set_errno(libc::EINVAL);
-                false
-            }
-        };
+        ret = mkdir_mode(path, permissions).is_ok();
 //|     }
     }
 //|
@@ -1857,15 +1995,7 @@ pub fn tr_sys_dir_create_temp(path_template: &mut [u8], mut error: Option<&mut t
 // [no-equivalent: preprocessor directive]
 //|
 //|     bool const ret = mkdtemp(path_template) != nullptr;
-    // mkdtemp wants a NUL-terminated writable copy; the filled-in name is copied back on success.
-    let mut tmpl: Vec<u8> = Vec::with_capacity(path_template.len() + 1);
-    tmpl.extend_from_slice(path_template);
-    tmpl.push(0);
-    // SAFETY: tmpl is a live, writable, NUL-terminated buffer, as mkdtemp requires.
-    let ret: bool = !unsafe { libc::mkdtemp(tmpl.as_mut_ptr() as *mut libc::c_char) }.is_null();
-    if ret {
-        path_template.copy_from_slice(&tmpl[..path_template.len()]);
-    }
+    let ret: bool = create_from_template(path_template, |p| std::fs::DirBuilder::new().mode(0o700).create(p)).is_ok();
 //|
 //| #else
 // [no-equivalent-block: inactive configuration (HAVE_MKDTEMP)]
@@ -1894,12 +2024,13 @@ pub fn tr_sys_dir_open(path: &[u8], mut error: Option<&mut tr_error>) -> tr_sys_
 //|     if (auto* const ret = opendir(tr_pathbuf{ path }); ret != nullptr)
 //|     {
     {
-        // SAFETY: the temporary tr_pathbuf is NUL-terminated and outlives the opendir() call.
-        let ret: *mut libc::DIR = unsafe { libc::opendir(tr_pathbuf::new__2((&path,)).operator_auto() as *const libc::c_char) };
-        if !ret.is_null() {
+        match std::fs::read_dir(bytes_path(path)) {
+            Ok(entries) => {
 //|         return (tr_sys_dir_t)ret;
-            return ret as tr_sys_dir_t;
+                return Box::into_raw(Box::new(DirHandle { entries, dots: 0, current: CString::default() })) as tr_sys_dir_t;
 //|     }
+            }
+            Err(e) => { os_errno(&e); }
         }
     }
 //|
@@ -1929,13 +2060,24 @@ pub fn tr_sys_dir_read_name<'a>(handle: &'a mut tr_sys_dir_t, mut error: Option<
 //|     if (auto const* const entry = readdir(static_cast<DIR*>(handle)); entry != nullptr)
 //|     {
     {
-        // SAFETY: handle is a DIR* from tr_sys_dir_open(), per readdir(3).
-        let entry: *const libc::dirent = unsafe { libc::readdir(*handle as *mut libc::DIR) };
-        if !entry.is_null() {
+        // SAFETY: handle came from tr_sys_dir_open() (a leaked Box<DirHandle>) and is not closed yet; the &'a mut borrow of the handle variable forbids closing it, or reading the next name, while the returned name lives.
+        let dir: &'a mut DirHandle = unsafe { &mut *(*handle as *mut DirHandle) };
+        // readdir returns "." and ".."; std's read_dir omits them, so they come first
+        let next: Option<CString> = if dir.dots < 2 {
+            dir.dots += 1;
+            Some(if dir.dots == 1 { c".".to_owned() } else { c"..".to_owned() })
+        } else {
+            match dir.entries.next() {
+                Some(Ok(entry)) => Some(CString::new(entry.file_name().as_bytes()).unwrap_or_default()),
+                Some(Err(e)) => { os_errno(&e); None }
+                None => None,
+            }
+        };
+        if let Some(name) = next {
 //|         return entry->d_name;
             // [deviation: file_posix.102]
-            // SAFETY: entry is non-null and points to a live dirent; d_name is NUL-terminated; addr_of! forms no reference to the array. The name stays valid until the next readdir/closedir on this handle, and the &'a mut borrow of the handle forbids both while the CStr lives.
-            return Some(unsafe { std::ffi::CStr::from_ptr(std::ptr::addr_of!((*entry).d_name) as *const c_char) });
+            dir.current = name;
+            return Some(dir.current.as_c_str());
 //|     }
         }
     }
@@ -1962,8 +2104,9 @@ pub fn tr_sys_dir_close(handle: tr_sys_dir_t, mut error: Option<&mut tr_error>) 
 //|     if (auto const ret = closedir(static_cast<DIR*>(handle)) != -1; ret)
 //|     {
     {
-        // SAFETY: handle is a DIR* from tr_sys_dir_open(), per closedir(3).
-        let ret: bool = unsafe { libc::closedir(handle as *mut libc::DIR) } != -1;
+        // SAFETY: handle came from tr_sys_dir_open() (a leaked Box<DirHandle>) and, as with closedir(3), is closed exactly once and not used afterwards.
+        drop(unsafe { Box::from_raw(handle as *mut DirHandle) });
+        let ret: bool = true;
         if ret {
 //|         return ret;
             return ret;
