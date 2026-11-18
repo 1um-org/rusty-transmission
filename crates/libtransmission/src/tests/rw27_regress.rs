@@ -545,3 +545,124 @@ fn golden_seed() -> Vec<String> {
         "end running=false stopping=false metainfo=true dirty=false done=true queued_dl=false queued_ul=false".to_string(),
     ]
 }
+
+// The verify-done callback is put back after the call (a second verify fires it again); a callback installed by the
+// callback itself during the call replaces it and wins.
+TEST_F!(
+    SessionTest,
+    rw27_verify_done_callback_restored_or_replaced,
+    |this| {
+        let session = this.session_;
+        let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        let p = tor as usize;
+        let lines: Lines = Arc::new(Mutex::new(Vec::new()));
+        let l = lines.clone();
+        on_session(session, move || {
+            torr_mut(p as *mut tr_torrent).verify_done_callback_ =
+                Some(Box::new(move |_t: *mut tr_torrent| {
+                    rec(&l, "first".to_string())
+                }));
+        });
+        let count =
+            |lines: &Lines, what: &str| lines.lock().unwrap().iter().filter(|s| *s == what).count();
+        let verify_and_wait = |want: usize, what: &'static str| {
+            on_session(session, move || {
+                tr_torrentVerify(torr_mut(p as *mut tr_torrent))
+            });
+            let l = lines.clone();
+            let mut seen = move || l.lock().unwrap().iter().filter(|s| *s == what).count() >= want;
+            EXPECT_TRUE!(waitFor(&mut seen, milliseconds::from(seconds(10))));
+            on_session(session, || ());
+        };
+        verify_and_wait(1, "first");
+        verify_and_wait(2, "first");
+        EXPECT_EQ!(count(&lines, "first"), 2usize);
+        // a callback that installs a replacement during the call: the replacement wins and is kept
+        let l = lines.clone();
+        on_session(session, move || {
+            let l2 = l.clone();
+            torr_mut(p as *mut tr_torrent).verify_done_callback_ =
+                Some(Box::new(move |t: *mut tr_torrent| {
+                    rec(&l2, "swapper".to_string());
+                    let l3 = l2.clone();
+                    // SAFETY: t is the live torrent on the session thread; the callback was taken out of the field for the call
+                    unsafe {
+                        (*t).verify_done_callback_ = Some(Box::new(move |_t: *mut tr_torrent| {
+                            rec(&l3, "replacement".to_string())
+                        }));
+                    }
+                }));
+        });
+        verify_and_wait(1, "swapper");
+        verify_and_wait(1, "replacement");
+        verify_and_wait(2, "replacement");
+        EXPECT_EQ!(count(&lines, "swapper"), 1usize);
+        EXPECT_EQ!(count(&lines, "replacement"), 2usize);
+        EXPECT_EQ!(count(&lines, "first"), 2usize);
+    }
+);
+
+// rename_path_in_session_thread: the resulting file names and the callback status for a file, a directory and a miss.
+TEST_F!(SessionTest, rw27_rename_path_outcomes, |this| {
+    let session = this.session_;
+    let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    let p = tor as usize;
+    let lines: Lines = Arc::new(Mutex::new(Vec::new()));
+    let rename = |old: &'static [u8], new: &'static [u8]| {
+        let (tx, rx) = mpsc::channel::<String>();
+        let cb: tr_torrent_rename_done_func = Some(Box::new(
+            move |_t: *mut tr_torrent,
+                  o: *const std::ffi::c_char,
+                  n: *const std::ffi::c_char,
+                  err: i32,
+                  _u: *mut std::ffi::c_void| {
+                // SAFETY: the callback receives NUL-terminated strings that live for the call
+                let (o, n) = unsafe {
+                    (
+                        std::ffi::CStr::from_ptr(o).to_string_lossy().into_owned(),
+                        std::ffi::CStr::from_ptr(n).to_string_lossy().into_owned(),
+                    )
+                };
+                let _ = tx.send(format!("cb old={o} new={n} err={err}"));
+            },
+        ));
+        tr_torrentRenamePath(torr_mut(tor), old, new, cb, std::ptr::null_mut());
+        rx.recv_timeout(Duration::from_secs(10))
+            .expect("rename callback")
+    };
+    let names = || {
+        on_session(session, move || {
+            let t = torr(p as *mut tr_torrent);
+            let mut v: Vec<String> = (0..t.file_count())
+                .map(|i| String::from_utf8_lossy(t.file_subpath(i)).into_owned())
+                .collect();
+            v.push(format!("name={}", String::from_utf8_lossy(t.name())));
+            v.join(" | ")
+        })
+    };
+    rec(&lines, format!("start: {}", names()));
+    rec(
+        &lines,
+        rename(b"files-filled-with-zeroes/512", b"512-renamed"),
+    );
+    rec(&lines, format!("file: {}", names()));
+    rec(&lines, rename(b"files-filled-with-zeroes", b"zeroes-dir"));
+    rec(&lines, format!("dir: {}", names()));
+    rec(&lines, rename(b"no-such-file", b"x"));
+    rec(&lines, rename(b"zeroes-dir/512-renamed", b"a/b"));
+    rec(&lines, format!("end: {}", names()));
+    let out = dump(&lines);
+    EXPECT_EQ!(out, golden_rename());
+});
+fn golden_rename() -> Vec<String> {
+    vec![
+        "start: files-filled-with-zeroes/1048576 | files-filled-with-zeroes/4096 | files-filled-with-zeroes/512 | name=files-filled-with-zeroes".to_string(),
+        "cb old=files-filled-with-zeroes/512 new=512-renamed err=0".to_string(),
+        "file: files-filled-with-zeroes/1048576 | files-filled-with-zeroes/4096 | files-filled-with-zeroes/512-renamed | name=files-filled-with-zeroes".to_string(),
+        "cb old=files-filled-with-zeroes new=zeroes-dir err=0".to_string(),
+        "dir: zeroes-dir/1048576 | zeroes-dir/4096 | zeroes-dir/512-renamed | name=zeroes-dir".to_string(),
+        "cb old=no-such-file new=x err=22".to_string(),
+        "cb old=zeroes-dir/512-renamed new=a/b err=22".to_string(),
+        "end: zeroes-dir/1048576 | zeroes-dir/4096 | zeroes-dir/512-renamed | name=zeroes-dir".to_string(),
+    ]
+}

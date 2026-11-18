@@ -1,0 +1,61 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.58s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 8 tests
+test tests::rw27_regress::SessionTest_rw27_init_outcomes ... GOLDEN partial queue_pos=0 running=false start_when_stable=false completeness=tr_completeness(0) use_up=false use_down=false session_limits=true ratio_mode=tr_ratiolimit(0) ratio=2 idle_mode=tr_idlelimit(0) idle_min=30 dl_dir_set=true cur_dir_set=true date_added_set=true dirty=true store_file_exists=true has_error=false metainfo=true
+GOLDEN magnet queue_pos=1 running=false start_when_stable=false completeness=tr_completeness(0) use_up=false use_down=false session_limits=true ratio_mode=tr_ratiolimit(0) ratio=2 idle_mode=tr_idlelimit(0) idle_min=30 dl_dir_set=true cur_dir_set=true date_added_set=true dirty=true store_file_exists=true has_error=false metainfo=false
+GOLDEN started queue_pos=2 running=true start_when_stable=true completeness=tr_completeness(0) use_up=false use_down=false session_limits=true ratio_mode=tr_ratiolimit(0) ratio=2 idle_mode=tr_idlelimit(0) idle_min=30 dl_dir_set=true cur_dir_set=true date_added_set=true dirty=true store_file_exists=true has_error=false metainfo=false
+ok
+test tests::rw27_regress::SessionTest_rw27_magnet_to_metainfo_trace ... GOLDEN before running=false stopping=false metainfo=false dirty=true done=false queued_dl=false queued_ul=false
+GOLDEN got_metainfo id=1 running=false stopping=false metainfo=true dirty=true done=false queued_dl=false queued_ul=false
+GOLDEN after running=false stopping=false metainfo=true dirty=true done=false queued_dl=false queued_ul=false
+GOLDEN name=files-filled-with-zeroes files=3 pieces=33
+ok
+test tests::rw27_regress::SessionTest_rw27_queue_positions ... GOLDEN initial: a=0 b=1
+GOLDEN set b 0: a=1 b=0
+GOLDEN set b 1: a=0 b=1
+GOLDEN set a 1: a=1 b=0
+GOLDEN move top b: a=1 b=0
+GOLDEN move bottom b: a=0 b=1
+GOLDEN move up b: a=1 b=0
+GOLDEN move down b: a=0 b=1
+GOLDEN move top both: a=0 b=1
+GOLDEN set a 99: a=1 b=0
+ok
+test tests::rw27_regress::SessionTest_rw27_rename_path_outcomes ... GOLDEN start: files-filled-with-zeroes/1048576 | files-filled-with-zeroes/4096 | files-filled-with-zeroes/512 | name=files-filled-with-zeroes
+GOLDEN cb old=files-filled-with-zeroes/512 new=512-renamed err=0
+GOLDEN file: files-filled-with-zeroes/1048576 | files-filled-with-zeroes/4096 | files-filled-with-zeroes/512-renamed | name=files-filled-with-zeroes
+GOLDEN cb old=files-filled-with-zeroes new=zeroes-dir err=0
+GOLDEN dir: zeroes-dir/1048576 | zeroes-dir/4096 | zeroes-dir/512-renamed | name=zeroes-dir
+GOLDEN cb old=no-such-file new=x err=22
+GOLDEN cb old=zeroes-dir/512-renamed new=a/b err=22
+GOLDEN end: zeroes-dir/1048576 | zeroes-dir/4096 | zeroes-dir/512-renamed | name=zeroes-dir
+ok
+test tests::rw27_regress::SessionTest_rw27_seed_ratio_limit_trace ... GOLDEN started id=1 running=true stopping=false metainfo=true dirty=true done=true queued_dl=false queued_ul=false
+GOLDEN -- limit
+GOLDEN after_limit running=true stopping=true metainfo=true dirty=true done=true queued_dl=false queued_ul=false
+GOLDEN stopped id=1 running=false stopping=false metainfo=true dirty=true done=true queued_dl=false queued_ul=false
+GOLDEN end running=false stopping=false metainfo=true dirty=false done=true queued_dl=false queued_ul=false
+ok
+test tests::rw27_regress::SessionTest_rw27_start_stop_verify_trace ... GOLDEN -- verify
+GOLDEN verified running=false stopping=false metainfo=true dirty=false done=true queued_dl=false queued_ul=false
+GOLDEN -- start
+GOLDEN started id=1 running=true stopping=false metainfo=true dirty=true done=true queued_dl=false queued_ul=false
+GOLDEN started running=true stopping=false metainfo=true dirty=true done=true queued_dl=false queued_ul=false
+GOLDEN -- stop
+GOLDEN stopped id=1 running=false stopping=false metainfo=true dirty=true done=true queued_dl=false queued_ul=false
+GOLDEN stopped running=false stopping=false metainfo=true dirty=false done=true queued_dl=false queued_ul=false
+GOLDEN -- verify again, then start
+GOLDEN started id=1 running=true stopping=false metainfo=true dirty=true done=true queued_dl=false queued_ul=false
+GOLDEN -- remove
+GOLDEN stopped id=1 running=false stopping=false metainfo=true dirty=false done=true queued_dl=false queued_ul=false
+GOLDEN doomed id=1
+ok
+test tests::rw27_regress::SessionTest_rw27_verify_done_callback_order ... GOLDEN verify_done_callback id=1 running=false stopping=false metainfo=true dirty=false done=true queued_dl=false queued_ul=false
+ok
+test tests::rw27_regress::SessionTest_rw27_verify_done_callback_restored_or_replaced ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1119 filtered out; finished in 9.13s
+

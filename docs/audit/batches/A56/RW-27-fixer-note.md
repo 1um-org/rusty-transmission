@@ -1,6 +1,6 @@
 # A56 RW-27 fixer note (torrent object model remainder, BUG-11c rest)
 
-Tests: `tests/rw27_regress.rs` (6 golden tests: magnet to metainfo signal trace, init outcomes, queue positions, start/stop/verify trace, verify-done callback order, seed-ratio-limit trace). Pass on the unchanged base (`ci-logs/gr-A56-RW27-golden-before.log`) and after (`ci-logs/gr-A56-RW27-after.log`). Torrent module tests (`torrent_test`, `c37_regress`, `tb17_regress`, `c30_tor_regress`, `move_test`, `rename_test`, `remove_test`, `torrent_magnet_test`, `resume_test`): all pass (`ci-logs/torrent-A56-RW27-modtests.log`). Workspace build, clippy `-D warnings`, fmt, line-check on torrent.rs pass (`ci-logs/lint-A56-RW27.log`).
+Tests: `tests/rw27_regress.rs` (8 golden tests: magnet to metainfo signal trace, init outcomes, queue positions, start/stop/verify trace, verify-done callback order, verify-done callback restore/replace, rename_path outcomes, seed-ratio-limit trace). Pass on the unchanged base (`ci-logs/gr-A56-RW27-golden-before.log`) and after (`ci-logs/gr-A56-RW27-after.log`). Torrent module tests (`torrent_test`, `c37_regress`, `tb17_regress`, `c30_tor_regress`, `move_test`, `rename_test`, `remove_test`, `torrent_magnet_test`, `resume_test`): all pass (`ci-logs/torrent-A56-RW27-modtests.log`). Workspace build, clippy `-D warnings`, fmt, line-check on torrent.rs pass (`ci-logs/lint-A56-RW27.log`).
 
 Unsafe count, torrent.rs (scripts/count-unsafe.sh): 234 -> 205 (grep -c unsafe: 236 -> 207); workspace TOTAL 3284 -> 3255. Other modules unchanged. No new unsafe without SAFETY.
 
