@@ -1,0 +1,176 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.37s
+     Running unittests src/lib.rs (target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984)
+
+running 4 tests
+test tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request ... ok
+test tests::phase6_regress::p6_alt_speed_time_end_1440_keeps_last_minute_of_day ... ok
+test tests::phase6_regress::p6_alt_speed_time_end_out_of_range_does_not_hang ... ok
+test tests::phase6_regress::p6_json_non_finite_double_is_valid_json ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 974 filtered out; finished in 1.07s
+
+
+=================================================================
+==29565==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 32 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaadb5dc514 in malloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaadb8c654c in std::sys::alloc::unix::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+    #2 0xaaaadb8d68fc in <std::alloc::System>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78
+    #3 0xaaaadb8dc2b8 in <std::alloc::System as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:14
+    #4 0xaaaadb8ccef8 in <std::alloc::System as core::alloc::global::GlobalAlloc>::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:20
+    #5 0xaaaadc3eeef8 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:8000:96
+    #6 0xaaaadc3ebe54 in __rustc::__rust_alloc /w/crates/libtransmission/src/torrent.rs:8015:19
+    #7 0xaaaadbdba848 in alloc::alloc::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:158:9
+    #8 0xaaaadbdba848 in <alloc::alloc::Global>::alloc_impl_runtime /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:335:73
+    #9 0xaaaadcab8c70 in <alloc::alloc::Global>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:457:9
+    #10 0xaaaadcab8c70 in <alloc::alloc::Global as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:575:14
+    #11 0xaaaadcab8c70 in alloc::boxed::box_new_uninit /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:326:18
+    #12 0xaaaadb69466c in <alloc::boxed::Box<libtransmission::shim::gtest::TestInfo>>::new /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:370:19
+    #13 0xaaaadb69466c in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:623:45
+    #14 0xaaaadc57b304 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}>::{closure#0}, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:704:5
+    #15 0xaaaadc522c28 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:741:5
+    #16 0xaaaadcde530c in libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request /w/crates/libtransmission/src/shim/gtest.rs:774:17
+    #17 0xaaaadc7ed934 in libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:773:38
+    #18 0xaaaadb8837a8 in <libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #19 0xaaaadcfeddb4 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #20 0xaaaadcfeddb4 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #21 0xaaaadcff8b54 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #22 0xaaaadcff8b54 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #23 0xaaaadcff8b54 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #24 0xaaaadcff8b54 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #25 0xaaaadcff8b54 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #26 0xaaaadcff8b54 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #27 0xaaaadcff8b54 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #28 0xaaaadcff3884 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #29 0xaaaadcff3884 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #30 0xaaaadcffaf44 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #31 0xaaaadcffaf44 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #32 0xaaaadcffaf44 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #33 0xaaaadcffaf44 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #34 0xaaaadcffaf44 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #35 0xaaaadcffaf44 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #36 0xaaaadcffaf44 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #37 0xaaaadd13c930 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #38 0xaaaadd13c930 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #39 0xaaaadb5d99d0 in asan_thread_start(void*) asan_interceptors.cpp
+    #40 0xffff8ffbdee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc2f8e1e18d0 (32 bytes)
+
+Indirect leak of 49 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaadb5dc514 in malloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaadb8c654c in std::sys::alloc::unix::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+    #2 0xaaaadb8d68fc in <std::alloc::System>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78
+    #3 0xaaaadb8dc2b8 in <std::alloc::System as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:14
+    #4 0xaaaadb8ccef8 in <std::alloc::System as core::alloc::global::GlobalAlloc>::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:20
+    #5 0xaaaadc3eeef8 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:8000:96
+    #6 0xaaaadc3ebe54 in __rustc::__rust_alloc /w/crates/libtransmission/src/torrent.rs:8015:19
+    #7 0xaaaadd150720 in alloc::alloc::alloc /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/alloc.rs:158:9
+    #8 0xaaaadd150720 in <alloc::alloc::Global>::alloc_impl_runtime /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/alloc.rs:335:73
+    #9 0xaaaadd150720 in <alloc::alloc::Global>::alloc_impl /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/alloc.rs:457:9
+    #10 0xaaaadd150720 in <alloc::alloc::Global as core::alloc::Allocator>::allocate /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/alloc.rs:575:14
+    #11 0xaaaadd150720 in <alloc::raw_vec::RawVecInner>::try_allocate_in /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/raw_vec/mod.rs:485:47
+    #12 0xaaaadd150720 in <alloc::raw_vec::RawVecInner>::with_capacity_in /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/raw_vec/mod.rs:453:15
+    #13 0xaaaadd150720 in <alloc::raw_vec::RawVec<u8>>::with_capacity_in /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/raw_vec/mod.rs:187:20
+    #14 0xaaaadd150720 in <alloc::vec::Vec<u8>>::with_capacity_in /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/vec/mod.rs:939:20
+    #15 0xaaaadd150720 in <alloc::vec::Vec<u8>>::with_capacity /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/vec/mod.rs:535:9
+    #16 0xaaaadd150720 in <alloc::ffi::c_str::CString>::new::spec_new_impl_bytes /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/ffi/c_str.rs:285:30
+    #17 0xaaaadd150720 in <&str as <alloc::ffi::c_str::CString>::new::SpecNewImpl>::spec_new_impl /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/ffi/c_str.rs:305:17
+    #18 0xaaaadd0c82e0 in <alloc::ffi::c_str::CString>::new::<&str> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:315:11
+    #19 0xaaaadb6945e4 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:625:15
+    #20 0xaaaadc57b304 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}>::{closure#0}, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:704:5
+    #21 0xaaaadc522c28 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:741:5
+    #22 0xaaaadcde530c in libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request /w/crates/libtransmission/src/shim/gtest.rs:774:17
+    #23 0xaaaadc7ed934 in libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:773:38
+    #24 0xaaaadb8837a8 in <libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #25 0xaaaadcfeddb4 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #26 0xaaaadcfeddb4 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #27 0xaaaadcff8b54 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #28 0xaaaadcff8b54 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #29 0xaaaadcff8b54 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #30 0xaaaadcff8b54 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #31 0xaaaadcff8b54 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #32 0xaaaadcff8b54 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #33 0xaaaadcff8b54 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #34 0xaaaadcff3884 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #35 0xaaaadcff3884 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #36 0xaaaadcffaf44 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #37 0xaaaadcffaf44 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #38 0xaaaadcffaf44 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #39 0xaaaadcffaf44 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #40 0xaaaadcffaf44 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #41 0xaaaadcffaf44 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #42 0xaaaadcffaf44 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #43 0xaaaadd13c930 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #44 0xaaaadd13c930 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #45 0xaaaadb5d99d0 in asan_thread_start(void*) asan_interceptors.cpp
+    #46 0xffff8ffbdee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc5f8e1e3020 (49 bytes)
+
+Indirect leak of 13 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaadb5dc514 in malloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaadb8c654c in std::sys::alloc::unix::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+    #2 0xaaaadb8d68fc in <std::alloc::System>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78
+    #3 0xaaaadb8dc2b8 in <std::alloc::System as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:14
+    #4 0xaaaadb8ccef8 in <std::alloc::System as core::alloc::global::GlobalAlloc>::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:20
+    #5 0xaaaadc3eeef8 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:8000:96
+    #6 0xaaaadc3ebe54 in __rustc::__rust_alloc /w/crates/libtransmission/src/torrent.rs:8015:19
+    #7 0xaaaadd150720 in alloc::alloc::alloc /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/alloc.rs:158:9
+    #8 0xaaaadd150720 in <alloc::alloc::Global>::alloc_impl_runtime /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/alloc.rs:335:73
+    #9 0xaaaadd150720 in <alloc::alloc::Global>::alloc_impl /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/alloc.rs:457:9
+    #10 0xaaaadd150720 in <alloc::alloc::Global as core::alloc::Allocator>::allocate /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/alloc.rs:575:14
+    #11 0xaaaadd150720 in <alloc::raw_vec::RawVecInner>::try_allocate_in /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/raw_vec/mod.rs:485:47
+    #12 0xaaaadd150720 in <alloc::raw_vec::RawVecInner>::with_capacity_in /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/raw_vec/mod.rs:453:15
+    #13 0xaaaadd150720 in <alloc::raw_vec::RawVec<u8>>::with_capacity_in /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/raw_vec/mod.rs:187:20
+    #14 0xaaaadd150720 in <alloc::vec::Vec<u8>>::with_capacity_in /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/vec/mod.rs:939:20
+    #15 0xaaaadd150720 in <alloc::vec::Vec<u8>>::with_capacity /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/vec/mod.rs:535:9
+    #16 0xaaaadd150720 in <alloc::ffi::c_str::CString>::new::spec_new_impl_bytes /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/ffi/c_str.rs:285:30
+    #17 0xaaaadd150720 in <&str as <alloc::ffi::c_str::CString>::new::SpecNewImpl>::spec_new_impl /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/ffi/c_str.rs:305:17
+    #18 0xaaaadd0c82e0 in <alloc::ffi::c_str::CString>::new::<&str> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:315:11
+    #19 0xaaaadb6945a0 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:624:16
+    #20 0xaaaadc57b304 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}>::{closure#0}, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:704:5
+    #21 0xaaaadc522c28 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:741:5
+    #22 0xaaaadcde530c in libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request /w/crates/libtransmission/src/shim/gtest.rs:774:17
+    #23 0xaaaadc7ed934 in libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:773:38
+    #24 0xaaaadb8837a8 in <libtransmission::tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #25 0xaaaadcfeddb4 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #26 0xaaaadcfeddb4 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #27 0xaaaadcff8b54 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #28 0xaaaadcff8b54 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #29 0xaaaadcff8b54 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #30 0xaaaadcff8b54 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #31 0xaaaadcff8b54 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #32 0xaaaadcff8b54 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #33 0xaaaadcff8b54 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #34 0xaaaadcff3884 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #35 0xaaaadcff3884 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #36 0xaaaadcffaf44 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #37 0xaaaadcffaf44 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #38 0xaaaadcffaf44 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #39 0xaaaadcffaf44 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #40 0xaaaadcffaf44 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #41 0xaaaadcffaf44 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #42 0xaaaadcffaf44 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #43 0xaaaadd13c930 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #44 0xaaaadd13c930 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #45 0xaaaadb5d99d0 in asan_thread_start(void*) asan_interceptors.cpp
+    #46 0xffff8ffbdee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc1f8e1e6010 (13 bytes)
+
+SUMMARY: AddressSanitizer: 94 byte(s) leaked in 3 allocation(s).
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984 'tests::phase6_regress::'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.

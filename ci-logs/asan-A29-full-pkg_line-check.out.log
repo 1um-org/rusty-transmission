@@ -1,0 +1,38 @@
+    Blocking waiting for file lock on build directory
+    Blocking waiting for file lock on build directory
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.26s
+     Running unittests src/lib.rs (target/linux-asan/aarch64-unknown-linux-gnu/debug/build/line-check/141df5d5ec861624/out/line_check-141df5d5ec861624)
+
+running 15 tests
+test tests::check_source_rejects_duplicate_upstream ... ok
+test tests::check_source_rejects_file_without_sections ... ok
+test tests::check_source_reports_missing_upstream_file ... ok
+test tests::compare_final_newline_adds_no_line ... ok
+test tests::compare_identical_passes ... ok
+test tests::compare_ignores_trailing_whitespace_only ... ok
+test tests::compare_reports_extra_lines ... ok
+test tests::compare_reports_first_mismatch_and_count ... ok
+test tests::compare_reports_missing_at_end ... ok
+test tests::parse_collects_original_lines_and_ignores_rust ... ok
+test tests::parse_keeps_text_after_one_space_verbatim ... ok
+test tests::parse_reports_malformed_markers ... ok
+test tests::parse_reports_original_before_section ... ok
+test tests::scaffold_output_passes_checker ... FAILED
+test tests::scaffold_rejects_missing_path ... ok
+
+failures:
+
+---- tests::scaffold_output_passes_checker stdout ----
+
+thread 'tests::scaffold_output_passes_checker' (68211) panicked at tools/line-check/src/lib.rs:434:53:
+scaffold: "cannot read /w/tools/line-check/../../upstream/libtransmission/error.h: No such file or directory (os error 2)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::scaffold_output_passes_checker
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+error: test failed, to rerun pass `-p line-check --lib`

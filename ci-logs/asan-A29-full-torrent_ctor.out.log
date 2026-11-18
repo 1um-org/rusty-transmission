@@ -1,0 +1,185 @@
+    Blocking waiting for file lock on build directory
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 45.16s
+     Running unittests src/lib.rs (target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984)
+
+running 2 tests
+test torrent_ctor::p6_ctor_tests::files_wanted_and_priorities_copy_the_slice ... ok
+test torrent_ctor::p6_ctor_tests::null_c_strings_read_as_empty_and_fallbacks_come_from_the_session ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 976 filtered out; finished in 2.07s
+
+/usr/local/bin/llvm-symbolizer: error: '/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984': No such file or directory
+
+=================================================================
+==62439==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 32 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaad08dc514  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaad0bc654c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6c654c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #2 0xaaaad0bd68fc  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6d68fc) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #3 0xaaaad0bdc2b8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6dc2b8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #4 0xaaaad0bccef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6ccef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #5 0xaaaad16eeef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11eeef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #6 0xaaaad16ebe54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11ebe54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #7 0xaaaad10ba848  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xbba848) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #8 0xaaaad1db8c70  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x18b8c70) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #9 0xaaaad099466c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x49466c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #10 0xaaaad18a120c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13a120c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #11 0xaaaad18231a0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13231a0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #12 0xaaaad0f4cf7c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xa4cf7c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #13 0xaaaad1115924  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xc15924) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #14 0xaaaad0b7f6c8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x67f6c8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #15 0xaaaad22eddb4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1deddb4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #16 0xaaaad22f8b54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df8b54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #17 0xaaaad22f3884  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df3884) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #18 0xaaaad22faf44  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1dfaf44) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #19 0xaaaad243c930  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f3c930) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #20 0xaaaad08d99d0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3d99d0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #21 0xffff9ff3dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc2f9dfe18d0 (32 bytes)
+
+Direct leak of 32 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaad08dc514  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaad0bc654c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6c654c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #2 0xaaaad0bd68fc  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6d68fc) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #3 0xaaaad0bdc2b8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6dc2b8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #4 0xaaaad0bccef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6ccef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #5 0xaaaad16eeef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11eeef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #6 0xaaaad16ebe54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11ebe54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #7 0xaaaad10ba848  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xbba848) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #8 0xaaaad1db8c70  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x18b8c70) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #9 0xaaaad099466c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x49466c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #10 0xaaaad18a1ab8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13a1ab8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #11 0xaaaad18231b4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13231b4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #12 0xaaaad0f4cfb0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xa4cfb0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #13 0xaaaad111594c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xc1594c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #14 0xaaaad0b7f6ec  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x67f6ec) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #15 0xaaaad22eddb4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1deddb4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #16 0xaaaad22f8b54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df8b54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #17 0xaaaad22f3884  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df3884) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #18 0xaaaad22faf44  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1dfaf44) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #19 0xaaaad243c930  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f3c930) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #20 0xaaaad08d99d0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3d99d0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #21 0xffff9ff3dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc2f9e018ef0 (32 bytes)
+
+Indirect leak of 16 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaad08dc514  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaad0bc654c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6c654c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #2 0xaaaad0bd68fc  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6d68fc) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #3 0xaaaad0bdc2b8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6dc2b8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #4 0xaaaad0bccef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6ccef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #5 0xaaaad16eeef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11eeef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #6 0xaaaad16ebe54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11ebe54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #7 0xaaaad2450720  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f50720) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #8 0xaaaad23c82e0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1ec82e0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #9 0xaaaad09945e4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x4945e4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #10 0xaaaad18a1ab8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13a1ab8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #11 0xaaaad18231b4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13231b4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #12 0xaaaad0f4cfb0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xa4cfb0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #13 0xaaaad111594c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xc1594c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #14 0xaaaad0b7f6ec  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x67f6ec) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #15 0xaaaad22eddb4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1deddb4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #16 0xaaaad22f8b54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df8b54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #17 0xaaaad22f3884  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df3884) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #18 0xaaaad22faf44  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1dfaf44) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #19 0xaaaad243c930  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f3c930) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #20 0xaaaad08d99d0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3d99d0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #21 0xffff9ff3dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc1f9dfed7f0 (16 bytes)
+
+Indirect leak of 14 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaad08dc514  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaad0bc654c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6c654c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #2 0xaaaad0bd68fc  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6d68fc) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #3 0xaaaad0bdc2b8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6dc2b8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #4 0xaaaad0bccef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6ccef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #5 0xaaaad16eeef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11eeef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #6 0xaaaad16ebe54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11ebe54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #7 0xaaaad2450720  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f50720) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #8 0xaaaad23c82e0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1ec82e0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #9 0xaaaad09945e4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x4945e4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #10 0xaaaad18a120c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13a120c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #11 0xaaaad18231a0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13231a0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #12 0xaaaad0f4cf7c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xa4cf7c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #13 0xaaaad1115924  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xc15924) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #14 0xaaaad0b7f6c8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x67f6c8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #15 0xaaaad22eddb4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1deddb4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #16 0xaaaad22f8b54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df8b54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #17 0xaaaad22f3884  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df3884) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #18 0xaaaad22faf44  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1dfaf44) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #19 0xaaaad243c930  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f3c930) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #20 0xaaaad08d99d0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3d99d0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #21 0xffff9ff3dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc1f9dfe6030 (14 bytes)
+
+Indirect leak of 12 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaad08dc514  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaad0bc654c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6c654c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #2 0xaaaad0bd68fc  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6d68fc) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #3 0xaaaad0bdc2b8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6dc2b8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #4 0xaaaad0bccef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6ccef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #5 0xaaaad16eeef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11eeef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #6 0xaaaad16ebe54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11ebe54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #7 0xaaaad2450720  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f50720) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #8 0xaaaad23c82e0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1ec82e0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #9 0xaaaad09945a0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x4945a0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #10 0xaaaad18a1ab8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13a1ab8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #11 0xaaaad18231b4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13231b4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #12 0xaaaad0f4cfb0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xa4cfb0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #13 0xaaaad111594c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xc1594c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #14 0xaaaad0b7f6ec  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x67f6ec) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #15 0xaaaad22eddb4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1deddb4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #16 0xaaaad22f8b54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df8b54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #17 0xaaaad22f3884  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df3884) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #18 0xaaaad22faf44  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1dfaf44) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #19 0xaaaad243c930  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f3c930) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #20 0xaaaad08d99d0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3d99d0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #21 0xffff9ff3dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc1f9dfed7d0 (12 bytes)
+
+Indirect leak of 12 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaad08dc514  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3dc514) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #1 0xaaaad0bc654c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6c654c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #2 0xaaaad0bd68fc  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6d68fc) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #3 0xaaaad0bdc2b8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6dc2b8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #4 0xaaaad0bccef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x6ccef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #5 0xaaaad16eeef8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11eeef8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #6 0xaaaad16ebe54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x11ebe54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #7 0xaaaad2450720  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f50720) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #8 0xaaaad23c82e0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1ec82e0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #9 0xaaaad09945a0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x4945a0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #10 0xaaaad18a120c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13a120c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #11 0xaaaad18231a0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x13231a0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #12 0xaaaad0f4cf7c  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xa4cf7c) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #13 0xaaaad1115924  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0xc15924) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #14 0xaaaad0b7f6c8  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x67f6c8) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #15 0xaaaad22eddb4  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1deddb4) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #16 0xaaaad22f8b54  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df8b54) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #17 0xaaaad22f3884  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1df3884) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #18 0xaaaad22faf44  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1dfaf44) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #19 0xaaaad243c930  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x1f3c930) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #20 0xaaaad08d99d0  (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3d99d0) (BuildId: 2ee5bd718b5ef305781f6590695d5a8df75990c4)
+    #21 0xffff9ff3dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Objects leaked above:
+0xfc1f9dfe6010 (12 bytes)
+
+SUMMARY: AddressSanitizer: 118 byte(s) leaked in 6 allocation(s).
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984 'torrent_ctor::'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.
