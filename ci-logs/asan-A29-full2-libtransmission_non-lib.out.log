@@ -1,0 +1,494 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.89s
+     Running unittests src/lib.rs (target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984)
+
+running 990 tests
+test bandwidth::p6_bandwidth_tests::child_clamp_follows_parent_limit_and_consumption_propagates ... ok
+test bandwidth::p6_bandwidth_tests::dropping_a_child_deparents_it_and_set_parent_moves_it ... ok
+test completion::p6_completion_cells_tests::cache_concurrent_reader_writer ... ok
+test completion::p6_completion_state_tests::concurrent_bulk_mutators_and_stale_cache_store ... ok
+test completion::p6_completion_state_tests::concurrent_mutation_keeps_blocks_and_size_now_consistent ... ok
+test file_capacity::bug37_mount_quota_tests::get_capacity_eight_threads_match_single_thread ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_exact_dir_with_unescaped_space ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_picks_longest_ancestor ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_probes_root_mount ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_unescapes_tab_and_backslash ... ok
+test file_capacity::bug37_mount_quota_tests::quota_capacity_saturates ... ok
+test file_capacity::p6_u16_tests::get_capacity_nonexistent_path_is_enoent ... ok
+test file_capacity::p6_u16_tests::get_capacity_ok_on_existing_directory ... ok
+test file_capacity::p6_u16_tests::get_capacity_regular_file_is_enotdir ... ok
+test file_posix::p6_uc_tests::uc_copy_fallback_errno_predicate ... ok
+test file_posix::p6_uc_tests::uc_copy_fallback_success_leaves_no_error ... ok
+test inout::p6_uc_tests::P6UcInoutTest_truncated_file_read_reports_error ... ok
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+test magnet_metainfo::u4c_signedness_tests::base32_to_sha1_skips_bytes_with_high_bit_on_signed_char ... ok
+test magnet_metainfo::u4c_signedness_tests::base32_to_sha1_skips_out_of_table_bytes ... ok
+test observable::tests::observable_first_removes_second_during_emit ... ok
+test observable::tests::observable_move_then_drop_tag ... ok
+test observable::tests::observable_self_drop_during_emit ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read ... ok
+test port_forwarding::tests_bug43b::bug43b_object_owns_its_mediator ... ok
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test port_forwarding_upnp::tests_rw28_seam::close_with_second_discovery_in_flight_does_not_deadlock ... ok
+test port_forwarding_upnp::tests_rw28_seam::transcript_all_states ... ok
+test rpc_server::bug21_tests::bind_unix_socket_rejects_an_over_long_path ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test rpc_server::bug21_tests::simple_response_body_escapes_the_text ... ok
+test rpc_server::bug21_tests::socket_mode_text_matches_alt_form_octal ... ok
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... ok
+test session::bug14_tests::dir_create_failure_is_logged ... ok
+test session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns ... ok
+test session::bug14_tests::rebind_same_port_drops_old_listener_first ... ok
+test session_thread::p6_session_thread_tests::dropping_with_work_pending_runs_or_discards_it_without_hanging ... ok
+test session_thread::p6_session_thread_tests::queued_work_runs_in_order_on_the_session_thread ... ok
+test session_thread::p6_session_thread_tests::run_from_another_thread_queues_and_run_from_session_thread_is_inline ... ok
+test shim::cint::tests::casts_truncate_and_extend ... ok
+test shim::cint::tests::consts_and_unsigned ... ok
+test shim::cint::tests::wrapping_generic ... ok
+test shim::conc::tests::async_drop_ignores_task_panic ... ok
+test shim::conc::tests::async_drop_joins_unjoined_task ... ok
+test shim::conc::tests::async_get_rethrows_task_panic - should panic ... ok
+test shim::conc::tests::async_get_returns_value ... ok
+test shim::conc::tests::async_get_waits_for_task ... ok
+test shim::conc::tests::broken_promise - should panic ... ok
+test shim::conc::tests::condvar_any_with_shim_mutex ... ok
+test shim::conc::tests::condvar_wait_and_wait_for ... ok
+test shim::conc::tests::future_get_rethrows_task_panic_payload ... ok
+test shim::conc::tests::lock_all_no_deadlock ... ok
+test shim::conc::tests::mutex_excludes_and_unlocks ... ok
+test shim::conc::tests::packaged_task_delivers_value ... ok
+test shim::conc::tests::packaged_task_panic_breaks_promise - should panic ... ok
+test shim::conc::tests::poison_is_ignored ... ok
+test shim::conc::tests::promise_future ... ok
+test shim::conc::tests::raw_lock_unlock_across_calls ... ok
+test shim::conc::tests::recursive_mutex ... ok
+test shim::conc::tests::shared_mutex ... ok
+test shim::conc::tests::sleep_for_sleeps ... ok
+test shim::fast_float::tests::infnan ... ok
+test shim::fast_float::tests::invalid ... ok
+test shim::fast_float::tests::malformed_exponent_is_left_unparsed ... ok
+test shim::fast_float::tests::plain_numbers ... ok
+test shim::fast_float::tests::range ... ok
+test shim::fmt::tests::alt_octal ... ok
+test shim::fmt::tests::b7_locale_separator_keeps_raw_bytes ... ok
+test shim::fmt::tests::b9_overflowing_precision_panics - should panic ... ok
+test shim::fmt::tests::b9_overflowing_width_panics - should panic ... ok
+test shim::fmt::tests::float_forms ... ok
+test shim::fmt::tests::format_to_n_truncates_without_nul ... ok
+test shim::fmt::tests::grouping_logic ... ok
+test shim::fmt::tests::locale_c_has_no_grouping ... ok
+test shim::fmt::tests::runtime_missing_arg_panics - should panic ... ok
+test shim::fmt::tests::runtime_named ... ok
+test shim::fmt::tests::strftime_c_locale ... ok
+test shim::fmt::tests::strftime_conversion_failure_is_detected ... ok
+test shim::global::tests::lazy_once_and_mutable ... ok
+test shim::gtest::helper_attribution_tests::helper_failure_is_reported_by_its_own_test_only ... ok
+test shim::gtest::tests::Shim_ParamFixture_DISABLED_never_runs_0 ... ignored
+test shim::gtest::tests::Shim_ParamFixture_DISABLED_never_runs_1 ... ignored
+test shim::gtest::tests::Shim_ParamFixture_doubles_0 ... ok
+test shim::gtest::tests::Shim_ParamFixture_doubles_1 ... ok
+test shim::gtest::tests::assert_returns ... ok
+test shim::gtest::tests::current_info_and_tempdir ... ok
+test shim::gtest::tests::expect_is_soft ... ok
+test shim::gtest::tests::failure_outside_test_panics ... ok
+test shim::gtest::tests::fixture_lifecycle_once_per_type_and_teardown_after_panic ... ok
+test shim::gtest::tests::helper_thread_failure_fails_the_test ... ok
+test shim::gtest::tests::helper_thread_pass_is_silent ... ok
+test shim::gtest::tests::numeric_and_string_matchers_fail ... ok
+test shim::gtest::tests::panic_in_body_propagates_original ... ok
+test shim::gtest::tests::passing_run_does_not_panic ... ok
+test shim::gtest::tests::scoped_trace_and_add_failure ... ok
+test shim::gtest::tests::skip_returns_and_passes ... ok
+test shim::gtest::tests::value_and_message_display ... ok
+test shim::iter::tests::copy_appends_all_to_vec ... ok
+test shim::iter::tests::copy_into_raw_pointer_advances ... ok
+test shim::iter::tests::copy_into_tr_strbuf_grows_past_inline_capacity ... ok
+test shim::iter::tests::copy_n_appends_prefix_to_vec ... ok
+test shim::iter::tests::copy_n_into_raw_pointer_writes_prefix ... ok
+test shim::iter::tests::copy_n_past_end_of_src_panics - should panic ... ok
+test shim::iter::tests::transform_maps_into_vec ... ok
+test shim::locale::tests::locale ... ok
+test shim::ptr::tests::assert_send_crosses_threads ... ok
+test shim::ptr::tests::deleter_runs_once_after_last_owner ... ok
+test shim::ptr::tests::dyn_pointee ... ok
+test shim::ptr::tests::enable_shared_from_this ... ok
+test shim::ptr::tests::from_box_dyn_pointee ... ok
+test shim::ptr::tests::from_box_keeps_address ... ok
+test shim::ptr::tests::from_box_owns_value ... ok
+test shim::ptr::tests::into_arc_rejects_box - should panic ... ok
+test shim::ptr::tests::into_arc_rejects_deleter - should panic ... ok
+test shim::ptr::tests::shared_and_weak ... ok
+test shim::random::tests::matches_libstdcxx ... ok
+test shim::rapidjson::tests::bom_and_utf16 ... ok
+test shim::rapidjson::tests::double_formatting ... ok
+test shim::rapidjson::tests::double_roundtrip ... ok
+test shim::rapidjson::tests::error_messages ... ok
+test shim::rapidjson::tests::errors_and_offsets ... ok
+test shim::rapidjson::tests::integer_writes ... ok
+test shim::rapidjson::tests::json_test_elements_output ... ok
+test shim::rapidjson::tests::nonfinite_emits_separator_only ... ok
+test shim::rapidjson::tests::number_classification ... ok
+test shim::rapidjson::tests::parses_events_in_order ... ok
+test shim::rapidjson::tests::serde_end_positions ... ok
+test shim::rapidjson::tests::stop_when_done_leaves_trailing_data ... ok
+test shim::rapidjson::tests::strings_utf8_validation ... ok
+test shim::rapidjson::tests::termination ... ok
+test shim::rapidjson::tests::writer_compact ... ok
+test shim::rapidjson::tests::writer_pretty ... ok
+test shim::slice::tests::equal_range_matches_partition_point_on_partitioned_input ... ok
+test shim::slice::tests::ints ... ok
+test shim::slice::tests::nullptr_and_typemap ... ok
+test shim::slice::tests::slices ... ok
+test shim::slice::tests::type_map_two_threads_same_type ... ok
+test shim::small::tests::map_keeps_insertion_order ... ok
+test shim::small::tests::set_keeps_insertion_order ... ok
+test shim::strings::bformat_tests::invalid_and_private_use ... ok
+test shim::strings::bformat_tests::roundtrip_random ... ok
+test shim::strings::bformat_tests::spec_and_mixed ... ok
+test shim::strings::tests::b_display_lossy_and_padding ... ok
+test shim::strings::tests::c_strings ... ok
+test shim::strings::tests::find_starts_ends ... ok
+test shim::strings::tests::sv_find_of_and_not_of ... ok
+test shim::strings::tests::sv_ge_matches_slice_ord ... ok
+test shim::strings::tests::sv_macro_is_static_bytes ... ok
+test shim::strings::write_tests::b11_child ... ok
+test shim::strings::write_tests::full_device_write_is_an_error ... 
+running 1 test
+test shim::strings::write_tests::b11_child ... ok
+test shim::strings::write_tests::writes_to_a_regular_file_succeed ... 
+running 1 test
+test shim::strings::write_tests::b11_child ... ok
+test shim::sys::tests::errno_roundtrip_and_thread_local ... ok
+test shim::time::tests::arithmetic_saturates ... ok
+test shim::time::tests::cast_truncates_toward_zero ... ok
+test shim::time::tests::clocks ... ok
+test shim::time::tests::counts_and_const ... ok
+test shim::time::tests::cross_type_compare ... ok
+test shim::time::tests::to_time_t_truncates_toward_zero ... ok
+test shim::utf8::tests::invalid_sequences ... ok
+test shim::utf8::tests::matches_std_lossy_on_wellformed_prefix_cases ... ok
+test shim::utf8::tests::valid_is_unchanged ... ok
+test shim::wide::tests::dh_known_answers ... ok
+test shim::wide::tests::hex_constructor ... ok
+test shim::wide::tests::import_export_roundtrip_and_shifts ... ok
+test shim::wide::tests::powm_small_cases ... ok
+test stats::bug14_tests::backwards_clock_gives_zero_seconds_active ... ok
+test stats::bug14_tests::corrupt_stats_file_warns_and_gives_zeros ... ok
+test tests::announce_list_test::AnnounceListTest_SingleAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceListWithMultiTier ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceListWithSingleTracker ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceWithSingleTier ... ok
+test tests::announce_list_test::AnnounceListTest_announceToScrape ... ok
+test tests::announce_list_test::AnnounceListTest_canAdd ... ok
+test tests::announce_list_test::AnnounceListTest_canAddUdp ... ok
+test tests::announce_list_test::AnnounceListTest_canAddWithoutScrape ... ok
+test tests::announce_list_test::AnnounceListTest_canNotAddDuplicateAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canNotAddInvalidUrl ... ok
+test tests::announce_list_test::AnnounceListTest_canNotRemoveByInvalidAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canNotRemoveByInvalidId ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceInvalidId ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceWithDuplicate ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceWithInvalidAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canRemoveByAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canRemoveById ... ok
+test tests::announce_list_test::AnnounceListTest_canReplace ... ok
+test tests::announce_list_test::AnnounceListTest_canReplaceWithDiffQuery ... ok
+test tests::announce_list_test::AnnounceListTest_canSet ... ok
+test tests::announce_list_test::AnnounceListTest_canSetExceptDuplicate ... ok
+test tests::announce_list_test::AnnounceListTest_canSetExceptInvalid ... ok
+test tests::announce_list_test::AnnounceListTest_canSetUnsortedWithBackupsInTiers ... ok
+test tests::announce_list_test::AnnounceListTest_groupsSiblingsIntoSameTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseDuplicateUrl ... ok
+test tests::announce_list_test::AnnounceListTest_parseInvalidUrl ... ok
+test tests::announce_list_test::AnnounceListTest_parseMultiTrackerInTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierCrLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithExcessLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithTrailingLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithWhitespace ... ok
+test tests::announce_list_test::AnnounceListTest_save ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseFailureReason ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseNoPeers ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexCompact ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexList ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMulti ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithMissing ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithUnexpected ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertJsonDataFiles ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertRpc ... ok
+test tests::benc_test::BencTest_ContextTokenIsCorrect ... ok
+test tests::benc_test::BencTest_MalformedBenc ... ok
+test tests::bitfield_test::Bitfield_bitfields ... ok
+test tests::bitfield_test::Bitfield_bitwiseAnd ... ok
+test tests::bitfield_test::Bitfield_bitwiseOr ... ok
+test tests::bitfield_test::Bitfield_count ... ok
+test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
+test tests::bitfield_test::Bitfield_hasAllNone ... ok
+test tests::bitfield_test::Bitfield_intersects ... ok
+test tests::bitfield_test::Bitfield_invariantsBug05 ... ok
+test tests::bitfield_test::Bitfield_percent ... ok
+test tests::bitfield_test::Bitfield_setRaw ... ok
+test tests::block_info_test::BlockInfoTest_blockLastLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockSize ... ok
+test tests::block_info_test::BlockInfoTest_blockSpanForPiece ... ok
+test tests::block_info_test::BlockInfoTest_byteLoc ... ok
+test tests::block_info_test::BlockInfoTest_fieldsAreSet ... ok
+test tests::block_info_test::BlockInfoTest_handlesOddSize ... ok
+test tests::block_info_test::BlockInfoTest_pieceLoc ... ok
+test tests::block_info_test::BlockInfoTest_pieceSize ... ok
+test tests::blocklist_test::BlocklistTest_bug41BinFileIsLoadedOnce ... ok
+test tests::blocklist_test::BlocklistTest_bug41ReadErrorIsNotEndOfFile ... ok
+test tests::blocklist_test::BlocklistTest_bug41SaveNewRejectsBinFileWithoutSuffix ... ok
+test tests::blocklist_test::BlocklistTest_p6CidrPrefix32IsASingleAddress ... ok
+test tests::blocklist_test::BlocklistTest_parsing ... ok
+test tests::blocklist_test::BlocklistTest_updating ... ok
+test tests::buffer_test::BufferTest_Numbers ... ok
+test tests::buffer_test::BufferTest_startsWithInMultiSegment ... ok
+test tests::buffer_test::BufferTest_startsWithInSingleSegment ... ok
+test tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level ... =================================================================
+==71903==ERROR: AddressSanitizer: heap-use-after-free on address 0xfd6f8fb495a0 at pc 0xaaaac56c3000 bp 0xfbff8d3f5a20 sp 0xfbff8d3f5a18
+READ of size 8 at 0xfd6f8fb495a0 thread T2815
+    #0 0xaaaac56c2ffc in <alloc::raw_vec::RawVecInner>::non_null::<*mut libtransmission::bandwidth::tr_bandwidth> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:635:9
+    #1 0xaaaac56c2ffc in <alloc::raw_vec::RawVecInner>::ptr::<*mut libtransmission::bandwidth::tr_bandwidth> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:630:14
+    #2 0xaaaac56c2ffc in <alloc::raw_vec::RawVec<*mut libtransmission::bandwidth::tr_bandwidth>>::ptr /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:313:20
+    #3 0xaaaac56c2ffc in <alloc::vec::Vec<*mut libtransmission::bandwidth::tr_bandwidth>>::as_ptr /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1889:18
+    #4 0xaaaac56c2ffc in <alloc::vec::Vec<*mut libtransmission::bandwidth::tr_bandwidth>>::as_slice /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:1784:76
+    #5 0xaaaac56c2ffc in <alloc::vec::Vec<*mut libtransmission::bandwidth::tr_bandwidth> as core::ops::deref::Deref>::deref /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:4043:14
+    #6 0xaaaac5c00c24 in libtransmission::bandwidth::deparent_helpers::remove_child /w/crates/libtransmission/src/bandwidth.rs:725:33
+    #7 0xaaaac6aac538 in <libtransmission::bandwidth::tr_bandwidth>::deparent /w/crates/libtransmission/src/bandwidth.rs:759:69
+    #8 0xaaaac585e41c in <libtransmission::bandwidth::tr_bandwidth as core::ops::drop::Drop>::drop /w/crates/libtransmission/src/bandwidth.rs:158:14
+    #9 0xaaaac580eb68 in core::ptr::drop_glue::<libtransmission::bandwidth::tr_bandwidth> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:844:1
+    #10 0xaaaac57fb8f8 in core::ptr::drop_glue::<alloc::boxed::Box<libtransmission::bandwidth::tr_bandwidth>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:844:1
+    #11 0xaaaac5c1e0ac in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} /w/crates/libtransmission/src/tests/bug07_regress.rs:42:5
+    #12 0xaaaac5ae0518 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #13 0xaaaac6f796f0 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #14 0xaaaac620bde4 in __rust_try 7yeex5o18zjbd7mzixs1sq1lb
+    #15 0xaaaac62045f0 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #16 0xaaaac62045f0 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #17 0xaaaac6717db8 in libtransmission::shim::gtest::catch::<(), libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:609:5
+    #18 0xaaaac6724bac in libtransmission::shim::gtest::run_test::<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:680:21
+    #19 0xaaaac5a4536c in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level /w/crates/libtransmission/src/shim/gtest.rs:761:17
+    #20 0xaaaac5c1c204 in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:760:36
+    #21 0xaaaac58ea6e4 in <libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #22 0xaaaac70795d4 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #23 0xaaaac70795d4 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #24 0xaaaac7084374 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #25 0xaaaac7084374 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #26 0xaaaac7084374 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #27 0xaaaac7084374 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #28 0xaaaac7084374 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #29 0xaaaac7084374 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #30 0xaaaac7084374 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #31 0xaaaac707f0a4 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #32 0xaaaac707f0a4 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #33 0xaaaac7086764 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #34 0xaaaac7086764 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #35 0xaaaac7086764 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #36 0xaaaac7086764 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #37 0xaaaac7086764 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #38 0xaaaac7086764 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #39 0xaaaac7086764 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #40 0xaaaac71c9910 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #41 0xaaaac71c9910 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #42 0xaaaac562f614 in asan_thread_start(void*) asan_interceptors.cpp
+    #43 0xffff918761d4  (/lib/aarch64-linux-gnu/libc.so.6+0x861d4) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #44 0xffff918ddee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+0xfd6f8fb495a0 is located 672 bytes inside of 736-byte region [0xfd6f8fb49300,0xfd6f8fb495e0)
+freed by thread T2815 here:
+    #0 0xaaaac5631be4 in free (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3e1be4) (BuildId: 872f931a736a0e9c715d889a1321178507e4ed03)
+    #1 0xaaaac5bad97c in std::sys::alloc::unix::dealloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:65:14
+    #2 0xaaaac5bad97c in <std::alloc::System as core::alloc::Allocator>::deallocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:244:22
+    #3 0xaaaac64396e0 in <std::alloc::System as core::alloc::global::GlobalAlloc>::dealloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:373:23
+    #4 0xaaaac69a86a8 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::dealloc /w/crates/libtransmission/src/torrent.rs:8009:41
+    #5 0xaaaac69a006c in __rustc::__rust_dealloc /w/crates/libtransmission/src/torrent.rs:8017:19
+    #6 0xaaaac58feed0 in alloc::alloc::dealloc_nonnull /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:205:14
+    #7 0xaaaac58feed0 in <alloc::alloc::Global>::deallocate_impl_runtime /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:354:22
+    #8 0xaaaac58feed0 in <alloc::alloc::Global>::deallocate_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:469:9
+    #9 0xaaaac58feed0 in <alloc::alloc::Global as core::alloc::Allocator>::deallocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:588:23
+    #10 0xaaaac588a768 in <alloc::boxed::Box<libtransmission::bandwidth::tr_bandwidth> as core::ops::drop::Drop>::drop /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2142:24
+    #11 0xaaaac57fb920 in core::ptr::drop_glue::<alloc::boxed::Box<libtransmission::bandwidth::tr_bandwidth>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:844:1
+    #12 0xaaaac5c1defc in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} /w/crates/libtransmission/src/tests/bug07_regress.rs:42:5
+    #13 0xaaaac5ae0518 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #14 0xaaaac6f796f0 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #15 0xaaaac620bde4 in __rust_try 7yeex5o18zjbd7mzixs1sq1lb
+    #16 0xaaaac62045f0 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #17 0xaaaac62045f0 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #18 0xaaaac6717db8 in libtransmission::shim::gtest::catch::<(), libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:609:5
+    #19 0xaaaac6724bac in libtransmission::shim::gtest::run_test::<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:680:21
+    #20 0xaaaac5a4536c in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level /w/crates/libtransmission/src/shim/gtest.rs:761:17
+    #21 0xaaaac5c1c204 in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:760:36
+    #22 0xaaaac58ea6e4 in <libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #23 0xaaaac70795d4 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #24 0xaaaac70795d4 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #25 0xaaaac7084374 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #26 0xaaaac7084374 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #27 0xaaaac7084374 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #28 0xaaaac7084374 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #29 0xaaaac7084374 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #30 0xaaaac7084374 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #31 0xaaaac7084374 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #32 0xaaaac707f0a4 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #33 0xaaaac707f0a4 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #34 0xaaaac7086764 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #35 0xaaaac7086764 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #36 0xaaaac7086764 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #37 0xaaaac7086764 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #38 0xaaaac7086764 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #39 0xaaaac7086764 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #40 0xaaaac7086764 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #41 0xaaaac71c9910 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #42 0xaaaac71c9910 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #43 0xaaaac562f614 in asan_thread_start(void*) asan_interceptors.cpp
+    #44 0xffff918ddee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+previously allocated by thread T2815 here:
+    #0 0xaaaac5632158 in malloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3e2158) (BuildId: 872f931a736a0e9c715d889a1321178507e4ed03)
+    #1 0xaaaac5a92e18 in std::sys::alloc::unix::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+    #2 0xaaaac5ba97a8 in <std::alloc::System>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78
+    #3 0xaaaac5badc78 in <std::alloc::System as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:14
+    #4 0xaaaac6439630 in <std::alloc::System as core::alloc::global::GlobalAlloc>::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:20
+    #5 0xaaaac69a8500 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:8002:96
+    #6 0xaaaac69a0024 in __rustc::__rust_alloc /w/crates/libtransmission/src/torrent.rs:8017:19
+    #7 0xaaaac58fcc20 in alloc::alloc::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:158:9
+    #8 0xaaaac58fcc20 in <alloc::alloc::Global>::alloc_impl_runtime /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:335:73
+    #9 0xaaaac5e2ec74 in <alloc::alloc::Global>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:457:9
+    #10 0xaaaac5e2ec74 in <alloc::alloc::Global as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:575:14
+    #11 0xaaaac5e2ec74 in alloc::boxed::box_new_uninit /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:326:18
+    #12 0xaaaac6aac29c in <alloc::boxed::Box<libtransmission::bandwidth::tr_bandwidth>>::new /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:370:19
+    #13 0xaaaac6aac29c in <libtransmission::bandwidth::tr_bandwidth>::new /w/crates/libtransmission/src/bandwidth.rs:693:24
+    #14 0xaaaac5c1dd20 in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} /w/crates/libtransmission/src/tests/bug07_regress.rs:39:21
+    #15 0xaaaac5ae0518 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #16 0xaaaac6f796f0 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #17 0xaaaac620bde4 in __rust_try 7yeex5o18zjbd7mzixs1sq1lb
+    #18 0xaaaac62045f0 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #19 0xaaaac62045f0 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #20 0xaaaac6717db8 in libtransmission::shim::gtest::catch::<(), libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:609:5
+    #21 0xaaaac6724bac in libtransmission::shim::gtest::run_test::<libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:680:21
+    #22 0xaaaac5a4536c in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level /w/crates/libtransmission/src/shim/gtest.rs:761:17
+    #23 0xaaaac5c1c204 in libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:760:36
+    #24 0xaaaac58ea6e4 in <libtransmission::tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #25 0xaaaac70795d4 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #26 0xaaaac70795d4 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #27 0xaaaac7084374 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #28 0xaaaac7084374 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #29 0xaaaac7084374 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #30 0xaaaac7084374 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #31 0xaaaac7084374 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #32 0xaaaac7084374 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #33 0xaaaac7084374 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #34 0xaaaac707f0a4 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #35 0xaaaac707f0a4 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #36 0xaaaac7086764 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #37 0xaaaac7086764 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #38 0xaaaac7086764 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #39 0xaaaac7086764 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #40 0xaaaac7086764 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #41 0xaaaac7086764 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #42 0xaaaac7086764 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #43 0xaaaac71c9910 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #44 0xaaaac71c9910 in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #45 0xaaaac562f614 in asan_thread_start(void*) asan_interceptors.cpp
+    #46 0xffff918ddee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Thread T2815 created by T0 here:
+    #0 0xaaaac561264c in pthread_create (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x3c264c) (BuildId: 872f931a736a0e9c715d889a1321178507e4ed03)
+    #1 0xaaaac71ae940 in <std::sys::thread::unix::Thread>::new /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:107:19
+    #2 0xaaaac7089950 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:116:26
+    #3 0xaaaac7089950 in <std::thread::builder::Builder>::spawn_unchecked::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/builder.rs:261:32
+    #4 0xaaaac7089950 in <std::thread::builder::Builder>::spawn::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/builder.rs:191:23
+    #5 0xaaaac7089950 in test::run_test /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:27
+    #6 0xaaaac7097a88 in test::run_tests::<test::console::run_tests_console::{closure#2}> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:412:31
+    #7 0xaaaac7097a88 in test::console::run_tests_console /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/console.rs:332:5
+    #8 0xaaaac7087be8 in test::test_main_inner /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:152:19
+    #9 0xaaaac70884e4 in test::test_main_env_args /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:179:5
+    #10 0xaaaac6825754 in libtransmission::main /w/crates/libtransmission/src/lib.rs
+    #11 0xaaaac5893c64 in <fn() -> std::process::ExitCode as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #12 0xaaaac575c494 in std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> std::process::ExitCode, std::process::ExitCode> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+    #13 0xaaaac6b09250 in std::rt::lang_start::<std::process::ExitCode>::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:206:18
+    #14 0xaaaac71c0484 in <&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:287:21
+    #15 0xaaaac71c0484 in std::panicking::catch_unwind::do_call::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #16 0xaaaac71c0484 in std::panicking::catch_unwind::<i32, &dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #17 0xaaaac71c0484 in std::panic::catch_unwind::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #18 0xaaaac71c0484 in std::rt::lang_start_internal::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/rt.rs:175:24
+    #19 0xaaaac71c0484 in std::panicking::catch_unwind::do_call::<std::rt::lang_start_internal::{closure#0}, isize> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #20 0xaaaac71c0484 in std::panicking::catch_unwind::<isize, std::rt::lang_start_internal::{closure#0}> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #21 0xaaaac71c0484 in std::panic::catch_unwind::<std::rt::lang_start_internal::{closure#0}, isize> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #22 0xaaaac71c0484 in std::rt::lang_start_internal /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/rt.rs:171:5
+    #23 0xaaaac6b015cc in std::rt::lang_start::<std::process::ExitCode> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:205:5
+    #24 0xaaaac682624c in main (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x15d624c) (BuildId: 872f931a736a0e9c715d889a1321178507e4ed03)
+    #25 0xffff91812258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #26 0xffff91812338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #27 0xaaaac559dbac in _start (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984+0x34dbac) (BuildId: 872f931a736a0e9c715d889a1321178507e4ed03)
+
+SUMMARY: AddressSanitizer: heap-use-after-free /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:635:9 in <alloc::raw_vec::RawVecInner>::non_null::<*mut libtransmission::bandwidth::tr_bandwidth>
+Shadow bytes around the buggy address:
+  0xfd6f8fb49300: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfd6f8fb49380: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfd6f8fb49400: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfd6f8fb49480: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfd6f8fb49500: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+=>0xfd6f8fb49580: fd fd fd fd[fd]fd fd fd fd fd fd fd fa fa fa fa
+  0xfd6f8fb49600: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfd6f8fb49680: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfd6f8fb49700: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfd6f8fb49780: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfd6f8fb49800: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==71903==ABORTING
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/00ff949ef0a4d984/out/libtransmission-00ff949ef0a4d984` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.

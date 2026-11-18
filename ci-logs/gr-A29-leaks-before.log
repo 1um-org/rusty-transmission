@@ -1,0 +1,6 @@
+=== asan test 2026-11-18T10:35:45Z: 2 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+  UNALLOWED rust-project: <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global: @ torrent.rs:8002
+tests::p6_ue_regress	rc=1	LEAK-EXIT+LEAK(rust-project)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 987 filtered out; finished in 0.09s 
+  UNALLOWED rust-project: <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global: @ torrent.rs:8002
+  UNALLOWED rust-project: <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global: @ torrent.rs:8014
+rpc_server	rc=1	LEAK-EXIT+LEAK(rust-project)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 986 filtered out; finished in 0.01s 
