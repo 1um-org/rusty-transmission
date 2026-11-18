@@ -97,7 +97,7 @@ impl Converters {
 
     /// The built-in converters are the `Convert` impls below and need no registration; kept for the callers that
     /// still call it at startup (compat: utils.rs).
-    pub fn ensure_default_converters() {}
+    pub fn ensure_default_converters() {} // [deviation: serializer.021]
 }
 
 pub fn to_value<T: Default + Convert>(var: &tr_variant) -> Option<T> {
