@@ -239,8 +239,6 @@ impl MyHandler {
             inplace_: inplace,
             stack_: std::collections::VecDeque::new(),
             key_: None,
-            skip_value_: false,
-            dropped_: Vec::new(),
         };
 //|     }
         this
@@ -335,10 +333,8 @@ impl MyHandler {
 impl MyHandler {
     pub fn Key(&mut self, sv: &[u8], _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         key_ = tr_quark_new(sv);
-        // [deviation: variant_benc.010] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse
-        // succeeds and the key's value is consumed into a scratch node that is dropped with the handler
-        self.key_ = tr_quark_new_parsed(sv);
-        self.skip_value_ = self.key_.is_none();
+        // [deviation: variant_benc.010] the key is a lookup, never an intern (QUARK-GROWTH): an unknown key is kept as owned bytes
+        self.key_ = Some(tr_variant__MapKey::from_bytes(sv));
 //|
 //|         return true;
         return true;
@@ -440,16 +436,10 @@ impl MyHandler {
 //|         {
             else if self.key_.is_some() && !parent.is_null() && node_mut(&parent).holds_alternative::<tr_variant__Map>() {
 //|             node = tr_variantDictAdd(parent, *key_);
-                node = tr_variantDictAdd(Some(node_mut(&parent)), self.key_.unwrap());
+                node = tr_variantDictAddKey(Some(node_mut(&parent)), self.key_.take().unwrap());
 //|             key_.reset();
                 self.key_ = None;
 //|         }
-            }
-            else if self.skip_value_ && !parent.is_null() && node_mut(&parent).holds_alternative::<tr_variant__Map>() {
-                // [deviation: variant_benc.010] value of a key that could not be interned: parsed into a node nobody reads
-                self.skip_value_ = false;
-                self.dropped_.push(Box::new(tr_variant::new()));
-                node = &mut **self.dropped_.last_mut().unwrap() as *mut tr_variant;
             }
         }
 //|
@@ -465,9 +455,7 @@ pub struct MyHandler {
     pub top_: *mut tr_variant,
     pub inplace_: bool,
     pub stack_: std::collections::VecDeque<*mut tr_variant>,
-    pub key_: Option<tr_quark>,
-    pub skip_value_: bool,
-    pub dropped_: Vec<Box<tr_variant>>,
+    pub key_: Option<tr_variant__MapKey>,
 }
 /// Reborrows a node of the tree under construction. Private to this module: every pointer passed in is
 /// non-null and comes from `get_node()` (a node just added to the tree) or from `stack_` (nodes pushed by
@@ -555,19 +543,20 @@ pub type OutBuf = Vec<u8>;
 //|
 //| [[nodiscard]] auto sorted_entries(tr_variant::Map const& map)
 //| {
-pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], &tr_variant)> {
+pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&[u8], &tr_variant)> {
 //|     static auto constexpr N = 32U;
     const N: u32 = 32;
 //|     auto entries = small::vector<std::pair<std::string_view, tr_variant const*>, N>{};
     // [deviation: variant_benc.002]
-    let mut entries: Vec<(&'static [u8], &tr_variant)> = Vec::new();
+    let mut entries: Vec<(&[u8], &tr_variant)> = Vec::new();
 //|     entries.reserve(map.size());
     entries.reserve(map.size());
 //|     for (auto const& [key, child] : map)
 //|     {
-    for (key, child) in map.iter() {
+    // [deviation: variant_benc.010] the key bytes come from the map key itself (never interned)
+    for (key, child) in map.iter_keys() {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
-        entries.push((tr_quark_get_string_view(*key), child));
+        entries.push((key.bytes(), child));
 //|     }
     }
 //|

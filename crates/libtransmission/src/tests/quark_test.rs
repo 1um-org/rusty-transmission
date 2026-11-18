@@ -103,26 +103,41 @@ fn bug34_concurrent_new_quark_is_consistent() {
     assert_eq!(all.len(), strings.len(), "ids are not unique");
 }
 
-// QUARK-GROWTH: parsing untrusted dicts with unknown keys must not grow the permanent table without bound.
+// QUARK-GROWTH: parsing untrusted dicts with unknown keys never interns them: the permanent table does not grow, no
+// parse fails, and every key round-trips byte-exact.
 #[test]
 fn bug34_parsed_dict_keys_do_not_grow_table_unboundedly() {
     let before = bug34_runtime_len();
     let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
-    let mut parsed = 0usize;
+    let mut keys: Vec<String> = Vec::new();
     for _ in 0..100_000 {
         x ^= x << 13;
         x ^= x >> 7;
         x ^= x << 17;
         let key = format!("rnd{x:016x}");
         let text = format!("d{}:{}i1ee", key.len(), key);
-        if crate::variant::tr_variant_serde::benc().parse(text.as_bytes()).is_some() {
-            parsed += 1;
+        let var = crate::variant::tr_variant_serde::benc().parse(text.as_bytes()).expect("benc parse of an unknown key");
+        let map = var.get_if__2::<tr_variant__Map>().expect("map");
+        assert_eq!(map.size(), 1, "the unknown key must be kept");
+        assert_eq!(map.iter_keys().next().unwrap().0.bytes(), key.as_bytes());
+        assert_eq!(crate::variant::tr_variant_serde::benc().to_string(&var), text.as_bytes(), "benc round trip");
+        if keys.len() < 1000 {
+            let json = format!("{{\"{key}\":1}}");
+            let var = crate::variant::tr_variant_serde::json().parse(json.as_bytes()).expect("json parse of an unknown key");
+            assert_eq!(var.get_if__2::<tr_variant__Map>().unwrap().iter_keys().next().unwrap().0.bytes(), key.as_bytes());
         }
+        keys.push(key);
+    }
+    // exact: none of the 100k keys was interned. (The table is process-wide and other tests intern keys of their
+    // own in parallel, so the size check below only bounds the noise; the lookups above are the exact check.)
+    for key in &keys {
+        assert_eq!(tr_quark_lookup(key.as_bytes()), None, "{key} was interned by a parser");
     }
     let growth = bug34_runtime_len() - before;
-    assert!(growth <= 5000, "table grew by {growth} entries ({parsed} parses succeeded)");
-    // known keys still parse once the cap is reached
-    assert!(crate::variant::tr_variant_serde::benc().parse(b"d4:name3:abce").is_some());
+    assert!(growth < 1000, "table grew by {growth} entries for 100000 parsed unknown keys");
+    // known keys still parse and resolve by id
+    let var = crate::variant::tr_variant_serde::benc().parse(b"d4:name3:abce").expect("known key");
+    assert_eq!(var.get_if__2::<tr_variant__Map>().unwrap().value_if::<&[u8]>(TR_KEY_name), Some(&b"abc"[..]));
 }
 
 // QUARK-GROWTH / A14-B2: a key with an embedded NUL is kept whole and interned once.
@@ -143,61 +158,85 @@ fn bug34_nul_in_key_is_not_truncated_and_interned_once() {
     assert!(bug34_runtime_len() <= len + 3);
 }
 
-// INTERNED-B11: every quark string is NUL-terminated (static table and runtime table).
+// INTERNED-B11 / SB: every quark string is NUL-terminated, checked through the NUL-inclusive slice (no unsafe read
+// past `sv()`), and `c_str()` points at that slice.
 #[test]
 fn bug34_interned_c_str_is_nul_terminated() {
-    for q in [TR_KEY_peers, TR_KEY_name, TR_KEY_NONE] {
+    let runtime = crate::interned_string::tr_interned_string::new__3(b"bug34-runtime-str");
+    for q in [TR_KEY_peers, TR_KEY_name, TR_KEY_NONE, runtime.quark()] {
         let s = crate::interned_string::tr_interned_string::new__2(q);
-        // SAFETY: c_str() points at len + 1 readable bytes when every quark string is NUL-terminated.
-        assert_eq!(unsafe { *s.c_str().add(s.size()) }, 0, "quark {q}");
+        let z = tr_quark_get_bytes_with_nul(q);
+        assert_eq!(z.len(), s.size() + 1, "quark {q}");
+        assert_eq!(z.last(), Some(&0), "quark {q}");
+        assert_eq!(&z[..s.size()], s.sv(), "quark {q}");
+        assert_eq!(s.c_str() as *const u8, z.as_ptr(), "quark {q}");
+        assert_eq!(std::ffi::CStr::from_bytes_with_nul(z).unwrap().to_bytes(), tr_quark_get_string_view(q), "quark {q}");
     }
     let d = crate::interned_string::tr_interned_string::new();
-    // SAFETY: the empty value must be a valid empty C string.
-    assert_eq!(unsafe { *d.c_str() }, 0);
-    let r = crate::interned_string::tr_interned_string::new__3(b"bug34-runtime-str");
-    // SAFETY: as above.
-    assert_eq!(unsafe { *r.c_str().add(r.size()) }, 0);
+    assert_eq!(d.size(), 0);
+    assert_eq!(d.c_str() as *const u8, c"".as_ptr() as *const u8);
 }
 
-// Fill the parser-minted quark budget so that the next unknown key cannot be interned.
-fn bug34_exhaust_parsed_budget() {
-    let mut n = 0u64;
-    loop {
-        let key = format!("exhaust{}x{n}", std::process::id());
-        if crate::quark::tr_quark_new_parsed(key.as_bytes()).is_none() {
-            return;
-        }
-        n += 1;
-        assert!(n < 100_000, "parsed-key cap never reached");
-    }
-}
-
-// Past the cap an unknown key is dropped with its value and the parse still succeeds with the known keys intact.
+// QUARK-GROWTH: an unknown key is kept (owned bytes), round-trips, is not interned by the parse and is found by the
+// map; iterating the map interns it on demand.
 #[test]
-fn bug34_past_cap_parse_succeeds_and_known_keys_stay() {
-    bug34_exhaust_parsed_budget();
-    let unk = format!("pastcap{}", std::process::id());
+fn bug34_unknown_key_kept_and_round_trips() {
+    let unk = format!("oddkey{}", std::process::id()); // sorts between "name" and "path"
     let benc = format!("d4:name3:abc{}:{}d1:ai1e1:bli2eee4:pathl2:xyee", unk.len(), unk);
-    let var = crate::variant::tr_variant_serde::benc().parse(benc.as_bytes()).expect("benc parse past the cap");
+    let var = crate::variant::tr_variant_serde::benc().parse(benc.as_bytes()).expect("benc parse");
+    assert_eq!(tr_quark_lookup(unk.as_bytes()), None, "the benc parser must not intern");
     let map = var.get_if__2::<tr_variant__Map>().expect("map");
+    assert_eq!(map.size(), 3, "the unknown key is kept");
     assert_eq!(map.value_if::<&[u8]>(TR_KEY_name), Some(&b"abc"[..]));
     let path = map.vec_[map.find__2(TR_KEY_path)].1.get_if__2::<tr_variant__Vector>().expect("list");
     assert_eq!(path[0].value_if__2::<&[u8]>(), Some(&b"xy"[..]));
-    assert_eq!(map.vec_.len(), 2, "the dropped key must not be in the map");
-    assert_eq!(tr_quark_lookup(unk.as_bytes()), None);
-    let json = format!("{{\"name\":\"abc\",\"{unk}\":{{\"a\":[1,2,{{\"b\":3}}]}},\"path\":[\"xy\"]}}");
-    let var = crate::variant::tr_variant_serde::json().parse(json.as_bytes()).expect("json parse past the cap");
+    let (_, child) = map.iter_keys().find(|(k, _)| k.bytes() == unk.as_bytes()).expect("unknown key present");
+    assert!(child.get_if__2::<tr_variant__Map>().is_some());
+    assert_eq!(crate::variant::tr_variant_serde::benc().to_string(&var), benc.as_bytes(), "benc round trip");
+    assert_eq!(tr_quark_lookup(unk.as_bytes()), None, "serialising must not intern");
+
+    let unk2 = format!("unknownjson{}", std::process::id());
+    let json = format!("{{\"name\":\"abc\",\"{unk2}\":{{\"a\":[1,2,{{\"b\":3}}]}},\"path\":[\"xy\"]}}");
+    let var = crate::variant::tr_variant_serde::json().parse(json.as_bytes()).expect("json parse");
+    assert_eq!(tr_quark_lookup(unk2.as_bytes()), None, "the json parser must not intern");
     let map = var.get_if__2::<tr_variant__Map>().expect("map");
+    assert_eq!(map.size(), 3);
     assert_eq!(map.value_if::<&[u8]>(TR_KEY_name), Some(&b"abc"[..]));
-    assert_eq!(map.vec_.len(), 2);
-    assert_eq!(tr_quark_lookup(unk.as_bytes()), None);
+    let out = crate::variant::tr_variant_serde::json().to_string(&var);
+    assert!(String::from_utf8(out).unwrap().contains(&format!("\"{unk2}\"")));
+    assert_eq!(tr_quark_lookup(unk2.as_bytes()), None, "serialising must not intern");
+    let again = crate::variant::tr_variant_serde::json().parse(&crate::variant::tr_variant_serde::json().to_string(&var)).expect("reparse");
+    assert_eq!(again.get_if__2::<tr_variant__Map>().unwrap().size(), 3);
+
+    // iter() interns on demand (as upstream) and the entry is then found by id
+    let q = map.iter().map(|(q, _)| *q).find(|q| tr_quark_get_string_view(*q) == unk2.as_bytes()).expect("interned on demand");
+    assert_eq!(tr_quark_lookup(unk2.as_bytes()), Some(q));
+    assert!(map.contains(q));
+    assert!(map.find_if__2::<tr_variant__Map>(q).is_some());
 }
 
-// The info-hash is the SHA-1 of the raw info-dict bytes: an unknown key inside `info` (dropped by the variant
-// parsers past the cap) cannot change it.
+// An entry whose key was parsed (never interned) is found by a quark minted afterwards, replaced and erased by id.
 #[test]
-fn bug34_info_hash_comes_from_raw_info_bytes_past_cap() {
-    bug34_exhaust_parsed_budget();
+fn bug34_late_interned_key_matches_parsed_entry() {
+    let unk = format!("latekey{}", std::process::id());
+    let benc = format!("d{}:{}i7ee", unk.len(), unk);
+    let mut var = crate::variant::tr_variant_serde::benc().parse(benc.as_bytes()).expect("parse");
+    assert_eq!(tr_quark_lookup(unk.as_bytes()), None);
+    let q = tr_quark_new(unk.as_bytes());
+    let map = var.get_if::<tr_variant__Map>().expect("map");
+    assert!(map.contains(q));
+    assert_eq!(map.value_if::<i64>(q), Some(7));
+    let other = tr_quark_new(format!("latekey-new{}", std::process::id()).as_bytes());
+    assert!(map.replace_key(q, other));
+    assert!(!map.contains(q));
+    assert_eq!(map.value_if::<i64>(other), Some(7));
+    assert_eq!(map.erase(other), 1);
+    assert!(map.empty());
+}
+
+// The info-hash is the SHA-1 of the raw info-dict bytes: an unknown key inside `info` cannot change it.
+#[test]
+fn bug34_info_hash_comes_from_raw_info_bytes_with_unknown_key() {
     let mut info: Vec<u8> = Vec::new();
     info.extend_from_slice(b"d6:lengthi5e4:name1:a12:piece lengthi16384e6:pieces20:");
     info.extend_from_slice(&[7u8; 20]);

@@ -2988,13 +2988,15 @@ const _: () = assert!(MyStatic.len() == TR_N_KEYS as usize);
 //|
 //| auto& my_runtime{ *new std::vector<std::string_view>{} };
 // [deviation: quark.002] the runtime table is locked (leaf lock: held only for one search, id and push, never across a call back out).
+// Each entry is the leaked NUL-inclusive buffer (len + 1 bytes); the string is the entry without its last byte.
 static my_runtime: std::sync::Mutex<Vec<&'static [u8]>> = std::sync::Mutex::new(Vec::new());
 fn my_runtime_lock() -> std::sync::MutexGuard<'static, Vec<&'static [u8]>> {
     my_runtime.lock().unwrap_or_else(|e| e.into_inner())
 }
-// [deviation: quark.003] cap on runtime quarks minted by parsers from untrusted dict keys (QUARK-GROWTH).
-const PARSED_KEY_CAP: usize = 4096;
-static parsed_key_count: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+// The string of a runtime entry: the NUL-inclusive buffer without its terminator.
+fn runtime_str(e: &'static [u8]) -> &'static [u8] {
+    return e.split_last().map_or(e, |(_, s)| s);
+}
 //|
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
@@ -3026,7 +3028,7 @@ pub fn tr_quark_lookup(key: &[u8]) -> Option<tr_quark> {
 //|     {
     {
         let rt = my_runtime_lock();
-        if let Some(rit) = rt.iter().position(|e| *e == key) {
+        if let Some(rit) = rt.iter().position(|e| runtime_str(e) == key) {
 //|         return TR_N_KEYS + std::distance(rbegin, rit);
             return Some((TR_N_KEYS as usize).wrapping_add(rit) as tr_quark);
 //|     }
@@ -3041,35 +3043,25 @@ pub fn tr_quark_lookup(key: &[u8]) -> Option<tr_quark> {
 //| tr_quark tr_quark_new(std::string_view str)
 //| {
 pub fn tr_quark_new(str: &[u8]) -> tr_quark {
-    return quark_new_locked(str, None).unwrap();
-}
-// Like `tr_quark_new` for keys parsed from untrusted input: an unknown key is interned only while fewer than
-// PARSED_KEY_CAP such keys exist; past that it returns None (lookup-only) and the parser rejects the input.
-pub fn tr_quark_new_parsed(str: &[u8]) -> Option<tr_quark> {
-    return quark_new_locked(str, Some(PARSED_KEY_CAP));
+    // [deviation: quark.003] uncapped, as upstream; the parsers never call it (map keys are interned only on demand, variant.009)
+    return quark_new_locked(str);
 }
 // Number of runtime quarks (static ones excluded).
 pub fn tr_quark_runtime_len() -> usize {
     return my_runtime_lock().len();
 }
-fn quark_new_locked(str: &[u8], parsed_cap: Option<usize>) -> Option<tr_quark> {
+fn quark_new_locked(str: &[u8]) -> tr_quark {
     // one lock for the static search, the runtime search, the id and the push (QUARK-RACE)
 //|     if (auto const prior = tr_quark_lookup(str); prior)
 //|     {
 //|         return *prior;
 //|     }
     if let Some(prior) = static_lookup(str) {
-        return Some(prior);
+        return prior;
     }
     let mut rt = my_runtime_lock();
-    if let Some(rit) = rt.iter().position(|e| *e == str) {
-        return Some((TR_N_KEYS as usize).wrapping_add(rit) as tr_quark);
-    }
-    if let Some(cap) = parsed_cap {
-        if parsed_key_count.load(std::sync::atomic::Ordering::Relaxed) >= cap {
-            return None;
-        }
-        parsed_key_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if let Some(rit) = rt.iter().position(|e| runtime_str(e) == str) {
+        return (TR_N_KEYS as usize).wrapping_add(rit) as tr_quark;
     }
 //|
 //|     auto const ret = TR_N_KEYS + std::size(my_runtime);
@@ -3084,9 +3076,9 @@ fn quark_new_locked(str: &[u8], parsed_cap: Option<usize>) -> Option<tr_quark> {
     buf.extend_from_slice(str);
     buf.push(0);
     let perma: &'static [u8] = Box::leak(buf.into_boxed_slice());
-    rt.push(&perma[..str.len()]);
+    rt.push(perma);
 //|     return ret;
-    return Some(ret as tr_quark);
+    return ret as tr_quark;
 //| }
 }
 fn static_lookup(key: &[u8]) -> Option<tr_quark> {
@@ -3102,7 +3094,11 @@ fn static_lookup(key: &[u8]) -> Option<tr_quark> {
 pub fn tr_quark_get_string_view(q: tr_quark) -> &'static [u8] {
 //|     return q < TR_N_KEYS ? MyStatic[q] : my_runtime[q - TR_N_KEYS];
     // [upstream-bug: UB-quark-001]
-    return if q < (TR_N_KEYS as usize) { MyStatic[q].to_bytes() } else { my_runtime_lock()[q.wrapping_sub(TR_N_KEYS as usize)] };
+    return if q < (TR_N_KEYS as usize) { MyStatic[q].to_bytes() } else { runtime_str(my_runtime_lock()[q.wrapping_sub(TR_N_KEYS as usize)]) };
 //| }
+}
+// [deviation: quark.002] the string of `q` with its trailing NUL included (len + 1 bytes), for C-string consumers
+pub fn tr_quark_get_bytes_with_nul(q: tr_quark) -> &'static [u8] {
+    return if q < (TR_N_KEYS as usize) { MyStatic[q].to_bytes_with_nul() } else { my_runtime_lock()[q.wrapping_sub(TR_N_KEYS as usize)] };
 }
 

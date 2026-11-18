@@ -96,7 +96,6 @@ impl json_to_variant_handler {
             prealloc_guess_: [0; json_to_variant_handler::MaxDepth],
             cur_key_: Vec::new(),
             stack_: VecDeque::new(),
-            dropped_: Vec::new(),
         };
 //|         stack_.emplace(top);
 this.stack_.push_back(top);
@@ -349,7 +348,7 @@ TR_ASSERT!(top.get_if::<tr_variant__Vector>().unwrap().len() == len as usize);
 //|         {
 else if top.holds_alternative::<tr_variant__Map>() {
 //|             TR_ASSERT(std::size(*top->get_if<tr_variant::Map>()) == len);
-// [deviation: variant_json.016] keys dropped past the quark cap make the map smaller than the parsed length
+// [deviation: variant_json.016] duplicate keys in one object share an entry, so the map can be smaller than the parsed length
 TR_ASSERT!(top.get_if::<tr_variant__Map>().unwrap().size() <= len as usize);
 //|         }
     }
@@ -401,17 +400,12 @@ let mut tmp: Vec<u8> = Vec::new();
 //|             std::swap(cur_key_, tmp);
 std::mem::swap(&mut self.cur_key_, &mut tmp);
 //|             return tr_variantDictAdd(parent, tr_quark_new(tmp));
-// [deviation: variant_json.016] unknown keys are interned only up to a cap (QUARK-GROWTH); past it the parse
-// succeeds and the value goes to a scratch node that is dropped with the handler
-let key = tr_quark_new_parsed(&tmp);
+// [deviation: variant_json.016] the key is a lookup, never an intern (QUARK-GROWTH): an unknown key is kept as owned bytes
+let key = tr_variant__MapKey::from_bytes(&tmp);
 // keep the buffer's capacity for the next key
 tmp.clear();
 self.cur_key_ = tmp;
-if let Some(key) = key {
-    return tr_variantDictAdd(Some(self.top_mut()), key);
-}
-self.dropped_.push(Box::new(tr_variant::new()));
-return &mut **self.dropped_.last_mut().unwrap() as *mut tr_variant;
+return tr_variantDictAddKey(Some(self.top_mut()), key);
 //|         }
 }
 //|
@@ -462,8 +456,6 @@ impl json_to_variant_handler {
 pub struct json_to_variant_handler {
     prealloc_guess_: [usize; json_to_variant_handler::MaxDepth],
     cur_key_: Vec<u8>,
-    // values of keys that could not be interned (past the quark cap): parsed here and dropped with the handler
-    dropped_: Vec<Box<tr_variant>>,
     stack_: VecDeque<*mut tr_variant>,
 }
 impl rapidjson::Handler for json_to_variant_handler {
@@ -644,20 +636,21 @@ impl rapidjson::OutputStream for FmtOutputStream {
 //|
 //| [[nodiscard]] auto sorted_entries(tr_variant::Map const& map)
 //| {
-pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&'static [u8], &tr_variant)> {
+pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&[u8], &tr_variant)> {
 //|     static auto constexpr N = 32U;
 const N: u32 = 32;
 //|     auto entries = small::vector<std::pair<std::string_view, tr_variant const*>, N>{};
 // [deviation: variant_json.006]
 // [deviation: variant_json.014]
-let mut entries: Vec<(&'static [u8], &tr_variant)> = Vec::new();
+let mut entries: Vec<(&[u8], &tr_variant)> = Vec::new();
 //|     entries.reserve(map.size());
 entries.reserve(map.size());
 //|     for (auto const& [key, child] : map)
 //|     {
-for (key, child) in map.iter() {
+// [deviation: variant_json.016] the key bytes come from the map key itself (never interned)
+for (key, child) in map.iter_keys() {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
-entries.push((tr_quark_get_string_view(*key), child));
+entries.push((key.bytes(), child));
 //|     }
 }
 //|     std::sort(std::begin(entries), std::end(entries));

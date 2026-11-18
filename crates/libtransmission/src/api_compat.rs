@@ -1360,7 +1360,7 @@ let mut i: usize = 0;
 // SAFETY: val__p is val, which outlives the loop; the bound is re-read through the pointer at each step.
 while i < unsafe { (*val__p).size() } {
 // SAFETY: val__p is val and i < size(), so the entry exists; the key is copied out, so no reference is live across replace_key().
-let old_key: tr_quark = unsafe { (*val__p).entry_at(i).0 };
+let old_key: tr_quark = unsafe { *(*val__p).entry_at(i).0.quark() };
 //|                     auto const new_key = convert_key(state, old_key);
 let new_key = convert_key(&*self.state, old_key);
 //|

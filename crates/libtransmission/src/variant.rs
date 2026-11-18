@@ -168,6 +168,21 @@ impl tr_variant__Map {
 //|         }
     }
 }
+impl tr_variant__Map {
+    // [deviation: variant.009] entries match by id, or by bytes against the string of `key` when the entry's key was
+    // never interned (parsed unknown keys are owned bytes, interned only on demand)
+    fn key_predicate(&self, key: tr_quark) -> impl Fn(&(tr_variant__MapKey, tr_variant)) -> bool {
+        let sv: std::cell::OnceCell<&'static [u8]> = std::cell::OnceCell::new();
+        return move |item| match item.0.known_quark() {
+            Some(q) => q == key,
+            None => item.0.bytes() == *sv.get_or_init(|| tr_quark_get_string_view(key)),
+        };
+    }
+    // Same search by a map key (id when both are interned, else bytes); never interns.
+    fn find_map_key_pos(&self, key: &tr_variant__MapKey) -> usize {
+        return self.vec_.iter().position(|item| item.0.same_key(key)).unwrap_or(self.vec_.len());
+    }
+}
 //|
 //|         [[nodiscard]] TR_CONSTEXPR20 auto find(tr_quark const key) noexcept
 //|         {
@@ -175,11 +190,10 @@ impl tr_variant__Map {
     pub fn find(&mut self, key: tr_quark) -> usize {
 //|             auto const predicate = [key](auto const& item)
 //|             {
-        let predicate = move |item: &(tr_quark, tr_variant)| {
+        // [deviation: variant.009] see find_key_pos
+        let predicate = self.key_predicate(key);
 //|                 return item.first == key;
-            return item.0 == key;
 //|             };
-        };
 //|             return std::find_if(std::begin(vec_), std::end(vec_), predicate);
         return self.vec_.iter().position(predicate).unwrap_or(self.vec_.len());
 //|         }
@@ -193,7 +207,7 @@ impl tr_variant__Map {
 //|             return Vector::const_iterator{ const_cast<Map*>(this)->find(key) };
         // [deviation: variant.005]
         // upstream const_cast<Map*>(this)->find(key) is UB-prone under Stacked Borrows; same search through &self
-        return self.vec_.iter().position(move |item: &(tr_quark, tr_variant)| item.0 == key).unwrap_or(self.vec_.len());
+        return self.vec_.iter().position(self.key_predicate(key)).unwrap_or(self.vec_.len());
 //|         }
     }
 }
@@ -285,7 +299,7 @@ impl tr_variant__Map {
         }
 //|
 //|             iter->first = new_key;
-        self.vec_[iter].0 = new_key;
+        self.vec_[iter].0 = tr_variant__MapKey::from_quark(new_key);
 //|             return true;
         return true;
 //|         }
@@ -308,9 +322,20 @@ impl tr_variant__Map {
         }
 //|
 //|             return vec_.emplace_back(key, tr_variant{}).second;
-        self.vec_.push((*key, tr_variant::new()));
+        self.vec_.push((tr_variant__MapKey::from_quark(*key), tr_variant::new()));
         return &mut self.vec_.last_mut().unwrap().1;
 //|         }
+    }
+}
+impl tr_variant__Map {
+    // [deviation: variant.009] `operator_index` for a parsed key: the key is stored as given (owned bytes when unknown), never interned
+    pub fn operator_index_key(&mut self, key: tr_variant__MapKey) -> &mut tr_variant {
+        let iter = self.find_map_key_pos(&key);
+        if iter != self.end() {
+            return &mut self.vec_[iter].1;
+        }
+        self.vec_.push((key, tr_variant::new()));
+        return &mut self.vec_.last_mut().unwrap().1;
     }
 }
 //|
@@ -331,7 +356,7 @@ impl tr_variant__Map {
         }
 //|
 //|             return { vec_.emplace_back(key, tr_variant{ std::forward<Val>(val) }).second, true };
-        self.vec_.push((key, tr_variant::new__2(val)));
+        self.vec_.push((tr_variant__MapKey::from_quark(key), tr_variant::new__2(val)));
         return (&mut self.vec_.last_mut().unwrap().1, true);
 //|         }
     }
@@ -414,7 +439,7 @@ impl tr_variant__Map {
 //|     private:
 // [no-equivalent: access specifier]
 //|         using Vector = std::vector<std::pair<tr_quark, tr_variant>>;
-pub(crate) type tr_variant__Map__Vector = Vec<(tr_quark, tr_variant)>;
+pub(crate) type tr_variant__Map__Vector = Vec<(tr_variant__MapKey, tr_variant)>;
 //|         Vector vec_;
 // [no-equivalent: field; see struct tr_variant__Map below]
 //|     };
@@ -425,20 +450,77 @@ pub struct tr_variant__Map {
 }
 // [glue: R4.10] range-for support: `for (auto const& [key, child] : map)` is `for (key, child) in map.iter()`
 impl tr_variant__Map {
+    // [deviation: variant.009] yields the key's quark, interned on demand (uncapped, as upstream); callers that
+    // only need the bytes use `iter_keys()` and never intern
     pub fn iter(&self) -> impl Iterator<Item = (&tr_quark, &tr_variant)> {
-        self.vec_.iter().map(|e| (&e.0, &e.1))
+        self.vec_.iter().map(|e| (e.0.quark(), &e.1))
     }
     pub fn iter_mut(&mut self) -> impl Iterator<Item = (&tr_quark, &mut tr_variant)> {
-        self.vec_.iter_mut().map(|e| (&e.0, &mut e.1))
+        self.vec_.iter_mut().map(|e| (e.0.quark(), &mut e.1))
+    }
+    // Entries by map key (bytes, never interns).
+    pub fn iter_keys(&self) -> impl Iterator<Item = (&tr_variant__MapKey, &tr_variant)> {
+        self.vec_.iter().map(|e| (&e.0, &e.1))
     }
 }
 // glue (RULEBOOK 1.3 item 14)
 impl tr_variant__Map {
-    pub fn entry_at(&self, pos: usize) -> &(tr_quark, tr_variant) {
+    pub fn entry_at(&self, pos: usize) -> &(tr_variant__MapKey, tr_variant) {
         &self.vec_[pos]
     }
-    pub fn entry_at_mut(&mut self, pos: usize) -> &mut (tr_quark, tr_variant) {
+    pub fn entry_at_mut(&mut self, pos: usize) -> &mut (tr_variant__MapKey, tr_variant) {
         &mut self.vec_[pos]
+    }
+}
+// [deviation: variant.009] A map key: a quark, or the owned bytes of a key parsed from untrusted input that is not (yet)
+// an interned string. Parsers build it with `from_bytes` (a lookup, never an intern); `quark()` interns on demand.
+#[derive(Debug)]
+pub struct tr_variant__MapKey {
+    name: Option<Box<[u8]>>,
+    q: std::sync::OnceLock<tr_quark>,
+}
+impl tr_variant__MapKey {
+    pub fn from_quark(q: tr_quark) -> Self {
+        let cell = std::sync::OnceLock::new();
+        let _ = cell.set(q);
+        Self { name: None, q: cell }
+    }
+    // A parsed key: its quark when the string is already interned, otherwise an owned copy of the bytes.
+    pub fn from_bytes(key: &[u8]) -> Self {
+        return match tr_quark_lookup(key) {
+            Some(q) => Self::from_quark(q),
+            None => Self { name: Some(key.into()), q: std::sync::OnceLock::new() },
+        };
+    }
+    // The quark if this key has one already; never interns.
+    pub fn known_quark(&self) -> Option<tr_quark> {
+        return self.q.get().copied();
+    }
+    // The quark of this key, interning the bytes on first use (uncapped, as upstream's tr_quark_new).
+    pub fn quark(&self) -> &tr_quark {
+        return self.q.get_or_init(|| tr_quark_new(self.name.as_deref().unwrap_or(b"")));
+    }
+    // The key's bytes; never interns.
+    pub fn bytes(&self) -> &[u8] {
+        return match &self.name {
+            Some(n) => n,
+            None => tr_quark_get_string_view(self.known_quark().unwrap_or(TR_KEY_NONE)),
+        };
+    }
+    fn same_key(&self, that: &tr_variant__MapKey) -> bool {
+        return match (self.known_quark(), that.known_quark()) {
+            (Some(a), Some(b)) => a == b,
+            _ => self.bytes() == that.bytes(),
+        };
+    }
+}
+impl Clone for tr_variant__MapKey {
+    fn clone(&self) -> Self {
+        let cell = std::sync::OnceLock::new();
+        if let Some(q) = self.known_quark() {
+            let _ = cell.set(q);
+        }
+        Self { name: self.name.clone(), q: cell }
     }
 }
 //|
@@ -1865,9 +1947,9 @@ impl tr_variant {
                         dest.reserve(dest.size().wrapping_add(value.size()));
 //|                     for (auto const& [key, child] : value)
 //|                     {
-                        for (key, child) in value.vec_.iter() {
+                        for (key, child) in value.iter_keys() {
 //|                         (*dest)[key].merge(child);
-                            dest.operator_index(key).merge(child);
+                            dest.operator_index_key(key.clone()).merge(child);
 //|                     }
                         }
 //|                 }
@@ -2304,6 +2386,13 @@ pub fn tr_variantListAddDict(var: Option<&mut tr_variant>, n_reserve: usize) -> 
 //| }
 }
 //|
+// [deviation: variant.009] `tr_variantDictAdd` for a parsed key (owned bytes when unknown, never interned)
+pub fn tr_variantDictAddKey(mut var: Option<&mut tr_variant>, key: tr_variant__MapKey) -> *mut tr_variant {
+    if let Some(map) = var.as_mut().and_then(|v| v.get_if::<tr_variant__Map>()) {
+        return map.operator_index_key(key) as *mut tr_variant;
+    }
+    return std::ptr::null_mut();
+}
 //| tr_variant* tr_variantDictAdd(tr_variant* const var, tr_quark key)
 //| {
 pub fn tr_variantDictAdd(mut var: Option<&mut tr_variant>, key: tr_quark) -> *mut tr_variant {
@@ -2435,7 +2524,7 @@ pub fn tr_variantDictChild(mut var: Option<&mut tr_variant>, pos: usize, key: &m
 //|         std::advance(iter, pos);
             iter = iter.wrapping_add(pos);
 //|         *key = iter->first;
-            *key = map.vec_[iter].0;
+            *key = *map.vec_[iter].0.quark();
 //|         *setme_value = &iter->second;
             *setme_value = &mut map.vec_[iter].1 as *mut tr_variant;
 //|         return true;

@@ -1700,6 +1700,8 @@ fn bug32_benc_write_huge_and_nonfinite_doubles() {
 fn bug32_json_duplicate_and_empty_keys_do_not_assert() {
     let var = tr_variant_serde::json().parse(br#"{"a":1,"a":2,"":3,"b":4}"#).expect("json");
     let map = var.get_if__2::<tr_variant__Map>().expect("map");
-    // keys past the global quark cap are dropped (BUG-34), so only the empty key is certain to be present
-    assert!(!map.vec_.is_empty());
+    // no key is dropped (BUG-34 rework): duplicates share one entry (last value wins), the empty key is kept
+    assert_eq!(map.size(), 3);
+    assert_eq!(map.value_if::<i64>(TR_KEY_NONE), Some(3));
+    assert_eq!(map.iter_keys().find(|(k, _)| k.bytes() == b"a").and_then(|(_, v)| v.value_if__2::<i64>()), Some(2));
 }

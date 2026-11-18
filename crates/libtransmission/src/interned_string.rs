@@ -29,7 +29,7 @@ use crate::quark::*;
 //|     tr_interned_string() = default;
 impl tr_interned_string {
     pub fn new() -> Self {
-        Self { quark_: TR_KEY_NONE, sv_: c"".to_bytes() }
+        Self { quark_: TR_KEY_NONE, sz_: c"".to_bytes_with_nul() }
     }
 }
 impl Default for tr_interned_string {
@@ -42,8 +42,8 @@ impl Default for tr_interned_string {
 //|     {
 impl tr_interned_string {
     pub fn new__2(quark: tr_quark) -> Self {
-        let mut this = Self { quark_: quark, sv_: c"".to_bytes() };
-        this.sv_ = tr_quark_get_string_view(this.quark_);
+        let mut this = Self { quark_: quark, sz_: c"".to_bytes_with_nul() };
+        this.sz_ = tr_quark_get_bytes_with_nul(this.quark_);
 //|     }
         this
     }
@@ -79,7 +79,7 @@ impl tr_interned_string {
 //|         quark_ = quark;
         self.quark_ = quark;
 //|         sv_ = tr_quark_get_string_view(quark_);
-        self.sv_ = tr_quark_get_string_view(self.quark_);
+        self.sz_ = tr_quark_get_bytes_with_nul(self.quark_);
 //|         return *this;
         return self;
 //|     }
@@ -122,7 +122,8 @@ impl tr_interned_string {
 impl tr_interned_string {
     pub fn sv(&self) -> &[u8] {
 //|         return sv_;
-        return self.sv_;
+        // sz_ is the NUL-inclusive slice (len + 1 bytes); sv() drops the terminator
+        return self.sz_.split_last().map_or(self.sz_, |(_, s)| s);
 //|     }
     }
 }
@@ -132,7 +133,7 @@ impl tr_interned_string {
 impl tr_interned_string {
     pub fn c_str(&self) -> *const c_char {
 //|         return std::data(sv()); // tr_quark strs are always zero-terminated
-        return self.sv().as_ptr() as *const c_char;
+        return self.sz_.as_ptr() as *const c_char;
 //|     }
     }
 }
@@ -142,7 +143,7 @@ impl tr_interned_string {
 impl tr_interned_string {
     pub fn data(&self) -> *const c_char {
 //|         return std::data(sv());
-        return self.sv().as_ptr() as *const c_char;
+        return self.sz_.as_ptr() as *const c_char;
 //|     }
     }
 }
@@ -343,7 +344,8 @@ impl tr_interned_string {
 #[derive(Clone, Copy, Debug)]
 pub struct tr_interned_string {
     quark_: tr_quark,
-    sv_: &'static [u8],
+    // the string with its trailing NUL (len + 1 bytes): c_str() reads the NUL inside this slice's provenance
+    sz_: &'static [u8],
 }
 impl PartialEq for tr_interned_string {
     fn eq(&self, that: &Self) -> bool {
