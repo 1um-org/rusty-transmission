@@ -233,12 +233,10 @@ mod parse_helpers {
 //|         , inplace_{ inplace }
 //|     {
 impl MyHandler {
-    pub fn new(top: *mut tr_variant, inplace: bool) -> Self {
+    pub fn new(inplace: bool) -> Self {
         let mut this = Self {
-            top_: top,
             inplace_: inplace,
-            stack_: std::collections::VecDeque::new(),
-            key_: None,
+            builder_: tr_variant_builder::new(),
         };
 //|     }
         this
@@ -262,18 +260,19 @@ impl MyHandler {
 impl MyHandler {
     pub fn Int64(&mut self, value: i64, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         auto* const variant = get_node();
-        let variant: *mut tr_variant = self.get_node();
 //|         if (variant == nullptr)
 //|         {
-        if variant.is_null() {
 //|             return false;
-            return false;
 //|         }
-        }
 //|
 //|         *variant = value;
         // [gap: tr_variant template operator= overload for Val = int64_t; ordinal assumed]
-        node_mut(&variant).operator_assign(value);
+        // [gap: the owned-stack builder places the finished value; false when it has no slot (get_node() == nullptr)]
+        let mut leaf = tr_variant::new();
+        leaf.operator_assign(value);
+        if !self.builder_.leaf(leaf) {
+            return false;
+        }
 //|         return true;
         return true;
 //|     }
@@ -286,12 +285,10 @@ impl MyHandler {
     pub fn String(&mut self, sv: &[u8], _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         if (auto* const variant = get_node(); variant != nullptr)
         {
-            let variant: *mut tr_variant = self.get_node();
 //|         {
-            if !variant.is_null() {
+            if self.builder_.leaf(tr_variant::new__2(sv)) {
 //|             *variant = inplace_ ? tr_variant::unmanaged_string(sv) : tr_variant{ sv };
                 // [deviation: variant_benc.009] in-place parsing copies too: a view into `input` would outlive it (VARIANT-B2)
-                *node_mut(&variant) = tr_variant::new__2(sv);
 //|             return true;
                 return true;
 //|         }
@@ -309,19 +306,19 @@ impl MyHandler {
 impl MyHandler {
     pub fn StartDict(&mut self, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         auto* const variant = get_node();
-        let variant: *mut tr_variant = self.get_node();
 //|         if (variant == nullptr)
 //|         {
-        if variant.is_null() {
 //|             return false;
-            return false;
 //|         }
-        }
 //|
 //|         tr_variantInitDict(variant, 0);
-        tr_variantInitDict(node_mut(&variant), 0);
 //|         stack_.push_back(variant);
-        self.stack_.push_back(variant);
+        // [gap: the new container is built on the owned stack and moved into its parent by End*; false when it has no slot]
+        let mut container = tr_variant::new();
+        tr_variantInitDict(&mut container, 0);
+        if !self.builder_.push(container) {
+            return false;
+        }
 //|         return true;
         return true;
 //|     }
@@ -334,7 +331,7 @@ impl MyHandler {
     pub fn Key(&mut self, sv: &[u8], _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         key_ = tr_quark_new(sv);
         // [deviation: variant_benc.010] the key is a lookup, never an intern (QUARK-GROWTH): an unknown key is kept as owned bytes
-        self.key_ = Some(tr_variant__MapKey::from_bytes(sv));
+        self.builder_.set_key(tr_variant__MapKey::from_bytes(sv));
 //|
 //|         return true;
         return true;
@@ -348,14 +345,14 @@ impl MyHandler {
     pub fn EndDict(&mut self, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         if (std::empty(stack_))
 //|         {
-        if self.stack_.is_empty() {
 //|             return false;
-            return false;
 //|         }
-        }
 //|
 //|         stack_.pop_back();
-        self.stack_.pop_back();
+        // [gap: closing moves the container into its parent; false when none is open]
+        if !self.builder_.pop() {
+            return false;
+        }
 //|         return true;
         return true;
 //|     }
@@ -367,19 +364,19 @@ impl MyHandler {
 impl MyHandler {
     pub fn StartArray(&mut self, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         auto* const variant = get_node();
-        let variant: *mut tr_variant = self.get_node();
 //|         if (variant == nullptr)
 //|         {
-        if variant.is_null() {
 //|             return false;
-            return false;
 //|         }
-        }
 //|
 //|         tr_variantInitList(variant, 0);
-        tr_variantInitList(node_mut(&variant), 0);
 //|         stack_.push_back(variant);
-        self.stack_.push_back(variant);
+        // [gap: the new container is built on the owned stack and moved into its parent by End*; false when it has no slot]
+        let mut container = tr_variant::new();
+        tr_variantInitList(&mut container, 0);
+        if !self.builder_.push(container) {
+            return false;
+        }
 //|         return true;
         return true;
 //|     }
@@ -392,14 +389,14 @@ impl MyHandler {
     pub fn EndArray(&mut self, _: &mut benc::Handler__Context<'_, '_>) -> bool {
 //|         if (std::empty(stack_))
 //|         {
-        if self.stack_.is_empty() {
 //|             return false;
-            return false;
 //|         }
-        }
 //|
 //|         stack_.pop_back();
-        self.stack_.pop_back();
+        // [gap: closing moves the container into its parent; false when none is open]
+        if !self.builder_.pop() {
+            return false;
+        }
 //|         return true;
         return true;
 //|     }
@@ -410,64 +407,30 @@ impl MyHandler {
 // [no-equivalent: access specifier]
 //|     tr_variant* get_node()
 //|     {
-impl MyHandler {
-    fn get_node(&mut self) -> *mut tr_variant {
 //|         tr_variant* node = nullptr;
-        let mut node: *mut tr_variant = std::ptr::null_mut();
 //|
 //|         if (std::empty(stack_))
 //|         {
-        if self.stack_.is_empty() {
 //|             node = top_;
-            node = self.top_;
 //|         }
-        }
 //|         else if (auto* parent = stack_.back(); parent != nullptr && parent->holds_alternative<tr_variant::Vector>())
 //|         {
-        else {
-            let parent: *mut tr_variant = *self.stack_.back().unwrap();
-            // [gap: tr_variant::holds_alternative<Val> template member; written with a turbofish]
-            if !parent.is_null() && node_mut(&parent).holds_alternative::<tr_variant__Vector>() {
 //|             node = tr_variantListAdd(parent);
-                node = tr_variantListAdd(Some(node_mut(&parent)));
 //|         }
-            }
 //|         else if (key_ && parent != nullptr && parent->holds_alternative<tr_variant::Map>())
 //|         {
-            else if self.key_.is_some() && !parent.is_null() && node_mut(&parent).holds_alternative::<tr_variant__Map>() {
 //|             node = tr_variantDictAdd(parent, *key_);
-                node = tr_variantDictAddKey(Some(node_mut(&parent)), self.key_.take().unwrap());
 //|             key_.reset();
-                self.key_ = None;
 //|         }
-            }
-        }
 //|
 //|         return node;
-        return node;
 //|     }
-    }
-}
 //| };
 #[repr(C)]
 #[derive(Debug)]
 pub struct MyHandler {
-    pub top_: *mut tr_variant,
     pub inplace_: bool,
-    pub stack_: std::collections::VecDeque<*mut tr_variant>,
-    pub key_: Option<tr_variant__MapKey>,
-}
-/// Reborrows a node of the tree under construction. Private to this module: every pointer passed in is
-/// non-null and comes from `get_node()` (a node just added to the tree) or from `stack_` (nodes pushed by
-/// StartDict/StartArray), all of which point into the tree rooted at `top_`, which outlives the parse; the
-/// parse is single-threaded and each returned reference is used only for the duration of one call, so no
-/// other reference to the same node is live. The result borrows the pointer variable `p`, so it cannot outlive
-/// the caller's local; callers must not keep it across a call that re-enters or frees the tree.
-fn node_mut(p: &*mut tr_variant) -> &mut tr_variant {
-    let p = *p;
-    debug_assert!(!p.is_null());
-    // SAFETY: see the invariants documented above; p is a live, non-null, uniquely accessed tree node.
-    unsafe { &mut *p }
+    pub(crate) builder_: tr_variant_builder,
 }
 impl<'a> benc::Handler<'a> for MyHandler {
     fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
@@ -509,16 +472,17 @@ impl tr_variant_serde {
         type Stack = benc::ParserStack<512>;
 //|
 //|     auto top = tr_variant{};
-        let mut top = tr_variant::new();
+        // [gap: `top` lives in the handler's builder]
 //|     auto stack = Stack{};
         let mut stack = Stack::default();
 //|     auto handler = MyHandler{ &top, parse_inplace_ };
-        let mut handler = MyHandler::new(&mut top as *mut tr_variant, self.parse_inplace_);
+        let mut handler = MyHandler::new(self.parse_inplace_);
 //|     if (transmission::benc::parse(input, stack, handler, &end_, &error_) && std::empty(stack))
 //|     {
         if benc::parse(input, &mut stack, &mut handler, Some(&mut self.end_), Some(&mut self.error_)) && stack.empty() {
 //|         return std::optional<tr_variant>{ std::move(top) };
-            return Some(top);
+            // [gap: the handler owns the tree it built]
+            return Some(handler.builder_.finish());
 //|     }
         }
 //|

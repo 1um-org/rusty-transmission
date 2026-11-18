@@ -64,9 +64,9 @@ impl tr_interned_string {
 //|         : tr_interned_string{ std::string_view{ c_str != nullptr ? c_str : "" } }
 //|     {
 impl tr_interned_string {
-    pub fn new__4(c_str: *const c_char) -> Self {
-        // SAFETY: a non-null `c_str` is a NUL-terminated C string supplied by the caller, as in upstream.
-        let mut this = Self::new__3(unsafe { cstr_to_sv(if !c_str.is_null() { c_str } else { c"".as_ptr() }) });
+    // `None` is the C nullptr, read as "".
+    pub fn new__4(c_str: Option<&std::ffi::CStr>) -> Self {
+        let mut this = Self::new__3(c_str.map_or(&[][..], |c| c.to_bytes()));
 //|     }
         this
     }
@@ -99,10 +99,9 @@ impl tr_interned_string {
 //|     tr_interned_string& operator=(char const* c_str)
 //|     {
 impl tr_interned_string {
-    pub fn operator_assign__3(&mut self, c_str: *const c_char) -> &mut tr_interned_string {
+    pub fn operator_assign__3(&mut self, c_str: Option<&std::ffi::CStr>) -> &mut tr_interned_string {
 //|         return *this = std::string_view{ c_str != nullptr ? c_str : "" };
-        // SAFETY: a non-null `c_str` is a NUL-terminated C string supplied by the caller, as in upstream.
-        return self.operator_assign__2(unsafe { cstr_to_sv(if !c_str.is_null() { c_str } else { c"".as_ptr() }) });
+        return self.operator_assign__2(c_str.map_or(&[][..], |c| c.to_bytes()));
 //|     }
     }
 }
@@ -304,21 +303,26 @@ impl tr_interned_string {
 //|     [[nodiscard]] constexpr bool operator==(char const* that) const noexcept
 //|     {
 impl tr_interned_string {
-    pub fn operator_eq__3(&self, that: *const c_char) -> bool {
+    pub fn operator_eq__3(&self, that: Option<&std::ffi::CStr>) -> bool {
 //|         return *this == std::string_view{ that != nullptr ? that : "" };
-        // SAFETY: a non-null `that` is a NUL-terminated C string supplied by the caller, as in upstream.
-        return self.operator_eq__2(unsafe { cstr_to_sv(if !that.is_null() { that } else { c"".as_ptr() }) });
+        return self.operator_eq__2(that.map_or(&[][..], |c| c.to_bytes()));
 //|     }
     }
 }
 //|     [[nodiscard]] constexpr bool operator!=(char const* that) const noexcept
 //|     {
 impl tr_interned_string {
+    // Raw-pointer form kept for torrent.rs (track C, DEFERRED: torrent.rs:5235 tr_torrentSetDownloadDir); new code uses `operator_ne__4`.
     pub fn operator_ne__3(&self, that: *const c_char) -> bool {
 //|         return *this != std::string_view{ that != nullptr ? that : "" };
         // SAFETY: a non-null `that` is a NUL-terminated C string supplied by the caller, as in upstream.
-        return self.operator_ne__2(unsafe { cstr_to_sv(if !that.is_null() { that } else { c"".as_ptr() }) });
+        return self.operator_ne__4(if that.is_null() { None } else { Some(unsafe { std::ffi::CStr::from_ptr(that) }) });
 //|     }
+    }
+}
+impl tr_interned_string {
+    pub fn operator_ne__4(&self, that: Option<&std::ffi::CStr>) -> bool {
+        return self.operator_ne__2(that.map_or(&[][..], |c| c.to_bytes()));
     }
 }
 //|

@@ -91,14 +91,13 @@ mod parse_helpers {
 //|     explicit json_to_variant_handler(tr_variant* const top)
 //|     {
 impl json_to_variant_handler {
-    pub fn new(top: *mut tr_variant) -> Self {
+    pub fn new() -> Self {
         let mut this = Self {
             prealloc_guess_: [0; json_to_variant_handler::MaxDepth],
-            cur_key_: Vec::new(),
-            stack_: VecDeque::new(),
+            builder_: tr_variant_builder::new(),
         };
 //|         stack_.emplace(top);
-this.stack_.push_back(top);
+// [gap: the root is the builder's `top`; stack_.size() is builder_.depth() + 1]
 //|     }
         this
     }
@@ -109,9 +108,8 @@ this.stack_.push_back(top);
 impl json_to_variant_handler {
     pub fn Null(&mut self) -> bool {
 //|         *get_leaf() = nullptr;
-self.leaf_mut().operator_assign(shim::nullptr_t);
+return self.add_leaf(shim::nullptr_t);
 //|         return true;
-return true;
 //|     }
     }
 }
@@ -121,9 +119,8 @@ return true;
 impl json_to_variant_handler {
     pub fn Bool(&mut self, val: bool) -> bool {
 //|         *get_leaf() = val;
-self.leaf_mut().operator_assign(val);
+return self.add_leaf(val);
 //|         return true;
-return true;
 //|     }
     }
 }
@@ -153,9 +150,8 @@ return self.Uint64(val as u64);
 impl json_to_variant_handler {
     pub fn Int64(&mut self, val: i64) -> bool {
 //|         *get_leaf() = val;
-self.leaf_mut().operator_assign(val);
+return self.add_leaf(val);
 //|         return true;
-return true;
 //|     }
     }
 }
@@ -179,9 +175,8 @@ return self.Int64(val as i64);
 impl json_to_variant_handler {
     pub fn Double(&mut self, val: f64) -> bool {
 //|         *get_leaf() = val;
-self.leaf_mut().operator_assign(val);
+return self.add_leaf(val);
 //|         return true;
-return true;
 //|     }
     }
 }
@@ -193,9 +188,8 @@ impl json_to_variant_handler {
 //|         *get_leaf() = copy ? tr_variant{ std::string_view{ str, len } } : tr_variant::unmanaged_string({ str, len });
 // [gap: unmanaged_string() keeps a view of the parser input; the shim hands the handler a borrowed slice, assumed to be accepted as the view]
 // [deviation: variant_json.015] always copies: a view into the parser input would outlive it (VARIANT-B2)
-self.leaf_mut().operator_assign(tr_variant::new__2(str));
+return self.add_leaf(tr_variant::new__2(str));
 //|         return true;
-return true;
 //|     }
     }
 }
@@ -207,13 +201,13 @@ impl json_to_variant_handler {
 //|         if (auto* node = push_stack())
 //|         {
 {
-    let node: *mut tr_variant = self.push_stack();
-    if !node.is_null() {
-//|             tr_variantInitDict(node, prealloc_guess());
 // [deviation: variant_json.012]
-// push_stack() made the new node the stack top
+// the container is built on the owned stack with the guess of its depth, then pushed (push_stack() fails at MaxDepth)
 let guess = self.prealloc_guess();
-tr_variantInitDict(self.top_mut(), guess);
+let mut node = tr_variant::new();
+tr_variantInitDict(&mut node, guess);
+    if self.push_stack(node) {
+//|             tr_variantInitDict(node, prealloc_guess());
 //|             return true;
 return true;
 //|         }
@@ -236,8 +230,7 @@ if copy {
 //|             key_buf_.assign(str, len);
 // [gap: stored string_view; the key is always copied into cur_key_ (an owned buffer reused for each key)]
 // [deviation: variant_json.012]
-self.cur_key_.clear();
-self.cur_key_.extend_from_slice(str);
+self.builder_.set_key(tr_variant__MapKey::from_bytes(str));
 //|             cur_key_ = key_buf_;
 //|         }
 }
@@ -245,8 +238,7 @@ self.cur_key_.extend_from_slice(str);
 //|         {
 else {
 //|             cur_key_ = std::string_view{ str, len };
-self.cur_key_.clear();
-self.cur_key_.extend_from_slice(str);
+self.builder_.set_key(tr_variant__MapKey::from_bytes(str));
 //|         }
 }
 //|         return true;
@@ -274,12 +266,13 @@ impl json_to_variant_handler {
 //|         if (auto* node = push_stack())
 //|         {
 {
-    let node: *mut tr_variant = self.push_stack();
-    if !node.is_null() {
-//|             tr_variantInitList(node, prealloc_guess());
 // [deviation: variant_json.012]
+// the container is built on the owned stack with the guess of its depth, then pushed (push_stack() fails at MaxDepth)
 let guess = self.prealloc_guess();
-tr_variantInitList(self.top_mut(), guess);
+let mut node = tr_variant::new();
+tr_variantInitList(&mut node, guess);
+    if self.push_stack(node) {
+//|             tr_variantInitList(node, prealloc_guess());
 //|             return true;
 return true;
 //|         }
@@ -311,7 +304,7 @@ return true;
 impl json_to_variant_handler {
     fn prealloc_guess(&self) -> usize {
 //|         auto const depth = std::size(stack_);
-let depth: usize = self.stack_.len();
+let depth: usize = self.builder_.depth() + 1;
 //|         return depth < MaxDepth ? prealloc_guess_[depth] : 0;
 return if depth < json_to_variant_handler::MaxDepth { self.prealloc_guess_[depth] } else { 0 };
 //|     }
@@ -321,9 +314,9 @@ return if depth < json_to_variant_handler::MaxDepth { self.prealloc_guess_[depth
 //|     tr_variant* push_stack() noexcept
 //|     {
 impl json_to_variant_handler {
-    fn push_stack(&mut self) -> *mut tr_variant {
+    fn push_stack(&mut self, node: tr_variant) -> bool {
 //|         return std::size(stack_) < MaxDepth ? stack_.emplace(get_leaf()) : nullptr;
-return if self.stack_.len() < json_to_variant_handler::MaxDepth { let leaf: *mut tr_variant = self.get_leaf(); self.stack_.push_back(leaf); leaf } else { std::ptr::null_mut() };
+return self.builder_.depth() + 1 < json_to_variant_handler::MaxDepth && self.builder_.push(node);
 //|     }
     }
 }
@@ -338,7 +331,7 @@ impl json_to_variant_handler {
 //|         {
 #[cfg(debug_assertions)]
 {
-    let top: &mut tr_variant = self.top_mut();
+    let top: &mut tr_variant = self.builder_.last_mut().unwrap();
     if top.holds_alternative::<tr_variant__Vector>() {
 //|             TR_ASSERT(std::size(*top->get_if<tr_variant::Vector>()) == len);
 TR_ASSERT!(top.get_if::<tr_variant__Vector>().unwrap().len() == len as usize);
@@ -357,11 +350,12 @@ TR_ASSERT!(top.get_if::<tr_variant__Map>().unwrap().size() <= len as usize);
 // [no-equivalent: preprocessor directive]
 //|
 //|         auto const depth = std::size(stack_);
-let depth: usize = self.stack_.len();
+let depth: usize = self.builder_.depth() + 1;
 //|         stack_.pop();
-self.stack_.pop_back();
+// [gap: closing moves the container into its parent]
+let popped = self.builder_.pop();
 //|         TR_ASSERT(!std::empty(stack_));
-TR_ASSERT!(!self.stack_.is_empty());
+TR_ASSERT!(popped);
 //|         if (depth < MaxDepth)
 //|         {
 if depth < json_to_variant_handler::MaxDepth {
@@ -375,45 +369,26 @@ self.prealloc_guess_[depth] = len as usize;
 //|
 //|     tr_variant* get_leaf()
 //|     {
-impl json_to_variant_handler {
-    fn get_leaf(&mut self) -> *mut tr_variant {
 //|         auto* const parent = stack_.top();
-let parent: *mut tr_variant = *self.stack_.back().unwrap();
 //|         TR_ASSERT(parent != nullptr);
-TR_ASSERT!(parent != std::ptr::null_mut());
 //|
 //|         if (parent->holds_alternative<tr_variant::Vector>())
 //|         {
-if self.top_mut().holds_alternative::<tr_variant__Vector>() {
 //|             return tr_variantListAdd(parent);
-return tr_variantListAdd(Some(self.top_mut()));
 //|         }
-}
 //|         if (parent->holds_alternative<tr_variant::Map>())
 //|         {
-if self.top_mut().holds_alternative::<tr_variant__Map>() {
 //|             TR_ASSERT(!std::empty(cur_key_));
 // [deviation: variant_json.018] empty keys are accepted, as the parser accepts them (X-DEBUG-ASSERTS)
 //|             auto tmp = std::string_view{};
 // [deviation: variant_json.012]
-let mut tmp: Vec<u8> = Vec::new();
 //|             std::swap(cur_key_, tmp);
-std::mem::swap(&mut self.cur_key_, &mut tmp);
 //|             return tr_variantDictAdd(parent, tr_quark_new(tmp));
 // [deviation: variant_json.016] the key is a lookup, never an intern (QUARK-GROWTH): an unknown key is kept as owned bytes
-let key = tr_variant__MapKey::from_bytes(&tmp);
-// keep the buffer's capacity for the next key
-tmp.clear();
-self.cur_key_ = tmp;
-return tr_variantDictAddKey(Some(self.top_mut()), key);
 //|         }
-}
 //|
 //|         return parent;
-return parent;
 //|     }
-    }
-}
 //|
 //|     /* arbitrary value... this is much deeper than our code goes */
 //|     static auto constexpr MaxDepth = size_t{ 64 };
@@ -422,17 +397,11 @@ impl json_to_variant_handler {
 }
 // [deviation: variant_json.012]
 impl json_to_variant_handler {
-    // the node on top of stack_ (the parent of the next leaf)
-    fn top_mut(&mut self) -> &mut tr_variant {
-        let top: *mut tr_variant = *self.stack_.back().unwrap();
-        // SAFETY: every stack_ entry is a live node of the tree under construction: the root outlives the handler and a child lives in its parent's container, which is not resized while the child is on the stack, as in upstream.
-        unsafe { &mut *top }
-    }
-    // the slot the next scalar or container value is written to (get_leaf() as a reference)
-    fn leaf_mut(&mut self) -> &mut tr_variant {
-        let leaf: *mut tr_variant = self.get_leaf();
-        // SAFETY: get_leaf() returns a live node of the tree under construction, either a new child of the top node or the top node itself.
-        unsafe { &mut *leaf }
+    // get_leaf() with a finished scalar: the builder puts it in the next slot of the innermost container
+    fn add_leaf<Val: tr_variant__Val>(&mut self, val: Val) -> bool {
+        let mut leaf = tr_variant::new();
+        leaf.operator_assign(val);
+        self.builder_.leaf(leaf)
     }
 }
 //|
@@ -455,8 +424,7 @@ impl json_to_variant_handler {
 #[derive(Debug)]
 pub struct json_to_variant_handler {
     prealloc_guess_: [usize; json_to_variant_handler::MaxDepth],
-    cur_key_: Vec<u8>,
-    stack_: VecDeque<*mut tr_variant>,
+    pub(crate) builder_: tr_variant_builder,
 }
 impl rapidjson::Handler for json_to_variant_handler {
     fn Null(&mut self) -> bool { json_to_variant_handler::Null(self) }
@@ -497,9 +465,9 @@ begin = c"".as_ptr() as *const u8;
 //|     auto const size = std::size(input);
 let size: usize = input.len();
 //|     auto top = tr_variant{};
-let mut top = tr_variant::new();
+// [gap: `top` lives in the handler's builder]
 //|     auto handler = parse_helpers::json_to_variant_handler{ &top };
-let mut handler = parse_helpers::json_to_variant_handler::new(&mut top as *mut tr_variant);
+let mut handler = parse_helpers::json_to_variant_handler::new();
 //|     auto ms = rapidjson::MemoryStream{ begin, size };
 // [deviation: variant_json.002]
 let mut ms = rapidjson::MemoryStream::new(input);
@@ -524,7 +492,7 @@ self.end_ = begin.wrapping_add(pos) as *const c_char;
 //|     {
 if !reader.HasParseError() {
 //|         return std::optional<tr_variant>{ std::move(top) };
-return Some(top);
+return Some(handler.builder_.finish());
 //|     }
 }
 //|     if (auto err_code = reader.GetParseErrorCode(); err_code == rapidjson::kParseErrorDocumentEmpty)
@@ -669,8 +637,8 @@ return entries;
 //|     void operator()(std::monostate /*unused*/) const
 //|     {
 // [gap: the visitor protocol of tr_variant::visit__2 is not specified by the rulebook; JsonWriter exposes operator_call..operator_call__8 (monostate, nullptr_t, bool, int64_t, double, string_view, Vector, Map) and is passed by value (it is Copy)]
-impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
-    pub fn operator_call(&self, _: ()) {
+impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+    pub fn operator_call(&mut self, _: ()) {
 //|     }
     }
 }
@@ -678,117 +646,106 @@ impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
 //|     void operator()(std::nullptr_t) const
 //|     {
 // [gap: std::nullptr_t parameter written as ()]
-impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
-    pub fn operator_call__2(&self, _: ()) {
+impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+    pub fn operator_call__2(&mut self, _: ()) {
 //|         writer.Null();
-self.with_writer(|w| { w.Null(); });
+self.writer.Null();
 //|     }
     }
 }
 //|
 //|     void operator()(bool const val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
-    pub fn operator_call__3(&self, val: bool) {
+impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+    pub fn operator_call__3(&mut self, val: bool) {
 //|         writer.Bool(val);
-self.with_writer(|w| { w.Bool(val); });
+self.writer.Bool(val);
 //|     }
     }
 }
 //|
 //|     void operator()(int64_t const val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
-    pub fn operator_call__4(&self, val: i64) {
+impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+    pub fn operator_call__4(&mut self, val: i64) {
 //|         writer.Int64(val);
-self.with_writer(|w| { w.Int64(val); });
+self.writer.Int64(val);
 //|     }
     }
 }
 //|
 //|     void operator()(double const val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
-    pub fn operator_call__5(&self, val: f64) {
+impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+    pub fn operator_call__5(&mut self, val: f64) {
 //|         writer.Double(val);
 // [deviation: variant_json.011]
 // [p6-fix: UB-rpc-402] rapidjson writes nothing for NaN/inf, leaving `"key":,`; write JSON null instead
-self.with_writer(|w| { if !val.is_finite() { w.Null(); } else { w.Double(val); } }); // [p6-fix: UB-rpc-402]
+if !val.is_finite() { self.writer.Null(); } else { self.writer.Double(val); } // [p6-fix: UB-rpc-402]
 //|     }
     }
 }
 //|
 //|     void operator()(std::string_view const val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
-    pub fn operator_call__6(&self, val: &[u8]) {
+impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+    pub fn operator_call__6(&mut self, val: &[u8]) {
 //|         // workaround for this issue: in Writer::String() at
 //|         // rapidjson/writer.h:205: `RAPIDJSON_ASSERT(str != 0);`
 //|         // that fails when val.data() is nullptr when val.empty()
 //|         char const* data = std::data(val);
 // a slice's data pointer is never null, so the empty-string workaround below is not needed
 //|         writer.String(data != nullptr ? data : "", std::size(val));
-self.with_writer(|w| { w.String(val); });
+self.writer.String(val);
 //|     }
     }
 }
 //|
 //|     void operator()(tr_variant::Vector const& val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
-    pub fn operator_call__7(&self, val: &tr_variant__Vector) {
+impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+    pub fn operator_call__7(&mut self, val: &tr_variant__Vector) {
 //|         writer.StartArray();
-self.with_writer(|w| { w.StartArray(); });
+self.writer.StartArray();
 //|         for (auto const& child : val)
 //|         {
 for child in val.iter() {
 //|             child.visit(*this);
-child.visit__2(*self);
+child.visit__2(JsonWriter { writer: &mut *self.writer });
 //|         }
 }
 //|         writer.EndArray();
-self.with_writer(|w| { w.EndArray(); });
+self.writer.EndArray();
 //|     }
     }
 }
 //|
 //|     void operator()(tr_variant::Map const& val) const
 //|     {
-impl<WriterT: JsonWriter__WriterT> JsonWriter<WriterT> {
-    pub fn operator_call__8(&self, val: &tr_variant__Map) {
+impl<WriterT: JsonWriter__WriterT> JsonWriter<'_, WriterT> {
+    pub fn operator_call__8(&mut self, val: &tr_variant__Map) {
 //|         writer.StartObject();
-self.with_writer(|w| { w.StartObject(); });
+self.writer.StartObject();
 //|         for (auto const& [key, child] : sorted_entries(val))
 //|         {
 for (key, child) in sorted_entries(val).iter() {
 //|             writer.Key(std::data(key), std::size(key));
-self.with_writer(|w| { w.Key(key); });
+self.writer.Key(key);
 //|             child->visit(*this);
-child.visit__2(*self);
+child.visit__2(JsonWriter { writer: &mut *self.writer });
 //|         }
 }
 //|         writer.EndObject();
-self.with_writer(|w| { w.EndObject(); });
+self.writer.EndObject();
 //|     }
     }
 }
 //| };
 // [deviation: variant_json.013]
-impl<WriterT> JsonWriter<WriterT> {
-    // the only place the writer pointer is dereferenced; the &mut lives for one call of f
-    fn with_writer<R>(&self, f: impl FnOnce(&mut WriterT) -> R) -> R {
-        // SAFETY: writer points at the writer owned by the caller of to_json_string, which outlives this visitor, as in upstream; no other reference to it is live while f runs (visits are sequential).
-        f(unsafe { &mut *self.writer })
-    }
-}
 #[repr(C)]
-pub struct JsonWriter<WriterT> {
-    pub writer: *mut WriterT,
+pub struct JsonWriter<'w, WriterT> {
+    pub writer: &'w mut WriterT,
 }
-impl<WriterT> Clone for JsonWriter<WriterT> {
-    fn clone(&self) -> Self { *self }
-}
-impl<WriterT> Copy for JsonWriter<WriterT> {}
 // [gap: template argument WriterT is one of rapidjson::Writer / rapidjson::PrettyWriter, which share no trait in the shim; JsonWriter__WriterT is the glue trait with one impl per instantiation]
 pub trait JsonWriter__WriterT {
     fn Null(&mut self) -> bool;
@@ -828,17 +785,17 @@ impl<'a, OS: rapidjson::OutputStream> JsonWriter__WriterT for rapidjson::PrettyW
 }
 // [glue: R4.11] tr_variant__Visitor (variant.rs) has one method per alternative of the variant; std::string and std::string_view
 // both select operator()(std::string_view); Vector and Map select operator_call__7/__8 above.
-impl<WriterT: JsonWriter__WriterT> tr_variant__Visitor for JsonWriter<WriterT> {
+impl<WriterT: JsonWriter__WriterT> tr_variant__Visitor for JsonWriter<'_, WriterT> {
     type Output = ();
-    fn operator_call(&mut self, value: &()) { JsonWriter::<WriterT>::operator_call(self, *value) }
-    fn operator_call__2(&mut self, value: &shim::nullptr_t) { JsonWriter::<WriterT>::operator_call__2(self, ()) }
-    fn operator_call__3(&mut self, value: &bool) { JsonWriter::<WriterT>::operator_call__3(self, *value) }
-    fn operator_call__4(&mut self, value: &i64) { JsonWriter::<WriterT>::operator_call__4(self, *value) }
-    fn operator_call__5(&mut self, value: &f64) { JsonWriter::<WriterT>::operator_call__5(self, *value) }
-    fn operator_call__6(&mut self, value: &Vec<u8>) { JsonWriter::<WriterT>::operator_call__6(self, value.as_slice()) }
-    fn operator_call__7(&mut self, value: &[u8]) { JsonWriter::<WriterT>::operator_call__6(self, value) }
-    fn operator_call__8(&mut self, value: &tr_variant__Vector) { JsonWriter::<WriterT>::operator_call__7(self, value) }
-    fn operator_call__9(&mut self, value: &tr_variant__Map) { JsonWriter::<WriterT>::operator_call__8(self, value) }
+    fn operator_call(&mut self, value: &()) { JsonWriter::<'_, WriterT>::operator_call(self, *value) }
+    fn operator_call__2(&mut self, value: &shim::nullptr_t) { JsonWriter::<'_, WriterT>::operator_call__2(self, ()) }
+    fn operator_call__3(&mut self, value: &bool) { JsonWriter::<'_, WriterT>::operator_call__3(self, *value) }
+    fn operator_call__4(&mut self, value: &i64) { JsonWriter::<'_, WriterT>::operator_call__4(self, *value) }
+    fn operator_call__5(&mut self, value: &f64) { JsonWriter::<'_, WriterT>::operator_call__5(self, *value) }
+    fn operator_call__6(&mut self, value: &Vec<u8>) { JsonWriter::<'_, WriterT>::operator_call__6(self, value.as_slice()) }
+    fn operator_call__7(&mut self, value: &[u8]) { JsonWriter::<'_, WriterT>::operator_call__6(self, value) }
+    fn operator_call__8(&mut self, value: &tr_variant__Vector) { JsonWriter::<'_, WriterT>::operator_call__7(self, value) }
+    fn operator_call__9(&mut self, value: &tr_variant__Map) { JsonWriter::<'_, WriterT>::operator_call__8(self, value) }
 }
 //|
 //| template<typename WriterT>
@@ -867,7 +824,7 @@ if self.compact_ {
 // [deviation: variant_json.007]
 let mut writer = rapidjson::Writer::new(&mut buf);
 //|         var.visit(JsonWriter{ writer });
-var.visit__2(JsonWriter { writer: &mut writer as *mut _ });
+var.visit__2(JsonWriter { writer: &mut writer });
 //|     }
 }
 //|     else
@@ -879,7 +836,7 @@ else {
 // [deviation: variant_json.008]
 let mut writer = rapidjson::PrettyWriter::<FmtOutputStream>::new(&mut buf);
 //|         var.visit(JsonWriter{ writer });
-var.visit__2(JsonWriter { writer: &mut writer as *mut _ });
+var.visit__2(JsonWriter { writer: &mut writer });
 //|     }
 }
 //|     return buf.to_string();

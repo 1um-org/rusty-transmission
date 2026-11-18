@@ -673,18 +673,29 @@ impl tr_variant {
         }
 //|         else if constexpr (std::is_same_v<Val, char const*> || std::is_same_v<Val, char*>)
 //|         {
-        impl tr_variant__Val for *const c_char {
+        // The C `char const*` branch is two safe impls: `Option<&CStr>` (None is the C nullptr, stored as "") and `&CStr`.
+        impl<'a> tr_variant__Val for Option<&'a std::ffi::CStr> {
             fn assign_to(self, this: &mut tr_variant) {
 //|             val_.emplace<std::string>(value != nullptr ? value : "");
-                // SAFETY: a non-null `self` is a NUL-terminated C string supplied by the caller, as in upstream.
-                this.val_ = V::Alt5(unsafe { cstr_to_sv(if !self.is_null() { self } else { c"".as_ptr() }) }.to_vec());
+                this.val_ = V::Alt5(self.map_or(&[][..], |c| c.to_bytes()).to_vec());
 //|         }
+            }
+        }
+        // Raw-pointer forms kept for track-C callers (DEFERRED: rpcimpl.rs:1084-2666 and tests/rpc_test.rs pass `c"..".as_ptr()`); new code uses `Option<&CStr>`.
+        impl tr_variant__Val for *const c_char {
+            fn assign_to(self, this: &mut tr_variant) {
+                // SAFETY: a non-null `self` is a NUL-terminated C string supplied by the caller, as in upstream.
+                this.val_ = V::Alt5(unsafe { cstr_to_sv(self) }.to_vec());
             }
         }
         impl tr_variant__Val for *mut c_char {
             fn assign_to(self, this: &mut tr_variant) {
-                // SAFETY: a non-null `self` is a NUL-terminated C string supplied by the caller, as in upstream.
-                this.val_ = V::Alt5(unsafe { cstr_to_sv(if !self.is_null() { self as *const c_char } else { c"".as_ptr() }) }.to_vec());
+                (self as *const c_char).assign_to(this);
+            }
+        }
+        impl<'a> tr_variant__Val for &'a std::ffi::CStr {
+            fn assign_to(self, this: &mut tr_variant) {
+                this.val_ = V::Alt5(self.to_bytes().to_vec());
             }
         }
 //|         // note: std::is_integral_v<bool> is true, so this check
@@ -1423,6 +1434,12 @@ impl tr_variant_serde {
 //|     }
     }
 }
+impl tr_variant_serde {
+    /// `end() - std::data(input)`: the offset of `end()` from the start of the parsed `input` (address arithmetic only).
+    pub fn end_offset(&self, input: &[u8]) -> isize {
+        (self.end_ as usize as isize).wrapping_sub(input.as_ptr() as usize as isize)
+    }
+}
 //|
 //|     // ---
 //|
@@ -1971,11 +1988,11 @@ impl tr_variant {
 //|
 //| tr_variant* tr_variantDictFind(tr_variant* const var, tr_quark key)
 //| {
-pub fn tr_variantDictFind(mut var: Option<&mut tr_variant>, key: tr_quark) -> *mut tr_variant {
+pub fn tr_variantDictFind(var: Option<&mut tr_variant>, key: tr_quark) -> Option<&mut tr_variant> {
 //|     if (auto* const map = var != nullptr ? var->get_if<tr_variant::MapIndex>() : nullptr; map != nullptr)
 //|     {
     {
-        let map = if var.is_some() { var.as_mut().unwrap().get_if__3::<{ tr_variant::MapIndex.0 as usize }>() } else { None };
+        let map = var.and_then(|v| v.get_if__3::<{ tr_variant::MapIndex.0 as usize }>());
         if let Some(map) = map {
 //|         if (auto iter = map->find(key); iter != std::end(*map))
 //|         {
@@ -1983,7 +2000,7 @@ pub fn tr_variantDictFind(mut var: Option<&mut tr_variant>, key: tr_quark) -> *m
                 let mut iter = map.find(key);
                 if iter != map.end() {
 //|             return &iter->second;
-                    return &mut map.vec_[iter].1 as *mut tr_variant;
+                    return Some(&mut map.vec_[iter].1);
 //|         }
                 }
             }
@@ -1992,7 +2009,7 @@ pub fn tr_variantDictFind(mut var: Option<&mut tr_variant>, key: tr_quark) -> *m
     }
 //|
 //|     return {};
-    return std::ptr::null_mut();
+    return None;
 //| }
 }
 //|
@@ -2124,10 +2141,9 @@ pub fn tr_variantGetReal(var: Option<&tr_variant>, setme: Option<&mut f64>) -> b
 //| {
 pub fn tr_variantDictFindInt(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut i64>) -> bool {
 //|     auto const* const child = tr_variantDictFind(var, key);
-    let child = tr_variantDictFind(var, key) as *const tr_variant;
+    let child = tr_variantDictFind(var, key);
 //|     return tr_variantGetInt(child, setme);
-    // SAFETY: child is null or points to a live variant inside var.
-    return tr_variantGetInt(unsafe { child.as_ref() }, setme);
+    return tr_variantGetInt(child.map(|c| &*c), setme);
 //| }
 }
 //|
@@ -2135,10 +2151,9 @@ pub fn tr_variantDictFindInt(var: Option<&mut tr_variant>, key: tr_quark, setme:
 //| {
 pub fn tr_variantDictFindBool(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut bool>) -> bool {
 //|     auto const* const child = tr_variantDictFind(var, key);
-    let child = tr_variantDictFind(var, key) as *const tr_variant;
+    let child = tr_variantDictFind(var, key);
 //|     return tr_variantGetBool(child, setme);
-    // SAFETY: child is null or points to a live variant inside var.
-    return tr_variantGetBool(unsafe { child.as_ref() }, setme);
+    return tr_variantGetBool(child.map(|c| &*c), setme);
 //| }
 }
 //|
@@ -2146,10 +2161,9 @@ pub fn tr_variantDictFindBool(var: Option<&mut tr_variant>, key: tr_quark, setme
 //| {
 pub fn tr_variantDictFindReal(var: Option<&mut tr_variant>, key: tr_quark, setme: Option<&mut f64>) -> bool {
 //|     auto const* const child = tr_variantDictFind(var, key);
-    let child = tr_variantDictFind(var, key) as *const tr_variant;
+    let child = tr_variantDictFind(var, key);
 //|     return tr_variantGetReal(child, setme);
-    // SAFETY: child is null or points to a live variant inside var.
-    return tr_variantGetReal(unsafe { child.as_ref() }, setme);
+    return tr_variantGetReal(child.map(|c| &*c), setme);
 //| }
 }
 //|
@@ -2157,10 +2171,9 @@ pub fn tr_variantDictFindReal(var: Option<&mut tr_variant>, key: tr_quark, setme
 //| {
 pub fn tr_variantDictFindStrView<'s>(var: Option<&'s mut tr_variant>, key: tr_quark, setme: Option<&mut &'s [u8]>) -> bool {
 //|     auto const* const child = tr_variantDictFind(var, key);
-    let child = tr_variantDictFind(var, key) as *const tr_variant;
+    let child = tr_variantDictFind(var, key);
 //|     return tr_variantGetStrView(child, setme);
-    // SAFETY: child is null or points to a live variant inside var.
-    return tr_variantGetStrView(unsafe { child.as_ref() }, setme);
+    return tr_variantGetStrView(child.map(|c| &*c), setme);
 //| }
 }
 //|
@@ -2170,11 +2183,10 @@ pub fn tr_variantDictFindList(var: Option<&mut tr_variant>, key: tr_quark, setme
 //|     if (auto* const res = tr_variantDictFind(var, key); res != nullptr && res->holds_alternative<tr_variant::Vector>())
 //|     {
     {
-        let res = tr_variantDictFind(var, key);
-        // SAFETY: res, when non-null, points to a live variant inside var.
-        if !res.is_null() && unsafe { (*res).holds_alternative::<tr_variant__Vector>() } {
+        let res = tr_variantDictFind(var, key).filter(|r| r.holds_alternative::<tr_variant__Vector>());
+        if let Some(res) = res {
 //|         *setme = res;
-            *setme = res;
+            *setme = res as *mut tr_variant;
 //|         return true;
             return true;
 //|     }
@@ -2192,11 +2204,10 @@ pub fn tr_variantDictFindDict(var: Option<&mut tr_variant>, key: tr_quark, setme
 //|     if (auto* const res = tr_variantDictFind(var, key); res != nullptr && res->holds_alternative<tr_variant::Map>())
 //|     {
     {
-        let res = tr_variantDictFind(var, key);
-        // SAFETY: res, when non-null, points to a live variant inside var.
-        if !res.is_null() && unsafe { (*res).holds_alternative::<tr_variant__Map>() } {
+        let res = tr_variantDictFind(var, key).filter(|r| r.holds_alternative::<tr_variant__Map>());
+        if let Some(res) = res {
 //|         *setme = res;
-            *setme = res;
+            *setme = res as *mut tr_variant;
 //|         return true;
             return true;
 //|     }
@@ -2212,10 +2223,9 @@ pub fn tr_variantDictFindDict(var: Option<&mut tr_variant>, key: tr_quark, setme
 //| {
 pub fn tr_variantDictFindRaw(var: Option<&mut tr_variant>, key: tr_quark, setme_raw: &mut *const u8, setme_len: &mut usize) -> bool {
 //|     auto const* const child = tr_variantDictFind(var, key);
-    let child = tr_variantDictFind(var, key) as *const tr_variant;
+    let child = tr_variantDictFind(var, key);
 //|     return tr_variantGetRaw(child, setme_raw, setme_len);
-    // SAFETY: child is null or points to a live variant inside var.
-    return tr_variantGetRaw(unsafe { child.as_ref() }, setme_raw, setme_len);
+    return tr_variantGetRaw(child.map(|c| &*c), setme_raw, setme_len);
 //| }
 }
 //|
@@ -2223,10 +2233,9 @@ pub fn tr_variantDictFindRaw(var: Option<&mut tr_variant>, key: tr_quark, setme_
 //| {
 pub fn tr_variantDictFindRaw__2(var: Option<&mut tr_variant>, key: tr_quark, setme_raw: &mut *const u8, setme_len: &mut usize) -> bool {
 //|     auto const* const child = tr_variantDictFind(var, key);
-    let child = tr_variantDictFind(var, key) as *const tr_variant;
+    let child = tr_variantDictFind(var, key);
 //|     return tr_variantGetRaw(child, setme_raw, setme_len);
-    // SAFETY: child is null or points to a live variant inside var.
-    return tr_variantGetRaw(unsafe { child.as_ref() }, setme_raw, setme_len);
+    return tr_variantGetRaw(child.map(|c| &*c), setme_raw, setme_len);
 //| }
 }
 //|
@@ -2633,5 +2642,102 @@ impl tr_variant_serde {
 //|     return true;
         return true;
 //| }
+    }
+}
+
+/// Owned-stack tree builder shared by the benc and JSON parsers (UNS-12). Open containers live in
+/// `stack` by value; a finished container moves into its parent (or into `top`), so no pointer into
+/// a half-built tree is ever held. Insertion order into each parent is the order the values start,
+/// as with the upstream in-place builder, because a child finishes before its next sibling starts.
+#[derive(Debug, Default)]
+pub(crate) struct tr_variant_builder {
+    top: tr_variant,
+    stack: Vec<tr_variant_builder_frame>,
+    key: Option<tr_variant__MapKey>,
+}
+#[derive(Debug)]
+struct tr_variant_builder_frame {
+    node: tr_variant,
+    slot: tr_variant_builder_slot,
+}
+#[derive(Debug)]
+enum tr_variant_builder_slot {
+    Top,
+    List,
+    Map(tr_variant__MapKey),
+}
+impl tr_variant_builder {
+    pub(crate) fn new() -> Self {
+        Self { top: tr_variant::new(), stack: Vec::new(), key: None }
+    }
+    /// Number of open containers.
+    pub(crate) fn depth(&self) -> usize {
+        self.stack.len()
+    }
+    /// The innermost open container.
+    pub(crate) fn last_mut(&mut self) -> Option<&mut tr_variant> {
+        self.stack.last_mut().map(|f| &mut f.node)
+    }
+    /// Remembers the key of the next value of the innermost open map.
+    pub(crate) fn set_key(&mut self, key: tr_variant__MapKey) {
+        self.key = Some(key);
+    }
+    /// Where the next value goes; `None` when the parent is a map and no key is pending.
+    fn take_slot(&mut self) -> Option<tr_variant_builder_slot> {
+        match self.stack.last() {
+            None => Some(tr_variant_builder_slot::Top),
+            Some(f) if f.node.holds_alternative::<tr_variant__Vector>() => Some(tr_variant_builder_slot::List),
+            Some(f) if f.node.holds_alternative::<tr_variant__Map>() => self.key.take().map(tr_variant_builder_slot::Map),
+            Some(_) => None,
+        }
+    }
+    fn insert(&mut self, slot: tr_variant_builder_slot, value: tr_variant) {
+        match slot {
+            tr_variant_builder_slot::Top => self.top = value,
+            tr_variant_builder_slot::List => {
+                if let Some(vec) = self.stack.last_mut().and_then(|f| f.node.get_if::<tr_variant__Vector>()) {
+                    vec.push(value);
+                }
+            }
+            tr_variant_builder_slot::Map(key) => {
+                if let Some(map) = self.stack.last_mut().and_then(|f| f.node.get_if::<tr_variant__Map>()) {
+                    *map.operator_index_key(key) = value;
+                }
+            }
+        }
+    }
+    /// Adds a finished scalar; false when there is no slot for it.
+    pub(crate) fn leaf(&mut self, value: tr_variant) -> bool {
+        match self.take_slot() {
+            Some(slot) => {
+                self.insert(slot, value);
+                true
+            }
+            None => false,
+        }
+    }
+    /// Opens `container` (an empty list or map) in the next slot; false when there is no slot.
+    pub(crate) fn push(&mut self, container: tr_variant) -> bool {
+        match self.take_slot() {
+            Some(slot) => {
+                self.stack.push(tr_variant_builder_frame { node: container, slot });
+                true
+            }
+            None => false,
+        }
+    }
+    /// Closes the innermost container and moves it into its parent; false when none is open.
+    pub(crate) fn pop(&mut self) -> bool {
+        match self.stack.pop() {
+            Some(frame) => {
+                self.insert(frame.slot, frame.node);
+                true
+            }
+            None => false,
+        }
+    }
+    /// The finished tree.
+    pub(crate) fn finish(self) -> tr_variant {
+        self.top
     }
 }

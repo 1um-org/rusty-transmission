@@ -504,8 +504,8 @@ let mut serde = tr_variant_serde::json();
 serde.inplace();
 //|
 //|     auto var = serde.parse({ nullptr, 0U });
-// SAFETY: the length is 0, so slice_from_raw_parts returns an empty slice without reading the null pointer
-let var = serde.parse(unsafe { shim::slice_from_raw_parts(std::ptr::null::<u8>(), 0) });
+// [gap: a Rust slice has no null form; `shim::slice_from_raw_parts(null, 0)` returned this same empty slice]
+let var = serde.parse(&[]);
 //|     EXPECT_FALSE(var);
 EXPECT_FALSE!(var.is_some());
 //|
@@ -519,11 +519,10 @@ let mut buf: Vec<u8> = Vec::new();
 //|         buf.resize(tr_rand_int(1024U));
 buf.resize(tr_rand_int(1024u32) as usize, Default::default());
 //|         tr_rand_buffer(std::data(buf), std::size(buf));
-tr_rand_buffer(buf.as_mut_ptr() as *mut c_void, buf.len());
+tr_rand_buffer_slice(&mut buf);
 //|
 //|         (void)serde.parse({ std::data(buf), std::size(buf) });
-// SAFETY: buf.as_ptr() and buf.len() describe the live Vec buffer
-let _ = serde.parse(unsafe { shim::slice_from_raw_parts(buf.as_ptr(), buf.len()) });
+let _ = serde.parse(&buf);
 //|     }
 i = i.wrapping_add(1);
     }
