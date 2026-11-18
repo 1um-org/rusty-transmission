@@ -163,6 +163,7 @@ return dir;
 //|
 //|     struct passwd pwent = {};
 // [gap: std::env::home_dir does the getpwuid_r lookup (growing its buffer on ERANGE); HOME is empty here]
+// [deviation: platform.010] UNS-15: std::env::home_dir replaces getpwuid_r (same HOME-first order; no 4 KiB buffer)
 //|     struct passwd* pw = nullptr;
 //|     auto buf = std::array<char, 4096>{};
 //|     getpwuid_r(getuid(), &pwent, std::data(buf), std::size(buf), &pw);

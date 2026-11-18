@@ -149,6 +149,7 @@ let mut out: Vec<u8> = r#in.as_ref().to_vec();
 //|     std::for_each(std::begin(out), std::end(out), [](char& ch) { ch = std::tolower(ch); });
 // [gap: stl for_each]
 // [upstream-bug: UB-utils-001]
+// [deviation: utils.111] UNS-15: ASCII-only case mapping (C locale behaviour); upstream std::tolower follows the process locale in 8-bit locales
 out.make_ascii_lowercase();
 //|     return out;
 return out;
@@ -164,6 +165,7 @@ let mut out: Vec<u8> = r#in.as_ref().to_vec();
 //|     std::for_each(std::begin(out), std::end(out), [](char& ch) { ch = std::toupper(ch); });
 // [gap: stl for_each]
 // [upstream-bug: UB-utils-001]
+// [deviation: utils.111] UNS-15: ASCII-only case mapping (C locale behaviour); upstream std::toupper follows the process locale in 8-bit locales
 out.make_ascii_uppercase();
 //|     return out;
 return out;
