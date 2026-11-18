@@ -1,0 +1,29 @@
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestSameBlockTwice	clean
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPieceAfterPieceCompleted	clean
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBadPieceResetsPiece	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestBlockAfterBlockCompleted	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotChokeResetsRequestedBlocks	other (rc=1)
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBitfieldIncrementsReplication	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBlockResortsPiece	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveAllDoesNotAffectOrder	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveIncrementsReplication	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResetsBlock	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResortsPiece	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_peerDisconnectDecrementsReplication	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentCancelResetsBlocks	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAdd	UB: read access through <wildcard> at alloc65602[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAddHad	UB: read access through <wildcard> at alloc65420[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentRequestsResortsPiece	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPieceResortsCandidates	timeout
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingPriorityResortsCandidates	UB: read access through <wildcard> at alloc65604[0x40] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListRemove	UB: read access through <wildcard> at alloc65443[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselected2ConsecutivePieces	UB: read access through <wildcard> at alloc65525[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselectedPiece	UB: read access through <wildcard> at alloc65575[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPiece	UB: read access through <wildcard> at alloc65603[0x20] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGot2ConsectutiveBadPieces	UB: read access through <wildcard> at alloc65501[0x20] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPieceSurroundingCompleted	UB: read access through <wildcard> at alloc65728[0x20] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelected2ConsecutivePieces	UB: read access through <wildcard> at alloc65472[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelectedPiece	UB: read access through <wildcard> at alloc65645[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPreviouslyCompletedPieceCorrupted	UB: read access through <wildcard> at alloc65507[0x20] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18
+tests::buffer_test::BufferTest_Numbers	clean
+tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingSequentialDownloadResortsCandidates	timeout

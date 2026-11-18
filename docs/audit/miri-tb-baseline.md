@@ -344,3 +344,53 @@ The observable.rs site (`observable.rs:197:32`) is the main TB-only site; the TB
 | `remove_test::RemoveTest_RemovesLeftoverJunk` | clean | clean | - |
 | `remove_test::RemoveTest_LeavesSiblingsAlone` | clean | clean | - |
 | `remove_test::RemoveTest_PreservesDirectoryHierarchyIfPossible` | clean | clean | - |
+
+## Re-run on port 5f2a1f78 (A29, 2026-11-18)
+
+Commit under test: port 5f2a1f78 (code identical to 973e1132). Only the 28 TB-only UB rows above plus `BufferTest_Numbers` were re-run. Old TB column = the table above; new TB/SB from the re-run. Frame = first `crates/libtransmission/src` frame in Miri's trace (file:line:col). Verdicts: TB-UB-PROJECT = UB under TB with the project frame; OTHER = timeout (600 s) or a non-UB exit; FIXED = clean under TB.
+
+Commands:
+
+```
+# gate root: target/wt/A29-miri (detached 5f2a1f78; upstream/third-party and upstream/web/public_html cloned; stale tr-*-sys build dirs removed in the gate copy)
+MIRI_TREE=1 MIRI_ONLY='<anchored regex of the 28 names + buffer_test::BufferTest_Numbers>' MIRI_TIMEOUT=600 MIRI_JOBS=4 scripts/miri.sh peer_mgr_wishlist_test buffer_test   # TB
+MIRI_ONLY='<same regex>' MIRI_TIMEOUT=600 MIRI_JOBS=4 scripts/miri.sh peer_mgr_wishlist_test buffer_test                             # SB
+```
+
+Logs: `ci-logs/miri-A29-tb28.log` (rc 1), `ci-logs/miri-A29-tb28.tsv`, `ci-logs/miri-A29-sb28.log` (rc 1), `ci-logs/miri-A29-sb28.tsv`. Per-test Miri output in the gate copy (`target/linux-nightly/miri-out/`, not committed).
+
+| Test | Old TB (doc) | New TB | New SB | First project frame | Miri error kind | Verdict |
+|---|---|---|---|---|---|---|
+| `buffer_test::BufferTest_Numbers` | clean | clean | clean | - | - | clean under TB and SB (no change) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestBlockAfterBlockCompleted` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPieceAfterPieceCompleted` | UB | clean | clean | - | - | FIXED |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestSameBlockTwice` | UB | clean | clean | - | - | FIXED |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBadPieceResetsPiece` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBitfieldIncrementsReplication` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBlockResortsPiece` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_gotChokeResetsRequestedBlocks` | UB | other (rc=1) | timeout | - | - | OTHER: other (rc=1) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveAllDoesNotAffectOrder` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveIncrementsReplication` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResetsBlock` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResortsPiece` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_peerDisconnectDecrementsReplication` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_sentCancelResetsBlocks` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_sentRequestsResortsPiece` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPieceResortsCandidates` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAdd` | UB | UB: read access through <wildcard> at alloc65602[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAddHad` | UB | UB: read access through <wildcard> at alloc65420[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListRemove` | UB | UB: read access through <wildcard> at alloc65443[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_settingPriorityResortsCandidates` | UB | UB: read access through <wildcard> at alloc65604[0x40] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_settingSequentialDownloadResortsCandidates` | UB | timeout | timeout | - | - | OTHER: timeout (600 s) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselected2ConsecutivePieces` | UB | UB: read access through <wildcard> at alloc65525[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselectedPiece` | UB | UB: read access through <wildcard> at alloc65575[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGot2ConsectutiveBadPieces` | UB | UB: read access through <wildcard> at alloc65501[0x20] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPiece` | UB | UB: read access through <wildcard> at alloc65603[0x20] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPieceSurroundingCompleted` | UB | UB: read access through <wildcard> at alloc65728[0x20] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPreviouslyCompletedPieceCorrupted` | UB | UB: read access through <wildcard> at alloc65507[0x20] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelected2ConsecutivePieces` | UB | UB: read access through <wildcard> at alloc65472[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+| `peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelectedPiece` | UB | UB: read access through <wildcard> at alloc65645[0xc0] is forbidden @ /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/cell.rs:560:18 | timeout | crates/libtransmission/src/crypto_utils_openssl.rs:381:29 | read access through \<wildcard\> forbidden (in openssl rand_bytes, via tr_rand_buffer_crypto) | TB-UB-PROJECT (crypto_utils_openssl.rs) |
+
+Old TB frames in the table above (observable.rs:197:32, peer_mgr_wishlist.rs:1274:8, or none) are replaced by the new frame: all 12 new UB rows point at `crypto_utils_openssl.rs:381:29` (`openssl::rand::rand_bytes` in vendor/openssl is frame 0; the project frame is the first in-crate frame).
+
+Counts (29 tests): TB-UB-PROJECT 12, FIXED 2 (doesNotRequestPieceAfterPieceCompleted, doesNotRequestSameBlockTwice), OTHER 14 (13 timeout, 1 rc=1 gotChokeResetsRequestedBlocks), BufferTest_Numbers clean under TB and SB (row unchanged, the same as the doc). SB: 3 clean, 26 timeout, 0 UB.
