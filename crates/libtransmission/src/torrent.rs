@@ -1,4 +1,4 @@
-#![deny(clippy::not_unsafe_ptr_arg_deref)] // BUG-13: no public fn dereferences a raw pointer argument
+#![deny(clippy::not_unsafe_ptr_arg_deref)] // [deviation: torrent.591] BUG-13: no public fn dereferences a raw pointer argument
 use crate::*;
 //@ upstream: libtransmission/torrent.h
 //| // This file Copyright © Mnemosyne LLC.
@@ -2862,7 +2862,7 @@ impl tr_torrent {
     }
 }
 
-// BUG-13: the `int volatile* setme_state` of set_location: an atomic the caller keeps alive (leaked or shared) until the move ends.
+// [deviation: torrent.592] BUG-13: the `int volatile* setme_state` of set_location: an atomic the caller keeps alive (leaked or shared) until the move ends.
 pub type tr_torrent__LocationState = Option<&'static std::sync::atomic::AtomicI32>;
 
 #[repr(C)]
@@ -2954,7 +2954,7 @@ pub struct tr_torrent {
 pub fn tr_isTorrent(tor: &tr_torrent) -> bool {
 //| {
 //|     return tor != nullptr && tor->session != nullptr;
-// BUG-13: `tor` is a reference, so the `tor != nullptr` half of the upstream test is the type; a torrent without a session still fails the test.
+// [deviation: torrent.591] BUG-13: `tor` is a reference, so the `tor != nullptr` half of the upstream test is the type; a torrent without a session still fails the test.
 return !tor.session.is_null();
 //| }
 }
@@ -3245,7 +3245,7 @@ impl tr_torrent__Error {
 //| {
 pub fn tr_torrentName(tor: &tr_torrent) -> *const std::ffi::c_char {
 //|     return tor != nullptr ? tor->name().c_str() : "";
-// BUG-13: `tor` is a reference, so the `tor != nullptr` branch is the type.
+// [deviation: torrent.591] BUG-13: `tor` is a reference, so the `tor != nullptr` branch is the type.
 // [deviation: torrent.201] upstream returns `name().c_str()`; the Rust torrent keeps one NUL-terminated copy of its name in `name_c_` (D-106(b)), a field of struct tr_torrent (torrent.550).
     return tor.name_c_.as_ptr();
 //| }
@@ -3255,7 +3255,7 @@ pub fn tr_torrentName(tor: &tr_torrent) -> *const std::ffi::c_char {
 //| {
 pub fn tr_torrentId(tor: &tr_torrent) -> tr_torrent_id_t {
 //|     return tor != nullptr ? tor->id() : -1;
-    // BUG-13: `tor` is a reference, so the `tor != nullptr` branch is the type.
+    // [deviation: torrent.591] BUG-13: `tor` is a reference, so the `tor != nullptr` branch is the type.
     return tor.id();
 //| }
 }
@@ -4078,7 +4078,7 @@ return tr_sys_path_remove(filename, error);
 //| void freeTorrent(tr_torrent* tor)
 //| {
 pub fn freeTorrent(tor: Box<tr_torrent>) {
-// BUG-13: the torrent is owned here. The doomed_ observers re-enter it by id through the session, so no `Box`/`&mut` may be live during the emit: the Box is released to a raw pointer now and rebuilt for the final drop.
+// [deviation: torrent.591] BUG-13: the torrent is owned here. The doomed_ observers re-enter it by id through the session, so no `Box`/`&mut` may be live during the emit: the Box is released to a raw pointer now and rebuilt for the final drop.
 let tor: *mut tr_torrent = Box::into_raw(tor);
 //|     auto const lock = tor->unique_lock();
 // SAFETY: tor is a live torrent, as upstream
@@ -5097,8 +5097,8 @@ impl tr_torrent {
 //|         {
         if let Some(state) = setme_state {
 //|             *setme_state = TR_LOC_MOVING;
-        // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
-        // [deviation: torrent.554] BUG-13: the `int volatile*` is an `AtomicI32` the caller keeps (a leaked or shared one); a sequentially consistent store replaces the volatile write.
+        // [deviation: torrent.592] upstream int volatile* store: an AtomicI32 store (BUG-13), no longer write_volatile.
+        // [deviation: torrent.592] BUG-13: the `int volatile*` is an `AtomicI32` the caller keeps (a leaked or shared one); a sequentially consistent store replaces the volatile write.
         state.store(TR_LOC_MOVING as i32, std::sync::atomic::Ordering::SeqCst);
 //|         }
         }
@@ -5164,8 +5164,8 @@ impl tr_torrent {
 //|     {
         if let Some(state) = setme_state {
 //|         *setme_state = ok ? TR_LOC_DONE : TR_LOC_ERROR;
-        // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
-        // [deviation: torrent.554] BUG-13: atomic store, see above.
+        // [deviation: torrent.592] upstream int volatile* store: an AtomicI32 store (BUG-13), no longer write_volatile.
+        // [deviation: torrent.592] BUG-13: atomic store, see above.
         state.store(if ok { TR_LOC_DONE as i32 } else { TR_LOC_ERROR as i32 }, std::sync::atomic::Ordering::SeqCst);
 //|     }
         }
@@ -5222,8 +5222,8 @@ impl tr_torrent {
 //|     {
         if let Some(state) = setme_state {
 //|         *setme_state = TR_LOC_MOVING;
-        // [deviation: torrent.554] upstream int volatile* store: ptr::write_volatile (D-111(e)).
-        // [deviation: torrent.554] BUG-13: atomic store, see above.
+        // [deviation: torrent.592] upstream int volatile* store: an AtomicI32 store (BUG-13), no longer write_volatile.
+        // [deviation: torrent.592] BUG-13: atomic store, see above.
         state.store(TR_LOC_MOVING as i32, std::sync::atomic::Ordering::SeqCst);
 //|     }
         }
@@ -5239,7 +5239,7 @@ impl tr_torrent {
             unsafe { (*this).set_location_in_session_thread(&loc, move_from_old_path, state_p) };
         }, move || {
             if let Some(state) = state_p {
-                // [deviation: torrent.554] BUG-13: atomic store, see above.
+                // [deviation: torrent.592] BUG-13: atomic store, see above.
                 state.store(TR_LOC_ERROR as i32, std::sync::atomic::Ordering::SeqCst);
             }
         });
@@ -5829,7 +5829,7 @@ pub fn tr_torrentPeers(tor: &tr_torrent) -> Box<[tr_peer_stat]> {
 tr_return_val_if_fail!(tr_isTorrent(tor), Box::default());
 //|
 //|     return tr_peerMgrPeerStats(tor, peer_count);
-// BUG-13: the out-param `peer_count` is the length of the returned slice, which owns the stats (it replaces the leaked thin pointer and `tr_torrentPeersFree`).
+// [deviation: torrent.593] BUG-13: the out-param `peer_count` is the length of the returned slice, which owns the stats (it replaces the leaked thin pointer and `tr_torrentPeersFree`).
 let mut peer_count: usize = 0;
 let peers = tr_peerMgrPeerStats(tor as *const tr_torrent, &mut peer_count);
 // SAFETY: tr_peerMgrPeerStats returns the thin pointer of a leaked Box<[tr_peer_stat]> of `peer_count` entries; it is rebuilt here once and owned by the result.
@@ -5841,7 +5841,7 @@ return unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(peers, peer_cou
 //| {
 pub fn tr_torrentPeersFree(peer_stats: Box<[tr_peer_stat]>) {
 //|     delete[] peer_stats;
-// [deviation: torrent.353] BUG-13: the slice owns its stats; dropping it is `delete[]` (a null `peer_stats` cannot exist).
+// [deviation: torrent.593] BUG-13: the slice owns its stats; dropping it is `delete[]` (a null `peer_stats` cannot exist).
 drop(peer_stats);
 //| }
 }
@@ -7725,7 +7725,7 @@ pub fn tr_torrentRenamePath(
 tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     oldpath = oldpath != nullptr ? oldpath : "";
-// BUG-13: `oldpath` and `newname` are slices (an absent path is the empty slice, as `!= nullptr ? .. : ""`).
+// [deviation: torrent.591] BUG-13: `oldpath` and `newname` are slices (an absent path is the empty slice, as `!= nullptr ? .. : ""`).
 //|     newname = newname != nullptr ? newname : "";
 //|
 //|     tor->rename_path(oldpath, newname, std::move(callback), callback_user_data);
@@ -7750,7 +7750,7 @@ pub fn tr_torrentSetFilePriorities(
 tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->set_file_priorities(files, file_count, priority);
-// BUG-13: the `&mut` is live for the whole call, so the signals are only queued here (BUG-11c order: never emit under a live `&mut`); the caller drains them with `tr_torrent::emit_pending_signals` after the borrow ends.
+// [deviation: torrent.591] BUG-13: the `&mut` is live for the whole call, so the signals are only queued here (BUG-11c order: never emit under a live `&mut`); the caller drains them with `tr_torrent::emit_pending_signals` after the borrow ends.
 tor.set_file_priorities_queued(files.as_ptr(), files.len() as tr_file_index_t, priority);
 
 //| }

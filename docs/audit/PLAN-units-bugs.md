@@ -167,7 +167,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `torrent.rs:4158-4164, 4408-4440, 5134-5141, 7588-7600, 6064-6082, 3617-3639, 4783, 6262-6306, 1703, 1789, 832-834, 5773-5779`; `torrent_ctor.rs:602`; `completion.rs:624-650`.
 - Low-medium · G0, GS (u8-move, u8-rename), GRPC · BUG-15a (SessionPtr), BUG-05 · n (torrent.rs) · sonnet · M
 
-### BUG-13 torrent "C-API" takes references: A03-B11 (= torrent R2)
+### BUG-13 torrent "C-API" takes references: A03-B11 (= torrent R2) (done, C40)
 - What: the 70 `tr_torrent*` fns + 27 others take `&tr_torrent`/`&mut tr_torrent`/slices, lookups return `Option<&mut tr_torrent>`, out-params become returns, names kept; `freeTorrent`/`tr_ctorFree` take `Box`; enable `clippy::not_unsafe_ptr_arg_deref` for torrent.rs, torrent_ctor.rs, torrents.rs, completion.rs. Null-torrent probes in `tests/torrents_test.rs:60-311` become `None` probes (same assertions).
 - Where: `torrent.rs:2840-3990, 5150-5830, 6860-7670`; `torrent_ctor.rs:558-564, 597, 717-722`; `torrents.rs:332-355, 398, 435`; callers `rpcimpl.rs`, `crates/daemon`, `crates/utils`, tests.
 - Low-medium (mechanical, compiler-driven) · G0, GRPC (byte-equal), GL · BUG-11c, BUG-12 · n · sonnet · L

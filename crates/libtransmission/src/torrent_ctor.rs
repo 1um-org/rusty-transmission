@@ -1,4 +1,4 @@
-#![deny(clippy::not_unsafe_ptr_arg_deref)] // BUG-13: no public fn dereferences a raw pointer argument
+#![deny(clippy::not_unsafe_ptr_arg_deref)] // [deviation: torrent_ctor.106] BUG-13: no public fn dereferences a raw pointer argument
 use crate::*;
 use std::ffi::c_char;
 //@ upstream: libtransmission/torrent-ctor.h
@@ -594,7 +594,7 @@ impl tr_ctor {
         };
 //|     set_download_dir(TR_FALLBACK, session->downloadDir());
         // [deviation: torrent_ctor.104]
-        // BUG-13: `session` is a reference.
+        // [deviation: torrent_ctor.106] BUG-13: `session` is a reference.
         this.set_download_dir(TR_FALLBACK, session.downloadDir());
 //|     set_paused(TR_FALLBACK, session->shouldPauseAddedTorrents());
         this.set_paused(TR_FALLBACK, session.shouldPauseAddedTorrents());
@@ -717,7 +717,7 @@ pub fn tr_ctorNew(session: &tr_session) -> Box<tr_ctor> {
 //| {
 pub fn tr_ctorFree(ctor: Box<tr_ctor>) {
 //|     delete ctor;
-    // [deviation: torrent_ctor.102] BUG-13: the ctor is owned, so the `delete` is the drop (a null ctor cannot exist).
+    // [deviation: torrent_ctor.106] BUG-13: the ctor is owned, so the `delete` is the drop (a null ctor cannot exist).
     drop(ctor);
 //| }
 }

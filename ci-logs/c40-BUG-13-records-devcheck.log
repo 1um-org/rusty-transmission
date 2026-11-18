@@ -1,0 +1,10 @@
+checked 1768 DEV rows, 189 WITHDRAWN, active 1579, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+DEVCHECK_RC=0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+BUILD_RC=0
