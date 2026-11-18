@@ -1961,9 +1961,20 @@ TEST_F!(RpcTest, Bug19TorrentAddNumericRange, |this| {
 });
 
 // RW-23 behaviour locks (not translated from upstream): the HTTP edge of the RPC server over a real loopback socket.
+// The OS may hand the same ephemeral port to two binds once the first listener is dropped, so a plain
+// bind-and-drop is not unique (even within one test, and across tests on parallel threads). Every port
+// returned here is remembered for the life of the process and never returned twice.
 fn rw23_free_port() -> u16 {
-    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    l.local_addr().unwrap().port()
+    static HANDED_OUT: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+    loop {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let mut seen = HANDED_OUT.lock().unwrap();
+        if !seen.contains(&port) {
+            seen.push(port);
+            return port;
+        }
+    }
 }
 
 fn rw23_connect(port: u16) -> Option<std::net::TcpStream> {
