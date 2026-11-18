@@ -1046,3 +1046,10 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 
 ## Fixed in audit (BUG-10 rest)
 - TORRENT-XTHREAD (residual after D-2301): fixed in audit (BUG-10 rest, D-3621). on_verify_started and on_verify_done set verify_state_ on the verify worker thread; the write is now posted to the session thread (post_verify_state, FIFO with the on_piece_checked post). Test SessionTest_c30Bug10VerifyStateIsWrittenOnSessionThread. DEV torrent.589.
+## Fixed in audit (BUG-44)
+- A12-B2: fixed in audit (BUG-44, D-3710). tr_truncd formatted into a 128-byte stack buffer and overflowed on huge values; it now builds a String cut at 127 characters, as before, with no stack write. DEV utils.104.
+- A12-B5: fixed in audit (BUG-44, D-3710). tr_file_save set umask(0) and fchmod'ed a temp file, and left it behind on failure; the temp file is now created with create_new and mode 0666 and removed on failure. DEV utils.106.
+- A12-B6: fixed in audit (BUG-44, D-3710). tr_file_read failed on a stale error in the caller's tr_error and truncated large sizes; it now decides from the stat result and returns EFBIG. DEV utils.105.
+- A12-B7: fixed in audit (BUG-44, D-3710). tr_num_parse_range kept the values parsed before a malformed fragment and had no bound; a malformed fragment now gives an empty result and a cap of max values is enforced. DEV utils.107, remote.1623.
+- A12-B16: fixed in audit (BUG-44, D-3710). tr_strerror used the non-thread-safe strerror; it now returns owned text from strerror_r. DEV utils.103.
+- UB-utils-002: fixed in audit (BUG-44, D-3710). tr_strratio compared the (int)-truncated ratio with the sentinels, so -1.5 read as None and -2.5 as Inf; the compare is now exact. DEV utils.108.
