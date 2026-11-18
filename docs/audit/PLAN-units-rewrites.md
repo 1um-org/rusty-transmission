@@ -144,6 +144,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
 - Where: `announcer.rs` (175 blocks + 14 `unsafe fn`).
 - Medium (event order on re-entry, stop flush at shutdown, `resetTorrent` timing) · GS (tracker-smoke, -utp, u8-*), GRPC (`trackerStats`, `manualAnnounceTime`), GPe, announcer_test, new Miri state-machine suite with mock transports; BUG-54 shutdown repro unchanged · BUG-23, BUG-24, UNS-10, BUG-11c · n · sonnet · L
+- Status (B57, D-6310): partial. Torrent-facing announcer fns and trait start/stop take `&tr_torrent`; tiers built without raw Box round trips; raw receivers kept for announce/scrape/flushCloseMessages/upkeep (UDP re-entry) and `*mut tr_torrent` for add/reset/remove. Rest (id-keyed state, deferred event dispatch, transport seam for a stop-flush test) open.
 
 ### RW-21 UDP tracker (announcer R2)
 - Design: `tau_tracker` with `&mut self`, requests in `VecDeque`, one generic `process<T: Request>(&mut VecDeque<T>, f) -> Vec<Completion>` replacing the four walks; completions run after mutation; `Rc<RefCell<AnnounceData>>`; DNS with owned inputs and `Send+Sync` resolver; `tau_action_t: TryFrom<u32>`.

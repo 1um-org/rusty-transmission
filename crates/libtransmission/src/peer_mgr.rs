@@ -2516,7 +2516,7 @@ let tor = (*s).tor;
 //|                 tor->bytes_uploaded_ += event.length;
 (*tor).bytes_uploaded_.operator_add_assign(event.length as u64);
 //|                 tr_announcerAddBytes(tor, TR_ANN_UP, event.length);
-tr_announcerAddBytes(tor, TR_ANN_UP as i32, event.length);
+tr_announcerAddBytes(&*tor, TR_ANN_UP as i32, event.length);
 //|                 tor->set_date_active(tr_time());
 (*tor).set_date_active(tr_time());
 //|                 tor->session->add_uploaded(event.length);
@@ -2935,7 +2935,7 @@ for peer in self.peers.iter() {
 if piece_came_from_peers {
 //|             tr_announcerAddBytes(tor, TR_ANN_DOWN, tor->piece_size(piece));
     // SAFETY: tor is live for the swarm's lifetime, as in upstream
-    unsafe { tr_announcerAddBytes(self.tor, TR_ANN_DOWN as i32, (*self.tor).piece_size__2(piece)); }
+    unsafe { tr_announcerAddBytes(&*self.tor, TR_ANN_DOWN as i32, (*self.tor).piece_size__2(piece)); }
 //|         }
 }
 //|     }
@@ -3000,7 +3000,7 @@ for webseed in unsafe { (*this).webseeds.iter_mut() } {
 //|
 //|         tr_announcerAddBytes(tor, TR_ANN_CORRUPT, byte_count);
 // SAFETY: tor is live for the swarm's lifetime, as in upstream
-unsafe { tr_announcerAddBytes((*this).tor, TR_ANN_CORRUPT as i32, byte_count); }
+unsafe { tr_announcerAddBytes(&*(*this).tor, TR_ANN_CORRUPT as i32, byte_count); }
 //|     }
 } }
 //|

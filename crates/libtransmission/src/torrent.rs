@@ -4341,7 +4341,7 @@ tor.set_dirty(true);
 //|
 //|     session->announcer_->startTorrent(this);
 // SAFETY: session is live, as upstream; tor is not used again before it is re-derived below
-unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().startTorrent(this) };
+unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().startTorrent(&*this) };
 //|     lpdAnnounceAt = now;
 // SAFETY: this is the live torrent the caller passed; no reference to it is held across this call.
 unsafe { (*this).lpdAnnounceAt = now };
@@ -4402,7 +4402,7 @@ unsafe { (*(*this).session).verify_remove(this) };
 unsafe { (*this).stopped_.emit(((*this).id(),)) };
 //|     session->announcer_->stopTorrent(this);
 // SAFETY: session is live, as upstream
-unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().stopTorrent(this) };
+unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().stopTorrent(&*this) };
 //|
 //|     session->close_torrent_files(id());
 // SAFETY: session is live, as upstream
@@ -5394,8 +5394,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|     {
 if tor.is_running() {
 //|         tr_announcerChangeMyPort(tor);
-// SAFETY: tor passed tr_isTorrent above and is live, as upstream requires
-unsafe { tr_announcerChangeMyPort(tor) };
+tr_announcerChangeMyPort(tor);
 //|     }
 }
 //| }
@@ -5420,8 +5419,7 @@ TR_ASSERT!(tr_isTorrent(tor));
 //|     {
 if tor.is_running() {
 //|         tr_announcerManualAnnounce(tor);
-// SAFETY: tor passed tr_isTorrent above and is live, as upstream requires
-unsafe { tr_announcerManualAnnounce(tor) };
+tr_announcerManualAnnounce(tor);
 //|     }
 }
 //| }
@@ -5450,8 +5448,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //| {
 pub fn tr_torrentCanManualUpdate(tor: &tr_torrent) -> bool {
 //|     return tr_isTorrent(tor) && tor->is_running() && tr_announcerCanManualAnnounce(tor);
-// SAFETY: the null check inside tr_isTorrent runs before the dereference (short circuit), so tor is live for both calls.
-return tr_isTorrent(tor) && tor.is_running() && unsafe { tr_announcerCanManualAnnounce(tor) };
+return tr_isTorrent(tor) && tor.is_running() && tr_announcerCanManualAnnounce(tor);
 //| }
 }
 //|
@@ -5783,8 +5780,7 @@ pub fn tr_torrentTracker(tor: &tr_torrent, i: usize) -> tr_tracker_view {
 tr_return_val_if_fail!(tr_isTorrent(tor), tr_tracker_view::new());
 //|
 //|     return tr_announcerTracker(tor, i);
-// SAFETY: tor is a live torrent with an announcer, as upstream requires
-return unsafe { tr_announcerTracker(tor, i) };
+return tr_announcerTracker(tor, i);
 //| }
 }
 //|
@@ -5796,8 +5792,7 @@ pub fn tr_torrentTrackerCount(tor: &tr_torrent) -> usize {
 tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     return tr_announcerTrackerCount(tor);
-// SAFETY: tor is a live torrent with an announcer, as upstream requires
-return unsafe { tr_announcerTrackerCount(tor) };
+return tr_announcerTrackerCount(tor);
 //| }
 }
 //|
@@ -6530,8 +6525,7 @@ impl tr_torrent {
 //|                 // ...and one using completed is sent when the download is complete.
 //|                 // No completed is sent if the file was complete when started.
 //|                 tr_announcerTorrentCompleted(this);
-                    // SAFETY: self is the live torrent being completed
-                    unsafe { tr_announcerTorrentCompleted(self as *mut tr_torrent) };
+                    tr_announcerTorrentCompleted(self);
 //|             }
                 }
 //|             date_done_ = tr_time();

@@ -27,6 +27,7 @@ use crate::announcer_common::*;
 use crate::net::*;
 use crate::torrent::*;
 use crate::announcer::*;
+use crate::peer_mgr::tr_pex;
 use crate::transmission::*;
 use crate::session::*;
 use crate::utils::tr_time;
@@ -475,7 +476,7 @@ fn bug23_set_trackers(tor: *mut tr_torrent, list: &str) {
 }
 
 // the one raw access of these tests
-fn bug23_ref<'a, T>(p: *mut T) -> &'a mut T {
+fn bug23_ref<'a, T: ?Sized>(p: *mut T) -> &'a mut T {
     // SAFETY: every pointer passed is the live torrent, its announcer or session, exclusively used by the calling test
     unsafe { &mut *p }
 }
@@ -539,8 +540,7 @@ TEST_F!(SessionTest, phase6_announcer_tracker_view_saturates_counts, |this| {
     t.set_leecher_count(Some(3_000_000_000));
     t.set_download_count(Some(3_000_000_000));
     t.set_downloader_count(Some(3_000_000_000));
-    // SAFETY: tor is a live torrent with an announcer
-    let view = unsafe { tr_announcerTracker(tor, 0) };
+    let view = rw20_view(tor, 0);
     EXPECT_EQ!(i32::MAX, view.seederCount);
     EXPECT_EQ!(i32::MAX, view.leecherCount);
     EXPECT_EQ!(i32::MAX, view.downloadCount);
@@ -554,18 +554,13 @@ TEST_F!(SessionTest, phase6_announcer_done_huge_interval_clamped, |this| {
     ASSERT_TRUE!(!tor.is_null());
     bug23_set_trackers(tor, "http://b2.example/announce");
     let hash = *bug23_ref(tor).info_hash();
-    let tier_id = bug23_announcer(tor).tiers[0].id;
     let mut response = tr_announce_response::new();
     response.info_hash = hash;
     response.did_connect = true;
     response.interval = i64::MAX;
     response.min_interval = i64::MAX;
-    // BUG-24 (ANNOUNCER-B9): the session holds the announcer through a tr_announcer_root
-    let root = bug23_ref(bug23_ref(tor).session).announcer_.as_deref().unwrap() as *const dyn tr_announcer as *const tr_announcer_root;
-    // SAFETY: root is the live tr_announcer_root of the session
-    let impl_ptr = unsafe { (*root).inner_ptr() };
-    // SAFETY: impl_ptr is the live announcer of the session, which is a tr_announcer_impl
-    unsafe { tr_announcer_impl::onAnnounceDone(impl_ptr, tier_id, TR_ANNOUNCE_EVENT_NONE, true, &response) };
+    // BUG-24 (ANNOUNCER-B9): the session holds the announcer through a tr_announcer_root (see rw20_impl)
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
     let tier = &bug23_announcer(tor).tiers[0];
     EXPECT_EQ!(i32::MAX as i64, tier.announceIntervalSec);
     EXPECT_EQ!(i32::MAX as i64, tier.announceMinIntervalSec);
@@ -588,5 +583,235 @@ TEST_F!(SessionTest, phase6_announcer_scrape_error_null_message, |this| {
     crate::announcer::on_scrape_done_helpers::on_scrape_error(session, tier, None);
     tr_logSetLevel(old_level);
     EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// ---
+// B57 RW-20 golden tests: pin the observable behaviour of the announcer core (events delivered to the torrent callback, scrape fields, tier/tracker rotation, the tracker view that RPC reads) before and after the ownership rewrite. They use no network: responses are fed to onAnnounceDone / onScrapeDone directly.
+
+type Rw20Log = std::rc::Rc<std::cell::RefCell<Vec<(u8, Vec<u8>, Vec<u8>, usize, Option<i64>, Option<i64>, Option<i64>)>>>;
+
+fn rw20_record(tor: *mut tr_torrent) -> Rw20Log {
+    let log: Rw20Log = Default::default();
+    let sink = log.clone();
+    bug23_announcer(tor).callback = Some(Box::new(move |_tor: &mut tr_torrent, ev: &tr_tracker_event| {
+        // the text points at the message that is live for the duration of the callback
+        // SAFETY: the text points at the live message for the duration of the callback; it is only read, through a shared reference
+        let text = unsafe { &*ev.text }.to_vec();
+        sink.borrow_mut().push((ev.r#type.0, text, ev.announce_url.sv().to_vec(), ev.pex.len(), ev.seeders, ev.leechers, ev.downloaders));
+    }));
+    log
+}
+
+fn rw20_impl(tor: *mut tr_torrent) -> *mut tr_announcer_impl {
+    let root = bug23_ref(bug23_ref(tor).session).announcer_.as_deref_mut().unwrap() as *mut dyn tr_announcer as *mut tr_announcer_root;
+    bug23_ref(root).inner_ptr()
+}
+
+fn rw20_scrape_done(tor: *mut tr_torrent, response: &tr_scrape_response) {
+    // SAFETY: the impl is the live announcer of the session
+    unsafe { tr_announcer_impl::onScrapeDone(rw20_impl(tor), response) };
+}
+
+fn rw20_view(tor: *mut tr_torrent, nth: usize) -> tr_tracker_view {
+    tr_announcerTracker(bug23_ref(tor), nth)
+}
+
+fn rw20_announce_done(tor: *mut tr_torrent, event: tr_announce_event, running: bool, response: &tr_announce_response) {
+    let tier_id = bug23_announcer(tor).tiers[0].id;
+    // SAFETY: the impl is the live announcer of the session
+    unsafe { tr_announcer_impl::onAnnounceDone(rw20_impl(tor), tier_id, event, running, response) };
+}
+
+fn rw20_response(tor: *mut tr_torrent) -> tr_announce_response {
+    let mut response = tr_announce_response::new();
+    response.info_hash = *bug23_ref(tor).info_hash();
+    response.did_connect = true;
+    response
+}
+
+fn rw20_cstr(buf: &[u8]) -> Vec<u8> {
+    buf.iter().copied().take_while(|b| *b != 0).collect()
+}
+
+TEST_F!(SessionTest, rw20_announce_done_event_order, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://rw20a.example/announce");
+    let log = rw20_record(tor);
+    let mut response = rw20_response(tor);
+    response.warning = b"careful".to_vec();
+    response.seeders = Some(7);
+    response.leechers = Some(5);
+    response.interval = 1800;
+    response.min_interval = 900;
+    response.tracker_id = b"tid".to_vec();
+    response.pex.push(tr_pex { socket_address: tr_socket_address::new(), flags: 0 });
+    response.pex6.push(tr_pex { socket_address: tr_socket_address::new(), flags: 0 });
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
+    {
+        let l = log.borrow();
+        // order: error clear, warning, peers (ipv4), peers (ipv6), counts
+        let types: Vec<u8> = l.iter().map(|e| e.0).collect();
+        EXPECT_EQ!(vec![tr_tracker_event__Type::ErrorClear.0, tr_tracker_event__Type::Warning.0, tr_tracker_event__Type::Peers.0, tr_tracker_event__Type::Peers.0, tr_tracker_event__Type::Counts.0], types);
+        EXPECT_EQ!(b"careful".to_vec(), l[1].1);
+        EXPECT_EQ!(b"http://rw20a.example/announce".to_vec(), l[1].2);
+        EXPECT_EQ!(1, l[2].3);
+        EXPECT_EQ!(1, l[3].3);
+        EXPECT_EQ!((Some(7), Some(5), None), (l[4].4, l[4].5, l[4].6));
+    }
+    let tier = &bug23_announcer(tor).tiers[0];
+    EXPECT_EQ!(1800, tier.announceIntervalSec);
+    EXPECT_EQ!(900, tier.announceMinIntervalSec);
+    EXPECT_EQ!(b"careful".to_vec(), tier.last_announce_str);
+    EXPECT_EQ!(2, tier.lastAnnouncePeerCount);
+    EXPECT_TRUE!(tier.lastAnnounceSucceeded);
+    EXPECT_TRUE!(tier.isRunning);
+    EXPECT_EQ!(b"tid".to_vec(), tier.trackers[0].tracker_id);
+    EXPECT_EQ!(Some(7), tier.trackers[0].seeder_count());
+    // no warning: "Success" and no warning event
+    log.borrow_mut().clear();
+    let mut response = rw20_response(tor);
+    response.seeders = Some(1);
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, false, &response);
+    let types: Vec<u8> = log.borrow().iter().map(|e| e.0).collect();
+    EXPECT_EQ!(vec![tr_tracker_event__Type::ErrorClear.0, tr_tracker_event__Type::Counts.0], types);
+    let tier = &bug23_announcer(tor).tiers[0];
+    EXPECT_EQ!(b"Success".to_vec(), tier.last_announce_str);
+    EXPECT_FALSE!(tier.isRunning);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+TEST_F!(SessionTest, rw20_announce_done_error_events_and_rotation, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    // a single-tracker list publishes the tracker's error text as an Error event
+    bug23_set_trackers(tor, "http://rw20b.example/announce");
+    let log = rw20_record(tor);
+    let mut response = rw20_response(tor);
+    response.errmsg = b"nope".to_vec();
+    response.interval = 60;
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
+    EXPECT_EQ!(vec![(tr_tracker_event__Type::Error.0, b"nope".to_vec())], log.borrow().iter().map(|e| (e.0, e.1.clone())).collect::<Vec<_>>());
+    {
+        let tier = &bug23_announcer(tor).tiers[0];
+        EXPECT_EQ!(b"nope".to_vec(), tier.last_announce_str);
+        EXPECT_FALSE!(tier.lastAnnounceSucceeded);
+        EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
+        EXPECT_EQ!(Some(0), tier.current_tracker_index_);
+        // the failed event is re-queued
+        EXPECT_FALSE!(tier.announce_events.is_empty());
+    }
+    // two trackers in one tier: no Error event, current tracker rotates, wrap around at the end
+    bug23_set_trackers(tor, "http://rw20c1.example/announce\nhttp://rw20c2.example/announce");
+    let log = rw20_record(tor);
+    EXPECT_EQ!(Some(0), bug23_announcer(tor).tiers[0].current_tracker_index_);
+    let mut response = rw20_response(tor);
+    response.did_connect = false;
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
+    EXPECT_TRUE!(log.borrow().is_empty());
+    {
+        let tier = &bug23_announcer(tor).tiers[0];
+        EXPECT_EQ!(Some(1), tier.current_tracker_index_);
+        EXPECT_EQ!(b"Could not connect to tracker".to_vec(), tier.last_announce_str);
+        EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
+        EXPECT_EQ!(0, tier.trackers[1].consecutive_failures);
+    }
+    let mut response = rw20_response(tor);
+    response.did_timeout = true;
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
+    {
+        let tier = &bug23_announcer(tor).tiers[0];
+        EXPECT_EQ!(Some(0), tier.current_tracker_index_);
+        EXPECT_EQ!(b"Tracker did not respond".to_vec(), tier.last_announce_str);
+        EXPECT_TRUE!(tier.lastAnnounceTimedOut);
+        EXPECT_EQ!(1, tier.trackers[1].consecutive_failures);
+    }
+    let mut response = rw20_response(tor);
+    response.errmsg = b"bad".to_vec();
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
+    EXPECT_TRUE!(log.borrow().is_empty());
+    EXPECT_EQ!(Some(1), bug23_announcer(tor).tiers[0].current_tracker_index_);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+TEST_F!(SessionTest, rw20_scrape_done_fields_and_events, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://rw20d.example/announce");
+    let log = rw20_record(tor);
+    let scrape_url = bug23_announcer(tor).tiers[0].trackers[0].scrape_info.expect("http tracker has a scrape url");
+    let mut response = tr_scrape_response::new();
+    response.did_connect = true;
+    response.row_count = 1;
+    response.scrape_url = scrape_url;
+    response.min_request_interval = 4000;
+    response.rows[0].info_hash = *bug23_ref(tor).info_hash();
+    response.rows[0].seeders = Some(11);
+    response.rows[0].leechers = Some(12);
+    response.rows[0].downloads = Some(13);
+    response.rows[0].downloaders = Some(14);
+    rw20_scrape_done(tor, &response);
+    EXPECT_EQ!(vec![(tr_tracker_event__Type::Counts.0, Some(11), Some(12), Some(14))], log.borrow().iter().map(|e| (e.0, e.4, e.5, e.6)).collect::<Vec<_>>());
+    {
+        let tier = &bug23_announcer(tor).tiers[0];
+        EXPECT_TRUE!(tier.lastScrapeSucceeded);
+        EXPECT_FALSE!(tier.isScraping);
+        EXPECT_EQ!(4000, tier.scrapeIntervalSec);
+        let t = &tier.trackers[0];
+        EXPECT_EQ!((Some(11), Some(12), Some(13), Some(14)), (t.seeder_count(), t.leecher_count(), t.download_count(), t.downloader_count()));
+    }
+    let view = rw20_view(tor, 0);
+    EXPECT_EQ!(11, view.seederCount);
+    EXPECT_EQ!(12, view.leecherCount);
+    EXPECT_EQ!(13, view.downloadCount);
+    EXPECT_EQ!(14, view.downloader_count);
+    EXPECT_TRUE!(view.hasScraped);
+    EXPECT_TRUE!(view.lastScrapeSucceeded);
+    // scrape failure: error text kept, no event, tracker rotation on a one-tracker tier stays at 0
+    log.borrow_mut().clear();
+    let mut response = tr_scrape_response::new();
+    response.did_connect = false;
+    response.row_count = 1;
+    response.scrape_url = scrape_url;
+    response.rows[0].info_hash = *bug23_ref(tor).info_hash();
+    rw20_scrape_done(tor, &response);
+    EXPECT_TRUE!(log.borrow().is_empty());
+    let tier = &bug23_announcer(tor).tiers[0];
+    EXPECT_FALSE!(tier.lastScrapeSucceeded);
+    EXPECT_EQ!(b"Could not connect to tracker".to_vec(), tier.last_scrape_str);
+    EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
+    let view = rw20_view(tor, 0);
+    EXPECT_EQ!(b"Could not connect to tracker".to_vec(), rw20_cstr(&view.lastScrapeResult));
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+TEST_F!(SessionTest, rw20_tracker_view_fields_for_rpc, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://rw20e1.example:8080/announce\n\nhttp://rw20e2.example/announce");
+    EXPECT_EQ!(2, bug23_announcer(tor).tiers.iter().map(|t| t.trackers.len()).sum::<usize>());
+    let mut response = rw20_response(tor);
+    response.seeders = Some(2);
+    response.leechers = Some(3);
+    response.interval = 1800;
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
+    let v0 = rw20_view(tor, 0);
+    let v1 = rw20_view(tor, 1);
+    EXPECT_EQ!(b"rw20e1.example:8080".to_vec(), rw20_cstr(&v0.host_and_port));
+    EXPECT_EQ!(0, v0.tier);
+    EXPECT_EQ!(1, v1.tier);
+    EXPECT_TRUE!(v0.isBackup == false);
+    EXPECT_TRUE!(v0.hasAnnounced);
+    EXPECT_TRUE!(v0.lastAnnounceSucceeded);
+    EXPECT_EQ!(b"Success".to_vec(), rw20_cstr(&v0.lastAnnounceResult));
+    EXPECT_EQ!(2, v0.seederCount);
+    EXPECT_EQ!(3, v0.leecherCount);
+    EXPECT_FALSE!(v1.hasAnnounced);
+    EXPECT_EQ!(-1, v1.seederCount);
+    // manualAnnounceTime: minimum over running tiers (tier 0 is running after the success above, tier 1 is not)
+    let allowed = bug23_announcer(tor).tiers[0].manualAnnounceAllowedAt;
+    EXPECT_EQ!(allowed, tr_announcerNextManualAnnounce(torr(tor)));
+    EXPECT_TRUE!(allowed > tr_time());
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
