@@ -4654,7 +4654,7 @@ tgt.set_sequential_download(val);
 //|
 //|     map.try_emplace(TR_KEY_session_id, [](tr_session const& src) -> tr_variant { return src.sessionId(); }, nullptr);
 // [deviation: rpcimpl.350]
-map.entry(TR_KEY_session_id).or_insert((Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(src.sessionId()) }), None));
+map.entry(TR_KEY_session_id).or_insert((Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(&src.sessionId()[..]) }), None));
 //|
 //|     map.try_emplace(
 // [deviation: rpcimpl.350]

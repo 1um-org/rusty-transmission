@@ -485,7 +485,7 @@ TEST_F!(SessionTest, sessionId, |_this| {
 //|     EXPECT_EQ(session_id->sv(), session_id->c_str()) << session_id->sv() << ", " << session_id->c_str();
     // SAFETY: c_str() points at the NUL-terminated session id that session_id owns.
     let cs = unsafe { shim::cstr_to_sv(session_id.as_ref().unwrap().c_str()) };
-    EXPECT_EQ!(session_id.as_ref().unwrap().sv(), cs; shim::B(session_id.as_ref().unwrap().sv()), ", ", shim::B(cs));
+    EXPECT_EQ!(session_id.as_ref().unwrap().sv(), cs; shim::B(&session_id.as_ref().unwrap().sv()), ", ", shim::B(cs));
 //|     EXPECT_EQ(48U, strlen(session_id->c_str()));
     // SAFETY: c_str() points at the NUL-terminated session id that session_id owns.
     let len = unsafe { libc::strlen(session_id.as_ref().unwrap().c_str()) };
@@ -566,6 +566,18 @@ TEST_F!(SessionTest, sessionId, |_this| {
 //|     EXPECT_FALSE(tr_session_id::is_local(session_id_str_1));
     EXPECT_FALSE!(tr_session_id::is_local(&session_id_str_1));
 //| }
+});
+// [no-equivalent: Rust-only regression test for SESSION-B8, deviation session_id.008]
+TEST_F!(SessionTest, sessionIdValueSurvivesExpiry, |_this| {
+    current_time_mock::set(0);
+    let session_id = tr_session_id::new(Some(current_time_mock::get));
+    let snapshot: Vec<u8> = session_id.sv().to_vec();
+    // hold the first result across an expiry and a second sv() call
+    let held = session_id.sv();
+    current_time_mock::set(3600);
+    let second = session_id.sv();
+    EXPECT_NE!(snapshot, second.to_vec());
+    EXPECT_EQ!(snapshot, held[..].to_vec());
 });
 //|
 //| TEST_F(SessionTest, getDefaultSettingsIncludesSubmodules)

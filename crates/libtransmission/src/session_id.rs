@@ -403,7 +403,8 @@ impl tr_session_id {
 //| std::string_view tr_session_id::sv() const noexcept
 //| {
 impl tr_session_id {
-    pub fn sv(&self) -> &[u8] {
+    // [deviation: session_id.008] returns the id by value: a borrow into the Cell would see bytes rewritten at expiry (SESSION-B8)
+    pub fn sv(&self) -> [u8; tr_session_id::SessionIdSize] {
 //|     if (auto const now = get_current_time_(); now >= expires_at_)
 //|     {
         { let now = (self.get_current_time_.unwrap())(); if now >= self.expires_at_.get() {
@@ -426,8 +427,10 @@ impl tr_session_id {
 //|
 //|     // -1 to strip the '\0'
 //|     return std::string_view{ std::data(current_value_), std::size(current_value_) - 1 };
-        // SAFETY: current_value_ is a live array inside self, and the view stops before its NUL
-        return unsafe { shim::slice_from_raw_parts(self.current_value_.as_ptr() as *const u8, (*self.current_value_.as_ptr()).len().wrapping_sub(1)) };
+        let current = self.current_value_.get();
+        let mut id = [0u8; tr_session_id::SessionIdSize];
+        id.copy_from_slice(&current[..tr_session_id::SessionIdSize]);
+        return id;
 //| }
     }
 }
@@ -437,7 +440,9 @@ impl tr_session_id {
 impl tr_session_id {
     pub fn c_str(&self) -> *const c_char {
 //|     return std::data(sv()); // current_value_ is zero-terminated
-        return self.sv().as_ptr() as *const c_char;
+        // [deviation: session_id.008] sv() is by value now; refresh expiry, then point at the stored NUL-terminated value
+        let _ = self.sv();
+        return self.current_value_.as_ptr() as *const c_char;
 //| }
     }
 }

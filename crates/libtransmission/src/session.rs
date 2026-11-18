@@ -1873,7 +1873,8 @@ pub struct tr_session__Settings {
 //|     [[nodiscard]] std::string_view sessionId() const noexcept
 //|     {
 impl tr_session {
-    pub fn sessionId(&self) -> &[u8] {
+    // [deviation: session_id.008] by value, see tr_session_id::sv
+    pub fn sessionId(&self) -> [u8; 48] {
 //|         return session_id_.sv();
         self.session_id_.sv()
 //|     }

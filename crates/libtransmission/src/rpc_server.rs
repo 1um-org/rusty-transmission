@@ -1562,7 +1562,7 @@ let input_headers = unsafe { evhttp_request_get_input_headers(req) } as *const e
 let session_id = unsafe { evhttp_find_header(input_headers, c"X-Transmission-Session-Id".as_ptr()) };
 //|     return session_id != nullptr && server->session->sessionId() == session_id;
 // SAFETY: session_id was null-checked in this expression and is a NUL-terminated header value owned by req; server.session is the live session that owns this server and only sessionId() is read
-return !session_id.is_null() && unsafe { CStr::from_ptr(session_id).to_bytes() == (*server.session).sessionId() };
+return !session_id.is_null() && unsafe { CStr::from_ptr(session_id).to_bytes() == &(*server.session).sessionId()[..] };
 //| }
 }
 //|
