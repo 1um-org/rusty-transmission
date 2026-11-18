@@ -1,11 +1,10 @@
 //! Hand-written support code for translated code (RULEBOOK section 11). Not translated, no
-//! line format. All names are re-exported flat (`shim::UnsafeGlobal`), except `gtest` (`shim::gtest`).
+//! line format. All names are re-exported flat (`shim::BytePtr`), except `gtest` (`shim::gtest`).
 
 pub mod cint;
 pub mod conc;
 pub mod fast_float;
 pub mod fmt;
-pub mod global;
 pub mod gtest;
 pub mod iter;
 pub mod locale;
@@ -38,7 +37,6 @@ pub use fmt::{
     fmt_alt_octal, fmt_fixed, fmt_float, fmt_locale_float, fmt_locale_int, fmt_runtime,
     fmt_strftime, fmt_strftime_gmt, format_to_n, BytePtr, FmtArg, FormatToNResult,
 };
-pub use global::UnsafeGlobal;
 pub use iter::{back_inserter, copy, copy_n, transform, BackInserter, OutputIt};
 pub use locale::std_locale;
 pub use ptr::{make_shared, make_shared_cyclic, AssertSend, SendPtr, SharedPtr, WeakPtr};
