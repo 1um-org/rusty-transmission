@@ -1,0 +1,15 @@
+RESULT scenario=ref-to-rs status=PASS rounds=5 passed=5 duration=66.3s
+RESULT scenario=rs-to-ref status=PASS rounds=5 passed=5 duration=67.9s
+RESULT scenario=tracker-smoke-utp status=PASS rounds=2 passed=2 duration=27.2s
+RESULT scenario=u7-dht-ref-to-rs status=PASS rounds=1 passed=1 duration=37.3s
+RESULT scenario=u7-dht-rs-to-ref status=PASS rounds=1 passed=1 duration=36.4s
+RESULT scenario=tracker-smoke status=PASS rounds=2 passed=2 duration=28.6s
+RESULT scenario=u7-lpd-ref-to-rs status=PASS rounds=1 passed=1 duration=72.0s
+RESULT scenario=u7-transport-mixed status=PASS rounds=18 passed=18 duration=249.7s
+RESULT scenario=u8-blocklist status=PASS rounds=3 passed=3 duration=132.9s
+RESULT scenario=u7-lpd-rs-to-ref status=PASS rounds=1 passed=1 duration=72.3s
+RESULT scenario=u8-speed-down status=PASS rounds=3 passed=3 duration=168.0s
+RESULT scenario=u8-move status=PASS rounds=3 passed=3 duration=188.0s
+RESULT scenario=u8-rename status=PASS rounds=3 passed=3 duration=129.3s
+RESULT scenario=u8-speed-up status=PASS rounds=3 passed=3 duration=168.0s
+RESULT scenario=u8-verify status=PASS rounds=3 passed=3 duration=54.2s
