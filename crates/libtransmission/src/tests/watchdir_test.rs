@@ -407,7 +407,7 @@ TEST_P!(WatchDirTest, watch, |this| {
     }
 //|
 //|     // test that a new file in a nonempty directory shows up
-//|     names.borrow_mut().clear();
+//|     names.clear();
     names.borrow_mut().clear();
 //|     auto const file2 = "test2"sv;
     let file2 = sv!("test2");
@@ -428,7 +428,7 @@ TEST_P!(WatchDirTest, watch, |this| {
     }
 //|
 //|     // test that folders don't trigger the callback
-//|     names.borrow_mut().clear();
+//|     names.clear();
     names.borrow_mut().clear();
 //|     createDir(dirname, "test3"sv);
     WatchDirTest::createDir(&dirname, sv!("test3"));
