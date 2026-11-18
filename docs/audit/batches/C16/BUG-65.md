@@ -13,7 +13,7 @@ Option (b): test race, not reproducible in production. No DEV row, no UPSTREAM_B
 - New `src/tests/cache_session_thread_test.rs` (registered in `tests/mod.rs`): `SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic` runs the same scenario on the session thread (via `run_in_session_thread` + channel), so stop_now runs inline as in production. 20/20 passes; asserts all three writes return 0 and the torrent got the local error.
 - A failing-before test is impossible: the original is a thread race (60 stress runs before: no reproduction of the panic; 1 unrelated "verify did not finish in 20 s" under load, run 1).
 
-## Patch to hand to track B (cache_test.rs / BUG-63, not applied here)
+## Patch to hand to track B (cache_test.rs / BUG-63): applied in C16 after BUG-63 landed (commit "BUG-65: run cacheTrimErrorGoesToOwningTorrent on the session thread"; x20 all pass: ci-logs/gr-C16-BUG-65-cache_test-x20.log)
 In `cacheTrimErrorGoesToOwningTorrent` do the cache work on the session thread, as the new test does: replace the body after `refs(...)`/`set_limit` setup by a closure run with `tr_session::run_in_session_thread(session, move || {...}, ())` with the pointers wrapped in `crate::shim::AssertSend`, results returned via `std::sync::mpsc` and `recv_timeout(30 s)`, then assert on the test thread.
 
 ## Evidence

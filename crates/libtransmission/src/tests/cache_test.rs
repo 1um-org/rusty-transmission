@@ -97,29 +97,45 @@ TEST_F!(SessionTest, cacheTrimSurvivesMissingTorrent, |this| {
     assert_eq!(d0, got);
 });
 
+// BUG-65: the cache is session-thread-only (as upstream), so the scenario runs on the session thread,
+// where a failed tr_ioWrite's tr_torrentStop executes inline as in production (see cache_session_thread_test.rs).
 TEST_F!(SessionTest, cacheTrimErrorGoesToOwningTorrent, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
     assert!(!tor.is_null());
-    let bs = tr_block_info::BlockSize as usize;
-    let (tor, cache) = refs(this.session_, tor);
-    let tor_id = tor.id();
-    let _ = cache.set_limit(crate::values::Memory::new__2(32, crate::values::MemoryUnits::KBytes));
+    let session = this.session_;
+    let ptrs = crate::shim::AssertSend((session, tor));
+    let (tx, rx) = std::sync::mpsc::channel();
+    // SAFETY: session is live for the whole test; the closure runs once on the session thread and the
+    // test thread blocks on rx until it is done, so nothing else touches the session or cache meanwhile.
+    unsafe {
+        tr_session::run_in_session_thread(session, move || {
+            let crate::shim::AssertSend((session, tor)) = ptrs;
+            let bs = tr_block_info::BlockSize as usize;
+            let (tor, cache) = refs(session, tor);
+            let tor_id = tor.id();
+            let _ = cache.set_limit(crate::values::Memory::new__2(32, crate::values::MemoryUnits::KBytes));
 
-    let dir = String::from_utf8(tor.current_dir().sv().to_vec()).unwrap();
-    // drop open file handles first, so the write must reopen the (now broken) path
-    for f in 0..tor.file_count() { close_file(this.session_, tor, f as tr_file_index_t); }
-    // a regular file in place of the torrent's directory makes every write fail, even as root
-    let sub = std::path::Path::new(&dir).join("files-filled-with-zeroes");
-    std::fs::remove_dir_all(&sub).unwrap();
-    std::fs::write(&sub, b"x").unwrap();
-    // two cached blocks of the torrent
-    assert_eq!(0, cache.write_block(tor_id, 0, Some(Box::new(block_data(0, bs)))));
-    assert_eq!(0, cache.write_block(tor_id, 1, Some(Box::new(block_data(1, bs)))));
-
-    // a write for another torrent trims the span: the error must not reach that writer
-    let other: tr_torrent_id_t = 9999;
-    let err = cache.write_block(other, 0, Some(Box::new(vec![1u8; bs])));
+            let dir = String::from_utf8(tor.current_dir().sv().to_vec()).unwrap();
+            // drop open file handles first, so the write must reopen the (now broken) path
+            for f in 0..tor.file_count() { close_file(session, tor, f as tr_file_index_t); }
+            // a regular file in place of the torrent's directory makes every write fail, even as root
+            let sub = std::path::Path::new(&dir).join("files-filled-with-zeroes");
+            std::fs::remove_dir_all(&sub).unwrap();
+            std::fs::write(&sub, b"x").unwrap();
+            // two cached blocks of the torrent
+            let e0 = cache.write_block(tor_id, 0, Some(Box::new(block_data(0, bs))));
+            let e1 = cache.write_block(tor_id, 1, Some(Box::new(block_data(1, bs))));
+            // a write for another torrent trims the span: the error must not reach that writer
+            let other: tr_torrent_id_t = 9999;
+            let err = cache.write_block(other, 0, Some(Box::new(vec![1u8; bs])));
+            // tr_ioWrite already recorded the failure on the owning torrent
+            let et = tor.error().error_type();
+            let _ = tx.send((e0, e1, err, et));
+        }, ());
+    }
+    let (e0, e1, err, et) = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+    assert_eq!(0, e0);
+    assert_eq!(0, e1);
     assert_eq!(0, err);
-    // tr_ioWrite already recorded the failure on the owning torrent
-    assert_eq!(TR_STAT_LOCAL_ERROR, tor.error().error_type());
+    assert_eq!(TR_STAT_LOCAL_ERROR, et);
 });

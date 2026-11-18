@@ -1,0 +1,100 @@
+RUN 1
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 2.99s
+RUN 2
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.00s
+RUN 3
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.00s
+RUN 4
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 5.01s
+RUN 5
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.29s
+RUN 6
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.10s
+RUN 7
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.09s
+RUN 8
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.00s
+RUN 9
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.34s
+RUN 10
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.95s
+RUN 11
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 4.35s
+RUN 12
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 4.01s
+RUN 13
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.05s
+RUN 14
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.30s
+RUN 15
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 2.93s
+RUN 16
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 4.85s
+RUN 17
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.03s
+RUN 18
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 2.94s
+RUN 19
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 3.23s
+RUN 20
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 892 filtered out; finished in 2.94s
