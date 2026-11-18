@@ -8,6 +8,8 @@ non-std frame in crates/libtransmission or crates/daemon outside the harness: ca
 import re, sys, collections, subprocess, shutil
 
 REC = re.compile(r'^(Direct|Indirect) leak of (\d+) byte\(s\) in (\d+) object\(s\) allocated from:\n((?:\s+#\d+ .*\n)+)', re.M)
+# allocator-forwarding frames (a #[global_allocator] wrapper, the __rust_alloc shims, alloc::alloc): never the allocation site
+ALLOC_FWD = re.compile(r'(<.* as core::alloc::global::GlobalAlloc>::(alloc|alloc_zeroed|realloc|dealloc)\b|^(__rustc::)?__rust_(alloc|alloc_zeroed|realloc|dealloc)\w*|^__rdl_\w+|^__rg_\w+|^alloc::alloc::|^std::alloc::|^<std::alloc::)')
 STATIC_MARK = re.compile(r'(thread_local|OnceLock|LazyLock|get_or_init|static)')
 
 SYM = {}  # (module, offset) -> (func, file, line), filled by symbolize_all()
@@ -44,7 +46,7 @@ def symbolize_all(texts):
 
 def classify(fr):
     path = ' '.join(f[1] for f in fr)
-    proj = [f for f in fr if '/w/crates/' in f[1] or '/w/tools/' in f[1]]
+    proj = [f for f in fr if ('/w/crates/' in f[1] or '/w/tools/' in f[1]) and not ALLOC_FWD.search(f[0])]
     first = proj[0] if proj else None
     if first and ('shim/gtest.rs' in first[1] or '/tests/' in first[1] or 'test_fixtures' in first[1]):
         return 'harness', first

@@ -144,6 +144,10 @@ test)
   } | tee "$out/groups.bin" | tr '\0' '\n' | paste - - >"$out/groups.tsv"
   if [ ! -s "$out/groups.bin" ]; then say "=== asan test FAILED: no test groups selected (test --list empty?)"; exit 1; fi
   say "=== asan test $(date -u +%FT%TZ): $(wc -l <"$out/groups.tsv") groups, ASAN_OPTIONS=$ASAN_OPTIONS"
+  # Serial warm-up: build every distinct cargo selection once, so the parallel groups below never relink
+  # a test binary another group is executing (that made the sanitizer symbolizer fail: "No such file").
+  tr '\0' '\n' <"$out/groups.bin" | paste - - | cut -f2 | sed 's/ -- .*//' | sort -u \
+    | while read -r sel; do cg test --target $tgt $sel --no-run >>"$out/warmup.log" 2>&1 || say "warmup failed: $sel"; done
   xargs -0 -n2 -P "${ASAN_JOBS:-4}" bash -c 'run_group "$0" $1' <"$out/groups.bin"
   ;;
 *) echo "unknown mode $mode" >&2; exit 2 ;;
