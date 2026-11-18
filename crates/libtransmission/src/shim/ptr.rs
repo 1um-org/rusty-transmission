@@ -354,6 +354,18 @@ pub struct AssertSend<T>(pub T);
 unsafe impl<T> Send for AssertSend<T> {}
 
 impl<T> AssertSend<T> {
+    /// Wraps `v` so it may be moved to another thread.
+    ///
+    /// # Safety
+    ///
+    /// The caller guarantees that sending `v` to another thread is sound: every pointee
+    /// outlives that thread's use of it, and every access to it from there is free of
+    /// data races (guarded, or nothing else touches it meanwhile), as upstream relies on.
+    // SAFETY: the obligation is on the caller, stated in `# Safety` above.
+    pub unsafe fn new(v: T) -> Self {
+        AssertSend(v)
+    }
+
     pub fn into_inner(self) -> T {
         self.0
     }

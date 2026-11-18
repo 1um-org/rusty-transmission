@@ -909,7 +909,8 @@ impl tau_tracker {
 //|                 dns = std::async(
 //|                     std::launch::async,
 //|                     [this, ipp_enum] { return mediator_.dns_lookup(ipp_enum, host_lookup, port.host(), log_name()); });
-                let this__p = shim::AssertSend(this);
+                // SAFETY: the tracker outlives the lookup thread (its future is owned by the tracker and joined when dropped), and the thread only reads fields nothing writes while it runs, as upstream
+                let this__p = unsafe { shim::AssertSend::new(this) };
                 let dns_future = Some(shim::async_launch(move || {
                     let this__p = this__p;
                     let p: *mut tau_tracker = this__p.0;
