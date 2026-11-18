@@ -742,7 +742,8 @@ impl tau_tracker {
 //|     void sendto(tr_address_type ip_protocol, std::byte const* buf, size_t buflen)
 //|     {
 impl tau_tracker {
-    pub fn sendto(&mut self, ip_protocol: tr_address_type, buf: *const u8, buflen: usize) {
+    // BUG-43b (DHT-UDP-B4): the datagram is a slice; the (pointer, length) pair is formed once, for the mediator call
+    pub fn sendto(&mut self, ip_protocol: tr_address_type, buf: &[u8]) {
 //|         TR_ASSERT(tr_address::is_valid(ip_protocol));
         TR_ASSERT!(tr_address::is_valid(ip_protocol));
 //|         if (!tr_address::is_valid(ip_protocol))
@@ -769,7 +770,7 @@ impl tau_tracker {
         let (ss, sslen) = addr.as_ref().unwrap();
 //|         mediator_.sendto(buf, buflen, reinterpret_cast<sockaddr const*>(&ss), sslen);
         // SAFETY: mediator_ outlives the tracker, as upstream: the mediator is the announcer that owns the tracker
-        unsafe { (*self.mediator_).sendto(buf as *const c_void, buflen, ss as *const libc::sockaddr_storage as *const libc::sockaddr, *sslen) };
+        unsafe { (*self.mediator_).sendto(buf.as_ptr() as *const c_void, buf.len(), ss as *const libc::sockaddr_storage as *const libc::sockaddr, *sslen) };
     } }
 //|     }
 //|
@@ -987,7 +988,7 @@ impl tau_tracker {
 //|
 //|                 sendto(ipp_enum, std::data(buf), std::size(buf));
                 // SAFETY: this is the live tracker; the temporary reference ends with the call
-                unsafe { (*this).sendto(ipp_enum, buf.as_slice().as_ptr(), buf.as_slice().len()); }
+                unsafe { (*this).sendto(ipp_enum, buf.as_slice()); }
 //|             }
             }
 //|         }
@@ -1281,7 +1282,7 @@ impl tau_tracker {
                 buf.add_slice(unsafe { shim::slice_from_raw_parts(payload, payload_len) });
 //|
 //|                 sendto(ipp_enum, std::data(buf), std::size(buf));
-                self.sendto(ipp_enum, buf.as_slice().as_ptr(), buf.as_slice().len());
+                self.sendto(ipp_enum, buf.as_slice());
 //|                 return true;
                 return true;
 //|             }
@@ -1975,5 +1976,39 @@ mod bug24_tests {
         let sent = sent.borrow();
         assert_eq!(1, sent.len(), "the connect request must be sent once the resolver answered");
         assert_eq!(16, sent[0].len());
+    }
+}
+
+#[cfg(test)]
+mod bug43b_tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    struct RecordingMediator {
+        sent_: Rc<RefCell<Vec<Vec<u8>>>>,
+    }
+    impl tr_announcer_udp__Mediator for RecordingMediator {
+        fn sendto(&mut self, buf: *const c_void, buflen: usize, _addr: *const libc::sockaddr, _addrlen: libc::socklen_t) {
+            // SAFETY: buf points at buflen readable bytes, per the Mediator contract
+            let bytes = unsafe { std::slice::from_raw_parts(buf as *const u8, buflen) };
+            self.sent_.borrow_mut().push(bytes.to_vec());
+        }
+        fn announce_ip(&self) -> Option<tr_address> {
+            None
+        }
+    }
+
+    // BUG-43b (DHT-UDP-B4): `tau_tracker::sendto` takes the datagram as a slice, so the mediator is never handed a length that the buffer does not have.
+    #[test]
+    fn bug43b_tracker_sendto_takes_a_slice() {
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let mut mediator = RecordingMediator { sent_: sent.clone() };
+        let mut tracker = tau_tracker::new(&mut mediator as *mut RecordingMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969));
+        let addr = tr_socket_address::new__2(&tr_address::from_string(b"127.0.0.1").unwrap(), tr_port::from_host(6969));
+        tracker.addr_[TR_AF_INET.0 as usize] = Some(addr.to_sockaddr__2());
+        tracker.sendto(TR_AF_INET, &[1, 2, 3, 4]);
+        tracker.sendto(TR_AF_INET, &[]);
+        assert_eq!(vec![vec![1u8, 2, 3, 4], vec![]], *sent.borrow());
     }
 }

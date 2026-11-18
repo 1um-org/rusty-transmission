@@ -1,0 +1,15 @@
+# BEFORE (unfixed sendto + regression test)
+$ cargo test -p libtransmission --lib bug43b
+error[E0061]: this method takes 3 arguments but 2 arguments were supplied
+    --> crates/libtransmission/src/announcer_udp.rs:2009:17
+     |
+2009 |         tracker.sendto(TR_AF_INET, &[1, 2, 3, 4]);
+     |                 ^^^^^^--------------------------- argument #3 of type `usize` is missing
+--
+error[E0061]: this method takes 3 arguments but 2 arguments were supplied
+    --> crates/libtransmission/src/announcer_udp.rs:2010:17
+     |
+2010 |         tracker.sendto(TR_AF_INET, &[]);
+     |                 ^^^^^^----------------- argument #3 of type `usize` is missing
+--
+error: could not compile `libtransmission` (lib test) due to 2 previous errors
