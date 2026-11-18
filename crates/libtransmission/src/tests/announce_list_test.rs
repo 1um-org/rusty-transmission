@@ -252,10 +252,10 @@ TEST_F!(AnnounceListTest, canSet, |this| {
 //|         "https://www.example.com/b/announce",
 //|         "https://www.example.com/c/announce",
 //|     };
-    let Urls: [*const c_char; 3] = [
-        c"https://www.example.com/a/announce".as_ptr(),
-        c"https://www.example.com/b/announce".as_ptr(),
-        c"https://www.example.com/c/announce".as_ptr(),
+    let Urls: [&std::ffi::CStr; 3] = [
+        c"https://www.example.com/a/announce",
+        c"https://www.example.com/b/announce",
+        c"https://www.example.com/c/announce",
     ];
 //|     auto constexpr Tiers = std::array<tr_tracker_tier_t, 3>{ 1, 2, 3 };
     let Tiers: [tr_tracker_tier_t; 3] = [1, 2, 3];
@@ -263,7 +263,7 @@ TEST_F!(AnnounceListTest, canSet, |this| {
 //|     auto announce_list = tr_announce_list{};
     let mut announce_list = tr_announce_list::new();
 //|     EXPECT_EQ(3U, announce_list.set(std::data(Urls), std::data(Tiers), 3));
-    EXPECT_EQ!(3, announce_list.set(Urls.as_ptr(), Tiers.as_ptr(), 3));
+    EXPECT_EQ!(3, announce_list.set(&Urls, &Tiers));
 //|     EXPECT_EQ(3U, announce_list.size());
     EXPECT_EQ!(3, announce_list.size());
 //|     EXPECT_EQ(Tiers[0], announce_list.at(0).tier);
@@ -274,15 +274,15 @@ TEST_F!(AnnounceListTest, canSet, |this| {
     EXPECT_EQ!(Tiers[2], announce_list.at(2).tier);
 //|     EXPECT_EQ(Urls[0], announce_list.at(0).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    let uv = unsafe { cstr_to_sv(Urls[0].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(0).announce.sv());
 //|     EXPECT_EQ(Urls[1], announce_list.at(1).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[1]) };
+    let uv = unsafe { cstr_to_sv(Urls[1].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(1).announce.sv());
 //|     EXPECT_EQ(Urls[2], announce_list.at(2).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[2]) };
+    let uv = unsafe { cstr_to_sv(Urls[2].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(2).announce.sv());
 //| }
 });
@@ -294,13 +294,13 @@ TEST_F!(AnnounceListTest, canSetUnsortedWithBackupsInTiers, |this| {
 //|         "https://www.backup-a.com/announce",  "https://www.backup-b.com/announce",  "https://www.backup-c.com/announce",
 //|         "https://www.primary-a.com/announce", "https://www.primary-b.com/announce", "https://www.primary-c.com/announce",
 //|     };
-    let Urls: [*const c_char; 6] = [
-        c"https://www.backup-a.com/announce".as_ptr(),
-        c"https://www.backup-b.com/announce".as_ptr(),
-        c"https://www.backup-c.com/announce".as_ptr(),
-        c"https://www.primary-a.com/announce".as_ptr(),
-        c"https://www.primary-b.com/announce".as_ptr(),
-        c"https://www.primary-c.com/announce".as_ptr(),
+    let Urls: [&std::ffi::CStr; 6] = [
+        c"https://www.backup-a.com/announce",
+        c"https://www.backup-b.com/announce",
+        c"https://www.backup-c.com/announce",
+        c"https://www.primary-a.com/announce",
+        c"https://www.primary-b.com/announce",
+        c"https://www.primary-c.com/announce",
     ];
 //|     auto constexpr Tiers = std::array<tr_tracker_tier_t, 6>{ 0, 1, 2, 0, 1, 2 };
     let Tiers: [tr_tracker_tier_t; 6] = [0, 1, 2, 0, 1, 2];
@@ -308,7 +308,7 @@ TEST_F!(AnnounceListTest, canSetUnsortedWithBackupsInTiers, |this| {
 //|     auto announce_list = tr_announce_list{};
     let mut announce_list = tr_announce_list::new();
 //|     EXPECT_EQ(6U, announce_list.set(std::data(Urls), std::data(Tiers), 6));
-    EXPECT_EQ!(6, announce_list.set(Urls.as_ptr(), Tiers.as_ptr(), 6));
+    EXPECT_EQ!(6, announce_list.set(&Urls, &Tiers));
 //|     EXPECT_EQ(6U, announce_list.size());
     EXPECT_EQ!(6, announce_list.size());
 //|     EXPECT_EQ(0U, announce_list.at(0).tier);
@@ -325,27 +325,27 @@ TEST_F!(AnnounceListTest, canSetUnsortedWithBackupsInTiers, |this| {
     EXPECT_EQ!(2, announce_list.at(5).tier);
 //|     EXPECT_EQ(Urls[0], announce_list.at(0).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    let uv = unsafe { cstr_to_sv(Urls[0].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(0).announce.sv());
 //|     EXPECT_EQ(Urls[3], announce_list.at(1).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[3]) };
+    let uv = unsafe { cstr_to_sv(Urls[3].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(1).announce.sv());
 //|     EXPECT_EQ(Urls[1], announce_list.at(2).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[1]) };
+    let uv = unsafe { cstr_to_sv(Urls[1].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(2).announce.sv());
 //|     EXPECT_EQ(Urls[4], announce_list.at(3).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[4]) };
+    let uv = unsafe { cstr_to_sv(Urls[4].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(3).announce.sv());
 //|     EXPECT_EQ(Urls[2], announce_list.at(4).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[2]) };
+    let uv = unsafe { cstr_to_sv(Urls[2].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(4).announce.sv());
 //|     EXPECT_EQ(Urls[5], announce_list.at(5).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[5]) };
+    let uv = unsafe { cstr_to_sv(Urls[5].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(5).announce.sv());
 //|
 //|     // confirm that each has a unique id
@@ -371,10 +371,10 @@ TEST_F!(AnnounceListTest, canSetExceptDuplicate, |this| {
 //|         "https://www.example.com/b/announce",
 //|         "https://www.example.com/b/announce",
 //|     };
-    let Urls: [*const c_char; 3] = [
-        c"https://www.example.com/a/announce".as_ptr(),
-        c"https://www.example.com/b/announce".as_ptr(),
-        c"https://www.example.com/b/announce".as_ptr(),
+    let Urls: [&std::ffi::CStr; 3] = [
+        c"https://www.example.com/a/announce",
+        c"https://www.example.com/b/announce",
+        c"https://www.example.com/b/announce",
     ];
 //|     auto constexpr Tiers = std::array<tr_tracker_tier_t, 3>{ 3, 2, 1 };
     let Tiers: [tr_tracker_tier_t; 3] = [3, 2, 1];
@@ -382,7 +382,7 @@ TEST_F!(AnnounceListTest, canSetExceptDuplicate, |this| {
 //|     auto announce_list = tr_announce_list{};
     let mut announce_list = tr_announce_list::new();
 //|     EXPECT_EQ(2U, announce_list.set(std::data(Urls), std::data(Tiers), 3));
-    EXPECT_EQ!(2, announce_list.set(Urls.as_ptr(), Tiers.as_ptr(), 3));
+    EXPECT_EQ!(2, announce_list.set(&Urls, &Tiers));
 //|     EXPECT_EQ(2U, announce_list.size());
     EXPECT_EQ!(2, announce_list.size());
 //|     EXPECT_EQ(Tiers[0], announce_list.at(1).tier);
@@ -391,11 +391,11 @@ TEST_F!(AnnounceListTest, canSetExceptDuplicate, |this| {
     EXPECT_EQ!(Tiers[1], announce_list.at(0).tier);
 //|     EXPECT_EQ(Urls[0], announce_list.at(1).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    let uv = unsafe { cstr_to_sv(Urls[0].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(1).announce.sv());
 //|     EXPECT_EQ(Urls[1], announce_list.at(0).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[1]) };
+    let uv = unsafe { cstr_to_sv(Urls[1].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(0).announce.sv());
 //| }
 });
@@ -408,10 +408,10 @@ TEST_F!(AnnounceListTest, canSetExceptInvalid, |this| {
 //|         "telnet://www.example.com/b/announce",
 //|         "https://www.example.com/c/announce",
 //|     };
-    let Urls: [*const c_char; 3] = [
-        c"https://www.example.com/a/announce".as_ptr(),
-        c"telnet://www.example.com/b/announce".as_ptr(),
-        c"https://www.example.com/c/announce".as_ptr(),
+    let Urls: [&std::ffi::CStr; 3] = [
+        c"https://www.example.com/a/announce",
+        c"telnet://www.example.com/b/announce",
+        c"https://www.example.com/c/announce",
     ];
 //|     auto constexpr Tiers = std::array<tr_tracker_tier_t, 3>{ 1, 2, 3 };
     let Tiers: [tr_tracker_tier_t; 3] = [1, 2, 3];
@@ -419,7 +419,7 @@ TEST_F!(AnnounceListTest, canSetExceptInvalid, |this| {
 //|     auto announce_list = tr_announce_list{};
     let mut announce_list = tr_announce_list::new();
 //|     EXPECT_EQ(2U, announce_list.set(std::data(Urls), std::data(Tiers), 3));
-    EXPECT_EQ!(2, announce_list.set(Urls.as_ptr(), Tiers.as_ptr(), 3));
+    EXPECT_EQ!(2, announce_list.set(&Urls, &Tiers));
 //|     EXPECT_EQ(2U, announce_list.size());
     EXPECT_EQ!(2, announce_list.size());
 //|     EXPECT_EQ(Tiers[0], announce_list.at(0).tier);
@@ -428,11 +428,11 @@ TEST_F!(AnnounceListTest, canSetExceptInvalid, |this| {
     EXPECT_EQ!(Tiers[2], announce_list.at(1).tier);
 //|     EXPECT_EQ(Urls[0], announce_list.at(0).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    let uv = unsafe { cstr_to_sv(Urls[0].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(0).announce.sv());
 //|     EXPECT_EQ(Urls[2], announce_list.at(1).announce.sv());
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[2]) };
+    let uv = unsafe { cstr_to_sv(Urls[2].as_ptr()) };
     EXPECT_EQ!(uv, announce_list.at(1).announce.sv());
 //| }
 });
@@ -682,10 +682,10 @@ TEST_F!(AnnounceListTest, save, |this| {
 //|         "https://www.example.com/b/announce",
 //|         "https://www.example.com/c/announce",
 //|     };
-    let Urls: [*const c_char; 3] = [
-        c"https://www.example.com/a/announce".as_ptr(),
-        c"https://www.example.com/b/announce".as_ptr(),
-        c"https://www.example.com/c/announce".as_ptr(),
+    let Urls: [&std::ffi::CStr; 3] = [
+        c"https://www.example.com/a/announce",
+        c"https://www.example.com/b/announce",
+        c"https://www.example.com/c/announce",
     ];
 //|     auto constexpr Tiers = std::array<tr_tracker_tier_t, 3>{ 0, 1, 2 };
     let Tiers: [tr_tracker_tier_t; 3] = [0, 1, 2];
@@ -715,15 +715,15 @@ TEST_F!(AnnounceListTest, save, |this| {
     let mut announce_list = tr_announce_list::new();
 //|     EXPECT_TRUE(announce_list.add(Urls[0], Tiers[0]));
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[0]) };
+    let uv = unsafe { cstr_to_sv(Urls[0].as_ptr()) };
     EXPECT_TRUE!(announce_list.add__2(uv, Tiers[0]));
 //|     EXPECT_TRUE(announce_list.add(Urls[1], Tiers[1]));
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[1]) };
+    let uv = unsafe { cstr_to_sv(Urls[1].as_ptr()) };
     EXPECT_TRUE!(announce_list.add__2(uv, Tiers[1]));
 //|     EXPECT_TRUE(announce_list.add(Urls[2], Tiers[2]));
     // SAFETY: Urls entries are NUL-terminated string literals
-    let uv = unsafe { cstr_to_sv(Urls[2]) };
+    let uv = unsafe { cstr_to_sv(Urls[2].as_ptr()) };
     EXPECT_TRUE!(announce_list.add__2(uv, Tiers[2]));
 //|
 //|     // try saving to a nonexistent torrent file

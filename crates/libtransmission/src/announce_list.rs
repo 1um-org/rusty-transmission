@@ -335,18 +335,18 @@ use crate::utils::*;
 //| size_t tr_announce_list::set(char const* const* announce_urls, tr_tracker_tier_t const* tiers, size_t n)
 //| {
 impl tr_announce_list {
-    pub fn set(&mut self, announce_urls: *const *const c_char, tiers: *const tr_tracker_tier_t, n: usize) -> usize {
+    // BUG-24 (ANNOUNCER-B8, suggested DEV announce_list.NNN): C++ takes (urls*, tiers*, n) and trusts n; here the slices carry the length, so n is the shorter of the two
+    pub fn set(&mut self, announce_urls: &[&std::ffi::CStr], tiers: &[tr_tracker_tier_t]) -> usize {
 //|     trackers_.clear();
         self.trackers_.clear();
 //|
 //|     for (size_t i = 0; i < n; ++i)
 //|     {
-        { let mut i: usize = 0; while i < n {
+        for (url, tier) in announce_urls.iter().zip(tiers.iter()) {
 //|         add(announce_urls[i], tiers[i]);
-            // SAFETY: the caller passes n entries in announce_urls and tiers, as upstream assumes.
-            unsafe { self.add__2(shim::cstr_to_sv(*announce_urls.add(i)), *tiers.add(i)); }
+            self.add__2(url.to_bytes(), *tier);
 //|     }
-            i = i.wrapping_add(1); } }
+        }
 //|
 //|     return size();
         return self.size();
@@ -926,5 +926,20 @@ impl tr_announce_list {
 //|     return text;
         return text;
 //| }
+    }
+}
+
+#[cfg(test)]
+mod bug24_tests {
+    use super::*;
+
+    // BUG-24 (ANNOUNCER-B8): `set` takes slices, so it can never read past the end of its inputs.
+    #[test]
+    fn bug24_set_takes_slices_and_stops_at_the_shorter_one() {
+        let urls: [&std::ffi::CStr; 3] = [c"https://a.example/announce", c"https://b.example/announce", c"https://c.example/announce"];
+        let mut list = tr_announce_list::new();
+        assert_eq!(3, list.set(&urls, &[1, 2, 3]));
+        assert_eq!(2, list.set(&urls, &[1, 2]));
+        assert_eq!(0, list.set(&urls, &[]));
     }
 }

@@ -538,7 +538,8 @@ TEST_F!(SessionTest, phase6_announcer_tracker_view_saturates_counts, |this| {
     t.set_leecher_count(Some(3_000_000_000));
     t.set_download_count(Some(3_000_000_000));
     t.set_downloader_count(Some(3_000_000_000));
-    let view = tr_announcerTracker(tor, 0);
+    // SAFETY: tor is a live torrent with an announcer
+    let view = unsafe { tr_announcerTracker(tor, 0) };
     EXPECT_EQ!(i32::MAX, view.seederCount);
     EXPECT_EQ!(i32::MAX, view.leecherCount);
     EXPECT_EQ!(i32::MAX, view.downloadCount);
@@ -558,7 +559,10 @@ TEST_F!(SessionTest, phase6_announcer_done_huge_interval_clamped, |this| {
     response.did_connect = true;
     response.interval = i64::MAX;
     response.min_interval = i64::MAX;
-    let impl_ptr = bug23_ref(bug23_ref(tor).session).announcer_.as_deref().unwrap() as *const dyn tr_announcer as *mut tr_announcer_impl;
+    // BUG-24 (ANNOUNCER-B9): the session holds the announcer through a tr_announcer_root
+    let root = bug23_ref(bug23_ref(tor).session).announcer_.as_deref().unwrap() as *const dyn tr_announcer as *const tr_announcer_root;
+    // SAFETY: root is the live tr_announcer_root of the session
+    let impl_ptr = unsafe { (*root).inner_ptr() };
     // SAFETY: impl_ptr is the live announcer of the session, which is a tr_announcer_impl
     unsafe { tr_announcer_impl::onAnnounceDone(impl_ptr, tier_id, TR_ANNOUNCE_EVENT_NONE, true, &response) };
     let tier = &bug23_announcer(tor).tiers[0];

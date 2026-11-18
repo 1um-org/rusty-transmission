@@ -178,11 +178,27 @@ pub type tr_tracker_callback = Option<Box<dyn FnMut(&mut tr_torrent, &tr_tracker
 // [no-equivalent: pure virtual declaration; see trait tr_announcer below]
 //| };
 pub trait tr_announcer {
-    fn addTorrent(&mut self, tor: *mut tr_torrent, callback: tr_tracker_callback) -> *mut tr_torrent_announcer;
-    fn startTorrent(&mut self, tor: *mut tr_torrent);
-    fn stopTorrent(&mut self, tor: *mut tr_torrent);
-    fn resetTorrent(&mut self, tor: *mut tr_torrent);
-    fn removeTorrent(&mut self, tor: *mut tr_torrent);
+    /// # Safety
+    /// `tor` must point to a live torrent of this announcer's session.
+    // SAFETY: the contract is documented above
+    unsafe fn addTorrent(&mut self, tor: *mut tr_torrent, callback: tr_tracker_callback) -> *mut tr_torrent_announcer;
+    // BUG-24 (ANNOUNCER-B8): these four dereference `tor`, so each is `unsafe fn`
+    /// # Safety
+    /// `tor` must point to a live torrent of this announcer's session.
+    // SAFETY: the contract is documented above
+    unsafe fn startTorrent(&mut self, tor: *mut tr_torrent);
+    /// # Safety
+    /// `tor` must point to a live torrent of this announcer's session.
+    // SAFETY: the contract is documented above
+    unsafe fn stopTorrent(&mut self, tor: *mut tr_torrent);
+    /// # Safety
+    /// `tor` must point to a live torrent of this announcer's session.
+    // SAFETY: the contract is documented above
+    unsafe fn resetTorrent(&mut self, tor: *mut tr_torrent);
+    /// # Safety
+    /// `tor` must point to a live torrent of this announcer's session.
+    // SAFETY: the contract is documented above
+    unsafe fn removeTorrent(&mut self, tor: *mut tr_torrent);
     fn startShutdown(&mut self);
     fn upkeep(&mut self);
 }
@@ -281,9 +297,13 @@ pub type tr_announce_response_func = Option<Box<dyn FnMut(&tr_announce_response)
 //|             std::string_view log_name) const;
 // [no-equivalent: declaration; definition in source section]
 //|     };
+/// BUG-24 (ANNOUNCER-B10): a DNS resolver that owns what it needs and is `Send + Sync` by type, so the lookup thread never aliases the mediator.
+pub type tr_announcer_udp__Resolver = std::sync::Arc<dyn Fn(tr_address_type, &[u8], u16, &[u8]) -> Option<tr_socket_address> + Send + Sync>;
 pub trait tr_announcer_udp__Mediator {
     fn sendto(&mut self, buf: *const c_void, buflen: usize, addr: *const libc::sockaddr, addrlen: libc::socklen_t);
     fn announce_ip(&self) -> Option<tr_address>;
+    // [gap: Rust-only provided method] BUG-24 (ANNOUNCER-B10): a mediator whose lookup needs no mediator state returns it here, once, and the lookup thread then runs it on owned inputs; `None` keeps the lookup going through `dns_lookup`
+    fn dns_resolver(&self) -> Option<tr_announcer_udp__Resolver> { None }
     // [gap: provided trait method; its body is defined in announcer_udp.rs as tr_announcer_udp__Mediator__dns_lookup]
     fn dns_lookup(&self, ip_protocol: tr_address_type, name: &[u8], service: u16, log_name: &[u8]) -> Option<tr_socket_address> {
         tr_announcer_udp__Mediator__dns_lookup(ip_protocol, name, service, log_name)
@@ -567,7 +587,12 @@ pub struct tr_scrape_info {
 //|         , upkeep_timer_{ session_in->timerMaker().create() }
 //|     {
 impl tr_announcer_impl {
-    pub fn new(session_in: *mut tr_session, announcer_udp: &mut dyn tr_announcer_udp) -> Box<Self> {
+    /// BUG-24 (ANNOUNCER-B8, B9): the announcer is returned as the one `NonNull` root that the upkeep timer also captured; it is never turned back into a `Box` until `tr_announcer_root` drops it.
+    ///
+    /// # Safety
+    /// `session_in` must point to a live session, and `announcer_udp` must outlive the returned announcer.
+    // SAFETY: the contract is documented above
+    pub unsafe fn new(session_in: *mut tr_session, announcer_udp: &mut dyn tr_announcer_udp) -> std::ptr::NonNull<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             session: session_in,
             // SAFETY: the udp announcer is owned by the session that owns this announcer, so it outlives the announcer, as in upstream
@@ -579,7 +604,7 @@ impl tr_announcer_impl {
             is_shutting_down_: false,
         }));
 //|         upkeep_timer_->set_callback([this]() { this->upkeep(); });
-        // SAFETY: this_ptr stays valid until the Box::from_raw at the end of the constructor, and the timer is owned by the announcer, so it cannot fire after the announcer is gone
+        // SAFETY: this_ptr stays valid until tr_announcer_root drops the announcer, and the timer is owned by the announcer, so it cannot fire after the announcer is gone
         unsafe {
             (*this_ptr).upkeep_timer_.as_mut().unwrap().set_callback(Box::new(move || {
                 // SAFETY: the timer is owned by the announcer, so this_ptr is valid whenever the timer fires
@@ -592,8 +617,8 @@ impl tr_announcer_impl {
             (*this_ptr).upkeep_timer_.as_mut().unwrap().start_repeating(Self::UpkeepInterval);
         }
 //|     }
-        // SAFETY: this_ptr comes from Box::into_raw above and is reclaimed exactly once, here
-        unsafe { Box::from_raw(this_ptr) }
+        // SAFETY: this_ptr comes from Box::into_raw, so it is non-null; the caller owns the allocation from here
+        unsafe { std::ptr::NonNull::new_unchecked(this_ptr) }
     } }
 //|
 //|     ~tr_announcer_impl() override
@@ -815,29 +840,54 @@ pub struct tr_announcer_impl {
     announcer_udp_: *mut (dyn tr_announcer_udp + 'static),
     pub session: *mut tr_session,
 }
-impl tr_announcer for tr_announcer_impl {
-    fn addTorrent(&mut self, tor: *mut tr_torrent, callback: tr_tracker_callback) -> *mut tr_torrent_announcer {
-        tr_announcer_impl::addTorrent(self, tor, callback)
+// [gap: Rust-only] BUG-24 (ANNOUNCER-B9): the session owns the announcer through this handle; the announcer allocation itself never moves through a `Box`, so the upkeep timer's pointer and every call below derive from the same raw root
+pub struct tr_announcer_root {
+    inner: std::ptr::NonNull<tr_announcer_impl>,
+}
+impl tr_announcer_root {
+    pub fn inner_ptr(&self) -> *mut tr_announcer_impl {
+        self.inner.as_ptr()
     }
-    fn startTorrent(&mut self, tor: *mut tr_torrent) {
-        tr_announcer_impl::startTorrent(self, tor)
+}
+impl Drop for tr_announcer_root {
+    fn drop(&mut self) {
+        // SAFETY: inner came from Box::into_raw in tr_announcer_impl::new and is freed exactly once, here
+        drop(unsafe { Box::from_raw(self.inner.as_ptr()) });
     }
-    fn stopTorrent(&mut self, tor: *mut tr_torrent) {
-        tr_announcer_impl::stopTorrent(self, tor)
+}
+impl tr_announcer for tr_announcer_root {
+    // SAFETY: the caller upholds the trait contract
+    unsafe fn addTorrent(&mut self, tor: *mut tr_torrent, callback: tr_tracker_callback) -> *mut tr_torrent_announcer {
+        // SAFETY: inner is the live announcer; the caller's torrent is live, as upstream requires
+        unsafe { (*self.inner.as_ptr()).addTorrent(tor, callback) }
     }
-    fn resetTorrent(&mut self, tor: *mut tr_torrent) {
-        tr_announcer_impl::resetTorrent(self, tor)
+    // SAFETY: the caller upholds the trait contract
+    unsafe fn startTorrent(&mut self, tor: *mut tr_torrent) {
+        // SAFETY: inner is the live announcer; the caller upholds the trait contract for tor
+        unsafe { (*self.inner.as_ptr()).startTorrent(tor) }
     }
-    fn removeTorrent(&mut self, tor: *mut tr_torrent) {
-        tr_announcer_impl::removeTorrent(self, tor)
+    // SAFETY: the caller upholds the trait contract
+    unsafe fn stopTorrent(&mut self, tor: *mut tr_torrent) {
+        // SAFETY: inner is the live announcer; the caller upholds the trait contract for tor
+        unsafe { (*self.inner.as_ptr()).stopTorrent(tor) }
+    }
+    // SAFETY: the caller upholds the trait contract
+    unsafe fn resetTorrent(&mut self, tor: *mut tr_torrent) {
+        // SAFETY: inner is the live announcer; the caller upholds the trait contract for tor
+        unsafe { (*self.inner.as_ptr()).resetTorrent(tor) }
+    }
+    // SAFETY: the caller upholds the trait contract
+    unsafe fn removeTorrent(&mut self, tor: *mut tr_torrent) {
+        // SAFETY: inner is the live announcer; the caller upholds the trait contract for tor
+        unsafe { (*self.inner.as_ptr()).removeTorrent(tor) }
     }
     fn startShutdown(&mut self) {
-        // SAFETY: self is the live announcer; the inherent method takes the raw receiver
-        unsafe { tr_announcer_impl::startShutdown(self as *mut tr_announcer_impl) }
+        // SAFETY: inner is the live announcer; the inherent method takes the raw receiver
+        unsafe { tr_announcer_impl::startShutdown(self.inner.as_ptr()) }
     }
     fn upkeep(&mut self) {
-        // SAFETY: self is the live announcer; the inherent method takes the raw receiver
-        unsafe { tr_announcer_impl::upkeep(self as *mut tr_announcer_impl) }
+        // SAFETY: inner is the live announcer; the inherent method takes the raw receiver
+        unsafe { tr_announcer_impl::upkeep(self.inner.as_ptr()) }
     }
 }
 //|
@@ -848,7 +898,8 @@ impl dyn tr_announcer {
 //|     TR_ASSERT(session != nullptr);
         TR_ASSERT!(!session.is_null());
 //|     return std::make_unique<tr_announcer_impl>(session, announcer_udp);
-        return Some(tr_announcer_impl::new(session, announcer_udp));
+        // SAFETY: session is non-null (asserted above) and live, and the udp announcer is owned by the session that owns this announcer, as upstream
+        return Some(Box::new(tr_announcer_root { inner: unsafe { tr_announcer_impl::new(session, announcer_udp) } }));
 //| }
     } }
 //|
@@ -1079,7 +1130,10 @@ pub struct tr_tracker {
 //|         : tor{ tor_in }
 //|     {
 impl tr_tier {
-pub fn new(announcer: *mut tr_announcer_impl, tor_in: *mut tr_torrent, infos: &Vec<*const tr_announce_list__tracker_info>) -> Box<Self> {
+/// # Safety
+/// `announcer` and `tor_in` must be live, and every pointer in `infos` must point to a live tracker info.
+// SAFETY: the contract is documented above
+pub unsafe fn new(announcer: *mut tr_announcer_impl, tor_in: *mut tr_torrent, infos: &Vec<*const tr_announce_list__tracker_info>) -> Box<Self> {
 let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
 announce_events: std::collections::VecDeque::new(),
 last_announce_str: Vec::new(),
@@ -1505,7 +1559,10 @@ pub isScraping: bool,
 //|     tr_torrent_announcer(tr_announcer_impl* announcer, tr_torrent* tor)
 //|     {
 impl tr_torrent_announcer {
-pub fn new(announcer: *mut tr_announcer_impl, tor: *mut tr_torrent) -> Self {
+/// # Safety
+/// `announcer` and `tor` must point to a live announcer and torrent.
+// SAFETY: the contract is documented above
+pub unsafe fn new(announcer: *mut tr_announcer_impl, tor: *mut tr_torrent) -> Self {
 let mut this = Self { tiers: Vec::new(), callback: None };
 //|         // build the trackers
 //|         auto tier_to_infos = std::map<tr_tracker_tier_t, std::vector<tr_announce_list::tracker_info const*>>{};
@@ -1525,7 +1582,8 @@ tier_to_infos.entry(info.tier).or_default().push(info as *const tr_announce_list
 //|         {
 for (tier_num, infos) in tier_to_infos.iter() {
 //|             tiers.emplace_back(announcer, tor, infos);
-this.tiers.push(tr_tier::new(announcer, tor, infos));
+// SAFETY: announcer, tor and every info pointer are live, as this constructor's contract requires
+this.tiers.push(unsafe { tr_tier::new(announcer, tor, infos) });
 //|         }
 }
 //|     }
@@ -1819,12 +1877,16 @@ unsafe { ((*(*(*tier).tor).torrent_announcer).callback.as_mut().unwrap())(&mut *
 //| tr_torrent_announcer* tr_announcer_impl::addTorrent(tr_torrent* tor, tr_tracker_callback callback)
 //| {
 impl tr_announcer_impl {
-pub fn addTorrent(&mut self, tor: *mut tr_torrent, callback: tr_tracker_callback) -> *mut tr_torrent_announcer {
+/// # Safety
+/// `tor` must point to a live torrent of this announcer's session.
+// SAFETY: the contract is documented above
+pub unsafe fn addTorrent(&mut self, tor: *mut tr_torrent, callback: tr_tracker_callback) -> *mut tr_torrent_announcer {
 //|     TR_ASSERT(tr_isTorrent(tor));
 TR_ASSERT!(tr_isTorrent(tor));
 //|
 //|     auto* ta = new tr_torrent_announcer{ this, tor };
-let ta: *mut tr_torrent_announcer = Box::into_raw(Box::new(tr_torrent_announcer::new(self as *mut tr_announcer_impl, tor)));
+// SAFETY: self and tor are live, as the contract of addTorrent requires
+let ta: *mut tr_torrent_announcer = Box::into_raw(Box::new(unsafe { tr_torrent_announcer::new(self as *mut tr_announcer_impl, tor) }));
 //|     ta->callback = std::move(callback);
 // SAFETY: ta was just created by Box::into_raw and is owned by the caller until removed, as upstream
 unsafe { (*ta).callback = callback; }
@@ -1837,7 +1899,10 @@ return ta;
 //|
 //| bool tr_announcerCanManualAnnounce(tr_torrent const* tor)
 //| {
-pub fn tr_announcerCanManualAnnounce(tor: *const tr_torrent) -> bool {
+/// # Safety
+/// `tor` must point to a live torrent that has a torrent announcer.
+// SAFETY: the contract is documented above
+pub unsafe fn tr_announcerCanManualAnnounce(tor: *const tr_torrent) -> bool {
 //|     TR_ASSERT(tr_isTorrent(tor));
 TR_ASSERT!(tr_isTorrent(tor));
 //|     TR_ASSERT(tor->torrent_announcer != nullptr);
@@ -2394,6 +2459,9 @@ tier = unsafe { &mut *tier_raw };
 //|
 //|         auto* const tracker = tier->currentTracker();
 let tracker: *mut tr_tracker = tier.currentTracker();
+// BUG-24 (ANNOUNCER-B7): the scrape_info presence is read here, before any publish call re-derives the tier and invalidates the tag `tracker` was derived from
+// SAFETY: tracker is non-null on the branch that reads it, as checked first
+let tracker_lacks_scrape_info: bool = tracker.is_null() || unsafe { (*tracker).scrape_info.is_null() };
 //|         if (tracker != nullptr)
 //|         {
 if !tracker.is_null() {
@@ -2500,8 +2568,7 @@ tier.isRunning = is_running_on_success;
 //|            then a separate scrape isn't needed */
 //|         if (scrape_fields >= 3U || (scrape_fields >= 1U && tracker->scrape_info == nullptr))
 //|         {
-// SAFETY: tracker is non-null whenever scrape_fields is nonzero, as upstream requires
-if (scrape_fields as u32) >= 3 || ((scrape_fields as u32) >= 1 && unsafe { (*tracker).scrape_info.is_null() }) {
+if (scrape_fields as u32) >= 3 || ((scrape_fields as u32) >= 1 && tracker_lacks_scrape_info) {
 //|             tr_logAddTraceTier(
 //|                 tier,
 //|                 fmt::format(
@@ -2568,7 +2635,10 @@ announce_helpers::tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_NONE, now.sat
 //| void tr_announcer_impl::startTorrent(tr_torrent* tor)
 //| {
 impl tr_announcer_impl {
-pub fn startTorrent(&mut self, tor: *mut tr_torrent) {
+/// # Safety
+/// `tor` must point to a live torrent of this announcer's session.
+// SAFETY: the contract is documented above
+pub unsafe fn startTorrent(&mut self, tor: *mut tr_torrent) {
 //|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_STARTED, tr_time());
 // SAFETY: tor is live, as upstream requires
 torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STARTED, tr_time());
@@ -2577,7 +2647,10 @@ torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STARTED, tr_time());
 //|
 //| void tr_announcerManualAnnounce(tr_torrent* tor)
 //| {
-pub fn tr_announcerManualAnnounce(tor: *mut tr_torrent) {
+/// # Safety
+/// `tor` must point to a live torrent.
+// SAFETY: the contract is documented above
+pub unsafe fn tr_announcerManualAnnounce(tor: *mut tr_torrent) {
 //|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_NONE, tr_time());
 // SAFETY: tor is live, as upstream requires
 torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_NONE, tr_time());
@@ -2587,7 +2660,10 @@ torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_NONE, tr_time());
 //| void tr_announcer_impl::stopTorrent(tr_torrent* tor)
 //| {
 impl tr_announcer_impl {
-pub fn stopTorrent(&mut self, tor: *mut tr_torrent) {
+/// # Safety
+/// `tor` must point to a live torrent of this announcer's session.
+// SAFETY: the contract is documented above
+pub unsafe fn stopTorrent(&mut self, tor: *mut tr_torrent) {
 //|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_STOPPED, tr_time());
 // SAFETY: tor is live, as upstream requires
 torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STOPPED, tr_time());
@@ -2596,7 +2672,10 @@ torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STOPPED, tr_time());
 //|
 //| void tr_announcerTorrentCompleted(tr_torrent* tor)
 //| {
-pub fn tr_announcerTorrentCompleted(tor: *mut tr_torrent) {
+/// # Safety
+/// `tor` must point to a live torrent.
+// SAFETY: the contract is documented above
+pub unsafe fn tr_announcerTorrentCompleted(tor: *mut tr_torrent) {
 //|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_COMPLETED, tr_time());
 // SAFETY: tor is live, as upstream requires
 torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_COMPLETED, tr_time());
@@ -2605,7 +2684,10 @@ torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_COMPLETED, tr_time())
 //|
 //| void tr_announcerChangeMyPort(tr_torrent* tor)
 //| {
-pub fn tr_announcerChangeMyPort(tor: *mut tr_torrent) {
+/// # Safety
+/// `tor` must point to a live torrent.
+// SAFETY: the contract is documented above
+pub unsafe fn tr_announcerChangeMyPort(tor: *mut tr_torrent) {
 //|     torrentAddAnnounce(tor, TR_ANNOUNCE_EVENT_STARTED, tr_time());
 // SAFETY: tor is live, as upstream requires
 torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STARTED, tr_time());
@@ -2616,7 +2698,16 @@ torrentAddAnnounce(unsafe { &mut *tor }, TR_ANNOUNCE_EVENT_STARTED, tr_time());
 //|
 //| void tr_announcerAddBytes(tr_torrent* tor, int type, uint32_t n_bytes)
 //| {
-pub fn tr_announcerAddBytes(tor: *mut tr_torrent, r#type: i32, n_bytes: u32) {
+/// BUG-24 (ANNOUNCER-B8): safe code cannot hand a raw torrent pointer to this function.
+///
+/// ```compile_fail,E0133
+/// libtransmission::announcer::tr_announcerAddBytes(std::ptr::null_mut(), 0, 0);
+/// ```
+///
+/// # Safety
+/// `tor` must point to a live torrent that has a torrent announcer.
+// SAFETY: the contract is documented above
+pub unsafe fn tr_announcerAddBytes(tor: *mut tr_torrent, r#type: i32, n_bytes: u32) {
 //|     TR_ASSERT(tr_isTorrent(tor));
 TR_ASSERT!(tr_isTorrent(tor));
 //|     TR_ASSERT(type == TR_ANN_UP || type == TR_ANN_DOWN || type == TR_ANN_CORRUPT);
@@ -2638,7 +2729,10 @@ tier.byteCounts[r#type as usize] = tier.byteCounts[r#type as usize].wrapping_add
 //| void tr_announcer_impl::removeTorrent(tr_torrent* tor)
 //| {
 impl tr_announcer_impl {
-pub fn removeTorrent(&mut self, tor: *mut tr_torrent) {
+/// # Safety
+/// `tor` must point to a live torrent of this announcer's session.
+// SAFETY: the contract is documented above
+pub unsafe fn removeTorrent(&mut self, tor: *mut tr_torrent) {
 //|     using namespace announce_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -3144,7 +3238,10 @@ mod upkeep_helpers {
     use super::*;
 //| int compareAnnounceTiers(tr_tier const* a, tr_tier const* b)
 //| {
-pub fn compareAnnounceTiers(a: *const tr_tier, b: *const tr_tier) -> i32 {
+/// # Safety
+/// `a` and `b` must point to live tiers.
+// SAFETY: the contract is documented above
+pub unsafe fn compareAnnounceTiers(a: *const tr_tier, b: *const tr_tier) -> i32 {
 // SAFETY: a and b are live tiers, as upstream requires
 let a_ref: &tr_tier = unsafe { &*a };
 // SAFETY: b is a live tier, as upstream requires
@@ -3277,7 +3374,10 @@ unsafe {
 //|
 //| void scrapeAndAnnounceMore(tr_announcer_impl* announcer)
 //| {
-pub fn scrapeAndAnnounceMore(announcer: *mut tr_announcer_impl) {
+/// # Safety
+/// `announcer` must point to the live announcer.
+// SAFETY: the contract is documented above
+pub unsafe fn scrapeAndAnnounceMore(announcer: *mut tr_announcer_impl) {
 //|     auto const now = tr_time();
 let now = tr_time();
 //|
@@ -3602,7 +3702,16 @@ return view;
 //|
 //| size_t tr_announcerTrackerCount(tr_torrent const* tor)
 //| {
-pub fn tr_announcerTrackerCount(tor: *const tr_torrent) -> usize {
+/// BUG-24 (ANNOUNCER-B8): safe code cannot hand a raw torrent pointer to this function.
+///
+/// ```compile_fail,E0133
+/// libtransmission::announcer::tr_announcerTrackerCount(std::ptr::null());
+/// ```
+///
+/// # Safety
+/// `tor` must point to a live torrent that has a torrent announcer.
+// SAFETY: the contract is documented above
+pub unsafe fn tr_announcerTrackerCount(tor: *const tr_torrent) -> usize {
 //|     TR_ASSERT(tr_isTorrent(tor));
 TR_ASSERT!(tr_isTorrent(tor));
 //|     TR_ASSERT(tor->torrent_announcer != nullptr);
@@ -3624,7 +3733,10 @@ return tiers.iter().fold(0usize, |acc, cur| acc.wrapping_add(cur.trackers.len())
 //|
 //| tr_tracker_view tr_announcerTracker(tr_torrent const* tor, size_t nth)
 //| {
-pub fn tr_announcerTracker(tor: *const tr_torrent, nth: usize) -> tr_tracker_view {
+/// # Safety
+/// `tor` must point to a live torrent that has a torrent announcer.
+// SAFETY: the contract is documented above
+pub unsafe fn tr_announcerTracker(tor: *const tr_torrent, nth: usize) -> tr_tracker_view {
 //|     using namespace tracker_view_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -3679,7 +3791,10 @@ return tr_tracker_view::new();
 //| void tr_announcer_impl::resetTorrent(tr_torrent* tor)
 //| {
 impl tr_announcer_impl {
-pub fn resetTorrent(&mut self, tor: *mut tr_torrent) {
+/// # Safety
+/// `tor` must point to a live torrent of this announcer's session.
+// SAFETY: the contract is documented above
+pub unsafe fn resetTorrent(&mut self, tor: *mut tr_torrent) {
 //|     using namespace announce_helpers;
 // [no-equivalent: using-directive]
 //|

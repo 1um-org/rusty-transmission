@@ -5278,7 +5278,8 @@ tr_return_if_fail!(tr_isTorrent(tor));
 // SAFETY: tor is checked by tr_isTorrent above; upstream requires a live torrent.
 if unsafe { (*tor).is_running() } {
 //|         tr_announcerChangeMyPort(tor);
-tr_announcerChangeMyPort(tor);
+// SAFETY: tor passed tr_isTorrent above and is live, as upstream requires
+unsafe { tr_announcerChangeMyPort(tor) };
 //|     }
 }
 //| }
@@ -5304,7 +5305,8 @@ TR_ASSERT!(tr_isTorrent(tor));
 // SAFETY: tor is live (TR_ASSERT above; the session thread runs this with the torrent pointer it was given).
 if unsafe { (*tor).is_running() } {
 //|         tr_announcerManualAnnounce(tor);
-tr_announcerManualAnnounce(tor);
+// SAFETY: tor passed tr_isTorrent above and is live, as upstream requires
+unsafe { tr_announcerManualAnnounce(tor) };
 //|     }
 }
 //| }
@@ -5333,8 +5335,8 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //| {
 pub fn tr_torrentCanManualUpdate(tor: *const tr_torrent) -> bool {
 //|     return tr_isTorrent(tor) && tor->is_running() && tr_announcerCanManualAnnounce(tor);
-// SAFETY: the null check inside tr_isTorrent runs before the dereference (short circuit).
-return tr_isTorrent(tor) && unsafe { (*tor).is_running() } && tr_announcerCanManualAnnounce(tor);
+// SAFETY: the null check inside tr_isTorrent runs before the dereference (short circuit), so tor is live for both calls.
+return tr_isTorrent(tor) && unsafe { (*tor).is_running() } && unsafe { tr_announcerCanManualAnnounce(tor) };
 //| }
 }
 //|
@@ -5671,7 +5673,8 @@ pub fn tr_torrentTracker(tor: *const tr_torrent, i: usize) -> tr_tracker_view {
 tr_return_val_if_fail!(tr_isTorrent(tor), tr_tracker_view::new());
 //|
 //|     return tr_announcerTracker(tor, i);
-return tr_announcerTracker(tor, i);
+// SAFETY: tor is a live torrent with an announcer, as upstream requires
+return unsafe { tr_announcerTracker(tor, i) };
 //| }
 }
 //|
@@ -5683,7 +5686,8 @@ pub fn tr_torrentTrackerCount(tor: *const tr_torrent) -> usize {
 tr_return_val_if_fail!(tr_isTorrent(tor), 0);
 //|
 //|     return tr_announcerTrackerCount(tor);
-return tr_announcerTrackerCount(tor);
+// SAFETY: tor is a live torrent with an announcer, as upstream requires
+return unsafe { tr_announcerTrackerCount(tor) };
 //| }
 }
 //|
@@ -6440,7 +6444,8 @@ impl tr_torrent {
 //|                 // ...and one using completed is sent when the download is complete.
 //|                 // No completed is sent if the file was complete when started.
 //|                 tr_announcerTorrentCompleted(this);
-                    tr_announcerTorrentCompleted(self as *mut tr_torrent);
+                    // SAFETY: self is the live torrent being completed
+                    unsafe { tr_announcerTorrentCompleted(self as *mut tr_torrent) };
 //|             }
                 }
 //|             date_done_ = tr_time();

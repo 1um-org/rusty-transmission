@@ -715,7 +715,8 @@ type tau_tracker__Mediator = dyn tr_announcer_udp__Mediator;
 //|         , mediator_{ mediator }
 //|     {
 impl tau_tracker {
-    pub fn new(mediator: &mut tau_tracker__Mediator, authority_in: &[u8], host_in: &[u8], host_lookup_in: &[u8], port_in: tr_port) -> Self {
+    // BUG-24 (MIRI-M-02): the mediator arrives as the raw pointer the announcer holds, so no `&mut` to it is formed here; ANNOUNCER-B10: the DNS resolver, when the mediator supplies one, is `Send + Sync` by type
+    pub fn new(mediator: *mut tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>, authority_in: &[u8], host_in: &[u8], host_lookup_in: &[u8], port_in: tr_port) -> Self {
         let mut this = Self {
             authority: authority_in as *const [u8],
             host: host_in as *const [u8],
@@ -727,7 +728,9 @@ impl tau_tracker {
             connection_transaction_id: [0; NUM_TR_AF_INET_TYPES.0 as usize],
             announces: std::collections::LinkedList::new(),
             scrapes: std::collections::LinkedList::new(),
-            mediator_: mediator as *mut tau_tracker__Mediator,
+            // SAFETY: only the object lifetime bound is erased; the mediator outlives the tracker, as upstream's Mediator&
+            mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_announcer_udp__Mediator + '_), *mut (dyn tr_announcer_udp__Mediator + 'static)>(mediator) },
+            resolver_: resolver,
             addr_pending_dns_: std::array::from_fn(|_| None),
             addr_: [None; NUM_TR_AF_INET_TYPES.0 as usize],
             addr_expires_at_: [0; NUM_TR_AF_INET_TYPES.0 as usize],
@@ -909,14 +912,22 @@ impl tau_tracker {
 //|                 dns = std::async(
 //|                     std::launch::async,
 //|                     [this, ipp_enum] { return mediator_.dns_lookup(ipp_enum, host_lookup, port.host(), log_name()); });
-                // the tracker outlives the lookup thread (its future is owned by the tracker and joined when dropped), and the thread only reads fields nothing writes while it runs, as upstream
-                let this__p = shim::SendPtr::new(this);
-                let dns_future = Some(shim::async_launch(move || {
-                    let this__p = this__p;
-                    let p: *mut tau_tracker = this__p.get();
-                    // SAFETY: the tracker outlives the lookup, as upstream: its future is owned by the tracker and joined when dropped; the body reads only the fields mediator_, host_lookup, port and authority, which nothing writes while it runs, and takes no reference to the whole tracker (R4.19)
-                    unsafe { (*(*p).mediator_).dns_lookup(ipp_enum, &*(*p).host_lookup, (*p).port.host(), &*(*p).authority) }
-                }));
+                // BUG-24 (ANNOUNCER-B10): with a resolver the lookup thread gets owned inputs and a `Send + Sync` resolver and never touches the tracker or the mediator
+                // SAFETY: this is the live tracker; the clone ends before the spawn
+                let dns_future = if let Some(resolver) = unsafe { (*this).resolver_.clone() } {
+                    // SAFETY: this is the live tracker; the shared reads end before the spawn
+                    let (host_lookup, port, authority) = unsafe { ((*(*this).host_lookup).to_vec(), (*this).port.host(), (*(*this).authority).to_vec()) };
+                    Some(shim::async_launch(move || resolver(ipp_enum, &host_lookup, port, &authority)))
+                } else {
+                    // DEFERRED (mediators without a resolver, e.g. the test mock in tests/announcer_udp_test.rs): the lookup still goes through the mediator pointer, as before
+                    let this__p = shim::SendPtr::new(this);
+                    Some(shim::async_launch(move || {
+                        let this__p = this__p;
+                        let p: *mut tau_tracker = this__p.get();
+                        // SAFETY: the tracker outlives the lookup, as upstream: its future is owned by the tracker and joined when dropped; the body reads only the fields mediator_, host_lookup, port and authority, which nothing writes while it runs, and takes no reference to the whole tracker (R4.19)
+                        unsafe { (*(*p).mediator_).dns_lookup(ipp_enum, &*(*p).host_lookup, (*p).port.host(), &*(*p).authority) }
+                    }))
+                };
                 // SAFETY: this is the live tracker; this write touches addr_pending_dns_ only, which the lookup thread never reads, and no reference into the tracker is live
                 unsafe { (*this).addr_pending_dns_[ipp as usize] = dns_future; }
 //|             }
@@ -1353,6 +1364,7 @@ struct tau_tracker {
     pub announces: std::collections::LinkedList<tau_announce_request>,
     pub scrapes: std::collections::LinkedList<tau_scrape_request>,
     mediator_: *mut (dyn tr_announcer_udp__Mediator + 'static),
+    resolver_: Option<tr_announcer_udp__Resolver>,
     addr_pending_dns_: [Option<shim::AsyncFuture<Option<tr_socket_address>>>; NUM_TR_AF_INET_TYPES.0 as usize],
     addr_: [tau_tracker__MaybeSockaddr; NUM_TR_AF_INET_TYPES.0 as usize],
     addr_expires_at_: [i64; NUM_TR_AF_INET_TYPES.0 as usize],
@@ -1397,10 +1409,11 @@ impl tau_tracker__Request for tau_scrape_request {
 //|         : mediator_{ mediator }
 //|     {
 impl tr_announcer_udp_impl {
-    pub fn new(mediator: *mut tau_tracker__Mediator) -> Self {
+    pub fn new(mediator: *mut tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>) -> Self {
         Self {
             trackers_: std::collections::LinkedList::new(),
             mediator_: mediator,
+            resolver_: resolver,
         }
 //|     }
     }
@@ -1704,10 +1717,9 @@ impl tr_announcer_udp_impl {
 //|             parsed->host,
 //|             parsed->host_wo_brackets,
 //|             tr_port::from_host(parsed->port));
-        // SAFETY: the mediator outlives the announcer (upstream holds it by reference)
-        let mediator = unsafe { &mut *self.mediator_ };
         self.trackers_.push_back(tau_tracker::new(
-            mediator,
+            self.mediator_,
+            self.resolver_.clone(),
             // SAFETY: authority points into the parsed announce URL, which the tracker keeps alive, as upstream requires
             unsafe { &*parsed.authority },
             // SAFETY: host points into the parsed announce URL, which the tracker keeps alive, as upstream requires
@@ -1775,6 +1787,7 @@ impl tr_announcer_udp_impl {
 struct tr_announcer_udp_impl {
     trackers_: std::collections::LinkedList<tau_tracker>,
     mediator_: *mut (dyn tr_announcer_udp__Mediator + 'static),
+    resolver_: Option<tr_announcer_udp__Resolver>,
 }
 impl tr_announcer_udp for tr_announcer_udp_impl {
     fn announce(&mut self, request: &tr_announce_request, on_response: tr_announce_response_func) {
@@ -1807,9 +1820,10 @@ impl dyn tr_announcer_udp {
     pub fn create(mediator: &mut dyn tr_announcer_udp__Mediator) -> Option<Box<dyn tr_announcer_udp>> {
 //|     return std::make_unique<tr_announcer_udp_impl>(mediator);
         // [deviation: announcer_udp.501]
+        let resolver = mediator.dns_resolver();
         // SAFETY: the impl keeps only a raw pointer to the mediator, which the caller keeps alive for the announcer's life as upstream's Mediator&; only the object lifetime bound is erased
         let mediator: *mut (dyn tr_announcer_udp__Mediator + 'static) = unsafe { std::mem::transmute(mediator as *mut dyn tr_announcer_udp__Mediator) };
-        return Some(Box::new(tr_announcer_udp_impl::new(mediator)) as Box<dyn tr_announcer_udp>);
+        return Some(Box::new(tr_announcer_udp_impl::new(mediator, resolver)) as Box<dyn tr_announcer_udp>);
 //| }
     }
 }
@@ -1906,4 +1920,60 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
 //|     return socket_address;
     return socket_address;
 //| }
+}
+
+#[cfg(test)]
+mod bug24_tests {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// A mediator whose `dns_lookup` must never run: only the resolver it hands out may.
+    struct ResolverMediator {
+        sent_: Rc<RefCell<Vec<Vec<u8>>>>,
+    }
+    impl tr_announcer_udp__Mediator for ResolverMediator {
+        fn sendto(&mut self, buf: *const c_void, buflen: usize, _addr: *const libc::sockaddr, _addrlen: libc::socklen_t) {
+            // SAFETY: buf points at buflen readable bytes, per the Mediator contract
+            let bytes = unsafe { std::slice::from_raw_parts(buf as *const u8, buflen) };
+            self.sent_.borrow_mut().push(bytes.to_vec());
+        }
+        fn announce_ip(&self) -> Option<tr_address> {
+            None
+        }
+        fn dns_lookup(&self, _ip_protocol: tr_address_type, _name: &[u8], _service: u16, _log_name: &[u8]) -> Option<tr_socket_address> {
+            panic!("BUG-24: the lookup thread reached the mediator instead of the resolver");
+        }
+        fn dns_resolver(&self) -> Option<tr_announcer_udp__Resolver> {
+            Some(std::sync::Arc::new(|ip_protocol, name: &[u8], service, _log_name: &[u8]| {
+                assert_eq!(b"localhost".as_slice(), name);
+                if ip_protocol == TR_AF_INET {
+                    Some(tr_socket_address::new__2(&tr_address::from_string(b"127.0.0.1").unwrap(), tr_port::from_host(service)))
+                } else {
+                    None
+                }
+            }))
+        }
+    }
+
+    // BUG-24 (ANNOUNCER-B10, MIRI-M-02): the DNS lookup runs on the resolver the mediator supplies, with owned inputs, and the connect request still reaches `sendto`.
+    // (the announcer reaches the mediator only through the raw pointer from `create`, and `tau_tracker::new` takes that raw pointer)
+    #[test]
+    fn bug24_dns_lookup_runs_on_the_resolver_not_the_mediator() {
+        let sent = Rc::new(RefCell::new(Vec::new()));
+        let mut mediator = ResolverMediator { sent_: sent.clone() };
+        let mut announcer = <dyn tr_announcer_udp>::create(&mut mediator).unwrap();
+        let mut request = tr_announce_request::new();
+        request.announce_url = tr_interned_string::new__3(b"udp://localhost:6969/announce");
+        request.info_hash = tr_rand_obj::<tr_sha1_digest_t>();
+        announcer.announce(&request, Some(Box::new(|_response| {})));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while sent.borrow().is_empty() && std::time::Instant::now() < deadline {
+            announcer.upkeep();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let sent = sent.borrow();
+        assert_eq!(1, sent.len(), "the connect request must be sent once the resolver answered");
+        assert_eq!(16, sent[0].len());
+    }
 }

@@ -331,6 +331,10 @@ impl tr_announcer_udp__Mediator for tr_session__AnnouncerUdpMediator {
     fn announce_ip(&self) -> Option<tr_address> {
         tr_session__AnnouncerUdpMediator::announce_ip(self)
     }
+    // BUG-24 (ANNOUNCER-B10): the session mediator's lookup is the default free function and uses no mediator state
+    fn dns_resolver(&self) -> Option<tr_announcer_udp__Resolver> {
+        Some(std::sync::Arc::new(crate::announcer_udp::tr_announcer_udp__Mediator__dns_lookup))
+    }
 }
 //|
 //|     class DhtMediator : public tr_dht::Mediator
