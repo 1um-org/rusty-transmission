@@ -1,4 +1,4 @@
-# RULEBOOK-OPS: operating rules (user, 2026-11-17; amended to D-666)
+# RULEBOOK-OPS: operating rules (user, 2026-11-17; amended to D-677)
 
 Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief where they differ. Plan rules, gates and records in `docs/audit/PLAN.md` still apply, except where "Gates" below replaces them. (`RULEBOOK.md` is the C++ to Rust translation rulebook, not this file.)
 
@@ -56,6 +56,7 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 - Each unit is its own commit on the batch branch, with its record rows.
 - G0 counts are summed over all test binaries (D-664), compared with the base log counted the same way.
 - Checkpoint docker-ci (D-649, D-652): when a track is idle and at least three cells have landed since the last docker-ci, one docker-ci on `port` both platforms; it counts as the batch docker-ci for every batch complete at that commit.
+- Every checkpoint and final docker-ci is followed by `scripts/amd64-tests.sh` (D-677).
 
 ## Gate locks (D-620, D-628)
 - One run machine-wide of each: disk-compat `target/gk.lock`, difftest-peer `target/gpe2.lock`, docker-ci `target/gdc.lock`.
@@ -79,6 +80,7 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
   - Its unit branches are deleted once their commits are on `port`: one `git branch -D <name>` each, name and commit id listed in the handover.
   - The handover gives free disk before and after.
 - Every delete is one explicit full path or name: no globs, no variables.
+- A worker removes only Docker objects its own run started, by its compose project or exact name; never `docker rm -f` on anything else (D-676).
 - Never deleted: sources not on `port`, `ci-logs`, `handover/`, other tracks' worktrees, branches, containers and images, `rusty-transmission/transmission:latest`, `target/soak-long` and `soak-*` images and containers (the user's soak). A cell COORD never runs `docker system prune` and never prunes volumes or build cache; only a cleanup COORD named by the OWNER does, while holding `target/gdc.lock`.
 
 ## Integration when `port` has moved (D-642)

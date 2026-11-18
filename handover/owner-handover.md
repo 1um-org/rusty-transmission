@@ -27,12 +27,13 @@ You are the OWNER (RULEBOOK-OPS "Roles"): you only delegate and decide. You neve
 - Standing (memory): the user is absent until the work is done and reads no interim reports; more parallel workers on independent units (pace was too slow).
 
 ## 4. Done criteria
-- All 187 units of `handover/schedule-3.md` integrated on `port` with evidence (unit docs, cell gate logs, coord handovers).
+- All 193 units of `handover/schedule-3.md` integrated on `port` with evidence (unit docs, cell gate logs, coord handovers).
 - Every item of schedule-3 §3 run, given a unit, or recorded as a ruling (D-650).
 - Unsafe ≤ the plan target (≤ 950 incl. shim) or every shortfall explained in DECISIONS.
 - B24 verification passed; final `NO_CACHE=1 scripts/docker-ci.sh` PASS on arm64 and amd64; `rusty-transmission/transmission:latest` rebuilt from the final commit.
 
 ## 5. Final report to the user, and the user's steps
+Before the report: the final `NO_CACHE=1 scripts/docker-ci.sh` is followed by `scripts/amd64-tests.sh` (D-677).
 Report (≤100 words): batches done; bug, unsafe and test numbers; image tag; the "tell user" rows of schedule-3 §3 (permission-denied actions not worked around, stale locks, runs left to the user, anything deferred); the acceptance command.
 User steps, in order (repo root; the Mac stays on power):
 1. `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance; the work counts only if it passes; a failure is a bug to fix with a regression test).
@@ -48,7 +49,7 @@ Pass = `docs/phase4/soak-long.md` criteria (all daemons exit 0; crash, restart, 
 
 ## 6. How the OWNER works
 - Decision line: take `target/port.lock` (`mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`; fails = wait and retry), append one line `- D-<n> (audit, <date>, OWNER): **<title>.** <text>` to `DECISIONS.md`, commit only that path (`git commit -m "D-<n> <short>" -- DECISIONS.md`), release with `rmdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`. No co-author, no signature, never push.
-- D- blocks: OWNER D-614..D-699, next free D-667. COORD n uses D-(600+100n)..D-(699+100n). Last COORD number used: 43 (docs); next COORD is 44 (D-5000..D-5099).
+- D- blocks: OWNER D-614..D-699, next free D-678. COORD n uses D-(600+100n)..D-(699+100n). Last COORD number used: 53 (docs; 49, 51, 52 are track COORDs); next COORD is 54 (D-6000..D-6099). Re-derive both with `grep '^- D-' DECISIONS.md | tail -20`.
 - Tracks: A, B, C, max 3 track COORDs, each with heavy-job quota 2 (slot locks `target/heavy<track><k>.lock`, named in the prompt; avoid the stale ones in RULEBOOK-OPS "Gate locks"), `PROJ=swa|swb|swc`. A cleanup or docs COORD may run beside them (D-665).
 - Integration (D-642, RULEBOOK-OPS): docs-only movement of `port` needs no re-run; another track's code needs G0 (plus a differential gate whose inputs changed). Name integration priority in the prompt when two cells share files.
 - Checkpoint docker-ci (D-649, D-652): when a track is idle and at least three cells have landed since the last docker-ci, one run on `port` both platforms; it counts as the batch docker-ci for every batch complete at that commit.
@@ -56,6 +57,14 @@ Pass = `docs/phase4/soak-long.md` criteria (all daemons exit 0; crash, restart, 
 - Disk (D-665): each COORD cleans its own cell at wave end and reports free disk before and after; Docker prune only by a cleanup COORD holding `target/gdc.lock`; never touch `target/soak-long` or `soak-*`.
 - Fillers (D-619): a later-category unit may fill an idle track only when its deps are on `port` and its files are free; unsafe checkpoints are still measured at category ends.
 - Permission denied: never perform it for the agent; record it and add it to the "tell user" rows.
+- OWNER rulings to remember:
+  - D-667: the initImpl owned-settings and channel form goes to RW-17 (it does it or records why not).
+  - D-671: D-1663 stays: unsigned bytes in the 3 client formatters on every target, a recorded deviation.
+  - D-672: 32-bit is not a supported target; PORT-02 closed without a lane, PORT-01 stays as hygiene.
+  - D-674: unsafe growth from `unsafe fn` markers is accepted under PD-8 when a named unit takes it back (BUG-55a/55c +284 -> RW-17); overlap pattern: two tracks may edit different lines of one file by OWNER ruling, whoever integrates second rebases and keeps the other's change.
+  - D-675: the NO_CACHE docker-ci of the BUG category runs once, when B10 completes, and counts for B11.
+  - D-676: GL `transports`: no blanket classifier; find the cause, then make both sides equal.
+  - D-677: every checkpoint and final docker-ci is followed by `scripts/amd64-tests.sh`.
 
 ## 7. Resume after a compaction
 1. Read this file, `RULEBOOK-OPS.md`, `handover/schedule-3.md`.
