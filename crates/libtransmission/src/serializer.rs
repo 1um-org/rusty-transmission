@@ -543,9 +543,9 @@ fn load_preferred_transports(src: &tr_variant) -> Option<Vec<tr_preferred_transp
         let mut tmp: UnorderedSet<tr_preferred_transport> = UnorderedSet::new();
         // [deviation: serializer.007]
         tmp.reserve(TR_NUM_PREFERRED_TRANSPORT.0 as usize);
-        // only the first TR_NUM_PREFERRED_TRANSPORT entries are read; a bad or repeated one fails the whole list
+        // C++ reads min(len, max_size()) entries and max_size() is above 2, so the 3rd entry is always read and fails (bad or repeated)
         // [deviation: serializer.008]
-        for item in list.iter().take(TR_NUM_PREFERRED_TRANSPORT.0 as usize) {
+        for item in list.iter() {
             let value = table_lookup(&PreferredTransportKeys, item)?;
             if !tmp.insert(value) {
                 return None;
@@ -568,4 +568,33 @@ fn save_preferred_transports(val: &[tr_preferred_transport]) -> tr_variant {
         });
     }
     tr_variant::new__2(ret)
+}
+
+#[cfg(test)]
+mod b51_gl_tests {
+    use super::*;
+
+    // GL `transports` (B51): C++ small::max_size_unordered_set::max_size() is above 2, so a list of three
+    // entries always fails on the third (repeated or bad) and the target keeps its old value.
+    #[test]
+    fn b51_gl_three_entry_transport_list_fails_and_keeps_old_value() {
+        let list = |names: &[&str]| {
+            tr_variant::new__2(names.iter().map(|n| tr_variant::new__2(n.as_bytes().to_vec())).collect::<Vec<_>>())
+        };
+        let old = vec![TR_PREFER_UTP, TR_PREFER_TCP];
+        let mut tgt = old.clone();
+        assert!(!Converters::deserialize(&list(&["tcp", "utp", "tcp"]), &mut tgt));
+        assert_eq!(tgt, old);
+        let mut ok = old.clone();
+        assert!(Converters::deserialize(&list(&["tcp", "utp"]), &mut ok));
+        assert_eq!(ok, vec![TR_PREFER_TCP, TR_PREFER_UTP]);
+    }
+
+    // DEV serializer.021: built-in converters work with no tr_lib_init call (the GL driver calls it first).
+    #[test]
+    fn b51_gl_builtin_converters_work_before_lib_init() {
+        let mut tgt: Vec<tr_preferred_transport> = Vec::new();
+        assert!(Converters::deserialize(&tr_variant::new__2(b"tcp".to_vec()), &mut tgt));
+        assert_eq!(tgt, vec![TR_PREFER_TCP]);
+    }
 }

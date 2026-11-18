@@ -1,0 +1,10 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.59s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 2 tests
+test serializer::b51_gl_tests::b51_gl_three_entry_transport_list_fails_and_keeps_old_value ... ok
+test serializer::b51_gl_tests::b51_gl_builtin_converters_work_before_lib_init ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1105 filtered out; finished in 0.00s
+

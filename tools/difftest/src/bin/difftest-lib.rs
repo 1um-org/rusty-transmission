@@ -17,8 +17,8 @@ use libtransmission::quark::TR_KEY_preferred_transports;
 use libtransmission::session::tr_session__Settings;
 use libtransmission::torrent_files::tr_torrent_files;
 use libtransmission::utils::{
-    tr_getRatio, tr_num_parse, tr_num_parse__2, tr_num_parse_range, tr_strpercent, tr_strratio,
-    tr_strv_convert_utf8, tr_strv_replace_invalid, tr_truncd,
+    tr_getRatio, tr_lib_init, tr_num_parse, tr_num_parse__2, tr_num_parse_range, tr_strpercent,
+    tr_strratio, tr_strv_convert_utf8, tr_strv_replace_invalid, tr_truncd,
 };
 use libtransmission::values::{
     Memory, MemoryUnits, Speed, SpeedUnits, Storage, StorageUnits, Value__Number, Values__UnitsEnum,
@@ -319,6 +319,7 @@ fn do_mime(a: &[&str]) -> String {
 }
 
 fn do_transports(a: &[&str]) -> String {
+    tr_lib_init(); // registers the built-in converters (C++ does the same); without it every save is `[]`
     let raw = unhex(a[0]);
     let Some(parsed) = tr_variant_serde::json().parse(&raw) else {
         return "parse-error".to_string();

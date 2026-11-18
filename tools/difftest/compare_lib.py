@@ -127,6 +127,12 @@ for mode, what in MODES:
             if tag == "UNCLASSIFIED":
                 uncl += 1
     total_unclass += uncl
+    if mode == "transports" and c:
+        # degenerate-reference guard: lists were loaded on the C++ side but every saved list is `[]`
+        # (converters not registered), so the mode would compare nothing real
+        nonempty = [v for v in c.values() if re.match(r"loaded=\d", v)]
+        if nonempty and all(v.endswith("saved=[]") for v in nonempty):
+            errors.add("mode transports: C++ output is degenerate (every non-empty load saves [])")
     out("%-11s %7d %7d %7d %6d %s" % (mode, len(cases), agree, differ, uncl, what))
 
 out()

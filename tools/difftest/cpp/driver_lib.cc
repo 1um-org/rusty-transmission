@@ -339,6 +339,7 @@ std::string do_mime(std::vector<std::string> const& a)
 
 std::string do_transports(std::vector<std::string> const& a)
 {
+    tr_lib_init(); // registers the built-in converters; without it every save is `[]`
     auto const raw = unhex_or_die(a.at(0));
     auto parsed = tr_variant_serde::json().parse(raw);
     if (!parsed)
