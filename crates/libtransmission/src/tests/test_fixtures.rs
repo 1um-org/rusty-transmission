@@ -1081,7 +1081,11 @@ impl SessionTest {
         }
 //|
 //|         tr_logFreeQueue(tr_logGetQueue());
-        tr_logFreeQueue(tr_logGetQueue());
+        // [BUG-69]: the log queue is process-global; free it under the shared log-state lock
+        {
+            let _g = crate::shim::gtest::global_state_lock();
+            tr_logFreeQueue(tr_logGetQueue());
+        }
 //|     }
     }
 }
