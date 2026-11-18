@@ -338,6 +338,7 @@ pub mod uns24_psl_oracle;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod uns25_openssl_oracle;
+pub mod a44_ub_regress;
 pub mod bug07_regress;
 pub mod bug07b_regress;
 pub mod bug36_regress;
@@ -345,7 +346,6 @@ pub mod bug38_regress;
 pub mod bug38b_regress;
 pub mod bug38c_regress;
 pub mod bug67_regress;
-pub mod a44_ub_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -381,6 +381,7 @@ pub mod bug08_regress;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod bug09_regress;
+pub mod a44_char_regress;
 pub mod bug15a_regress;
 pub mod bug40_regress;
 pub mod bug54_regress;
@@ -389,4 +390,3 @@ pub mod c30_tor_regress;
 pub mod c37_regress;
 pub mod c40_regress;
 pub mod tb17_regress;
-pub mod a44_char_regress;
