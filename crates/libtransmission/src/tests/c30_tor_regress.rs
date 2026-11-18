@@ -253,3 +253,77 @@ TEST_F!(
         EXPECT_EQ!(ratio, t.seed_ratio_mode());
     }
 );
+
+// [BUG-10 rest] on_verify_started and on_verify_done run on the verify worker thread. verify_state_ is written by the
+// session thread: the session thread is held on a gate, so "not applied yet" is deterministic. The state, set by the
+// worker's calls in order (started, piece checked, done), must end up None with verify_progress_ 0 (an out-of-order
+// done would leave the progress set by the piece).
+TEST_F!(
+    SessionTest,
+    c30Bug10VerifyStateIsWrittenOnSessionThread,
+    |this| {
+        let tor: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        let session = this.session_;
+        // SAFETY: tor is live (owned by the session) and is only read on the session thread, or while that thread is gated.
+        let tor_s = unsafe { shim::AssertSend::new(tor) };
+        let state = move || {
+            // SAFETY: tor is live (owned by the session).
+            let t = unsafe { shim::AssertSend::new(tor) };
+            on_session(session, move || {
+                let tor = t.into_inner();
+                // SAFETY: tor is live; this runs on the session thread, the only writer.
+                unsafe { ((*tor).verify_state_, (*tor).verify_progress_) }
+            })
+        };
+        EXPECT_TRUE!(state().0 == tr_torrent__VerifyState::None);
+
+        let gate = |work: Box<dyn FnOnce() + Send>| -> (tr_torrent__VerifyState, f32) {
+            let (gate_tx, gate_rx) = mpsc::channel::<()>();
+            let (held_tx, held_rx) = mpsc::channel::<()>();
+            // SAFETY: session is live; the closure blocks the session thread until the gate opens.
+            unsafe {
+                tr_session::run_in_session_thread(
+                    session,
+                    move || {
+                        let _ = held_tx.send(());
+                        let _ = gate_rx.recv_timeout(Duration::from_secs(20));
+                    },
+                    (),
+                )
+            };
+            held_rx
+                .recv_timeout(Duration::from_secs(20))
+                .expect("session thread did not reach the gate");
+            std::thread::spawn(work).join().unwrap();
+            // session thread still gated: nothing may have been written by the worker thread
+            // SAFETY: tor is live; the only thread that could write to it is gated.
+            let seen = unsafe { ((*tor).verify_state_, (*tor).verify_progress_) };
+            gate_tx.send(()).unwrap();
+            seen
+        };
+
+        // started, from the worker
+        let t1 = tor_s;
+        let seen = gate(Box::new(move || {
+            let mut m = tr_torrent__VerifyMediator::new(t1.into_inner());
+            m.on_verify_started();
+        }));
+        EXPECT_TRUE!(seen.0 == tr_torrent__VerifyState::None);
+        EXPECT_TRUE!(state().0 == tr_torrent__VerifyState::Active);
+
+        // piece checked then done (aborted), from the worker, in order
+        // SAFETY: tor is live (owned by the session).
+        let t2 = unsafe { shim::AssertSend::new(tor) };
+        let seen = gate(Box::new(move || {
+            let mut m = tr_torrent__VerifyMediator::new(t2.into_inner());
+            m.on_verify_started();
+            m.on_piece_checked(0, true);
+            m.on_verify_done(true);
+        }));
+        // the state was Active before this gate and is still Active while the worker's writes are queued
+        EXPECT_TRUE!(seen.0 == tr_torrent__VerifyState::Active);
+        let (st, progress) = state();
+        EXPECT_TRUE!(st == tr_torrent__VerifyState::None);
+        EXPECT_EQ!(0.0f32, progress);
+    }
+);

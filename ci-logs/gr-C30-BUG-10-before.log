@@ -1,0 +1,14 @@
+# BUG-10 rest: SessionTest_c30Bug10VerifyStateIsWrittenOnSessionThread on the unfixed code (BUG-12 commit f0142950, test appended)
+thread 'tests::c30_tor_regress::SessionTest_c30Bug10VerifyStateIsWrittenOnSessionThread' (336) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+crates/libtransmission/src/tests/c30_tor_regress.rs:311: Failure
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/c30_tor_regress.rs:324: Failure
+  Actual: false
+Expected: true
+crates/libtransmission/src/tests/c30_tor_regress.rs:327: Failure
+Expected: (0.0f32) == (progress), actual: 0.0 vs 0.030303031
+[  FAILED  ] SessionTest.c30Bug10VerifyStateIsWrittenOnSessionThread (3 failure(s))
+FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 998 filtered out; finished in 1.18s
+error: test failed, to rerun pass `-p libtransmission --lib`

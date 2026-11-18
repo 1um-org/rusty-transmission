@@ -6041,6 +6041,13 @@ impl tr_torrent__VerifyMediator {
 //| void tr_torrent::VerifyMediator::on_verify_started()
 //| {
 impl tr_torrent__VerifyMediator {
+    // [deviation: torrent.589] BUG-10 (TORRENT-XTHREAD): on_verify_started and on_verify_done run on the verify worker thread; upstream calls set_verify_state there, which writes verify_state_, verify_progress_ and the changed date racing the session thread (tr_torrentStat, save_resume_file). Here the worker posts the write to the session thread, keyed by torrent id like on_piece_checked (torrent.580); the queue is FIFO, so started, every piece and done apply in the worker's order. The write is skipped when the torrent is gone or deleting. Called on the session thread (abort of a queued verify) the closure runs inline, as before.
+    fn post_verify_state(&self, state: tr_torrent__VerifyState) {
+        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract); only the id and the session pointer are read.
+        let (tor_id, session) = unsafe { ((*self.tor_).id(), (*self.tor_).session) };
+        // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread.
+        run_for_torrent(session, tor_id, move |tor| unsafe { (*tor).set_verify_state(state) });
+    }
     pub fn on_verify_started(&mut self) {
 //|     tr_logAddDebugTor(tor_, "Verifying torrent");
         // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
@@ -6049,8 +6056,7 @@ impl tr_torrent__VerifyMediator {
 //|     time_started_ = tr_time();
         self.time_started_ = Some(tr_time());
 //|     tor_->set_verify_state(VerifyState::Active);
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        unsafe { (*self.tor_).set_verify_state(tr_torrent__VerifyState::Active) };
+        self.post_verify_state(tr_torrent__VerifyState::Active);
 //| }
     }
 }
@@ -6135,8 +6141,7 @@ impl tr_torrent__VerifyMediator {
         }
 //|
 //|     tor_->set_verify_state(VerifyState::None);
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        unsafe { (*self.tor_).set_verify_state(tr_torrent__VerifyState::None) };
+        self.post_verify_state(tr_torrent__VerifyState::None);
 //|
 //|     if (!aborted && !tor_->is_deleting_)
 //|     {
