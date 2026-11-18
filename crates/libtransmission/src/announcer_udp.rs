@@ -915,22 +915,15 @@ impl tau_tracker {
 //|                 dns = std::async(
 //|                     std::launch::async,
 //|                     [this, ipp_enum] { return mediator_.dns_lookup(ipp_enum, host_lookup, port.host(), log_name()); });
-                // BUG-24 (ANNOUNCER-B10): with a resolver the lookup thread gets owned inputs and a `Send + Sync` resolver and never touches the tracker or the mediator
+                // BUG-24 (ANNOUNCER-B10): the lookup thread gets owned inputs and a `Send + Sync` resolver and never touches the tracker or the mediator; a mediator without a resolver gets the default lookup, which is the trait's provided `dns_lookup` body
                 // SAFETY: this is the live tracker; the clone ends before the spawn
-                let dns_future = if let Some(resolver) = unsafe { (*this).resolver_.clone() } {
-                    // SAFETY: this is the live tracker; the shared reads end before the spawn
-                    let (host_lookup, port, authority) = unsafe { ((*(*this).host_lookup).to_vec(), (*this).port.host(), (*(*this).authority).to_vec()) };
-                    Some(shim::async_launch(move || resolver(ipp_enum, &host_lookup, port, &authority)))
-                } else {
-                    // DEFERRED (mediators without a resolver, e.g. the test mock in tests/announcer_udp_test.rs): the lookup still goes through the mediator pointer, as before
-                    let this__p = shim::SendPtr::new(this);
-                    Some(shim::async_launch(move || {
-                        let this__p = this__p;
-                        let p: *mut tau_tracker = this__p.get();
-                        // SAFETY: the tracker outlives the lookup, as upstream: its future is owned by the tracker and joined when dropped; the body reads only the fields mediator_, host_lookup, port and authority, which nothing writes while it runs, and takes no reference to the whole tracker (R4.19)
-                        unsafe { (*(*p).mediator_).dns_lookup(ipp_enum, &*(*p).host_lookup, (*p).port.host(), &*(*p).authority) }
-                    }))
-                };
+                let resolver = unsafe { (*this).resolver_.clone() };
+                // SAFETY: this is the live tracker; the shared reads end before the spawn
+                let (host_lookup, port, authority) = unsafe { ((*(*this).host_lookup).to_vec(), (*this).port.host(), (*(*this).authority).to_vec()) };
+                let dns_future = Some(shim::async_launch(move || match resolver {
+                    Some(resolver) => resolver(ipp_enum, &host_lookup, port, &authority),
+                    None => tr_announcer_udp__Mediator__dns_lookup(ipp_enum, &host_lookup, port, &authority),
+                }));
                 // SAFETY: this is the live tracker; this write touches addr_pending_dns_ only, which the lookup thread never reads, and no reference into the tracker is live
                 unsafe { (*this).addr_pending_dns_[ipp as usize] = dns_future; }
 //|             }
