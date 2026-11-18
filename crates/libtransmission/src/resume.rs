@@ -694,6 +694,7 @@ pub fn save(helper: &mut tr_torrent__ResumeHelper) {
     map.insert_or_assign(TR_KEY_idle_limit, d);
     // [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
     save_file_list(&mut map, TR_KEY_files, tor, |i| tr_variant::new__2(tor.file_subpath(i).as_slice()));
+    // [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
     map.insert_or_assign(TR_KEY_name, tr_variant::new__2(tor.name().as_slice()));
     save_labels(&mut map, tor);
     // [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
