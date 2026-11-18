@@ -306,6 +306,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `log.rs:564-747`; `utils.rs:583, 830-866, 1551`; `error.rs:115`; `crypto_utils.rs:1009-1057`; `crypto_utils_openssl.rs:252, 316`; `clients.rs:1186`; `bitfield.rs:769, 804`; `crates/daemon/src/daemon.rs:747-778`; `tests/bitfield_test.rs:736-738`; `tests/utils_test.rs:414-436`; `log.rs:851-861`; `tests/platform_test.rs:53-231`; `tests/subprocess_test.rs:425-428`; `tools/difftest/src/bin/difftest-lib.rs:158-160` (A15-B23 caller).
 - Low · G0 (also with `RUST_TEST_THREADS=4` twice), GL · BUG-05, BUG-44, BUG-47 · n · sonnet · M
 - Status (C55, D-6110): callers moved to the safe forms; `set_from_bools` and `tr_clientForId` deleted; other raw wrappers kept with their callers (list in D-6110); batch B10 open until those callers move.
+- Status (C58, D-6410): last production callers moved (web.rs `tr_env_key_exists_cstr`, makemeta.rs `add_slice`, tr_dht.rs and crypto_utils.rs slice forms); `tr_env_key_exists` deleted; `tr_rand_buffer` and `tr_sha1::add` kept for test-only callers until DC; TOTAL 3023 unchanged; batch B10 has no production caller of the raw forms left.
 
 ## CLI, shim leftovers, tools
 

@@ -110,6 +110,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `net.rs:848, 2485`; `web_utils.rs:78-99, 259`; `ip_cache.rs:410, 496-735`; `blocklist.rs:390-1072`; `tests/web_utils_test.rs` (54), `blocklist_test.rs`, `web_test.rs:83`, `ip_cache_test.rs:44`.
 - Removes ~25 + ~60 tests. Low · G0, GK (blocklist .bin both ways), GRPC (`sitename`) · BUG-42, UNS-04 · y · sonnet · M
 - Status (C55, D-6120): partial; done: net.rs `tr_address` helpers and union-free `new`/compare/hash, blocklist.rs (0 unsafe, explicit `decode_address`), web_utils.rs `tr_addressIsIP`, web_utils_test and web_test (0 unsafe); TOTAL 3331 -> 3238; open: ip_cache.rs/ip_cache_test.rs and session.rs ip_cache_ sites (wait for B54), `tr_url_parsed_t<'a>` lifetime, `tr_urlPercentEncode*` unsafe fns, `tr_webGetResponseStr` (web.rs), blocklist_test.rs (needs UNS-16 `SessionTest::session()`).
+- Status (C58, D-6420): ip_cache part done (ip_cache.rs 24 -> 6, ip_cache_test.rs 2 -> 0, session.rs 464 -> 460; TOTAL 3023 -> 2999); left in ip_cache.rs: libc socket FFI and `from_sockaddr` (RW-08).
 
 ### UNS-15 core-utils local (core-utils U1, U3, U5, U6, U10, U11, U12, U16-U21)
 - What: std ctype methods (keep `\v` in isspace); `env::var_os`/`home_dir`; `to_be/from_be`; slice helpers; `tr_rand_obj` via `RandBytes`; `tr_clientForId` via `io::Write for &mut [u8]`; bitfield `fill`/`count_ones`; `tr_logGetQueue -> Vec`; `libc::tzset`; `set__3(Option<&CStr>)`; tests per `EnvGuard`.
@@ -122,6 +123,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `shim/time.rs:111, 219`; `shim/sys.rs:23`; `tests/test_fixtures.rs` (~26); `shim/gtest.rs:413, 967`; `shim/strings.rs:264-294`; `log.rs:834`; `crates/utils/src/create.rs:14, 613`, `show.rs:19, 668, 903`; `crates/daemon/src/daemon.rs:16, 688, 773, 2043, 2079`; `tr_getopt.rs:104`.
 - Removes ~45. Low-medium (output ordering) · G0, GL (remote/show output), docker smoke logs via GDC · BUG-50a, BUG-50b · y · sonnet · M
 - Status (C55, D-6130): partial; done: shim clocks/errno/TestInfo/stderr, daemon and create statics, test_fixtures helpers (unsafe 3324 -> 3307); left: show.rs stdout (track B), daemon log_stream_ FILE*, test_fixtures depthFirstWalk/rimraf/blockingFileWrite, sync(), SHIM-B16, tr_getopt.rs:104.
+- Status (C58, D-6430): show.rs output and daemon log sink done (daemon.rs 80 -> 76, show.rs 7 -> 4); DEFERRED: shim stdout stays on C stdio per D-045 (needs a ruling to move to std::io).
 
 ### UNS-17a DHT/LPD/UDP local (dht-udp Unsafe removal)
 - What: compact node save/load over slices + `chunks_exact`; one `CPlain::zeroed()` in a shared `sys_net` module (moves the duplicated `sys_*` wrappers of tr_udp/tr_lpd there, DRY); RAII `AddrInfo` or `ToSocketAddrs`; one checked `&mut tr_session` per UDP/uTP callback; `info_hash_str: [u8; 40]`; tests with `Rc<Cell<_>>` and counts structs.
