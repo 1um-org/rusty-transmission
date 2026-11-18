@@ -1,0 +1,48 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.70s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/8482451b3180f555/out/libtransmission-8482451b3180f555)
+
+running 15 tests
+test tests::session_test::SessionTest_bug19TailRejectsNonPositiveNarrowing ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test tests::session_test::session_id_alphabet_is_unbiased ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 884 filtered out; finished in 14.58s
+
+[2026-11-18T00:24:47.516+0000] ip_cache.rs:967: Cached IPv4 source address 192.168.215.4
+[2026-11-18T00:24:47.516+0000] session.rs:4514: Listening to incoming peer connections on 0.0.0.0:65069
+[2026-11-18T00:24:47.516+0000] session.rs:4514: Listening to incoming peer connections on [::]:65069
+[2026-11-18T00:24:47.517+0000] port_forwarding.rs:517: State changed from 'Not forwarded' to 'Starting'
+[2026-11-18T00:24:47.517+0000] tr_udp.rs:435: Bound UDP IPv4 address 0.0.0.0:65069
+[2026-11-18T00:24:47.517+0000] tr_udp.rs:514: Bound UDP IPv6 address [::]:65069
+[2026-11-18T00:24:47.517+0000] tr_lpd.rs:749: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-18T00:24:47.522+0000] session_alt_speeds.rs:636: Time to turn off turtle mode
+[2026-11-18T00:24:47.523+0000] rpc_server.rs:2290: Added '127.0.0.1' to host whitelist
+[2026-11-18T00:24:47.523+0000] rpc_server.rs:2290: Added '::1' to host whitelist
+[2026-11-18T00:24:47.523+0000] rpc_server.rs:2576: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-18T00:24:47.523+0000] rpc_server.rs:2584: Whitelist enabled
+[2026-11-18T00:24:47.523+0000] rpc_server.rs:2193: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-18T00:24:47.523+0000] session.rs:6615: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T00:24:47.523+0000] rpc_server.rs:2250: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-18T00:24:48.383+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T00:24:48.383+0000] ip_cache.rs:652: Cached IPv4 global address 201.92.135.216
+[2026-11-18T00:24:48.427+0000] session.rs:6615: Transmission version 4.1.4 (0) shutting down
+[2026-11-18T00:24:48.480+0000] web.rs:736: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-18T00:24:48.480+0000] web.rs:738: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-18T00:24:48.480+0000] web.rs:740: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-18T00:24:48.481+0000] rpc_server.rs:2290: Added '127.0.0.1' to host whitelist
+[2026-11-18T00:24:48.481+0000] rpc_server.rs:2290: Added '::1' to host whitelist
+[2026-11-18T00:24:49.301+0000] utils.rs:676: Couldn't read '/tmp/transmission-test-BpKwat/p6-bandwidth-groups/settings.json': No such file or directory (2)

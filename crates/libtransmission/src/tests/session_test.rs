@@ -370,7 +370,8 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         EXPECT_EQ!(value, tr_blocklistIsEnabled(session));
 //|
 //|         tr_sessionSetIncompleteDirEnabled(session, value);
-        tr_sessionSetIncompleteDirEnabled(session, value);
+        // [deviation: session_test.014] upstream calls tr_sessionSetIncompleteDirEnabled here (copy-paste slip); the loop must exercise tr_blocklistSetEnabled.
+        tr_blocklistSetEnabled(session, value);
 //|         EXPECT_EQ(value, session->blocklist_enabled());
         // SAFETY: session is the live session created in SetUp().
         let got = unsafe { (*session).blocklist_enabled() };
@@ -790,7 +791,7 @@ return;
 let mut contents = Vec::<u8>::new();
 //|             tr_file_read(path, contents);
 // SAFETY: path is the NUL-terminated entry name that depthFirstWalk passes to this callback.
-tr_file_read(unsafe { cstr_to_sv(path) }, &mut contents, None);
+ASSERT_TRUE!(tr_file_read(unsafe { cstr_to_sv(path) }, &mut contents, None));
 //|             out.try_emplace(path, std::data(contents), std::size(contents));
 // SAFETY: path is the NUL-terminated entry name that depthFirstWalk passes to this callback.
 let key = unsafe { cstr_to_sv(path) }.to_vec();
