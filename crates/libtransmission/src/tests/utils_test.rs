@@ -442,10 +442,9 @@ TEST_F!(UtilsTest, truncd, |this| {
 //|     auto const nanstr = fmt::format("{:.2f}", tr_truncd(nan, 2));
     let nanstr = bformat!("{:.2}", tr_truncd(nan, 2));
 //|     EXPECT_TRUE(strstr(nanstr.c_str(), "nan") != nullptr || strstr(nanstr.c_str(), "NaN") != nullptr);
-    // SAFETY: shim::c_str returns a NUL-terminated copy that lives for the whole statement; the literals are NUL-terminated.
-    let uv1 = unsafe { !libc::strstr(c_str(&nanstr).as_ptr(), c"nan".as_ptr()).is_null() };
-    // SAFETY: shim::c_str returns a NUL-terminated copy that lives for the whole statement; the literals are NUL-terminated.
-    let uv2 = unsafe { !libc::strstr(c_str(&nanstr).as_ptr(), c"NaN".as_ptr()).is_null() };
+    // [gap: libc strstr on a text with no NUL is a window search]
+    let uv1 = nanstr.windows(3).any(|w| w == b"nan");
+    let uv2 = nanstr.windows(3).any(|w| w == b"NaN");
     EXPECT_TRUE!(uv1 || uv2);
 //| #endif
 // [no-equivalent: preprocessor directive]
@@ -457,8 +456,7 @@ TEST_F!(UtilsTest, truncd, |this| {
 TEST_F!(UtilsTest, env, |this| {
 //|     char const* test_key = "TR_TEST_ENV";
     let test_key: *const c_char = c"TR_TEST_ENV".as_ptr();
-    // SAFETY: test_key points at a NUL-terminated literal.
-    let test_key_sv: &[u8] = unsafe { cstr_to_sv(test_key) };
+    let test_key_sv: &[u8] = c"TR_TEST_ENV".to_bytes();
 //|
 //|     unsetenv(test_key);
     // EnvGuard restores the value TR_TEST_ENV had before the test, also when an assertion panics (A12-B18)
@@ -537,8 +535,7 @@ TEST_F!(UtilsTest, saveFile, |this| {
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);
 //|     auto sv = std::string_view{ std::data(buf), std::size(buf) };
-    // SAFETY: buf.as_ptr() and buf.len() describe the Vec buf, which lives until the end of the test.
-    let sv = unsafe { slice_from_raw_parts(buf.as_ptr(), buf.len()) };
+    let sv: &[u8] = &buf;
 //|     EXPECT_EQ(contents, sv);
     EXPECT_EQ!(contents, sv);
 //|
@@ -607,8 +604,8 @@ TEST_F!(UtilsTest, ratioToString, |this| {
     ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), sv!("A bit longer text for infinity")), b"A bit longer text for infinity".to_vec());
 //|     // Inf contains only null character
 //|     ASSERT_EQ(tr_strratio(TR_RATIO_INF, "None", &nullchar), "");
-    // SAFETY: nullchar is a NUL-terminated C string that outlives the call; the view is empty.
-    let uv = unsafe { crate::shim::cstr_to_sv(&nullchar) };
+    // the C string `&nullchar` is the empty view
+    let uv: &[u8] = if nullchar == 0 { &[] } else { unreachable!() };
     ASSERT_EQ!(tr_strratio(TR_RATIO_INF as f64, sv!("None"), uv), b"".to_vec());
 //|
 //|     for (auto const& [input, expected] : Tests)

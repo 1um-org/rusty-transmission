@@ -322,7 +322,7 @@ fn getBytesNeededSafe(bit_count: usize) -> usize {
 //|
 //| void setAllTrue(uint8_t* array, size_t bit_count)
 //| {
-fn setAllTrue(array: *mut u8, bit_count: usize) {
+fn setAllTrue(array: &mut [u8], bit_count: usize) {
 //|     uint8_t constexpr Val = 0xFF;
     const Val: u8 = 0xFF;
 //|     /* Only ever called internally with in-use bit counts. Impossible
@@ -334,8 +334,7 @@ fn setAllTrue(array: *mut u8, bit_count: usize) {
 //|     {
     if n > 0 {
 //|         std::fill_n(array, n, Val);
-        // SAFETY: array points to at least n bytes, as upstream requires.
-        unsafe { for i in 0..n { *array.add(i) = Val; } }
+        array[..n].fill(Val);
 //|         /* -bit_count & 7U. Since bitcount is unsigned do ~bitcount +
 //|            1 to replace -bitcount as linters warn about negating
 //|            unsigned types. Any compiler will optimize ~x + 1 to -x in
@@ -343,8 +342,7 @@ fn setAllTrue(array: *mut u8, bit_count: usize) {
 //|         uint32_t const shift = ((~bit_count) + 1) & 7U;
         let shift: u32 = (((!bit_count).wrapping_add(1)) & 7) as u32;
 //|         array[n - 1] = Val << shift;
-        // SAFETY: n > 0 in this branch, so n - 1 is an in-bounds index of array.
-        unsafe { *array.add(n.wrapping_sub(1)) = ((Val as i32) << shift) as u8; }
+        array[n.wrapping_sub(1)] = ((Val as i32) << shift) as u8;
 //|     }
     }
 //| }
@@ -363,23 +361,16 @@ fn doPopcount(flags: u8) -> u32 {
 //|
 //| [[nodiscard]] size_t rawCountFlags(uint8_t const* flags, size_t n) noexcept
 //| {
-fn rawCountFlags(mut flags: *const u8, n: usize) -> usize {
+fn rawCountFlags(flags: &[u8], n: usize) -> usize {
 //|     auto ret = size_t{};
     let mut ret: usize = 0;
 //|
 //|     for (auto const* const end = flags + n; flags != end; ++flags)
 //|     {
-    {
-        // SAFETY: flags points to n bytes of the caller's array, as upstream requires.
-        let end: *const u8 = unsafe { flags.add(n) };
-        while flags != end {
+    for &flag in &flags[..n] {
 //|         ret += doPopcount(*flags);
-            // SAFETY: flags lies between the start and end of the caller's array, as the loop condition guarantees.
-            ret = ret.wrapping_add(doPopcount(unsafe { *flags }) as usize);
+        ret = ret.wrapping_add(doPopcount(flag) as usize);
 //|     }
-            // SAFETY: flags lies in the caller's array, so advancing it by one stays in or one past the array.
-            flags = unsafe { flags.add(1) };
-        }
     }
 //|
 //|     return ret;
@@ -397,7 +388,7 @@ fn rawCountFlags(mut flags: *const u8, n: usize) -> usize {
 impl tr_bitfield {
     fn count_flags(&self) -> usize {
 //|     return rawCountFlags(std::data(flags_), std::size(flags_));
-        return rawCountFlags(self.flags_.as_ptr(), self.flags_.len());
+        return rawCountFlags(&self.flags_, self.flags_.len());
 //| }
     }
 }
@@ -596,7 +587,7 @@ impl tr_bitfield {
 //|     {
         if self.has_all() {
 //|         setAllTrue(std::data(raw), bit_count_);
-            setAllTrue(raw.as_mut_ptr(), self.bit_count_);
+            setAllTrue(&mut raw, self.bit_count_);
 //|     }
         }
 //|
@@ -626,7 +617,7 @@ impl tr_bitfield {
 //|         {
             if has_all {
 //|             setAllTrue(std::data(flags_), true_count_);
-                setAllTrue(self.flags_.as_mut_ptr(), self.true_count_);
+                setAllTrue(&mut self.flags_, self.true_count_);
 //|         }
             }
 //|     }
@@ -1003,11 +994,7 @@ impl tr_bitfield {
                 walk = walk.wrapping_add(1);
                 if walk < last_byte {
 //|                 std::fill_n(std::data(flags_) + walk, last_byte - walk, 0xff);
-                    // SAFETY: walk..last_byte lies inside flags_, which was allocated to hold end.
-                    unsafe {
-                        let p: *mut u8 = self.flags_.as_mut_ptr().add(walk);
-                        for i in 0..last_byte.wrapping_sub(walk) { *p.add(i) = 0xff; }
-                    }
+                    self.flags_[walk..last_byte].fill(0xff);
 //|             }
                 }
 //|         }
@@ -1047,11 +1034,7 @@ impl tr_bitfield {
                 walk = walk.wrapping_add(1);
                 if walk < last_byte {
 //|                 std::fill_n(std::data(flags_) + walk, last_byte - walk, 0);
-                    // SAFETY: walk..last_byte lies inside flags_, which was allocated to hold end.
-                    unsafe {
-                        let p: *mut u8 = self.flags_.as_mut_ptr().add(walk);
-                        for i in 0..last_byte.wrapping_sub(walk) { *p.add(i) = 0; }
-                    }
+                    self.flags_[walk..last_byte].fill(0);
 //|             }
                 }
 //|         }

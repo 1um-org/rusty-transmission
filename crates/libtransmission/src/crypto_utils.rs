@@ -857,18 +857,16 @@ mod hex_impl {
 //| template<typename InIt, typename OutIt>
 //| constexpr void tr_binary_to_hex(InIt begin, InIt end, OutIt out)
 //| {
-    // [gap: iterator type parameters; InIt is fixed to *const u8 (the only instantiation, std::begin/std::end of a digest array) and OutIt is the glue trait tr_binary_to_hex__OutIt]
-    pub fn tr_binary_to_hex<OutIt: tr_binary_to_hex__OutIt>(mut begin: *const u8, end: *const u8, mut out: OutIt) {
+    // [gap: iterator type parameters; InIt is fixed to the digest slice (the only instantiation, std::begin/std::end of a digest array) and OutIt is the glue trait tr_binary_to_hex__OutIt]
+    pub fn tr_binary_to_hex<OutIt: tr_binary_to_hex__OutIt>(digest: &[u8], mut out: OutIt) {
 //|     auto constexpr Hex = "0123456789abcdef"sv;
         const Hex: &[u8] = sv!("0123456789abcdef");
 //|
 //|     while (begin != end)
 //|     {
-        while begin != end {
+        for &byte in digest {
 //|         auto const val = static_cast<unsigned int>(*begin++);
-            // SAFETY: begin is inside the live range [begin, end), as upstream.
-            let val: u32 = (unsafe { *begin }) as u32;
-            begin = begin.wrapping_add(1);
+            let val: u32 = byte as u32;
 //|         *out++ = Hex[val >> 4];
             out.insert(Hex[(val >> 4) as usize]);
 //|         *out++ = Hex[val & 0xF];
@@ -887,12 +885,12 @@ mod hex_impl {
 //|
 //| constexpr void tr_hex_to_binary(char const* input, void* voutput, size_t byte_length)
 //| {
-    pub fn tr_hex_to_binary(mut input: *const c_char, voutput: *mut c_void, byte_length: usize) {
+    pub fn tr_hex_to_binary(input: &[u8], voutput: &mut [u8], byte_length: usize) {
 //|     auto constexpr Hex = "0123456789abcdef"sv;
         const Hex: &[u8] = sv!("0123456789abcdef");
 //|
 //|     auto* output = static_cast<uint8_t*>(voutput);
-        let mut output: *mut u8 = voutput as *mut u8;
+        let output: &mut [u8] = voutput;
 //|
 //|     for (size_t i = 0; i < byte_length; ++i)
 //|     {
@@ -900,17 +898,11 @@ mod hex_impl {
             let mut i: usize = 0;
             while i < byte_length {
 //|         auto const upper_nibble = Hex.find(std::tolower(*input++));
-                // SAFETY: input points to at least 2 * byte_length readable chars (caller contract, as upstream); tolower has no preconditions.
-                let upper_nibble: usize = sv_find(Hex, &(unsafe { libc::tolower(*input as i32) } as u8));
-                input = input.wrapping_add(1);
+                let upper_nibble: usize = sv_find(Hex, &input[2 * i].to_ascii_lowercase());
 //|         auto const lower_nibble = Hex.find(std::tolower(*input++));
-                // SAFETY: as above.
-                let lower_nibble: usize = sv_find(Hex, &(unsafe { libc::tolower(*input as i32) } as u8));
-                input = input.wrapping_add(1);
+                let lower_nibble: usize = sv_find(Hex, &input[2 * i + 1].to_ascii_lowercase());
 //|         *output++ = (uint8_t)((upper_nibble << 4) | lower_nibble);
-                // SAFETY: output points to at least byte_length writable bytes (caller contract, as upstream).
-                unsafe { *output = ((upper_nibble << 4) | lower_nibble) as u8; }
-                output = output.wrapping_add(1);
+                output[i] = ((upper_nibble << 4) | lower_nibble) as u8;
 //|     }
                 i = i.wrapping_add(1);
             }
@@ -932,7 +924,7 @@ pub fn tr_sha1_to_string(digest: &tr_sha1_digest_t) -> tr_sha1_string {
 //|     auto str = tr_sha1_string{};
     let mut str = tr_sha1_string::new();
 //|     tr_binary_to_hex(std::begin(digest), std::end(digest), std::back_inserter(str));
-    tr_binary_to_hex(digest.as_ptr(), digest.as_ptr().wrapping_add(digest.len()), &mut str);
+    tr_binary_to_hex(digest, &mut str);
 //|     TR_ASSERT(std::size(str) == TrSha1DigestStrlen);
     TR_ASSERT!(str.size() == TrSha1DigestStrlen);
 //|     return str;
@@ -949,7 +941,7 @@ pub fn tr_sha256_to_string(digest: &tr_sha256_digest_t) -> tr_sha256_string {
 //|     auto str = tr_sha256_string{};
     let mut str = tr_sha256_string::new();
 //|     tr_binary_to_hex(std::begin(digest), std::end(digest), std::back_inserter(str));
-    tr_binary_to_hex(digest.as_ptr(), digest.as_ptr().wrapping_add(digest.len()), &mut str);
+    tr_binary_to_hex(digest, &mut str);
 //|     TR_ASSERT(std::size(str) == TrSha256DigestStrlen);
     TR_ASSERT!(str.size() == TrSha256DigestStrlen);
 //|     return str;
@@ -973,10 +965,7 @@ pub fn tr_sha1_from_string(hex: &[u8]) -> Option<tr_sha1_digest_t> {
 //|
 //|     if (!std::all_of(std::begin(hex), std::end(hex), [](unsigned char ch) { return isxdigit(ch); }))
 //|     {
-    if !hex.iter().all(|&ch: &u8| {
-        // SAFETY: isxdigit has no preconditions for an unsigned char value.
-        unsafe { libc::isxdigit(ch as i32) != 0 }
-    }) {
+    if !hex.iter().all(|&ch: &u8| ch.is_ascii_hexdigit()) {
 //|         return {};
         return None;
 //|     }
@@ -985,7 +974,8 @@ pub fn tr_sha1_from_string(hex: &[u8]) -> Option<tr_sha1_digest_t> {
 //|     auto digest = tr_sha1_digest_t{};
     let mut digest: tr_sha1_digest_t = Default::default();
 //|     tr_hex_to_binary(std::data(hex), std::data(digest), std::size(digest));
-    tr_hex_to_binary(hex.as_ptr() as *const c_char, digest.as_mut_ptr() as *mut c_void, digest.len());
+    let digest_len = digest.len();
+    tr_hex_to_binary(hex, &mut digest, digest_len);
 //|     return digest;
     return Some(digest);
 //| }
@@ -1007,10 +997,7 @@ pub fn tr_sha256_from_string(hex: &[u8]) -> Option<tr_sha256_digest_t> {
 //|
 //|     if (!std::all_of(std::begin(hex), std::end(hex), [](unsigned char ch) { return isxdigit(ch); }))
 //|     {
-    if !hex.iter().all(|&ch: &u8| {
-        // SAFETY: isxdigit has no preconditions for an unsigned char value.
-        unsafe { libc::isxdigit(ch as i32) != 0 }
-    }) {
+    if !hex.iter().all(|&ch: &u8| ch.is_ascii_hexdigit()) {
 //|         return {};
         return None;
 //|     }
@@ -1019,7 +1006,8 @@ pub fn tr_sha256_from_string(hex: &[u8]) -> Option<tr_sha256_digest_t> {
 //|     auto digest = tr_sha256_digest_t{};
     let mut digest: tr_sha256_digest_t = Default::default();
 //|     tr_hex_to_binary(std::data(hex), std::data(digest), std::size(digest));
-    tr_hex_to_binary(hex.as_ptr() as *const c_char, digest.as_mut_ptr() as *mut c_void, digest.len());
+    let digest_len = digest.len();
+    tr_hex_to_binary(hex, &mut digest, digest_len);
 //|     return digest;
     return Some(digest);
 //| }
@@ -1069,32 +1057,18 @@ pub fn tr_crc32c_slice(data: &[u8]) -> u32 {
 //| {
 pub fn tr_rand_buffer_std(buffer: *mut c_void, length: usize) {
 //|     static thread_local auto gen = std::mt19937{ std::random_device{}() };
-    thread_local! {
-        static r#gen: std::cell::RefCell<std_mt19937> = std::cell::RefCell::new(std_mt19937::new(std_random_device::new().operator_call()));
-    }
 //|     static thread_local auto dist = std::uniform_int_distribution<unsigned long long>{};
-// [no-equivalent: stateless distribution object; see std_uniform_int_distribution_ull]
+// [gap: the generator lives in tr_rand_buffer_std_slice, which does the walk below on chunks_mut; same draws]
 //|
 //|     for (auto *walk = static_cast<uint8_t*>(buffer), *end = walk + length; walk < end;)
 //|     {
-    {
-        let mut walk: *mut u8 = buffer as *mut u8;
-        // SAFETY: walk + length is one past the end of the length-byte buffer the caller passed.
-        let end: *mut u8 = unsafe { walk.add(length) };
-        while walk < end {
 //|         auto const tmp = dist(gen);
-            let tmp: u64 = r#gen.with(|g| std_uniform_int_distribution_ull(&mut g.borrow_mut()));
 //|         auto const step = std::min(sizeof(tmp), static_cast<size_t>(end - walk));
-            // SAFETY: walk and end point into the same buffer, with walk <= end by the loop condition.
-            let step: usize = std::cmp::min(std::mem::size_of_val(&tmp), (unsafe { end.offset_from(walk) }) as usize);
 //|         walk = std::copy_n(reinterpret_cast<uint8_t const*>(&tmp), step, walk);
-            // SAFETY: tmp is a live u64 of at least step bytes and walk has at least step writable bytes left (step <= end - walk).
-            unsafe {
-                std::ptr::copy_nonoverlapping(&tmp as *const u64 as *const u8, walk, step);
-                walk = walk.add(step);
-            }
 //|     }
-        }
+    if length > 0 {
+        // SAFETY: buffer points to `length` writable bytes (caller contract, as upstream).
+        tr_rand_buffer_std_slice(unsafe { std::slice::from_raw_parts_mut(buffer as *mut u8, length) });
     }
 //| }
 }

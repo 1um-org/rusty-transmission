@@ -94,9 +94,14 @@ impl<'a> BufCur<'a> {
 // Returns the bytes written and the full formatted size.
 pub(crate) fn format_into(buf: &mut [u8], n: usize, args: std::fmt::Arguments<'_>) -> (usize, usize) {
     let n = std::cmp::min(n, buf.len());
-    // SAFETY: n <= buf.len(), so buf is valid for n byte writes
-    let r = unsafe { format_to_n(buf.as_mut_ptr(), n, args) };
-    (std::cmp::min(r.size, n), r.size)
+    // same text as the shim `format_to_n` (format, decode, truncate at n), written through a bounds-checked slice
+    let mut text = String::new();
+    std::fmt::Write::write_fmt(&mut text, args).expect("formatting failed");
+    let text: Vec<u8> = bdecode(&text);
+    let size = text.len();
+    let k = std::cmp::min(size, n);
+    buf[..k].copy_from_slice(&text[..k]);
+    (k, size)
 }
 //|
 //| using namespace std::literals;
@@ -1292,8 +1297,7 @@ let c: u8 = peer_id[i];
 //|
 //|             if (isprint((unsigned char)c) != 0)
 //|             {
-// SAFETY: isprint accepts any unsigned char value, as upstream
-if unsafe { libc::isprint(c as i32) } != 0 {
+if (0x20..=0x7e).contains(&c) {
 //|                 *walk++ = c;
 out[walk] = c;
 walk += 1;

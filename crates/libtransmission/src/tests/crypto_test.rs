@@ -143,8 +143,8 @@ TEST!(Crypto, encryptDecrypt, {
 //|     b.decrypt(std::data(encrypted1), std::size(Input1), std::data(decrypted1));
     b.decrypt(&encrypted1[..Input1.len()], &mut decrypted1);
 //|     EXPECT_EQ(Input1, std::data(decrypted1)) << "Input1 " << Input1 << " decrypted1 " << std::data(decrypted1);
-    // SAFETY: decrypted1 is zero-initialised and only Input1.len() bytes were written, so a NUL terminates it
-    let decrypted1_sv = unsafe { cstr_to_sv(decrypted1.as_ptr() as *const std::os::raw::c_char) };
+    // decrypted1 is zero-initialised and only Input1.len() bytes were written, so a NUL terminates it
+    let decrypted1_sv: &[u8] = decrypted1.split(|&c| c == 0).next().unwrap();
     EXPECT_EQ!(Input1, decrypted1_sv; "Input1 ", B(Input1), " decrypted1 ", B(decrypted1_sv));
 //|
 //|     auto constexpr Input2 = "@#)C$@)#(*%bvkdjfhwbc039bc4603756VB3)"sv;
@@ -163,8 +163,8 @@ TEST!(Crypto, encryptDecrypt, {
 //|     a.decrypt(std::data(encrypted2), std::size(Input2), std::data(decrypted2));
     a.decrypt(&encrypted2[..Input2.len()], &mut decrypted2);
 //|     EXPECT_EQ(Input2, std::data(decrypted2)) << "Input2 " << Input2 << " decrypted2 " << std::data(decrypted2);
-    // SAFETY: decrypted2 is zero-initialised and only Input2.len() bytes were written, so a NUL terminates it
-    let decrypted2_sv = unsafe { cstr_to_sv(decrypted2.as_ptr() as *const std::os::raw::c_char) };
+    // decrypted2 is zero-initialised and only Input2.len() bytes were written, so a NUL terminates it
+    let decrypted2_sv: &[u8] = decrypted2.split(|&c| c == 0).next().unwrap();
     EXPECT_EQ!(Input2, decrypted2_sv; "Input2 ", B(Input2), " decrypted2 ", B(decrypted2_sv));
 //| }
 });
@@ -181,8 +181,7 @@ TEST!(Crypto, sha1, {
 //|             "\xa9\x4a\x8f\xe5\xcc\xb1\x9b\xa6\x1c\x4c\x08\x73\xd3\x91\xe9\x87\x98\x2f\xbb\xd3",
 //|             std::size(hash1)));
     // [gap: libc memcmp on digest bytes]
-    // SAFETY: both pointers are valid for the 20 bytes compared, the digest and the 20-byte literal
-    let uv = unsafe { libc::memcmp(hash1.as_ptr() as *const std::ffi::c_void, b"\xa9\x4a\x8f\xe5\xcc\xb1\x9b\xa6\x1c\x4c\x08\x73\xd3\x91\xe9\x87\x98\x2f\xbb\xd3".as_ptr() as *const std::ffi::c_void, hash1.len()) };
+    let uv = if hash1[..] == (*b"\xa9\x4a\x8f\xe5\xcc\xb1\x9b\xa6\x1c\x4c\x08\x73\xd3\x91\xe9\x87\x98\x2f\xbb\xd3")[..hash1.len()] { 0 } else { 1 };
     EXPECT_EQ!(0, uv);
 //|
 //|     auto hash2 = tr_sha1::digest("test"sv);
@@ -203,8 +202,7 @@ TEST!(Crypto, sha1, {
 //|             "\x1f\x74\x64\x8e\x50\xa6\xa6\x70\x8e\xc5\x4a\xb3\x27\xa1\x63\xd5\x53\x6b\x7c\xed",
 //|             std::size(hash1)));
     // [gap: libc memcmp on digest bytes]
-    // SAFETY: both pointers are valid for the 20 bytes compared, the digest and the 20-byte literal
-    let uv = unsafe { libc::memcmp(hash1.as_ptr() as *const std::ffi::c_void, b"\x1f\x74\x64\x8e\x50\xa6\xa6\x70\x8e\xc5\x4a\xb3\x27\xa1\x63\xd5\x53\x6b\x7c\xed".as_ptr() as *const std::ffi::c_void, hash1.len()) };
+    let uv = if hash1[..] == (*b"\x1f\x74\x64\x8e\x50\xa6\xa6\x70\x8e\xc5\x4a\xb3\x27\xa1\x63\xd5\x53\x6b\x7c\xed")[..hash1.len()] { 0 } else { 1 };
     EXPECT_EQ!(0, uv);
 //|
 //|     auto const hash3 = tr_sha1::digest("test"sv);

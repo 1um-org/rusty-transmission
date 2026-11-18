@@ -149,8 +149,7 @@ let mut out: Vec<u8> = r#in.as_ref().to_vec();
 //|     std::for_each(std::begin(out), std::end(out), [](char& ch) { ch = std::tolower(ch); });
 // [gap: stl for_each]
 // [upstream-bug: UB-utils-001]
-// SAFETY: tolower is defined for values 0..=255 (char is u8 here).
-out.iter_mut().for_each(|ch| { *ch = unsafe { libc::tolower(*ch as i32) } as u8; });
+out.make_ascii_lowercase();
 //|     return out;
 return out;
 //| }
@@ -165,8 +164,7 @@ let mut out: Vec<u8> = r#in.as_ref().to_vec();
 //|     std::for_each(std::begin(out), std::end(out), [](char& ch) { ch = std::toupper(ch); });
 // [gap: stl for_each]
 // [upstream-bug: UB-utils-001]
-// SAFETY: toupper is defined for values 0..=255 (char is u8 here).
-out.iter_mut().for_each(|ch| { *ch = unsafe { libc::toupper(*ch as i32) } as u8; });
+out.make_ascii_uppercase();
 //|     return out;
 return out;
 //| }
@@ -290,8 +288,7 @@ return true;
 //| {
 pub fn tr_strv_sep__3<'a>(sv: &mut &'a [u8], delim: u8) -> &'a [u8] {
 //|     return tr_strv_sep(sv, { &delim, 1U });
-// SAFETY: the view covers the one byte of the local `delim`, which outlives the call.
-return tr_strv_sep(sv, unsafe { slice_from_raw_parts(&delim as *const u8, 1) });
+return tr_strv_sep(sv, std::slice::from_ref(&delim));
 //| }
 }
 //|
@@ -299,8 +296,7 @@ return tr_strv_sep(sv, unsafe { slice_from_raw_parts(&delim as *const u8, 1) });
 //| {
 pub fn tr_strv_sep__4<'a>(sv: &mut &'a [u8], token: &mut &'a [u8], delim: u8) -> bool {
 //|     return tr_strv_sep(sv, token, { &delim, 1U });
-// SAFETY: the view covers the one byte of the local `delim`, which outlives the call.
-return tr_strv_sep__2(sv, token, unsafe { slice_from_raw_parts(&delim as *const u8, 1) });
+return tr_strv_sep__2(sv, token, std::slice::from_ref(&delim));
 //| }
 }
 //|
@@ -909,15 +905,17 @@ let len: usize = src.len();
 //|     {
 if buflen >= len {
 //|         auto const out = std::copy(std::begin(src), std::end(src), buf);
-// SAFETY: buf has room for buflen >= len bytes, as the caller guarantees.
-let out: *mut u8 = unsafe { std::ptr::copy_nonoverlapping(src.as_ptr(), buf, len); buf.add(len) };
+// SAFETY: the caller guarantees `buf` points at `buflen` writable bytes (the one raw view; the
+// copy and the NUL below are then bounds-checked slice writes).
+let dst: &mut [u8] = if buf.is_null() { &mut [] } else { unsafe { std::slice::from_raw_parts_mut(buf, buflen) } };
+dst[..len].copy_from_slice(src);
+let out: usize = len;
 //|
 //|         if (buflen > len)
 //|         {
 if buflen > len {
 //|             *out = '\0';
-// SAFETY: buflen > len, so out is inside the caller's buffer.
-unsafe { *out = 0; }
+dst[out] = 0;
 //|         }
 }
 //|     }
@@ -1059,8 +1057,8 @@ pub fn tr_strv_strip(mut str: &[u8]) -> &[u8] {
 //|     {
 let Test = |ch: u8| -> i32 {
 //|         return isspace(static_cast<unsigned char>(ch));
-// SAFETY: isspace is defined for 0..=255.
-return unsafe { libc::isspace((ch as u8) as i32) };
+// the C-locale isspace set: space, \t \n \v \f \r
+return matches!(ch, b' ' | b'\t'..=b'\r') as i32;
 //|     };
 };
 //|
@@ -1142,8 +1140,7 @@ pub fn tr_strv_replace_invalid(mut sv: &[u8], replacement: u32) -> Vec<u8> {
 let first_null = sv_find(sv, &b'\0');
 if first_null != usize::MAX {
 //|         sv = { std::data(sv), first_null };
-// SAFETY: first_null < sv.len(), so the view stays inside sv.
-sv = unsafe { slice_from_raw_parts(sv.as_ptr(), first_null) };
+sv = &sv[..first_null];
 //|     }
 } }
 //|     auto out = std::string{};
@@ -1649,26 +1646,16 @@ pub fn tr_htonll(hostlonglong: u64) -> u64 {
 //|     union
 //|     {
 //|         std::array<uint32_t, 2> lx;
-// [no-equivalent: field; see union tr_htonll__u below]
+// [no-equivalent: field; the union is not needed, see to_be/from_be below]
 //|         uint64_t llx;
-// [no-equivalent: field; see union tr_htonll__u below]
+// [no-equivalent: field; the union is not needed, see to_be/from_be below]
 //|     } u = {};
-#[repr(C)]
-#[derive(Clone, Copy)]
-union tr_htonll__u {
-    lx: [u32; 2],
-    llx: u64,
-}
-let mut u = tr_htonll__u { lx: [0; 2] };
 //|     u.lx[0] = htonl(hostlonglong >> 32);
-// SAFETY: both union members are plain integers covering the same 8 bytes.
-unsafe { u.lx[0] = libc::htonl((hostlonglong >> 32) as u32); }
+// [gap: the two htonl halves read back as one u64 are exactly `u64::to_be`]
 //|     u.lx[1] = htonl(hostlonglong & 0xFFFFFFFFULL);
-// SAFETY: same union as above; plain integers.
-unsafe { u.lx[1] = libc::htonl((hostlonglong & 0xFFFFFFFF) as u32); }
+// [gap: see the line above]
 //|     return u.llx;
-// SAFETY: both union members are plain integers covering the same 8 bytes.
-return unsafe { u.llx };
+return hostlonglong.to_be();
 //|
 //| #endif
 // [no-equivalent: preprocessor directive]
@@ -1690,23 +1677,14 @@ pub fn tr_ntohll(netlonglong: u64) -> u64 {
 //|     union
 //|     {
 //|         std::array<uint32_t, 2> lx;
-// [no-equivalent: field; see union tr_ntohll__u below]
+// [no-equivalent: field; the union is not needed, see to_be/from_be below]
 //|         uint64_t llx;
-// [no-equivalent: field; see union tr_ntohll__u below]
+// [no-equivalent: field; the union is not needed, see to_be/from_be below]
 //|     } u = {};
-#[repr(C)]
-#[derive(Clone, Copy)]
-union tr_ntohll__u {
-    lx: [u32; 2],
-    llx: u64,
-}
-let mut u = tr_ntohll__u { lx: [0; 2] };
 //|     u.llx = netlonglong;
-// SAFETY: both union members are plain integers covering the same 8 bytes.
-unsafe { u.llx = netlonglong; }
+// [gap: the union store is not needed, see `u64::from_be` below]
 //|     return ((uint64_t)ntohl(u.lx[0]) << 32) | (uint64_t)ntohl(u.lx[1]);
-// SAFETY: reads plain-integer union members just written as llx; ntohl is a pure libc function.
-return (((unsafe { libc::ntohl(u.lx[0]) } as u64) << 32) | (unsafe { libc::ntohl(u.lx[1]) } as u64));
+return u64::from_be(netlonglong);
 //|
 //| #endif
 // [no-equivalent: preprocessor directive]
@@ -1733,7 +1711,7 @@ TR_ASSERT!(!key.is_null());
 // [no-equivalent: preprocessor directive]
 //|     return getenv(key) != nullptr;
 // SAFETY: key is a NUL-terminated string, as upstream requires.
-return unsafe { !libc::getenv(key).is_null() };
+return tr_env_key_exists_cstr(unsafe { std::ffi::CStr::from_ptr(key) });
 //| #endif
 // [no-equivalent: preprocessor directive]
 //| }
@@ -1769,12 +1747,12 @@ let szkey = tr_strbuf::<u8, 256>::new__2((&key,));
 //|     if (auto const* const value = getenv(szkey); value != nullptr)
 //|     {
 {
-// SAFETY: szkey is NUL-terminated.
-let value: *const c_char = unsafe { libc::getenv(szkey.operator_auto() as *const c_char) };
-if !value.is_null() {
+// getenv sees the key up to its first NUL (the tr_strbuf copy is NUL-terminated)
+let key_c: &[u8] = key.split(|&c| c == 0).next().unwrap_or(&[]);
+let value: Option<std::ffi::OsString> = std::env::var_os(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(key_c));
+if let Some(value) = value {
 //|         return value;
-// SAFETY: value is a NUL-terminated string owned by the environment.
-return unsafe { cstr_to_sv(value) }.to_vec();
+return std::os::unix::ffi::OsStringExt::into_vec(value);
 //|     }
 } }
 //|
@@ -1996,10 +1974,9 @@ pub fn tr_num_parse<'a, T: CInt>(str: &'a [u8], remainder: Option<&mut &'a [u8]>
 //|     auto val = T{};
 let mut val: T = T::from_wide(0);
 //|     auto const* const begin_ch = std::data(str);
-let begin_ch: *const u8 = str.as_ptr();
+// [gap: the pointer pair is the slice `str` itself]
 //|     auto const* const end_ch = begin_ch + std::size(str);
-// SAFETY: one past the end of str.
-let end_ch: *const u8 = unsafe { begin_ch.add(str.len()) };
+// [gap: the pointer pair is the slice `str` itself]
 //|     /* The base parameter works for any base from 2 to 36 (inclusive).
 //|        This is different from the behaviour of the stringstream
 //|        based solution above. */
@@ -2066,10 +2043,9 @@ fn from_f64(x: f64) -> Self { x as f32 }
 }
 pub fn tr_num_parse__2<'a, T: tr_num_parse__Float>(str: &'a [u8], remainder: Option<&mut &'a [u8]>) -> Option<T> {
 //|     auto const* const begin_ch = std::data(str);
-let begin_ch: *const u8 = str.as_ptr();
+// [gap: the pointer pair is the slice `str` itself]
 //|     auto const* const end_ch = begin_ch + std::size(str);
-// SAFETY: one past the end of str.
-let end_ch: *const u8 = unsafe { begin_ch.add(str.len()) };
+// [gap: the pointer pair is the slice `str` itself]
 //|     auto val = T{};
 let mut val: T = T::default();
 //|     auto const result = fast_float::from_chars(begin_ch, end_ch, val);

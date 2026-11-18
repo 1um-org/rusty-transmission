@@ -155,10 +155,9 @@ peer_id[..test.peer_id.len()].copy_from_slice(test.peer_id);
 //|         auto buf = std::array<char, 128>{};
 let mut buf = [0u8; 128];
 //|         tr_clientForId(buf.data(), buf.size(), peer_id);
-tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
+tr_clientForId_buf(&mut buf, peer_id);
 //|         EXPECT_EQ(test.expected_client, std::string_view{ buf.data() });
-// SAFETY: tr_clientForId writes a NUL-terminated string into buf, as upstream
-let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
+let uv: &[u8] = buf.split(|&c| c == 0).next().unwrap();
 EXPECT_EQ!(test.expected_client, uv);
 //|     }
 }
@@ -280,9 +279,8 @@ TEST!(Client, bug45_longest_prefix_wins, {
     let mut peer_id = tr_rand_obj::<tr_peer_id_t>();
     peer_id[..8].copy_from_slice(b"-WT-1234");
     let mut buf = [0u8; 128];
-    tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
-    // SAFETY: buf is a live, NUL-terminated C buffer that tr_clientForId has just written.
-    let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
+    tr_clientForId_buf(&mut buf, peer_id);
+    let uv: &[u8] = buf.split(|&c| c == 0).next().unwrap();
     EXPECT_EQ!(sv!("BitLet"), uv);
 });
 TEST!(Client, bug45_blizzard_is_unsigned, {
@@ -290,9 +288,8 @@ TEST!(Client, bug45_blizzard_is_unsigned, {
     let mut peer_id = tr_rand_obj::<tr_peer_id_t>();
     peer_id[..5].copy_from_slice(b"BLZ\x80\x05");
     let mut buf = [0u8; 128];
-    tr_clientForId(buf.as_mut_ptr() as *mut c_char, buf.len(), peer_id);
-    // SAFETY: buf is a live, NUL-terminated C buffer that tr_clientForId has just written.
-    let uv = unsafe { shim::cstr_to_sv(buf.as_ptr() as *const c_char) };
+    tr_clientForId_buf(&mut buf, peer_id);
+    let uv: &[u8] = buf.split(|&c| c == 0).next().unwrap();
     EXPECT_TRUE!(uv.starts_with(b"Blizzard Downloader 129"));
 });
 

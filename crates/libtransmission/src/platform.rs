@@ -162,21 +162,15 @@ return dir;
 // [no-equivalent: preprocessor directive]
 //|
 //|     struct passwd pwent = {};
-// SAFETY: an all-zero struct passwd is a valid initial value that getpwuid_r overwrites.
-let mut pwent: libc::passwd = unsafe { std::mem::zeroed() };
+// [gap: std::env::home_dir does the getpwuid_r lookup (growing its buffer on ERANGE); HOME is empty here]
 //|     struct passwd* pw = nullptr;
-let mut pw: *mut libc::passwd = std::ptr::null_mut();
 //|     auto buf = std::array<char, 4096>{};
-let mut buf: [u8; 4096] = [0; 4096];
 //|     getpwuid_r(getuid(), &pwent, std::data(buf), std::size(buf), &pw);
-// SAFETY: pwent, buf and pw are live locals, and buf.len() is the buffer size passed to getpwuid_r.
-unsafe { libc::getpwuid_r(libc::getuid(), &mut pwent, buf.as_mut_ptr() as *mut c_char, buf.len(), &mut pw) };
 //|     if (pw != nullptr)
 //|     {
-if !pw.is_null() {
+if let Some(dir) = std::env::home_dir() {
 //|         return pw->pw_dir;
-// SAFETY: pw is non-null and pw_dir is a NUL-terminated string owned by the passwd entry.
-return unsafe { shim::cstr_to_sv((*pw).pw_dir).to_vec() };
+return std::os::unix::ffi::OsStringExt::into_vec(dir.into_os_string());
 //|     }
 }
 //|
@@ -508,13 +502,12 @@ candidates.push_back(bformat!("{}/.local/share", shim::B(&getHomeDir())));
 //|     {
 {
 //|         char const* const pkg = PACKAGE_DATA_DIR;
-let pkg: *const c_char = c"/usr/local/share".as_ptr();
+let pkg: &[u8] = b"/usr/local/share";
 //|         auto const xdg = tr_env_get_string("XDG_DATA_DIRS"sv);
 let xdg = tr_env_get_string(sv!("XDG_DATA_DIRS"), &[]);
 //|         auto const buf = fmt::format("{:s}:{:s}:/usr/local/share:/usr/share", pkg, xdg);
 // [deviation: platform.008]
-// SAFETY: pkg is a NUL-terminated string literal that lives for the whole program.
-let buf = bformat!("{}:{}:/usr/local/share:/usr/share", shim::B(unsafe { shim::cstr_to_sv(pkg) }), shim::B(&xdg));
+let buf = bformat!("{}:{}:/usr/local/share:/usr/share", shim::B(pkg), shim::B(&xdg));
 //|
 //|         auto sv = std::string_view{ buf };
 let mut sv: &[u8] = &buf;

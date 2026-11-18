@@ -1,0 +1,224 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.66s
+=== filter bitfield
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.66s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 11 tests
+test tests::bitfield_test::Bitfield_bitwiseOr ... ok
+test tests::bitfield_test::Bitfield_bitfields ... ok
+test tests::bitfield_test::Bitfield_bitwiseAnd ... ok
+test tests::bitfield_test::Bitfield_hasAllNone ... ok
+test tests::bitfield_test::Bitfield_intersects ... ok
+test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
+test tests::bitfield_test::Bitfield_invariantsBug05 ... ok
+test tests::bitfield_test::Bitfield_percent ... ok
+test tests::bitfield_test::Bitfield_setRaw ... ok
+test tests::bitfield_test::Bitfield_sliceApiBug49 ... ok
+test tests::bitfield_test::Bitfield_count ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1017 filtered out; finished in 0.85s
+
+=== filter utils
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 38 tests
+test crypto_utils::bug49_slice_tests::crc32c_slice_matches_the_raw_form ... ok
+test crypto_utils::bug49_slice_tests::sha_add_slice_matches_add ... ok
+test crypto_utils::bug49_slice_tests::rand_buffer_slices_fill_exactly_the_slice ... ok
+test tests::utils_test::UtilsTest_mimeTypes ... ok
+test tests::utils_test::UtilsTest_env ... ok
+test tests::utils_test::UtilsTest_ratioToString ... ok
+test tests::utils_test::UtilsTest_strvReplaceInvalid ... ok
+test tests::utils_test::UtilsTest_trParseNumberRange ... ok
+test tests::utils_test::UtilsTest_saveFile ... ok
+test tests::utils_test::UtilsTest_trStrvContains ... ok
+test tests::utils_test::UtilsTest_trStrlower ... ok
+test tests::utils_test::UtilsTest_trStrvEndsWith ... ok
+test tests::utils_test::UtilsTest_trStrvStartsWith ... ok
+test tests::utils_test::UtilsTest_trStrvSep ... ok
+test tests::utils_test::UtilsTest_trStrvStrip ... ok
+test tests::utils_test::UtilsTest_truncd ... ok
+test tests::utils_test::Utils_bug41_mime_table_is_sorted_bytewise ... ok
+test tests::utils_test::Utils_bug44_file_read_ignores_stale_error ... ok
+test tests::utils_test::Utils_bug44_file_save_mode_follows_umask ... ok
+test tests::utils_test::Utils_bug44_file_save_removes_temp_file_on_failure ... ok
+test tests::utils_test::Utils_bug44_num_parse_range_caps_expansion ... ok
+test tests::utils_test::Utils_bug44_num_parse_range_rejects_malformed_fragment ... ok
+test tests::utils_test::Utils_bug41_every_mime_suffix_maps_to_its_type ... ok
+test tests::utils_test::Utils_bug44_strratio_exact_sentinels ... ok
+test tests::utils_test::Utils_bug44_truncd_huge_value_and_negative_places ... ok
+test tests::utils_test::Utils_phase4_strpercent_nan_and_inf_print_like_fmt ... ok
+test tests::utils_test::Utils_phase4_truncd_keeps_nan_sign ... ok
+test tests::utils_test::bug49_env_guard_restores_and_cstr_form_agrees ... ok
+test tests::utils_test::bug49_strv_to_buf_slice_never_leaves_the_buffer ... ok
+test tests::web_utils_test::WebUtilsTest_urlIsValid ... ok
+test tests::p6_ue_regress::web_utils_sitename_of_mixed_case_hosts_matches_lowercase_host ... ok
+test tests::web_utils_test::WebUtilsTest_urlParse ... ok
+test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
+test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
+test utils::p6_ud_tests::num_parse_range_int_max_terminates ... ok
+test tests::utils_test::UtilsTest_strvConvertUtf8Fuzz ... ok
+test tests::utils_test::Utils_bug44_strerror_owned_and_thread_safe ... ok
+test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 990 filtered out; finished in 0.27s
+
+=== filter platform
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 8 tests
+test tests::platform_test::PlatformTest_defaultDownloadDir ... ok
+test tests::platform_test::PlatformTest_defaultConfigDirXdgConfigHome ... ok
+test tests::platform_test::PlatformTest_defaultConfigDirXdgConfig ... ok
+test tests::platform_test::PlatformTest_defaultConfigDirEnv ... ok
+test tests::platform_test::PlatformTest_webClientDirXdgDataHome ... ok
+test tests::platform_test::PlatformTest_defaultDownloadDirXdg ... ok
+test tests::platform_test::PlatformTest_webClientDirEnvTr ... ok
+test tests::platform_test::PlatformTest_webClientDirEnvClutch ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1020 filtered out; finished in 1.96s
+
+=== filter subprocess
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 7 tests
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdMissing_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncMissingExec_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0 ... ok
+test tests::subprocess_test::spawn_async_does_not_reap_foreign_child ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1021 filtered out; finished in 0.53s
+
+=== filter crypto
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 21 tests
+test crypto_utils::bug49_slice_tests::crc32c_slice_matches_the_raw_form ... ok
+test crypto_utils::bug49_slice_tests::sha_add_slice_matches_add ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_0 ... ok
+test crypto_utils::bug49_slice_tests::rand_buffer_slices_fill_exactly_the_slice ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_1 ... ok
+test tests::crypto_test::Crypto_DH ... ok
+test tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero ... ok
+test tests::crypto_test::Crypto_bug45_ssha1_matches_equal_and_unequal ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_2 ... ok
+test tests::crypto_test::Crypto_encryptDecrypt ... ok
+test tests::crypto_test::Crypto_sha1 ... ok
+test tests::crypto_test::Crypto_sha1FromString ... ok
+test tests::crypto_test::Crypto_sha256FromString ... ok
+test tests::crypto_test::Crypto_random ... ok
+test tests::uns25_openssl_oracle::rand_buffer_crypto_lengths_and_entropy ... ok
+test tests::uns25_openssl_oracle::rand_matches_libcrypto_shape ... ok
+test tests::uns25_openssl_oracle::sha_known_and_empty_match_libcrypto ... ok
+test tests::uns25_openssl_oracle::sha_random_multi_update_matches_libcrypto ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_3 ... ok
+test tests::crypto_test::Crypto_base64 ... ok
+test tests::crypto_test::Crypto_ssha1 ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 1007 filtered out; finished in 0.23s
+
+=== filter log
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 6 tests
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+test shim::fmt::tests::grouping_logic ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... ok
+test session::bug14_tests::dir_create_failure_is_logged ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1022 filtered out; finished in 0.90s
+
+=== filter clients
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 11 tests
+test tests::clients_test::Client_bug45_blizzard_is_unsigned ... ok
+test tests::clients_test::Client_bug45_longest_prefix_wins ... ok
+test tests::clients_test::Client_phase4_clientForId_equal_range_prefix_pairs ... ok
+test tests::clients_test::Client_clientForIdFuzzRegressions ... ok
+test tests::clients_test::Client_clientForId ... ok
+test tests::clients_test::client_for_id_buf_stays_inside_the_slice ... ok
+test tests::phase5_regress::Phase5Regress_clients_bitspirit_char_signedness ... ok
+test tests::phase5_regress::Phase5Regress_clients_blizzard_formatter_char_signedness ... ok
+test tests::phase5_regress::Phase5Regress_clients_transmission_formatter_char_signedness ... ok
+test tests::clients_test::Client_phase6_clientForId_truncates_inside_buffer ... ok
+test tests::clients_test::Client_clientForIdFuzz ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1017 filtered out; finished in 0.08s
+
+=== filter error
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 20 tests
+test error::bug49_tests::set_cstr_matches_set_raw ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test shim::rapidjson::tests::error_messages ... ok
+test shim::rapidjson::tests::errors_and_offsets ... ok
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test file_posix::p6_uc_tests::uc_copy_fallback_success_leaves_no_error ... ok
+test tests::bug36_regress::bug36_copy_of_source_shorter_than_stat_terminates_with_error ... ok
+test tests::bug36_regress::bug36_dir_get_files_reports_error ... ok
+test tests::bug36_regress::bug36_read_at_eof_sets_error ... ok
+test tests::bug36_regress::uns13a_errors_keep_the_c_messages ... ok
+test tests::error_test::Error_errorSet ... ok
+test tests::p6_ue_regress::makemeta_checksums_of_truncated_file_report_error_instead_of_hanging ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::utils_test::Utils_bug44_file_read_ignores_stale_error ... ok
+
+running 1 test
+test shim::strings::write_tests::b11_child ... test shim::strings::write_tests::full_device_write_is_an_error ... ok
+test tr_lpd::p6_u13_tests::strerror_sv_names_the_errno ... ok
+test tr_udp::p6_u13_tests::sys_event_add_ignores_a_null_event_and_strerror_sv_names_the_errno ... ok
+test tests::utils_test::Utils_bug44_strerror_owned_and_thread_safe ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test inout::p6_uc_tests::P6UcInoutTest_truncated_file_read_reports_error ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 1008 filtered out; finished in 1.07s
+
+=== filter bug49
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 6 tests
+test error::bug49_tests::set_cstr_matches_set_raw ... ok
+test crypto_utils::bug49_slice_tests::sha_add_slice_matches_add ... ok
+test tests::utils_test::bug49_env_guard_restores_and_cstr_form_agrees ... ok
+test tests::utils_test::bug49_strv_to_buf_slice_never_leaves_the_buffer ... ok
+test crypto_utils::bug49_slice_tests::crc32c_slice_matches_the_raw_form ... ok
+test crypto_utils::bug49_slice_tests::rand_buffer_slices_fill_exactly_the_slice ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1022 filtered out; finished in 0.00s
+
+=== filter sliceApi
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 1 test
+test tests::bitfield_test::Bitfield_sliceApiBug49 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1027 filtered out; finished in 0.00s
+
+=== log_queue
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.47s
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/8c3634ccab61c50a/out/log_queue-8c3634ccab61c50a)
+
+running 1 test
+test queue_keeps_order_is_capped_and_can_be_freed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
