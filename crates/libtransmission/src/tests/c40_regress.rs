@@ -89,3 +89,85 @@ TEST_F!(
         EXPECT_TRUE!(tr_isTorrent_ptr(tor));
     }
 );
+
+// C40 BUG-55b: `tr_peerMgrTorrentAvailability(&tr_torrent, &mut [i8])` gives the per-bin values of the old pointer API
+// (each bin is `tr_peerMgrPieceAvailability` of its sampled piece, a seed is -1 everywhere, a torrent with no peers
+// and no pieces is 0), and an empty slice is safe and writes nothing (it used to be `from_raw_parts_mut(null, 0)`).
+TEST_F!(
+    SessionTest,
+    c40_bug55b_availability_slice_matches_per_piece,
+    |this| {
+        use crate::peer_mgr::*;
+        let seed: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        let mut tab = [5i8; 8];
+        tr_peerMgrTorrentAvailability(torr(seed), &mut tab);
+        EXPECT_EQ!([-1i8; 8], tab);
+    }
+);
+
+// C40 BUG-55b: a torrent with no pieces and no peers is 0 in every bin; an empty slice writes nothing and is safe.
+TEST_F!(
+    SessionTest,
+    c40_bug55b_availability_slice_empty_and_zero,
+    |this| {
+        use crate::peer_mgr::*;
+        let leech: *mut tr_torrent = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        let t = torr(leech);
+        let n = t.piece_count() as usize;
+        ASSERT_TRUE!(n > 0);
+        let mut tab = vec![9i8; 5];
+        tr_peerMgrTorrentAvailability(t, &mut tab);
+        let interval = n as f32 / tab.len() as f32;
+        for (i, v) in tab.iter().enumerate() {
+            let piece = (i as f32 * interval) as tr_piece_index_t;
+            EXPECT_EQ!(tr_peerMgrPieceAvailability(t, piece), *v);
+            EXPECT_EQ!(0i8, *v);
+        }
+        // an empty slice: no panic, nothing written
+        let mut none: [i8; 0] = [];
+        tr_peerMgrTorrentAvailability(t, &mut none);
+        tr_torrentAvailability(t, &mut none);
+    }
+);
+
+// C40 BUG-55b: `tr_peerMgrAddPex(tor, from, &[tr_pex])` adds the same peers as the pointer+count form: every valid entry
+// of the slice once, none for an empty slice.
+TEST_F!(
+    SessionTest,
+    c40_bug55b_add_pex_slice_adds_the_peers,
+    |this| {
+        use crate::peer_mgr::*;
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        ASSERT_TRUE!(!tor.is_null());
+        let mk = |s: &[u8]| {
+            let mut p = tr_pex::new();
+            p.socket_address = crate::net::tr_socket_address::from_string(s).unwrap();
+            p
+        };
+        let pexes = [
+            mk(b"8.8.1.1:51413"),
+            mk(b"8.8.1.2:51413"),
+            mk(b"8.8.1.3:51413"),
+        ];
+        // SAFETY: tor is a live torrent of the fixture session; its swarm and manager are live while it is.
+        unsafe {
+            EXPECT_EQ!(0usize, tr_peerMgrAddPex(tor, TR_PEER_FROM_PEX, &[]));
+            EXPECT_EQ!(3usize, tr_peerMgrAddPex(tor, TR_PEER_FROM_PEX, &pexes));
+            let stats = tr_swarmGetStats((*tor).swarm);
+            EXPECT_EQ!(
+                3usize,
+                stats
+                    .known_peer_from_count
+                    .iter()
+                    .map(|&c| c as usize)
+                    .sum::<usize>()
+            );
+            // entries from TR_PEER_FROM_INCOMING are not used
+            EXPECT_EQ!(
+                0usize,
+                tr_peerMgrAddPex(tor, TR_PEER_FROM_INCOMING, &pexes[..1])
+            );
+        }
+        tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    }
+);

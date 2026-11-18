@@ -356,7 +356,8 @@ fn tri(v: Option<bool>) -> &'static str {
 
 fn dump_pool(rec: &mut String, tor: *mut tr_torrent) {
     for af in [TR_AF_INET, TR_AF_INET6] {
-        let pex = tr_peerMgrGetPeers(tor, af.0, TR_PEERS_INTERESTING, 1000);
+        // SAFETY: tor is a live torrent of the running session; the reference lives for this call only (BUG-55b).
+        let pex = tr_peerMgrGetPeers(unsafe { &*tor }, af.0, TR_PEERS_INTERESTING, 1000);
         let _ = writeln!(rec, "POOL{}", if af == TR_AF_INET { 4 } else { 6 });
         dump_pex_vec(rec, &pex);
     }

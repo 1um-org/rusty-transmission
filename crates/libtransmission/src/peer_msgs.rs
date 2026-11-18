@@ -2513,7 +2513,7 @@ impl tr_peerMsgsImpl {
 //|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
                 pex.truncate(MaxPexPeerCount.min(pex.len()));
 //|             tr_peerMgrAddPex(&tor_, TR_PEER_FROM_PEX, std::data(pex), std::size(pex));
-                tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_PEX, pex.as_ptr(), pex.len());
+                tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_PEX, &pex);
 //|         }
             }
 //|
@@ -2542,7 +2542,7 @@ impl tr_peerMsgsImpl {
 //|             pex.resize(std::min(MaxPexPeerCount, std::size(pex)));
                 pex.truncate(MaxPexPeerCount.min(pex.len()));
 //|             tr_peerMgrAddPex(&tor_, TR_PEER_FROM_PEX, std::data(pex), std::size(pex));
-                tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_PEX, pex.as_ptr(), pex.len());
+                tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_PEX, &pex);
 //|         }
             }
 //|     }
@@ -2589,7 +2589,7 @@ impl tr_peerMsgsImpl {
 //|
 //|         auto& old_pex = pex_[i];
 //|         auto new_pex = tr_peerMgrGetPeers(&tor_, ip_type, TR_PEERS_CONNECTED, MaxPexPeerCount);
-            let mut new_pex = tr_peerMgrGetPeers((*this).tor_ as *const tr_torrent, ip_type.0, TR_PEERS_CONNECTED, MaxPexPeerCount);
+            let mut new_pex = tr_peerMgrGetPeers(&*(*this).tor_, ip_type.0, TR_PEERS_CONNECTED, MaxPexPeerCount);
 //|         auto added = std::vector<tr_pex>{};
             let mut added: Vec<tr_pex> = Vec::new();
 //|         added.reserve(std::size(new_pex));
@@ -3173,7 +3173,7 @@ impl tr_peerMsgsImpl {
             // addr_len was checked above, so the read succeeds
             pex.socket_address.address_ = tr_address::from_compact_ipv4(compact).map(|(addr, _)| addr).unwrap_or_default();
 //|         tr_peerMgrAddPex(&tor_, TR_PEER_FROM_LTEP, &pex, 1);
-            tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_LTEP, &pex, 1);
+            tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
 //|     }
         }
 //|
@@ -3192,7 +3192,7 @@ impl tr_peerMsgsImpl {
             // addr_len was checked above, so the read succeeds
             pex.socket_address.address_ = tr_address::from_compact_ipv6(compact).map(|(addr, _)| addr).unwrap_or_default();
 //|         tr_peerMgrAddPex(&tor_, TR_PEER_FROM_LTEP, &pex, 1);
-            tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_LTEP, &pex, 1);
+            tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
 //|     }
         }
 //|

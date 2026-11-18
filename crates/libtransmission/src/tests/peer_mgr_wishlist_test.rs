@@ -4812,7 +4812,7 @@ TEST_F!(SessionTest, a11_bug02_known_peer_from_count_after_prune, |this| {
             let addr = format!("8.8.{}.{}:51413", 1 + i / 15, 1 + i);
             let mut pex = tr_pex::new();
             pex.socket_address = crate::net::tr_socket_address::from_string(addr.as_bytes()).unwrap();
-            let n = tr_peerMgrAddPex(tor, sources[(i % 3) as usize], &pex, 1);
+            let n = tr_peerMgrAddPex(tor, sources[(i % 3) as usize], std::slice::from_ref(&pex));
             ASSERT_EQ!(1usize, n);
         }
         let total = |s: &tr_swarm_stats| s.known_peer_from_count.iter().map(|&c| c as usize).sum::<usize>();

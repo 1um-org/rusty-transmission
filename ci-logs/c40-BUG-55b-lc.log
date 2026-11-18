@@ -1,0 +1,13 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+OK crates/libtransmission/src/peer_mgr.rs (2 sections, 3579 lines)
+OK crates/libtransmission/src/peer_msgs.rs (2 sections, 2417 lines)
+OK crates/libtransmission/src/resume.rs (2 sections, 1182 lines)
+OK crates/libtransmission/src/session.rs (2 sections, 3830 lines)
+OK crates/libtransmission/src/torrent.rs (2 sections, 4171 lines)
+checked 1768 DEV rows, 189 WITHDRAWN, active 1579, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0

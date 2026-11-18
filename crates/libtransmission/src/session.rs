@@ -3651,7 +3651,8 @@ pub struct tr_session__peer_mgr_unique_ptr {
 impl Drop for tr_session__peer_mgr_unique_ptr {
     fn drop(&mut self) {
         if !self.ptr_.is_null() {
-            tr_peerMgrFree(self.ptr_);
+            // SAFETY: ptr_ is the non-null peer manager this owner created with tr_peerMgrNew and frees exactly once (BUG-55b).
+            unsafe { tr_peerMgrFree(self.ptr_) };
         }
     }
 }
@@ -4167,7 +4168,8 @@ impl tr_session__DhtMediator {
         if !tor.is_null() {
 //|     {
 //|         tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex, n_pex);
-            tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex.as_ptr(), pex.len());
+            // SAFETY: tor is the non-null torrent just found in the session's torrents, on the session thread (BUG-55b).
+            unsafe { tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex) };
 //|     }
         }
 //| }
@@ -4223,7 +4225,8 @@ impl tr_session__LpdMediator {
 //|     auto const pex = tr_pex{ socket_address };
         let pex = tr_pex::new__2(socket_address, 0);
 //|     tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex, 1U);
-        tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex, 1);
+        // SAFETY: tor is a live torrent of the session, passed by the LPD mediator on the session thread (BUG-55b).
+        unsafe { tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, std::slice::from_ref(&pex)) };
 //|     tr_logAddDebugTor(tor, fmt::format("Found a local peer from LPD ({:s})", socket_address.display_name()));
         // [deviation: session.200]
         // SAFETY: tor is a live torrent of this session (as upstream)
@@ -8353,7 +8356,8 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
 //|
 impl tr_session {
 pub fn addIncoming(&mut self, socket: tr_peer_socket) {
-    tr_peerMgrAddIncoming(self.peer_mgr_.ptr_, socket);
+    // SAFETY: peer_mgr_ is this session's live peer manager, used on the session thread (BUG-55b).
+    unsafe { tr_peerMgrAddIncoming(self.peer_mgr_.ptr_, socket) };
 }
 //| void tr_session::addTorrent(tr_torrent* tor)
 //| {
@@ -8370,7 +8374,8 @@ pub fn addTorrent(&mut self, tor: *mut tr_torrent) {
     let tor_id = unsafe { (*tor).id() };
     self.torrent_queue_.add(tor_id);
 
-    tr_peerMgrAddTorrent(self.peer_mgr_.ptr_, tor);
+    // SAFETY: peer_mgr_ is this session's live peer manager and tor is the live torrent being added (BUG-55b).
+    unsafe { tr_peerMgrAddTorrent(self.peer_mgr_.ptr_, tor) };
 }
 }
 

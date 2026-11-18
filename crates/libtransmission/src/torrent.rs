@@ -5433,7 +5433,8 @@ let now_msec = tr_time_msec();
 let now_sec = tr_time();
 //|
 //|     auto const swarm_stats = this->swarm != nullptr ? tr_swarmGetStats(this->swarm) : tr_swarm_stats{};
-let swarm_stats = if !self.swarm.is_null() { tr_swarmGetStats(self.swarm as *const tr_swarm) } else { tr_swarm_stats::default() };
+// SAFETY: the swarm of a live torrent, checked non-null here (BUG-55b).
+let swarm_stats = if !self.swarm.is_null() { unsafe { tr_swarmGetStats(self.swarm as *const tr_swarm) } } else { tr_swarm_stats::default() };
 //|     auto const activity = this->activity();
 let activity = self.activity();
 //|     auto const idle_seconds = this->idle_seconds(now_sec);
@@ -5532,7 +5533,7 @@ stats.haveValid = self.completion_.has_valid();
 //|     stats.haveUnchecked = this->has_total() - stats.haveValid;
 stats.haveUnchecked = self.has_total() - stats.haveValid;
 //|     stats.desiredAvailable = tr_peerMgrGetDesiredAvailable(this);
-stats.desiredAvailable = tr_peerMgrGetDesiredAvailable(self as *const tr_torrent);
+stats.desiredAvailable = tr_peerMgrGetDesiredAvailable(self);
 //|
 //|     stats.ratio = tr_getRatio(stats.uploadedEver, this->size_when_done());
 stats.ratio = tr_getRatio(stats.uploadedEver, self.size_when_done()) as f32;
@@ -5830,10 +5831,8 @@ tr_return_val_if_fail!(tr_isTorrent(tor), Box::default());
 //|
 //|     return tr_peerMgrPeerStats(tor, peer_count);
 // [deviation: torrent.593] BUG-13: the out-param `peer_count` is the length of the returned slice, which owns the stats (it replaces the leaked thin pointer and `tr_torrentPeersFree`).
-let mut peer_count: usize = 0;
-let peers = tr_peerMgrPeerStats(tor as *const tr_torrent, &mut peer_count);
-// SAFETY: tr_peerMgrPeerStats returns the thin pointer of a leaked Box<[tr_peer_stat]> of `peer_count` entries; it is rebuilt here once and owned by the result.
-return unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(peers, peer_count)) };
+// BUG-55b: tr_peerMgrPeerStats returns the owned slice itself.
+return tr_peerMgrPeerStats(tor);
 //| }
 }
 //|
@@ -5857,7 +5856,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 if !tab.is_empty() {
 //|         tr_peerMgrTorrentAvailability(tor, tab, size);
 // [deviation: torrent.354] the bin count is `tab.len()` (BUG-13: a slice), passed as the `u32` count of the Rust peer_mgr signature.
-tr_peerMgrTorrentAvailability(tor, tab.as_mut_ptr(), tab.len() as u32);
+tr_peerMgrTorrentAvailability(tor, tab);
 //|     }
 }
 //| }
@@ -6902,7 +6901,8 @@ impl tr_torrent {
                 // [deviation: torrent.450]
                 tr_logAddTraceTor!(&*self, bformat!("Got {} peers from tracker", event.pex.len()));
 //|         tr_peerMgrAddPex(this, TR_PEER_FROM_TRACKER, std::data(event->pex), std::size(event->pex));
-                tr_peerMgrAddPex(self as *mut tr_torrent, TR_PEER_FROM_TRACKER, event.pex.as_ptr(), event.pex.len());
+                // SAFETY: self is the live torrent; the call re-enters it only through the swarm raw pointers, as with the old pointer signature (BUG-55b).
+                unsafe { tr_peerMgrAddPex(self as *mut tr_torrent, TR_PEER_FROM_TRACKER, &event.pex) };
 //|         break;
                 // [no-equivalent: trailing break; the match arm ends the case]
             }

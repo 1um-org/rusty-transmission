@@ -266,7 +266,7 @@ return alignment != FileListAlignment::SkipEmptyFiles || tor.file_size(file_inde
 fn save_peers(map: &mut tr_variant__Map, tor: &tr_torrent) {
 //|     if (auto const pex = tr_peerMgrGetPeers(tor, TR_AF_INET, TR_PEERS_INTERESTING, MaxRememberedPeers); !std::empty(pex))
 //|     {
-{ let pex = tr_peerMgrGetPeers(tor, TR_AF_INET.0, TR_PEERS_INTERESTING, MaxRememberedPeers as usize);
+{ let pex = tr_peerMgrGetPeers(&*tor, TR_AF_INET.0, TR_PEERS_INTERESTING, MaxRememberedPeers as usize);
 if !pex.is_empty() {
 //|         map.insert_or_assign(TR_KEY_peers2, tr_pex::to_variant(std::data(pex), std::size(pex)));
 map.insert_or_assign(TR_KEY_peers2, tr_pex::to_variant__2(&pex));
@@ -275,7 +275,7 @@ map.insert_or_assign(TR_KEY_peers2, tr_pex::to_variant__2(&pex));
 //|
 //|     if (auto const pex = tr_peerMgrGetPeers(tor, TR_AF_INET6, TR_PEERS_INTERESTING, MaxRememberedPeers); !std::empty(pex))
 //|     {
-{ let pex = tr_peerMgrGetPeers(tor, TR_AF_INET6.0, TR_PEERS_INTERESTING, MaxRememberedPeers as usize);
+{ let pex = tr_peerMgrGetPeers(&*tor, TR_AF_INET6.0, TR_PEERS_INTERESTING, MaxRememberedPeers as usize);
 if !pex.is_empty() {
 //|         map.insert_or_assign(TR_KEY_peers2_6, tr_pex::to_variant(std::data(pex), std::size(pex)));
 map.insert_or_assign(TR_KEY_peers2_6, tr_pex::to_variant__2(&pex));
@@ -292,7 +292,8 @@ let n_pex = std::cmp::min(l.len(), MaxRememberedPeers as usize);
 //|     auto const pex = tr_pex::from_variant(std::data(l), n_pex);
 let pex = tr_pex::from_variant(&l[..n_pex]);
 //|     return tr_peerMgrAddPex(tor, TR_PEER_FROM_RESUME, std::data(pex), std::size(pex));
-return tr_peerMgrAddPex(tor, TR_PEER_FROM_RESUME, pex.as_ptr(), pex.len());
+// SAFETY: tor is the live torrent being loaded, and the slice is the whole of pex (BUG-55b).
+return unsafe { tr_peerMgrAddPex(tor, TR_PEER_FROM_RESUME, &pex) };
 //| }
 }
 //|
