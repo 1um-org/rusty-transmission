@@ -71,6 +71,7 @@ TEST_F!(
         let tor_s2 = shim::AssertSend(tor);
         let applied_late = on_session(session, move || {
             let tor = tor_s2;
+            // SAFETY: tor is live; this closure runs on the session thread, the only writer.
             unsafe { !(*tor.0).has_piece(0) }
         });
         EXPECT_TRUE!(applied_late);
@@ -123,6 +124,7 @@ TEST_F!(
         .unwrap();
         tr_torrentStart(tor);
         let running = move || {
+            // SAFETY: addr is the live torrent (owned by the session); the closure runs on the session thread.
             on_session(session, move || unsafe {
                 (*(addr as *mut tr_torrent)).is_running()
             })
@@ -134,6 +136,7 @@ TEST_F!(
 
         // one session-thread step: verify (stops the running torrent, queues the verify; the first piece sleeps 100 ms) and,
         // before it can finish, the move of the completed torrent
+        // SAFETY: addr is the live torrent (owned by the session); the closure runs on the session thread.
         on_session(session, move || unsafe {
             let tor = addr as *mut tr_torrent;
             tr_torrentVerify(tor);
