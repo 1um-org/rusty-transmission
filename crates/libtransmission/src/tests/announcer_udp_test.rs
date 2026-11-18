@@ -283,8 +283,7 @@ pub struct AnnouncerUdpTest__MockMediator__Sent {
 }
 impl AnnouncerUdpTest__MockMediator__Sent {
     pub fn new() -> Self {
-        // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-        Self { buf_: Vec::new(), ss_: unsafe { std::mem::zeroed() }, sslen_: 0 }
+        Self { buf_: Vec::new(), ss_: zeroed_sockaddr_storage(), sslen_: 0 }
     }
     pub fn new__2(buf: &[u8], sa: &libc::sockaddr_storage, salen: libc::socklen_t) -> Self {
         Self { buf_: buf.to_vec(), ss_: *sa, sslen_: salen }
@@ -876,8 +875,7 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -1022,8 +1020,7 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -1133,8 +1130,7 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -1220,8 +1216,7 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
     announcer.scrape(&AnnouncerUdpTest::buildScrapeRequestFromResponse(&expected_response), Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -1276,8 +1271,7 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
     announcer.scrape(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_scrape_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -1427,8 +1421,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
     announcer.announce(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_announce_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -1585,8 +1578,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
     announcer.announce(&request, Some(Box::new({ let response = std::rc::Rc::clone(&response); move |resp: &tr_announce_response| { *response.borrow_mut() = Some(resp.clone()); } })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -1779,8 +1771,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
     })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -1982,8 +1973,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
     })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -2187,8 +2177,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
     })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -2371,8 +2360,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
     })));
 //|
 //|     auto from = sockaddr_storage{};
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
 //|     auto* const from_ptr = reinterpret_cast<struct sockaddr*>(&from);
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
 //|     auto fromlen = socklen_t{};
@@ -2472,8 +2460,7 @@ fn bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short() {
     let mut announcer_main = announcer_shared.clone();
     let announcer = &mut announcer_main;
     announcer.scrape(&request, Some(Box::new(move |_resp: &tr_scrape_response| {})));
-    // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-    let mut from: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+    let mut from: libc::sockaddr_storage = zeroed_sockaddr_storage();
     let from_ptr = &mut from as *mut libc::sockaddr_storage as *mut libc::sockaddr;
     let mut fromlen: libc::socklen_t = 0;
     let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
@@ -2492,4 +2479,10 @@ fn bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short() {
     }
     // the real fromlen: the very same datagram is accepted
     assert!(announcer.handle_message(&arr[..size], &from, fromlen));
+}
+
+/// UNS-10: the one place the tests build `sockaddr_storage{}`; concentrated, not removed.
+fn zeroed_sockaddr_storage() -> libc::sockaddr_storage {
+    // SAFETY: all-zero bytes are the value of sockaddr_storage{}, a plain C struct
+    unsafe { std::mem::zeroed() }
 }

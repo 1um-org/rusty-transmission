@@ -712,12 +712,12 @@ impl tr_announcer_impl {
 //|     [[nodiscard]] tr_scrape_info* scrape_info(tr_interned_string url)
 //|     {
 impl tr_announcer_impl {
-    pub fn scrape_info(&mut self, url: tr_interned_string) -> *mut tr_scrape_info {
+    pub fn scrape_info(&mut self, url: tr_interned_string) -> Option<&mut tr_scrape_info> {
 //|         if (std::empty(url))
 //|         {
         if url.empty() {
 //|             return nullptr;
-            return std::ptr::null_mut();
+            return None;
 //|         }
         }
 //|
@@ -728,7 +728,7 @@ impl tr_announcer_impl {
             std::collections::btree_map::Entry::Occupied(e) => (e.into_mut(), false),
         };
 //|         return &it->second;
-        return &mut **it as *mut tr_scrape_info;
+        return Some(&mut **it);
 //|     }
     } }
 //|
@@ -951,7 +951,7 @@ impl tr_tracker {
         let mut this = Self {
             announce_url: info.announce,
             announce_parsed: info.announce_parsed,
-            scrape_info: if info.scrape.empty() { std::ptr::null_mut() } else { announcer.scrape_info(info.scrape) },
+            scrape_info: announcer.scrape_info(info.scrape).map(|si| si.scrape_url),
             tracker_id: Vec::new(),
             consecutive_failures: 0,
             id: info.id,
@@ -1143,7 +1143,8 @@ impl tr_tracker {
 pub struct tr_tracker {
     pub announce_url: tr_interned_string,
     pub announce_parsed: tr_url_parsed_t,
-    pub scrape_info: *mut tr_scrape_info,
+    /// UNS-10: the scrape URL, the key of the announcer's `scrape_info_` map (None when the tracker has no scrape URL)
+    pub scrape_info: Option<tr_interned_string>,
     pub tracker_id: Vec<u8>,
     pub consecutive_failures: usize,
     pub id: tr_tracker_id_t,
@@ -1221,38 +1222,38 @@ unsafe { Box::from_raw(this_ptr) }
 //|     [[nodiscard]] tr_tracker* currentTracker()
 //|     {
 impl tr_tier {
-pub fn currentTracker(&mut self) -> *mut tr_tracker {
+pub fn currentTracker(&mut self) -> Option<&mut tr_tracker> {
 //|         if (!current_tracker_index_)
 //|         {
 if self.current_tracker_index_.is_none() {
 //|             return nullptr;
-return null_mut();
+return None;
 //|         }
 }
 //|
 //|         TR_ASSERT(*current_tracker_index_ < std::size(trackers));
 TR_ASSERT!(self.current_tracker_index_.unwrap() < self.trackers.len());
 //|         return &trackers[*current_tracker_index_];
-return &mut self.trackers[self.current_tracker_index_.unwrap()] as *mut tr_tracker;
+return Some(&mut self.trackers[self.current_tracker_index_.unwrap()]);
 //|     }
 } }
 //|
 //|     [[nodiscard]] tr_tracker const* currentTracker() const
 //|     {
 impl tr_tier {
-pub fn currentTracker__2(&self) -> *const tr_tracker {
+pub fn currentTracker__2(&self) -> Option<&tr_tracker> {
 //|         if (!current_tracker_index_)
 //|         {
 if self.current_tracker_index_.is_none() {
 //|             return nullptr;
-return std::ptr::null();
+return None;
 //|         }
 }
 //|
 //|         TR_ASSERT(*current_tracker_index_ < std::size(trackers));
 TR_ASSERT!(self.current_tracker_index_.unwrap() < self.trackers.len());
 //|         return &trackers[*current_tracker_index_];
-return &self.trackers[self.current_tracker_index_.unwrap()] as *const tr_tracker;
+return Some(&self.trackers[self.current_tracker_index_.unwrap()]);
 //|     }
 } }
 //|
@@ -1270,11 +1271,10 @@ return !self.isAnnouncing && !self.isScraping && self.announceAt != 0 && self.an
 impl tr_tier {
 pub fn needsToScrape(&self, now: i64) -> bool {
 //|         auto const* const tracker = currentTracker();
-let tracker: *const tr_tracker = self.currentTracker__2();
+let tracker: Option<&tr_tracker> = self.currentTracker__2();
 //|
 //|         return !isScraping && scrapeAt != 0 && scrapeAt <= now && tracker != nullptr && tracker->scrape_info != nullptr;
-// SAFETY: tracker is checked for null before it is dereferenced, as upstream
-return !self.isScraping && self.scrapeAt != 0 && self.scrapeAt <= now && !tracker.is_null() && unsafe { !(*tracker).scrape_info.is_null() };
+return !self.isScraping && self.scrapeAt != 0 && self.scrapeAt <= now && tracker.is_some_and(|t| t.scrape_info.is_some());
 //|     }
 } }
 //|
@@ -1283,11 +1283,10 @@ return !self.isScraping && self.scrapeAt != 0 && self.scrapeAt <= now && !tracke
 impl tr_tier {
 pub fn countDownloaders(&self) -> i64 {
 //|         auto const* const tracker = currentTracker();
-let tracker: *const tr_tracker = self.currentTracker__2();
+let tracker: Option<&tr_tracker> = self.currentTracker__2();
 //|
 //|         return tracker == nullptr ? 0 : tracker->downloader_count().value_or(-1) + tracker->leecher_count().value_or(-1);
-// SAFETY: tracker is dereferenced only in the else branch, where it is non-null, as upstream
-return if tracker.is_null() { 0 } else { unsafe { (*tracker).downloader_count().unwrap_or(-1) + (*tracker).leecher_count().unwrap_or(-1) } };
+return match tracker { None => 0, Some(t) => t.downloader_count().unwrap_or(-1) + t.leecher_count().unwrap_or(-1) };
 //|     }
 } }
 //|
@@ -1333,7 +1332,7 @@ self.lastAnnounceStartTime = 0;
 self.lastScrapeStartTime = 0;
 //|
 //|         return currentTracker();
-return self.currentTracker();
+return self.currentTracker().map_or(null_mut(), |t| t as *mut tr_tracker);
 //|     }
 } }
 //|
@@ -1369,15 +1368,14 @@ return None;
 impl tr_tier {
 pub fn buildLogName(&self) -> Vec<u8> {
 //|         auto const* const tracker = currentTracker();
-let tracker: *const tr_tracker = self.currentTracker__2();
+let tracker: Option<&tr_tracker> = self.currentTracker__2();
 // SAFETY: self.tor is live for the tier's lifetime, as upstream requires
 let tor_name: &[u8] = unsafe { (*self.tor).name() };
 //|         return tracker != nullptr ?
 //|             fmt::format("{:s} at {:s}:{:d}", tor->name(), tracker->announce_parsed.host, tracker->announce_parsed.port) :
 //|             fmt::format("{:s} at ?", tor->name());
-return if !tracker.is_null() {
-// SAFETY: tracker is non-null here and points into self.trackers, as checked above
-let announce_parsed: &tr_url_parsed_t = unsafe { &(*tracker).announce_parsed };
+return if let Some(tracker) = tracker {
+let announce_parsed: &tr_url_parsed_t = &tracker.announce_parsed;
 // SAFETY: the host string of the tracker's parsed URL is live while the tracker is, as upstream requires
 let host: &[u8] = unsafe { &*announce_parsed.host };
 // [deviation: announcer.100]
@@ -1653,12 +1651,11 @@ pub fn getTierFromScrape(&mut self, scrape_url: tr_interned_string) -> *mut tr_t
 //|         {
 for tier in self.tiers.iter_mut() {
 //|             auto const* const tracker = tier.currentTracker();
-let tracker: *const tr_tracker = tier.currentTracker();
+let tracker: Option<&mut tr_tracker> = tier.currentTracker();
 //|
 //|             if (tracker != nullptr && tracker->scrape_info != nullptr && tracker->scrape_info->scrape_url == scrape_url)
 //|             {
-// SAFETY: tracker is checked for null before each dereference, as upstream
-if !tracker.is_null() && unsafe { !(*tracker).scrape_info.is_null() && (*(*tracker).scrape_info).scrape_url == scrape_url } {
+if tracker.is_some_and(|t| t.scrape_info == Some(scrape_url)) {
 //|                 return &tier;
 return &mut **tier as *mut tr_tier;
 //|             }
@@ -1783,11 +1780,10 @@ event.text = msg as *const [u8];
 //|         {
 {
 // SAFETY: tier is live; the temporary reference ends with the call
-let current_tracker: *mut tr_tracker = unsafe { (*tier).currentTracker() };
-if !current_tracker.is_null() {
+let current_tracker: Option<&tr_tracker> = unsafe { (*tier).currentTracker__2() };
+if let Some(current_tracker) = current_tracker {
 //|             event.announce_url = current_tracker->announce_url;
-// SAFETY: current_tracker is non-null, as checked above
-event.announce_url = unsafe { (*current_tracker).announce_url };
+event.announce_url = current_tracker.announce_url;
 //|         }
 }
 }
@@ -2154,18 +2150,15 @@ pub fn on_announce_error(tier: &mut tr_tier, err: &[u8], e: tr_announce_event, m
 // [no-equivalent: using-directive]
 //|
 //|     auto* current_tracker = tier->currentTracker();
-let mut current_tracker: *mut tr_tracker = tier.currentTracker();
 //|     auto const announce_url = current_tracker != nullptr ? tr_urlTrackerLogName(current_tracker->announce_url) : "nullptr"s;
-// SAFETY: current_tracker is checked non-null before it is read
-let announce_url: Vec<u8> = if !current_tracker.is_null() { tr_urlTrackerLogName(unsafe { (*current_tracker).announce_url.sv() }) } else { b"nullptr".to_vec() };
+let announce_url: Vec<u8> = if let Some(t) = tier.currentTracker__2() { tr_urlTrackerLogName(t.announce_url.sv()) } else { b"nullptr".to_vec() };
 //|
 //|     /* increment the error count */
 //|     if (current_tracker != nullptr)
 //|     {
-if !current_tracker.is_null() {
+if let Some(t) = tier.currentTracker() {
 //|         ++current_tracker->consecutive_failures;
-// SAFETY: current_tracker is non-null on this branch, as checked above
-unsafe { (*current_tracker).consecutive_failures = (*current_tracker).consecutive_failures.wrapping_add(1); }
+t.consecutive_failures = t.consecutive_failures.wrapping_add(1);
 //|     }
 }
 //|
@@ -2175,7 +2168,7 @@ tier.last_announce_str = err.to_vec();
 //|
 //|     /* switch to the next tracker */
 //|     current_tracker = tier->useNextTracker();
-current_tracker = tier.useNextTracker();
+let current_tracker: *mut tr_tracker = tier.useNextTracker();
 //|
 //|     if (isUnregistered(err))
 //|     {
@@ -2225,9 +2218,11 @@ tier_announce_event_push(tier, e, tr_time().saturating_add(interval));
 //| {
 pub fn create_announce_request(announcer: &tr_announcer_impl, tor: &mut tr_torrent, tier: &tr_tier, event: tr_announce_event) -> tr_announce_request {
 //|     auto const* const current_tracker = tier->currentTracker();
-let current_tracker: *const tr_tracker = tier.currentTracker__2();
+let current_tracker: Option<&tr_tracker> = tier.currentTracker__2();
 //|     TR_ASSERT(current_tracker != nullptr);
-TR_ASSERT!(!current_tracker.is_null());
+TR_ASSERT!(current_tracker.is_some());
+// SAFETY-free deref below: upstream dereferences without a check, an absent tracker is a precondition violation
+let current_tracker: &tr_tracker = current_tracker.expect("create_announce_request: tier has a current tracker");
 //|
 //|     auto req = tr_announce_request{};
 let mut req = tr_announce_request::new();
@@ -2235,11 +2230,9 @@ let mut req = tr_announce_request::new();
 // SAFETY: announcer and its session are live, as upstream requires
 req.port = unsafe { (*announcer.session).advertisedPeerPort() };
 //|     req.announce_url = current_tracker->announce_url;
-// SAFETY: current_tracker is non-null, as asserted above
-req.announce_url = unsafe { (*current_tracker).announce_url.clone() };
+req.announce_url = current_tracker.announce_url.clone();
 //|     req.tracker_id = current_tracker->tracker_id;
-// SAFETY: current_tracker is non-null, as asserted above
-req.tracker_id = unsafe { (*current_tracker).tracker_id.clone() };
+req.tracker_id = current_tracker.tracker_id.clone();
 //|     req.info_hash = tor->info_hash();
 req.info_hash = *tor.info_hash();
 //|     req.peer_id = tor->peer_id();
@@ -2490,21 +2483,18 @@ unsafe { publish_helpers::publishErrorClear(tier_raw); }
 tier = unsafe { &mut *tier_raw };
 //|
 //|         auto* const tracker = tier->currentTracker();
-let tracker: *mut tr_tracker = tier.currentTracker();
-// BUG-24 (ANNOUNCER-B7): the scrape_info presence is read here, before any publish call re-derives the tier and invalidates the tag `tracker` was derived from
-// SAFETY: tracker is non-null on the branch that reads it, as checked first
-let tracker_lacks_scrape_info: bool = tracker.is_null() || unsafe { (*tracker).scrape_info.is_null() };
+let tracker: Option<&mut tr_tracker> = tier.currentTracker();
+// BUG-24 (ANNOUNCER-B7): the scrape_info presence is read here, before any publish call re-derives the tier
+let tracker_lacks_scrape_info: bool = tracker.as_ref().map_or(true, |t| t.scrape_info.is_none());
 //|         if (tracker != nullptr)
 //|         {
-if !tracker.is_null() {
+if let Some(tracker) = tracker {
 //|             tracker->consecutive_failures = 0;
-// SAFETY: tracker is non-null on this branch, as checked above
-unsafe { (*tracker).consecutive_failures = 0; }
+tracker.consecutive_failures = 0;
 //|
 //|             if (tracker->set_seeder_count(response.seeders))
 //|             {
-// SAFETY: tracker is non-null on this branch, as checked above
-if unsafe { (*tracker).set_seeder_count(response.seeders) } {
+if tracker.set_seeder_count(response.seeders) {
 //|                 ++scrape_fields;
 scrape_fields = ((scrape_fields as i32) + 1) as u8;
 //|             }
@@ -2512,8 +2502,7 @@ scrape_fields = ((scrape_fields as i32) + 1) as u8;
 //|
 //|             if (tracker->set_leecher_count(response.leechers))
 //|             {
-// SAFETY: tracker is non-null on this branch, as checked above
-if unsafe { (*tracker).set_leecher_count(response.leechers) } {
+if tracker.set_leecher_count(response.leechers) {
 //|                 ++scrape_fields;
 scrape_fields = ((scrape_fields as i32) + 1) as u8;
 //|             }
@@ -2521,8 +2510,7 @@ scrape_fields = ((scrape_fields as i32) + 1) as u8;
 //|
 //|             if (tracker->set_download_count(response.downloads))
 //|             {
-// SAFETY: tracker is non-null on this branch, as checked above
-if unsafe { (*tracker).set_download_count(response.downloads) } {
+if tracker.set_download_count(response.downloads) {
 //|                 ++scrape_fields;
 scrape_fields = ((scrape_fields as i32) + 1) as u8;
 //|             }
@@ -2532,8 +2520,7 @@ scrape_fields = ((scrape_fields as i32) + 1) as u8;
 //|             {
 if !response.tracker_id.is_empty() {
 //|                 tracker->tracker_id = response.tracker_id;
-// SAFETY: tracker is non-null on this branch, as checked above
-unsafe { (*tracker).tracker_id = response.tracker_id.clone(); }
+tracker.tracker_id = response.tracker_id.clone();
 //|             }
 }
 //|         }
@@ -2839,10 +2826,9 @@ return too_long_errors.iter().any(|substr| tr_strv_contains(errmsg, *substr));
 pub fn on_scrape_error(session: *const tr_session, tier: &mut tr_tier, errmsg: Option<&[u8]>) {
 //|     if (auto* const current_tracker = tier->currentTracker(); current_tracker != nullptr)
 //|     {
-{ let current_tracker: *mut tr_tracker = tier.currentTracker(); if !current_tracker.is_null() {
+{ if let Some(current_tracker) = tier.currentTracker() {
 //|         ++current_tracker->consecutive_failures;
-// SAFETY: current_tracker is non-null on this branch, as checked above
-unsafe { (*current_tracker).consecutive_failures = (*current_tracker).consecutive_failures.wrapping_add(1); }
+current_tracker.consecutive_failures = current_tracker.consecutive_failures.wrapping_add(1);
 //|
 //|         tr_logAddDebugTier(
 //|             tier,
@@ -2851,10 +2837,9 @@ unsafe { (*current_tracker).consecutive_failures = (*current_tracker).consecutiv
 //|                 current_tracker->announce_parsed.authority,
 //|                 errmsg,
 //|                 current_tracker->getRetryInterval()));
-// SAFETY: current_tracker is non-null on this branch, as checked above
-let authority: &[u8] = unsafe { &*(*current_tracker).announce_parsed.authority };
-// SAFETY: current_tracker is non-null on this branch, as checked above
-let retry_interval: i64 = unsafe { (*current_tracker).getRetryInterval() };
+// SAFETY: authority points into the tracker's interned announce URL, which lives as long as the tracker, as upstream requires
+let authority: &[u8] = unsafe { &*current_tracker.announce_parsed.authority };
+let retry_interval: i64 = current_tracker.getRetryInterval();
 // [deviation: announcer.200]
 // [upstream-bug: UB-announcer-200]
 tr_logAddDebugTier!(tier, bformat!("Tracker '{}' scrape error: {} (Can retry in {} seconds)", B(authority), B(errmsg.unwrap_or(b"")), retry_interval));
@@ -2894,14 +2879,13 @@ return;
 //|     auto const& url = response.scrape_url;
 let url = &response.scrape_url;
 //|     auto* const scrape_info = announcer->scrape_info(url);
-let scrape_info: *mut tr_scrape_info = announcer.scrape_info(*url);
+let scrape_info: &mut tr_scrape_info = match announcer.scrape_info(*url) { Some(si) => si, None => {
 //|     if (scrape_info == nullptr)
 //|     {
-if scrape_info.is_null() {
 //|         return;
 return;
 //|     }
-}
+} };
 //|
 //|     // Lower the max only if it hasn't already lowered for a similar
 //|     // error. So if N parallel multiscrapes all have the same `max`
@@ -2910,31 +2894,26 @@ return;
 // [no-equivalent: local reference alias; each use is the place expression (*scrape_info).multiscrape_max]
 //|     if (multiscrape_max < response.row_count)
 //|     {
-// SAFETY: scrape_info is non-null, checked above
-if unsafe { (*scrape_info).multiscrape_max } < response.row_count {
+if scrape_info.multiscrape_max < response.row_count {
 //|         return;
 return;
 //|     }
 }
 //|
 //|     auto const n = multiscrape_max > TrMultiscrapeStep ? multiscrape_max - TrMultiscrapeStep : 1U;
-// SAFETY: scrape_info is non-null, checked above
-let n: usize = if unsafe { (*scrape_info).multiscrape_max } > TrMultiscrapeStep as usize {
-    // SAFETY: scrape_info is non-null, checked above
-    unsafe { (*scrape_info).multiscrape_max }.wrapping_sub(TrMultiscrapeStep as usize)
+let n: usize = if scrape_info.multiscrape_max > TrMultiscrapeStep as usize {
+    scrape_info.multiscrape_max.wrapping_sub(TrMultiscrapeStep as usize)
 } else { 1 };
 //|     if (multiscrape_max != n)
 //|     {
-// SAFETY: scrape_info is non-null, checked above
-if unsafe { (*scrape_info).multiscrape_max } != n {
+if scrape_info.multiscrape_max != n {
 //|         // don't log the full URL, since that might have a personal announce id
 //|         tr_logAddDebug(fmt::format("Reducing multiscrape max to {:d}", n), tr_urlTrackerLogName(url));
 // [deviation: announcer.201]
 tr_logAddDebug!(bformat!("Reducing multiscrape max to {}", n), &tr_urlTrackerLogName(url.sv()));
 //|
 //|         multiscrape_max = n;
-// SAFETY: scrape_info is non-null, checked above
-unsafe { (*scrape_info).multiscrape_max = n; }
+scrape_info.multiscrape_max = n;
 //|     }
 }
 //| }
@@ -3072,23 +3051,18 @@ tr_logAddTraceTier!(tier, bformat!("Scrape successful. Rescraping in {} seconds.
 //|
 //|             if (tr_tracker* const tracker = tier->currentTracker(); tracker != nullptr)
 //|             {
-{ let tracker: *mut tr_tracker = tier.currentTracker(); if !tracker.is_null() {
+{ if let Some(tracker) = tier.currentTracker() {
 //|                 tracker->set_seeder_count(row.seeders);
-// SAFETY: tracker is non-null on this branch, as checked above
-unsafe { (*tracker).set_seeder_count(row.seeders); }
+tracker.set_seeder_count(row.seeders);
 //|                 tracker->set_leecher_count(row.leechers);
-// SAFETY: tracker is non-null on this branch, as checked above
-unsafe { (*tracker).set_leecher_count(row.leechers); }
+tracker.set_leecher_count(row.leechers);
 //|                 tracker->set_download_count(row.downloads);
-// SAFETY: tracker is non-null on this branch, as checked above
-unsafe { (*tracker).set_download_count(row.downloads); }
+tracker.set_download_count(row.downloads);
 //|                 tracker->set_downloader_count(row.downloaders);
-// SAFETY: tracker is non-null on this branch, as checked above
-unsafe { (*tracker).set_downloader_count(row.downloaders); }
+tracker.set_downloader_count(row.downloaders);
 //|
 //|                 tracker->consecutive_failures = 0;
-// SAFETY: tracker is non-null on this branch, as checked above
-unsafe { (*tracker).consecutive_failures = 0; }
+tracker.consecutive_failures = 0;
 //|             }
 } }
 //|
@@ -3127,30 +3101,32 @@ let mut request_count: usize = 0;
 for tier in tiers.iter().copied() {
 'cont_1: {
 //|         auto const* const current_tracker = tier->currentTracker();
-// SAFETY: tier is live and currentTracker returns one of its trackers, as upstream requires
-let current_tracker: *const tr_tracker = unsafe { (*tier).currentTracker() };
+// SAFETY: tier is live, as upstream requires
+let current_tracker: Option<&tr_tracker> = unsafe { (*tier).currentTracker__2() };
 //|         TR_ASSERT(current_tracker != nullptr);
-TR_ASSERT!(!current_tracker.is_null());
+TR_ASSERT!(current_tracker.is_some());
 //|         if (current_tracker == nullptr)
 //|         {
-if current_tracker.is_null() {
+let Some(current_tracker) = current_tracker else {
 //|             continue;
 break 'cont_1;
 //|         }
-}
+};
 //|
 //|         auto const* const scrape_info = current_tracker->scrape_info;
-// SAFETY: current_tracker is non-null here, as checked above
-let scrape_info: *mut tr_scrape_info = unsafe { (*current_tracker).scrape_info };
+// UNS-10: the tracker holds the scrape URL, the key of the announcer's scrape_info_ map; the entry is looked up once here
+let scrape_info_url: Option<tr_interned_string> = current_tracker.scrape_info;
+// SAFETY: announcer is the live announcer, no reference to it is live here
+let scrape_info: Option<tr_scrape_info> = scrape_info_url.and_then(|url| unsafe { (*announcer).scrape_info_.get(&url).map(|b| **b) });
 //|         TR_ASSERT(scrape_info != nullptr);
-TR_ASSERT!(!scrape_info.is_null());
+TR_ASSERT!(scrape_info.is_some());
 //|         if (scrape_info == nullptr)
 //|         {
-if scrape_info.is_null() {
+let Some(scrape_info) = scrape_info else {
 //|             continue;
 break 'cont_1;
 //|         }
-}
+};
 //|
 //|         bool found = false;
 let mut found: bool = false;
@@ -3166,8 +3142,7 @@ let req = &mut requests[j];
 //|
 //|             if (req->info_hash_count >= scrape_info->multiscrape_max)
 //|             {
-// SAFETY: scrape_info is non-null, checked above
-if req.info_hash_count >= unsafe { (*scrape_info).multiscrape_max } {
+if req.info_hash_count >= scrape_info.multiscrape_max {
 //|                 continue;
 break 'cont_2;
 //|             }
@@ -3175,8 +3150,7 @@ break 'cont_2;
 //|
 //|             if (scrape_info->scrape_url != req->scrape_url)
 //|             {
-// SAFETY: scrape_info is non-null, checked above
-if unsafe { (*scrape_info).scrape_url } != req.scrape_url {
+if scrape_info.scrape_url != req.scrape_url {
 //|                 continue;
 break 'cont_2;
 //|             }
@@ -3207,8 +3181,7 @@ if !found && request_count < MaxScrapesPerUpkeep as usize {
 //|             auto* const req = &requests[request_count];
 let req = &mut requests[request_count];
 //|             req->scrape_url = scrape_info->scrape_url;
-// SAFETY: scrape_info is non-null, checked above
-req.scrape_url = unsafe { (*scrape_info).scrape_url };
+req.scrape_url = scrape_info.scrape_url;
 //|             req->log_name = tier->buildLogName();
 // SAFETY: tier is live, as upstream requires
 req.log_name = unsafe { (*tier).buildLogName() };
@@ -3356,7 +3329,7 @@ TR_ASSERT!(!tier.isAnnouncing);
 //|     TR_ASSERT(!std::empty(tier->announce_events));
 TR_ASSERT!(!tier.announce_events.is_empty());
 //|     TR_ASSERT(tier->currentTracker() != nullptr);
-TR_ASSERT!(!tier.currentTracker().is_null());
+TR_ASSERT!(tier.currentTracker().is_some());
 //|
 //|     auto const now = tr_time();
 let now = tr_time();
@@ -3579,14 +3552,13 @@ unsafe { *format_to_n(view.sitename.as_mut_ptr(), view.sitename.len().wrapping_s
 //|     view.announce = tracker.announce_url.c_str();
 view.announce = tracker.announce_url.c_str();
 //|     view.scrape = tracker.scrape_info == nullptr ? "" : tracker.scrape_info->scrape_url.c_str();
-// SAFETY: scrape_info, when non-null, points to a live tr_scrape_info owned by the tracker's torrent, as upstream requires
-view.scrape = if tracker.scrape_info.is_null() { c"".as_ptr() } else { unsafe { (*tracker.scrape_info).scrape_url.c_str() } };
+view.scrape = match &tracker.scrape_info { None => c"".as_ptr(), Some(url) => url.c_str() };
 //|     view.id = tracker.id;
 view.id = tracker.id;
 //|     view.tier = tier_index;
 view.tier = tier_index;
 //|     view.isBackup = &tracker != tier.currentTracker();
-view.isBackup = (tracker as *const tr_tracker) != tier.currentTracker__2();
+view.isBackup = !tier.currentTracker__2().is_some_and(|c| std::ptr::eq(tracker, c));
 //|     view.lastScrapeStartTime = tier.lastScrapeStartTime;
 view.lastScrapeStartTime = tier.lastScrapeStartTime;
 //|     view.seederCount = tracker.seeder_count().value_or(-1);

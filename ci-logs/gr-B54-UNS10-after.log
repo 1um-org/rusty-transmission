@@ -1,0 +1,19 @@
+=== filter announcer
+test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1080 filtered out; finished in 8.43s
+=== filter announce_list
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 1078 filtered out; finished in 1.26s
+=== filter announcer_udp
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 1095 filtered out; finished in 2.94s
+=== filter tracker
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1109 filtered out; finished in 4.24s
+=== build
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 24.15s
+=== fmt
+fmt rc=0
+=== clippy
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 43.21s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+OK crates/libtransmission/src/announcer.rs (2 sections, 2000 lines)
+OK crates/libtransmission/src/announce_list.rs (2 sections, 508 lines)
+OK crates/libtransmission/src/tests/announce_list_test.rs (1 sections, 716 lines)
+OK crates/libtransmission/src/tests/announcer_udp_test.rs (1 sections, 1253 lines)

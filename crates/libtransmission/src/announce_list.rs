@@ -641,8 +641,7 @@ impl tr_announce_list {
 //|         // fast test to avoid tr_urlParse()ing most trackers
 //|         if (!tr_strv_contains(tracker_announce, announce.host))
 //|         {
-            // SAFETY: host is a view into the announce URL, which outlives this call, as upstream assumes.
-            if !tr_strv_contains(tracker_announce, unsafe { &*announce.host }) {
+            if !tr_strv_contains(tracker_announce, url_view(announce.host)) {
 //|             return false;
                 return false;
 //|         }
@@ -652,8 +651,8 @@ impl tr_announce_list {
             // [upstream-bug: UB-announce_list-002]
             let candidate = tr_urlParse(tracker_announce);
 //|         return candidate->host == announce.host && candidate->path == announce.path;
-            // SAFETY: the views of candidate point into the parsed announce URL, which outlives this call, as upstream assumes.
-            return unsafe { &*candidate.as_ref().unwrap().host == &*announce.host && &*candidate.as_ref().unwrap().path == &*announce.path };
+            let candidate = candidate.as_ref().unwrap();
+            return url_view(candidate.host) == url_view(announce.host) && url_view(candidate.path) == url_view(announce.path);
 //|     };
         };
 //|
@@ -681,8 +680,7 @@ impl tr_announce_list {
 //|         // fast test to avoid tr_urlParse()ing most trackers
 //|         if (!tr_strv_contains(tracker_announce, announce.host))
 //|         {
-            // SAFETY: host is a view into the announce URL, which outlives this call, as upstream assumes.
-            if !tr_strv_contains(tracker_announce, unsafe { &*announce.host }) {
+            if !tr_strv_contains(tracker_announce, url_view(announce.host)) {
 //|             return false;
                 return false;
 //|         }
@@ -694,12 +692,10 @@ impl tr_announce_list {
 //|         return tracker_parsed->scheme == announce.scheme && tracker_parsed->host == announce.host &&
 //|             tracker_parsed->port == announce.port && tracker_parsed->path == announce.path &&
 //|             tracker_parsed->query == announce.query;
-            // SAFETY: the views of tracker_parsed point into the parsed announce URL, which outlives this call, as upstream assumes.
-            return unsafe {
-                &*tracker_parsed.as_ref().unwrap().scheme == &*announce.scheme && &*tracker_parsed.as_ref().unwrap().host == &*announce.host &&
-                    tracker_parsed.as_ref().unwrap().port == announce.port && &*tracker_parsed.as_ref().unwrap().path == &*announce.path &&
-                    &*tracker_parsed.as_ref().unwrap().query == &*announce.query
-            };
+            let tracker_parsed = tracker_parsed.as_ref().unwrap();
+            return url_view(tracker_parsed.scheme) == url_view(announce.scheme) && url_view(tracker_parsed.host) == url_view(announce.host) &&
+                tracker_parsed.port == announce.port && url_view(tracker_parsed.path) == url_view(announce.path) &&
+                url_view(tracker_parsed.query) == url_view(announce.query);
 //|     };
         };
 //|     return std::none_of(std::begin(trackers_), std::end(trackers_), is_same);
@@ -943,4 +939,10 @@ mod bug24_tests {
         assert_eq!(2, list.set(&urls, &[1, 2]));
         assert_eq!(0, list.set(&urls, &[]));
     }
+}
+
+/// UNS-10: the one place that reads a stored view of a `tr_url_parsed_t` field (the fields are raw slice pointers into the caller's URL buffer); concentrated, not removed.
+pub(crate) fn url_view<'a>(p: *const [u8]) -> &'a [u8] {
+    // SAFETY: every field of a tr_url_parsed_t is the empty slice or a view into the URL buffer that the caller of tr_urlParse keeps alive while it uses the parsed object, as upstream's string_views require
+    unsafe { &*p }
 }
