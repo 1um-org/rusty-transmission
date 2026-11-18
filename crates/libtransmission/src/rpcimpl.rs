@@ -569,6 +569,61 @@ fn arg_or_err<T>(res: Result<T, ErrorInfo>, err: &mut ErrorInfo) -> Option<T> {
 // BUG-13: `torrent_mut`/`torrent_ref` turn a torrent pointer handed out by `getTorrents` or a session lookup into the reference the torrent C-API takes.
 // The request handlers run on the session thread, which owns the torrents; each reference lives for one call and none is held across the
 // `rpcNotify`/`emit_pending_signals` calls that take the raw pointer.
+// UNS-18: the session C-API functions below take a raw session pointer (session.rs keeps their signature). The only unsafe is in
+// these two macros; the pointer is derived from the live `&mut tr_session`/`&tr_session` the accessor closure was given, and the
+// callee is a plain setter/getter that does not re-enter the RPC layer.
+// For the `session_accessors` closures only (reached from sessionSet/sessionGet on the session thread). Each argument is evaluated into a
+// local before the one `unsafe` block (the `@call` arm), so no argument expression is expanded inside it (arms for 0, 1 and 2 arguments).
+macro_rules! sess_set {
+    (@call $f:path, $tgt:ident $(, $a:ident)*) => {
+        // SAFETY: the pointer is built from the unique live `&mut tr_session` (valid, unaliased: `tgt` is not used meanwhile), and the caller is on the session thread because this macro is used only inside the `session_accessors` closures reached from sessionSet (session.rs `# Safety`; BUG-55a, SESSION-B2)
+        unsafe { $f($tgt as *mut tr_session $(, $a)*) }
+    };
+    ($f:path, $tgt:expr) => {{
+        let tgt: &mut tr_session = $tgt;
+        sess_set!(@call $f, tgt)
+    }};
+    ($f:path, $tgt:expr, $a:expr) => {{
+        let tgt: &mut tr_session = $tgt;
+        let a0 = $a;
+        sess_set!(@call $f, tgt, a0)
+    }};
+    ($f:path, $tgt:expr, $a:expr, $b:expr) => {{
+        let tgt: &mut tr_session = $tgt;
+        let a0 = $a;
+        let a1 = $b;
+        sess_set!(@call $f, tgt, a0, a1)
+    }};
+}
+// As `sess_set!`, for the getters reached from sessionGet.
+macro_rules! sess_get {
+    (@call $f:path, $src:ident $(, $a:ident)*) => {
+        // SAFETY: the pointer is built from the live `&tr_session` (valid), and the caller is on the session thread because this macro is used only inside the `session_accessors` closures reached from sessionGet (session.rs `# Safety`; BUG-55a, SESSION-B2)
+        unsafe { $f($src as *const tr_session $(, $a)*) }
+    };
+    ($f:path, $src:expr) => {{
+        let src: &tr_session = $src;
+        sess_get!(@call $f, src)
+    }};
+    ($f:path, $src:expr, $a:expr) => {{
+        let src: &tr_session = $src;
+        let a0 = $a;
+        sess_get!(@call $f, src, a0)
+    }};
+}
+// UNS-18: shared-reference bridge for the handlers' raw session pointer, as `torrent_ref` is for torrents. The reference lives for one
+// expression; it is never held across `rpcNotify`, which may re-enter the session through the raw pointer.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+fn session_ref<'a>(session: *mut tr_session) -> &'a tr_session {
+    // SAFETY: session is the live session of the RPC call (session thread); the caller keeps no `&mut tr_session` alive meanwhile.
+    unsafe { &*session }
+}
+// As `session_ref`, for the handlers' accessors that take `&mut self` (no re-entrant call runs while the reference lives).
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+fn session_mut<'a>(session: *mut tr_session) -> &'a mut tr_session {
+    // SAFETY: session is the live session of the RPC call (session thread); no other reference to it is live for the expression and `rpcNotify` is never called meanwhile.
+    unsafe { &mut *session }
+}
 use crate::torrent::{torrent_from_ptr as torrent_ref, torrent_from_ptr_mut as torrent_mut};
 
 //| [[nodiscard]] auto getTorrents(tr_session* session, tr_variant::Map const& args)
@@ -578,8 +633,7 @@ fn getTorrents(session: *mut tr_session, args: &tr_variant__Map) -> Vec<*mut tr_
     let mut torrents_vec: Vec<*mut tr_torrent> = Vec::new();
 //|
 //|     auto& torrents = session->torrents();
-    // SAFETY: session is the live session passed by the caller; no other borrow of it is live here (as upstream)
-    let torrents = unsafe { (*session).torrents() };
+    let torrents = session_mut(session).torrents();
 //|     torrents_vec.reserve(std::size(torrents));
     torrents_vec.reserve(torrents.size());
 //|     auto const add_torrent_from_var = [&torrents, &torrents_vec](tr_variant const& var)
@@ -608,8 +662,7 @@ fn getTorrents(session: *mut tr_session, args: &tr_variant__Map) -> Vec<*mut tr_
 //|                 auto const cutoff = tr_time() - RecentlyActiveSeconds;
                 let cutoff = tr_time() - RecentlyActiveSeconds;
 //|                 auto const recent = torrents.get_matching([cutoff](auto* walk) { return walk->has_changed_since(cutoff); });
-                // SAFETY: get_matching passes the live torrents of the session
-                let recent = torrents.get_matching(Box::new(move |walk: *const tr_torrent| unsafe { (*walk).has_changed_since(cutoff) }));
+                let recent = torrents.get_matching(Box::new(move |walk: *const tr_torrent| torrent_ref(walk).has_changed_since(cutoff)));
 //|                 std::copy(std::begin(recent), std::end(recent), std::back_inserter(torrents_vec));
                 torrents_vec.extend(recent);
 //|             }
@@ -681,7 +734,7 @@ fn notifyBatchQueueChange(session: *mut tr_session, torrents: &Vec<*mut tr_torre
     }
 //|
 //|     session->rpcNotify(TR_RPC_SESSION_QUEUE_POSITIONS_CHANGED);
-    // SAFETY: as above
+    // SAFETY: session is the live session of this call; rpcNotify takes the raw receiver (no `&mut tr_session` is live across it)
     unsafe { tr_session::rpcNotify(session, TR_RPC_SESSION_QUEUE_POSITIONS_CHANGED, std::ptr::null_mut()) };
 //| }
 }
@@ -773,12 +826,11 @@ fn torrentStart(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: 
     for tor in torrents.iter().copied() {
 //|         if (!tor->is_running())
 //|         {
-        // SAFETY: tor is a live torrent of the session (from getTorrents)
-        if !unsafe { (*tor).is_running() } {
+        if !torrent_ref(tor).is_running() {
 //|             tr_torrentStart(tor);
             tr_torrentStart(torrent_mut(tor));
 //|             session->rpcNotify(TR_RPC_TORRENT_STARTED, tor);
-            // SAFETY: as above; the notification receives the pointer only
+            // SAFETY: session is the live session of this call; rpcNotify takes the raw receiver (no `&mut tr_session` is live across it)
             unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_STARTED, tor) };
 //|         }
         }
@@ -809,12 +861,11 @@ fn torrentStartNow(session: *mut tr_session, args_in: &tr_variant__Map, _args_ou
     for tor in torrents.iter().copied() {
 //|         if (!tor->is_running())
 //|         {
-        // SAFETY: tor is a live torrent of the session (from getTorrents)
-        if !unsafe { (*tor).is_running() } {
+        if !torrent_ref(tor).is_running() {
 //|             tr_torrentStartNow(tor);
             tr_torrentStartNow(torrent_mut(tor));
 //|             session->rpcNotify(TR_RPC_TORRENT_STARTED, tor);
-            // SAFETY: as above; the notification receives the pointer only
+            // SAFETY: session is the live session of this call; rpcNotify takes the raw receiver (no `&mut tr_session` is live across it)
             unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_STARTED, tor) };
 //|         }
         }
@@ -837,13 +888,11 @@ fn torrentStop(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &
     for tor in getTorrents(session, args_in) {
 //|         if (tor->activity() != TR_STATUS_STOPPED)
 //|         {
-        // SAFETY: tor is a live torrent of the session (from getTorrents)
-        if unsafe { (*tor).activity() } != TR_STATUS_STOPPED {
+        if torrent_ref(tor).activity() != TR_STATUS_STOPPED {
 //|             tor->stop_soon();
-            // SAFETY: as above; the temporary &mut ends with the statement
-            unsafe { (*tor).stop_soon() };
+            torrent_mut(tor).stop_soon();
 //|             session->rpcNotify(TR_RPC_TORRENT_STOPPED, tor);
-            // SAFETY: as above; the notification receives the pointer only
+            // SAFETY: session is the live session of this call; rpcNotify takes the raw receiver (no `&mut tr_session` is live across it)
             unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_STOPPED, tor) };
 //|         }
         }
@@ -1756,17 +1805,15 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
 //|
 //| [[nodiscard]] auto make_torrent_info_map(tr_torrent* const tor, tr_quark const* const fields, size_t const field_count)
 //| {
-fn make_torrent_info_map(tor: *mut tr_torrent, fields: *const tr_quark, field_count: usize) -> tr_variant {
+fn make_torrent_info_map(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_variant {
+    let field_count = fields.len();
 //|     auto const* const st = tr_torrentStat(tor);
     // SAFETY: `tor` is a live torrent owned by the session; the stat record and torrent are read only.
     let st: &tr_stat = unsafe { &*tr_torrentStat(torrent_mut(tor)) };
 //|     auto info_map = tr_variant::Map{ field_count };
-    // SAFETY: tor is the live torrent passed by torrentGet; it is read only here.
-    let tor_ref: &tr_torrent = unsafe { &*tor };
+    let tor_ref: &tr_torrent = torrent_ref(tor);
 //|     for (size_t i = 0; i < field_count; ++i)
 //|     {
-    // SAFETY: fields points to field_count keys owned by the caller; they are only read here.
-    let fields = unsafe { shim::slice_from_raw_parts(fields, field_count) };
     let mut info_map = tr_variant__Map::new__2(field_count);
     for &field in fields {
 //|         info_map.try_emplace(fields[i], make_torrent_field(*tor, *st, fields[i]));
@@ -1780,21 +1827,19 @@ fn make_torrent_info_map(tor: *mut tr_torrent, fields: *const tr_quark, field_co
 //|
 //| [[nodiscard]] auto make_torrent_info_vec(tr_torrent* const tor, tr_quark const* const fields, size_t const field_count)
 //| {
-fn make_torrent_info_vec(tor: *mut tr_torrent, fields: *const tr_quark, field_count: usize) -> tr_variant {
+fn make_torrent_info_vec(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_variant {
+    let field_count = fields.len();
 //|     auto const* const st = tr_torrentStat(tor);
     // SAFETY: tor is the live torrent passed by torrentGet; the stat record is read only here.
     let st: &tr_stat = unsafe { &*tr_torrentStat(torrent_mut(tor)) };
 //|     auto info_vec = tr_variant::Vector{};
-    // SAFETY: tor is the live torrent passed by torrentGet; it is read only here.
-    let tor_ref: &tr_torrent = unsafe { &*tor };
+    let tor_ref: &tr_torrent = torrent_ref(tor);
 //|     info_vec.reserve(field_count);
     // (d) R5f-2 11: reserve pair kept as Vec::new + reserve
     let mut info_vec: tr_variant__Vector = Vec::new();
 //|     for (size_t i = 0; i < field_count; ++i)
 //|     {
     info_vec.reserve(field_count);
-    // SAFETY: fields points to field_count keys owned by the caller; they are only read here.
-    let fields = unsafe { shim::slice_from_raw_parts(fields, field_count) };
     for &field in fields {
 //|         info_vec.emplace_back(make_torrent_field(*tor, *st, fields[i]));
         info_vec.push(make_torrent_field(tor_ref, st, field));
@@ -1811,13 +1856,13 @@ fn make_torrent_info_vec(tor: *mut tr_torrent, fields: *const tr_quark, field_co
 //|     tr_quark const* const fields,
 //|     size_t const field_count)
 //| {
-fn make_torrent_info(tor: *mut tr_torrent, format: TrFormat, fields: *const tr_quark, field_count: usize) -> tr_variant {
-//|     return format == TrFormat::Table ? make_torrent_info_vec(tor, fields, field_count) :
-//|                                        make_torrent_info_map(tor, fields, field_count);
+fn make_torrent_info(tor: *mut tr_torrent, format: TrFormat, fields: &[tr_quark]) -> tr_variant {
+//|     return format == TrFormat::Table ? make_torrent_info_vec(tor, fields) :
+//|                                        make_torrent_info_map(tor, fields);
     if format == TrFormat::Table {
-        make_torrent_info_vec(tor, fields, field_count)
+        make_torrent_info_vec(tor, fields)
     } else {
-        make_torrent_info_map(tor, fields, field_count)
+        make_torrent_info_map(tor, fields)
     }
 //| }
 }
@@ -1850,8 +1895,7 @@ fn torrentGet(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mu
 //|         auto const cutoff = tr_time() - RecentlyActiveSeconds;
         let cutoff = tr_time() - RecentlyActiveSeconds;
 //|         auto const ids = session->torrents().removedSince(cutoff);
-        // SAFETY: `session` is the live session passed by the RPC dispatcher; removedSince() only reads.
-        let ids = unsafe { (*session).torrents() }.removedSince(cutoff);
+        let ids = session_mut(session).torrents().removedSince(cutoff);
 //|
 //|         auto removed_vec = tr_variant::Vector{};
         let mut removed_vec: tr_variant__Vector = Vec::new();
@@ -1922,8 +1966,7 @@ fn torrentGet(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mu
 //|             std::end(keys),
 //|             std::back_inserter(names),
 //|             [](tr_quark key) { return tr_quark_get_string_view(key); });
-        // SAFETY: the back inserter only appends to names; keys is read only.
-        unsafe { shim::transform(&keys, shim::back_inserter(&mut names), |&key| tr_variant::unmanaged_string(tr_quark_get_string_view(key))) };
+        names.extend(keys.iter().map(|&key| tr_variant::unmanaged_string(tr_quark_get_string_view(key))));
 //|         torrents_vec.emplace_back(std::move(names));
         torrents_vec.push(tr_variant::new__2(names));
 //|     }
@@ -1933,7 +1976,7 @@ fn torrentGet(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mu
 //|     {
     for &tor in torrents.iter() {
 //|         torrents_vec.emplace_back(make_torrent_info(tor, format, std::data(keys), std::size(keys)));
-        torrents_vec.push(make_torrent_info(tor, format, keys.as_ptr(), keys.len()));
+        torrents_vec.push(make_torrent_info(tor, format, &keys));
 //|     }
     }
 //|
@@ -2351,8 +2394,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<&[u8]>(TR_KEY_group) {
 //|             tor->set_bandwidth_group(*val);
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps it alive for this request
-            unsafe { (*tor).set_bandwidth_group(val) };
+            torrent_mut(tor).set_bandwidth_group(val);
 //|         }
         }
 //|
@@ -2360,8 +2402,7 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_labels), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_labels(tor, *val);
-            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only ; the session keeps the torrent alive for this request
-            (tor_err, tor_errmsg) = set_labels(unsafe { &mut *tor }, val);
+            (tor_err, tor_errmsg) = set_labels(torrent_mut(tor), val);
 //|         }
         }
 //|
@@ -2370,8 +2411,7 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_unwanted), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_dls(tor, false, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
-            (tor_err, tor_errmsg) = set_file_dls(unsafe { &mut *tor }, false, val);
+            (tor_err, tor_errmsg) = set_file_dls(torrent_mut(tor), false, val);
             // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
             tr_torrent::emit_pending_signals(tor);
 //|         }
@@ -2381,8 +2421,7 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_wanted), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_dls(tor, true, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
-            (tor_err, tor_errmsg) = set_file_dls(unsafe { &mut *tor }, true, val);
+            (tor_err, tor_errmsg) = set_file_dls(torrent_mut(tor), true, val);
             // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
             tr_torrent::emit_pending_signals(tor);
 //|         }
@@ -2401,8 +2440,7 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_high), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_priorities(tor, TR_PRI_HIGH, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
-            (tor_err, tor_errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_HIGH, val);
+            (tor_err, tor_errmsg) = set_file_priorities(torrent_mut(tor), TR_PRI_HIGH, val);
             // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
             tr_torrent::emit_pending_signals(tor);
 //|         }
@@ -2412,8 +2450,7 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_low), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_priorities(tor, TR_PRI_LOW, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
-            (tor_err, tor_errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_LOW, val);
+            (tor_err, tor_errmsg) = set_file_priorities(torrent_mut(tor), TR_PRI_LOW, val);
             // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
             tr_torrent::emit_pending_signals(tor);
 //|         }
@@ -2424,8 +2461,7 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_normal), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_file_priorities(tor, TR_PRI_NORMAL, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
-            (tor_err, tor_errmsg) = set_file_priorities(unsafe { &mut *tor }, TR_PRI_NORMAL, val);
+            (tor_err, tor_errmsg) = set_file_priorities(torrent_mut(tor), TR_PRI_NORMAL, val);
             // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
             tr_torrent::emit_pending_signals(tor);
 //|         }
@@ -2443,8 +2479,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<bool>(TR_KEY_sequential_download) {
 //|             tor->set_sequential_download(*val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
-            unsafe { (*tor).set_sequential_download_queued(val) };
+            torrent_mut(tor).set_sequential_download_queued(val);
             // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
             tr_torrent::emit_pending_signals(tor);
 //|         }
@@ -2454,8 +2489,7 @@ fn torrentSet(
 //|         {
         if let (Some(val), true) = (args_in.value_if::<i64>(TR_KEY_sequential_download_from_piece), tor_err == Error::SUCCESS) {
 //|             std::tie(err, errmsg) = set_sequential_download_from_piece(*tor, *val);
-            // SAFETY: tor is the live torrent from getTorrents (the session keeps it alive for this request); the `&mut` lives for the call only (BUG-11c): the signals it queued are emitted after it, below.
-            (tor_err, tor_errmsg) = set_sequential_download_from_piece(unsafe { &mut *tor }, tr_piece_index_t::try_from(val).unwrap_or(tr_piece_index_t::MAX));
+            (tor_err, tor_errmsg) = set_sequential_download_from_piece(torrent_mut(tor), tr_piece_index_t::try_from(val).unwrap_or(tr_piece_index_t::MAX));
             // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here; emit the signals the call queued
             tr_torrent::emit_pending_signals(tor);
 //|         }
@@ -2465,8 +2499,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<bool>(TR_KEY_download_limited) {
 //|             tor->use_speed_limit(TR_DOWN, *val);
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps the torrent alive for this request
-            unsafe { (*tor).use_speed_limit(TR_DOWN, val) };
+            torrent_mut(tor).use_speed_limit(TR_DOWN, val);
 //|         }
         }
 //|
@@ -2490,8 +2523,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<bool>(TR_KEY_upload_limited) {
 //|             tor->use_speed_limit(TR_UP, *val);
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps the torrent alive for this request
-            unsafe { (*tor).use_speed_limit(TR_UP, val) };
+            torrent_mut(tor).use_speed_limit(TR_UP, val);
 //|         }
         }
 //|
@@ -2499,8 +2531,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<i64>(TR_KEY_seed_idle_limit) {
 //|             tor->set_idle_limit_minutes(static_cast<uint16_t>(*val));
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps the torrent alive for this request
-            if let Ok(v) = u16::try_from(val) { unsafe { (*tor).set_idle_limit_minutes(v) }; } // SAFETY: as above
+            if let Ok(v) = u16::try_from(val) { torrent_mut(tor).set_idle_limit_minutes(v); }
 //|         }
         }
 //|
@@ -2508,8 +2539,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<i64>(TR_KEY_seed_idle_mode) {
 //|             tor->set_idle_limit_mode(static_cast<tr_idlelimit>(*val));
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps the torrent alive for this request
-            if let Ok(v) = arg_mode(val, TR_KEY_seed_idle_mode) { unsafe { (*tor).set_idle_limit_mode(tr_idlelimit(v)) }; } // SAFETY: as above
+            if let Ok(v) = arg_mode(val, TR_KEY_seed_idle_mode) { torrent_mut(tor).set_idle_limit_mode(tr_idlelimit(v)); }
 //|         }
         }
 //|
@@ -2517,8 +2547,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<f64>(TR_KEY_seed_ratio_limit) {
 //|             tor->set_seed_ratio(*val);
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps the torrent alive for this request
-            unsafe { (*tor).set_seed_ratio(val) };
+            torrent_mut(tor).set_seed_ratio(val);
 //|         }
         }
 //|
@@ -2526,8 +2555,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.value_if::<i64>(TR_KEY_seed_ratio_mode) {
 //|             tor->set_seed_ratio_mode(static_cast<tr_ratiolimit>(*val));
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps the torrent alive for this request
-            if let Ok(v) = arg_mode(val, TR_KEY_seed_ratio_mode) { unsafe { (*tor).set_seed_ratio_mode(tr_ratiolimit(v)) }; } // SAFETY: as above
+            if let Ok(v) = arg_mode(val, TR_KEY_seed_ratio_mode) { torrent_mut(tor).set_seed_ratio_mode(tr_ratiolimit(v)); }
 //|         }
         }
 //|
@@ -2543,8 +2571,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_add) {
 //|             std::tie(err, errmsg) = add_tracker_urls(tor, *val);
-            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only ; the session keeps the torrent alive for this request
-            let res = add_tracker_urls(unsafe { &mut *tor }, val);
+            let res = add_tracker_urls(torrent_mut(tor), val);
             if tor_err == Error::SUCCESS {
                 (tor_err, tor_errmsg) = res;
             }
@@ -2555,8 +2582,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_remove) {
 //|             std::tie(err, errmsg) = remove_trackers(tor, *val);
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps it alive for this request; remove_trackers only reads and replaces the announce list; set_announce_list emits no torrent signal (R5f-2 10), the same form as add_tracker_urls and replace_trackers
-            let res = remove_trackers(unsafe { &mut *tor }, val);
+            let res = remove_trackers(torrent_mut(tor), val);
             if tor_err == Error::SUCCESS {
                 (tor_err, tor_errmsg) = res;
             }
@@ -2567,8 +2593,7 @@ fn torrentSet(
 //|         {
         if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_replace) {
 //|             std::tie(err, errmsg) = replace_trackers(tor, *val);
-            // SAFETY: tor is the live torrent from getTorrents; the reference lives for this call only ; the session keeps the torrent alive for this request
-            let res = replace_trackers(unsafe { &mut *tor }, val);
+            let res = replace_trackers(torrent_mut(tor), val);
             if tor_err == Error::SUCCESS {
                 (tor_err, tor_errmsg) = res;
             }
@@ -2580,8 +2605,7 @@ fn torrentSet(
         if let Some(val) = args_in.value_if::<&[u8]>(TR_KEY_tracker_list) {
 //|             if (!tor->set_announce_list(*val))
 //|             {
-            // SAFETY: tor is the live torrent from getTorrents; the session keeps the torrent alive for this request
-            if !unsafe { (*tor).set_announce_list__2(val) } {
+            if !torrent_mut(tor).set_announce_list__2(val) {
 //|                 err = Error::INVALID_TRACKER_LIST;
                 if tor_err == Error::SUCCESS {
                     tor_err = Error::INVALID_TRACKER_LIST;
@@ -2677,8 +2701,7 @@ fn torrentRenamePathDone(
     let mut data = unsafe { Box::from_raw(user_data as *mut tr_rpc_idle_data) };
 //|
 //|     data->args_out.try_emplace(TR_KEY_id, tor->id());
-    // SAFETY: tor is the torrent the rename callback reports (its id is read here)
-    data.args_out.try_emplace(TR_KEY_id, unsafe { (*tor).id() } as i64);
+    data.args_out.try_emplace(TR_KEY_id, torrent_ref(tor).id() as i64);
 //|     data->args_out.try_emplace(TR_KEY_path, oldpath);
     data.args_out.try_emplace(TR_KEY_path, oldpath);
 //|     data->args_out.try_emplace(TR_KEY_name, newname);
@@ -2733,8 +2756,7 @@ fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_d
             torrentRenamePathDone(tor, old_path, new_name, error, user_data)
         },
     ));
-    // SAFETY: torrents[0] is the live torrent from getTorrents; the callback runs later on the session thread
-    unsafe { (*torrents[0]).rename_path(oldpath, newname, callback, Box::into_raw(idle_data) as *mut c_void) };
+    torrent_mut(torrents[0]).rename_path(oldpath, newname, callback, Box::into_raw(idle_data) as *mut c_void);
 //| }
 }
 //|
@@ -2811,8 +2833,7 @@ fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Box<
     const TimeoutSecs: seconds = seconds(20);
 //|
 //|     auto const port = session->advertisedPeerPort();
-    // SAFETY: session is the live session; advertisedPeerPort is a getter (raw receiver, as upstream)
-    let port = unsafe { (*session).advertisedPeerPort() };
+    let port = session_ref(session).advertisedPeerPort();
 //|     auto const url = fmt::format("https://portcheck.transmissionbt.com/{:d}", port.host());
     // [deviation: rpcimpl.500] fmt::format of the portcheck URL is bformat!; the same bytes
     let url = bformat!("https://portcheck.transmissionbt.com/{}", port.host());
@@ -2970,8 +2991,7 @@ fn onBlocklistFetched_owned(data: Box<tr_rpc_idle_data>, web_response: &tr_web__
 //|     auto const filename = tr_pathbuf{ session->configDir(), "/blocklist.tmp"sv };
     // tr_blocklistSetContent needs a source file,
     // so save content into a tmpfile
-    // SAFETY: session is the live session; configDir is a getter (as upstream)
-    let config_dir = unsafe { (*session).configDir() };
+    let config_dir = session_ref(session).configDir();
     // [deviation: rpcimpl.253] `"/blocklist.tmp"sv` is a function-local constant (upstream position) so that the tr_pathbuf tuple constructor takes a `&[u8]` argument (precedent: blocklist.rs BinFileSuffix).
     const BlocklistTmpSuffix: &[u8] = b"/blocklist.tmp";
     let filename = tr_pathbuf::new__2((config_dir, &BlocklistTmpSuffix));
@@ -3031,8 +3051,7 @@ fn blocklistUpdate(session: *mut tr_session, args_in: &tr_variant__Map, idle_dat
 //|             [](tr_web::FetchResponse const& r) { onBlocklistFetched(r); },
 //|             idle_data,
 //|         });
-    // SAFETY: session is the live session; blocklistUrl is a getter, and FetchOptions copies the URL
-    let url = unsafe { (*session).blocklistUrl() };
+    let url = session_ref(session).blocklistUrl();
     let options = tr_web__FetchOptions::new(
         url,
         owned_done(idle_data, onBlocklistFetched_owned),
@@ -3086,7 +3105,7 @@ fn add_torrent_impl(data: Box<tr_rpc_idle_data>, ctor: &mut tr_ctor) {
         data.args_out.try_emplace(
             TR_KEY_torrent_duplicate,
 //|             make_torrent_info(duplicate_of, TrFormat::Object, std::data(Fields), std::size(Fields)));
-            make_torrent_info(duplicate_of, TrFormat::Object, Fields.as_ptr(), Fields.len()),
+            make_torrent_info(duplicate_of, TrFormat::Object, &Fields),
         );
 //|         tr_rpc_idle_done(data, Error::SUCCESS, {});
         tr_rpc_idle_done(data, Error::SUCCESS, &[]);
@@ -3103,7 +3122,7 @@ fn add_torrent_impl(data: Box<tr_rpc_idle_data>, ctor: &mut tr_ctor) {
     data.args_out.try_emplace(
         TR_KEY_torrent_added,
 //|         make_torrent_info(tor, TrFormat::Object, std::data(Fields), std::size(Fields)));
-        make_torrent_info(tor, TrFormat::Object, Fields.as_ptr(), Fields.len()),
+        make_torrent_info(tor, TrFormat::Object, &Fields),
     );
 //|     tr_rpc_idle_done(data, Error::SUCCESS, {});
     tr_rpc_idle_done(data, Error::SUCCESS, &[]);
@@ -3308,8 +3327,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Bo
     }
 //|
 //|     auto ctor = tr_ctor{ session };
-    // SAFETY: session is the live session the request handler runs on.
-    let mut ctor = tr_ctor::new(unsafe { &*session });
+    let mut ctor = tr_ctor::new(session_ref(session));
 
 //|
 //|     // set the optional parameters
@@ -3557,8 +3575,7 @@ fn groupGet(session: *mut tr_session, args_in: &tr_variant__Map, args_out: &mut 
 //|     auto groups_vec = tr_variant::Vector{};
     let mut groups_vec: tr_variant__Vector = Vec::new();
 //|     for (auto const& [name, group] : session->bandwidthGroups())
-    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    for (name, group) in unsafe { (*session).bandwidthGroups() }.iter() {
+    for (name, group) in session_ref(session).bandwidthGroups().iter() {
 //|     {
 //|         if (names.empty() || names.count(name.sv()) > 0U)
         if names.is_empty() || names.contains(&name.sv()) {
@@ -3614,8 +3631,7 @@ fn groupSet(session: *mut tr_session, args_in: &tr_variant__Map, _args_out: &mut
     }
 //|
 //|     auto& group = session->getBandwidthGroup(name);
-    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    let group = unsafe { (*session).getBandwidthGroup(name) };
+    let group = session_mut(session).getBandwidthGroup(name);
 //|     auto limits = group.get_limits();
     let mut limits = group.get_limits();
 //|
@@ -3698,37 +3714,31 @@ fn sessionStats(session: *mut tr_session, _args_in: &tr_variant__Map, args_out: 
     };
 //|
 //|     auto const& torrents = session->torrents();
-    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    let torrents = unsafe { (*session).torrents() };
+    let torrents = session_mut(session).torrents();
 //|     auto const total = std::size(torrents);
     let total = torrents.size();
 //|     auto const n_running = std::count_if(
 //|         std::begin(torrents),
 //|         std::end(torrents),
 //|         [](auto const* tor) { return tor->is_running(); });
-    // SAFETY: pointer is live for the duration of this RPC call (as upstream)
-    let n_running = torrents.iter().filter(|tor| unsafe { (*(**tor)).is_running() }).count();
+    let n_running = torrents.iter().filter(|tor| torrent_ref(**tor).is_running()).count();
 //|
 //|     args_out.reserve(std::size(args_out) + 7U);
     args_out.reserve(args_out.size().wrapping_add(7));
 //|     args_out.try_emplace(TR_KEY_active_torrent_count, n_running);
     args_out.try_emplace(TR_KEY_active_torrent_count, n_running);
 //|     args_out.try_emplace(TR_KEY_cumulative_stats, make_stats_map(session->stats().cumulative()));
-    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    args_out.try_emplace(TR_KEY_cumulative_stats, make_stats_map(&unsafe { (*session).stats() }.cumulative()));
+    args_out.try_emplace(TR_KEY_cumulative_stats, make_stats_map(&session_mut(session).stats().cumulative()));
 //|     args_out.try_emplace(TR_KEY_current_stats, make_stats_map(session->stats().current()));
-    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    args_out.try_emplace(TR_KEY_current_stats, make_stats_map(&unsafe { (*session).stats() }.current()));
+    args_out.try_emplace(TR_KEY_current_stats, make_stats_map(&session_mut(session).stats().current()));
 //|     args_out.try_emplace(TR_KEY_download_speed, session->piece_speed(TR_DOWN).base_quantity());
-    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    args_out.try_emplace(TR_KEY_download_speed, unsafe { (*session).piece_speed(TR_DOWN) }.base_quantity());
+    args_out.try_emplace(TR_KEY_download_speed, session_ref(session).piece_speed(TR_DOWN).base_quantity());
 //|     args_out.try_emplace(TR_KEY_paused_torrent_count, total - n_running);
     args_out.try_emplace(TR_KEY_paused_torrent_count, total.wrapping_sub(n_running));
 //|     args_out.try_emplace(TR_KEY_torrent_count, total);
     args_out.try_emplace(TR_KEY_torrent_count, total);
 //|     args_out.try_emplace(TR_KEY_upload_speed, session->piece_speed(TR_UP).base_quantity());
-    // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    args_out.try_emplace(TR_KEY_upload_speed, unsafe { (*session).piece_speed(TR_UP) }.base_quantity());
+    args_out.try_emplace(TR_KEY_upload_speed, session_ref(session).piece_speed(TR_UP).base_quantity());
 //|
 //|     return { JsonRpc::Error::SUCCESS, {} };
     return (Error::SUCCESS, Vec::new());
@@ -3822,8 +3832,7 @@ map.entry(
 //|         TR_KEY_alt_speed_down,
 TR_KEY_alt_speed_down).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeed_KBps(&src, TR_DOWN); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeed_KBps(src as *const tr_session, TR_DOWN) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeed_KBps, src, TR_DOWN)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3831,8 +3840,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeed_KBps(&tgt, TR_DOWN, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_down), err) { unsafe { tr_sessionSetAltSpeed_KBps(tgt as *mut tr_session, TR_DOWN, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_down), err) { sess_set!(tr_sessionSetAltSpeed_KBps, tgt, TR_DOWN, v); }
 //|             }
 }
 //|         });
@@ -3844,8 +3852,7 @@ map.entry(
 //|         TR_KEY_alt_speed_enabled,
 TR_KEY_alt_speed_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionUsesAltSpeed(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionUsesAltSpeed(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionUsesAltSpeed, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3853,8 +3860,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionUseAltSpeed(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionUseAltSpeed(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionUseAltSpeed, tgt, val);
 //|             }
 }
 //|         });
@@ -3866,8 +3872,7 @@ map.entry(
 //|         TR_KEY_alt_speed_time_begin,
 TR_KEY_alt_speed_time_begin).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedBegin(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeedBegin(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeedBegin, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3875,8 +3880,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeedBegin(&tgt, static_cast<size_t>(*val));
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_time_begin), err) { unsafe { tr_sessionSetAltSpeedBegin(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_time_begin), err) { sess_set!(tr_sessionSetAltSpeedBegin, tgt, v); }
 //|             }
 }
 //|         });
@@ -3888,8 +3892,7 @@ map.entry(
 //|         TR_KEY_alt_speed_time_day,
 TR_KEY_alt_speed_time_day).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedDay(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeedDay(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeedDay, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3897,8 +3900,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeedDay(&tgt, static_cast<tr_sched_day>(*val));
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<u8>(val, TR_KEY_alt_speed_time_day), err) { unsafe { tr_sessionSetAltSpeedDay(tgt as *mut tr_session, tr_sched_day(v)) }; }
+if let Some(v) = arg_or_err(arg_in_range::<u8>(val, TR_KEY_alt_speed_time_day), err) { sess_set!(tr_sessionSetAltSpeedDay, tgt, tr_sched_day(v)); }
 //|             }
 }
 //|         });
@@ -3910,8 +3912,7 @@ map.entry(
 //|         TR_KEY_alt_speed_time_enabled,
 TR_KEY_alt_speed_time_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionUsesAltSpeedTime(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionUsesAltSpeedTime(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionUsesAltSpeedTime, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3919,8 +3920,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionUseAltSpeedTime(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionUseAltSpeedTime(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionUseAltSpeedTime, tgt, val);
 //|             }
 }
 //|         });
@@ -3932,8 +3932,7 @@ map.entry(
 //|         TR_KEY_alt_speed_time_end,
 TR_KEY_alt_speed_time_end).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedEnd(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeedEnd(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeedEnd, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3941,8 +3940,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeedEnd(&tgt, static_cast<size_t>(*val));
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_time_end), err) { unsafe { tr_sessionSetAltSpeedEnd(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_time_end), err) { sess_set!(tr_sessionSetAltSpeedEnd, tgt, v); }
 //|             }
 }
 //|         });
@@ -3954,8 +3952,7 @@ map.entry(
 //|         TR_KEY_alt_speed_up,
 TR_KEY_alt_speed_up).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeed_KBps(&src, TR_UP); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAltSpeed_KBps(src as *const tr_session, TR_UP) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeed_KBps, src, TR_UP)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3963,8 +3960,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeed_KBps(&tgt, TR_UP, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_up), err) { unsafe { tr_sessionSetAltSpeed_KBps(tgt as *mut tr_session, TR_UP, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_up), err) { sess_set!(tr_sessionSetAltSpeed_KBps, tgt, TR_UP, v); }
 //|             }
 }
 //|         });
@@ -3976,8 +3972,7 @@ map.entry(
 //|         TR_KEY_anti_brute_force_enabled,
 TR_KEY_anti_brute_force_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAntiBruteForceEnabled(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAntiBruteForceEnabled(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAntiBruteForceEnabled, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3985,8 +3980,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetAntiBruteForceEnabled(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetAntiBruteForceEnabled(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetAntiBruteForceEnabled, tgt, val);
 //|             }
 }
 //|         });
@@ -3998,8 +3992,7 @@ map.entry(
 //|         TR_KEY_anti_brute_force_threshold,
 TR_KEY_anti_brute_force_threshold).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAntiBruteForceThreshold(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetAntiBruteForceThreshold(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAntiBruteForceThreshold, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -4007,8 +4000,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAntiBruteForceThreshold(&tgt, static_cast<int>(*val));
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_anti_brute_force_threshold), err) { unsafe { tr_sessionSetAntiBruteForceThreshold(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_anti_brute_force_threshold), err) { sess_set!(tr_sessionSetAntiBruteForceThreshold, tgt, v); }
 //|             }
 }
 //|         });
@@ -4040,8 +4032,7 @@ map.entry(
 //|         TR_KEY_blocklist_size,
 TR_KEY_blocklist_size).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_blocklistGetRuleCount(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_blocklistGetRuleCount(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_blocklistGetRuleCount, src)) }),
 //|         nullptr);
 None));
 //|
@@ -4071,8 +4062,7 @@ map.entry(
 //|         TR_KEY_cache_size_mib,
 TR_KEY_cache_size_mib).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetCacheLimit_MB(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionGetCacheLimit_MB(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetCacheLimit_MB, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -4080,8 +4070,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetCacheLimit_MB(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_cache_size_mib), err) { unsafe { tr_sessionSetCacheLimit_MB(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_cache_size_mib), err) { sess_set!(tr_sessionSetCacheLimit_MB, tgt, v); }
 //|             }
 }
 //|         });
@@ -4127,8 +4116,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetDHTEnabled(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetDHTEnabled(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetDHTEnabled, tgt, val);
 //|             }
 }
 //|         });
@@ -4190,8 +4178,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueEnabled(&tgt, TR_DOWN, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetQueueEnabled(tgt as *mut tr_session, TR_DOWN, val) };
+sess_set!(tr_sessionSetQueueEnabled, tgt, TR_DOWN, val);
 //|             }
 }
 //|         });
@@ -4211,8 +4198,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueSize(&tgt, TR_DOWN, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_download_queue_size), err) { unsafe { tr_sessionSetQueueSize(tgt as *mut tr_session, TR_DOWN, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_download_queue_size), err) { sess_set!(tr_sessionSetQueueSize, tgt, TR_DOWN, v); }
 //|             }
 }
 //|         });
@@ -4252,8 +4238,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetIdleLimit(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_idle_seeding_limit), err) { unsafe { tr_sessionSetIdleLimit(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_idle_seeding_limit), err) { sess_set!(tr_sessionSetIdleLimit, tgt, v); }
 //|             }
 }
 //|         });
@@ -4273,8 +4258,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetIdleLimited(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetIdleLimited(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetIdleLimited, tgt, val);
 //|             }
 }
 //|         });
@@ -4345,8 +4329,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetLPDEnabled(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetLPDEnabled(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetLPDEnabled, tgt, val);
 //|             }
 }
 //|         });
@@ -4366,8 +4349,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetPeerLimit(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_global), err) { unsafe { tr_sessionSetPeerLimit(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_global), err) { sess_set!(tr_sessionSetPeerLimit, tgt, v); }
 //|             }
 }
 //|         });
@@ -4387,8 +4369,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetPeerLimitPerTorrent(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_per_torrent), err) { unsafe { tr_sessionSetPeerLimitPerTorrent(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_per_torrent), err) { sess_set!(tr_sessionSetPeerLimitPerTorrent, tgt, v); }
 //|             }
 }
 //|         });
@@ -4408,8 +4389,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetPeerPort(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_port), err) { unsafe { tr_sessionSetPeerPort(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_port), err) { sess_set!(tr_sessionSetPeerPort, tgt, v); }
 //|             }
 }
 //|         });
@@ -4429,8 +4409,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPeerPortRandomOnStart(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetPeerPortRandomOnStart(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetPeerPortRandomOnStart, tgt, val);
 //|             }
 }
 //|         });
@@ -4450,8 +4429,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPexEnabled(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetPexEnabled(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetPexEnabled, tgt, val);
 //|             }
 }
 //|         });
@@ -4463,8 +4441,7 @@ map.entry(
 //|         TR_KEY_port_forwarding_enabled,
 TR_KEY_port_forwarding_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionIsPortForwardingEnabled(&src); },
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(unsafe { tr_sessionIsPortForwardingEnabled(src as *const tr_session) }) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionIsPortForwardingEnabled, src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -4472,8 +4449,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPortForwardingEnabled(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetPortForwardingEnabled(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetPortForwardingEnabled, tgt, val);
 //|             }
 }
 //|         });
@@ -4513,8 +4489,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueStalledEnabled(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetQueueStalledEnabled(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetQueueStalledEnabled, tgt, val);
 //|             }
 }
 //|         });
@@ -4534,8 +4509,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueStalledMinutes(&tgt, static_cast<int>(*val));
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_queue_stalled_minutes), err) { unsafe { tr_sessionSetQueueStalledMinutes(tgt as *mut tr_session, v) }; }
+if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_queue_stalled_minutes), err) { sess_set!(tr_sessionSetQueueStalledMinutes, tgt, v); }
 //|             }
 }
 //|         });
@@ -4555,8 +4529,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetIncompleteFileNamingEnabled(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetIncompleteFileNamingEnabled(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetIncompleteFileNamingEnabled, tgt, val);
 //|             }
 }
 //|         });
@@ -4614,8 +4587,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<f64>() {
 //|             {
 //|                 tr_sessionSetRatioLimit(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetRatioLimit(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetRatioLimit, tgt, val);
 //|             }
 }
 //|         });
@@ -4635,8 +4607,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetRatioLimited(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetRatioLimited(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetRatioLimited, tgt, val);
 //|             }
 }
 //|         });
@@ -4656,8 +4627,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueEnabled(&tgt, TR_UP, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetQueueEnabled(tgt as *mut tr_session, TR_UP, val) };
+sess_set!(tr_sessionSetQueueEnabled, tgt, TR_UP, val);
 //|             }
 }
 //|         });
@@ -4677,8 +4647,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueSize(&tgt, TR_UP, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_seed_queue_size), err) { unsafe { tr_sessionSetQueueSize(tgt as *mut tr_session, TR_UP, v) }; }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_seed_queue_size), err) { sess_set!(tr_sessionSetQueueSize, tgt, TR_UP, v); }
 //|             }
 }
 //|         });
@@ -4743,8 +4712,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionLimitSpeed(&tgt, TR_DOWN, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionLimitSpeed(tgt as *mut tr_session, TR_DOWN, val) };
+sess_set!(tr_sessionLimitSpeed, tgt, TR_DOWN, val);
 //|             }
 }
 //|         });
@@ -4785,8 +4753,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionLimitSpeed(&tgt, TR_UP, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionLimitSpeed(tgt as *mut tr_session, TR_UP, val) };
+sess_set!(tr_sessionLimitSpeed, tgt, TR_UP, val);
 //|             }
 }
 //|         });
@@ -4806,8 +4773,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPaused(&tgt, !*val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetPaused(tgt as *mut tr_session, !val) };
+sess_set!(tr_sessionSetPaused, tgt, !val);
 //|             }
 }
 //|         });
@@ -4831,8 +4797,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetDeleteSource(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetDeleteSource(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetDeleteSource, tgt, val);
 //|             }
 }
 //|         });
@@ -4856,8 +4821,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetUTPEnabled(&tgt, *val);
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-unsafe { tr_sessionSetUTPEnabled(tgt as *mut tr_session, val) };
+sess_set!(tr_sessionSetUTPEnabled, tgt, val);
 //|             }
 }
 //|         });
@@ -5049,8 +5013,7 @@ if let Some(iter) = accessors.get(&key) {
 let (getter, setter) = iter;
             {
 //|                 result.try_emplace(key, getter(*session));
-// SAFETY: session is the caller's live session, as upstream
-                result.try_emplace(key, (getter)(unsafe { &*session }));
+result.try_emplace(key, (getter)(session_ref(session)));
 //|             }
 }
 //|         }
@@ -5414,11 +5377,11 @@ let n_requests = requests.len();
 // [p6-fix: UB-rpc-401] an empty batch has no request to trigger the callback; answer it once with Invalid Request (JSON-RPC 2.0)
 if n_requests == 0 { let mut callback = callback; (callback.as_mut().unwrap())(session, tr_variant::new__2(build_response(Error::INVALID_REQUEST, tr_variant::new__2(shim::nullptr_t), Error__2::build_data(sv!("batch must not be empty"), tr_variant__Map::new()), true))); return; } // [p6-fix: UB-rpc-401]
 //|     auto responses = std::make_shared<tr_variant::Vector>(n_requests);
-let responses = shim::make_shared((0..n_requests).map(|_| tr_variant::default()).collect::<tr_variant__Vector>());
+let responses = std::rc::Rc::new(std::cell::RefCell::new((0..n_requests).map(|_| tr_variant::default()).collect::<tr_variant__Vector>()));
 //|     auto n_responses = std::make_shared<size_t>();
-let n_responses = shim::make_shared(0usize);
+let n_responses = std::rc::Rc::new(std::cell::Cell::new(0usize));
 //|     auto cb = std::make_shared<tr_rpc_response_func>(std::move(callback));
-let cb = shim::make_shared(callback);
+let cb = std::rc::Rc::new(std::cell::RefCell::new(callback));
 //|
 //|     for (size_t i = 0U; i < n_requests; ++i)
 //|     {
@@ -5433,27 +5396,24 @@ let mut i: usize = 0; while i < n_requests {
 //|             {
 tr_rpc_request_exec_impl(session, &mut requests[i], Some(Box::new(move |s: *mut tr_session, response: tr_variant| {
 //|                 (*responses)[i] = std::move(response);
-// SAFETY: responses_c shares the vector with the other requests' closures; no reference into it is live here
-                unsafe { let responses_v = &mut *responses_c.get(); responses_v[i] = response; }
+                responses_c.borrow_mut()[i] = response;
 //|
 //|                 if (++(*n_responses) >= n_requests)
 //|                 {
-// SAFETY: the cell is shared only among closures of this request, all run on the session thread; no reference into it is live across the access
-unsafe { *n_responses_c.get() += 1; } if unsafe { *n_responses_c.get() } >= n_requests {
+n_responses_c.set(n_responses_c.get() + 1); if n_responses_c.get() >= n_requests {
 //|                     // Remove notifications from reply
 //|                     auto const it_end = std::remove_if(
 //|                         std::begin(*responses),
 //|                         std::end(*responses),
 //|                         [](auto const& r) { return !r.has_value(); });
-// SAFETY: the cell is shared only among closures of this request, all run on the session thread; no reference into it is live across the access
-let responses_v = unsafe { &mut *responses_c.get() }; responses_v.retain(|r| r.has_value());
+let mut responses_v = responses_c.borrow_mut(); responses_v.retain(|r| r.has_value());
 //|                     responses->erase(it_end, std::end(*responses));
 // [no-equivalent: erase(remove_if) is the retain form, strings-containers.md:60]
 //|
 //|                     (*cb)(s, !std::empty(*responses) ? std::move(*responses) : tr_variant{});
-let v = if !responses_v.is_empty() { tr_variant::new__2(std::mem::take(responses_v)) } else { tr_variant::default() };
-                    // SAFETY: the cell is shared only among closures of this request, all run on the session thread; no reference into it is live across the access
-                    (unsafe { &mut *cb_c.get() }.as_mut().unwrap())(s, v);
+let v = if !responses_v.is_empty() { tr_variant::new__2(std::mem::take(&mut *responses_v)) } else { tr_variant::default() };
+                    drop(responses_v); // the borrow ends before the final callback runs
+                    (cb_c.borrow_mut().as_mut().unwrap())(s, v);
 //|                 }
 }
 //|             },

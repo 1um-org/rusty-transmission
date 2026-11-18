@@ -1352,15 +1352,11 @@ convert_keys(child, &mut *self.state);
 //|             {
 impl<'a> convert_keys__lambda<'a> {
     fn operator_call_Map(&mut self, val: &mut tr_variant__Map) {
-        // [deviation: api_compat.001]
-        let val__p: *mut tr_variant__Map = val;
 //|                 for (auto& [old_key, child] : val)
 //|                 {
 let mut i: usize = 0;
-// SAFETY: val__p is val, which outlives the loop; the bound is re-read through the pointer at each step.
-while i < unsafe { (*val__p).size() } {
-// SAFETY: val__p is val and i < size(), so the entry exists; the key is copied out, so no reference is live across replace_key().
-let old_key: tr_quark = unsafe { *(*val__p).entry_at(i).0.quark() };
+while i < val.size() {
+let old_key: tr_quark = *val.entry_at(i).0.quark();
 //|                     auto const new_key = convert_key(state, old_key);
 let new_key = convert_key(&*self.state, old_key);
 //|
@@ -1371,16 +1367,14 @@ let new_key = convert_key(&*self.state, old_key);
 //|                     {
 if old_key != new_key {
 //|                         val.replace_key(old_key, new_key);
-// SAFETY: val__p is val; replace_key() rewrites the key in place and no reference into the map is live across it.
-unsafe { (*val__p).replace_key(old_key, new_key); }
+val.replace_key(old_key, new_key);
 //|                     }
 }
 //|
 //|                     state.path.push_back(new_key);
 self.state.path.push_back(new_key);
 //|                     convert_keys(child, state);
-// SAFETY: val__p is val; the element at i is re-read through the pointer after replace_key(), so no earlier reference is kept.
-convert_keys(unsafe { &mut (*val__p).entry_at_mut(i).1 }, &mut *self.state);
+convert_keys(&mut val.entry_at_mut(i).1, &mut *self.state);
 //|                     state.path.pop_back();
 self.state.path.pop_back();
 //|                 }
@@ -1950,24 +1944,22 @@ impl tr_variant__Val for Error::Code {
 pub fn convert(var: &mut tr_variant, tgt_style: Style) {
 //|     if (auto* const top = var.get_if<tr_variant::Map>())
 //|     {
-{ let top = var.get_if::<tr_variant__Map>(); if let Some(top) = top {
+{ if var.get_if::<tr_variant__Map>().is_some() {
 // [deviation: api_compat.003]
-let top: *mut tr_variant__Map = top;
+// (the map is looked up again where needed, no raw pointer)
 //|         auto state = makeState(*top);
-// SAFETY: top points into var's map, which stays in place (same alternative) while convert_keys() edits it, as in upstream.
-let mut state = makeState(unsafe { &*top });
+let mut state = makeState(var.get_if__2::<tr_variant__Map>().unwrap());
 //|         state.style = tgt_style;
 state.style = tgt_style;
 //|         convert_keys(var, state);
 convert_keys(var, &mut state);
 // [deviation: api_compat.005]
-let top: *mut tr_variant__Map = var.get_if::<tr_variant__Map>().unwrap();
+// top is re-fetched after convert_keys(), which edits the map in place
+let top: &mut tr_variant__Map = var.get_if::<tr_variant__Map>().unwrap();
 //|         convert_settings_encryption(*top, state);
-// SAFETY: top still points into var's map, which convert_keys() edited in place without replacing the map.
-convert_settings_encryption(unsafe { &mut *top }, &state);
+convert_settings_encryption(top, &state);
 //|         convert_jsonrpc(*top, state);
-// SAFETY: as above, top still points into var's map.
-convert_jsonrpc(unsafe { &mut *top }, &state);
+convert_jsonrpc(top, &state);
 //|     }
 } }
 //| }

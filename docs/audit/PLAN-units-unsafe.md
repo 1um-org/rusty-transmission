@@ -142,6 +142,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: handlers get `&mut tr_session` derived once in `tr_rpc_request_exec`; `getTorrents` returns ids, handlers re-resolve; batch state `Rc<RefCell>`/`Rc<Cell>`; `&[u8]` from fixed C arrays; `tr_torrentPeers -> Vec`; api_compat borrows; rpc_test via `Rc<RefCell<..>>` and `mpsc::recv_timeout`.
 - Where: `rpcimpl.rs:530, 597-847, 1059-1193, 1177, 1671-1695, 2221-2577, 2757-3083, 3574, 3688-4956, 5256-5275`; `api_compat.rs:1312-1381, 1953-1968`; `tests/rpc_test.rs`.
 - Removes ~65 + 17 tests. Medium · G0, GRPC (byte-equal), GW · BUG-13, BUG-19, UNS-01, UNS-06 · n (rpcimpl) · sonnet · M
+- Status (B57, D-6300): partial. rpcimpl.rs 128 -> 35, api_compat.rs 7 -> 0, tests/rpc_test.rs 31 -> 10 (sum 166 -> 45); about 49 removed, about 44 concentrated behind `sess_set!`/`sess_get!` and `session_ref`/`session_mut` (BUG-13 pattern). Rest with homes: rpcNotify re-entry, getTorrents raw pointers, idle-data Box, fetch, unique_lock, tr_webGetResponseStr, `*const [u8]` fields (RW-22 for rpcimpl; session.rs setters taking references RW-17); rpc_test listener tests (track A). Notes: docs/audit/batches/B57/UNS18-fixer-note.md
 
 ### UNS-19 daemon and utils local (utils-daemon Unsafe removal)
 - What: delete the 4 needless `unsafe { tr_getopt }`; shared safe getopt wrapper over `&[CString]` for all 5 binaries; `std::process::id()`; `bprint!`; `CtorGuard`; remote `enum Target` and `pick_args`; frame-local header state; argv `Vec<Vec<u8>>`; show `Option<&[u8]>` filename and variant accessors.

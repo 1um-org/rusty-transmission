@@ -82,11 +82,12 @@ let mut response = tr_variant::new();
 //|         session,
 //|         *request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(session, request.as_mut().unwrap(), Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     return serde.to_string(response);
 return serde.to_string(&response);
@@ -107,11 +108,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         Request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec__2(this.session_, Request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -170,11 +172,12 @@ let mut response = tr_variant::new();
 //|             session_,
 //|             req,
 //|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, req, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|         auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -240,11 +243,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -322,11 +326,12 @@ let mut response = tr_variant::new();
 //|             session_,
 //|             request,
 //|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|         auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -417,11 +422,12 @@ let mut response = tr_variant::new();
 //|             session_,
 //|             request,
 //|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|         auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -485,11 +491,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -554,20 +561,17 @@ request_map.try_emplace(TR_KEY_params, params_map);
 //|         auto request = tr_variant{ std::move(request_map) };
 let mut request = tr_variant::new__2(request_map);
 //|         auto promise = std::promise<tr_variant>{};
-let mut promise = shim::Promise::<tr_variant>::new();
+let (promise_tx, promise_rx) = std::sync::mpsc::channel::<tr_variant>();
 //|         auto future = promise.get_future();
-let mut future = promise.get_future();
 //|         tr_rpc_request_exec(
 //|             session_,
 //|             request,
 //|             [&promise](tr_session* /*session*/, tr_variant&& resp) { promise.set_value(std::move(resp)); });
-let promise__p: *mut shim::Promise<tr_variant> = &mut promise;
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: promise outlives the callback: future.get() below does not return before set_value has run
-    unsafe { (*promise__p).set_value(resp); }
+    promise_tx.send(resp).unwrap();
 })));
 //|         auto const response = future.get();
-let response = future.get();
+let response = promise_rx.recv_timeout(std::time::Duration::from_secs(60)).unwrap();
 //|
 //|         auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if__2::<tr_variant__Map>();
@@ -656,20 +660,17 @@ request_map.try_emplace(TR_KEY_arguments, arguments_map);
 //|     auto request = tr_variant{ std::move(request_map) };
 let mut request = tr_variant::new__2(request_map);
 //|     auto promise = std::promise<tr_variant>{};
-let mut promise = shim::Promise::<tr_variant>::new();
+let (promise_tx, promise_rx) = std::sync::mpsc::channel::<tr_variant>();
 //|     auto future = promise.get_future();
-let mut future = promise.get_future();
 //|     tr_rpc_request_exec(
 //|         session_,
 //|         request,
 //|         [&promise](tr_session* /*session*/, tr_variant&& resp) { promise.set_value(std::move(resp)); });
-let promise__p: *mut shim::Promise<tr_variant> = &mut promise;
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: promise outlives the callback: future.get() below does not return before set_value has run
-    unsafe { (*promise__p).set_value(resp); }
+    promise_tx.send(resp).unwrap();
 })));
 //|     auto const response = future.get();
-let response = future.get();
+let response = promise_rx.recv_timeout(std::time::Duration::from_secs(60)).unwrap();
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if__2::<tr_variant__Map>();
@@ -712,11 +713,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     EXPECT_FALSE(response.has_value());
 EXPECT_FALSE!(response.has_value());
@@ -750,20 +752,17 @@ request_map.try_emplace(TR_KEY_params, params_map);
 //|     auto request = tr_variant{ std::move(request_map) };
 let mut request = tr_variant::new__2(request_map);
 //|     auto promise = std::promise<tr_variant>{};
-let mut promise = shim::Promise::<tr_variant>::new();
+let (promise_tx, promise_rx) = std::sync::mpsc::channel::<tr_variant>();
 //|     auto future = promise.get_future();
-let mut future = promise.get_future();
 //|     tr_rpc_request_exec(
 //|         session_,
 //|         request,
 //|         [&promise](tr_session* /*session*/, tr_variant&& resp) { promise.set_value(std::move(resp)); });
-let promise__p: *mut shim::Promise<tr_variant> = &mut promise;
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: promise outlives the callback: future.get() below does not return before set_value has run
-    unsafe { (*promise__p).set_value(resp); }
+    promise_tx.send(resp).unwrap();
 })));
 //|     auto const response = future.get();
-let response = future.get();
+let response = promise_rx.recv_timeout(std::time::Duration::from_secs(60)).unwrap();
 //|
 //|     EXPECT_FALSE(response.has_value());
 EXPECT_FALSE!(response.has_value());
@@ -794,11 +793,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -858,11 +858,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: response outlives every call of the closure, as in upstream
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -970,11 +971,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: tr_rpc_request_exec calls the callback synchronously, so the write through response__p finishes before response is read again
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto* const response_vec_ptr = response.get_if<tr_variant::Vector>();
 let response_vec_ptr = response.get_if::<tr_variant__Vector>();
@@ -1193,11 +1195,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: tr_rpc_request_exec calls the callback synchronously, so the write through response__p finishes before response is read again
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto* response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -1422,11 +1425,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: tr_rpc_request_exec calls the callback synchronously, so the write through response__p finishes before response is read again
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto* response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -1496,11 +1500,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response__p: *mut tr_variant = &mut response;
+let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_cb = response_rc.clone();
 tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    // SAFETY: tr_rpc_request_exec calls the callback synchronously, so the write through response__p finishes before response is read again
-    unsafe { *response__p = resp; }
+    *response_cb.borrow_mut() = resp;
 })));
+response = response_rc.take();
 //|
 //|     auto* response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -1870,8 +1875,7 @@ TEST_F!(RpcTest, Bug19SessionSetNumericRangeTable, |this| {
 TEST_F!(RpcTest, Bug19TorrentSetNumericRangeTable, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     assert!(!tor.is_null());
-    // SAFETY: tor is the live torrent just created by the fixture
-    let id = unsafe { (*tor).id() };
+    let id = crate::torrent::torrent_from_ptr(tor).id();
     let ids = format!(r#""ids":[{id}],"#);
     const MAXV: i64 = i64::MAX;
     let table: [(&str, i64, i64); 8] = [
@@ -1892,8 +1896,7 @@ TEST_F!(RpcTest, Bug19TorrentSetNumericRangeTable, |this| {
 // A05-B1: an i64 torrent id above 2^31 must not wrap onto a real id.
 TEST_F!(RpcTest, Bug19TorrentIdIsNotNarrowed, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-    // SAFETY: tor is the live torrent just created by the fixture
-    let id = unsafe { (*tor).id() } as i64;
+    let id = crate::torrent::torrent_from_ptr(tor).id() as i64;
     for wrapped in [(1i64 << 32) + id, (1i64 << 33) + id, -(1i64 << 32) + id] {
         let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_get","params":{{"ids":[{wrapped}],"fields":["id"]}},"id":777}}"#);
         let (code, text, _) = bug19_exec(this.session_, &req);
@@ -1905,8 +1908,7 @@ TEST_F!(RpcTest, Bug19TorrentIdIsNotNarrowed, |this| {
 // A05-B2: tracker ids are u32; 2^32 and -1 must not wrap onto tracker 0 or a huge id. Also file indices (rpcimpl.rs:1966).
 TEST_F!(RpcTest, Bug19TrackerAndFileIdsAreNotNarrowed, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-    // SAFETY: tor is the live torrent just created by the fixture
-    let id = unsafe { (*tor).id() };
+    let id = crate::torrent::torrent_from_ptr(tor).id();
     let get = format!(r#"{{"jsonrpc":"2.0","method":"torrent_get","params":{{"ids":[{id}],"fields":["tracker_list","wanted"]}},"id":1}}"#);
     let (_, _, before) = bug19_exec(this.session_, &get);
     // file index 2^32+1 must not resolve to file 1
@@ -1930,8 +1932,7 @@ TEST_F!(RpcTest, Bug19TrackerAndFileIdsAreNotNarrowed, |this| {
 // A05-B4: a later successful tracker edit must not overwrite an earlier error.
 TEST_F!(RpcTest, Bug19TorrentSetKeepsFirstError, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-    // SAFETY: tor is the live torrent just created by the fixture
-    let id = unsafe { (*tor).id() };
+    let id = crate::torrent::torrent_from_ptr(tor).id();
     let req = format!(
         r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"files_wanted":[99999],"tracker_add":["http://example.org/announce"]}},"id":2}}"#
     );
@@ -2105,4 +2106,57 @@ TEST_F!(RpcTest, Rw23SessionCloseWithRequestInFlight, |this| {
     let mut out = Vec::new();
     let _ = s.read_to_end(&mut out);
     assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err(), "the listener outlived the session");
+});
+
+// UNS-18 golden tests (not translated from upstream): pin the exact RPC output of the session accessors, the batch path and
+// the torrent-set / torrent-get handlers, so that the unsafe removal in rpcimpl.rs stays byte-equal.
+TEST_F!(RpcTest, Uns18GoldenSessionSetGet, |this| {
+    let (code, set_text, _) = bug19_exec(
+        this.session_,
+        r#"{"jsonrpc":"2.0","method":"session_set","params":{"alt_speed_down":123,"alt_speed_up":45,"alt_speed_enabled":true,"alt_speed_time_begin":60,"alt_speed_time_end":120,"alt_speed_time_day":3,"peer_limit_global":77,"peer_limit_per_torrent":11,"seed_queue_size":3,"download_queue_size":4,"idle_seeding_limit":9,"idle_seeding_limit_enabled":true,"cache_size_mib":8,"queue_stalled_minutes":7,"queue_stalled_enabled":false,"speed_limit_down":300,"speed_limit_down_enabled":true,"speed_limit_up":200,"speed_limit_up_enabled":true,"start_added_torrents":false,"trash_original_torrent_files":true,"anti_brute_force_enabled":false,"anti_brute_force_threshold":5,"seed_ratio_limit":2.5,"seed_ratio_limited":true,"rename_partial_files":false,"download_queue_enabled":false,"seed_queue_enabled":true},"id":1}"#,
+    );
+    assert_eq!(code, 0, "{set_text}");
+    let (code, get_text, _) = bug19_exec(
+        this.session_,
+        r#"{"jsonrpc":"2.0","method":"session_get","params":{"fields":["alt_speed_down","alt_speed_up","alt_speed_enabled","alt_speed_time_begin","alt_speed_time_end","alt_speed_time_day","peer_limit_global","peer_limit_per_torrent","seed_queue_size","download_queue_size","idle_seeding_limit","idle_seeding_limit_enabled","cache_size_mib","queue_stalled_minutes","queue_stalled_enabled","speed_limit_down","speed_limit_down_enabled","speed_limit_up","speed_limit_up_enabled","start_added_torrents","trash_original_torrent_files","anti_brute_force_enabled","anti_brute_force_threshold","seed_ratio_limit","seed_ratio_limited","rename_partial_files","download_queue_enabled","seed_queue_enabled"]},"id":2}"#,
+    );
+    assert_eq!(code, 0, "{get_text}");
+    assert_eq!(set_text, "{\n    \"id\": 1,\n    \"jsonrpc\": \"2.0\",\n    \"result\": {}\n}");
+    assert_eq!(get_text, "{\n    \"id\": 2,\n    \"jsonrpc\": \"2.0\",\n    \"result\": {\n        \"alt_speed_down\": 123,\n        \"alt_speed_enabled\": true,\n        \"alt_speed_time_begin\": 60,\n        \"alt_speed_time_day\": 3,\n        \"alt_speed_time_end\": 120,\n        \"alt_speed_up\": 45,\n        \"anti_brute_force_enabled\": false,\n        \"anti_brute_force_threshold\": 5,\n        \"cache_size_mib\": 8,\n        \"download_queue_enabled\": false,\n        \"download_queue_size\": 4,\n        \"idle_seeding_limit\": 9,\n        \"idle_seeding_limit_enabled\": true,\n        \"peer_limit_global\": 77,\n        \"peer_limit_per_torrent\": 11,\n        \"queue_stalled_enabled\": false,\n        \"queue_stalled_minutes\": 7,\n        \"rename_partial_files\": false,\n        \"seed_queue_enabled\": true,\n        \"seed_queue_size\": 3,\n        \"seed_ratio_limit\": 2.5,\n        \"seed_ratio_limited\": true,\n        \"speed_limit_down\": 300,\n        \"speed_limit_down_enabled\": true,\n        \"speed_limit_up\": 200,\n        \"speed_limit_up_enabled\": true,\n        \"start_added_torrents\": false,\n        \"trash_original_torrent_files\": true\n    }\n}");
+});
+
+TEST_F!(RpcTest, Uns18GoldenBatch, |this| {
+    let out: std::rc::Rc<std::cell::RefCell<Vec<Vec<u8>>>> = Default::default();
+    let out2 = out.clone();
+    let mut serde_tmp = tr_variant_serde::json();
+    let serde = serde_tmp.inplace();
+    let mut request = serde
+        .parse(br#"[{"jsonrpc":"2.0","method":"session_get","params":{"fields":["alt_speed_down"]},"id":1},{"jsonrpc":"2.0","method":"session_set","params":{"alt_speed_down":55}},{"jsonrpc":"2.0","method":"no_such_method","id":"x"},{"jsonrpc":"2.0","method":"session_get","params":{"fields":["alt_speed_down"]},"id":4}]"#)
+        .unwrap();
+    tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+        let mut serde_tmp = tr_variant_serde::json();
+        let serde = serde_tmp.inplace();
+        out2.borrow_mut().push(serde.to_string(&resp));
+    })));
+    let calls = out.borrow();
+    assert_eq!(calls.len(), 1, "the batch callback runs exactly once");
+    assert_eq!(String::from_utf8_lossy(&calls[0]), "[\n    {\n        \"id\": 1,\n        \"jsonrpc\": \"2.0\",\n        \"result\": {\n            \"alt_speed_down\": 50\n        }\n    },\n    {\n        \"error\": {\n            \"code\": -32601,\n            \"message\": \"Method not found\"\n        },\n        \"id\": \"x\",\n        \"jsonrpc\": \"2.0\"\n    },\n    {\n        \"id\": 4,\n        \"jsonrpc\": \"2.0\",\n        \"result\": {\n            \"alt_speed_down\": 55\n        }\n    }\n]");
+});
+
+TEST_F!(RpcTest, Uns18GoldenTorrentSetGet, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    assert!(!tor.is_null());
+    let id = crate::torrent::torrent_from_ptr(tor).id();
+    let set = format!(
+        r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"bandwidth_priority":1,"peer_limit":12,"download_limit":100,"download_limited":true,"upload_limit":50,"upload_limited":true,"honors_session_limits":false,"seed_ratio_limit":1.5,"seed_ratio_mode":1,"seed_idle_limit":13,"seed_idle_mode":1,"labels":["a","b"],"queue_position":0}},"id":1}}"#
+    );
+    let (code, set_text, _) = bug19_exec(this.session_, &set);
+    assert_eq!(code, 0, "{set_text}");
+    let get = format!(
+        r#"{{"jsonrpc":"2.0","method":"torrent_get","params":{{"ids":[{id}],"fields":["bandwidth_priority","peer_limit","download_limit","download_limited","upload_limit","upload_limited","honors_session_limits","seed_ratio_limit","seed_ratio_mode","seed_idle_limit","seed_idle_mode","labels","queue_position"]}},"id":2}}"#
+    );
+    let (code, get_text, _) = bug19_exec(this.session_, &get);
+    assert_eq!(code, 0, "{get_text}");
+    assert_eq!(set_text, "{\n    \"id\": 1,\n    \"jsonrpc\": \"2.0\",\n    \"result\": {}\n}");
+    assert_eq!(get_text, "{\n    \"id\": 2,\n    \"jsonrpc\": \"2.0\",\n    \"result\": {\n        \"torrents\": [\n            {\n                \"bandwidth_priority\": 1,\n                \"download_limit\": 100,\n                \"download_limited\": true,\n                \"honors_session_limits\": false,\n                \"labels\": [\n                    \"a\",\n                    \"b\"\n                ],\n                \"peer_limit\": 12,\n                \"queue_position\": 0,\n                \"seed_idle_limit\": 13,\n                \"seed_idle_mode\": 1,\n                \"seed_ratio_limit\": 1.5,\n                \"seed_ratio_mode\": 1,\n                \"upload_limit\": 50,\n                \"upload_limited\": true\n            }\n        ]\n    }\n}");
 });
