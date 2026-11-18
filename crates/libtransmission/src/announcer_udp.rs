@@ -367,7 +367,7 @@ impl tau_announce_data {
 //|     void on_response(tr_announce_response&& response, bool is_success)
 //|     {
 impl tau_announce_data {
-    // [deviation: announcer_udp.602] UNS-04: the data is session-thread state shared by `Rc` between the requests of one
+    // [deviation: announcer_udp.603] UNS-04: the data is session-thread state shared by `Rc` between the requests of one
     // announce, so every field is a cell and there is no `&mut` to alias. The callback (and the stored failure
     // response) is taken out of its cell for the call, so no `RefCell` borrow spans the callback.
     pub fn on_response(&self, response: tr_announce_response, is_success: bool) {
@@ -531,7 +531,7 @@ impl tau_announce_request {
 impl tau_announce_request {
     pub fn has_callback(&self) -> bool {
 //|         return !!data_;
-        // [deviation: announcer_udp.602] an `Rc` is never null and data_ is never reset, so the request always has its callback data
+        // [deviation: announcer_udp.603] an `Rc` is never null and data_ is never reset, so the request always has its callback data
         return true;
 //|     }
     } }
