@@ -172,11 +172,9 @@ pub type tr_torrent__Speed = Speed;
 //|         explicit ResumeHelper(tr_torrent& tor)
 //|             : tor_{ tor }
 //|         {
-impl tr_torrent__ResumeHelper {
-    pub(crate) fn new(tor: &mut tr_torrent) -> Self {
-        let mut this = Self {
-            tor_: tor as *mut tr_torrent,
-        };
+impl<'a> tr_torrent__ResumeHelper<'a> {
+    pub(crate) fn new(tor: &'a mut tr_torrent) -> Self {
+        let mut this = Self { tor_: tor };
 //|         }
         this
     } }
@@ -184,10 +182,8 @@ impl tr_torrent__ResumeHelper {
 //|         tr_torrent& tor_;
 // [no-equivalent: field; see struct tr_torrent__ResumeHelper below]
 //|     };
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct tr_torrent__ResumeHelper {
-    pub(crate) tor_: *mut tr_torrent,
+pub struct tr_torrent__ResumeHelper<'a> {
+    tor_: &'a mut tr_torrent,
 }
 //|
 //|     class CumulativeCount
@@ -292,6 +288,18 @@ pub type tr_torrent__VerifyDoneCallback = Option<Box<dyn FnMut(*mut tr_torrent)>
 //|         explicit VerifyMediator(tr_torrent* const tor)
 //|             : tor_{ tor }
 //|         {
+impl tr_torrent__VerifyMediator {
+    // the torrent that owns this mediator, shared; the one place tor_ is dereferenced for reads
+    fn tor(&self) -> &tr_torrent {
+        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
+        unsafe { &*self.tor_ }
+    }
+    // the torrent that owns this mediator, exclusive (session-thread callers only)
+    fn tor_mut(&mut self) -> &mut tr_torrent {
+        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract); the caller is on the session thread.
+        unsafe { &mut *self.tor_ }
+    }
+}
 impl tr_torrent__VerifyMediator {
     pub fn new(tor: *mut tr_torrent) -> Self {
         let mut this = Self {
@@ -4818,8 +4826,7 @@ impl tr_torrent {
 //|         auto resume_helper = ResumeHelper{ *this };
         let mut resume_helper = tr_torrent__ResumeHelper::new(self);
 //|         loaded = tr_resume::load(this, resume_helper, tr_resume::All, ctor);
-        // SAFETY: self is the live torrent and resume_helper refers back to it, as upstream
-        loaded = resume::load(self, &mut resume_helper, resume::All, ctor);
+        loaded = resume::load(&mut resume_helper, resume::All, ctor);
 //|         set_dirty(was_dirty);
         self.set_dirty(was_dirty);
 //|         tr_torrent_metainfo::migrate_file(session->torrentDir(), name(), info_hash_string(), ".torrent"sv);
@@ -5998,8 +6005,7 @@ self.mark_changed();
 impl tr_torrent__VerifyMediator {
     pub fn metainfo(&self) -> &tr_torrent_metainfo {
 //|     return tor_->metainfo_;
-// SAFETY: tor_ is the live torrent that owns this mediator.
-return unsafe { &(*self.tor_).metainfo_ };
+return &self.tor().metainfo_;
 //| }
     }
 }
@@ -6010,8 +6016,7 @@ impl tr_torrent__VerifyMediator {
     pub fn find_file(&self, file_index: tr_file_index_t) -> Option<Vec<u8>> {
 //|     if (auto const found = tor_->find_file(file_index); found)
 //|     {
-// SAFETY: tor_ is the live torrent that owns this mediator.
-if let Some(found) = unsafe { (*self.tor_).find_file(file_index) } {
+if let Some(found) = self.tor().find_file(file_index) {
 //|         return std::string{ found->filename().sv() };
 return Some(found.filename().sv().to_vec());
 //|     }
@@ -6087,12 +6092,10 @@ tr_logAddErrorTor!(self, shim::fmt_runtime(__!(b"Couldn't move '{old_path}' to '
 impl tr_torrent__VerifyMediator {
     pub fn on_verify_queued(&mut self) {
 //|     tr_logAddTraceTor(tor_, "Queued for verification");
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        let tor_ref = unsafe { &*self.tor_ };
+        let tor_ref = self.tor();
         tr_logAddTraceTor!(tor_ref, b"Queued for verification".to_vec());
 //|     tor_->set_verify_state(VerifyState::Queued);
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        unsafe { (*self.tor_).set_verify_state(tr_torrent__VerifyState::Queued) };
+        self.tor_mut().set_verify_state(tr_torrent__VerifyState::Queued);
 //| }
     }
 }
@@ -6102,15 +6105,13 @@ impl tr_torrent__VerifyMediator {
 impl tr_torrent__VerifyMediator {
     // [deviation: torrent.589] BUG-10 (TORRENT-XTHREAD): on_verify_started and on_verify_done run on the verify worker thread; upstream calls set_verify_state there, which writes verify_state_, verify_progress_ and the changed date racing the session thread (tr_torrentStat, save_resume_file). Here the worker posts the write to the session thread, keyed by torrent id like on_piece_checked (torrent.580); the queue is FIFO, so started, every piece and done apply in the worker's order. The write is skipped when the torrent is gone or deleting. Called on the session thread (abort of a queued verify) the closure runs inline, as before.
     fn post_verify_state(&self, state: tr_torrent__VerifyState) {
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract); only the id and the session pointer are read.
-        let (tor_id, session) = unsafe { ((*self.tor_).id(), (*self.tor_).session) };
+        let (tor_id, session) = { let t = self.tor(); (t.id(), t.session) };
         // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread.
         run_for_torrent(session, tor_id, move |tor| unsafe { (*tor).set_verify_state(state) });
     }
     pub fn on_verify_started(&mut self) {
 //|     tr_logAddDebugTor(tor_, "Verifying torrent");
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        let tor_ref = unsafe { &*self.tor_ };
+        let tor_ref = self.tor();
         tr_logAddDebugTor!(tor_ref, b"Verifying torrent".to_vec());
 //|     time_started_ = tr_time();
         self.time_started_ = Some(tr_time());
@@ -6125,8 +6126,7 @@ impl tr_torrent__VerifyMediator {
 impl tr_torrent__VerifyMediator {
     pub fn on_piece_checked(&mut self, piece: tr_piece_index_t, has_piece: bool) {
         // [deviation: torrent.580] BUG-10: this runs on the verify worker thread; upstream mutates the torrent right here, which races the session thread (tr_torrentStat, completion, save_resume_file). The bookkeeping is posted to the session thread instead, keyed by torrent id like on_verify_done's closure; the session queue is FIFO and on_verify_done posts after the last piece, so every piece is applied before the verify-done step.
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract); only the id and the session pointer are read.
-        let (tor_id, session) = unsafe { ((*self.tor_).id(), (*self.tor_).session) };
+        let (tor_id, session) = { let t = self.tor(); (t.id(), t.session) };
         let captured = (tor_id, SessionPtr::new(session));
         // SAFETY: session is live; the session thread outlives the torrents it runs (upstream contract).
         unsafe { tr_session::run_in_session_thread(session, move || {
@@ -6174,8 +6174,7 @@ impl tr_torrent__VerifyMediator {
 //|     {
         if self.time_started_.is_some() {
 //|         auto const total_size = tor_->total_size();
-            // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-            let total_size = unsafe { (*self.tor_).total_size() };
+            let total_size = self.tor().total_size();
 //|         auto const duration_secs = tr_time() - *time_started_;
             let duration_secs = tr_time() - self.time_started_.unwrap();
 //|         tr_logAddDebugTor(
@@ -6187,8 +6186,7 @@ impl tr_torrent__VerifyMediator {
 //|                 total_size / (1 + duration_secs)));
             // [deviation: torrent.400] `fmt::format` becomes `bformat!` (byte-exact `Vec<u8>` for the log call).
             tr_logAddDebugTor!(
-                // SAFETY: tor_ points at the live torrent that owns this helper
-                unsafe { &*self.tor_ },
+                self.tor(),
                 bformat!(
                     "Verification is done. It took {} seconds to verify {} bytes ({} bytes per second)",
                     duration_secs,
@@ -6204,12 +6202,9 @@ impl tr_torrent__VerifyMediator {
 //|
 //|     if (!aborted && !tor_->is_deleting_)
 //|     {
-        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-        if !aborted && unsafe { !(*self.tor_).is_deleting_ } {
-            // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-            let tor_id = unsafe { (*self.tor_).id() };
-            // SAFETY: tor_ is live for the mediator's lifetime (upstream contract).
-            let session = unsafe { (*self.tor_).session };
+        if !aborted && !self.tor().is_deleting_ {
+            let tor_id = self.tor().id();
+            let session = self.tor().session;
             // [deviation: torrent.404] the session-thread closure captures `(tor_id, session)` through `SessionPtr`, as webseed.rs does; the torrent pointer itself is not captured.
             let captured = (tor_id, SessionPtr::new(session));
 //|         tor_->session->run_in_session_thread(
@@ -6306,9 +6301,9 @@ impl tr_torrent {
 //|     set_dirty(false);
         self.set_dirty(false);
 //|     auto helper = ResumeHelper{ *this };
-        let helper = tr_torrent__ResumeHelper::new(self);
+        let mut helper = tr_torrent__ResumeHelper::new(self);
 //|     tr_resume::save(this, helper);
-        crate::resume::save(self, &helper);
+        crate::resume::save(&mut helper);
 //| }
     }
 }
@@ -7833,11 +7828,14 @@ return checked;
 //|
 //| tr_bitfield const& tr_torrent::ResumeHelper::checked_pieces() const noexcept
 //| {
-impl tr_torrent__ResumeHelper {
+impl<'a> tr_torrent__ResumeHelper<'a> {
+// the torrent this helper was made from, shared
+pub(crate) fn tor(&self) -> &tr_torrent { self.tor_ }
+// the torrent this helper was made from, exclusive: resume code reaches it only through the helper
+pub(crate) fn tor_mut(&mut self) -> &mut tr_torrent { self.tor_ }
 pub fn checked_pieces(&self) -> &tr_bitfield {
 //|     return tor_.checked_pieces_;
-// SAFETY: tor_ is the live torrent this helper was made from (upstream: tor_ outlives the helper).
-return unsafe { &(*self.tor_).checked_pieces_ };
+return &self.tor_.checked_pieces_;
 //| }
 }
 //|
@@ -7846,8 +7844,7 @@ return unsafe { &(*self.tor_).checked_pieces_ };
 // [deviation: torrent.503] the `const&` bitfield argument is cloned into the torrent field (Rust has no implicit copy of a borrowed value).
 pub fn load_checked_pieces(&mut self, checked: &tr_bitfield, mtimes: &[i64]) {
 //|     TR_ASSERT(std::size(checked) == tor_.piece_count());
-// SAFETY: tor_ is the live torrent this helper was made from.
-let tor = unsafe { &mut *self.tor_ };
+let tor = &mut *self.tor_;
 TR_ASSERT!(checked.size() == tor.piece_count() as usize);
 //|     tor_.checked_pieces_ = checked;
 tor.checked_pieces_ = checked.clone();
@@ -7890,8 +7887,7 @@ tor.checked_pieces_.unset_span(span.begin as usize, span.end as usize);
 //| {
 pub fn blocks(&self) -> tr_bitfield { // [p6-fix: completion-state] a snapshot, see completion.rs
 //|     return tor_.completion_.blocks();
-// SAFETY: tor_ is the live torrent this helper was made from.
-return unsafe { (*self.tor_).completion_.blocks() };
+return self.tor_.completion_.blocks();
 //| }
 }
 //|
@@ -7899,8 +7895,7 @@ return unsafe { (*self.tor_).completion_.blocks() };
 //| {
 pub fn load_blocks(&mut self, blocks: tr_bitfield) {
 //|     tor_.completion_.set_blocks(std::move(blocks));
-// SAFETY: tor_ is the live torrent this helper was made from.
-unsafe { (*self.tor_).completion_.set_blocks(blocks) };
+self.tor_.completion_.set_blocks(blocks);
 //| }
 }
 //|
@@ -7910,8 +7905,7 @@ unsafe { (*self.tor_).completion_.set_blocks(blocks) };
 //| {
 pub fn date_active(&self) -> i64 {
 //|     return tor_.date_active_;
-// SAFETY: tor_ is the live torrent this helper was made from.
-return unsafe { (*self.tor_).date_active_ };
+return self.tor_.date_active_;
 //| }
 }
 //|
@@ -7921,8 +7915,7 @@ return unsafe { (*self.tor_).date_active_ };
 //| {
 pub fn date_added(&self) -> i64 {
 //|     return tor_.date_added_;
-// SAFETY: tor_ is the live torrent this helper was made from.
-return unsafe { (*self.tor_).date_added_ };
+return self.tor_.date_added_;
 //| }
 }
 //|
@@ -7930,8 +7923,7 @@ return unsafe { (*self.tor_).date_added_ };
 //| {
 pub fn load_date_added(&mut self, when: i64) {
 //|     tor_.date_added_ = when;
-// SAFETY: tor_ is the live torrent this helper was made from.
-unsafe { (*self.tor_).date_added_ = when };
+self.tor_.date_added_ = when;
 //| }
 }
 //|
@@ -7941,8 +7933,7 @@ unsafe { (*self.tor_).date_added_ = when };
 //| {
 pub fn date_done(&self) -> i64 {
 //|     return tor_.date_done_;
-// SAFETY: tor_ is the live torrent this helper was made from.
-return unsafe { (*self.tor_).date_done_ };
+return self.tor_.date_done_;
 //| }
 }
 //|
@@ -7950,8 +7941,7 @@ return unsafe { (*self.tor_).date_done_ };
 //| {
 pub fn load_date_done(&mut self, when: i64) {
 //|     tor_.date_done_ = when;
-// SAFETY: tor_ is the live torrent this helper was made from.
-unsafe { (*self.tor_).date_done_ = when };
+self.tor_.date_done_ = when;
 //| }
 }
 //|
@@ -7961,8 +7951,7 @@ unsafe { (*self.tor_).date_done_ = when };
 //| {
 pub fn seconds_downloading(&self, now: i64) -> i64 {
 //|     return tor_.seconds_downloading(now);
-// SAFETY: tor_ is the live torrent this helper was made from.
-return unsafe { (*self.tor_).seconds_downloading(now) };
+return self.tor_.seconds_downloading(now);
 //| }
 }
 //|
@@ -7970,8 +7959,7 @@ return unsafe { (*self.tor_).seconds_downloading(now) };
 //| {
 pub fn load_seconds_downloading_before_current_start(&mut self, when: i64) {
 //|     tor_.seconds_downloading_before_current_start_ = when;
-// SAFETY: tor_ is the live torrent this helper was made from.
-unsafe { (*self.tor_).seconds_downloading_before_current_start_ = when };
+self.tor_.seconds_downloading_before_current_start_ = when;
 //| }
 }
 //|
@@ -7981,8 +7969,7 @@ unsafe { (*self.tor_).seconds_downloading_before_current_start_ = when };
 //| {
 pub fn seconds_seeding(&self, now: i64) -> i64 {
 //|     return tor_.seconds_seeding(now);
-// SAFETY: tor_ is the live torrent this helper was made from.
-return unsafe { (*self.tor_).seconds_seeding(now) };
+return self.tor_.seconds_seeding(now);
 //| }
 }
 //|
@@ -7990,8 +7977,7 @@ return unsafe { (*self.tor_).seconds_seeding(now) };
 //| {
 pub fn load_seconds_seeding_before_current_start(&mut self, when: i64) {
 //|     tor_.seconds_seeding_before_current_start_ = when;
-// SAFETY: tor_ is the live torrent this helper was made from.
-unsafe { (*self.tor_).seconds_seeding_before_current_start_ = when };
+self.tor_.seconds_seeding_before_current_start_ = when;
 //| }
 }
 //|
@@ -8001,8 +7987,7 @@ unsafe { (*self.tor_).seconds_seeding_before_current_start_ = when };
 //| {
 pub fn load_download_dir(&mut self, dir: &[u8]) {
 //|     bool const is_current_dir = tor_.current_dir_ == tor_.download_dir_;
-// SAFETY: tor_ is the live torrent this helper was made from.
-let tor = unsafe { &mut *self.tor_ };
+let tor = &mut *self.tor_;
 let is_current_dir = tor.current_dir_ == tor.download_dir_;
 //|     tor_.download_dir_ = dir;
 tor.download_dir_.operator_assign__2(dir);
@@ -8020,8 +8005,7 @@ tor.current_dir_ = tor.download_dir_;
 //| {
 pub fn load_incomplete_dir(&mut self, dir: &[u8]) {
 //|     bool const is_current_dir = tor_.current_dir_ == tor_.incomplete_dir_;
-// SAFETY: tor_ is the live torrent this helper was made from.
-let tor = unsafe { &mut *self.tor_ };
+let tor = &mut *self.tor_;
 let is_current_dir = tor.current_dir_ == tor.incomplete_dir_;
 //|     tor_.incomplete_dir_ = dir;
 tor.incomplete_dir_.operator_assign__2(dir);
@@ -8041,8 +8025,7 @@ tor.current_dir_ = tor.incomplete_dir_;
 //| {
 pub fn load_start_when_stable(&mut self, val: bool) {
 //|     tor_.start_when_stable_ = val;
-// SAFETY: tor_ is the live torrent this helper was made from.
-unsafe { (*self.tor_).start_when_stable_ = val };
+self.tor_.start_when_stable_ = val;
 //| }
 }
 //|
@@ -8050,8 +8033,7 @@ unsafe { (*self.tor_).start_when_stable_ = val };
 //| {
 pub fn start_when_stable(&self) -> bool {
 //|     return tor_.start_when_stable_;
-// SAFETY: tor_ is the live torrent this helper was made from.
-return unsafe { (*self.tor_).start_when_stable_ };
+return self.tor_.start_when_stable_;
 //| }
 }
 //|
@@ -8061,8 +8043,7 @@ return unsafe { (*self.tor_).start_when_stable_ };
 //| {
 pub fn file_mtimes(&self) -> &Vec<i64> {
 //|     return tor_.file_mtimes_;
-// SAFETY: tor_ is the live torrent this helper was made from.
-return unsafe { &(*self.tor_).file_mtimes_ };
+return &self.tor_.file_mtimes_;
 //| }
 }
 }

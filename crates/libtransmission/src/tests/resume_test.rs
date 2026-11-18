@@ -42,6 +42,7 @@ use std::ffi::c_char;
 use crate::torrent_metainfo::*;
 //| #include <libtransmission/torrent.h>
 use crate::torrent::*;
+use crate::resume;
 //| #include <libtransmission/tr-strbuf.h>
 use crate::tr_strbuf::*;
 //| #include <libtransmission/variant.h>
@@ -921,4 +922,21 @@ TEST_F!(ResumeTest, oversizedBlocksBlobNeedsVerify, |this| {
     // SAFETY: tor is the torrent torrentInit() just added, which the session keeps alive until the test ends.
     let tor = unsafe { &*tor };
     EXPECT_FALSE!(tor.has_all());
+});
+// Safe ResumeHelper path (UNS-07): the helper borrows the torrent exclusively and resume::save/load take the helper only.
+TEST_F!(ResumeTest, resumeHelperSafePathRoundTrip, |this| {
+    let file_sizes: Vec<u64> = vec![1, 1];
+    let tor = this.torrentInit(&file_sizes, savedFilenames(&canonicalSubpaths(file_sizes.len())));
+    // tor is the torrent torrentInit() just added, which the session keeps alive until the test ends; no other reference to it is used while the helper lives
+    let mut helper = tr_torrent__ResumeHelper::new(torrent_from_ptr_mut(tor));
+    helper.load_date_added(12345);
+    EXPECT_EQ!(12345, helper.date_added());
+    resume::save(&mut helper);
+    helper.load_date_added(1);
+    EXPECT_EQ!(1, helper.date_added());
+    let ctor = tr_ctorNew(this.base.session());
+    let loaded = resume::load(&mut helper, resume::All, &ctor);
+    EXPECT_NE!(0, loaded);
+    EXPECT_EQ!(12345, helper.date_added());
+    tr_ctorFree(ctor);
 });
