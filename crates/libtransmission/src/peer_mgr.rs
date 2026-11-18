@@ -2315,6 +2315,7 @@ unsafe { self.peer_disconnect.emit((self.tor, (*peer.get_unsized()).has() as *co
 //|         auto const& peer_info = peer->peer_info;
 // SAFETY: peer is a live peer of this swarm, as in upstream
 let peer_info = unsafe { &(*peer.get_unsized()).base_peer_msgs_mut().peer_info };
+//|         TR_ASSERT(peer_info);
 //|
 //|         --stats.peer_count;
 {
@@ -2462,7 +2463,10 @@ self.stats.borrow_mut().known_peer_from_count[i] = n.saturating_add(1);
 //|
 //|         mark_all_upload_only_flag_dirty();
 self.mark_all_upload_only_flag_dirty();
+//|
+//|         return peer_info;
 return peer_info.unwrap();
+//|     }
 } }
 //|
 //|     static void peer_callback_bt(tr_peerMsgs* const msgs, tr_peer_event const& event, void* const vs)
@@ -4017,7 +4021,8 @@ mod handshake_helpers {
 //|     std::shared_ptr<tr_peer_info> peer_info,
 //|     tr_peer_id_t peer_id)
 //| {
-pub fn create_bit_torrent_peer(tor: &mut tr_torrent, //|     TR_ASSERT(peer_info);
+pub fn create_bit_torrent_peer(tor: &mut tr_torrent,
+//|     TR_ASSERT(peer_info);
 io: shim::SharedPtr<tr_peerIo>, peer_info: PeerInfoPtr, peer_id: tr_peer_id_t) {
 //|     TR_ASSERT(tor.swarm != nullptr);
     TR_ASSERT!(!tor.swarm.is_null());
@@ -6749,7 +6754,8 @@ let peer_io = unsafe { tr_peerIo::new_outgoing(session, Some(&(*session).top_ban
 //|     {
 if peer_io.is_null() {
 //|         tr_logAddTraceSwarm(s, fmt::format("peerIo not created; marking peer {} as unreachable", peer_info.display_name()));
-tr_logAddTraceSwarm!(s, bformat!("peerIo not created; marking peer {} as unreachable", //|         peer_info.set_connectable(false);
+tr_logAddTraceSwarm!(s, bformat!("peerIo not created; marking peer {} as unreachable",
+//|         peer_info.set_connectable(false);
 //|         peer_info.on_fruitless_connection();
 shim::B(&peer_info.borrow().display_name())));
 peer_info.borrow_mut().set_connectable(false);
