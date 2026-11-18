@@ -82,6 +82,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Where: `docker/daemon/Dockerfile` (builder and runtime stages), new `docker/daemon/sbom.jq`, `docker/daemon/Dockerfile.dockerignore` (allow entry), `scripts/docker-smoke.sh` (file exists; `jq -e '.bomFormat == "CycloneDX"'`; contains `daemon` and `serde`; component count).
 - Risks: duplicate crate names (key by package id, not name); missing license fields (omit the entry, do not invent one).
 - Low-medium · image build both platforms, docker-smoke both platforms, docker-ci (hash unchanged outside sbom.jq), determinism check (two builds give an identical file) · IMG labels (dd331bc5) · n · sonnet · M
+- Status (A47, D-5303): done in A47 (4d070989, fc81fdf1); smoke checks `daemon` and `libc` instead of `serde` (no serde crate); gate: see D-5390.
 
 ### HK-17 amd64 emulated test lane (BUG-71, D-5050)
 - What: a script option that runs `cargo test --workspace` under linux/amd64 emulation: throwaway `FROM rust:1.100.0-trixie` amd64 image with the apt build deps; check `uname -m` is x86_64 first (recipe: ci-logs/test-A44-CHAR-amd64.log). Run with every checkpoint docker-ci. Why: the amd64 test suite never ran in docker-ci, so the three phase5_regress char tests failed on amd64 from D-1663 until BUG-71. Cold build about 7 min.

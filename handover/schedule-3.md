@@ -76,7 +76,7 @@ Only unmet deps are listed. "C40" = waits for track C's cell.
 | RS-17 | RS-02..16 | all tests | W | M |
 | DC-01→02→03→04→05 | all RS | removal log; crates; transmission.rs public API; sys crates (CG); final | 02, 03: W | M, M, M, S, M |
 | HK-15 | done (A47, D-5302) | docker/daemon/entrypoint.sh, scripts/docker-smoke.sh, image docs | | S
-| HK-16 | IMG labels (dd331bc5, branch A44) | docker/daemon/Dockerfile, docker/daemon/sbom.jq (new), Dockerfile.dockerignore, scripts/docker-smoke.sh | | M
+| HK-16 | done (A47, D-5303) | docker/daemon/Dockerfile, docker/daemon/sbom.jq (new), Dockerfile.dockerignore, scripts/docker-smoke.sh | | M
 | HK-17 | done (A47, D-5301) | scripts/docker-ci.sh or scripts/amd64-tests.sh | | S
 | PORT-01 | RW-09 and RW-24 take the curl lines; torrent_files after BUG-55c; blocklist after UNS-14; shim/fmt.rs after BUG-50b rest and UNS-03 | web.rs, remote.rs, file_posix.rs, file_capacity.rs, torrent_files.rs, makemeta.rs, blocklist.rs, shim/fmt.rs | | S
 | PORT-02 | none (only if the OWNER declares 32-bit in scope) | docker/dev image, scripts/ | | M
