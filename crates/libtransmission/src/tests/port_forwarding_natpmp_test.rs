@@ -320,3 +320,155 @@ log: sendnewportmappingrequest succeeded (12)
 log: readnatpmpresponseorretry failed. Natpmp returned -53 (nat-pmp server out of resources); errno is <leftover>
 pulse: state=0 local=0 advertised=0 renew_in=0
 "#;
+
+// ---- oracle: the safe client against the vendored libnatpmp (tr-libnatpmp-sys), same datagrams in, same codes out ----
+
+/// The raw libnatpmp, behind one small safe surface.
+struct Oracle(tr_libnatpmp_sys::natpmp_t);
+
+impl Oracle {
+    fn new(gateway: Ipv4Addr) -> Self {
+        // SAFETY: natpmp_t is a plain C struct; initnatpmp overwrites it completely.
+        let mut raw: tr_libnatpmp_sys::natpmp_t = unsafe { std::mem::zeroed() };
+        // SAFETY: raw is a live natpmp_t; a forced gateway skips the route lookup.
+        let rc = unsafe { tr_libnatpmp_sys::initnatpmp(&mut raw, 1, u32::from_ne_bytes(gateway.octets())) };
+        assert_eq!(rc, 0);
+        Self(raw)
+    }
+
+    fn send_public(&mut self) -> i32 {
+        // SAFETY: self.0 was set up by initnatpmp.
+        unsafe { tr_libnatpmp_sys::sendpublicaddressrequest(&mut self.0) }
+    }
+
+    fn send_map(&mut self, protocol: i32, private: u16, public: u16, lifetime: u32) -> i32 {
+        // SAFETY: self.0 was set up by initnatpmp.
+        unsafe { tr_libnatpmp_sys::sendnewportmappingrequest(&mut self.0, protocol, private, public, lifetime) }
+    }
+
+    fn read(&mut self) -> (i32, u16, [u8; 4], u16, u16, u32) {
+        // SAFETY: natpmpresp_t is a plain C struct, zeroed before the call fills it.
+        let mut r: tr_libnatpmp_sys::natpmpresp_t = unsafe { std::mem::zeroed() };
+        // SAFETY: self.0 was set up by initnatpmp and r is a live local.
+        let rc = unsafe { tr_libnatpmp_sys::readnatpmpresponseorretry(&mut self.0, &mut r) };
+        if rc != 0 {
+            return (rc, 0, [0; 4], 0, 0, 0);
+        }
+        // SAFETY: r was filled by a successful read; the union arm is chosen by r.type.
+        unsafe {
+            if r.type_ == 0 {
+                (rc, r.type_, r.pnu.publicaddress.addr.s_addr.to_ne_bytes(), 0, 0, 0)
+            } else {
+                (rc, r.type_, [0; 4], r.pnu.newportmapping.privateport, r.pnu.newportmapping.mappedpublicport, r.pnu.newportmapping.lifetime)
+            }
+        }
+    }
+}
+
+impl Drop for Oracle {
+    fn drop(&mut self) {
+        // SAFETY: self.0 was set up by initnatpmp and is closed once, here.
+        unsafe { tr_libnatpmp_sys::closenatpmp(&mut self.0) };
+    }
+}
+
+#[test]
+fn natpmp_error_strings_match_libnatpmp() {
+    for code in -200..=10 {
+        // SAFETY: strnatpmperr returns a static NUL-terminated string.
+        let want = unsafe { std::ffi::CStr::from_ptr(tr_libnatpmp_sys::strnatpmperr(code)) }.to_str().unwrap();
+        assert_eq!(strnatpmperr(code), want, "code {}", code);
+    }
+}
+
+/// Runs one request/reply exchange through the safe client and the oracle: (request bytes, read result) of each.
+fn exchange(public: bool, protocol: i32, ports: (u16, u16), lifetime: u32, reply: &[u8]) -> [(Vec<u8>, String); 2] {
+    let mut results = Vec::new();
+    for use_oracle in [false, true] {
+        let gateway = UdpSocket::bind((Ipv4Addr::LOCALHOST, 5351)).expect("bind 127.0.0.1:5351");
+        gateway.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut safe = natpmp_client::new();
+        let mut oracle = None;
+        let sent = if use_oracle {
+            let mut o = Oracle::new(Ipv4Addr::LOCALHOST);
+            let rc = if public { o.send_public() } else { o.send_map(protocol, ports.0, ports.1, lifetime) };
+            oracle = Some(o);
+            rc
+        } else {
+            assert_eq!(safe.init(Some(Ipv4Addr::LOCALHOST)), 0);
+            if public { safe.send_public_address_request() } else { safe.send_new_port_mapping_request(protocol, ports.0, ports.1, lifetime) }
+        };
+        if sent < 0 {
+            results.push((Vec::new(), format!("send {}", sent)));
+            continue;
+        }
+        let mut buf = [0u8; 64];
+        let (len, from) = gateway.recv_from(&mut buf).expect("request datagram");
+        let request = buf[..len].to_vec();
+        gateway.send_to(reply, from).unwrap();
+        let mut outcome = String::new();
+        for _ in 0..500 {
+            std::thread::sleep(Duration::from_millis(1));
+            let (rc, summary) = match oracle.as_mut() {
+                Some(o) => {
+                    let (rc, kind, addr, private, public_port, life) = o.read();
+                    (rc, format!("{} kind={} addr={:?} private={} public={} lifetime={}", rc, kind, addr, private, public_port, life))
+                }
+                None => {
+                    let mut r = natpmp_response::default();
+                    let rc = safe.read_response_or_retry(&mut r);
+                    let (kind, addr, private, public_port, life) = if rc == 0 { (r.kind, r.public_address.octets(), r.private_port, r.mapped_public_port, r.lifetime) } else { (0, [0; 4], 0, 0, 0) };
+                    let (private, public_port, life) = if rc == 0 && r.kind == 0 { (0, 0, 0) } else { (private, public_port, life) };
+                    let addr = if rc == 0 && r.kind == 0 { addr } else { [0; 4] };
+                    (rc, format!("{} kind={} addr={:?} private={} public={} lifetime={}", rc, kind, addr, private, public_port, life))
+                }
+            };
+            outcome = summary;
+            if rc != NATPMP_TRYAGAIN {
+                break;
+            }
+        }
+        results.push((request, outcome));
+    }
+    let second = results.pop().unwrap();
+    let first = results.pop().unwrap();
+    [first, second]
+}
+
+#[test]
+fn natpmp_client_matches_libnatpmp() {
+    let _g = SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut cases: Vec<(bool, i32, (u16, u16), u32, Vec<u8>)> = Vec::new();
+    for (public, protocol) in [(true, NATPMP_PROTOCOL_TCP), (false, NATPMP_PROTOCOL_TCP), (false, NATPMP_PROTOCOL_UDP), (false, 3), (false, 0)] {
+        let ports = (51413u16, 40000u16);
+        let lifetime = 3600u32;
+        // replies: every version, opcode and result code a gateway may send, for the matching and a foreign private port
+        for version in [0u8, 1] {
+            for opcode in [127u8, 128, 129, 130, 131] {
+                for code in [0u16, 1, 2, 3, 4, 5, 6, 300] {
+                    for private in [ports.0, ports.0 + 1] {
+                        let mut r = vec![version, opcode];
+                        r.extend_from_slice(&code.to_be_bytes());
+                        r.extend_from_slice(&77u32.to_be_bytes());
+                        if opcode == 128 {
+                            r.extend_from_slice(&[203, 0, 113, 9]);
+                        } else {
+                            r.extend_from_slice(&private.to_be_bytes());
+                            r.extend_from_slice(&40001u16.to_be_bytes());
+                            r.extend_from_slice(&7200u32.to_be_bytes());
+                        }
+                        cases.push((public, protocol, ports, lifetime, r));
+                    }
+                }
+            }
+        }
+    }
+    let mut failures = Vec::new();
+    for (public, protocol, ports, lifetime, reply) in &cases {
+        let [safe, oracle] = exchange(*public, *protocol, *ports, *lifetime, reply);
+        if safe != oracle {
+            failures.push(format!("public={} protocol={} reply={:?}: safe {:?} oracle {:?}", public, protocol, reply, safe, oracle));
+        }
+    }
+    assert!(failures.is_empty(), "{} of {} cases differ, first: {}", failures.len(), cases.len(), failures.first().unwrap());
+}

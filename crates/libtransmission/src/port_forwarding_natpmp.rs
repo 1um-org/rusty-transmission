@@ -16,12 +16,10 @@ use crate::*;
 // [no-equivalent: include restriction]
 //|
 //| #include <ctime> // time_t
-use libc;
 //| #include <cstdint>
 // [no-equivalent: #include of C/C++ standard library]
 //|
 //| #include "natpmp.h"
-use tr_libnatpmp_sys::*;
 //|
 //| #include "libtransmission/transmission.h" // tr_port_forwarding_state
 use crate::transmission::*;
@@ -37,9 +35,8 @@ use crate::net::*;
 //|     {
 impl tr_natpmp {
     pub fn new() -> Self {
-        let mut this = Self {
-            // SAFETY: natpmp_t is a plain C struct; all-zero bytes are its value-initialised form (`= {}`)
-            natpmp_: unsafe { std::mem::zeroed() },
+        let this = Self {
+            natpmp_: natpmp_client::new(),
             local_port_: tr_port::new(),
             advertised_port_: tr_port::new(),
             renew_time_: 0,
@@ -50,7 +47,7 @@ impl tr_natpmp {
             forced_gateway_: None,
         };
 //|         natpmp_.s = static_cast<decltype(natpmp_.s)>(TR_BAD_SOCKET);
-        this.natpmp_.s = TR_BAD_SOCKET as i32;
+        // [no-equivalent: the client holds no socket until it is initialised]
 //|     }
         this
     }
@@ -58,14 +55,9 @@ impl tr_natpmp {
 //|
 //|     ~tr_natpmp()
 //|     {
-impl Drop for tr_natpmp {
-    fn drop(&mut self) {
 //|         closenatpmp(&natpmp_);
-        // SAFETY: natpmp_ was set up by initnatpmp (or left zeroed) and is closed once, here
-        unsafe { closenatpmp(&mut self.natpmp_ as *mut natpmp_t) };
+// [no-equivalent: the socket of the client closes when it is dropped]
 //|     }
-    }
-}
 //|
 //|     tr_natpmp(tr_natpmp const&) = delete;
 // [no-equivalent: deleted special member]
@@ -111,25 +103,25 @@ pub struct tr_natpmp__PulseResult {
 //|     enum class State : uint8_t
 //|     {
 //|         Idle,
-impl tr_natpmp__State { const Idle: tr_natpmp__State = tr_natpmp__State(0); }
 //|         Err,
-impl tr_natpmp__State { const Err: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Idle.0 + 1); }
 //|         Discover,
-impl tr_natpmp__State { const Discover: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Err.0 + 1); }
 //|         RecvPub,
-impl tr_natpmp__State { const RecvPub: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::Discover.0 + 1); }
 //|         SendMap,
-impl tr_natpmp__State { const SendMap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::RecvPub.0 + 1); }
 //|         RecvMap,
-impl tr_natpmp__State { const RecvMap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::SendMap.0 + 1); }
 //|         SendUnmap,
-impl tr_natpmp__State { const SendUnmap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::RecvMap.0 + 1); }
 //|         RecvUnmap
-impl tr_natpmp__State { const RecvUnmap: tr_natpmp__State = tr_natpmp__State(tr_natpmp__State::SendUnmap.0 + 1); }
 //|     };
-#[repr(transparent)]
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-struct tr_natpmp__State(u8);
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum tr_natpmp__State {
+    Idle,
+    Err,
+    Discover,
+    RecvPub,
+    SendMap,
+    RecvMap,
+    SendUnmap,
+    RecvUnmap,
+}
 //|
 //|     static constexpr auto LifetimeSecs = uint32_t{ 3600 };
 impl tr_natpmp { const LifetimeSecs: u32 = 3600; }
@@ -162,9 +154,8 @@ impl tr_natpmp { const CommandWaitSecs: i64 = 8; }
 //|     bool is_mapped_ = false;
 // [no-equivalent: field; see struct tr_natpmp below]
 //| };
-#[repr(C)]
 pub struct tr_natpmp {
-    natpmp_: natpmp_t,
+    natpmp_: natpmp_client,
     local_port_: tr_port,
     advertised_port_: tr_port,
     renew_time_: i64,
@@ -194,7 +185,6 @@ impl tr_natpmp {
 //|
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
-use std::ffi::{c_char, c_void};
 //| #include <cerrno>
 // [no-equivalent: #include of C/C++ standard library]
 //|
@@ -209,7 +199,6 @@ use std::ffi::{c_char, c_void};
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/util.h> /* evutil_inet_ntop() */
-use tr_libevent_sys::*;
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]
@@ -234,6 +223,9 @@ use crate::log::*;
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
 use crate::shim::{cstr_to_sv, B};
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::time::{Duration, Instant};
 //|
 //| namespace
 //| {
@@ -270,10 +262,9 @@ fn log_val(func: &'static str, ret: i32) {
 //|                 tr_strerror(errno)));
         // [deviation: port_forwarding_natpmp.002]
         let func_s = B(func.as_bytes());
-        // SAFETY: strnatpmperr returns a static NUL-terminated message
-        let natpmp_msg = B(unsafe { cstr_to_sv(strnatpmperr(ret)) });
+        let natpmp_msg = B(strnatpmperr(ret).as_bytes());
         let errno_val = shim::errno();
-        // SAFETY: tr_strerror returns a NUL-terminated message
+        // SAFETY: tr_strerror returns a NUL-terminated message (static or owned by libc).
         let strerr_msg = B(unsafe { cstr_to_sv(tr_strerror(errno_val)) });
         tr_logAddDebug!(bformat!(
             "{} failed. Natpmp returned {} ({}); errno is {} ({})",
@@ -314,211 +305,209 @@ impl tr_natpmp {
     pub fn pulse(&mut self, local_port: tr_port, is_enabled: bool) -> tr_natpmp__PulseResult {
 //|     if (is_enabled && state_ == State::Discover)
 //|     {
-        if is_enabled && self.state_ == tr_natpmp__State::Discover {
+        match self.state_ {
+            tr_natpmp__State::Discover if is_enabled => {
 //|         int val = initnatpmp(&natpmp_, 0, 0);
-            // SAFETY: natpmp_ is a field of this object and initnatpmp only writes to it
-            let mut val = unsafe { initnatpmp(&mut self.natpmp_ as *mut natpmp_t, self.forced_gateway_.is_some() as i32, self.forced_gateway_.map_or(0, |g| u32::from_ne_bytes(g.octets()))) };
+                let mut val = self.natpmp_.init(self.forced_gateway_);
 //|         log_val("initnatpmp", val);
-            log_val("initnatpmp", val);
+                log_val("initnatpmp", val);
 //|         val = sendpublicaddressrequest(&natpmp_);
-            // SAFETY: natpmp_ was initialised by initnatpmp above
-            val = unsafe { sendpublicaddressrequest(&mut self.natpmp_ as *mut natpmp_t) };
+                val = self.natpmp_.send_public_address_request();
 //|         log_val("sendpublicaddressrequest", val);
-            log_val("sendpublicaddressrequest", val);
+                log_val("sendpublicaddressrequest", val);
 //|         state_ = val < 0 ? State::Err : State::RecvPub;
-            self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvPub };
+                self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvPub };
 //|         has_discovered_ = true;
-            self.has_discovered_ = true;
+                self.has_discovered_ = true;
 //|         setCommandTime();
-            self.setCommandTime();
-//|     }
+                self.setCommandTime();
+            }
+            _ => {}
         }
+//|     }
 //|
 //|     if (state_ == State::RecvPub && canSendCommand())
 //|     {
-        if self.state_ == tr_natpmp__State::RecvPub && self.canSendCommand() {
+        match self.state_ {
+            tr_natpmp__State::RecvPub if self.canSendCommand() => {
 //|         natpmpresp_t response;
-            // SAFETY: natpmpresp_t is a plain C struct; it is zeroed before the reply is read into it
-            let mut response: natpmpresp_t = unsafe { std::mem::zeroed() };
 //|         auto const val = readnatpmpresponseorretry(&natpmp_, &response);
-            // SAFETY: natpmp_ is initialised and response is a live local
-            let val = unsafe { readnatpmpresponseorretry(&mut self.natpmp_ as *mut natpmp_t, &mut response as *mut natpmpresp_t) };
 //|         log_val("readnatpmpresponseorretry", val);
-            log_val("readnatpmpresponseorretry", val);
+                let (val, response) = self.recv_response();
 //|
 //|         if (val >= 0)
 //|         {
-            if val >= 0 {
+                if val >= 0 {
 //|             auto str = std::array<char, 128>{};
-                let mut str = [0u8; 128];
 //|             evutil_inet_ntop(AF_INET, &response.pnu.publicaddress.addr, std::data(str), std::size(str));
-                // SAFETY: response holds the public address just read, and str has the 128 bytes the size argument names
-                unsafe { evutil_inet_ntop(libc::AF_INET, &response.pnu.publicaddress.addr as *const _ as *const c_void, str.as_mut_ptr() as *mut c_char, str.len()) };
 //|             tr_logAddInfo(
 //|                 fmt::format(fmt::runtime(_("Found public address '{address}'")), fmt::arg("address", std::data(str))));
-                // [deviation: port_forwarding_natpmp.003]
-                // SAFETY: evutil_inet_ntop wrote a NUL-terminated string into str
-                let address_s = B(unsafe { cstr_to_sv(str.as_ptr() as *const c_char) });
-                tr_logAddInfo!(shim::fmt_runtime(__!(b"Found public address '{address}'"), &[("address", &address_s as &dyn std::fmt::Display)]));
+                    // [deviation: port_forwarding_natpmp.003]
+                    let address_s = response.public_address.to_string();
+                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Found public address '{address}'"), &[("address", &B(address_s.as_bytes()) as &dyn std::fmt::Display)]));
 //|             state_ = State::Idle;
-                self.state_ = tr_natpmp__State::Idle;
+                    self.state_ = tr_natpmp__State::Idle;
 //|         }
 //|         else if (val != NATPMP_TRYAGAIN)
 //|         {
-            } else if val != NATPMP_TRYAGAIN {
+                } else if val != NATPMP_TRYAGAIN {
 //|             state_ = State::Err;
-                self.state_ = tr_natpmp__State::Err;
+                    self.state_ = tr_natpmp__State::Err;
 //|         }
+                }
             }
-//|     }
+            _ => {}
         }
+//|     }
 //|
 //|     if ((state_ == State::Idle || state_ == State::Err) && is_mapped_ && (!is_enabled || local_port_ != local_port))
 //|     {
-        if (self.state_ == tr_natpmp__State::Idle || self.state_ == tr_natpmp__State::Err) && self.is_mapped_ && (!is_enabled || self.local_port_.operator_ne(&local_port)) {
+        match self.state_ {
+            tr_natpmp__State::Idle | tr_natpmp__State::Err if self.is_mapped_ && (!is_enabled || self.local_port_.operator_ne(&local_port)) => {
 //|         state_ = State::SendUnmap;
-            self.state_ = tr_natpmp__State::SendUnmap;
-//|     }
+                self.state_ = tr_natpmp__State::SendUnmap;
+            }
+            _ => {}
         }
+//|     }
 //|
 //|     if (state_ == State::SendUnmap && canSendCommand())
 //|     {
-        if self.state_ == tr_natpmp__State::SendUnmap && self.canSendCommand() {
+        match self.state_ {
+            tr_natpmp__State::SendUnmap if self.canSendCommand() => {
 //|         auto const val = sendnewportmappingrequest(
 //|             &natpmp_,
 //|             NATPMP_PROTOCOL_TCP,
 //|             local_port_.host(),
 //|             advertised_port_.host(),
 //|             0);
-            // SAFETY: natpmp_ is initialised and this call only reads it
-            // [deviation: port_forwarding_natpmp.007]
-            let val = unsafe { sendnewportmappingrequest(&mut self.natpmp_ as *mut natpmp_t, NATPMP_PROTOCOL_TCP as i32, self.local_port_.host(), self.advertised_port_.host(), 0) };
 //|         log_val("sendnewportmappingrequest", val);
-            log_val("sendnewportmappingrequest", val);
+                // [deviation: port_forwarding_natpmp.007]
+                let val = self.send_mapping_request(self.local_port_.host(), self.advertised_port_.host(), 0);
 //|         state_ = val < 0 ? State::Err : State::RecvUnmap;
-            self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvUnmap };
+                self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvUnmap };
 //|         setCommandTime();
-            self.setCommandTime();
-//|     }
+                self.setCommandTime();
+            }
+            _ => {}
         }
+//|     }
 //|
 //|     if (state_ == State::RecvUnmap)
 //|     {
-        if self.state_ == tr_natpmp__State::RecvUnmap {
+        match self.state_ {
+            tr_natpmp__State::RecvUnmap => {
 //|         auto resp = natpmpresp_t{};
-            // SAFETY: natpmpresp_t is a plain C struct; it is zeroed before the reply is read into it
-            let mut resp: natpmpresp_t = unsafe { std::mem::zeroed() };
 //|         auto const val = readnatpmpresponseorretry(&natpmp_, &resp);
-            // SAFETY: natpmp_ is initialised and resp is a live local
-            let val = unsafe { readnatpmpresponseorretry(&mut self.natpmp_ as *mut natpmp_t, &mut resp as *mut natpmpresp_t) };
 //|         log_val("readnatpmpresponseorretry", val);
-            log_val("readnatpmpresponseorretry", val);
+                let (val, resp) = self.recv_response();
 //|
 //|         if (val >= 0)
 //|         {
-            if val >= 0 {
+                if val >= 0 {
 //|             auto const unmapped_port = tr_port::from_host(resp.pnu.newportmapping.privateport);
-                // SAFETY: resp was filled by readnatpmpresponseorretry with a port mapping reply
-                let unmapped_port = tr_port::from_host(unsafe { resp.pnu.newportmapping.privateport });
+                    let unmapped_port = tr_port::from_host(resp.private_port);
 //|
 //|             tr_logAddInfo(
 //|                 fmt::format(fmt::runtime(_("Port {port} is no longer forwarded")), fmt::arg("port", unmapped_port.host())));
-                // [deviation: port_forwarding_natpmp.004]
-                tr_logAddInfo!(shim::fmt_runtime(__!(b"Port {port} is no longer forwarded"), &[("port", &unmapped_port.host() as &dyn std::fmt::Display)]));
+                    // [deviation: port_forwarding_natpmp.004]
+                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Port {port} is no longer forwarded"), &[("port", &unmapped_port.host() as &dyn std::fmt::Display)]));
 //|
 //|             if (local_port_ == unmapped_port)
 //|             {
-                // [upstream-bug: UB-port_forwarding_natpmp-001]
+                    // [upstream-bug: UB-port_forwarding_natpmp-001]
 //|                 local_port_.clear();
 //|                 advertised_port_.clear();
 //|                 state_ = State::Idle;
 //|                 is_mapped_ = false;
 //|             }
-                // [deviation: port_forwarding_natpmp.008] BUG-43d: the if-body above lives in on_unmap_reply (testable seam), which also resends the unmap for another port's reply
-                self.on_unmap_reply(unmapped_port);
+                    // [deviation: port_forwarding_natpmp.008] BUG-43d: the if-body above lives in on_unmap_reply (testable seam), which also resends the unmap for another port's reply
+                    self.on_unmap_reply(unmapped_port);
 //|         }
 //|         else if (val != NATPMP_TRYAGAIN)
 //|         {
-            } else if val != NATPMP_TRYAGAIN {
+                } else if val != NATPMP_TRYAGAIN {
 //|             state_ = State::Err;
-                self.state_ = tr_natpmp__State::Err;
+                    self.state_ = tr_natpmp__State::Err;
 //|         }
+                }
             }
-//|     }
+            _ => {}
         }
+//|     }
 //|
 //|     if ((state_ == State::Idle || state_ == State::Err) &&
 //|         (is_mapped_ ? tr_time() >= renew_time_ : is_enabled && has_discovered_))
 //|     {
-        if (self.state_ == tr_natpmp__State::Idle || self.state_ == tr_natpmp__State::Err) && (if self.is_mapped_ { tr_time() >= self.renew_time_ } else { is_enabled && self.has_discovered_ }) {
+        match self.state_ {
+            tr_natpmp__State::Idle | tr_natpmp__State::Err if if self.is_mapped_ { tr_time() >= self.renew_time_ } else { is_enabled && self.has_discovered_ } => {
 //|         state_ = State::SendMap;
-            self.state_ = tr_natpmp__State::SendMap;
-//|     }
+                self.state_ = tr_natpmp__State::SendMap;
+            }
+            _ => {}
         }
+//|     }
 //|
 //|     if (state_ == State::SendMap && canSendCommand())
 //|     {
-        if self.state_ == tr_natpmp__State::SendMap && self.canSendCommand() {
+        match self.state_ {
+            tr_natpmp__State::SendMap if self.canSendCommand() => {
 //|         auto const val = sendnewportmappingrequest(
 //|             &natpmp_,
 //|             NATPMP_PROTOCOL_TCP,
 //|             local_port.host(),
 //|             local_port.host(),
 //|             LifetimeSecs);
-            // SAFETY: natpmp_ is initialised and this call only reads it
-            // [deviation: port_forwarding_natpmp.007]
-            let val = unsafe { sendnewportmappingrequest(&mut self.natpmp_ as *mut natpmp_t, NATPMP_PROTOCOL_TCP as i32, local_port.host(), local_port.host(), Self::LifetimeSecs) };
 //|         log_val("sendnewportmappingrequest", val);
-            log_val("sendnewportmappingrequest", val);
+                // [deviation: port_forwarding_natpmp.007]
+                let val = self.send_mapping_request(local_port.host(), local_port.host(), Self::LifetimeSecs);
 //|         state_ = val < 0 ? State::Err : State::RecvMap;
-            self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvMap };
+                self.state_ = if val < 0 { tr_natpmp__State::Err } else { tr_natpmp__State::RecvMap };
 //|         setCommandTime();
-            self.setCommandTime();
-//|     }
+                self.setCommandTime();
+            }
+            _ => {}
         }
+//|     }
 //|
 //|     if (state_ == State::RecvMap)
 //|     {
-        if self.state_ == tr_natpmp__State::RecvMap {
+        match self.state_ {
+            tr_natpmp__State::RecvMap => {
 //|         auto resp = natpmpresp_t{};
-            // SAFETY: natpmpresp_t is a plain C struct; it is zeroed before the reply is read into it
-            let mut resp: natpmpresp_t = unsafe { std::mem::zeroed() };
 //|         auto const val = readnatpmpresponseorretry(&natpmp_, &resp);
-            // SAFETY: natpmp_ is initialised and resp is a live local
-            let val = unsafe { readnatpmpresponseorretry(&mut self.natpmp_ as *mut natpmp_t, &mut resp as *mut natpmpresp_t) };
 //|         log_val("readnatpmpresponseorretry", val);
-            log_val("readnatpmpresponseorretry", val);
+                let (val, resp) = self.recv_response();
 //|
 //|         if (val >= 0)
 //|         {
-            if val >= 0 {
+                if val >= 0 {
 //|             state_ = State::Idle;
-                self.state_ = tr_natpmp__State::Idle;
+                    self.state_ = tr_natpmp__State::Idle;
 //|             is_mapped_ = true;
-                self.is_mapped_ = true;
+                    self.is_mapped_ = true;
 //|             renew_time_ = tr_time() + (resp.pnu.newportmapping.lifetime / 2);
-                // SAFETY: resp was filled by readnatpmpresponseorretry with a port mapping reply
-                self.renew_time_ = tr_time() + (unsafe { resp.pnu.newportmapping.lifetime } / 2) as i64;
+                    self.renew_time_ = tr_time() + (resp.lifetime / 2) as i64;
 //|             local_port_ = tr_port::from_host(resp.pnu.newportmapping.privateport);
-                // SAFETY: resp was filled by readnatpmpresponseorretry with a port mapping reply
-                self.local_port_ = tr_port::from_host(unsafe { resp.pnu.newportmapping.privateport });
+                    self.local_port_ = tr_port::from_host(resp.private_port);
 //|             advertised_port_ = tr_port::from_host(resp.pnu.newportmapping.mappedpublicport);
-                // SAFETY: resp was filled by readnatpmpresponseorretry with a port mapping reply
-                self.advertised_port_ = tr_port::from_host(unsafe { resp.pnu.newportmapping.mappedpublicport });
+                    self.advertised_port_ = tr_port::from_host(resp.mapped_public_port);
 //|             tr_logAddInfo(
 //|                 fmt::format(fmt::runtime(_("Port {port} forwarded successfully")), fmt::arg("port", local_port_.host())));
-                // [deviation: port_forwarding_natpmp.005]
-                tr_logAddInfo!(shim::fmt_runtime(__!(b"Port {port} forwarded successfully"), &[("port", &self.local_port_.host() as &dyn std::fmt::Display)]));
+                    // [deviation: port_forwarding_natpmp.005]
+                    tr_logAddInfo!(shim::fmt_runtime(__!(b"Port {port} forwarded successfully"), &[("port", &self.local_port_.host() as &dyn std::fmt::Display)]));
 //|         }
 //|         else if (val != NATPMP_TRYAGAIN)
 //|         {
-            } else if val != NATPMP_TRYAGAIN {
+                } else if val != NATPMP_TRYAGAIN {
 //|             state_ = State::Err;
-                self.state_ = tr_natpmp__State::Err;
+                    self.state_ = tr_natpmp__State::Err;
 //|         }
+                }
             }
-//|     }
+            _ => {}
         }
+//|     }
 //|
 //|     switch (state_)
 //|     {
@@ -573,6 +562,272 @@ impl tr_natpmp {
         } else {
             self.state_ = tr_natpmp__State::SendUnmap;
         }
+    }
+}
+
+// ---- safe NAT-PMP client (UNS-26): RFC 6886 over std UdpSocket, replacing the libnatpmp FFI ----
+
+/// `NATPMP_PORT`: the gateway listens for NAT-PMP requests on this UDP port.
+const NATPMP_PORT: u16 = 5351;
+/// `NATPMP_MAX_RETRIES`
+const NATPMP_MAX_RETRIES: u32 = 9;
+/// `NATPMP_PROTOCOL_TCP`
+pub(crate) const NATPMP_PROTOCOL_TCP: i32 = 2;
+/// `NATPMP_PROTOCOL_UDP`
+pub(crate) const NATPMP_PROTOCOL_UDP: i32 = 1;
+
+pub(crate) const NATPMP_TRYAGAIN: i32 = -100;
+const NATPMP_ERR_INVALIDARGS: i32 = -1;
+const NATPMP_ERR_SOCKETERROR: i32 = -2;
+const NATPMP_ERR_CANNOTGETGATEWAY: i32 = -3;
+const NATPMP_ERR_RECVFROM: i32 = -5;
+const NATPMP_ERR_NOPENDINGREQ: i32 = -6;
+const NATPMP_ERR_NOGATEWAYSUPPORT: i32 = -7;
+const NATPMP_ERR_CONNECTERR: i32 = -8;
+const NATPMP_ERR_WRONGPACKETSOURCE: i32 = -9;
+const NATPMP_ERR_SENDERR: i32 = -10;
+const NATPMP_ERR_FCNTLERROR: i32 = -11;
+const NATPMP_ERR_UNSUPPORTEDVERSION: i32 = -14;
+const NATPMP_ERR_UNSUPPORTEDOPCODE: i32 = -15;
+const NATPMP_ERR_UNDEFINEDERROR: i32 = -49;
+const NATPMP_ERR_NOTAUTHORIZED: i32 = -51;
+const NATPMP_ERR_NETWORKFAILURE: i32 = -52;
+const NATPMP_ERR_OUTOFRESOURCES: i32 = -53;
+const NATPMP_ERR_CLOSEERR: i32 = -4;
+const NATPMP_ERR_GETTIMEOFDAYERR: i32 = -12;
+
+/// `strnatpmperr`: the libnatpmp message of a return code (Unix wording).
+pub(crate) fn strnatpmperr(r: i32) -> &'static str {
+    match r {
+        NATPMP_ERR_INVALIDARGS => "invalid arguments",
+        NATPMP_ERR_SOCKETERROR => "socket() failed",
+        NATPMP_ERR_CANNOTGETGATEWAY => "cannot get default gateway ip address",
+        NATPMP_ERR_CLOSEERR => "close() failed",
+        NATPMP_ERR_RECVFROM => "recvfrom() failed",
+        NATPMP_ERR_NOPENDINGREQ => "no pending request",
+        NATPMP_ERR_NOGATEWAYSUPPORT => "the gateway does not support nat-pmp",
+        NATPMP_ERR_CONNECTERR => "connect() failed",
+        NATPMP_ERR_WRONGPACKETSOURCE => "packet not received from the default gateway",
+        NATPMP_ERR_SENDERR => "send() failed",
+        NATPMP_ERR_FCNTLERROR => "fcntl() failed",
+        NATPMP_ERR_GETTIMEOFDAYERR => "gettimeofday() failed",
+        NATPMP_ERR_UNSUPPORTEDVERSION => "unsupported nat-pmp version error from server",
+        NATPMP_ERR_UNSUPPORTEDOPCODE => "unsupported nat-pmp opcode error from server",
+        NATPMP_ERR_UNDEFINEDERROR => "undefined nat-pmp server error",
+        NATPMP_ERR_NOTAUTHORIZED => "not authorized",
+        NATPMP_ERR_NETWORKFAILURE => "network failure",
+        NATPMP_ERR_OUTOFRESOURCES => "nat-pmp server out of resources",
+        _ => "Unknown libnatpmp error",
+    }
+}
+
+/// The default gateway from the first `/proc/net/route` entry with destination 0 and a non-zero gateway.
+#[cfg(target_os = "linux")]
+fn default_gateway() -> Option<Ipv4Addr> {
+    let table = std::fs::read_to_string("/proc/net/route").ok()?;
+    table.lines().skip(1).find_map(|line| {
+        let mut cols = line.split_whitespace().skip(1);
+        let destination = u32::from_str_radix(cols.next()?, 16).ok()?;
+        let gateway = u32::from_str_radix(cols.next()?, 16).ok()?;
+        // The table prints the address as a native-endian word of the network-order bytes.
+        (destination == 0 && gateway != 0).then(|| Ipv4Addr::from(gateway.to_ne_bytes()))
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn default_gateway() -> Option<Ipv4Addr> {
+    None
+}
+
+/// What a NAT-PMP reply carried (`natpmpresp_t`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct natpmp_response {
+    pub(crate) kind: u16,
+    pub(crate) public_address: Ipv4Addr,
+    pub(crate) private_port: u16,
+    pub(crate) mapped_public_port: u16,
+    pub(crate) lifetime: u32,
+}
+
+impl Default for natpmp_response {
+    fn default() -> Self {
+        Self { kind: 0, public_address: Ipv4Addr::UNSPECIFIED, private_port: 0, mapped_public_port: 0, lifetime: 0 }
+    }
+}
+
+/// One NAT-PMP conversation with the gateway (`natpmp_t`): a connected non-blocking UDP socket and the pending request.
+pub(crate) struct natpmp_client {
+    socket: Option<UdpSocket>,
+    gateway: Ipv4Addr,
+    has_pending_request: bool,
+    pending_request: [u8; 12],
+    pending_request_len: usize,
+    try_number: u32,
+    retry_time: Instant,
+}
+
+impl natpmp_client {
+    pub(crate) fn new() -> Self {
+        Self {
+            socket: None,
+            gateway: Ipv4Addr::UNSPECIFIED,
+            has_pending_request: false,
+            pending_request: [0; 12],
+            pending_request_len: 0,
+            try_number: 0,
+            retry_time: Instant::now(),
+        }
+    }
+
+    /// `initnatpmp`: 0 or a negative `NATPMP_ERR_*`; `forced` replaces the default gateway lookup.
+    pub(crate) fn init(&mut self, forced: Option<Ipv4Addr>) -> i32 {
+        *self = Self::new();
+        let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) else {
+            return NATPMP_ERR_SOCKETERROR;
+        };
+        if socket.set_nonblocking(true).is_err() {
+            return NATPMP_ERR_FCNTLERROR;
+        }
+        let Some(gateway) = forced.or_else(default_gateway) else {
+            return NATPMP_ERR_CANNOTGETGATEWAY;
+        };
+        self.gateway = gateway;
+        if socket.connect(SocketAddrV4::new(gateway, NATPMP_PORT)).is_err() {
+            return NATPMP_ERR_CONNECTERR;
+        }
+        self.socket = Some(socket);
+        0
+    }
+
+    /// `sendpendingrequest`: the bytes sent, or `NATPMP_ERR_SENDERR`.
+    pub(crate) fn send_pending_request(&self) -> i32 {
+        match self.socket.as_ref().map(|s| s.send(&self.pending_request[..self.pending_request_len])) {
+            Some(Ok(n)) => n as i32,
+            _ => NATPMP_ERR_SENDERR,
+        }
+    }
+
+    /// `sendnatpmprequest`: first transmission of the pending request, retry timer 250 ms.
+    pub(crate) fn send_request(&mut self) -> i32 {
+        self.has_pending_request = true;
+        self.try_number = 1;
+        let n = self.send_pending_request();
+        self.retry_time = Instant::now() + Duration::from_millis(250);
+        n
+    }
+
+    /// `sendpublicaddressrequest` (RFC 6886 3.2: version 0, opcode 0).
+    pub(crate) fn send_public_address_request(&mut self) -> i32 {
+        self.pending_request[0] = 0;
+        self.pending_request[1] = 0;
+        self.pending_request_len = 2;
+        self.send_request()
+    }
+
+    /// `sendnewportmappingrequest` (RFC 6886 3.3: version 0, opcode 1 UDP or 2 TCP, big-endian ports and lifetime).
+    pub(crate) fn send_new_port_mapping_request(&mut self, protocol: i32, private_port: u16, public_port: u16, lifetime: u32) -> i32 {
+        if protocol != NATPMP_PROTOCOL_TCP && protocol != NATPMP_PROTOCOL_UDP {
+            return NATPMP_ERR_INVALIDARGS;
+        }
+        self.pending_request[0] = 0;
+        self.pending_request[1] = protocol as u8;
+        self.pending_request[2] = 0;
+        self.pending_request[3] = 0;
+        self.pending_request[4..6].copy_from_slice(&private_port.to_be_bytes());
+        self.pending_request[6..8].copy_from_slice(&public_port.to_be_bytes());
+        self.pending_request[8..12].copy_from_slice(&lifetime.to_be_bytes());
+        self.pending_request_len = 12;
+        self.send_request()
+    }
+
+    /// `readnatpmpresponse`: 0 with `response` filled, `NATPMP_TRYAGAIN`, or a negative `NATPMP_ERR_*`.
+    pub(crate) fn read_response(&mut self, response: &mut natpmp_response) -> i32 {
+        let Some(socket) = self.socket.as_ref() else {
+            return NATPMP_ERR_RECVFROM;
+        };
+        let mut buf = [0u8; 16];
+        let from = match socket.recv_from(&mut buf) {
+            Ok((_, from)) => from,
+            Err(e) if e.kind() == ErrorKind::WouldBlock => return NATPMP_TRYAGAIN,
+            Err(e) if e.kind() == ErrorKind::ConnectionRefused => return NATPMP_ERR_NOGATEWAYSUPPORT,
+            Err(_) => return NATPMP_ERR_RECVFROM,
+        };
+        if !matches!(from, SocketAddr::V4(a) if *a.ip() == self.gateway) {
+            return NATPMP_ERR_WRONGPACKETSOURCE;
+        }
+        let resultcode = u16::from_be_bytes([buf[2], buf[3]]);
+        if buf[0] != 0 {
+            return NATPMP_ERR_UNSUPPORTEDVERSION;
+        }
+        if !(128..=130).contains(&buf[1]) {
+            return NATPMP_ERR_UNSUPPORTEDOPCODE;
+        }
+        match resultcode {
+            0 => {}
+            1 => return NATPMP_ERR_UNSUPPORTEDVERSION,
+            2 => return NATPMP_ERR_NOTAUTHORIZED,
+            3 => return NATPMP_ERR_NETWORKFAILURE,
+            4 => return NATPMP_ERR_OUTOFRESOURCES,
+            5 => return NATPMP_ERR_UNSUPPORTEDOPCODE,
+            _ => return NATPMP_ERR_UNDEFINEDERROR,
+        }
+        response.kind = u16::from(buf[1] & 0x7f);
+        if buf[1] == 128 {
+            response.public_address = Ipv4Addr::new(buf[8], buf[9], buf[10], buf[11]);
+            return 0;
+        }
+        // A reply for another private port than our pending request is an old one: ignore it and keep waiting.
+        if self.pending_request[4..6] != buf[8..10] {
+            return NATPMP_TRYAGAIN;
+        }
+        response.private_port = u16::from_be_bytes([buf[8], buf[9]]);
+        response.mapped_public_port = u16::from_be_bytes([buf[10], buf[11]]);
+        response.lifetime = u32::from_be_bytes([buf[12], buf[13], buf[14], buf[15]]);
+        0
+    }
+
+    /// `readnatpmpresponseorretry`: as `read_response`, plus retransmission with exponential back-off while waiting.
+    pub(crate) fn read_response_or_retry(&mut self, response: &mut natpmp_response) -> i32 {
+        if !self.has_pending_request {
+            return NATPMP_ERR_NOPENDINGREQ;
+        }
+        let mut n = self.read_response(response);
+        if n >= 0 {
+            // A reply of another type answers an earlier request (latency, retries): keep waiting without a resend.
+            if self.pending_request[1] != response.kind as u8 {
+                n = NATPMP_TRYAGAIN;
+            } else {
+                self.has_pending_request = false;
+            }
+        } else if n == NATPMP_TRYAGAIN && Instant::now() >= self.retry_time {
+            if self.try_number >= NATPMP_MAX_RETRIES {
+                return NATPMP_ERR_NOGATEWAYSUPPORT;
+            }
+            self.retry_time += Duration::from_millis(250 * (1u64 << self.try_number));
+            self.try_number += 1;
+            let r = self.send_pending_request();
+            if r < 0 {
+                return r;
+            }
+        }
+        n
+    }
+}
+
+impl tr_natpmp {
+    // One send helper (log + return code) for both mapping and unmapping requests.
+    fn send_mapping_request(&mut self, private_port: u16, public_port: u16, lifetime: u32) -> i32 {
+        let val = self.natpmp_.send_new_port_mapping_request(NATPMP_PROTOCOL_TCP, private_port, public_port, lifetime);
+        log_val("sendnewportmappingrequest", val);
+        val
+    }
+
+    // One receive helper (log + return code + reply) for the three Recv states.
+    fn recv_response(&mut self) -> (i32, natpmp_response) {
+        let mut response = natpmp_response::default();
+        let val = self.natpmp_.read_response_or_retry(&mut response);
+        log_val("readnatpmpresponseorretry", val);
+        (val, response)
     }
 }
 

@@ -1,0 +1,137 @@
+
+running 1 test
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ----- transcript -----
+== map then unmap
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '203.0.113.7'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 51413 forwarded successfully
+pulse: state=4 local=51413 advertised=40000 renew_in=1800
+step: pulse(port=51413, enabled=true)
+pulse: state=4 local=51413 advertised=40000 renew_in=1800
+step: pulse(port=51413, enabled=false)
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 51413 is no longer forwarded
+pulse: state=1 local=0 advertised=0 renew_in=1800
+== public address refused with network failure
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry failed. Natpmp returned -52 (network failure); errno is <leftover>
+log: sendnewportmappingrequest succeeded (12)
+pulse: state=3 local=0 advertised=0 renew_in=0
+== reply for another private port is ignored
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '198.51.100.2'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 51413 forwarded successfully
+pulse: state=4 local=51413 advertised=51413 renew_in=300
+== reply of another type is ignored
+step: pulse(port=6881, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '192.0.2.55'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 6881 forwarded successfully
+pulse: state=4 local=6881 advertised=6881 renew_in=3600
+== first request is lost and retried
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '203.0.113.99'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry succeeded (0)
+log: Port 51413 forwarded successfully
+pulse: state=4 local=51413 advertised=51413 renew_in=1800
+== unsupported version
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry failed. Natpmp returned -14 (unsupported nat-pmp version error from server); errno is <leftover>
+log: sendnewportmappingrequest succeeded (12)
+pulse: state=3 local=0 advertised=0 renew_in=0
+== no gateway support (connection refused)
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry failed. Natpmp returned -7 (the gateway does not support nat-pmp); errno is 111 (Connection refused)
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry failed. Natpmp returned -7 (the gateway does not support nat-pmp); errno is 111 (Connection refused)
+pulse: state=0 local=0 advertised=0 renew_in=0
+== mapping refused with out of resources
+step: pulse(port=51413, enabled=true)
+log: initnatpmp succeeded (0)
+log: sendpublicaddressrequest succeeded (2)
+log: readnatpmpresponseorretry succeeded (0)
+log: Found public address '203.0.113.1'
+log: sendnewportmappingrequest succeeded (12)
+log: readnatpmpresponseorretry failed. Natpmp returned -53 (nat-pmp server out of resources); errno is <leftover>
+pulse: state=0 local=0 advertised=0 renew_in=0
+----- end -----
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 901 filtered out; finished in 0.85s
+
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 901 filtered out; finished in 0.86s
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 901 filtered out; finished in 0.85s
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 901 filtered out; finished in 0.84s
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 901 filtered out; finished in 0.83s
+----- together with timer and announcer_udp tests (shared tr_time clock, parallel) -----
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 25 passed; 0 failed; 2 ignored; 0 measured; 875 filtered out; finished in 5.59s
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 25 passed; 0 failed; 2 ignored; 0 measured; 875 filtered out; finished in 5.59s
+----- oracle and module tests (cargo test -- natpmp port_forwarding timer announcer_udp) -----
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::port_forwarding_natpmp_test::natpmp_client_matches_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+test result: ok. 34 passed; 0 failed; 2 ignored; 0 measured; 866 filtered out; finished in 47.89s
