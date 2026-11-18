@@ -7,7 +7,6 @@
 //| #include <cstddef> // size_t
 // [no-equivalent: #include of C++ standard library]
 use crate::*;
-use std::ffi::c_void;
 //| #include <future>
 // [no-equivalent: #include of C++ standard library]
 //| #include <string>
@@ -175,8 +174,12 @@ TEST_F!(TorrentMagnetTest, setMetadataPiece, |this| {
         // SAFETY: tor is live; run_in_session_thread() runs this closure on the session thread and returns only after it has finished
         unsafe { (*tor).maybe_start_metadata_transfer(metainfo_size as i64) };
 //|             tor->set_metadata_piece(0, std::data(metainfo_benc), metainfo_size);
-        // SAFETY: tor is live; metainfo_benc is owned by this closure and outlives the call
-        unsafe { (*tor).set_metadata_piece(0, metainfo_benc.as_ptr() as *const c_void, metainfo_size) };
+        // [BUG-55c] a wrong-length slice is rejected (no copy, no panic), then the real piece completes the metainfo
+        // SAFETY: tor is live; run_in_session_thread() runs this closure on the session thread and returns only after it has finished
+        unsafe {
+            (*tor).set_metadata_piece_slice(0, &metainfo_benc[..metainfo_size - 1]);
+            (*tor).set_metadata_piece_slice(0, &metainfo_benc);
+        }
 //|         });
     };
     // SAFETY: this.session_ is the live session; the call blocks until metadata_closure has run, so tor is valid throughout

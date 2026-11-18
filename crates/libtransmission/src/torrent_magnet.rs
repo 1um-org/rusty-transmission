@@ -638,9 +638,11 @@ impl tr_torrent {
 //| bool tr_metadata_download::set_metadata_piece(int64_t const piece, void const* const data, size_t const len)
 //| {
 impl tr_metadata_download {
-    pub fn set_metadata_piece(&mut self, piece: i64, data: *const c_void, len: usize) -> bool {
+    // [deviation: torrent_magnet.110] BUG-55c: `data: &[u8]` replaces `void const* data, size_t len` (len = data.len())
+    pub fn set_metadata_piece(&mut self, piece: i64, data: &[u8]) -> bool {
+        let len = data.len();
 //|     TR_ASSERT(data != nullptr);
-        TR_ASSERT!(!data.is_null());
+// [no-equivalent: a slice is never null]
 //|
 //|     // sanity test: is `piece` in range?
 //|     if (piece < 0 || piece >= piece_count_)
@@ -679,11 +681,7 @@ impl tr_metadata_download {
 //|     auto const offset = piece * MetadataPieceSize;
     let offset = piece * (MetadataPieceSize as i64);
 //|     std::copy_n(reinterpret_cast<char const*>(data), len, std::begin(metadata_) + offset);
-    // SAFETY: data points to len readable bytes, as the caller passes len == get_piece_length(piece)
-    let src = unsafe { shim::slice_from_raw_parts(data as *const u8, len) };
-    let dst = &mut self.metadata_[offset as usize..offset as usize + len];
-    // SAFETY: dst is a bounds-checked sub-range of len elements, and copy_n writes exactly len elements from src
-    unsafe { shim::copy_n(src, len, dst.as_mut_ptr()) };
+    self.metadata_[offset as usize..offset as usize + len].copy_from_slice(data);
 //|
 //|     needed.erase(iter);
     self.pieces_needed_.remove(iter.unwrap());
@@ -700,9 +698,12 @@ impl tr_metadata_download {
 //| void tr_torrent::set_metadata_piece(int64_t const piece, void const* const data, size_t const len)
 //| {
 impl tr_torrent {
-    pub fn set_metadata_piece(&mut self, piece: i64, data: *const c_void, len: usize) {
+    // [deviation: torrent_magnet.110] BUG-55c: slice form; the ptr+len form below is a thin wrapper kept only for
+    // peer_msgs.rs (held by another track), to be removed with its caller
+    pub fn set_metadata_piece_slice(&mut self, piece: i64, data: &[u8]) {
+        let len = data.len();
 //|     TR_ASSERT(data != nullptr);
-        TR_ASSERT!(!data.is_null());
+// [no-equivalent: a slice is never null]
 //|
 //|     tr_logAddDebugTor(this, fmt::format("got metadata piece {} of {} bytes", piece, len));
 // [deviation: torrent_magnet.007]
@@ -710,7 +711,7 @@ impl tr_torrent {
 //|
 //|     if (auto& m = metadata_download_; m && m->set_metadata_piece(piece, data, len))
 //|     {
-    { let m = &mut self.metadata_download_; if m.is_some() && m.as_mut().unwrap().set_metadata_piece(piece, data, len) {
+    { let m = &mut self.metadata_download_; if m.is_some() && m.as_mut().unwrap().set_metadata_piece(piece, data) {
 //|         tr_logAddDebugTor(this, fmt::format("we now have all the metainfo!"));
 // [deviation: torrent_magnet.008]
         tr_logAddDebugTor!(self, bformat!("we now have all the metainfo!"));
@@ -741,6 +742,14 @@ impl tr_torrent {
 //|     }
     } }
 //| }
+    }
+
+    /// Thin ptr+len wrapper over [`Self::set_metadata_piece_slice`] for peer_msgs.rs; `len` bytes at `data` must be readable.
+    pub fn set_metadata_piece(&mut self, piece: i64, data: *const c_void, len: usize) {
+        TR_ASSERT!(!data.is_null());
+        // SAFETY: the caller passes data pointing to len readable bytes (peer_msgs.rs: a sub-range of its message buffer)
+        let src = unsafe { shim::slice_from_raw_parts(data as *const u8, len) };
+        self.set_metadata_piece_slice(piece, src);
     }
 }
 //|
