@@ -379,6 +379,7 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
 //|     session->utp_context = ctx;
     (*session).utp_context = ctx;
 //|     session->utp_timer = session->timerMaker().create(timer_callback, session);
+    // SAFETY: the session outlives its timer (the timer is dropped before the session is freed), so the pointer is valid when the closure runs
     (*session).utp_timer = (*session).timerMaker().create__2(Box::new(move || unsafe { timer_callback(session) }));
 //|     restart_timer(session);
     restart_timer(&mut *session);

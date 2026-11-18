@@ -123,42 +123,49 @@ pub trait tr_dht__API {
     // [deviation: tr_dht.007] [deviation: tr_dht.026] BUG-43b (DHT-UDP-B4): the methods take raw pointers, so they carry a safety contract
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
+    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, num: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, num6: *mut i32) -> i32 {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         dht_get_nodes(sin, num, sin6, num6)
     }
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
+    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn nodes(&mut self, af: i32, good_return: *mut i32, dubious_return: *mut i32, cached_return: *mut i32, incoming_return: *mut i32) -> i32 {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         dht_nodes(af, good_return, dubious_return, cached_return, incoming_return)
     }
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
+    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         dht_periodic(buf, buflen, from, fromlen, tosleep, callback, closure)
     }
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
+    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
         // SAFETY: sa is the caller's socket address valid for salen bytes
         dht_ping_node(sa, salen)
     }
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
+    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         // SAFETY: id points to the 20-byte info hash, as upstream
         dht_search(id, port, af, callback, closure)
     }
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
+    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn init(&mut self, s: i32, s6: i32, id: *const u8, v: *const u8) -> i32 {
         // SAFETY: id and v are the caller's buffers, as upstream
         dht_init(s, s6, id, v)
     }
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
+    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn uninit(&mut self) -> i32 {
         // SAFETY: the dht library is initialised by this session, as upstream
         dht_uninit()
