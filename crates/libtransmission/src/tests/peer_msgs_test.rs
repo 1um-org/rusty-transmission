@@ -387,6 +387,7 @@ TEST!(PeerMsgs, boundsBlockRangeInPiece, {
 TEST_F!(SessionTest, bug38_entry_bitfield_payload_slice_path, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     ASSERT_TRUE!(!tor.is_null());
+    // SAFETY: tor is non-null (asserted above) and live for the whole test; piece_count only reads metainfo.
     let piece_count = unsafe { (*tor).piece_count() } as usize;
     let mut bits = vec![0u8; piece_count.div_ceil(8)];
     bits[0] = 0b1010_0000;

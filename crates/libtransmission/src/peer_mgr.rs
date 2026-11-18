@@ -6655,6 +6655,7 @@ return;
 //|         s->tor->info_hash(),
 //|         s->tor->is_seed(),
 //|         peer_supports_utp);
+// SAFETY: session and the torrent are live for this call, as upstream; peer_info is a live reference.
 let peer_io = unsafe { tr_peerIo::new_outgoing(session, Some(&(*session).top_bandwidth_), peer_info.listen_socket_address(), (*(*s).tor).info_hash(), (*(*s).tor).is_seed(), peer_supports_utp) };
 //|
 //|     if (!peer_io)
