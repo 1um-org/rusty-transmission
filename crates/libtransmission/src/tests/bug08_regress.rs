@@ -2,6 +2,7 @@
 // Filter, the empty-key rejection (UB-tr_arc4-001), and the in-place / skip forms that replace the raw-pointer calls.
 use crate::peer_mse::*;
 use crate::tr_arc4::tr_arc4;
+use crate::*;
 
 // RC4 test vector (RFC 6229 style / Wikipedia): key "Key", plaintext "Plaintext".
 const RC4_KEY: &[u8] = b"Key";
@@ -76,4 +77,46 @@ fn bug08_filter_skip_advances_keystream() {
     let mut rest2 = vec![0u8; 54];
     f2.decrypt(&data[10..], &mut rest2);
     assert_eq!(rest1, rest2);
+}
+
+// RC4 known answer, RFC 6229 key 0x0102030405, first 16 keystream bytes.
+#[test]
+fn bug08_arc4_rfc6229_keystream() {
+    let mut a = tr_arc4::new__2(&[1, 2, 3, 4, 5]).unwrap();
+    let zeros = [0u8; 16];
+    let mut out = [0u8; 16];
+    a.process(&zeros, &mut out);
+    assert_eq!(
+        out,
+        [0xb2, 0x39, 0x63, 0x05, 0xf0, 0x3d, 0xc0, 0x27, 0xcc, 0xc3, 0x52, 0x4a, 0x0a, 0x11, 0x18, 0xa8]
+    );
+}
+
+// Release-mode regression: Filter::{en,de}crypt_init must actually key RC4 (init was inside TR_ASSERT!, a no-op in
+// release). Known answer: RC4 keyed with SHA1("keyA" + secret + info_hash), first 1024 bytes discarded.
+#[test]
+fn bug08_filter_encrypt_init_keys_rc4_known_answer() {
+    let mut a = DH::new(&DH::randomPrivateKey());
+    let mut b = DH::new(&DH::randomPrivateKey());
+    a.setPeerPublicKey(&b.publicKey());
+    let hash = [9u8; 20];
+    let mut f = Filter::new();
+    f.encrypt_init(false, &a, &hash); // outgoing: "keyA"
+    let plain: Vec<u8> = (0u8..100).collect();
+    let mut out = vec![0u8; plain.len()];
+    f.encrypt(&plain, &mut out);
+    assert_ne!(out, plain);
+
+    let key = crate::crypto_utils::tr_sha1::digest((sv!("keyA"), a.secret(), &hash));
+    let mut r = tr_arc4::new__2(&key).unwrap();
+    r.discard(1024);
+    let mut expect = vec![0u8; plain.len()];
+    r.process(&plain, &mut expect);
+    assert_eq!(out, expect);
+
+    let mut g = Filter::new();
+    g.decrypt_init(true, &a, &hash); // incoming peer's outgoing stream also "keyA"
+    let mut back = vec![0u8; plain.len()];
+    g.decrypt(&out, &mut back);
+    assert_eq!(back, plain);
 }

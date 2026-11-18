@@ -502,7 +502,8 @@ impl Filter {
 //|     dec_active_ = true;
         self.dec_active_ = true;
 //|     dec_key_.init(std::data(buf), std::size(buf));
-        TR_ASSERT!(self.dec_key_.init(&buf));
+        let ok = self.dec_key_.init(&buf);
+        TR_ASSERT!(ok);
 //|     dec_key_.discard(1024);
         self.dec_key_.discard(1024);
 //| }
@@ -520,7 +521,8 @@ impl Filter {
 //|     enc_active_ = true;
         self.enc_active_ = true;
 //|     enc_key_.init(std::data(buf), std::size(buf));
-        TR_ASSERT!(self.enc_key_.init(&buf));
+        let ok = self.enc_key_.init(&buf);
+        TR_ASSERT!(ok);
 //|     enc_key_.discard(1024);
         self.enc_key_.discard(1024);
 //| }

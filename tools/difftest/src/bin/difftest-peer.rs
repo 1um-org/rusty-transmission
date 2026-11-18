@@ -362,10 +362,10 @@ fn do_mse(d_in: &[u8], rec: &mut String) {
         f.decrypt_init(incoming != 0, &dh, &ih);
         let mut enc = vec![0u8; data.len()];
         let mut dec = vec![0u8; data.len()];
-        f.encrypt(data.as_ptr(), data.len(), enc.as_mut_ptr());
-        f.decrypt(data.as_ptr(), data.len(), dec.as_mut_ptr());
+        f.encrypt(data, &mut enc);
+        f.decrypt(data, &mut dec);
         let mut enc2 = vec![0u8; data.len()];
-        f.encrypt(data.as_ptr(), data.len(), enc2.as_mut_ptr());
+        f.encrypt(data, &mut enc2);
         let _ = writeln!(
             rec,
             "ENC{incoming} {}\nDEC{incoming} {}\nENC{incoming}2 {}",

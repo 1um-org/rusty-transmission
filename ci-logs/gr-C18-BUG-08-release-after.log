@@ -1,0 +1,16 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `release` profile [optimized] target(s) in 1m 03s
+     Running unittests src/lib.rs (target/linux/release/build/libtransmission/0f0752dd7aede34f/out/libtransmission-0f0752dd7aede34f)
+
+running 7 tests
+test tests::bug08_regress::bug08_arc4_process_slices_match_vector ... ok
+test tests::bug08_regress::bug08_arc4_rejects_empty_key ... ok
+test tests::bug08_regress::bug08_arc4_rfc6229_keystream ... ok
+test tests::bug08_regress::bug08_filter_encrypt_init_keys_rc4_known_answer ... ok
+test tests::bug08_regress::bug08_filter_in_place_equals_out_of_place ... ok
+test tests::bug08_regress::bug08_filter_inactive_copies_and_in_place_is_noop ... ok
+test tests::bug08_regress::bug08_filter_skip_advances_keystream ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 903 filtered out; finished in 0.01s
+

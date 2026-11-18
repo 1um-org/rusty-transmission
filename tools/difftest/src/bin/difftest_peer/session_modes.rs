@@ -560,9 +560,8 @@ impl tr_handshake__Mediator for MediatorMock {
     fn allows_dht(&self) -> bool {
         false
     }
-    fn pad(&self, setme: *mut c_void, _max_bytes: usize) -> usize {
-        // SAFETY: setme is the handshake's padding buffer with at least 10 writable bytes.
-        unsafe { std::ptr::write_bytes(setme as *mut u8, b' ', 10) };
+    fn pad(&self, setme: &mut [u8]) -> usize {
+        setme[..10].fill(b' ');
         10
     }
     fn private_key(&self) -> DH__private_key_bigend_t {
