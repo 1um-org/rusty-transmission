@@ -31,3 +31,5 @@ torrent_metainfo.001: 875; .002: 946; .003: 934; .004: 958; .005: 980; .006: 102
 - benc.rs / announcer_http.rs / variant_benc.rs: rename `Handler__Context<'a,'e>` to the one-lifetime `Context<'a>` form (needs the context to own or hide its `error` borrow; touches files of other units). torrent_metainfo.rs uses a local alias `Context<'a, 'e>`.
 - announcer_http.rs: its inherent bool callbacks stay (not mine, compiles unchanged).
 - Design says one const table; two tables kept for the reason above.
+
+Follow-up: adapt() kept the first error again (an already-set tr_error is not overwritten, as fe17edeb fail_einval and the finish guards); test rw07_preset_error_kept (failed before, ok after; logs ci-logs/gr-B45-RW07-{before,after}.log); module filters torrent_metainfo 22, torrent_magnet 5, magnet_metainfo 4, benc 6 pass, clippy and fmt clean, unsafe in torrent_metainfo.rs 0. Behaviour change vs RW07 d4d5da5f only (restores parent); DEV rows none.

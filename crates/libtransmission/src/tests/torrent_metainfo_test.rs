@@ -734,6 +734,23 @@ mod rw07_golden {
     }
 }
 
+TEST_F!(TorrentMetainfoTest, rw07_preset_error_kept, |_this| {
+    // an error that is already set wins over the ones raised by the handler callbacks and by finish (as before RW07)
+    for input in [&b"d4:infod6:lengthi-1eee"[..], &b"d4:infod4:name1:aee"[..], &b"d4:infod6:lengthi5e12:piece lengthi0e4:name1:a6:pieces0:ee"[..]] {
+        let mut tm = tr_torrent_metainfo::new();
+        let mut error = tr_error::new();
+        error.set(libc::ENOENT, b"preset".to_vec());
+        EXPECT_FALSE!(tm.parse_benc(input, Some(&mut error)));
+        EXPECT_EQ!(libc::ENOENT, error.code());
+        EXPECT_EQ!(&b"preset"[..], error.message());
+        // without a preset error the same input reports its own error
+        let mut tm = tr_torrent_metainfo::new();
+        let mut fresh = tr_error::new();
+        EXPECT_FALSE!(tm.parse_benc(input, Some(&mut fresh)));
+        EXPECT_EQ!(libc::EINVAL, fresh.code());
+    }
+});
+
 TEST_F!(TorrentMetainfoTest, rw07_infohash_golden, |_this| {
     let corpus = rw07_golden::corpus();
     if std::env::var("RW07_GEN").is_ok() {

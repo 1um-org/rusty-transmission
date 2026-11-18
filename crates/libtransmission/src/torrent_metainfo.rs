@@ -697,7 +697,8 @@ fn silent() -> tr_error {
 /// Hands a callback result to the parser: a set error goes into the context, any `Err` cancels the parse.
 fn adapt(r: Result<(), tr_error>, context: &mut Context<'_, '_>) -> Result<(), benc::Cancel> {
     r.map_err(|e| {
-        if e.operator_bool() {
+        // first error wins, as before: an error that is already set is kept
+        if e.operator_bool() && !context.error.operator_bool() {
             context.error.set(e.code(), e.message().to_vec());
         }
         benc::Cancel
