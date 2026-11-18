@@ -1,0 +1,6 @@
+# A44 COS notes
+1. `tr_port::from_host` is now `const fn` (its private callee `new__2` too, `let mut this` -> `let this`). Compile-time use: `const _: () = { let _ = tr_port::from_host(51413); };` at the end of net.rs (no test module there).
+2. `shim::duration_cast` stays non-const: it calls trait methods (`as_nanos_i128`, `To::from_count`, `To::NANOS_PER_TICK`) of generic `ChronoDuration`; const trait calls need `const_trait_impl`, unstable (dev image rustc 1.100.0, host 1.91.1). No code change.
+3. copy_test.rs: the review note (docs/phase2/w2-reviews/VR3.md:49, VR4.md:69) named the `*const u8` cast of the `char const*` argument at lines 50/63; that is already gone at base (now `&cs(filenameN)`). Applied the `.cast::<c_void>()` form to the remaining `as *mut/const c_void` casts (lines 58, 60), same assertions.
+   Deferred (track C holds tests/test_fixtures.rs): the same note's site at test_fixtures.rs:832 is stale too: the `tr_pathbuf::new__2` calls at 844 already use `&cs(base)`; the only remaining `*const u8` cast in that file is line 466 (`data as *const u8` -> `data.cast::<u8>()`), unrelated to the note. Nothing else to change there.
+Evidence: ci-logs/cos-A44-COS-all.log (fmt=0, clippy -D warnings=0, copy_test 1 passed, time 33 passed).
