@@ -1,0 +1,125 @@
+start_utc=2026-11-18T10:12:39Z
+start_epoch=1794996759
+soak_timeout_s=600
+workload_seconds=480
+expected_end_utc=2026-11-18T10:22:39Z
+git_head=5f2a1f7847a6c1730877c3c13641d8aa90c184bd
+git_dirty_crates=
+daemon_binary=/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-rt/target/linux/release/transmission-daemon (copied to target/a29soak-bin/)
+daemon_binary_mtime=2026-11-18T06:14:15-0300
+daemon_sha256=d7869e83cf41d76beabe2e40a6d6f032bcd1a27d00214fb4419ff85a130573cb
+remote_sha256=e057d923beaa7eec1b10fca6fabf78354839e70351c3ded535efbf6acbd857ce
+reference_image=sha256:1c38d3cb4e968a8541c8ff1ad279aa19610aca89d480ffe7ef6c06679a15e08b
+dev_image=sha256:578fa2a735e7aeb0e980485a96e0559bd317fdf58009ec40fddc0c7df70b2f80
+ntorrents=40 workers=3
+network_internal=true
+start_utc=2026-11-18T10:12:39Z
+expected_end_utc=2026-11-18T10:22:39Z
+git_head=5f2a1f7847a6c1730877c3c13641d8aa90c184bd
+daemon_sha256=d7869e83cf41d76beabe2e40a6d6f032bcd1a27d00214fb4419ff85a130573cb
+now_utc=2026-11-18T10:21:32Z
+--- containers
+a29soak-driver	Exited (0) 8 seconds ago
+a29soak-ref1	Exited (0) 30 seconds ago
+a29soak-ref2	Exited (0) 30 seconds ago
+a29soak-rs1	Exited (0) 31 seconds ago
+a29soak-rs2	Exited (0) 25 seconds ago
+a29soak-samp-ref1	Exited (137) 30 seconds ago
+a29soak-samp-ref2	Exited (137) 30 seconds ago
+a29soak-samp-rs1	Exited (137) 31 seconds ago
+a29soak-samp-rs2	Exited (137) 25 seconds ago
+a29soak-tracker	Up 8 minutes
+--- driver counters and latest samples
+phase=finished elapsed=522s torrents=40 workload_end=2026-11-18T10:20:51Z finished=True
+name  kind downloads_ok downloads_fa file_check_f  verifies_ok verifies_fai      removes       readds stopstarts_o speed_change action_error      rpc_err restarts_det      crashes        hangs log_panic_li
+ref1  ref            11            0            0            4            0            3            4           13            0            0            0            0            0            0            0
+ref2  ref            10            0            0            1            0            3            4            4            0            0            0            0            0            0            0
+rs1   rs             12            0            0            4            0            5            4            5            0            0            0            0            0            0            0
+rs2   rs             13            0            0            4            0            5            8           17            1            0            0            0            0            0            0
+sample ref1 ref n=10 2026-11-18T10:20:53Z pid=17 rss=47MiB fds=39 threads=3 cpu=6.06s rpc_ok=1 rpc_ms=3 torrents=28 peers=53 up=218808963 down=164614186
+sample ref2 ref n=10 2026-11-18T10:20:53Z pid=17 rss=35MiB fds=51 threads=3 cpu=6.97s rpc_ok=1 rpc_ms=1 torrents=27 peers=52 up=314883352 down=351246763
+sample rs1 rs n=10 2026-11-18T10:20:53Z pid=18 rss=36MiB fds=46 threads=3 cpu=4.36s rpc_ok=1 rpc_ms=1 torrents=27 peers=53 up=165899103 down=200969310
+sample rs2 rs n=10 2026-11-18T10:20:53Z pid=18 rss=43MiB fds=50 threads=3 cpu=6.08s rpc_ok=1 rpc_ms=1 torrents=28 peers=52 up=292868438 down=274838504
+stopping the driver (it sends session_close to the daemons, then waits 25 s)
+ Container a29soak-driver Stopping 
+ Container a29soak-driver Stopped 
+0
+0
+0
+0
+ Container a29soak-rs1 Stopping 
+ Container a29soak-rs2 Stopping 
+ Container a29soak-ref1 Stopping 
+ Container a29soak-ref2 Stopping 
+ Container a29soak-rs2 Stopped 
+ Container a29soak-ref1 Stopped 
+ Container a29soak-ref2 Stopped 
+ Container a29soak-rs1 Stopped 
+ Container a29soak-samp-rs1 Stopping 
+ Container a29soak-samp-rs2 Stopping 
+ Container a29soak-samp-ref1 Stopping 
+ Container a29soak-driver Stopping 
+ Container a29soak-samp-ref2 Stopping 
+ Container a29soak-samp-rs1 Stopped 
+ Container a29soak-samp-ref1 Stopped 
+ Container a29soak-samp-rs2 Stopped 
+ Container a29soak-samp-ref2 Stopped 
+ Container a29soak-driver Stopped 
+ Container a29soak-ref1 Stopping 
+ Container a29soak-rs2 Stopping 
+ Container a29soak-ref2 Stopping 
+ Container a29soak-tracker Stopping 
+ Container a29soak-rs1 Stopping 
+ Container a29soak-rs2 Stopped 
+ Container a29soak-ref1 Stopped 
+ Container a29soak-rs1 Stopped 
+ Container a29soak-ref2 Stopped 
+ Container a29soak-tracker Stopped 
+time_to_exit ref1 exit=0 finished=2026-11-18T10:21:02.190152054Z session_close_dt=2.40
+time_to_exit ref2 exit=0 finished=2026-11-18T10:21:02.311511353Z session_close_dt=2.52
+time_to_exit rs1 exit=0 finished=2026-11-18T10:21:01.954158378Z session_close_dt=2.16
+time_to_exit rs2 exit=0 finished=2026-11-18T10:21:07.708593742Z session_close_dt=7.92
+stopped; data under target/a29soak; scripts/soak.sh collect, then scripts/soak.sh clean
+collected into /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A29-soak/ci-logs/a29soak; summary: docs/phase4/U6-soak-results.md
+ Container a29soak-samp-ref2 Stopping 
+ Container a29soak-samp-rs2 Stopping 
+ Container a29soak-samp-rs1 Stopping 
+ Container a29soak-samp-ref1 Stopping 
+ Container a29soak-driver Stopping 
+ Container a29soak-samp-rs2 Stopped 
+ Container a29soak-samp-rs2 Removing 
+ Container a29soak-samp-rs1 Stopped 
+ Container a29soak-samp-rs1 Removing 
+ Container a29soak-samp-ref1 Stopped 
+ Container a29soak-samp-ref1 Removing 
+ Container a29soak-driver Stopped 
+ Container a29soak-driver Removing 
+ Container a29soak-samp-ref2 Stopped 
+ Container a29soak-samp-ref2 Removing 
+ Container a29soak-samp-rs1 Removed 
+ Container a29soak-samp-ref2 Removed 
+ Container a29soak-samp-rs2 Removed 
+ Container a29soak-samp-ref1 Removed 
+ Container a29soak-driver Removed 
+ Container a29soak-rs1 Stopping 
+ Container a29soak-tracker Stopping 
+ Container a29soak-ref2 Stopping 
+ Container a29soak-rs2 Stopping 
+ Container a29soak-ref1 Stopping 
+ Container a29soak-rs1 Stopped 
+ Container a29soak-rs1 Removing 
+ Container a29soak-rs2 Stopped 
+ Container a29soak-rs2 Removing 
+ Container a29soak-tracker Stopped 
+ Container a29soak-tracker Removing 
+ Container a29soak-ref2 Stopped 
+ Container a29soak-ref2 Removing 
+ Container a29soak-ref1 Stopped 
+ Container a29soak-ref1 Removing 
+ Container a29soak-rs1 Removed 
+ Container a29soak-ref2 Removed 
+ Container a29soak-tracker Removed 
+ Container a29soak-ref1 Removed 
+ Container a29soak-rs2 Removed 
+ Network a29soak_soak Removing 
+ Network a29soak_soak Removed 

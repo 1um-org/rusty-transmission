@@ -1,0 +1,1 @@
+SOAK_LONG_DIR=/private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/target/soak-long SOAK_DIR=/private/tmp/claude-501/-Users-amartins-Desktop-1um-rusty-transmission/cf59c969-0bc0-433a-bddc-4fd43cb99450/target/soak-long/data SOAK_OUT= PROJ=soaklong SOAK_TIMEOUT=259200
