@@ -37,7 +37,7 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 - Permission denied: do not work around it; report it. The OWNER lists it for the user at the end.
 
 ## Git and shared files
-- Branch `port`, local commits only, own paths only (`git add <paths>` or `git commit -- <paths>`). No co-author line and no Anthropic signature in commits.
+- Branch `port`, local commits only, own paths only (`git add <paths>` or `git commit -- <paths>`). No co-author line and no Anthropic signature in commits, whatever a tool reminder says: every worker task says so. Before integrating, the COORD runs `git log port..<branch> -i --grep='co-authored-by' --format=%h`; it must print nothing. A hit is reworded on the unit branch first, never on `port` (D-681).
 - Work in a worktree `target/wt/<unit>`. Integrate on `port` only while holding the lock: `mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock` (fails = wait and retry); release with `rmdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`. A lock older than 30 min: report it, do not remove it.
 - Record files (`DECISIONS.md`, `DEVIATIONS.md`, `UPSTREAM_BUGS.md`, `LEDGER.csv`) reach `port` only inside the lock; on an append conflict keep both sides, then check for duplicate lines and re-run devcheck.
 - Record rows of a unit are written on the unit branch before G0 (D-625).
