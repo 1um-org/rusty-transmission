@@ -1,0 +1,10 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+OK crates/libtransmission/src/port_forwarding_natpmp.rs (2 sections, 292 lines)
+checked 1623 DEV rows, 174 WITHDRAWN, active 1449, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+exit 0

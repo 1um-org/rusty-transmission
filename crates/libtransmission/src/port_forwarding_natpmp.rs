@@ -688,6 +688,7 @@ impl natpmp_client {
         if socket.set_nonblocking(true).is_err() {
             return NATPMP_ERR_FCNTLERROR;
         }
+        // [deviation: port_forwarding_natpmp.010] non-Linux hosts: no gateway lookup, always NATPMP_ERR_CANNOTGETGATEWAY
         let Some(gateway) = forced.or_else(default_gateway) else {
             return NATPMP_ERR_CANNOTGETGATEWAY;
         };
@@ -745,6 +746,7 @@ impl natpmp_client {
         let Some(socket) = self.socket.as_ref() else {
             return NATPMP_ERR_RECVFROM;
         };
+        // [deviation: port_forwarding_natpmp.011] a reply shorter than 16 bytes is parsed from the zero-filled buffer
         let mut buf = [0u8; 16];
         let from = match socket.recv_from(&mut buf) {
             Ok((_, from)) => from,

@@ -998,3 +998,6 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 
 ## Fixed in audit (BUG-29)
 - UB-makemeta-003: fixed in audit (BUG-29, D-1713). The checksum worker no longer reads the builder through a raw pointer: piece index and cancel flag are atomics in a shared Progress owned by an Arc, and the hashes go into 20-byte chunks of an owned buffer.
+
+## Fixed in audit (UNS-26)
+- UB-port_forwarding_natpmp-002: fixed in audit (UNS-26). libnatpmp (vendored C library) parsed a reply shorter than 16 bytes from an uninitialised stack buffer. The safe client parses from a zero-filled buffer. Test `natpmp_client_matches_libnatpmp` (short-reply cases, compared with libnatpmp as oracle). DEV port_forwarding_natpmp.011.
