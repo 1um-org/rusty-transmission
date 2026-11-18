@@ -48,3 +48,14 @@ Committed on A44-LEFT under ci-logs/: all files of C18R tip and C18S tip, ci-log
 - A38-GT: `?? ci-logs/gr-A38-BUG-69-GT-before.log.rc`, `?? ci-logs/gr-before.sh`, `?? run.sh`
 - A11: `?? "DECISIONS.md\nDEVIATIONS.md"`
 - a35root-1: ` M ci-logs/asan-p4.log`, `?? plain.sh`
+
+## Deleted branches (name, commit id)
+- A29-shut 0f93668e5b2391bf586679639d6afd7df8dd0c70
+- A38-GT 78ba6504d7f086bc6e9391ddcf01efa710c149ca
+- A11 9296a3f57a29e677b38e54af8c590b9a2354bd3e
+- C18R cbacf66a544373104a4453386ce6e531e8a58cab
+- C18S 3e3fdd2fe589bed94078b83d68540f44a224a125
+Restore: `git branch <name> <id>`. For handover/deleted-branches.md (paperwork).
+
+## Disk
+Before: 61 GiB avail (361 Gi used). After: 64 GiB avail (358 Gi used, 85%). All six worktrees and five branches removed without permission errors.
