@@ -1871,26 +1871,26 @@ pub struct MetainfoHandler<'a> {
     pub state_: MetainfoHandler__State,
 }
 impl<'a> benc::Handler<'a> for MetainfoHandler<'a> {
-    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MetainfoHandler::Int64(self, a, context)
+    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MetainfoHandler::Int64(self, a, context))
     }
-    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MetainfoHandler::String(self, a, context)
+    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MetainfoHandler::String(self, a, context))
     }
-    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MetainfoHandler::StartDict(self, context)
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MetainfoHandler::StartDict(self, context))
     }
-    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MetainfoHandler::Key(self, a, context)
+    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MetainfoHandler::Key(self, a, context))
     }
-    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MetainfoHandler::EndDict(self, context)
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MetainfoHandler::EndDict(self, context))
     }
-    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MetainfoHandler::StartArray(self, context)
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MetainfoHandler::StartArray(self, context))
     }
-    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MetainfoHandler::EndArray(self, context)
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MetainfoHandler::EndArray(self, context))
     }
 }
 //|
@@ -1922,7 +1922,7 @@ impl tr_torrent_metainfo {
         };
 //|
 //|     auto const ok = transmission::benc::parse(benc, stack, handler, nullptr, error);
-        let ok = benc::parse(benc, &mut stack, &mut handler, None, Some(&mut *error));
+        let ok = benc::parse_with_error(benc, &mut stack, &mut handler, &mut *error).is_ok();
 //|
 //|     if (*error)
 //|     {

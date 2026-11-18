@@ -1626,7 +1626,7 @@ fn bug32_benc_error(input: &[u8]) -> (bool, i32, Vec<u8>) {
     let mut stack = benc::ParserStack::<8>::new();
     let mut handler = benc::BasicHandler::<'_, 8>::new();
     let mut error = tr_error::new();
-    let ok = benc::parse(input, &mut stack, &mut handler, None, Some(&mut error));
+    let ok = benc::parse_with_error(input, &mut stack, &mut handler, &mut error).is_ok();
     (ok, error.code(), error.message().to_vec())
 }
 

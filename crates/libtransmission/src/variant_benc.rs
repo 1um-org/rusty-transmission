@@ -433,26 +433,26 @@ pub struct MyHandler {
     pub(crate) builder_: tr_variant_builder,
 }
 impl<'a> benc::Handler<'a> for MyHandler {
-    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MyHandler::Int64(self, a, context)
+    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MyHandler::Int64(self, a, context))
     }
-    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MyHandler::String(self, a, context)
+    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MyHandler::String(self, a, context))
     }
-    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MyHandler::StartDict(self, context)
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MyHandler::StartDict(self, context))
     }
-    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MyHandler::Key(self, a, context)
+    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MyHandler::Key(self, a, context))
     }
-    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MyHandler::EndDict(self, context)
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MyHandler::EndDict(self, context))
     }
-    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MyHandler::StartArray(self, context)
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MyHandler::StartArray(self, context))
     }
-    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        MyHandler::EndArray(self, context)
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(MyHandler::EndArray(self, context))
     }
 }
 //| } // namespace parse_helpers
@@ -479,7 +479,10 @@ impl tr_variant_serde {
         let mut handler = MyHandler::new(self.parse_inplace_);
 //|     if (transmission::benc::parse(input, stack, handler, &end_, &error_) && std::empty(stack))
 //|     {
-        if benc::parse(input, &mut stack, &mut handler, Some(&mut self.end_), Some(&mut self.error_)) && stack.empty() {
+        // `end_` is where the parser stopped, on failure too
+        let parsed = benc::parse_with_error(input, &mut stack, &mut handler, &mut self.error_);
+        self.end_ = input.as_ptr().wrapping_add(match parsed { Ok(end) => end, Err(e) => e.offset }) as *const c_char;
+        if parsed.is_ok() && stack.empty() {
 //|         return std::optional<tr_variant>{ std::move(top) };
             // [gap: the handler owns the tree it built]
             return Some(handler.builder_.finish());

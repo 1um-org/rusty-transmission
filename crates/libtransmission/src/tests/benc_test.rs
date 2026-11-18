@@ -47,7 +47,7 @@ TEST_F!(BencTest, MalformedBenc, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_FALSE(transmission::benc::parse(Benc, stack, handler, nullptr, &error));
-    EXPECT_FALSE!(benc::parse(Benc, &mut stack, &mut handler, None, Some(&mut error)));
+    EXPECT_FALSE!(benc::parse_with_error(Benc, &mut stack, &mut handler, &mut error).is_ok());
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //|     EXPECT_NE(""sv, error.message());
@@ -160,26 +160,26 @@ impl<'a> ContextHandler<'a> {
 }
 //|     };
 impl<'a> benc::Handler<'a> for ContextHandler<'a> {
-    fn Key(&mut self, value: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ContextHandler__BasicHandler::Key(&mut self.base, value, context)
+    fn Key(&mut self, value: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ContextHandler__BasicHandler::Key(&mut self.base, value, context))
     }
-    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ContextHandler::StartArray(self, context)
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ContextHandler::StartArray(self, context))
     }
-    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ContextHandler::EndArray(self, context)
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ContextHandler::EndArray(self, context))
     }
-    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ContextHandler::StartDict(self, context)
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ContextHandler::StartDict(self, context))
     }
-    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ContextHandler::EndDict(self, context)
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ContextHandler::EndDict(self, context))
     }
-    fn Int64(&mut self, value: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ContextHandler::Int64(self, value, context)
+    fn Int64(&mut self, value: i64, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ContextHandler::Int64(self, value, context))
     }
-    fn String(&mut self, value: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ContextHandler::String(self, value, context)
+    fn String(&mut self, value: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ContextHandler::String(self, value, context))
     }
 }
 pub struct ContextHandler<'a> {
@@ -198,8 +198,124 @@ impl<'a> ContextHandler<'a> {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     transmission::benc::parse(Benc, stack, handler, nullptr, &error);
-    benc::parse(Benc, &mut stack, &mut handler, None, Some(&mut error));
+    let _ = benc::parse_with_error(Benc, &mut stack, &mut handler, &mut error);
 //|     EXPECT_FALSE(error);
     EXPECT_FALSE!(error.operator_bool());
 //| }
 });
+
+// RW-03 (B45): direct tests of the `parse` API (BencError message, errno, offsets, handler cancel).
+mod rw03_parse_api {
+    use super::*;
+
+    /// Cancels at the Nth integer.
+    struct CancelAt(usize);
+    impl<'a> benc::Handler<'a> for CancelAt {
+        fn Int64(&mut self, _: i64, _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+            self.0 -= 1;
+            benc::Cancel::check(self.0 != 0)
+        }
+        fn String(&mut self, _: &[u8], _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+            Ok(())
+        }
+        fn StartDict(&mut self, _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+            Ok(())
+        }
+        fn Key(&mut self, _: &'a [u8], _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+            Ok(())
+        }
+        fn EndDict(&mut self, _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+            Ok(())
+        }
+        fn StartArray(&mut self, _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+            Ok(())
+        }
+        fn EndArray(&mut self, _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+            Ok(())
+        }
+    }
+
+    /// (input, message, tr_error code, errno, stop offset)
+    fn check(input: &[u8], message: &str, code: i32, errno: i32, offset: usize) {
+        let mut stack = benc::ParserStack::<4>::new();
+        let mut handler = benc::BasicHandler::<4>::new();
+        let mut error = tr_error::new();
+        let e = benc::parse_with_error(input, &mut stack, &mut handler, &mut error).unwrap_err();
+        assert_eq!(e.to_string(), message, "{:?}", B(input));
+        assert_eq!(e.errno(), errno, "{:?}", B(input));
+        assert_eq!(e.offset, offset, "{:?}", B(input));
+        assert_eq!(error.message(), message.as_bytes(), "{:?}", B(input));
+        assert_eq!(error.code(), code, "{:?}", B(input));
+        assert_eq!(super::errno(), errno, "{:?}", B(input));
+    }
+
+    #[test]
+    fn BencParse_errors_message_errno_offset() {
+        check(b"", "no bencoded data to parse", libc::EILSEQ, libc::EILSEQ, 0);
+        check(b"li1e", "premature end-of-data reached", libc::EILSEQ, libc::EILSEQ, 4);
+        check(b"ix", "Malformed benc? Unable to parse integer", libc::EILSEQ, libc::EILSEQ, 0);
+        check(b"li1e3:ab", "Malformed benc? Unable to parse string", libc::EILSEQ, libc::EILSEQ, 4);
+        check(b"x", "Malformed benc? invalid bencoded text", libc::EILSEQ, libc::EILSEQ, 0);
+        check(b"e", "Cannot pop empty stack", libc::EILSEQ, libc::EILSEQ, 1);
+        check(b"d1:ae1:x", "Premature end-of-dict found. Malformed benc?", libc::EILSEQ, libc::EILSEQ, 5);
+        check(b"llllle", "Max stack depth reached; unable to continue parsing", libc::E2BIG, libc::EILSEQ, 3);
+    }
+
+    #[test]
+    fn BencParse_ok_returns_end_offset() {
+        let mut stack = benc::ParserStack::<4>::new();
+        let mut handler = benc::BasicHandler::<4>::new();
+        assert_eq!(benc::parse(b"li1ee", &mut stack, &mut handler), Ok(5));
+        assert_eq!(benc::parse(b"i42etrailing", &mut stack, &mut handler), Ok(4));
+    }
+
+    #[test]
+    fn BencParse_cancel_keeps_handler_error_and_sets_ecanceled() {
+        let mut stack = benc::ParserStack::<4>::new();
+        let mut error = tr_error::new();
+        let e = benc::parse_with_error(b"li1ei2ei3ee", &mut stack, &mut CancelAt(2), &mut error).unwrap_err();
+        assert_eq!(e.kind, benc::BencErrorKind::Cancelled);
+        assert_eq!(e.errno(), libc::ECANCELED);
+        assert_eq!(e.offset, 7);
+        assert!(!error.operator_bool());
+        assert_eq!(errno(), libc::ECANCELED);
+    }
+
+    #[test]
+    fn BencParse_context_offsets() {
+        struct Spans(Vec<(i64, i64)>);
+        impl<'a> benc::Handler<'a> for Spans {
+            fn Int64(&mut self, _: i64, c: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+                self.0.push(c.tokenSpan());
+                Ok(())
+            }
+            fn String(&mut self, _: &[u8], c: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+                self.0.push(c.tokenSpan());
+                Ok(())
+            }
+            fn StartDict(&mut self, c: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+                self.0.push(c.tokenSpan());
+                Ok(())
+            }
+            fn Key(&mut self, _: &'a [u8], c: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+                self.0.push(c.tokenSpan());
+                Ok(())
+            }
+            fn EndDict(&mut self, c: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+                self.0.push(c.tokenSpan());
+                Ok(())
+            }
+            fn StartArray(&mut self, _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+                Ok(())
+            }
+            fn EndArray(&mut self, _: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+                Ok(())
+            }
+        }
+        let mut stack = benc::ParserStack::<4>::new();
+        let mut spans = Spans(Vec::new());
+        assert_eq!(benc::parse(b"d1:ai42ee", &mut stack, &mut spans), Ok(9));
+        // d, key "1:a", int "i42e", e
+        assert_eq!(spans.0, vec![(0, 1), (1, 4), (4, 8), (8, 9)]);
+    }
+}

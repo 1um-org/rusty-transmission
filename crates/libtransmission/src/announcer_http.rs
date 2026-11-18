@@ -881,26 +881,26 @@ pub struct AnnounceHandler<'a> {
     pub pex_bad_port: bool,
 }
 impl<'a> benc::Handler<'a> for AnnounceHandler<'a> {
-    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        AnnounceHandler::Int64(self, a, context)
+    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(AnnounceHandler::Int64(self, a, context))
     }
-    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        AnnounceHandler::String(self, a, context)
+    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(AnnounceHandler::String(self, a, context))
     }
-    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        AnnounceHandler::StartDict(self, context)
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(AnnounceHandler::StartDict(self, context))
     }
-    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        self.base.Key(a, context)
+    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(self.base.Key(a, context))
     }
-    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        AnnounceHandler::EndDict(self, context)
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(AnnounceHandler::EndDict(self, context))
     }
-    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        self.base.StartArray(context)
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(self.base.StartArray(context))
     }
-    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        self.base.EndArray(context)
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(self.base.EndArray(context))
     }
 }
 //|
@@ -911,7 +911,7 @@ impl<'a> benc::Handler<'a> for AnnounceHandler<'a> {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     transmission::benc::parse(benc, stack, handler, nullptr, &error);
-    benc::parse(benc, &mut stack, &mut handler, None, Some(&mut error));
+    let _ = benc::parse_with_error(benc, &mut stack, &mut handler, &mut error);
 //|     if (error)
 //|     {
     if error.operator_bool() {
@@ -1343,26 +1343,26 @@ pub struct ScrapeHandler<'a> {
     pub row_: Option<usize>,
 }
 impl<'a> benc::Handler<'a> for ScrapeHandler<'a> {
-    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ScrapeHandler::Int64(self, a, context)
+    fn Int64(&mut self, a: i64, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ScrapeHandler::Int64(self, a, context))
     }
-    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ScrapeHandler::String(self, a, context)
+    fn String(&mut self, a: &[u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ScrapeHandler::String(self, a, context))
     }
-    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        self.base.StartDict(context)
+    fn StartDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(self.base.StartDict(context))
     }
-    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        ScrapeHandler::Key(self, a, context)
+    fn Key(&mut self, a: &'a [u8], context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(ScrapeHandler::Key(self, a, context))
     }
-    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        self.base.EndDict(context)
+    fn EndDict(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(self.base.EndDict(context))
     }
-    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        self.base.StartArray(context)
+    fn StartArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(self.base.StartArray(context))
     }
-    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> bool {
-        self.base.EndArray(context)
+    fn EndArray(&mut self, context: &mut benc::Handler__Context<'a, '_>) -> Result<(), benc::Cancel> {
+        benc::Cancel::check(self.base.EndArray(context))
     }
 }
 //|
@@ -1373,7 +1373,7 @@ impl<'a> benc::Handler<'a> for ScrapeHandler<'a> {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     transmission::benc::parse(benc, stack, handler, nullptr, &error);
-    benc::parse(benc, &mut stack, &mut handler, None, Some(&mut error));
+    let _ = benc::parse_with_error(benc, &mut stack, &mut handler, &mut error);
 //|     if (error)
 //|     {
     if error.operator_bool() {
