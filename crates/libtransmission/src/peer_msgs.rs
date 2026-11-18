@@ -2285,7 +2285,7 @@ impl tr_peerMsgsImpl__Arg for &[u8] {
         self.len()
     }
     fn add_param(&self, buffer: &mut MessageWriter) {
-        buffer.add(self.as_ptr() as *const c_void, self.len());
+        buffer.add_slice(self);
     }
     fn log_param(&self) -> Vec<u8> {
         b" []".to_vec()
@@ -2297,7 +2297,7 @@ impl tr_peerMsgsImpl__Arg for Vec<u8> {
         self.len()
     }
     fn add_param(&self, buffer: &mut MessageWriter) {
-        buffer.add(self.as_ptr() as *const c_void, self.len());
+        buffer.add_slice(self);
     }
     fn log_param(&self) -> Vec<u8> {
         b" []".to_vec()
@@ -3497,7 +3497,10 @@ impl tr_peerMsgsImpl {
                 } else {
                     (*payload).size() * 8
                 });
-                (*this).have_.set_raw((*payload).data() as *const u8, (*payload).size());
+                {
+                    let bytes = (*payload).as_slice();
+                    (*this).have_.set_raw(bytes.as_ptr(), bytes.len());
+                }
                 let seed = (*this).has().has_all();
                 // SAFETY: peer_info is held by this peer and alive while it is.
                 unsafe { &mut *(*this).base.peer_info.get() }.set_seed(seed);
@@ -3900,7 +3903,7 @@ impl tr_peerMsgsImpl {
         if loc.block_offset == 0 && len == block_size as usize {
             // simple case: one message has the entire block
             let mut buf: Box<Cache__BlockData> = Box::new(vec![0u8; block_size as usize]);
-            (*payload).to_buf(buf.as_mut_ptr() as *mut c_void, len);
+            (*payload).to_slice(&mut buf[..len]);
             let ok = Self::client_got_block(this, Some(buf), block) == 0;
             return (if ok { ReadState::Now } else { ReadState::Err }, len);
         }
@@ -3913,16 +3916,10 @@ impl tr_peerMsgsImpl {
         let incoming_block = blocks
             .entry(block)
             .or_insert_with(|| tr_incoming__incoming_piece_data::new(block_size));
-        // SAFETY: loc.block_offset + len <= block_size (checked above), so the write stays inside the block buffer.
-        let dst = unsafe {
-            incoming_block
-                .buf
-                .as_mut()
-                .unwrap()
-                .as_mut_ptr()
-                .add(loc.block_offset as usize)
-        };
-        (*payload).to_buf(dst as *mut c_void, len);
+        let dst = incoming_block.buf.as_mut().unwrap().as_mut_slice();
+        let off = loc.block_offset as usize;
+        // loc.block_offset + len <= block_size (checked above), so the slice stays inside the block buffer.
+        (*payload).to_slice(&mut dst[off..off + len]);
 
 //|
 //|     if (!incoming_block.add_span(loc.block_offset, loc.block_offset + len))
@@ -4145,10 +4142,10 @@ impl tr_peerMsgsImpl {
 //|     auto n_left = full_payload_len - std::size(current_payload);
             let mut n_left: usize = full_payload_len - (*current_payload).size();
 //|     auto const [buf, n_this_pass] = current_payload.reserve_space(std::min(n_left, io->read_buffer_size()));
-            let (buf, n_this_pass) = (*current_payload).reserve_space(std::cmp::min(n_left, (*io).read_buffer_size()));
+            let n_this_pass = std::cmp::min(n_left, (*io).read_buffer_size());
+            let buf = (*current_payload).reserve_slice(n_this_pass);
 //|     io->read_bytes(buf, n_this_pass);
-            // SAFETY: reserve_space returned room for n_this_pass writable bytes at buf, untouched until commit_space.
-            (*io).read_bytes(unsafe { shim::slice_from_raw_parts_mut(buf as *mut u8, n_this_pass) });
+            (*io).read_bytes(buf);
 //|     current_payload.commit_space(n_this_pass);
             (*current_payload).commit_space(n_this_pass);
 //|     n_left -= n_this_pass;

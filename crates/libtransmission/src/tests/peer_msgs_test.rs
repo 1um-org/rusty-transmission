@@ -381,3 +381,31 @@ TEST!(PeerMsgs, boundsBlockRangeInPiece, {
     assert!(!block_range_in_piece(16384, 16385, 32768));
     assert!(!block_range_in_piece(u32::MAX, u64::MAX, 32768));
 });
+
+// BUG-38 (B31): the Bitfield and Piece payload paths read through as_slice / to_slice / reserve_slice. Wire bytes go
+// through the real dispatcher; the payload is also split across two writes to cross the reserve_slice/commit loop.
+TEST_F!(SessionTest, bug38_entry_bitfield_payload_slice_path, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let piece_count = unsafe { (*tor).piece_count() } as usize;
+    let mut bits = vec![0u8; piece_count.div_ceil(8)];
+    bits[0] = 0b1010_0000;
+    let out = bug04_feed(this, tor, false, None, &bug04_msg(5, &[], &bits));
+    EXPECT_EQ!(2, out.have_count);
+    EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+});
+
+TEST_F!(SessionTest, bug38_entry_piece_payload_slice_path, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    // whole block in one message (the to_slice into a fresh block buffer), then two half blocks at offsets 0 and 8192 of piece 1
+    let block = vec![0xA5u8; 16384];
+    let half = vec![0x5Au8; 8192];
+    let mut wire = bug04_msg(7, &[0, 0], &block);
+    wire.extend_from_slice(&bug04_msg(7, &[1, 0], &half));
+    wire.extend_from_slice(&bug04_msg(7, &[1, 8192], &half));
+    let out = bug04_feed(this, tor, false, None, &wire);
+    EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
+    tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+});
