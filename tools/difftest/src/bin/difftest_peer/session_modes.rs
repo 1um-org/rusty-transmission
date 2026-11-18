@@ -368,7 +368,7 @@ type MsgsPtr = shim::SharedPtr<dyn tr_peerMsgs__virtual>;
 
 struct MsgsState {
     _io: shim::SharedPtr<tr_peerIo>,
-    info: shim::SharedPtr<tr_peer_info>,
+    info: libtransmission::peer_mgr::PeerInfoPtr,
     msgs: MsgsPtr,
 }
 
@@ -420,12 +420,12 @@ pub fn do_msgs(s: &mut Session, d: &[u8], rec: &mut String) {
             (*io.get()).set_supports_ltep(flags & 4 != 0);
             (*io.get()).set_supports_dht(flags & 8 != 0);
         }
-        let info = shim::make_shared(tr_peer_info::new__2(
+        let info = std::rc::Rc::new(std::cell::RefCell::new(tr_peer_info::new__2(
             *addr.address(),
             0,
             TR_PEER_FROM_INCOMING,
             Box::new(tr_port::new),
-        ));
+        )));
         let msgs = <dyn tr_peerMsgs__virtual>::create(
             tor,
             info.clone(),
@@ -492,8 +492,7 @@ pub fn do_msgs(s: &mut Session, d: &[u8], rec: &mut String) {
             esc(base.user_agent().sv())
         );
         dump_bf(&mut rec, "HAVE", msgs.has());
-        // SAFETY: info is live.
-        let info = unsafe { &*g.info.get() };
+        let info = g.info.borrow();
         let _ = writeln!(
             rec,
             "INFO seed={} upload_only={} utp={} enc={} holepunch={} connectable={} port={} pexflags={} prio={}",

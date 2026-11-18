@@ -509,12 +509,14 @@ impl tr_peer_info {
 macro_rules! start_handshake {
     ($this:expr $(, $args:expr)* $(,)?) => {{
 //|         TR_ASSERT(!outgoing_handshake_);
-        TR_ASSERT!($this.outgoing_handshake_.is_none());
+        TR_ASSERT!(!$this.borrow().has_handshake());
 //|         if (!outgoing_handshake_)
 //|         {
-        if $this.outgoing_handshake_.is_none() {
+        if !$this.borrow().has_handshake() {
 //|             outgoing_handshake_ = std::make_unique<tr_handshake>(std::forward<Args>(args)...);
-            $this.outgoing_handshake_ = Some(tr_handshake::new($($args),*));
+            // [deviation: peer_mgr.604] UNS-04: `$this` is a `PeerInfoPtr`; the handshake is built before the cell is borrowed, so no borrow spans a call back into the peer manager
+            let handshake = tr_handshake::new($($args),*);
+            $this.borrow_mut().outgoing_handshake_ = Some(handshake);
 //|         }
         }
 //|     }
@@ -527,6 +529,12 @@ impl tr_peer_info {
     pub fn destroy_handshake(&mut self) {
 //|         outgoing_handshake_.reset();
         self.outgoing_handshake_ = None;
+    } }
+impl tr_peer_info {
+    /// [deviation: peer_mgr.604] UNS-04: `outgoing_handshake_.reset()` for a `PeerInfoPtr`: the handshake is taken out under the borrow and dropped after it is released.
+    pub fn destroy_handshake_of(this: &PeerInfoPtr) {
+        let handshake = this.borrow_mut().outgoing_handshake_.take();
+        drop(handshake);
 //|     }
     } }
 //|
@@ -1958,12 +1966,6 @@ fn deref_peer_info(&self) -> &tr_peer_info {
 unsafe { &**self }
 }
 }
-impl CompareAtomsByUsefulness__Deref for shim::SharedPtr<tr_peer_info> {
-fn deref_peer_info(&self) -> &tr_peer_info {
-// SAFETY: the shared pointer refers to a live peer info, as upstream dereferences it
-unsafe { &*self.get() }
-}
-}
 //|
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
@@ -1974,10 +1976,12 @@ unsafe { &*self.get() }
 //| public:
 // [no-equivalent: access specifier]
 //|     using Peers = std::vector<std::shared_ptr<tr_peerMsgs>>;
+/// [deviation: peer_mgr.100] UNS-04: a peer info is owned by the session thread only (pool and peers hold clones), so `Rc<RefCell<_>>` replaces the shared pointer; every borrow is scoped so it never spans a callback.
+pub type PeerInfoPtr = std::rc::Rc<RefCell<tr_peer_info>>;
 pub type tr_swarm__Peers = Vec<shim::SharedPtr<dyn tr_peerMsgs__virtual>>;
 //|     using Pool = small::map<tr_socket_address, std::shared_ptr<tr_peer_info>>;
 // [deviation: peer_mgr.100]
-pub type tr_swarm__Pool = BTreeMap<tr_socket_address, shim::SharedPtr<tr_peer_info>>;
+pub type tr_swarm__Pool = BTreeMap<tr_socket_address, PeerInfoPtr>;
 //|
 //|     class WishlistMediator final : public Wishlist::Mediator
 //|     {
@@ -2311,8 +2315,6 @@ unsafe { self.peer_disconnect.emit((self.tor, (*peer.get_unsized()).has() as *co
 //|         auto const& peer_info = peer->peer_info;
 // SAFETY: peer is a live peer of this swarm, as in upstream
 let peer_info = unsafe { &(*peer.get_unsized()).base_peer_msgs_mut().peer_info };
-//|         TR_ASSERT(peer_info);
-TR_ASSERT!(peer_info.is_some());
 //|
 //|         --stats.peer_count;
 {
@@ -2320,8 +2322,7 @@ let n = self.stats.borrow().peer_count;
 self.stats.borrow_mut().peer_count = n.wrapping_sub(1);
 }
 //|         --stats.peer_from_count[peer_info->from_first()];
-// SAFETY: peer_info is a live peer info of this swarm, as in upstream
-let from_first = unsafe { (*peer_info.get()).from_first() };
+let from_first = peer_info.borrow().from_first();
 {
 let i = from_first.0 as usize;
 let n = self.stats.borrow().peer_from_count[i];
@@ -2376,7 +2377,7 @@ if self.pool_is_all_upload_only_.get().is_none() {
 //|                 std::end(connectable_pool),
 //|                 [](auto const& key_val) { return key_val.second->is_upload_only(); });
 // SAFETY: pool entries are live peer infos owned by the pool, as in upstream
-self.pool_is_all_upload_only_.set(Some(self.connectable_pool.values().all(|key_val| unsafe { (*key_val.get()).is_upload_only() })));
+self.pool_is_all_upload_only_.set(Some(self.connectable_pool.values().all(|key_val| key_val.borrow().is_upload_only())));
 //|         }
 }
 //|
@@ -2388,19 +2389,19 @@ return self.pool_is_all_upload_only_.get().unwrap();
 //|     [[nodiscard]] std::shared_ptr<tr_peer_info> get_existing_peer_info(tr_socket_address const& socket_address) const noexcept
 //|     {
 impl tr_swarm {
-pub fn get_existing_peer_info(&self, socket_address: &tr_socket_address) -> shim::SharedPtr<tr_peer_info> {
+pub fn get_existing_peer_info(&self, socket_address: &tr_socket_address) -> Option<PeerInfoPtr> {
 //|         if (auto it = connectable_pool.find(socket_address); it != std::end(connectable_pool))
 //|         {
 {
 let it = self.connectable_pool.get(socket_address);
 if it.is_some() {
 //|             return it->second;
-return it.unwrap().clone();
+return Some(it.unwrap().clone());
 //|         }
 } }
 //|
 //|         return {};
-return shim::SharedPtr::null();
+return None;
 //|     }
 } }
 //|
@@ -2410,23 +2411,21 @@ return shim::SharedPtr::null();
 //|         tr_peer_from const from)
 //|     {
 impl tr_swarm {
-pub fn ensure_info_exists(&mut self, socket_address: &tr_socket_address, flags: u8, from: tr_peer_from) -> shim::SharedPtr<tr_peer_info> {
+pub fn ensure_info_exists(&mut self, socket_address: &tr_socket_address, flags: u8, from: tr_peer_from) -> PeerInfoPtr {
 //|         TR_ASSERT(socket_address.is_valid());
 TR_ASSERT!(socket_address.is_valid());
 //|         TR_ASSERT(from < TR_PEER_FROM_N_TYPES);
 TR_ASSERT!(from < TR_PEER_FROM_N_TYPES);
 //|
 //|         auto peer_info = get_existing_peer_info(socket_address);
-let mut peer_info = self.get_existing_peer_info(socket_address);
+let mut peer_info: Option<PeerInfoPtr> = self.get_existing_peer_info(socket_address);
 //|         if (peer_info)
 //|         {
-if peer_info.is_some() {
+if let Some(existing) = &peer_info {
 //|             peer_info->found_at(from);
-// SAFETY: peer_info is a live peer info of this swarm, as in upstream
-unsafe { (*peer_info.get()).found_at(from); }
+existing.borrow_mut().found_at(from);
 //|             peer_info->set_pex_flags(flags);
-// SAFETY: peer_info is a live peer info of this swarm, as in upstream
-unsafe { (*peer_info.get()).set_pex_flags(flags); }
+existing.borrow_mut().set_pex_flags(flags);
 //|         }
 }
 //|         else
@@ -2450,8 +2449,8 @@ let session: *mut tr_session = unsafe { (*self.tor).session };
 let advertised_port: Box<dyn FnMut() -> tr_port> = Box::new(move || unsafe { (*session).advertisedPeerPort() });
 // SAFETY: tor and its session outlive this call, as in upstream
 let global_address = unsafe { (*(*self.tor).session).global_address(socket_address.address().r#type) };
-let new_info = shim::make_shared(tr_peer_info::new(socket_address.clone(), flags, from, global_address.unwrap_or(tr_address::new()), advertised_port));
-peer_info = self.connectable_pool.entry(socket_address.clone()).or_insert(new_info).clone();
+let new_info = std::rc::Rc::new(RefCell::new(tr_peer_info::new(socket_address.clone(), flags, from, global_address.unwrap_or(tr_address::new()), advertised_port)));
+peer_info = Some(self.connectable_pool.entry(socket_address.clone()).or_insert(new_info).clone());
 //|             ++stats.known_peer_from_count[from];
 {
 let i = from.0 as usize;
@@ -2463,10 +2462,7 @@ self.stats.borrow_mut().known_peer_from_count[i] = n.saturating_add(1);
 //|
 //|         mark_all_upload_only_flag_dirty();
 self.mark_all_upload_only_flag_dirty();
-//|
-//|         return peer_info;
-return peer_info;
-//|     }
+return peer_info.unwrap();
 } }
 //|
 //|     static void peer_callback_bt(tr_peerMsgs* const msgs, tr_peer_event const& event, void* const vs)
@@ -2586,7 +2582,7 @@ tr_peer_event__Type::ClientGotPort => {
 //|             {
 {
 let info = &(*msgs).base_peer_msgs_mut().peer_info;
-if !event.port.empty() && info.is_some() && ((*info.get()).listen_port().empty() || (*info.get()).listen_port() != event.port) {
+if !event.port.empty() && (info.borrow().listen_port().empty() || info.borrow().listen_port() != event.port) {
 //|                 s->on_got_port(msgs, event);
 (*s).on_got_port(msgs, event);
 //|             }
@@ -2794,8 +2790,7 @@ self.wishlist = None;
 //|         {
 for peer_info in self.connectable_pool.values() {
 //|             peer_info->destroy_handshake();
-    // SAFETY: pool entries are live peer infos owned by the pool, as in upstream
-    unsafe { (*peer_info.get()).destroy_handshake() };
+    tr_peer_info::destroy_handshake_of(peer_info);
 //|         }
 }
 //|     }
@@ -2894,8 +2889,7 @@ let lock = unsafe { tr_swarm::unique_lock(self) };
 //|         {
 for peer_info in self.connectable_pool.values() {
 //|             peer_info->set_upload_only();
-    // SAFETY: pool entries are live peer infos owned by the pool, as in upstream
-    unsafe { (*peer_info.get()).set_upload_only(true) };
+    peer_info.borrow_mut().set_upload_only(true);
 //|         }
 }
 //|
@@ -3175,32 +3169,33 @@ pub unsafe fn on_got_port(&mut self, msgs: *mut dyn tr_peerMsgs__virtual, event:
 // SAFETY: msgs is the live peer that raised this event, as in upstream
 unsafe {
 //|         auto info_this = msgs->peer_info;
-let info_this: shim::SharedPtr<tr_peer_info> = (*msgs).base_peer_msgs_mut().peer_info.clone();
 //|         TR_ASSERT(info_this->is_connected());
-TR_ASSERT!((*info_this.get()).is_connected());
 //|         TR_ASSERT(info_this->listen_port() != event.port);
-TR_ASSERT!((*info_this.get()).listen_port() != event.port);
+let info_this: PeerInfoPtr = (*msgs).base_peer_msgs_mut().peer_info.clone();
+TR_ASSERT!(info_this.borrow().is_connected());
+TR_ASSERT!(info_this.borrow().listen_port() != event.port);
 //|
 //|         // we already know about this peer
 //|         if (auto it_that = connectable_pool.find({ info_this->listen_address(), event.port });
 //|             it_that != std::end(connectable_pool))
 // we already know about this peer
-let key: tr_socket_address = tr_socket_address::new__2((*info_this.get()).listen_address(), event.port);
+let key: tr_socket_address = tr_socket_address::new__2(info_this.borrow().listen_address(), event.port);
 if let Some(it_that) = self.connectable_pool.get(&key) {
 //|         {
 //|             auto const info_that = it_that->second;
-let info_that: shim::SharedPtr<tr_peer_info> = it_that.clone();
 //|             TR_ASSERT(it_that->first == info_that->listen_socket_address());
-TR_ASSERT!(key.operator_eq((*info_that.get()).listen_socket_address()));
 //|             TR_ASSERT(it_that->first.address() == info_this->listen_address());
-TR_ASSERT!(key.address() == (*info_this.get()).listen_address());
 //|             TR_ASSERT(it_that->first.port() != info_this->listen_port());
-TR_ASSERT!(key.port() != (*info_this.get()).listen_port());
 //|
 //|             // if there is an existing connection to this peer, keep the better one
 //|             if (info_that->is_connected() && on_got_port_duplicate_connection(msgs, info_that))
 //|             {
-if (*info_that.get()).is_connected() && self.on_got_port_duplicate_connection(msgs, info_that.clone()) {
+let info_that: PeerInfoPtr = it_that.clone();
+TR_ASSERT!(key.operator_eq(info_that.borrow().listen_socket_address()));
+TR_ASSERT!(key.address() == info_this.borrow().listen_address());
+TR_ASSERT!(key.port() != info_this.borrow().listen_port());
+let that_connected = info_that.borrow().is_connected();
+if that_connected && self.on_got_port_duplicate_connection(msgs, info_that.clone()) {
 //|                 goto EXIT; // NOLINT cppcoreguidelines-avoid-goto
 break 'exit;
 //|             }
@@ -3208,12 +3203,13 @@ break 'exit;
 //|
 //|             // merge the peer info objects
 //|             info_this->merge(*info_that);
-(*info_this.get()).merge(&mut *info_that.get());
 //|
 //|             // info_that will be replaced by info_this later, so decrement stat
 //|             --stats.known_peer_from_count[info_that->from_first()];
+// the two infos are distinct pool entries (different listen ports), so the two borrows cannot collide
+info_this.borrow_mut().merge(&mut info_that.borrow_mut());
 {
-let i = (*info_that.get()).from_first().0 as usize;
+let i = info_that.borrow().from_first().0 as usize;
 let n = self.stats.borrow().known_peer_from_count[i];
 self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(1);
 }
@@ -3222,26 +3218,27 @@ self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(1);
 //|
 //|         // erase the old peer info entry
 //|         stats.known_peer_from_count[info_this->from_first()] -= connectable_pool.erase(info_this->listen_socket_address());
-let erased: u16 = self.connectable_pool.remove((*info_this.get()).listen_socket_address()).is_some() as u16;
-{
-let i = (*info_this.get()).from_first().0 as usize;
-let n = self.stats.borrow().known_peer_from_count[i];
-self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(erased);
-}
 //|
 //|         // set new listen port
 //|         info_this->set_listen_port(event.port);
-(*info_this.get()).set_listen_port(event.port);
 //|
 //|         // insert or replace the peer info ptr at the target location
 //|         ++stats.known_peer_from_count[info_this->from_first()];
+//|         connectable_pool.insert_or_assign(info_this->listen_socket_address(), std::move(info_this));
+let erased: u16 = self.connectable_pool.remove(info_this.borrow().listen_socket_address()).is_some() as u16;
 {
-let i = (*info_this.get()).from_first().0 as usize;
+let i = info_this.borrow().from_first().0 as usize;
+let n = self.stats.borrow().known_peer_from_count[i];
+self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(erased);
+}
+info_this.borrow_mut().set_listen_port(event.port);
+{
+let i = info_this.borrow().from_first().0 as usize;
 let n = self.stats.borrow().known_peer_from_count[i];
 self.stats.borrow_mut().known_peer_from_count[i] = n.saturating_add(1);
 }
-//|         connectable_pool.insert_or_assign(info_this->listen_socket_address(), std::move(info_this));
-self.connectable_pool.insert((*info_this.get()).listen_socket_address().clone(), info_this);
+let new_key = info_this.borrow().listen_socket_address().clone();
+self.connectable_pool.insert(new_key, info_this);
 //|
 //| EXIT:
 // [no-equivalent: label EXIT; see labelled block 'exit above]
@@ -3259,23 +3256,24 @@ impl tr_swarm {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn on_got_port_duplicate_connection(&mut self, msgs: *mut dyn tr_peerMsgs__virtual, info_that: shim::SharedPtr<tr_peer_info>) -> bool {
+pub unsafe fn on_got_port_duplicate_connection(&mut self, msgs: *mut dyn tr_peerMsgs__virtual, info_that: PeerInfoPtr) -> bool {
 // SAFETY: msgs is the live peer that raised this event, as in upstream
 unsafe {
 //|         auto const info_this = msgs->peer_info;
-let info_this: shim::SharedPtr<tr_peer_info> = (*msgs).base_peer_msgs_mut().peer_info.clone();
 //|
 //|         TR_ASSERT(info_that->is_connected());
-TR_ASSERT!((*info_that.get()).is_connected());
 //|
 //|         if (CompareAtomsByUsefulness(*info_this, *info_that))
 //|         {
-if CompareAtomsByUsefulness.operator_call(&*info_this.get(), &*info_that.get()) {
 //|             auto const it = std::find_if(
 //|                 std::begin(peers),
 //|                 std::end(peers),
 //|                 [&info_that](auto const& peer) { return peer->peer_info == info_that; });
-let it = self.peers.iter().find(|peer| (*peer.get_unsized()).base_peer_msgs_mut().peer_info == info_that);
+let info_this: PeerInfoPtr = (*msgs).base_peer_msgs_mut().peer_info.clone();
+TR_ASSERT!(info_that.borrow().is_connected());
+let this_is_more_useful = CompareAtomsByUsefulness.operator_call(&info_this.borrow(), &info_that.borrow());
+if this_is_more_useful {
+let it = self.peers.iter().find(|peer| std::rc::Rc::ptr_eq(&(*peer.get_unsized()).base_peer_msgs_mut().peer_info, &info_that));
 //|             TR_ASSERT(it != std::end(peers));
 TR_ASSERT!(it.is_some());
 //|             (*it)->disconnect_soon();
@@ -3287,13 +3285,13 @@ return false;
 }
 //|
 //|         info_that->merge(*info_this);
-(*info_that.get()).merge(&mut *info_this.get());
 //|         msgs->disconnect_soon();
-(*msgs).base_peer_msgs_mut().disconnect_soon();
 //|         stats.known_peer_from_count[info_this->from_first()] -= connectable_pool.erase(info_this->listen_socket_address());
-let erased: u16 = self.connectable_pool.remove((*info_this.get()).listen_socket_address()).is_some() as u16;
+info_that.borrow_mut().merge(&mut info_this.borrow_mut());
+(*msgs).base_peer_msgs_mut().disconnect_soon();
+let erased: u16 = self.connectable_pool.remove(info_this.borrow().listen_socket_address()).is_some() as u16;
 {
-let i = (*info_this.get()).from_first().0 as usize;
+let i = info_this.borrow().from_first().0 as usize;
 let n = self.stats.borrow().known_peer_from_count[i];
 self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(erased);
 }
@@ -3837,8 +3835,7 @@ impl tr_peerMgr {
             // SAFETY: tor is a live torrent and its swarm is live, as upstream requires
             for (socket_address, peer_info) in unsafe { (*(*tor).swarm).connectable_pool.iter() } {
 //|                 peer_info->set_blocklisted_dirty();
-                // SAFETY: peer_info holds a live peer info, as upstream requires
-                unsafe { (*peer_info.get()).set_blocklisted_dirty(); }
+                peer_info.borrow_mut().set_blocklisted_dirty();
 //|             }
             }
 //|
@@ -3847,12 +3844,13 @@ impl tr_peerMgr {
             // SAFETY: tor is a live torrent and its swarm is live, as upstream requires
             for peer in unsafe { (*(*tor).swarm).peers.iter() } {
 //|                 peer->peer_info->set_blocklisted_dirty();
-                // SAFETY: peer is a live peer message object and its peer info is live, as upstream requires
-                unsafe { (*(*peer.get_unsized()).base_peer_msgs().peer_info.get()).set_blocklisted_dirty(); }
 //|                 if (peer->peer_info->is_blocklisted(blocklists_))
 //|                 {
-                // SAFETY: peer and its peer info are live, and the blocklists outlive the manager, as upstream requires
-                if unsafe { (*(*peer.get_unsized()).base_peer_msgs().peer_info.get()).is_blocklisted(&*self.blocklists_) } {
+                // SAFETY: peer is a live peer message object, as upstream requires
+                let peer_info: PeerInfoPtr = unsafe { (*peer.get_unsized()).base_peer_msgs().peer_info.clone() };
+                peer_info.borrow_mut().set_blocklisted_dirty();
+                // SAFETY: the blocklists outlive the manager, as upstream requires
+                if unsafe { peer_info.borrow().is_blocklisted(&*self.blocklists_) } {
 //|                     peer->disconnect_soon();
                     // SAFETY: peer is a live peer message object, as upstream requires
                     unsafe { (*peer.get_unsized()).base_peer_msgs_mut().disconnect_soon(); }
@@ -4019,9 +4017,8 @@ mod handshake_helpers {
 //|     std::shared_ptr<tr_peer_info> peer_info,
 //|     tr_peer_id_t peer_id)
 //| {
-pub fn create_bit_torrent_peer(tor: &mut tr_torrent, io: shim::SharedPtr<tr_peerIo>, peer_info: shim::SharedPtr<tr_peer_info>, peer_id: tr_peer_id_t) {
-//|     TR_ASSERT(peer_info);
-    TR_ASSERT!(peer_info.is_some());
+pub fn create_bit_torrent_peer(tor: &mut tr_torrent, //|     TR_ASSERT(peer_info);
+io: shim::SharedPtr<tr_peerIo>, peer_info: PeerInfoPtr, peer_id: tr_peer_id_t) {
 //|     TR_ASSERT(tor.swarm != nullptr);
     TR_ASSERT!(!tor.swarm.is_null());
 //|
@@ -4040,7 +4037,7 @@ pub fn create_bit_torrent_peer(tor: &mut tr_torrent, io: shim::SharedPtr<tr_peer
         // [deviation: peer_mgr.502]
         (*(*swarm).stats.as_ptr()).peer_count = ((*(*swarm).stats.as_ptr()).peer_count as i32 + 1) as u16;
 //|     ++swarm->stats.peer_from_count[msgs->peer_info->from_first()];
-        let from_idx: usize = (*(*msgs.get_unsized()).base_peer_msgs().peer_info.get()).from_first().0 as usize;
+        let from_idx: usize = (*msgs.get_unsized()).base_peer_msgs().peer_info.borrow().from_first().0 as usize;
         // [deviation: peer_mgr.502]
         (*(*swarm).stats.as_ptr()).peer_from_count[from_idx] = ((*(*swarm).stats.as_ptr()).peer_from_count[from_idx] as i32 + 1) as u16;
 //|
@@ -4049,7 +4046,7 @@ pub fn create_bit_torrent_peer(tor: &mut tr_torrent, io: shim::SharedPtr<tr_peer
         TR_ASSERT!(((*(*swarm).stats.as_ptr()).peer_count as usize) == (*swarm).peerCount());
 //|     TR_ASSERT(swarm->stats.peer_from_count[msgs->peer_info->from_first()] <= swarm->stats.peer_count);
         // [deviation: peer_mgr.502]
-        TR_ASSERT!((*(*swarm).stats.as_ptr()).peer_from_count[(*(*msgs.get_unsized()).base_peer_msgs().peer_info.get()).from_first().0 as usize] <= (*(*swarm).stats.as_ptr()).peer_count);
+        TR_ASSERT!((*(*swarm).stats.as_ptr()).peer_from_count[(*msgs.get_unsized()).base_peer_msgs().peer_info.borrow().from_first().0 as usize] <= (*(*swarm).stats.as_ptr()).peer_count);
     }
 //| }
 }
@@ -4076,7 +4073,7 @@ pub unsafe fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake_
     let swarm: *mut tr_swarm = unsafe { (*manager).get_existing_swarm((*result.io.get()).torrent_hash()) };
 //|     auto info = swarm != nullptr ? swarm->get_existing_peer_info(socket_address) : std::shared_ptr<tr_peer_info>{};
     // SAFETY: swarm is non-null here and live, as upstream requires
-    let mut info: shim::SharedPtr<tr_peer_info> = if swarm.is_null() { Default::default() } else { unsafe { (*swarm).get_existing_peer_info(socket_address) } };
+    let mut info: Option<PeerInfoPtr> = if swarm.is_null() { None } else { unsafe { (*swarm).get_existing_peer_info(socket_address) } };
 //|
 //|     if (result.io->is_incoming())
 //|     {
@@ -4089,12 +4086,10 @@ pub unsafe fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake_
     }
 //|     else if (info)
 //|     {
-    // SAFETY: info holds a live peer info when it is set, as upstream requires
-    else if info.is_some() {
 //|         info->destroy_handshake();
-        // SAFETY: info is a live peer info, as above
-        unsafe { (*info.get()).destroy_handshake(); }
 //|     }
+    else if let Some(info) = &info {
+        tr_peer_info::destroy_handshake_of(info);
     }
 //|
 //|     if (swarm == nullptr || !swarm->is_running)
@@ -4111,28 +4106,25 @@ pub unsafe fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake_
     if !result.is_connected {
 //|         if (info && !info->is_connected())
 //|         {
-        // SAFETY: info is a live peer info when it is set, as upstream requires
-        if info.is_some() && !unsafe { (*info.get()).is_connected() } {
 //|             info->on_fruitless_connection();
-            // SAFETY: info is a live peer info, as above
-            unsafe { (*info.get()).on_fruitless_connection(); }
 //|
 //|             if (!result.read_anything_from_peer)
 //|             {
-            if !result.read_anything_from_peer {
 //|                 tr_logAddTraceSwarm(
 //|                     swarm,
 //|                     fmt::format(
 //|                         "marking peer {} as unreachable... num_fruitless is {}",
 //|                         info->display_name(),
 //|                         info->fruitless_connection_count()));
-                tr_logAddTraceSwarm!(swarm, bformat!("marking peer {} as unreachable... num_fruitless is {}", shim::B(&(*info.get()).display_name()), (*info.get()).fruitless_connection_count()));
 //|                 info->set_connectable(false);
-                // SAFETY: info is a live peer info, as above
-                unsafe { (*info.get()).set_connectable(false); }
 //|             }
-            }
 //|         }
+        if let Some(info) = info.as_ref().filter(|i| !i.borrow().is_connected()) {
+            info.borrow_mut().on_fruitless_connection();
+            if !result.read_anything_from_peer {
+                tr_logAddTraceSwarm!(swarm, bformat!("marking peer {} as unreachable... num_fruitless is {}", shim::B(&info.borrow().display_name()), info.borrow().fruitless_connection_count()));
+                info.borrow_mut().set_connectable(false);
+            }
         }
 //|
 //|         return false;
@@ -4150,7 +4142,13 @@ pub unsafe fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake_
 //|             TR_PEER_FROM_INCOMING,
 //|             swarm->get_client_advertised_port);
         // [gap: std::function copy]
-        info = shim::make_shared(tr_peer_info::new__2(
+//|     }
+//|
+//|     if (!info)
+//|     {
+//|         return false;
+//|     }
+        info = Some(std::rc::Rc::new(RefCell::new(tr_peer_info::new__2(
             socket_address.address().clone(),
             0,
             TR_PEER_FROM_INCOMING,
@@ -4158,25 +4156,18 @@ pub unsafe fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake_
                 // SAFETY: swarm outlives the peer info that calls this, and the callback is the swarm's own, as the copy would be
                 unsafe { ((*swarm).get_client_advertised_port)() }
             }),
-        ));
-//|     }
+        ))));
     }
-//|
-//|     if (!info)
-//|     {
-    if info.is_null() {
-//|         return false;
+    let Some(info) = info else {
         return false;
-//|     }
-    }
+    };
 //|
 //|     if (!result.io->is_incoming())
 //|     {
     // SAFETY: result.io is a live peer io, as upstream requires
     if !unsafe { (*result.io.get()).is_incoming() } {
 //|         info->set_connectable();
-        // SAFETY: info is a live peer info, as above
-        unsafe { (*info.get()).set_connectable(true); }
+        info.borrow_mut().set_connectable(true);
 //|     }
     }
 //|
@@ -4186,17 +4177,15 @@ pub unsafe fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake_
     // SAFETY: result.io is a live peer io, as upstream requires
     if unsafe { (*result.io.get()).is_utp() } {
 //|         info->set_utp_supported();
-        // SAFETY: info is a live peer info, as above
-        unsafe { (*info.get()).set_utp_supported(true); }
+        info.borrow_mut().set_utp_supported(true);
 //|     }
     }
 //|
 //|     if (info->is_banned())
 //|     {
-    // SAFETY: info is a live peer info, as above
-    if unsafe { (*info.get()).is_banned() } {
 //|         tr_logAddTraceSwarm(swarm, fmt::format("banned peer {} tried to reconnect", info->display_name()));
-        tr_logAddTraceSwarm!(swarm, bformat!("banned peer {} tried to reconnect", shim::B(&(*info.get()).display_name())));
+    if info.borrow().is_banned() {
+        tr_logAddTraceSwarm!(swarm, bformat!("banned peer {} tried to reconnect", shim::B(&info.borrow().display_name())));
 //|         return false;
         return false;
 //|     }
@@ -4213,9 +4202,8 @@ pub unsafe fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake_
 //|
 //|     if (info->is_connected()) // we're already connected to this peer; do nothing
 //|     {
-    // SAFETY: info is a live peer info, as above
-    if unsafe { (*info.get()).is_connected() } {
 //|         return false;
+    if info.borrow().is_connected() {
         return false;
 //|     }
     }
@@ -4623,7 +4611,7 @@ let s: *const tr_swarm = (*tor).swarm;
 //|     // build a list of peer info objects
 //|
 //|     auto infos = std::vector<tr_peer_info const*>{};
-let mut infos: Vec<*const tr_peer_info> = Vec::new();
+let mut infos: Vec<PeerInfoPtr> = Vec::new();
 //|     if (list_mode == TR_PEERS_CONNECTED) /* connected peers only */
 //|     {
 if list_mode == TR_PEERS_CONNECTED {
@@ -4638,7 +4626,7 @@ for peer in peers.iter() {
 //|             {
 if (*peer.get_unsized()).socket_address().address().r#type.0 == address_type {
 //|                 infos.emplace_back(peer->peer_info.get());
-infos.push((*peer.get_unsized()).base_peer_msgs().peer_info.get() as *const tr_peer_info);
+infos.push((*peer.get_unsized()).base_peer_msgs().peer_info.clone());
 //|             }
 }
 //|         }
@@ -4655,12 +4643,12 @@ infos.reserve(pool.len());
 //|         {
 for (socket_address, peer_info) in pool.iter() {
 //|             TR_ASSERT(socket_address == peer_info->listen_socket_address());
-TR_ASSERT!(socket_address.operator_eq((*peer_info.get()).listen_socket_address()));
 //|             if (socket_address.address().type == address_type && is_peer_interesting(tor, *peer_info))
 //|             {
-if socket_address.address().r#type.0 == address_type && get_peers_helpers::is_peer_interesting(&*tor, &*peer_info.get()) {
 //|                 infos.emplace_back(peer_info.get());
-infos.push(peer_info.get() as *const tr_peer_info);
+TR_ASSERT!(socket_address.operator_eq(peer_info.borrow().listen_socket_address()));
+if socket_address.address().r#type.0 == address_type && get_peers_helpers::is_peer_interesting(&*tor, &peer_info.borrow()) {
+infos.push(peer_info.clone());
 //|             }
 }
 //|         }
@@ -4680,9 +4668,9 @@ pex.reserve(n);
 //|     std::partial_sort(std::begin(infos), std::begin(infos) + n, std::end(infos), CompareAtomsByUsefulness);
 // [gap: stl partial_sort]
 infos.sort_unstable_by(|a, b| {
-    if CompareAtomsByUsefulness.operator_call(&**a, &**b) {
+    if CompareAtomsByUsefulness.operator_call(&a.borrow(), &b.borrow()) {
         std::cmp::Ordering::Less
-    } else if CompareAtomsByUsefulness.operator_call(&**b, &**a) {
+    } else if CompareAtomsByUsefulness.operator_call(&b.borrow(), &a.borrow()) {
         std::cmp::Ordering::Greater
     } else {
         std::cmp::Ordering::Equal
@@ -4693,9 +4681,10 @@ infos.truncate(n);
 //|
 //|     for (auto const* const info : infos)
 //|     {
-for info in infos.iter().copied() {
 //|         auto const& socket_address = info->listen_socket_address();
-let socket_address = (*info).listen_socket_address();
+for info in infos.iter() {
+let info = info.borrow();
+let socket_address = info.listen_socket_address();
 //|         [[maybe_unused]] auto const& addr = socket_address.address();
 let addr = socket_address.address();
 //|
@@ -4704,7 +4693,7 @@ TR_ASSERT!(addr.is_valid__2());
 //|         TR_ASSERT(addr.type == address_type);
 TR_ASSERT!(addr.r#type.0 == address_type);
 //|         pex.emplace_back(socket_address, info->pex_flags());
-pex.push(tr_pex::new__2(socket_address.clone(), (*info).pex_flags()));
+pex.push(tr_pex::new__2(socket_address.clone(), info.pex_flags()));
 //|     }
 }
 //|
@@ -4998,7 +4987,7 @@ stats.peer_id = *(*peer).base_peer_msgs().peer_id();
 //|     stats.port = port.host();
 stats.port = port.host();
 //|     stats.from = peer->peer_info->from_first();
-stats.from = (*(*peer).base_peer_msgs().peer_info.get()).from_first().0;
+stats.from = (*peer).base_peer_msgs().peer_info.borrow().from_first().0;
 //|     stats.progress = peer->percent_done();
 stats.progress = (*(peer as *const dyn tr_peer__virtual)).percent_done();
 //|     stats.isUTP = peer->is_utp_connection();
@@ -5498,7 +5487,7 @@ pub unsafe fn rechokeUploads(s: *mut tr_swarm, now: u64) {
 //|         if (peer->peer_info->is_upload_only())
 //|         {
         // SAFETY: the peer is live in the swarm for this pulse, as upstream.
-        if unsafe { (*(*peer.get_unsized()).base_peer_msgs_mut().peer_info.get()).is_upload_only() } {
+        if unsafe { (*peer.get_unsized()).base_peer_msgs_mut().peer_info.borrow().is_upload_only() } {
 //|             /* choke seeds and partial seeds */
 //|             peer->set_choke(true);
             // SAFETY: the peer is live in the swarm for this pulse, as upstream.
@@ -5747,8 +5736,7 @@ mod disconnect_helpers {
 //|     auto const& info = peer->peer_info;
         // SAFETY: tor and the peer info are live, as upstream requires
         let tor: &tr_torrent = unsafe { &*s.tor };
-        // SAFETY: the peer info is owned by the peer, which is live during this call, as upstream.
-        let info: &tr_peer_info = unsafe { &*peer.base_peer_msgs().peer_info.get() };
+        let info = peer.base_peer_msgs().peer_info.borrow();
 //|
 //|     /* disconnect if we're both seeds or partial seeds and enough time has passed for PEX */
 //|     if (tor->is_done() && info->is_upload_only())
@@ -5838,7 +5826,7 @@ mod disconnect_helpers {
 //|
 //|         if (auto val = a->peer_info->compare_by_piece_data_time(*b->peer_info); val != 0)
 //|         {
-{ let val = (*a.base_peer_msgs().peer_info.get()).compare_by_piece_data_time(&*b.base_peer_msgs().peer_info.get());
+{ let val = a.base_peer_msgs().peer_info.borrow().compare_by_piece_data_time(&b.base_peer_msgs().peer_info.borrow());
                 if val != 0 {
 //|             return -val;
                     return -val;
@@ -6162,10 +6150,9 @@ return CompareAtomsByUsefulness__Type::compare(a, b);
 //|         T const& b) const noexcept
 //|     {
 impl ComparePeerInfo {
-    pub fn operator_call(&self, a: &shim::SharedPtr<tr_peer_info>, b: &shim::SharedPtr<tr_peer_info>) -> bool {
 //|         return compare(*a, *b) < 0;
-// SAFETY: both peers are live for the comparison, as upstream.
-return self.compare(unsafe { &*a.get_unsized() }, unsafe { &*b.get_unsized() }) < 0;
+    pub fn operator_call(&self, a: &PeerInfoPtr, b: &PeerInfoPtr) -> bool {
+return self.compare(&a.borrow(), &b.borrow()) < 0;
 //|     }
 } }
 //|     // NOLINTEND(readability-redundant-casting)
@@ -6216,7 +6203,7 @@ continue;
 }
 //|
 //|         auto infos = std::vector<std::shared_ptr<tr_peer_info>>{};
-let mut infos: Vec<shim::SharedPtr<tr_peer_info>> = Vec::new();
+let mut infos: Vec<PeerInfoPtr> = Vec::new();
 //|         infos.reserve(pool_size);
 infos.reserve(pool_size);
 //|         std::transform(
@@ -6224,7 +6211,7 @@ infos.reserve(pool_size);
 //|             std::end(pool),
 //|             std::back_inserter(infos),
 //|             [](auto const& keyval) { return keyval.second; });
-let vals: Vec<shim::SharedPtr<tr_peer_info>> = pool.values().cloned().collect();
+let vals: Vec<PeerInfoPtr> = pool.values().cloned().collect();
 // SAFETY: infos is a Vec, so the back-inserter only pushes, as upstream.
 unsafe { shim::transform(&vals, shim::back_inserter(&mut infos), |v| v.clone()) };
 //|         pool.clear();
@@ -6237,7 +6224,7 @@ pool.clear();
 //|             [](auto const& info) { return info->is_in_use(); });
 // [deviation: peer_mgr.400]
 // SAFETY: the peer info is a live shared entry of the pool, as upstream.
-let (in_use, rest): (Vec<shim::SharedPtr<tr_peer_info>>, Vec<shim::SharedPtr<tr_peer_info>>) = infos.into_iter().partition(|info| unsafe { (*info.get()).is_in_use() });
+let (in_use, rest): (Vec<PeerInfoPtr>, Vec<PeerInfoPtr>) = infos.into_iter().partition(|info| info.borrow().is_in_use());
 let test_begin = in_use.len();
 let mut infos = in_use;
 infos.extend(rest);
@@ -6270,8 +6257,7 @@ infos.truncate(std::cmp::max(test_begin, iter_max));
 //|         {
 for info in infos {
 //|             pool.try_emplace(info->listen_socket_address(), std::move(info));
-// SAFETY: the peer info is a live shared entry of the pool, as upstream.
-let key: tr_socket_address = unsafe { (*info.get()).listen_socket_address().clone() };
+let key: tr_socket_address = info.borrow().listen_socket_address().clone();
 if !pool.contains_key(&key) { pool.insert(key, info); }
 //|         }
 }
@@ -6284,7 +6270,7 @@ if !pool.contains_key(&key) { pool.insert(key, info); }
 unsafe {
     let mut counts = [0u16; TR_PEER_FROM_N_TYPES.0 as usize];
     for info in pool.values() {
-        let from = (*info.get()).from_first().0 as usize;
+        let from = info.borrow().from_first().0 as usize;
         counts[from] = counts[from].saturating_add(1);
     }
     (*(*tor).swarm).stats.borrow_mut().known_peer_from_count = counts;
@@ -6582,7 +6568,7 @@ pub fn get_peer_candidates(global_peer_limit: usize, torrents: &tr_torrents, set
 //|             , peer_info{ peer_info_in }
 //|         {
 impl peer_candidate {
-    fn new(score_in: u64, tor_in: *const tr_torrent, peer_info_in: *const tr_peer_info) -> Self {
+    fn new(score_in: u64, tor_in: *const tr_torrent, peer_info_in: PeerInfoPtr) -> Self {
         Self { score: score_in, tor: tor_in, peer_info: peer_info_in }
 //|         }
 } }
@@ -6595,11 +6581,11 @@ impl peer_candidate {
 // [no-equivalent: field; see struct peer_candidate below]
 //|     };
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct peer_candidate {
     score: u64,
     tor: *const tr_torrent,
-    peer_info: *const tr_peer_info,
+    peer_info: PeerInfoPtr,
 }
 //|
 //|     setme.clear();
@@ -6683,11 +6669,11 @@ struct peer_candidate {
         for (_socket_address, peer_info) in unsafe { (*swarm).connectable_pool.iter() } {
 //|             if (is_peer_candidate(tor, *peer_info, now))
 //|             {
-            // SAFETY: tor and the peer info are live for this call, as upstream.
-            if is_peer_candidate(unsafe { &*tor }, unsafe { &*peer_info.get() }, now) {
 //|                 candidates.emplace_back(getPeerCandidateScore(tor, *peer_info, salter()), tor, peer_info.get());
-                // SAFETY: tor and the peer info are live for this call, as upstream.
-                candidates.push(peer_candidate::new(getPeerCandidateScore(unsafe { &*tor }, unsafe { &*peer_info.get() }, salter.operator_call()), tor, peer_info.get()));
+            // SAFETY: tor is live for this call, as upstream.
+            if is_peer_candidate(unsafe { &*tor }, &peer_info.borrow(), now) {
+                // SAFETY: tor is live for this call, as upstream.
+                candidates.push(peer_candidate::new(getPeerCandidateScore(unsafe { &*tor }, &peer_info.borrow(), salter.operator_call()), tor, peer_info.clone()));
 //|             }
             }
 //|         }
@@ -6714,7 +6700,7 @@ struct peer_candidate {
     for c in candidates.iter().rev() {
 //|         setme.emplace_back(it->tor->id(), it->peer_info->listen_socket_address());
         // SAFETY: the candidate's torrent and peer info are live, as upstream.
-        setme.push((unsafe { (*c.tor).id() }, unsafe { (*c.peer_info).listen_socket_address().clone() }));
+        setme.push((unsafe { (*c.tor).id() }, c.peer_info.borrow().listen_socket_address().clone()));
 //|     }
     }
 //| }
@@ -6725,7 +6711,7 @@ struct peer_candidate {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn initiate_connection(mgr: *mut tr_peerMgr, s: *mut tr_swarm, peer_info: &mut tr_peer_info) {
+pub unsafe fn initiate_connection(mgr: *mut tr_peerMgr, s: *mut tr_swarm, peer_info: &PeerInfoPtr) {
 //|     using namespace handshake_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -6735,7 +6721,9 @@ let now = tr_time();
 // SAFETY: the manager and its session are live, as upstream.
 let session: *mut tr_session = unsafe { (*mgr).session };
 //|     auto const peer_supports_utp = peer_info.supports_utp().value_or(true);
-let peer_supports_utp: bool = peer_info.supports_utp().unwrap_or(true);
+let peer_supports_utp: bool = peer_info.borrow().supports_utp().unwrap_or(true);
+// the address is copied so no borrow of the peer info spans the io creation or the handshake
+let listen_socket_address: tr_socket_address = peer_info.borrow().listen_socket_address().clone();
 //|
 //|     // Allow downloading torrents to "steal" connection slots
 //|     if (tr_peer_socket::limit_reached(session) && s->tor->is_done())
@@ -6754,18 +6742,18 @@ return;
 //|         s->tor->info_hash(),
 //|         s->tor->is_seed(),
 //|         peer_supports_utp);
-// SAFETY: session and the torrent are live for this call, as upstream; peer_info is a live reference.
-let peer_io = unsafe { tr_peerIo::new_outgoing(session, Some(&(*session).top_bandwidth_), peer_info.listen_socket_address(), (*(*s).tor).info_hash(), (*(*s).tor).is_seed(), peer_supports_utp) };
+// SAFETY: session and the torrent are live for this call, as upstream.
+let peer_io = unsafe { tr_peerIo::new_outgoing(session, Some(&(*session).top_bandwidth_), &listen_socket_address, (*(*s).tor).info_hash(), (*(*s).tor).is_seed(), peer_supports_utp) };
 //|
 //|     if (!peer_io)
 //|     {
 if peer_io.is_null() {
 //|         tr_logAddTraceSwarm(s, fmt::format("peerIo not created; marking peer {} as unreachable", peer_info.display_name()));
-tr_logAddTraceSwarm!(s, bformat!("peerIo not created; marking peer {} as unreachable", shim::B(&peer_info.display_name())));
-//|         peer_info.set_connectable(false);
-peer_info.set_connectable(false);
+tr_logAddTraceSwarm!(s, bformat!("peerIo not created; marking peer {} as unreachable", //|         peer_info.set_connectable(false);
 //|         peer_info.on_fruitless_connection();
-peer_info.on_fruitless_connection();
+shim::B(&peer_info.borrow().display_name())));
+peer_info.borrow_mut().set_connectable(false);
+peer_info.borrow_mut().on_fruitless_connection();
 //|     }
     }
 //|     else
@@ -6785,8 +6773,8 @@ start_handshake!(peer_info, mediator, peer_io, encryption_mode, Box::new(move |r
     }
 //|
 //|     peer_info.set_connection_attempt_time(now);
-peer_info.set_connection_attempt_time(now);
 //| }
+peer_info.borrow_mut().set_connection_attempt_time(now);
 }
 //| } // namespace connect_helpers
 }
@@ -6834,10 +6822,10 @@ impl tr_peerMgr {
 //|             if (auto const& peer_info = tor->swarm->get_existing_peer_info(sock_addr))
 //|             {
                 // SAFETY: the torrent and its swarm are live for this lookup, as upstream.
-{ let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(&sock_addr) }; if !peer_info.is_null() {
 //|                 initiate_connection(this, tor->swarm, *peer_info);
-                // SAFETY: the peer info is live while the connection is initiated, as upstream.
-                unsafe { connect_helpers::initiate_connection(this, (*tor).swarm, &mut *peer_info.get()) };
+{ let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(&sock_addr) }; if let Some(peer_info) = peer_info {
+                // SAFETY: the swarm is live while the connection is initiated, as upstream; peer_info is a pool entry held by this clone.
+                unsafe { connect_helpers::initiate_connection(this, (*tor).swarm, &peer_info) };
 //|             }
 } }
 //|         }
@@ -6862,10 +6850,9 @@ impl HandshakeMediator {
 //|         if (auto const& peer_info = tor->swarm->get_existing_peer_info(socket_address))
 //|         {
 // SAFETY: the torrent and its swarm are live for this lookup, as upstream.
-{ let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(socket_address) }; if !peer_info.is_null() {
 //|             peer_info->set_utp_supported(false);
-// SAFETY: the peer info is live while uTP support is cleared, as upstream.
-unsafe { (*peer_info.get()).set_utp_supported(false) };
+{ let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(socket_address) }; if let Some(peer_info) = peer_info {
+peer_info.borrow_mut().set_utp_supported(false);
 //|         }
 } }
 //|     }

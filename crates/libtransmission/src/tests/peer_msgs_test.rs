@@ -58,7 +58,7 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
     run_for_torrent(session, tor_id, move |tor| {
                 let session = session_ptr.get();
                 let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
-                let info = shim::make_shared(tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| tr_port::from_host(51413))));
+                let info = std::rc::Rc::new(std::cell::RefCell::new(tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| tr_port::from_host(51413)))));
                 // SAFETY: session and tor are live; the io is owned by the peer msgs created below.
                 let msgs = unsafe {
                     let socket = tr_peer_socket::new__2(&*session, &addr, fd);
@@ -251,7 +251,7 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
     run_for_torrent(session, tor_id, move |tor| {
                 let session = session_ptr.get();
                 let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
-                let info = shim::make_shared(tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| tr_port::from_host(51413))));
+                let info = std::rc::Rc::new(std::cell::RefCell::new(tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| tr_port::from_host(51413)))));
                 // SAFETY: session and tor are live, io is owned by the peer msgs created here, and the msgs object is the tr_peerMsgsImpl just created, used on the session thread.
                 let msgs = unsafe {
                     let socket = tr_peer_socket::new__2(&*session, &addr, fd);

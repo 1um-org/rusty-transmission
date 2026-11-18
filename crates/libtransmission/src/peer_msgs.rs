@@ -381,7 +381,7 @@ static tr_peerMsgs__n_peers: AtomicUsize = AtomicUsize::new(0);
 #[repr(C)]
 pub struct tr_peerMsgs {
     pub base: tr_peer,
-    pub peer_info: shim::SharedPtr<tr_peer_info>,
+    pub peer_info: PeerInfoPtr,
     user_agent_: tr_interned_string,
     peer_id_: tr_peer_id_t,
     connection_is_encrypted_: bool,
@@ -1019,7 +1019,7 @@ type ReadResult = (ReadState, usize);
 //|         tr_peer_callback_bt callback,
 //|         void* callback_data)
 impl tr_peerMsgsImpl {
-    pub fn new(torrent_in: &mut tr_torrent, peer_info_in: shim::SharedPtr<tr_peer_info>, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> Box<Self> {
+    pub fn new(torrent_in: &mut tr_torrent, peer_info_in: PeerInfoPtr, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             client_sent_ltep_handshake_: false,
             desired_request_count_: 0,
@@ -1204,7 +1204,7 @@ impl tr_peerMsgsImpl {
     pub fn ban(&mut self) {
 //|         peer_info->ban();
         // SAFETY: the peer info is kept alive by this object's base, as upstream
-        unsafe { (*self.base.peer_info.get()).ban() };
+        self.base.peer_info.borrow_mut().ban();
 //|         disconnect_soon();
         self.base.disconnect_soon();
 //|     }
@@ -2930,7 +2930,7 @@ impl tr_peerMsgsImpl {
 //|     if (!var || !var->holds_alternative<tr_variant::Map>())
 //|     {
         // SAFETY: peer_info and tor_ are owned by the peer-mgr and torrent, which outlive this peer.
-        let peer_info: *mut tr_peer_info = (*this).base.peer_info.get();
+        let peer_info: PeerInfoPtr = (*this).base.peer_info.clone();
         // SAFETY: tor_ is the torrent that owns this peer and outlives it.
         let tor: *mut tr_torrent = (*this).tor_;
         // SAFETY: io_ is this peer's connection, owned for the peer's whole life.
@@ -2964,7 +2964,7 @@ impl tr_peerMsgsImpl {
             let mut e = 0i64;
             if tr_variantDictFindInt(Some(&mut var), TR_KEY_e, Some(&mut e)) {
 //|         peer_info->set_encryption_preferred(e != 0);
-                (*peer_info).set_encryption_preferred(e != 0);
+                peer_info.borrow_mut().set_encryption_preferred(e != 0);
 //|     }
             }
         }
@@ -3036,13 +3036,13 @@ impl tr_peerMsgsImpl {
 //|     {
         if holepunch_supported {
 //|         peer_info->set_utp_supported();
-            (*peer_info).set_utp_supported(true);
+            peer_info.borrow_mut().set_utp_supported(true);
 //|     }
         }
 //|     // Even though we don't support it, no reason not to
 //|     // help pass this flag to other peers who do.
 //|     peer_info->set_holepunch_supported(holepunch_supported);
-        (*peer_info).set_holepunch_supported(holepunch_supported);
+        peer_info.borrow_mut().set_holepunch_supported(holepunch_supported);
 //|
 //|     // look for metainfo size (BEP 9)
 //|     if (auto metadata_size = int64_t{};
@@ -3075,7 +3075,7 @@ impl tr_peerMsgsImpl {
             let mut upload_only = 0i64;
             if tr_variantDictFindInt(Some(&mut var), TR_KEY_upload_only, Some(&mut upload_only)) {
 //|         peer_info->set_upload_only(upload_only != 0);
-                (*peer_info).set_upload_only(upload_only != 0);
+                peer_info.borrow_mut().set_upload_only(upload_only != 0);
 //|     }
             }
         }
@@ -3123,12 +3123,12 @@ impl tr_peerMsgsImpl {
                 match sv.len() {
                     INET4_LEN => {
                         if let Some((addr, _)) = tr_address::from_compact_ipv4(bytes) {
-                            (*peer_info).maybe_update_canonical_priority(addr);
+                            peer_info.borrow_mut().maybe_update_canonical_priority(addr);
                         }
                     }
                     INET6_LEN => {
                         if let Some((addr, _)) = tr_address::from_compact_ipv6(bytes) {
-                            (*peer_info).maybe_update_canonical_priority(addr);
+                            peer_info.borrow_mut().maybe_update_canonical_priority(addr);
                         }
                     }
                     _ => {}
@@ -3166,7 +3166,7 @@ impl tr_peerMsgsImpl {
             && addr_len == tr_address::CompactAddrBytes[TR_AF_INET.0 as usize] as usize
         {
 //|         auto pex = tr_pex{ peer_info->listen_socket_address(), peer_info->pex_flags() };
-            let mut pex = tr_pex { socket_address: (*peer_info).listen_socket_address().clone(), flags: (*peer_info).pex_flags() };
+            let mut pex = tr_pex { socket_address: peer_info.borrow().listen_socket_address().clone(), flags: peer_info.borrow().pex_flags() };
 //|         pex.socket_address.address_ = tr_address::from_compact_ipv4(addr_compact).first;
             // SAFETY: tr_variantDictFindRaw set addr_compact/addr_len to a string view into var, which is alive
             let compact = unsafe { shim::slice_from_raw_parts(addr_compact, addr_len) };
@@ -3185,7 +3185,7 @@ impl tr_peerMsgsImpl {
             && addr_len == tr_address::CompactAddrBytes[TR_AF_INET6.0 as usize] as usize
         {
 //|         auto pex = tr_pex{ peer_info->listen_socket_address(), peer_info->pex_flags() };
-            let mut pex = tr_pex { socket_address: (*peer_info).listen_socket_address().clone(), flags: (*peer_info).pex_flags() };
+            let mut pex = tr_pex { socket_address: peer_info.borrow().listen_socket_address().clone(), flags: peer_info.borrow().pex_flags() };
 //|         pex.socket_address.address_ = tr_address::from_compact_ipv6(addr_compact).first;
             // SAFETY: tr_variantDictFindRaw set addr_compact/addr_len to a string view into var, which is alive
             let compact = unsafe { shim::slice_from_raw_parts(addr_compact, addr_len) };
@@ -3477,7 +3477,7 @@ impl tr_peerMsgsImpl {
                     (*this).have_.set(ui32 as usize, true);
                     let seed = (*this).has().has_all();
                     // SAFETY: peer_info is held by this peer and alive while it is.
-                    unsafe { &mut *(*this).base.peer_info.get() }.set_seed(seed);
+                    (*this).base.peer_info.borrow_mut().set_seed(seed);
                     Self::publish(this, &tr_peer_event::GotHave(ui32));
                 }
             }
@@ -3503,7 +3503,7 @@ impl tr_peerMsgsImpl {
                 }
                 let seed = (*this).has().has_all();
                 // SAFETY: peer_info is held by this peer and alive while it is.
-                unsafe { &mut *(*this).base.peer_info.get() }.set_seed(seed);
+                (*this).base.peer_info.borrow_mut().set_seed(seed);
                 // [deviation: peer_msgs.414]
                 let have_ptr = std::ptr::addr_of_mut!((*this).have_);
                 Self::publish(this, &tr_peer_event::GotBitfield(have_ptr));
@@ -3690,7 +3690,7 @@ impl tr_peerMsgsImpl {
                 if fext {
                     (*this).have_.set_has_all();
                     // SAFETY: peer_info is held by this peer and alive while it is.
-                    unsafe { &mut *(*this).base.peer_info.get() }.set_seed(true);
+                    (*this).base.peer_info.borrow_mut().set_seed(true);
                     Self::publish(this, &tr_peer_event::GotHaveAll());
                 } else {
                     Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
@@ -3721,7 +3721,7 @@ impl tr_peerMsgsImpl {
                 if fext {
                     (*this).have_.set_has_none();
                     // SAFETY: peer_info is held by this peer and alive while it is.
-                    unsafe { &mut *(*this).base.peer_info.get() }.set_seed(false);
+                    (*this).base.peer_info.borrow_mut().set_seed(false);
                     Self::publish(this, &tr_peer_event::GotHaveNone());
                 } else {
                     Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
@@ -3888,7 +3888,7 @@ impl tr_peerMsgsImpl {
 //|     bytes_sent_to_client.add(tr_time(), len);
 //|     publish(tr_peer_event::GotPieceData(len));
         // SAFETY: peer_info is held by this peer and alive while it is.
-        unsafe { &mut *(*this).base.peer_info.get() }.set_latest_piece_data_time(tr_time());
+        (*this).base.peer_info.borrow_mut().set_latest_piece_data_time(tr_time());
         (*this).base.base.bytes_sent_to_client.add(tr_time(), len);
         Self::publish(this, &tr_peer_event::GotPieceData(len as u32));
 
@@ -4032,7 +4032,7 @@ impl tr_peerMsgsImpl {
 //|         msgs->bytes_sent_to_peer.add(tr_time(), bytes_written);
         if was_piece_data {
             // SAFETY: msgs is alive (held by msgs_strong); the raw form avoids a &mut live across the re-entrant publish.
-            unsafe { &mut *(*msgs).base.peer_info.get() }.set_latest_piece_data_time(tr_time());
+            unsafe { (*msgs).base.peer_info.borrow_mut().set_latest_piece_data_time(tr_time()) };
             // SAFETY: the pointer used on the next line is owned by this peer and outlives this call.
             unsafe { Self::publish(msgs, &tr_peer_event::SentPieceData(bytes_written as u32)) };
             // SAFETY: the pointer used on the next line is owned by this peer and outlives this call.
@@ -4755,7 +4755,7 @@ impl tr_peerMsgsImpl {
 //|     bool connection_is_incoming,
 //|     bool connection_is_utp)
 impl tr_peerMsgs {
-    pub fn new(tor: &tr_torrent, peer_info_in: shim::SharedPtr<tr_peer_info>, peer_id: tr_peer_id_t, connection_is_encrypted: bool, connection_is_incoming: bool, connection_is_utp: bool) -> Self {
+    pub fn new(tor: &tr_torrent, peer_info_in: PeerInfoPtr, peer_id: tr_peer_id_t, connection_is_encrypted: bool, connection_is_incoming: bool, connection_is_utp: bool) -> Self {
         let mut this = Self {
 //|     : tr_peer{ tor }
             base: tr_peer::new(tor),
@@ -4797,7 +4797,7 @@ impl tr_peerMsgs {
         this.set_user_agent(client);
 //|     peer_info->set_connected(tr_time());
         // SAFETY: peer_info was just moved into this and is non-null as upstream assumes.
-        unsafe { (*this.peer_info.get()).set_connected(tr_time(), true, false); }
+        this.peer_info.borrow_mut().set_connected(tr_time(), true, false);
 //|     ++n_peers;
         tr_peerMsgs__n_peers.fetch_add(1, Ordering::SeqCst);
         return this;
@@ -4811,7 +4811,7 @@ impl Drop for tr_peerMsgs {
     fn drop(&mut self) {
 //|     peer_info->set_connected(tr_time(), false, is_disconnecting());
         // SAFETY: peer_info is non-null as upstream assumes and still owned by self here.
-        unsafe { (*self.peer_info.get()).set_connected(tr_time(), false, self.is_disconnecting()); }
+        { let disconnecting = self.is_disconnecting(); self.peer_info.borrow_mut().set_connected(tr_time(), false, disconnecting); }
 //|     TR_ASSERT(n_peers > 0U);
         TR_ASSERT!(tr_peerMsgs__n_peers.load(Ordering::SeqCst) > 0);
 //|     --n_peers;
@@ -4829,7 +4829,7 @@ impl Drop for tr_peerMsgs {
 //|     void* callback_data)
 //| {
 impl dyn tr_peerMsgs__virtual {
-    pub fn create(torrent: &mut tr_torrent, peer_info: shim::SharedPtr<tr_peer_info>, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
+    pub fn create(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
 //|     return std::make_shared<tr_peerMsgsImpl>(torrent, std::move(peer_info), std::move(io), peer_id, callback, callback_data);
         // [deviation: peer_msgs.303]
         let msgs: Box<tr_peerMsgsImpl> = tr_peerMsgsImpl::new(torrent, peer_info, io, peer_id, callback, callback_data);
