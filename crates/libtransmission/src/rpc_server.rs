@@ -2680,6 +2680,19 @@ mod bug21_tests {
         tr_logFreeQueue(queue);
         tr_logSetQueueEnabled(false);
         tr_logSetLevel(TR_LOG_ERROR);
+        // Free what the never-dropped server owns, field by field (stop_server would reach for the null session).
+        // SAFETY: each field is dropped exactly once and the ManuallyDrop wrapper never drops the server again; the fields are not used afterwards.
+        unsafe {
+            std::ptr::drop_in_place(&mut server.salted_password_c_);
+            std::ptr::drop_in_place(&mut server.username_c_);
+            std::ptr::drop_in_place(&mut server.whitelist_c_);
+            std::ptr::drop_in_place(&mut server.alive_);
+            std::ptr::drop_in_place(&mut server.bind_address_);
+            std::ptr::drop_in_place(&mut server.web_client_dir_);
+            std::ptr::drop_in_place(&mut server.whitelist_);
+            std::ptr::drop_in_place(&mut server.host_whitelist_);
+            std::ptr::drop_in_place(&mut server.settings_);
+        }
         assert!(seen > 0, "the debug line was not captured");
         assert!(!leaked, "the salted password hash was written to the log");
     }
