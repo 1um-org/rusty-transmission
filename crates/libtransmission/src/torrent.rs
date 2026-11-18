@@ -6031,30 +6031,38 @@ impl tr_torrent__VerifyMediator {
 //| {
 impl tr_torrent__VerifyMediator {
     pub fn on_piece_checked(&mut self, piece: tr_piece_index_t, has_piece: bool) {
-        let tor: *mut tr_torrent = self.tor_;
+        // [deviation: torrent.580] BUG-10: this runs on the verify worker thread; upstream mutates the torrent right here, which races the session thread (tr_torrentStat, completion, save_resume_file). The bookkeeping is posted to the session thread instead, keyed by torrent id like on_verify_done's closure; the session queue is FIFO and on_verify_done posts after the last piece, so every piece is applied before the verify-done step.
+        // SAFETY: tor_ is live for the mediator's lifetime (upstream contract); only the id and the session pointer are read.
+        let (tor_id, session) = unsafe { ((*self.tor_).id(), (*self.tor_).session) };
+        let captured = shim::AssertSend((tor_id, session));
+        // SAFETY: session is live; the session thread outlives the torrents it runs (upstream contract).
+        unsafe { tr_session::run_in_session_thread(session, move || {
+            let shim::AssertSend((tor_id, session)) = captured;
+            // SAFETY: session is live on the session thread (upstream contract); tor is the live torrent found by id on that thread and is checked non-null before any dereference; the accesses are raw place expressions and no `&mut tr_torrent` is held (D-111(a)).
+            unsafe {
+                let tor: *mut tr_torrent = (*session).torrents().get(tor_id);
+                if tor.is_null() || (*tor).is_deleting_ {
+                    return;
+                }
 //|     if (auto const had_piece = tor_->has_piece(piece); !has_piece || !had_piece)
 //|     {
-        // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
-        let had_piece = unsafe { (*tor).has_piece(piece) };
-        if !has_piece || !had_piece {
+                let had_piece = (*tor).has_piece(piece);
+                if !has_piece || !had_piece {
 //|         tor_->set_has_piece(piece, has_piece);
-            // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
-            unsafe { (*tor).set_has_piece(piece, has_piece) };
+                    (*tor).set_has_piece(piece, has_piece);
 //|         tor_->set_dirty();
-            // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
-            unsafe { (*tor).set_dirty(true) };
+                    (*tor).set_dirty(true);
 //|     }
-        }
+                }
 //|
 //|     tor_->checked_pieces_.set(piece, true);
-        // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
-        unsafe { (*tor).checked_pieces_.set(piece as usize, true) };
+                (*tor).checked_pieces_.set(piece as usize, true);
 //|     tor_->mark_changed();
-        // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
-        unsafe { (*tor).mark_changed() };
+                (*tor).mark_changed();
 //|     tor_->verify_progress_ = std::clamp(static_cast<float>(piece + 1U) / tor_->metainfo_.piece_count(), 0.0F, 1.0F);
-        // SAFETY: tor is the live torrent (tor_ outlives the mediator, upstream contract); the access is a raw place expression and no `&mut tr_torrent` is held (D-111(a)). This runs on the verify worker thread without the session lock, as upstream; the unsynchronised access is mirrored (Phase 4 Miri list).
-        unsafe { (*tor).verify_progress_ = (((piece + 1) as f32) / ((*tor).metainfo_.piece_count() as f32)).clamp(0.0_f32, 1.0_f32) };
+                (*tor).verify_progress_ = (((piece + 1) as f32) / ((*tor).metainfo_.piece_count() as f32)).clamp(0.0_f32, 1.0_f32);
+            }
+        }, ()) };
 //| }
     }
 }

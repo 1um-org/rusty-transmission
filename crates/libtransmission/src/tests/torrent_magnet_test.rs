@@ -39,6 +39,19 @@ use crate::shim::{milliseconds, seconds};
 //|
 //| using TorrentMagnetTest = SessionTest;
 pub type TorrentMagnetTest = SessionTest;
+
+// [deviation: torrent_magnet_test.020] BUG-10: the magnet tests read the torrent's state on the session thread (the thread that mutates it) instead of from the test thread; `f` runs on the session thread and its result is returned (blocks until it has run).
+fn read_on_session<T: Send + 'static>(session: *mut tr_session, tor: *mut tr_torrent, f: impl FnOnce(&mut tr_torrent) -> T + 'static) -> T {
+    let (tx, rx) = std::sync::mpsc::channel::<T>();
+    let addr = tor as usize;
+    // SAFETY: session is the live session of the fixture; the call blocks on rx until the closure has run, and tor is the live torrent the session owns, touched only on its thread here.
+    unsafe {
+        tr_session::run_in_session_thread(session, move || {
+            let _ = tx.send(f(&mut *(addr as *mut tr_torrent)));
+        }, ())
+    };
+    rx.recv_timeout(std::time::Duration::from_secs(20)).expect("session thread did not run the closure")
+}
 //|
 //| TEST_F(TorrentMagnetTest, getMetadataPiece)
 //| {
@@ -142,8 +155,8 @@ TEST_F!(TorrentMagnetTest, setMetadataPiece, |this| {
 //|     EXPECT_NE(nullptr, tor);
     EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
 //|     EXPECT_FALSE(tor->has_metainfo());
-    // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; it is owned by the session
-    let has_metainfo = unsafe { (*tor).has_metainfo() };
+    // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; read on the session thread
+    let has_metainfo = read_on_session(this.session_, tor, |tor| tor.has_metainfo());
     EXPECT_FALSE!(has_metainfo);
 //|
 //|     auto const metainfo_benc = tr_base64_decode(InfoDictBase64);
@@ -168,16 +181,17 @@ TEST_F!(TorrentMagnetTest, setMetadataPiece, |this| {
     unsafe { tr_session::run_in_session_thread(this.session_, metadata_closure, ()) };
 //|
 //|     EXPECT_TRUE(waitFor([tor] { return tor->has_metainfo(); }, 5s));
-    // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; the closure runs only inside waitFor() below
-    let mut tor_has_metainfo = move || unsafe { (*tor).has_metainfo() };
+    // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; the closure runs only inside waitFor() below, and reads on the session thread
+    let session = this.session_;
+    let mut tor_has_metainfo = move || read_on_session(session, tor, |tor| tor.has_metainfo());
     EXPECT_TRUE!(waitFor(&mut tor_has_metainfo, milliseconds::from(seconds(5))));
 //|     EXPECT_EQ(tor->info_dict_size(), metainfo_size);
-    // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; it is owned by the session
-    let size = unsafe { (*tor).info_dict_size() };
+    // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; read on the session thread
+    let size = read_on_session(session, tor, |tor| tor.info_dict_size());
     EXPECT_EQ!(size, metainfo_size as u64);
 //|     EXPECT_EQ(tor->get_metadata_percent(), 1.0);
-    // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; it is owned by the session
-    let percent = unsafe { (*tor).get_metadata_percent() };
+    // SAFETY: tor is the live torrent returned by zeroTorrentMagnetInit() above; read on the session thread
+    let percent = read_on_session(session, tor, |tor| tor.get_metadata_percent());
     EXPECT_EQ!(percent, 1.0);
 //| }
 });

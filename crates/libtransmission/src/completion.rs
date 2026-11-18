@@ -202,9 +202,15 @@ impl tr_completion {
 impl tr_completion {
     // [deviation: completion.003]
     pub fn status(&self) -> tr_completeness {
+        // [deviation: completion.020] BUG-10: has_metainfo, has_all and size_now_ are read from ONE guard of the state (upstream reads them one by one, and the verify thread can change them in between, e.g. TR_SEED reported for a torrent whose size_now_ no longer matches); size_when_done() takes the lock itself, so it is read after the guard is released.
+        let (has_metainfo, has_all, size_now): (bool, bool, u64) = {
+            let st = self.state();
+            let has_metainfo = !st.blocks_.empty();
+            (has_metainfo, has_metainfo && st.blocks_.has_all(), st.size_now_)
+        };
 //|         if (!has_metainfo())
 //|         {
-        if !self.has_metainfo() {
+        if !has_metainfo {
 //|             return TR_LEECH;
             return TR_LEECH;
 //|         }
@@ -212,7 +218,7 @@ impl tr_completion {
 //|
 //|         if (has_all())
 //|         {
-        if self.has_all() {
+        if has_all {
 //|             return TR_SEED;
             return TR_SEED;
 //|         }
@@ -220,7 +226,7 @@ impl tr_completion {
 //|
 //|         if (size_now_ == size_when_done())
 //|         {
-        if self.has_total() == self.size_when_done() {
+        if size_now == self.size_when_done() {
 //|             return TR_PARTIAL_SEED;
             return TR_PARTIAL_SEED;
 //|         }

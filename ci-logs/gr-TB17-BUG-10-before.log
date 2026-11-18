@@ -1,0 +1,29 @@
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.80s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/8482451b3180f555/out/libtransmission-8482451b3180f555)
+
+running 2 tests
+test tests::tb17_regress::SessionTest_tb17Bug10PieceCheckedIsAppliedOnSessionThread ... FAILED
+test tests::tb17_regress::SessionTest_tb17Bug10RecheckWhileStatIsPolled ... ok
+
+failures:
+
+---- tests::tb17_regress::SessionTest_tb17Bug10PieceCheckedIsAppliedOnSessionThread stdout ----
+
+thread 'tests::tb17_regress::SessionTest_tb17Bug10PieceCheckedIsAppliedOnSessionThread' (324) panicked at crates/libtransmission/src/shim/gtest.rs:673:5:
+crates/libtransmission/src/tests/tb17_regress.rs:54: Failure
+Value of: applied_early
+  Actual: true
+Expected: false
+
+[  FAILED  ] SessionTest.tb17Bug10PieceCheckedIsAppliedOnSessionThread (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::tb17_regress::SessionTest_tb17Bug10PieceCheckedIsAppliedOnSessionThread
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 900 filtered out; finished in 2.15s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
