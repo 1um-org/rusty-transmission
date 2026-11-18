@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized] target(s) in 5.87s
+   Doc-tests libtransmission
+
+running 4 tests
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 486) - compile fail ... FAILED
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 492) - compile fail ... FAILED
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 498) - compile fail ... FAILED
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 504) ... ok
+
+failures:
+
+---- crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 486) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+---- crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 492) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+---- crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 498) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 486)
+    crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 492)
+    crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 498)
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 17 filtered out; finished in 1.67s
+
+error: doctest failed, to rerun pass `-p libtransmission --doc`
+DONE

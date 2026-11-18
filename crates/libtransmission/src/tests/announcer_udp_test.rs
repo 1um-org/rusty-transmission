@@ -1799,7 +1799,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|
 //|         EXPECT_TRUE(
 //|             announcer->handle_message(reinterpret_cast<uint8_t const*>(std::data(buf)), std::size(buf), from_ptr, fromlen));
-        EXPECT_TRUE!(announcer.as_deref_mut().unwrap().handle_message(buf.data(), buf.size(), from_ptr, fromlen));
+        EXPECT_TRUE!(announcer.as_deref_mut().unwrap().handle_message(buf.as_slice().as_ptr(), buf.size(), from_ptr, fromlen));
 //|
 //|         // Confirm that announcer processed the response
 //|         ASSERT_TRUE(response.has_value());
@@ -1989,7 +1989,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|
 //|             EXPECT_TRUE(
 //|                 announcer->handle_message(reinterpret_cast<uint8_t const*>(std::data(buf)), std::size(buf), from_ptr, fromlen));
-            EXPECT_TRUE!(announcer.as_deref_mut().unwrap().handle_message(buf.data(), buf.size(), from_ptr, fromlen));
+            EXPECT_TRUE!(announcer.as_deref_mut().unwrap().handle_message(buf.as_slice().as_ptr(), buf.size(), from_ptr, fromlen));
 //|         }
         }
 //|         else
@@ -2194,7 +2194,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
 //|
 //|             EXPECT_TRUE(
 //|                 announcer->handle_message(reinterpret_cast<uint8_t const*>(std::data(buf)), std::size(buf), from_ptr, fromlen));
-            EXPECT_TRUE!(announcer.as_deref_mut().unwrap().handle_message(buf.data(), buf.size(), from_ptr, fromlen));
+            EXPECT_TRUE!(announcer.as_deref_mut().unwrap().handle_message(buf.as_slice().as_ptr(), buf.size(), from_ptr, fromlen));
 //|         }
         }
 //|         else

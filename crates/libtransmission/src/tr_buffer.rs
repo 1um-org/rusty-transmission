@@ -237,17 +237,10 @@ use crate::utils::*;
 pub trait BufferReader<value_type: Copy + PartialEq + Default> {
     fn drain(&mut self, n_bytes: usize);
     fn size(&self) -> usize;
-    fn data(&self) -> *const value_type;
     // The readable region as a slice (BUG-38, DISKIO-B13): the safe way to read it.
     fn as_slice(&self) -> &[value_type];
     fn empty(&self) -> bool {
         self.size() == 0
-    }
-    fn begin(&self) -> *const value_type {
-        self.data()
-    }
-    fn end(&self) -> *const value_type {
-        self.begin().wrapping_add(self.size())
     }
     fn to_string_view(&self) -> &[u8] {
         // The byte view is only defined for one-byte value types (every instance in the tree is u8).
@@ -258,19 +251,6 @@ pub trait BufferReader<value_type: Copy + PartialEq + Default> {
     }
     fn to_string(&self) -> Vec<u8> {
         self.to_string_view().to_vec()
-    }
-    // Raw-pointer copy-out kept for the callers in the wide files (DEFERRED to BUG-15b/BUG-41); use to_slice.
-    // BUG-38 (DISKIO-B13): the target pointer is the caller's contract, so this is not a safe fn
-    /// # Safety
-    /// `tgt` must be valid for writes of `min(n_bytes, size())` values.
-    // SAFETY: contract documented above; callers must supply a valid target
-    unsafe fn to_buf(&mut self, tgt: *mut c_void, mut n_bytes: usize) {
-        n_bytes = std::cmp::min(n_bytes, self.size());
-        // SAFETY: the caller guarantees tgt has room for n_bytes values; data() has size() >= n_bytes values
-        unsafe {
-            shim::copy_n(self.as_slice(), n_bytes, tgt as *mut value_type);
-        }
-        self.drain(n_bytes);
     }
     fn clear(&mut self) {
         self.drain(self.size());
@@ -480,22 +460,39 @@ pub trait BufferReader<value_type: Copy + PartialEq + Default> {
 // [no-equivalent: body emitted in trait BufferWriter at class end]
 //|     }
 //| };
+/// The raw-pointer entries (`reserve_space`, `data`, `add(ptr, len)`) are gone (BUG-38, DISKIO-B13); use the slice API
+/// (`as_slice`, `add_slice`, `to_slice`, `reserve_slice`):
+///
+/// ```compile_fail
+/// use libtransmission::tr_buffer::*;
+/// let mut b = StackBuffer::<16, u8>::new();
+/// let _ = b.reserve_space(4);
+/// ```
+///
+/// ```compile_fail
+/// use libtransmission::tr_buffer::*;
+/// let b = StackBuffer::<16, u8>::new();
+/// let _ = BufferReader::data(&b);
+/// ```
+///
+/// ```compile_fail
+/// use libtransmission::tr_buffer::*;
+/// let mut b = StackBuffer::<16, u8>::new();
+/// BufferWriter::add(&mut b, std::ptr::null(), 0);
+/// ```
+///
+/// ```
+/// use libtransmission::tr_buffer::*;
+/// let mut b = StackBuffer::<16, u8>::new();
+/// b.add_slice(&[1, 2, 3]);
+/// b.reserve_slice(1)[0] = 4;
+/// b.commit_space(1);
+/// assert_eq!(b.as_slice(), &[1, 2, 3, 4]);
+/// ```
 pub trait BufferWriter<value_type: Copy + PartialEq + Default> {
-    fn reserve_space(&mut self, n_bytes: usize) -> (*mut value_type, usize);
     // The reserved region as a slice of n_bytes values (BUG-38, DISKIO-B13): the safe way to fill it.
     fn reserve_slice(&mut self, n_bytes: usize) -> &mut [value_type];
     fn commit_space(&mut self, n_bytes: usize);
-
-    // Raw-pointer append kept for the callers in the wide files (DEFERRED to BUG-15b/BUG-41); use add_slice.
-    // DEFERRED (BUG-38, DISKIO-B13): still a safe fn taking a raw pointer because announcer_udp.rs:1267 and
-    // peer_msgs.rs:2288,2300 call it outside unsafe; make it `unsafe fn` once they move to add_slice.
-    fn add(&mut self, span_begin: *const c_void, span_len: usize) {
-        // SAFETY: as upstream, span_begin holds span_len values (caller contract; see DEFERRED above)
-        let src = unsafe { shim::slice_from_raw_parts(span_begin as *const value_type, span_len) };
-        self.reserve_slice(span_len).copy_from_slice(src);
-        self.commit_space(span_len);
-    }
-
 }
 //|
 //| template<size_t N, typename value_type = std::byte, typename GrowthFactor = std::ratio<3, 2>>
@@ -721,13 +718,9 @@ impl<const N: usize, value_type: Copy + PartialEq + Default> StackBuffer<N, valu
 //|
 //|     [[nodiscard]] value_type const* data() const noexcept override
 //|     {
-impl<const N: usize, value_type: Copy + PartialEq + Default> StackBuffer<N, value_type> {
-    pub fn data(&self) -> *const value_type {
+// [no-equivalent: raw data() accessor removed (BUG-38); use as_slice]
 //|         return std::data(buf_) + begin_pos_;
-        self.as_slice().as_ptr()
 //|     }
-    }
-}
 //|
 //|     void drain(size_t n_bytes) override
 //|     {
@@ -751,7 +744,7 @@ impl<const N: usize, value_type: Copy + PartialEq + Default> StackBuffer<N, valu
 //|     std::pair<value_type*, size_t> reserve_space(size_t n_bytes) override
 //|     {
 impl<const N: usize, value_type: Copy + PartialEq + Default> StackBuffer<N, value_type> {
-    pub fn reserve_space(&mut self, n_bytes: usize) -> (*mut value_type, usize) {
+    fn reserve_space(&mut self, n_bytes: usize) {
 //|         if (auto const free_at_end = buf_.size() - end_pos_; free_at_end < n_bytes)
 //|         {
         {
@@ -787,9 +780,6 @@ impl<const N: usize, value_type: Copy + PartialEq + Default> StackBuffer<N, valu
         }
 //|
 //|         return { buf_.data() + end_pos_, n_bytes };
-        // end_pos_ + n_bytes is at most buf_.len() after the steps above (the slice index is checked)
-        let ptr = self.buf_[self.end_pos_..self.end_pos_ + n_bytes].as_mut_ptr();
-        return (ptr, n_bytes);
 //|     }
     }
 }
@@ -846,17 +836,11 @@ impl<const N: usize, value_type: Copy + PartialEq + Default> BufferReader<value_
     fn size(&self) -> usize {
         StackBuffer::size(self)
     }
-    fn data(&self) -> *const value_type {
-        StackBuffer::data(self)
-    }
     fn as_slice(&self) -> &[value_type] {
         StackBuffer::as_slice(self)
     }
 }
 impl<const N: usize, value_type: Copy + PartialEq + Default> BufferWriter<value_type> for StackBuffer<N, value_type> {
-    fn reserve_space(&mut self, n_bytes: usize) -> (*mut value_type, usize) {
-        StackBuffer::reserve_space(self, n_bytes)
-    }
     fn reserve_slice(&mut self, n_bytes: usize) -> &mut [value_type] {
         StackBuffer::reserve_slice(self, n_bytes)
     }
