@@ -54,6 +54,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `Cache { blocks: BTreeMap<(TorId, Block), Vec<u8>>, max_blocks, stats }`, spans via `range`, `read(&mut self, reg, loc, &mut [u8]) -> Result`, write/flush/trim return `Result`, orphan blocks discarded (BUG-35 semantics kept).
 - Where: `cache.rs` (648 lines).
 - Medium (write ordering, `disk_writes` stats) · differential test writing the same block sequence through old and new cache (files and `disk_writes` equal), GK, GS · BUG-35, UNS-13c · y · sonnet · M
+- Status (B41, D-4720): done in B41 (673d0dca), last-1to1 0629ecfd; cache.rs unsafe 4 -> 1. Deferred: callers on the i32 adapters (session.rs, inout.rs, peer_msgs.rs, webseed.rs, move_test.rs); session.rs Cache::new param (cache.004); safe tr_torrents::get (track C).
 
 ## Network and web
 
@@ -173,6 +174,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: one `for_each_tracker(&mut metainfo, |tier, node| -> Action { Keep, Replace(Vec), Remove })`, typed getopt enum, empty-needle guard kept.
 - Where: `crates/utils/src/edit.rs:262-546`.
 - Low · `tests/p6_u18_utils.rs`, `tests/p6_ud_edit.rs`, new golden tests for `-r/-d/-a` on multi-tier fixtures · BUG-51a · y · sonnet · S
+- Status (B41, D-4730): done in B41 (320109ed), last-1to1 0629ecfd; edit.rs unsafe 2 -> 2. Deferred: none.
 
 ## Test and script infrastructure
 
