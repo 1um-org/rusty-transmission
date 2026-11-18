@@ -1144,6 +1144,25 @@ pub fn tr_urlTrackerLogName(url: &[u8]) -> Vec<u8> {
 //| std::vector<std::pair<std::string_view, std::string_view>> tr_url_parsed_t::query_entries() const
 //| {
 impl tr_url_parsed_t {
+/// Safe views of the stored fields, borrowed for as long as `self` is (the fields are views into the url buffer the caller of tr_urlParse keeps alive while using the parsed object, as with query_entries()).
+pub fn scheme_bytes(&self) -> &[u8] {
+    view(self.scheme)
+}
+pub fn host_bytes(&self) -> &[u8] {
+    view(self.host)
+}
+pub fn sitename_bytes(&self) -> &[u8] {
+    view(self.sitename)
+}
+pub fn path_bytes(&self) -> &[u8] {
+    view(self.path)
+}
+pub fn query_bytes(&self) -> &[u8] {
+    view(self.query)
+}
+pub fn fragment_bytes(&self) -> &[u8] {
+    view(self.fragment)
+}
 pub fn query_entries(&self) -> Vec<(&[u8], &[u8])> {
 //|     auto tmp = query;
     let mut tmp: &[u8] = view(self.query);
