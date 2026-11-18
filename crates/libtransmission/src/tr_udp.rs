@@ -279,8 +279,8 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
         } else if n_read >= 8 && (buf[0] as i32) == 0 && (buf[1] as i32) == 0 && (buf[2] as i32) == 0 && (buf[3] as i32) <= 3 {
 //|             if (!session->announcer_udp_->handle_message(std::data(buf), n_read, from_sa, fromlen))
 //|             {
-            // SAFETY: the outer &mut dyn to announcer_udp_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)); announcer_udp_ is set for the life of the session, and buf holds n_read bytes.
-            if !unsafe { (*session).announcer_udp_.as_mut().unwrap().handle_message(buf.as_ptr(), n_read as usize, from_sa(&mut from), fromlen) } {
+            // SAFETY: the outer &mut dyn to announcer_udp_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)); announcer_udp_ is set for the life of the session.
+            if !unsafe { (*session).announcer_udp_.as_mut().unwrap().handle_message(&buf[..(n_read as usize)], &from, fromlen) } {
 //|                 tr_logAddTrace(fmt::format("{} Couldn't parse UDP tracker packet.", from_str()));
                 // [deviation: tr_udp.106]
                 tr_logAddTrace!(bformat!("{} Couldn't parse UDP tracker packet.", B(&from_str(&from))));

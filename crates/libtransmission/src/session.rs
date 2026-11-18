@@ -287,14 +287,12 @@ impl tr_session__AnnouncerUdpMediator {
 //|         void sendto(void const* buf, size_t buflen, sockaddr const* addr, socklen_t addrlen) override
 //|         {
 impl tr_session__AnnouncerUdpMediator {
-    /// # Safety
-    /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-    // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-    pub unsafe fn sendto(&mut self, buf: *const c_void, buflen: usize, addr: *const libc::sockaddr, addrlen: libc::socklen_t) {
+    // BUG-43b (DHT-UDP-B4): safe signature, a byte slice and a sockaddr_storage (the udp core derives the sockaddr length from its family)
+    pub fn sendto(&mut self, buf: &[u8], addr: &libc::sockaddr_storage) {
 //|             session_.udp_core_->sendto(buf, buflen, addr, addrlen);
-        // [deviation: session.580] the udp core takes a slice and a sockaddr_storage; converted here so the announcer_udp mediator call is unchanged
-        // SAFETY: session_ is live; the udp core is owned by the session (as upstream); the announcer passes a buffer of buflen bytes and an address of addrlen bytes valid for this call
-        unsafe { (*self.session_).udp_core_.as_ref().unwrap().sendto(shim::slice_from_raw_parts(buf as *const u8, buflen), &crate::tr_udp::sockaddr_to_storage(addr, addrlen)) };
+        // [deviation: session.580] the udp core takes a slice and a sockaddr_storage, as the mediator now does
+        // SAFETY: session_ is live; the udp core is owned by the session (as upstream)
+        unsafe { (*self.session_).udp_core_.as_ref().unwrap().sendto(buf, addr) };
 //|         }
     }
 }
@@ -329,11 +327,8 @@ pub struct tr_session__AnnouncerUdpMediator {
     pub session_: *mut tr_session,
 }
 impl tr_announcer_udp__Mediator for tr_session__AnnouncerUdpMediator {
-    // BUG-55a: the trait method is declared safe in announcer_udp.rs (BUG-55c/RW-17 own that signature); the pointers come from the announcer, which keeps them live for the call
-    #[allow(clippy::not_unsafe_ptr_arg_deref)]
-    fn sendto(&mut self, buf: *const c_void, buflen: usize, addr: *const libc::sockaddr, addrlen: libc::socklen_t) {
-        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-        unsafe { tr_session__AnnouncerUdpMediator::sendto(self, buf, buflen, addr, addrlen) }
+    fn sendto(&mut self, buf: &[u8], addr: &libc::sockaddr_storage) {
+        tr_session__AnnouncerUdpMediator::sendto(self, buf, addr)
     }
     fn announce_ip(&self) -> Option<tr_address> {
         tr_session__AnnouncerUdpMediator::announce_ip(self)

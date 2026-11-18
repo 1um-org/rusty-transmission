@@ -135,14 +135,12 @@ impl tr_announcer_udp__Mediator for AnnouncerUdpTest__MockMediator {
 //|             ASSERT_TRUE(target);
 //|             sent_.emplace_back(static_cast<char const*>(buf), buflen, sa, salen);
 //|         }
-    fn sendto(&mut self, buf: *const c_void, buflen: usize, sa: *const libc::sockaddr, salen: libc::socklen_t) {
-        // [deviation: net.024]
-        // SAFETY: sa is the sockaddr the announcer passes to sendto, valid for this call.
-        let target = unsafe { tr_socket_address::from_sockaddr(sa) };
+    // [deviation: net.024] BUG-43b (DHT-UDP-B4): the mediator gets a slice and a sockaddr_storage; the sockaddr length the C++ mock stored is the family's
+    fn sendto(&mut self, buf: &[u8], sa: &libc::sockaddr_storage) {
+        let target = crate::sys_net::address_of_storage(sa);
         ASSERT_TRUE!(target.is_some());
-        // SAFETY: buf points at buflen readable bytes, per the Mediator contract
-        let bytes = unsafe { shim::slice_from_raw_parts(buf as *const u8, buflen) };
-        self.shared.sent_.borrow_mut().push_back(AnnouncerUdpTest__MockMediator__Sent::new__2(bytes, sa, salen));
+        let salen = (if sa.ss_family as i32 == libc::AF_INET6 { std::mem::size_of::<libc::sockaddr_in6>() } else { std::mem::size_of::<libc::sockaddr_in>() }) as libc::socklen_t;
+        self.shared.sent_.borrow_mut().push_back(AnnouncerUdpTest__MockMediator__Sent::new__2(buf, sa, salen));
     }
 //|
 //|         [[nodiscard]] auto* eventBase()
@@ -288,12 +286,8 @@ impl AnnouncerUdpTest__MockMediator__Sent {
         // SAFETY: all-zero bytes are the value of sockaddr_storage{}
         Self { buf_: Vec::new(), ss_: unsafe { std::mem::zeroed() }, sslen_: 0 }
     }
-    pub fn new__2(buf: &[u8], sa: *const libc::sockaddr, salen: libc::socklen_t) -> Self {
-        // SAFETY: all-zero bytes are the value of sockaddr_storage{}
-        let mut this = Self { buf_: buf.to_vec(), ss_: unsafe { std::mem::zeroed() }, sslen_: salen };
-        // SAFETY: sa points at salen bytes of a sockaddr, per the caller contract
-        unsafe { libc::memcpy(&mut this.ss_ as *mut libc::sockaddr_storage as *mut c_void, sa as *const c_void, salen as usize) };
-        this
+    pub fn new__2(buf: &[u8], sa: &libc::sockaddr_storage, salen: libc::socklen_t) -> Self {
+        Self { buf_: buf.to_vec(), ss_: *sa, sslen_: salen }
     }
 }
 //|
@@ -545,7 +539,7 @@ impl AnnouncerUdpTest {
 //|         return announcer.handle_message(std::data(arr), response_size, from, fromlen);
 //|     }
 impl AnnouncerUdpTest {
-    pub fn sendError(announcer: &mut dyn tr_announcer_udp, transaction_id: tau_transaction_t, errmsg: &[u8], from: *const libc::sockaddr, fromlen: libc::socklen_t) -> bool {
+    pub fn sendError(announcer: &mut dyn tr_announcer_udp, transaction_id: tau_transaction_t, errmsg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t) -> bool {
         let mut buf = MessageBuffer::new();
         buf.add_uint32(Self::ErrorAction);
         buf.add_uint32(transaction_id);
@@ -555,7 +549,7 @@ impl AnnouncerUdpTest {
         let mut arr = [0u8; 256];
         buf.to_slice(&mut arr[..response_size]);
 
-        return announcer.handle_message(arr[..response_size].as_ptr(), response_size, from, fromlen);
+        return announcer.handle_message(&arr[..response_size], from, fromlen);
     }
 }
 //|
@@ -579,7 +573,7 @@ impl AnnouncerUdpTest {
 //|         return connection_id;
 //|     }
 impl AnnouncerUdpTest {
-    pub fn sendConnectionResponse(announcer: &mut dyn tr_announcer_udp, transaction_id: tau_transaction_t, from: *const libc::sockaddr, fromlen: libc::socklen_t) -> tau_connection_t {
+    pub fn sendConnectionResponse(announcer: &mut dyn tr_announcer_udp, transaction_id: tau_transaction_t, from: &libc::sockaddr_storage, fromlen: libc::socklen_t) -> tau_connection_t {
         let connection_id = tr_rand_obj::<tau_connection_t>();
         let mut buf = MessageBuffer::new();
         buf.add_uint32(Self::ConnectAction);
@@ -589,7 +583,7 @@ impl AnnouncerUdpTest {
         let mut arr = [0u8; 16];
         let response_size = buf.size();
         buf.to_slice(&mut arr[..response_size]);
-        EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from, fromlen));
+        EXPECT_TRUE!(announcer.handle_message(&arr[..response_size], from, fromlen));
 
         return connection_id;
     }
@@ -790,8 +784,8 @@ impl tr_announcer_udp for AnnouncerUdpTest__SharedAnnouncer {
     fn upkeep(&mut self) {
         self.0.borrow_mut().upkeep()
     }
-    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *const libc::sockaddr, fromlen: libc::socklen_t) -> bool {
-        self.0.borrow_mut().handle_message(msg, msglen, from, fromlen)
+    fn handle_message(&mut self, msg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t) -> bool {
+        self.0.borrow_mut().handle_message(msg, from, fromlen)
     }
     fn is_idle(&self) -> bool {
         self.0.borrow().is_idle()
@@ -895,8 +889,8 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
 //|
 //|     // Have the tracker respond to the request
-//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
+//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, &from, fromlen);
 //|
 //|     // The announcer should have sent a UDP scrape request.
 //|     // Inspect that request for validity.
@@ -929,7 +923,7 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
 //|     buf.to_buf(std::data(arr), response_size);
     buf.to_slice(&mut arr[..response_size]);
 //|     EXPECT_TRUE(announcer->handle_message(std::data(arr), response_size, from_ptr, fromlen));
-    EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
+    EXPECT_TRUE!(announcer.handle_message(&arr[..response_size], &from, fromlen));
 //|
 //|     // confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
@@ -1038,8 +1032,8 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
 //|     // Announcer will request a connection. Verify and grant the request
 //|     auto connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
-//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
+//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, &from, fromlen);
 //|
 //|     // The announcer should have sent a UDP scrape request.
 //|     // Inspect that request for validity.
@@ -1077,7 +1071,7 @@ TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
 //|     buf.to_buf(std::data(arr), response_size);
     buf.to_slice(&mut arr[..response_size]);
 //|     EXPECT_TRUE(announcer->handle_message(std::data(arr), response_size, from_ptr, fromlen));
-    EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
+    EXPECT_TRUE!(announcer.handle_message(&arr[..response_size], &from, fromlen));
 //|
 //|     // Confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
@@ -1152,8 +1146,8 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
 //|
 //|     // Have the tracker respond to the request
-//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
+//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, &from, fromlen);
 //|
 //|     // The announcer should have sent a UDP scrape request.
 //|     // Inspect that request for validity.
@@ -1165,8 +1159,8 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
         connection_id);
 //|
 //|     // Have the tracker respond to the request with an "unable to scrape" error
-//|     EXPECT_TRUE(sendError(*announcer, scrape_transaction_id, expected_response.errmsg, from_ptr, fromlen));
-    EXPECT_TRUE!(AnnouncerUdpTest::sendError(announcer, scrape_transaction_id, &expected_response.errmsg, from_ptr, fromlen));
+//|     EXPECT_TRUE(sendError(*announcer, scrape_transaction_id, expected_response.errmsg, &from, fromlen));
+    EXPECT_TRUE!(AnnouncerUdpTest::sendError(announcer, scrape_transaction_id, &expected_response.errmsg, &from, fromlen));
 //|
 //|     // confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
@@ -1239,8 +1233,8 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
     let transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
 //|
 //|     // Have the tracker respond to the request with an "unable to connect" error
-//|     EXPECT_TRUE(sendError(*announcer, transaction_id, expected_response.errmsg, from_ptr, fromlen));
-    EXPECT_TRUE!(AnnouncerUdpTest::sendError(announcer, transaction_id, &expected_response.errmsg, from_ptr, fromlen));
+//|     EXPECT_TRUE(sendError(*announcer, transaction_id, expected_response.errmsg, &from, fromlen));
+    EXPECT_TRUE!(AnnouncerUdpTest::sendError(announcer, transaction_id, &expected_response.errmsg, &from, fromlen));
 //|
 //|     // Confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
@@ -1310,7 +1304,7 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
 //|     buf.to_buf(std::data(arr), response_size);
     buf.to_slice(&mut arr[..response_size]);
 //|     EXPECT_FALSE(announcer->handle_message(std::data(arr), response_size, from_ptr, fromlen));
-    EXPECT_FALSE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
+    EXPECT_FALSE!(announcer.handle_message(&arr[..response_size], &from, fromlen));
 //|
 //|     // send a connection response but with an *invalid* action
 //|     buf.clear();
@@ -1326,12 +1320,12 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
 //|     buf.to_buf(std::data(arr), response_size);
     buf.to_slice(&mut arr[..response_size]);
 //|     EXPECT_FALSE(announcer->handle_message(std::data(arr), response_size, from_ptr, fromlen));
-    EXPECT_FALSE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
+    EXPECT_FALSE!(announcer.handle_message(&arr[..response_size], &from, fromlen));
 //|
 //|     // but after discarding invalid messages,
 //|     // a valid connection response should still work
-//|     auto const connection_id = sendConnectionResponse(*announcer, transaction_id, from_ptr, fromlen);
-    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, transaction_id, from_ptr, fromlen);
+//|     auto const connection_id = sendConnectionResponse(*announcer, transaction_id, &from, fromlen);
+    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, transaction_id, &from, fromlen);
 //|     EXPECT_NE(0, connection_id);
     EXPECT_NE!(0, connection_id);
 //| }
@@ -1443,8 +1437,8 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
 //|     // Announcer will request a connection. Verify and grant the request
 //|     auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
-//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
+//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, &from, fromlen);
 //|
 //|     // The announcer should have sent a UDP announce request.
 //|     // Inspect that request for validity.
@@ -1485,7 +1479,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
     let response_size = buf.size();
     let mut arr = [0u8; 256];
     buf.to_slice(&mut arr[..response_size]);
-    EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
+    EXPECT_TRUE!(announcer.handle_message(&arr[..response_size], &from, fromlen));
 //|
 //|     // Confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
@@ -1601,8 +1595,8 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
 //|     // Announcer will request a connection. Verify and grant the request
 //|     auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
     let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
-//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, from_ptr, fromlen);
+//|     auto const connection_id = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+    let connection_id = AnnouncerUdpTest::sendConnectionResponse(announcer, connect_transaction_id, &from, fromlen);
 //|
 //|     // The announcer should have sent a UDP announce request.
 //|     // Inspect that request for validity.
@@ -1643,7 +1637,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
     let response_size = buf.size();
     let mut arr = [0u8; 256];
     buf.to_slice(&mut arr[..response_size]);
-    EXPECT_TRUE!(announcer.handle_message(arr.as_ptr(), response_size, from_ptr, fromlen));
+    EXPECT_TRUE!(announcer.handle_message(&arr[..response_size], &from, fromlen));
 //|
 //|     // Confirm that announcer processed the response
 //|     ASSERT_TRUE(response.has_value());
@@ -1802,10 +1796,9 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
         let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
-        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
-        let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
-//|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-        connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(&mut announcer, connect_transaction_id, from_ptr, fromlen);
+        let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
+//|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+        connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(&mut announcer, connect_transaction_id, &from, fromlen);
 //|     }
         i += 1;
     }
@@ -1822,8 +1815,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
         let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
-        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
-        let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
+        let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
         let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&data, connection_ids[ipp]);
 //|         expectEqual(request, udp_ann_req);
@@ -1875,7 +1867,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|
 //|         EXPECT_TRUE(
 //|             announcer->handle_message(reinterpret_cast<uint8_t const*>(std::data(buf)), std::size(buf), from_ptr, fromlen));
-        EXPECT_TRUE!(announcer.handle_message(buf.as_slice().as_ptr(), buf.size(), from_ptr, fromlen));
+        EXPECT_TRUE!(announcer.handle_message(&buf.as_slice()[..buf.size()], &from, fromlen));
 //|
 //|         // Confirm that announcer processed the response
 //|         ASSERT_TRUE(response.has_value());
@@ -2007,10 +1999,9 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
         let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
-        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
-        let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
-//|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-        connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(&mut announcer, connect_transaction_id, from_ptr, fromlen);
+        let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
+//|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+        connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(&mut announcer, connect_transaction_id, &from, fromlen);
 //|     }
         i += 1;
     }
@@ -2027,8 +2018,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
         let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
-        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
-        let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
+        let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
         let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&data, connection_ids[ipp]);
 //|         expectEqual(request, udp_ann_req);
@@ -2067,14 +2057,14 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|
 //|             EXPECT_TRUE(
 //|                 announcer->handle_message(reinterpret_cast<uint8_t const*>(std::data(buf)), std::size(buf), from_ptr, fromlen));
-            EXPECT_TRUE!(announcer.handle_message(buf.as_slice().as_ptr(), buf.size(), from_ptr, fromlen));
+            EXPECT_TRUE!(announcer.handle_message(&buf.as_slice()[..buf.size()], &from, fromlen));
 //|         }
         }
 //|         else
 //|         {
         else {
-//|             EXPECT_TRUE(sendError(*announcer, udp_ann_req.transaction_id, "Failed"sv, from_ptr, fromlen));
-            EXPECT_TRUE!(AnnouncerUdpTest::sendError(&mut announcer, udp_ann_req.transaction_id, sv!("Failed"), from_ptr, fromlen));
+//|             EXPECT_TRUE(sendError(*announcer, udp_ann_req.transaction_id, "Failed"sv, &from, fromlen));
+            EXPECT_TRUE!(AnnouncerUdpTest::sendError(&mut announcer, udp_ann_req.transaction_id, sv!("Failed"), &from, fromlen));
 //|         }
         }
 //|
@@ -2214,10 +2204,9 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
         let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
-        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
-        let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
-//|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-        connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(&mut announcer, connect_transaction_id, from_ptr, fromlen);
+        let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
+//|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+        connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(&mut announcer, connect_transaction_id, &from, fromlen);
 //|     }
         i += 1;
     }
@@ -2234,8 +2223,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
         let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
-        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
-        let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
+        let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
         let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&data, connection_ids[ipp]);
 //|         expectEqual(request, udp_ann_req);
@@ -2274,14 +2262,14 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
 //|
 //|             EXPECT_TRUE(
 //|                 announcer->handle_message(reinterpret_cast<uint8_t const*>(std::data(buf)), std::size(buf), from_ptr, fromlen));
-            EXPECT_TRUE!(announcer.handle_message(buf.as_slice().as_ptr(), buf.size(), from_ptr, fromlen));
+            EXPECT_TRUE!(announcer.handle_message(&buf.as_slice()[..buf.size()], &from, fromlen));
 //|         }
         }
 //|         else
 //|         {
         else {
-//|             EXPECT_TRUE(sendError(*announcer, udp_ann_req.transaction_id, "Failed"sv, from_ptr, fromlen));
-            EXPECT_TRUE!(AnnouncerUdpTest::sendError(&mut announcer, udp_ann_req.transaction_id, sv!("Failed"), from_ptr, fromlen));
+//|             EXPECT_TRUE(sendError(*announcer, udp_ann_req.transaction_id, "Failed"sv, &from, fromlen));
+            EXPECT_TRUE!(AnnouncerUdpTest::sendError(&mut announcer, udp_ann_req.transaction_id, sv!("Failed"), &from, fromlen));
 //|         }
         }
 //|
@@ -2400,10 +2388,9 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
 //|         auto const connect_transaction_id = parseConnectionRequest(waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen));
         let connect_transaction_id = AnnouncerUdpTest::parseConnectionRequest(&AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen));
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
-        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
-        let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
-//|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, from_ptr, fromlen);
-        connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(&mut announcer, connect_transaction_id, from_ptr, fromlen);
+        let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
+//|         connection_ids[ipp] = sendConnectionResponse(*announcer, connect_transaction_id, &from, fromlen);
+        connection_ids[ipp] = AnnouncerUdpTest::sendConnectionResponse(&mut announcer, connect_transaction_id, &from, fromlen);
 //|     }
         i += 1;
     }
@@ -2420,16 +2407,15 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
 //|         auto const data = waitForAnnouncerToSendMessage(mediator, from_ptr, &fromlen);
         let data = AnnouncerUdpTest::waitForAnnouncerToSendMessage(&mediator, from_ptr, &mut fromlen);
 //|         auto const ipp = tr_af_to_ip_protocol(from_ptr->sa_family);
-        // SAFETY: from_ptr points at a live sockaddr_storage owned by the test, set by the mediator
-        let ipp = tr_af_to_ip_protocol(unsafe { (*from_ptr).sa_family } as i32).0 as usize;
+        let ipp = tr_af_to_ip_protocol(from.ss_family as i32).0 as usize;
 //|         auto const udp_ann_req = parseAnnounceRequest(data, connection_ids[ipp]);
         let udp_ann_req = AnnouncerUdpTest::parseAnnounceRequest(&data, connection_ids[ipp]);
 //|         expectEqual(request, udp_ann_req);
         AnnouncerUdpTest::expectEqual__3(&request, &udp_ann_req);
 //|
 //|         // Have the tracker respond to the request
-//|         EXPECT_TRUE(sendError(*announcer, udp_ann_req.transaction_id, expected_response.errmsg, from_ptr, fromlen));
-        EXPECT_TRUE!(AnnouncerUdpTest::sendError(&mut announcer, udp_ann_req.transaction_id, &expected_response.errmsg, from_ptr, fromlen));
+//|         EXPECT_TRUE(sendError(*announcer, udp_ann_req.transaction_id, expected_response.errmsg, &from, fromlen));
+        EXPECT_TRUE!(AnnouncerUdpTest::sendError(&mut announcer, udp_ann_req.transaction_id, &expected_response.errmsg, &from, fromlen));
 //|
 //|         // Failed responses will only be processed if none of the announce requests are successful
 //|         // Or in other words, at most one failed response will be processed for each announce event

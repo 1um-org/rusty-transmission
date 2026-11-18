@@ -300,7 +300,22 @@ pub type tr_announce_response_func = Option<Box<dyn FnMut(&tr_announce_response)
 /// BUG-24 (ANNOUNCER-B10): a DNS resolver that owns what it needs and is `Send + Sync` by type, so the lookup thread never aliases the mediator.
 pub type tr_announcer_udp__Resolver = std::sync::Arc<dyn Fn(tr_address_type, &[u8], u16, &[u8]) -> Option<tr_socket_address> + Send + Sync>;
 pub trait tr_announcer_udp__Mediator {
-    fn sendto(&mut self, buf: *const c_void, buflen: usize, addr: *const libc::sockaddr, addrlen: libc::socklen_t);
+    /// BUG-43b (DHT-UDP-B4): safe signature; the datagram is a byte slice and the destination a whole `sockaddr_storage` (the udp core derives the sockaddr length from its family), so a mediator never receives a raw pointer or a length the buffer does not have.
+    ///
+    /// ```compile_fail
+    /// use libtransmission::announcer::tr_announcer_udp__Mediator;
+    /// fn old_form(m: &mut dyn tr_announcer_udp__Mediator, buf: *const std::ffi::c_void, addr: *const libc::sockaddr) {
+    ///     m.sendto(buf, 4, addr, 16);
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// use libtransmission::announcer::tr_announcer_udp__Mediator;
+    /// fn new_form(m: &mut dyn tr_announcer_udp__Mediator, buf: &[u8], addr: &libc::sockaddr_storage) {
+    ///     m.sendto(buf, addr);
+    /// }
+    /// ```
+    fn sendto(&mut self, buf: &[u8], addr: &libc::sockaddr_storage);
     fn announce_ip(&self) -> Option<tr_address>;
     // [gap: Rust-only provided method] BUG-24 (ANNOUNCER-B10): a mediator whose lookup needs no mediator state returns it here, once, and the lookup thread then runs it on owned inputs; `None` keeps the lookup going through `dns_lookup`
     // [deviation: announcer.659]
@@ -338,7 +353,22 @@ pub trait tr_announcer_udp {
     fn announce(&mut self, request: &tr_announce_request, on_response: tr_announce_response_func);
     fn scrape(&mut self, request: &tr_scrape_request, on_response: tr_scrape_response_func);
     fn upkeep(&mut self);
-    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *const libc::sockaddr, fromlen: libc::socklen_t) -> bool;
+    /// BUG-43b (DHT-UDP-B9): safe signature; the datagram is a byte slice and the sender a `sockaddr_storage`. `fromlen`, the length `recvfrom` wrote, is checked by the implementation against the length the sender's family needs.
+    ///
+    /// ```compile_fail
+    /// use libtransmission::announcer::tr_announcer_udp;
+    /// fn old_form(a: &mut dyn tr_announcer_udp, msg: *const u8, from: *const libc::sockaddr) -> bool {
+    ///     a.handle_message(msg, 8, from, 16)
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// use libtransmission::announcer::tr_announcer_udp;
+    /// fn new_form(a: &mut dyn tr_announcer_udp, msg: &[u8], from: &libc::sockaddr_storage) -> bool {
+    ///     a.handle_message(msg, from, 16)
+    /// }
+    /// ```
+    fn handle_message(&mut self, msg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t) -> bool;
     fn is_idle(&self) -> bool;
 }
 use crate::*;

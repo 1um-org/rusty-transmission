@@ -16,7 +16,7 @@
 - Gate (D-4590): G0 ci-logs/ci-A39c.log on b77c8749 CI PASSED lib 1057/0/12 (sum 1182), MISSING 0, devcheck 0, unsafe 3365 -> 3363; GS tracker-smoke(-utp) PASS; GA asan-A39-full.log + asan-A39-compare.md; GM miri-A39-{sb,tb}.log 0 UB.
 
 ## Next
-- BUG-43b rest: `tr_announcer_udp__Mediator::sendto` slice signature (trait announcer.rs ~:303, impl session.rs:289/:328, track C) and announcer.rs:341 handle_message raw pointers.
+- BUG-43b rest: `tr_announcer_udp__Mediator::sendto` slice signature (trait announcer.rs ~:303, impl session.rs:289/:328, track C) and announcer.rs:341 handle_message raw pointers. DONE in C46 (D-5220).
 - BUG-69 rest: session.rs bug14 tests under global_state_lock; log-state racers listed in D-4570 (session.rs:4808/5214/5309, rpc_server.rs:2816-2838, tests/c30_tor_regress.rs:216-238, torrent_metainfo_test.rs:154, torrent_files_test.rs:377, tests/log_queue.rs) cause natpmp_mock_gateway_transcript to fail in the full ASan run; natpmp 5351 AddrInUse cause.
 - Miri: 11 announcer_udp_test rows now stop at the FFI boundary (libevent fn pointer), not UB; they still do not run to completion.
 

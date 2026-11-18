@@ -1,0 +1,149 @@
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tr_udp::p6_u13_tests::bug43b_sendto_failed_message_names_the_given_errno ... ok
+test result: ok. 1064 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 363.93s
+test announcer_udp::bug24_tests::bug24_dns_lookup_runs_on_the_resolver_not_the_mediator ... ok
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... ok
+test announcer_udp::bug43b_tests::bug43b_tracker_sendto_takes_a_slice ... ok
+test port_forwarding::tests_bug43b::bug43b_object_owns_its_mediator ... ok
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test rpc_server::rw23_tests::handle_drop_without_a_session_does_nothing ... ok
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... ok
+test session::bug14_tests::dir_create_failure_is_logged ... ok
+test session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns ... ok
+test session::bug14_tests::rebind_same_port_drops_old_listener_first ... ok
+test session_thread::p6_session_thread_tests::dropping_with_work_pending_runs_or_discards_it_without_hanging ... ok
+test session_thread::p6_session_thread_tests::queued_work_runs_in_order_on_the_session_thread ... ok
+test session_thread::p6_session_thread_tests::run_from_another_thread_queues_and_run_from_session_thread_is_inline ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseFailureReason ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseNoPeers ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexCompact ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexList ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMulti ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithMissing ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithUnexpected ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::announcer_udp_test::bug69_announcer_udp_fixture_holds_the_global_state_lock ... ok
+test tests::c40_regress::SessionTest_c40_bug55b_add_pex_slice_adds_the_peers ... ok
+test tests::c40_regress::SessionTest_c40_bug55b_availability_slice_empty_and_zero ... ok
+test tests::c40_regress::SessionTest_c40_bug55b_availability_slice_matches_per_piece ... ok
+test tests::c40_regress::SessionTest_c40_lookups_of_a_real_torrent_find_it ... ok
+test tests::c40_regress::SessionTest_c40_lookups_of_unknown_torrents_are_none ... ok
+test tests::c40_regress::SessionTest_c40_reference_api_behaves_like_the_pointer_api ... ok
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::lpd_test::LpdTest_DISABLED_CanAnnounceAndRead ... ignored
+test tests::lpd_test::LpdTest_DISABLED_DoesNotReannounceTooSoon ... ignored
+test tests::lpd_test::LpdTest_DISABLED_canMultiAnnounce ... ignored
+test tests::lpd_test::LpdTest_HelloWorld ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canActivate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canInstantiate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canSchedule ... ok
+test tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false ... ok
+test tests::session_alt_speeds_test::scheduler_change_is_pure_decision ... ok
+test tests::session_alt_speeds_test::scheduler_window_wraps_past_midnight ... ok
+test tests::session_test::SessionTest_bug19TailRejectsNonPositiveNarrowing ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_sessionIdValueSurvivesExpiry ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test tests::session_test::session_id_alphabet_is_unbiased ... ok
+test torrent_ctor::p6_ctor_tests::null_c_strings_read_as_empty_and_fallbacks_come_from_the_session ... ok
+test tr_lpd::p6_u13_tests::announce_message_round_trips_through_borrowed_parse ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_lpd::p6_u13_tests::copy_sockaddr_copies_the_address_and_port ... ok
+test tr_lpd::p6_u13_tests::parse_rejects_truncated_and_accepts_empty_cookie ... ok
+test tr_lpd::p6_u13_tests::strerror_sv_names_the_errno ... ok
+test tr_lpd::p6_u13_tests::sys_event_add_ignores_a_null_event ... ok
+test tr_lpd::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_lpd::p6_u13_tests::sys_sendto_delivers_a_datagram_to_a_sockaddr_in ... ok
+test tr_lpd::p6_u13_tests::sys_setsockopt_and_bind_work_on_a_fresh_socket ... ok
+test tr_udp::p6_u13_tests::bug43b_event_add_failure_closes_and_resets_the_socket ... ok
+test tr_udp::p6_u13_tests::bug43b_sendto_failed_message_names_the_given_errno ... ok
+test tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_udp::p6_u13_tests::socket_options_and_bind_wrappers_work_and_buffers_read_back ... ok
+test tr_udp::p6_u13_tests::sys_event_add_ignores_a_null_event_and_strerror_sv_names_the_errno ... ok
+test tr_udp::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_udp::p6_u13_tests::sys_sendto_delivers_a_datagram_to_the_given_sockaddr_bytes ... ok
+test result: ok. 93 passed; 0 failed; 3 ignored; 0 measured; 980 filtered out; finished in 36.09s
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 3955) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 3964) ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcerAddBytes (line 2735) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcerTrackerCount (line 3739) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp::handle_message (line 358) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp::handle_message (line 365) ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp__Mediator::sendto (line 305) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp__Mediator::sendto (line 312) ... ok
+test crates/libtransmission/src/announcer_udp.rs - announcer_udp::BUG55C_ANNOUNCER_UDP_API_DOC (line 2150) - compile fail ... ok
+test crates/libtransmission/src/announcer_udp.rs - announcer_udp::BUG55C_ANNOUNCER_UDP_API_DOC (line 2159) ... ok
+test crates/libtransmission/src/benc.rs - benc::benc::BasicHandler<'a,MaxDepth>::key (line 251) - compile fail ... ok
+test crates/libtransmission/src/cache.rs - cache::Cache::write_block_in (line 259) - compile fail ... ok
+test crates/libtransmission/src/cache.rs - cache::Cache::write_block_in (line 263) - compile fail ... ok
+test crates/libtransmission/src/cache.rs - cache::Cache::write_block_in (line 268) ... ok
+test crates/libtransmission/src/file_piece_map.rs - file_piece_map::BUG55C_FILE_PIECE_MAP_API_DOC (line 712) - compile fail ... ok
+test crates/libtransmission/src/file_piece_map.rs - file_piece_map::BUG55C_FILE_PIECE_MAP_API_DOC (line 719) - compile fail ... ok
+test crates/libtransmission/src/file_piece_map.rs - file_piece_map::BUG55C_FILE_PIECE_MAP_API_DOC (line 728) ... ok
+test crates/libtransmission/src/file_posix.rs - file_posix::tr_sys_file_read_at_slice (line 1242) - compile fail ... ok
+test crates/libtransmission/src/file_posix.rs - file_posix::tr_sys_file_read_at_slice (line 1246) ... ok
+test crates/libtransmission/src/resume.rs - resume::BUG55C_RESUME_API_DOC (line 2060) - compile fail ... ok
+test crates/libtransmission/src/resume.rs - resume::BUG55C_RESUME_API_DOC (line 2067) - compile fail ... ok
+test crates/libtransmission/src/resume.rs - resume::BUG55C_RESUME_API_DOC (line 2076) - compile ... ok
+test crates/libtransmission/src/serializer.rs - serializer::Field (line 575) - compile fail ... ok
+test crates/libtransmission/src/serializer.rs - serializer::Field (line 596) ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionGetAllTorrents (line 7135) - compile ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionGetPeerLimit (line 6552) - compile fail ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionGetPeerLimit (line 6558) - compile ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionSetPeerLimit (line 6520) - compile fail ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionSetPeerLimit (line 6528) - compile ... ok
+test crates/libtransmission/src/session_thread.rs - session_thread::tr_session_thread::queue (line 85) - compile fail ... ok
+test crates/libtransmission/src/session_thread.rs - session_thread::tr_session_thread::queue (line 95) ... ok
+test crates/libtransmission/src/shim/global.rs - shim::global::UnsafeGlobal (line 13) - compile fail ... ok
+test crates/libtransmission/src/shim/ptr.rs - shim::ptr::AssertSend (line 376) - compile fail ... ok
+test crates/libtransmission/src/shim/ptr.rs - shim::ptr::SharedPtr (line 86) - compile fail ... ok
+test crates/libtransmission/src/shim/ptr.rs - shim::ptr::SharedPtr (line 91) - compile fail ... ok
+test crates/libtransmission/src/shim/ptr.rs - shim::ptr::WeakPtr (line 268) - compile fail ... ok
+test crates/libtransmission/src/shim/slice.rs - shim::slice::TypeMap (line 183) - compile fail ... ok
+test crates/libtransmission/src/torrent_files.rs - torrent_files::BUG55C_TORRENT_FILES_API_DOC (line 1220) - compile fail ... ok
+test crates/libtransmission/src/torrent_files.rs - torrent_files::BUG55C_TORRENT_FILES_API_DOC (line 1227) - compile fail ... ok
+test crates/libtransmission/src/torrent_files.rs - torrent_files::BUG55C_TORRENT_FILES_API_DOC (line 1236) ... ok
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 466) - compile fail ... ok
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 472) - compile fail ... ok
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 478) - compile fail ... ok
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 484) ... ok
+test crates/libtransmission/src/utils_ev.rs - utils_ev::evhelpers::EvOwned (line 95) - compile fail ... ok
+test crates/libtransmission/src/utils_ev.rs - utils_ev::evhelpers::EvOwned (line 99) ... ok
+test crates/libtransmission/src/variant.rs - variant::tr_variant::unmanaged_string (line 626) - compile fail ... ok
+test crates/libtransmission/src/variant.rs - variant::tr_variant::value_if__2 (line 1022) - compile fail ... ok
+test result: ok. 48 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.42s

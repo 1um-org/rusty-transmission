@@ -242,6 +242,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `tr_udp.rs:55-117, 444-446, 523-525, 578-645`; `tr_lpd.rs:196-262`; `tr_dht.rs:119-148, 199, 215`; `tr_utp.rs:169, 314, 375`; `utils_ev.rs:49-148`.
 - Low · G0 (`p6_u13_tests` style), GS (utp, dht), GPe · BUG-43a · n · sonnet · M
 - Status (A39, D-4500): sendto still deferred: session.rs:289/328 and the trait in announcer.rs (track C file).
+- Status (C46, D-5220): done: `tr_announcer_udp__Mediator::sendto(&mut self, &[u8], &sockaddr_storage)` and `tr_announcer_udp::handle_message(&mut self, &[u8], &sockaddr_storage, socklen_t)` (fromlen checked against the family length); session impl without `#[allow(clippy::not_unsafe_ptr_arg_deref)]`; compile_fail doctests in announcer.rs.
 
 ### BUG-43c DHT data files: DHT-UDP-B5, B6, B7, B14, UB-tr_dht-002
 - What: `checked_add` id TTL; split also on `\x0B`; log read errors; test `fs::write(..).unwrap()`; skip bad/overflowing ports.

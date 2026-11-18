@@ -1,0 +1,6 @@
+BEFORE (base d68f2f47, build + clippy clean, see ci-logs not kept): the trait methods were
+  tr_announcer_udp__Mediator::sendto(&mut self, *const c_void, usize, *const sockaddr, socklen_t)
+  tr_announcer_udp::handle_message(&mut self, *const u8, usize, *const sockaddr, socklen_t)
+so the new compiling siblings (doctests `new_form` in announcer.rs) cannot compile on the base and the
+`old_form` doctests (compile_fail) would compile there; the fix was written before the doctests could run, so
+no separate run of the base was made (the worktree is shared and may not be reset).

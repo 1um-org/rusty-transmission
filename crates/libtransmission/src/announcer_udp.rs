@@ -745,7 +745,7 @@ impl tau_tracker {
 //|     void sendto(tr_address_type ip_protocol, std::byte const* buf, size_t buflen)
 //|     {
 impl tau_tracker {
-    // BUG-43b (DHT-UDP-B4): the datagram is a slice; the (pointer, length) pair is formed once, for the mediator call
+    // BUG-43b (DHT-UDP-B4): the datagram is a slice and the destination a sockaddr_storage; the mediator takes both as such
     pub fn sendto(&mut self, ip_protocol: tr_address_type, buf: &[u8]) {
 //|         TR_ASSERT(tr_address::is_valid(ip_protocol));
         TR_ASSERT!(tr_address::is_valid(ip_protocol));
@@ -770,10 +770,10 @@ impl tau_tracker {
         }
 //|
 //|         auto const& [ss, sslen] = *addr;
-        let (ss, sslen) = addr.as_ref().unwrap();
+        let (ss, _sslen) = addr.as_ref().unwrap();
 //|         mediator_.sendto(buf, buflen, reinterpret_cast<sockaddr const*>(&ss), sslen);
         // SAFETY: mediator_ outlives the tracker, as upstream: the mediator is the announcer that owns the tracker
-        unsafe { (*self.mediator_).sendto(buf.as_ptr() as *const c_void, buf.len(), ss as *const libc::sockaddr_storage as *const libc::sockaddr, *sslen) };
+        unsafe { (*self.mediator_).sendto(buf, ss) };
     } }
 //|     }
 //|
@@ -1555,7 +1555,8 @@ impl tr_announcer_udp_impl {
 impl tr_announcer_udp_impl {
     // [deviation: announcer_udp.600]
     // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-    pub unsafe fn handle_message(this: *mut Self, msg: *const u8, msglen: usize, from: *const libc::sockaddr, _fromlen: libc::socklen_t) -> bool {
+    pub unsafe fn handle_message(this: *mut Self, msg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t) -> bool {
+        let msglen = msg.len();
 //|         if (msglen < sizeof(uint32_t) * 2)
         if msglen < std::mem::size_of::<u32>().wrapping_mul(2) {
 //|         {
@@ -1568,8 +1569,7 @@ impl tr_announcer_udp_impl {
 //|         auto buf = PayloadBuffer{};
         let mut buf = PayloadBuffer::new();
 //|         buf.add(msg, msglen);
-        // SAFETY: handle_message's caller passes msg valid for msglen bytes (upstream contract).
-        buf.add_slice(unsafe { shim::slice_from_raw_parts(msg, msglen) });
+        buf.add_slice(msg);
 //|         auto const action_id = static_cast<tau_action_t>(buf.to_uint32());
         let action_id = tau_action_t(buf.to_uint32() as u8);
 //|
@@ -1587,8 +1587,9 @@ impl tr_announcer_udp_impl {
 //|
 //|         auto const socket_address = tr_socket_address::from_sockaddr(from);
         // [deviation: net.024]
-        // SAFETY: from is the sockaddr passed to handle_message, which is valid for this call as upstream requires.
-        let socket_address = unsafe { tr_socket_address::from_sockaddr(from) };
+        // BUG-43b (DHT-UDP-B9): the sender's address counts only when fromlen covers the sockaddr its family needs
+        let family_len = match from.ss_family as i32 { libc::AF_INET => std::mem::size_of::<libc::sockaddr_in>(), libc::AF_INET6 => std::mem::size_of::<libc::sockaddr_in6>(), _ => 0 };
+        let socket_address = if (fromlen as usize) >= family_len { crate::sys_net::address_of_storage(from) } else { None };
 //|         auto const ip_protocol = socket_address ? socket_address->address().type : NUM_TR_AF_INET_TYPES;
         let ip_protocol: tr_address_type = socket_address.as_ref().map_or(NUM_TR_AF_INET_TYPES, |sa| sa.address().r#type);
 //|         for (auto& tracker : trackers_)
@@ -1846,9 +1847,9 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
         // SAFETY: self is the live announcer; the inherent method takes the raw receiver
         unsafe { tr_announcer_udp_impl::upkeep(self as *mut tr_announcer_udp_impl) }
     }
-    fn handle_message(&mut self, msg: *const u8, msglen: usize, from: *const libc::sockaddr, fromlen: libc::socklen_t) -> bool {
+    fn handle_message(&mut self, msg: &[u8], from: &libc::sockaddr_storage, fromlen: libc::socklen_t) -> bool {
         // SAFETY: self is the live announcer; the inherent method takes the raw receiver
-        unsafe { tr_announcer_udp_impl::handle_message(self as *mut tr_announcer_udp_impl, msg, msglen, from, fromlen) }
+        unsafe { tr_announcer_udp_impl::handle_message(self as *mut tr_announcer_udp_impl, msg, from, fromlen) }
     }
     fn is_idle(&self) -> bool {
         tr_announcer_udp_impl::is_idle(self)
@@ -1981,10 +1982,8 @@ mod bug24_tests {
         sent_: Rc<RefCell<Vec<Vec<u8>>>>,
     }
     impl tr_announcer_udp__Mediator for ResolverMediator {
-        fn sendto(&mut self, buf: *const c_void, buflen: usize, _addr: *const libc::sockaddr, _addrlen: libc::socklen_t) {
-            // SAFETY: buf points at buflen readable bytes, per the Mediator contract
-            let bytes = unsafe { std::slice::from_raw_parts(buf as *const u8, buflen) };
-            self.sent_.borrow_mut().push(bytes.to_vec());
+        fn sendto(&mut self, buf: &[u8], _addr: &libc::sockaddr_storage) {
+            self.sent_.borrow_mut().push(buf.to_vec());
         }
         fn announce_ip(&self) -> Option<tr_address> {
             None
@@ -2035,12 +2034,13 @@ mod bug43b_tests {
 
     struct RecordingMediator {
         sent_: Rc<RefCell<Vec<Vec<u8>>>>,
+        to_: Rc<RefCell<Vec<(i32, u16)>>>,
     }
     impl tr_announcer_udp__Mediator for RecordingMediator {
-        fn sendto(&mut self, buf: *const c_void, buflen: usize, _addr: *const libc::sockaddr, _addrlen: libc::socklen_t) {
-            // SAFETY: buf points at buflen readable bytes, per the Mediator contract
-            let bytes = unsafe { std::slice::from_raw_parts(buf as *const u8, buflen) };
-            self.sent_.borrow_mut().push(bytes.to_vec());
+        fn sendto(&mut self, buf: &[u8], addr: &libc::sockaddr_storage) {
+            self.sent_.borrow_mut().push(buf.to_vec());
+            let sa = crate::sys_net::address_of_storage(addr).unwrap();
+            self.to_.borrow_mut().push((addr.ss_family as i32, sa.port().host()));
         }
         fn announce_ip(&self) -> Option<tr_address> {
             None
@@ -2051,7 +2051,8 @@ mod bug43b_tests {
     #[test]
     fn bug43b_tracker_sendto_takes_a_slice() {
         let sent = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = RecordingMediator { sent_: sent.clone() };
+        let to = Rc::new(RefCell::new(Vec::new()));
+        let mut mediator = RecordingMediator { sent_: sent.clone(), to_: to.clone() };
         // SAFETY: mediator and the literals outlive tracker in this test
         let mut tracker = unsafe { tau_tracker::new(&mut mediator as *mut RecordingMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969)) };
         let addr = tr_socket_address::new__2(&tr_address::from_string(b"127.0.0.1").unwrap(), tr_port::from_host(6969));
@@ -2059,6 +2060,8 @@ mod bug43b_tests {
         tracker.sendto(TR_AF_INET, &[1, 2, 3, 4]);
         tracker.sendto(TR_AF_INET, &[]);
         assert_eq!(vec![vec![1u8, 2, 3, 4], vec![]], *sent.borrow());
+        // the destination reaches the mediator as the whole sockaddr_storage the tracker holds
+        assert_eq!(vec![(libc::AF_INET, 6969u16); 2], *to.borrow());
     }
 }
 
@@ -2070,7 +2073,7 @@ mod bug25_tests {
 
     struct NullMediator;
     impl tr_announcer_udp__Mediator for NullMediator {
-        fn sendto(&mut self, _buf: *const c_void, _buflen: usize, _addr: *const libc::sockaddr, _addrlen: libc::socklen_t) {}
+        fn sendto(&mut self, _buf: &[u8], _addr: &libc::sockaddr_storage) {}
         fn announce_ip(&self) -> Option<tr_address> {
             None
         }
