@@ -2120,54 +2120,6 @@ impl Wishlist__Mediator for tr_swarm__WishlistMediator {
     fn priority(&self, piece: tr_piece_index_t) -> tr_priority_t {
         tr_swarm__WishlistMediator::priority(self, piece)
     }
-    fn observe_files_wanted_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_files_wanted_changed(self, observer)
-    }
-    // [gap: observer argument by reference (tr_bitfield const&) passed as raw pointer in the Args tuple]
-    fn observe_peer_disconnect(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield, *const tr_bitfield)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_peer_disconnect(self, observer)
-    }
-    fn observe_got_bad_piece(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_got_bad_piece(self, observer)
-    }
-    // [gap: observer argument by reference (tr_bitfield const&) passed as raw pointer in the Args tuple]
-    fn observe_got_bitfield(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_got_bitfield(self, observer)
-    }
-    fn observe_got_block(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_block_index_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_got_block(self, observer)
-    }
-    // [gap: observer argument by reference (tr_bitfield const&) passed as raw pointer in the Args tuple]
-    fn observe_got_choke(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_got_choke(self, observer)
-    }
-    fn observe_got_have(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_got_have(self, observer)
-    }
-    fn observe_got_have_all(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent,)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_got_have_all(self, observer)
-    }
-    fn observe_got_reject(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_got_reject(self, observer)
-    }
-    fn observe_piece_completed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_piece_completed(self, observer)
-    }
-    fn observe_priority_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_priority_changed(self, observer)
-    }
-    fn observe_sent_cancel(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_sent_cancel(self, observer)
-    }
-    fn observe_sent_request(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_span_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_sent_request(self, observer)
-    }
-    fn observe_sequential_download_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, bool)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_sequential_download_changed(self, observer)
-    }
-    fn observe_sequential_download_from_piece_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
-        tr_swarm__WishlistMediator::observe_sequential_download_from_piece_changed(self, observer)
-    }
 }
 //|
 //|     [[nodiscard]] auto unique_lock() const
@@ -2195,15 +2147,6 @@ impl tr_swarm {
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
 pub unsafe fn new(manager_in: *mut tr_peerMgr, tor_in: *mut tr_torrent) -> *mut Self {
 let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-peer_disconnect: SimpleObservable::new(),
-got_bitfield: SimpleObservable::new(),
-got_block: SimpleObservable::new(),
-got_choke: SimpleObservable::new(),
-got_have: SimpleObservable::new(),
-got_have_all: SimpleObservable::new(),
-got_reject: SimpleObservable::new(),
-sent_cancel: SimpleObservable::new(),
-sent_request: SimpleObservable::new(),
 // [deviation: peer_mgr.103]
 stats: RefCell::new(tr_swarm_stats::new()),
 optimistic_unchoke_time_scaler: 0,
@@ -2246,6 +2189,11 @@ let session: *mut tr_session = (*tor_in).session;
 (*this_ptr).tags_[6] = (*tor_in).stopped_.observe(Box::new(move |_: (tr_torrent_id_t,)| (*this_ptr).on_torrent_stopped()));
 //|               tor_in->swarm_is_all_upload_only_.observe([this](tr_torrent* /*tor*/) { on_swarm_is_all_upload_only(); }),
 (*this_ptr).tags_[7] = (*tor_in).swarm_is_all_upload_only_.observe(Box::new(move |_: (tr_torrent_id_t,)| (*this_ptr).on_swarm_is_all_upload_only()));
+// RW-14: the wishlist follows the torrent's signals through the swarm (it observed them itself before)
+(*this_ptr).tags_[8] = (*tor_in).files_wanted_changed_.observe(Box::new(move |_: (*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)| (*this_ptr).wishlist_notify(|w, med| w.on_files_wanted_changed(med))));
+(*this_ptr).tags_[9] = (*tor_in).priority_changed_.observe(Box::new(move |_: (*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)| (*this_ptr).wishlist_notify(|w, med| w.on_priority_changed(med))));
+(*this_ptr).tags_[10] = (*tor_in).sequential_download_changed_.observe(Box::new(move |_: (*mut tr_torrent, bool)| (*this_ptr).wishlist_notify(|w, med| w.on_sequential_download_changed(med))));
+(*this_ptr).tags_[11] = (*tor_in).sequential_download_from_piece_changed_.observe(Box::new(move |_: (*mut tr_torrent, tr_piece_index_t)| (*this_ptr).wishlist_notify(|w, med| w.on_sequential_download_from_piece_changed(med))));
 //|           } }
 //|     {
 //|         rebuild_webseeds();
@@ -2321,7 +2269,7 @@ let lock = self.session_lock();
 //|
 //|         peer_disconnect.emit(tor, peer->has(), peer->active_requests);
 // SAFETY: peer is a live peer of this swarm, as in upstream
-unsafe { self.peer_disconnect.emit((self.tor, (*peer.get_unsized()).has() as *const tr_bitfield, &(*peer.get_unsized()).base_peer_msgs_mut().base.active_requests as *const tr_bitfield)); }
+unsafe { self.wishlist_notify(|w, _| w.on_peer_disconnect(&*((*peer.get_unsized()).has() as *const tr_bitfield), &(*peer.get_unsized()).base_peer_msgs_mut().base.active_requests)); }
 //|
 //|         auto const& peer_info = peer->peer_info;
 // SAFETY: peer is a live peer of this swarm, as in upstream
@@ -2507,7 +2455,7 @@ let tor = (*s).tor;
 //|                 auto const loc = tor->piece_loc(event.pieceIndex, event.offset);
 let loc = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 s->sent_cancel.emit(tor, msgs, loc.block);
-(*s).sent_cancel.emit((tor, &mut (*msgs).base_peer_msgs_mut().base as *mut tr_peer, loc.block));
+(*s).wishlist_notify(|w, _| w.on_sent_cancel(loc.block));
 //|             }
 }
 //|             break;
@@ -2544,7 +2492,7 @@ Self::on_client_got_piece_data((*s).tor, event.length, tr_time());
 //|         case tr_peer_event::Type::ClientGotHave:
 tr_peer_event__Type::ClientGotHave => {
 //|             s->got_have.emit(s->tor, event.pieceIndex);
-(*s).got_have.emit(((*s).tor, event.pieceIndex));
+(*s).wishlist_notify(|w, _| w.on_got_have(event.pieceIndex));
 //|             s->mark_all_upload_only_flag_dirty();
 (*s).mark_all_upload_only_flag_dirty();
 //|             break;
@@ -2554,7 +2502,7 @@ tr_peer_event__Type::ClientGotHave => {
 //|         case tr_peer_event::Type::ClientGotHaveAll:
 tr_peer_event__Type::ClientGotHaveAll => {
 //|             s->got_have_all.emit(s->tor);
-(*s).got_have_all.emit(((*s).tor,));
+(*s).wishlist_notify(|w, _| w.on_got_have_all());
 //|             s->mark_all_upload_only_flag_dirty();
 (*s).mark_all_upload_only_flag_dirty();
 //|             break;
@@ -2572,7 +2520,7 @@ tr_peer_event__Type::ClientGotHaveNone => {
 //|         case tr_peer_event::Type::ClientGotBitfield:
 tr_peer_event__Type::ClientGotBitfield => {
 //|             s->got_bitfield.emit(s->tor, msgs->has());
-(*s).got_bitfield.emit(((*s).tor, (*msgs).has() as *const tr_bitfield));
+(*s).wishlist_notify(|w, _| w.on_got_bitfield(&*((*msgs).has() as *const tr_bitfield)));
 //|             s->mark_all_upload_only_flag_dirty();
 (*s).mark_all_upload_only_flag_dirty();
 //|             break;
@@ -2582,7 +2530,7 @@ tr_peer_event__Type::ClientGotBitfield => {
 //|         case tr_peer_event::Type::ClientGotChoke:
 tr_peer_event__Type::ClientGotChoke => {
 //|             s->got_choke.emit(s->tor, msgs->active_requests);
-(*s).got_choke.emit(((*s).tor, &(*msgs).base_peer_msgs_mut().base.active_requests as *const tr_bitfield));
+(*s).wishlist_notify(|w, _| w.on_got_choke(&(*msgs).base_peer_msgs_mut().base.active_requests));
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -2944,6 +2892,8 @@ if piece_came_from_peers {
     unsafe { tr_announcerAddBytes(&*self.tor, TR_ANN_DOWN as i32, (*self.tor).piece_size__2(piece)); }
 //|         }
 }
+// RW-14: the wishlist saw this signal after the swarm's own handler, as when it observed it
+self.wishlist_notify(|w, _| w.on_piece_completed(piece));
 //|     }
 } }
 //|
@@ -3003,6 +2953,9 @@ for webseed in unsafe { (*this).webseeds.iter_mut() } {
     maybe_add_strike(webseed_base);
 //|         }
 }
+// RW-14: the wishlist saw this signal after the swarm's own strikes, as when it observed it
+// SAFETY: this is the live swarm; the loops above hold no borrow of it any more
+unsafe { (*this).wishlist_notify(|w, med| w.on_got_bad_piece(med, piece)); }
 //|
 //|         tr_announcerAddBytes(tor, TR_ANN_CORRUPT, byte_count);
 // SAFETY: tor is live for the swarm's lifetime, as in upstream
@@ -3096,7 +3049,7 @@ let loc_begin = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 auto const loc_end = tor->piece_loc(event.pieceIndex, event.offset, event.length);
 let loc_end = (*tor).piece_loc(event.pieceIndex, event.offset, event.length);
 //|                 s->sent_request.emit(tor, peer, { loc_begin.block, loc_end.block });
-(*s).sent_request.emit((tor, (*peer).base_mut() as *mut tr_peer, tr_block_span_t { begin: loc_begin.block, end: loc_end.block }));
+(*s).wishlist_notify(|w, _| w.on_sent_request(tr_block_span_t { begin: loc_begin.block, end: loc_end.block }));
 //|             }
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3110,7 +3063,7 @@ let tor = (*s).tor;
 //|                 auto const loc = tor->piece_loc(event.pieceIndex, event.offset);
 let loc = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 s->got_reject.emit(tor, peer, loc.block);
-(*s).got_reject.emit((tor, (*peer).base_mut() as *mut tr_peer, loc.block));
+(*s).wishlist_notify(|w, _| w.on_got_reject(loc.block));
 //|             }
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3130,7 +3083,7 @@ let loc = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 peer->blame.set(loc.piece);
 (*peer).base_mut().blame.set(loc.piece as usize, true);
 //|                 s->got_block.emit(tor, loc.block); // put this line before calling tr_torrent callback
-(*s).got_block.emit((tor, loc.block));
+(*s).wishlist_notify(|w, _| w.on_got_block(loc.block));
 //|                 tor->on_block_received(loc.block);
 (*tor).on_block_received_queued(loc.block);
 // [deviation: torrent.590] BUG-11c: the call-scoped `&mut` is gone; the torrent's queued signals are emitted now (hunk outside the subscribers: named in the fixer note)
@@ -3332,7 +3285,7 @@ pub const MaxBadPiecesPerPeer: u32 = 5;
 pub struct tr_swarm {
     // private (C++ 1001, 1003); const dropped (R4.16); mutable as Cell (R4.13)
     pool_is_all_upload_only_: Cell<Option<bool>>,
-    tags_: [ObserverTag; 8],
+    tags_: [ObserverTag; 12],
     // C++ std::function const (R4.16)
     get_client_advertised_port: Box<dyn FnMut() -> tr_port>,
     optimistic: *mut dyn tr_peerMsgs__virtual,
@@ -3347,15 +3300,7 @@ pub struct tr_swarm {
     optimistic_unchoke_time_scaler: u8,
     // [deviation: peer_mgr.103]
     stats: RefCell<tr_swarm_stats>,
-    sent_request: SimpleObservable<(*mut tr_torrent, *mut tr_peer, tr_block_span_t)>,
-    sent_cancel: SimpleObservable<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>,
-    got_reject: SimpleObservable<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>,
-    got_have_all: SimpleObservable<(*mut tr_torrent,)>,
-    got_have: SimpleObservable<(*mut tr_torrent, tr_piece_index_t)>,
-    got_choke: SimpleObservable<(*mut tr_torrent, *const tr_bitfield)>,
-    got_block: SimpleObservable<(*mut tr_torrent, tr_block_index_t)>,
-    got_bitfield: SimpleObservable<(*mut tr_torrent, *const tr_bitfield)>,
-    peer_disconnect: SimpleObservable<(*mut tr_torrent, *const tr_bitfield, *const tr_bitfield)>,
+    // RW-14: the nine peer observables are gone; the swarm calls `wishlist_notify` where it emitted them
 }
 //|
 //| bool tr_swarm::WishlistMediator::client_has_block(tr_block_index_t block) const
@@ -3460,167 +3405,107 @@ unsafe { (*self.tor_).piece_priority(piece) }
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_files_wanted_changed(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_file_index_t const*, tr_file_index_t, bool>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_files_wanted_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return tor_.files_wanted_changed_.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.tor_).files_wanted_changed_.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_peer_disconnect(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const&, tr_bitfield const&>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_peer_disconnect(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield, *const tr_bitfield)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.peer_disconnect.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).peer_disconnect.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_got_bad_piece(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_got_bad_piece(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return tor_.got_bad_piece_.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.tor_).got_bad_piece_.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_got_bitfield(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const&>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_got_bitfield(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.got_bitfield.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).got_bitfield.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_got_block(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_block_index_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_got_block(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_block_index_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.got_block.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).got_block.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_got_choke(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_bitfield const&>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_got_choke(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_bitfield)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.got_choke.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).got_choke.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_got_have(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_got_have(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.got_have.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).got_have.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_got_have_all(
 //|     libtransmission::SimpleObservable<tr_torrent*>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_got_have_all(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent,)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.got_have_all.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).got_have_all.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_got_reject(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_index_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_got_reject(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.got_reject.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).got_reject.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_piece_completed(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_piece_completed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return tor_.piece_completed_.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.tor_).piece_completed_.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_priority_changed(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_file_index_t const*, tr_file_index_t, tr_priority_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_priority_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return tor_.priority_changed_.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.tor_).priority_changed_.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_sent_cancel(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_index_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_sent_cancel(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_index_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.sent_cancel.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).sent_cancel.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_sent_request(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_peer*, tr_block_span_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_sent_request(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, *mut tr_peer, tr_block_span_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return swarm_.sent_request.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.swarm_).sent_request.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_sequential_download_changed(
 //|     libtransmission::SimpleObservable<tr_torrent*, bool>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_sequential_download_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, bool)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return tor_.sequential_download_changed_.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.tor_).sequential_download_changed_.observe(observer) }
 //| }
-} }
 //|
 //| libtransmission::ObserverTag tr_swarm::WishlistMediator::observe_sequential_download_from_piece_changed(
 //|     libtransmission::SimpleObservable<tr_torrent*, tr_piece_index_t>::Observer observer)
 //| {
-impl tr_swarm__WishlistMediator {
-pub fn observe_sequential_download_from_piece_changed(&mut self, observer: SimpleObservable__Observer<(*mut tr_torrent, tr_piece_index_t)>) -> ObserverTag {
+// [no-equivalent: observer registration; the swarm calls the wishlist's on_* methods directly (RW-14)]
 //|     return tor_.sequential_download_from_piece_changed_.observe(std::move(observer));
-// SAFETY: the torrent and swarm owning this mediator are live, as in upstream
-unsafe { (*self.tor_).sequential_download_from_piece_changed_.observe(observer) }
 //| }
-} }
 //|
 //| // ---
 //|
@@ -4008,7 +3893,7 @@ pub unsafe fn tr_peerMgrGetNextRequests(torrent: *mut tr_torrent, peer: *const d
 //|     return swarm.wishlist->next(numwant, [peer](tr_piece_index_t p) { return peer->has_piece(p); });
     // SAFETY: swarm is live and its wishlist is set, as checked above
     return unsafe {
-        (*swarm).wishlist.as_mut().unwrap().next(numwant, &mut |p: tr_piece_index_t| -> bool {
+        (*swarm).wishlist.as_mut().unwrap().next(&(*swarm).wishlist_mediator, numwant, &mut |p: tr_piece_index_t| -> bool {
             // SAFETY: peer is a live peer for the duration of the call, as upstream requires
             unsafe { (*peer).has_piece(p) }
         })
@@ -4713,6 +4598,15 @@ return pex;
 //| void tr_swarm::on_torrent_started()
 //| {
 impl tr_swarm {
+/// Runs `f` on the wishlist and a copy of its mediator when the swarm has a wishlist (running, not done).
+fn wishlist_notify(&mut self, f: impl FnOnce(&mut Wishlist, &tr_swarm__WishlistMediator)) {
+    let med = self.wishlist_mediator;
+    if let Some(w) = self.wishlist.as_mut() {
+        f(w, &med);
+    }
+}
+}
+impl tr_swarm {
 pub fn on_torrent_started(&mut self) {
 //|     auto const lock = unique_lock();
 // [deviation: peer_mgr.601]
@@ -4723,7 +4617,7 @@ self.is_running = true;
 // SAFETY: manager is the peer manager that owns this swarm, and it outlives the swarm, as upstream requires
 unsafe { (*self.manager).rechokeSoon() };
 //|     wishlist = std::make_unique<Wishlist>(wishlist_mediator);
-self.wishlist = Some(Box::new(Wishlist::new(&mut self.wishlist_mediator)));
+self.wishlist = Some(Box::new(Wishlist::new(&self.wishlist_mediator)));
 //| }
 }
 }
