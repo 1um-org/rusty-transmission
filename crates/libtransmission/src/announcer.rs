@@ -766,6 +766,35 @@ impl tr_announcer_impl {
 //|
 //|     void announce(tr_announce_request const& request, tr_announce_response_func on_response)
 //|     {
+/// [gap: Rust-only] RW-20: test-only transport seam. The sink is per thread, so parallel tests do not see each other's requests.
+#[cfg(test)]
+pub(crate) mod announce_test_sink {
+    use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    /// (announce url, event) of every announce request that `tr_announcer_impl::announce` was given while the sink was installed.
+    pub type Sink = Rc<RefCell<Vec<(Vec<u8>, tr_announce_event)>>>;
+    thread_local! {
+        static SINK: RefCell<Option<Sink>> = const { RefCell::new(None) };
+    }
+    pub fn install() -> Sink {
+        let sink = Sink::default();
+        SINK.with(|s| *s.borrow_mut() = Some(sink.clone()));
+        sink
+    }
+    pub fn uninstall() {
+        SINK.with(|s| *s.borrow_mut() = None);
+    }
+    pub(super) fn take(request: &tr_announce_request) -> bool {
+        SINK.with(|s| match s.borrow().as_ref() {
+            Some(sink) => {
+                sink.borrow_mut().push((request.announce_url.sv().to_vec(), request.event));
+                true
+            }
+            None => false,
+        })
+    }
+}
 impl tr_announcer_impl {
     // [deviation: announcer.600]
     // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
@@ -774,6 +803,11 @@ impl tr_announcer_impl {
         // SAFETY: this is the live announcer, as upstream requires
         let is_shutting_down_ = unsafe { (*this).is_shutting_down_ };
         TR_ASSERT!(!is_shutting_down_ || request.event == TR_ANNOUNCE_EVENT_STOPPED);
+        // [gap: Rust-only] RW-20: test transport seam; a test that installed a sink gets the request instead of the network
+        #[cfg(test)]
+        if announce_test_sink::take(request) {
+            return;
+        }
 //|
 //|         if (auto const announce_sv = request.announce_url.sv();
 //|             tr_strv_starts_with(announce_sv, "http://"sv) || tr_strv_starts_with(announce_sv, "https://"sv))
@@ -1741,24 +1775,43 @@ pub callback: tr_tracker_callback,
 //|
 //| namespace
 //| {
+// [gap: Rust-only] RW-20: the one shared read of `tor.torrent_announcer` (the field is a raw pointer owned by the announcer); the read sites below went through their own `unsafe` blocks
+fn torrent_announcer_of(tor: &tr_torrent) -> Option<&tr_torrent_announcer> {
+    // SAFETY: the field is null or the live announcer of the torrent (set by addTorrent/resetTorrent, nulled by removeTorrent), as upstream requires; announcer state is touched on the session thread only
+    unsafe { tor.torrent_announcer.as_ref() }
+}
 // [no-equivalent: anonymous namespace; items are private]
 //| namespace publish_helpers
 //| {
 mod publish_helpers {
 use super::*;
+// [gap: Rust-only] RW-20: whether the tier's torrent has a tracker callback (upstream tests this inline in each publish helper)
+fn has_callback(tier: &tr_tier) -> bool {
+if tier.tor.is_null() {
+return false;
+}
+// SAFETY: tier.tor is the live torrent of the tier, as upstream dereferences it; the shared reference ends with this expression
+torrent_announcer_of(unsafe { &*tier.tor }).is_some_and(|ta| ta.callback.is_some())
+}
+// [gap: Rust-only] RW-20: delivers the events built under the tier borrow, in order; the announcer is re-read before each event, as each upstream publish did
+pub fn dispatch(tor: &mut tr_torrent, events: Vec<tr_tracker_event>) {
+for event in events {
+// SAFETY: the torrent_announcer is null or live, as upstream requires; only its callback field is borrowed, a different object from `tor`
+if let Some(callback) = unsafe { tor.torrent_announcer.as_mut() }.and_then(|ta| ta.callback.as_mut()) {
+callback(tor, &event);
+}
+}
+}
 //| void publishMessage(tr_tier* tier, std::string_view msg, tr_tracker_event::Type type)
 //| {
 // [deviation: announcer.601]
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-pub unsafe fn publishMessage(tier: *mut tr_tier, msg: &[u8], r#type: tr_tracker_event__Type) {
+// [gap: Rust-only] RW-20: the publish helpers only build the event (while the tier is borrowed) and push it on `events`; `dispatch` delivers the events, in order, after the borrow ends
+pub fn publishMessage(tier: &tr_tier, msg: &[u8], r#type: tr_tracker_event__Type, events: &mut Vec<tr_tracker_event>) {
 //|     if (tier != nullptr && tier->tor != nullptr && tier->tor->torrent_announcer != nullptr &&
 //|         tier->tor->torrent_announcer->callback != nullptr)
 //|     {
-// SAFETY: tier.tor is live whenever tier is non-null, as upstream dereferences it
-if !tier.is_null() && unsafe { !(*tier).tor.is_null() && !(*(*tier).tor).torrent_announcer.is_null() && (*(*(*tier).tor).torrent_announcer).callback.is_some() } {
+if has_callback(tier) {
 //|         auto* const ta = tier->tor->torrent_announcer;
-// SAFETY: tier.tor is live, as checked above
-let ta: *mut tr_torrent_announcer = unsafe { (*(*tier).tor).torrent_announcer };
 //|         auto event = tr_tracker_event{};
 let mut event = tr_tracker_event::new();
 //|         event.type = type;
@@ -1769,8 +1822,7 @@ event.text = msg as *const [u8];
 //|         if (auto const* const current_tracker = tier->currentTracker(); current_tracker != nullptr)
 //|         {
 {
-// SAFETY: tier is live; the temporary reference ends with the call
-let current_tracker: Option<&tr_tracker> = unsafe { (*tier).currentTracker__2() };
+let current_tracker: Option<&tr_tracker> = tier.currentTracker__2();
 if let Some(current_tracker) = current_tracker {
 //|             event.announce_url = current_tracker->announce_url;
 event.announce_url = current_tracker.announce_url;
@@ -1779,8 +1831,7 @@ event.announce_url = current_tracker.announce_url;
 }
 //|
 //|         ta->callback(*tier->tor, &event);
-// SAFETY: ta is the live announcer of tor and tor is live, as upstream requires; no reference to the tier is live across the callback
-unsafe { ((*ta).callback.as_mut().unwrap())(&mut *(*tier).tor, &event); }
+events.push(event);
 //|     }
 }
 //| }
@@ -1788,31 +1839,25 @@ unsafe { ((*ta).callback.as_mut().unwrap())(&mut *(*tier).tor, &event); }
 //|
 //| void publishErrorClear(tr_tier* tier)
 //| {
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-pub unsafe fn publishErrorClear(tier: *mut tr_tier) {
+pub fn publishErrorClear(tier: &tr_tier, events: &mut Vec<tr_tracker_event>) {
 //|     publishMessage(tier, ""sv, tr_tracker_event::Type::ErrorClear);
-// SAFETY: tier is null or live, as publishMessage requires
-unsafe { publishMessage(tier, sv!(""), tr_tracker_event__Type::ErrorClear); }
+publishMessage(tier, sv!(""), tr_tracker_event__Type::ErrorClear, events);
 //| }
 }
 //|
 //| void publishWarning(tr_tier* tier, std::string_view msg)
 //| {
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-pub unsafe fn publishWarning(tier: *mut tr_tier, msg: &[u8]) {
+pub fn publishWarning(tier: &tr_tier, msg: &[u8], events: &mut Vec<tr_tracker_event>) {
 //|     publishMessage(tier, msg, tr_tracker_event::Type::Warning);
-// SAFETY: tier is null or live, as publishMessage requires
-unsafe { publishMessage(tier, msg, tr_tracker_event__Type::Warning); }
+publishMessage(tier, msg, tr_tracker_event__Type::Warning, events);
 //| }
 }
 //|
 //| void publishError(tr_tier* tier, std::string_view msg)
 //| {
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-pub unsafe fn publishError(tier: *mut tr_tier, msg: &[u8]) {
+pub fn publishError(tier: &tr_tier, msg: &[u8], events: &mut Vec<tr_tracker_event>) {
 //|     publishMessage(tier, msg, tr_tracker_event::Type::Error);
-// SAFETY: tier is null or live, as publishMessage requires
-unsafe { publishMessage(tier, msg, tr_tracker_event__Type::Error); }
+publishMessage(tier, msg, tr_tracker_event__Type::Error, events);
 //| }
 }
 //|
@@ -1822,12 +1867,10 @@ unsafe { publishMessage(tier, msg, tr_tracker_event__Type::Error); }
 //|     std::optional<int64_t> leechers,
 //|     std::optional<int64_t> downloaders)
 //| {
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-pub unsafe fn publishPeerCounts(tier: *mut tr_tier, seeders: Option<i64>, leechers: Option<i64>, downloaders: Option<i64>) {
+pub fn publishPeerCounts(tier: &tr_tier, seeders: Option<i64>, leechers: Option<i64>, downloaders: Option<i64>, events: &mut Vec<tr_tracker_event>) {
 //|     if (tier->tor->torrent_announcer->callback != nullptr)
 //|     {
-// SAFETY: tier.tor and its torrent_announcer are live, as upstream dereferences them
-if unsafe { (*(*(*tier).tor).torrent_announcer).callback.is_some() } {
+if has_callback(tier) {
 //|         auto e = tr_tracker_event{};
 let mut e = tr_tracker_event::new();
 //|         e.type = tr_tracker_event::Type::Counts;
@@ -1846,13 +1889,10 @@ e.downloaders = downloaders;
 //|                 leechers.value_or(-1),
 //|                 downloaders.value_or(-1)));
 // [deviation: announcer.102]
-// SAFETY: tier is live; this shared reference ends with the log call, before the callback below
-let tier_log: &tr_tier = unsafe { &*tier };
-tr_logAddDebugTier!(tier_log, bformat!("peer counts: {} seeders, {} leechers, {} downloaders.", seeders.unwrap_or(-1), leechers.unwrap_or(-1), downloaders.unwrap_or(-1)));
+tr_logAddDebugTier!(tier, bformat!("peer counts: {} seeders, {} leechers, {} downloaders.", seeders.unwrap_or(-1), leechers.unwrap_or(-1), downloaders.unwrap_or(-1)));
 //|
 //|         tier->tor->torrent_announcer->callback(*tier->tor, &e);
-// SAFETY: tier.tor and its torrent_announcer are live, as checked above; no reference to the tier is live across the callback
-unsafe { ((*(*(*tier).tor).torrent_announcer).callback.as_mut().unwrap())(&mut *(*tier).tor, &e); }
+events.push(e);
 //|     }
 }
 //| }
@@ -1860,12 +1900,10 @@ unsafe { ((*(*(*tier).tor).torrent_announcer).callback.as_mut().unwrap())(&mut *
 //|
 //| void publishPeersPex(tr_tier* tier, std::vector<tr_pex> const& pex)
 //| {
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-pub unsafe fn publishPeersPex(tier: *mut tr_tier, pex: &Vec<tr_pex>) {
+pub fn publishPeersPex(tier: &tr_tier, pex: &Vec<tr_pex>, events: &mut Vec<tr_tracker_event>) {
 //|     if (tier->tor->torrent_announcer->callback != nullptr)
 //|     {
-// SAFETY: tier.tor and its torrent_announcer are live, as upstream dereferences them
-if unsafe { (*(*(*tier).tor).torrent_announcer).callback.is_some() } {
+if has_callback(tier) {
 //|         auto e = tr_tracker_event{};
 let mut e = tr_tracker_event::new();
 //|         e.type = tr_tracker_event::Type::Peers;
@@ -1874,13 +1912,10 @@ e.r#type = tr_tracker_event__Type::Peers;
 e.pex = pex.clone();
 //|         tr_logAddDebugTier(tier, fmt::format("tracker gave a list of {} peers.", std::size(pex)));
 // [deviation: announcer.103]
-// SAFETY: tier is live; this shared reference ends with the log call, before the callback below
-let tier_log: &tr_tier = unsafe { &*tier };
-tr_logAddDebugTier!(tier_log, bformat!("tracker gave a list of {} peers.", pex.len()));
+tr_logAddDebugTier!(tier, bformat!("tracker gave a list of {} peers.", pex.len()));
 //|
 //|         tier->tor->torrent_announcer->callback(*tier->tor, &e);
-// SAFETY: tier.tor and its torrent_announcer are live, as checked above; no reference to the tier is live across the callback
-unsafe { ((*(*(*tier).tor).torrent_announcer).callback.as_mut().unwrap())(&mut *(*tier).tor, &e); }
+events.push(e);
 //|     }
 }
 //| }
@@ -1925,8 +1960,7 @@ let tor_ref: &tr_torrent = tor;
 TR_ASSERT!(!tor_ref.torrent_announcer.is_null());
 //|
 //|     return tor->is_running() && tor->torrent_announcer->canManualAnnounce();
-// SAFETY: torrent_announcer is live while the torrent is, and is read only when the torrent is running, as upstream
-return tor_ref.is_running() && unsafe { tor_ref.torrent_announcer.as_ref() }.expect("torrent_announcer is set while the torrent is live").canManualAnnounce();
+return tor_ref.is_running() && torrent_announcer_of(tor_ref).expect("torrent_announcer is set while the torrent is live").canManualAnnounce();
 //| }
 }
 //|
@@ -1939,8 +1973,7 @@ let mut ret: i64 = i64::MAX;
 //|
 //|     for (auto const& tier : tor->torrent_announcer->tiers)
 //|     {
-// SAFETY: its torrent_announcer is live while the torrent is, as upstream requires
-let tiers: &Vec<Box<tr_tier>> = unsafe { &(*tor.torrent_announcer).tiers };
+let tiers: &Vec<Box<tr_tier>> = &torrent_announcer_of(tor).expect("torrent_announcer is set while the torrent is live").tiers;
 for tier in tiers.iter() {
 //|         if (tier.isRunning)
 //|         {
@@ -2328,8 +2361,11 @@ if tier_raw.is_null() {
 return;
 //|     }
 }
-// SAFETY: getTier returned a non-null tier that lives in its torrent's announcer, as upstream requires; the reference is re-derived from tier_raw after every call that can re-enter the announcer
+// SAFETY: getTier returned a non-null tier that lives in its torrent's announcer, as upstream requires; the reference is re-derived from tier_raw after set_global_address, the one call that can re-enter the announcer while it is live
 let mut tier: &mut tr_tier = unsafe { &mut *tier_raw };
+// [gap: Rust-only] RW-20: the events are collected under the tier borrow and delivered after it, in the same order (see publish_helpers::dispatch)
+let tor: *mut tr_torrent = tier.tor;
+let mut events: Vec<tr_tracker_event> = Vec::new();
 //|
 //|     auto const now = tr_time();
 let now = tr_time();
@@ -2444,10 +2480,7 @@ else if !response.errmsg.is_empty() {
 //|         {
 if tier.torrent().announce_list().size() < 2 {
 //|             publishError(tier, response.errmsg);
-// SAFETY: tier_raw is the live tier; the callback can re-enter the announcer, so no reference to it is live across the call
-unsafe { publish_helpers::publishError(tier_raw, &response.errmsg); }
-// SAFETY: tier_raw is still the live tier; the earlier reference is not used again
-tier = unsafe { &mut *tier_raw };
+publish_helpers::publishError(tier, &response.errmsg, &mut events);
 //|         }
 }
 //|
@@ -2468,10 +2501,7 @@ let is_stopped = event == TR_ANNOUNCE_EVENT_STOPPED;
 let mut scrape_fields: u8 = 0;
 //|
 //|         publishErrorClear(tier);
-// SAFETY: tier_raw is the live tier; the callback can re-enter the announcer, so no reference to it is live across the call
-unsafe { publish_helpers::publishErrorClear(tier_raw); }
-// SAFETY: tier_raw is still the live tier; the earlier reference is not used again
-tier = unsafe { &mut *tier_raw };
+publish_helpers::publishErrorClear(tier, &mut events);
 //|
 //|         auto* const tracker = tier->currentTracker();
 let tracker: Option<&mut tr_tracker> = tier.currentTracker();
@@ -2528,10 +2558,7 @@ tier.last_announce_str = warning.clone();
 // [deviation: announcer.156]
 tr_logAddTraceTier!(tier, bformat!("tracker gave '{}'", shim::B(warning)));
 //|             publishWarning(tier, warning);
-// SAFETY: tier_raw is the live tier; the callback can re-enter the announcer, so no reference to it is live across the call
-unsafe { publish_helpers::publishWarning(tier_raw, warning); }
-// SAFETY: tier_raw is still the live tier; the earlier reference is not used again
-tier = unsafe { &mut *tier_raw };
+publish_helpers::publishWarning(tier, warning, &mut events);
 //|         }
 }
 //|         else
@@ -2547,10 +2574,7 @@ tier.last_announce_str = __!(b"Success").to_vec();
 //|         {
 if !response.pex.is_empty() {
 //|             publishPeersPex(tier, response.pex);
-// SAFETY: tier_raw is the live tier; the callback can re-enter the announcer, so no reference to it is live across the call
-unsafe { publish_helpers::publishPeersPex(tier_raw, &response.pex); }
-// SAFETY: tier_raw is still the live tier; the earlier reference is not used again
-tier = unsafe { &mut *tier_raw };
+publish_helpers::publishPeersPex(tier, &response.pex, &mut events);
 //|         }
 }
 //|
@@ -2558,18 +2582,12 @@ tier = unsafe { &mut *tier_raw };
 //|         {
 if !response.pex6.is_empty() {
 //|             publishPeersPex(tier, response.pex6);
-// SAFETY: tier_raw is the live tier; the callback can re-enter the announcer, so no reference to it is live across the call
-unsafe { publish_helpers::publishPeersPex(tier_raw, &response.pex6); }
-// SAFETY: tier_raw is still the live tier; the earlier reference is not used again
-tier = unsafe { &mut *tier_raw };
+publish_helpers::publishPeersPex(tier, &response.pex6, &mut events);
 //|         }
 }
 //|
 //|         publishPeerCounts(tier, response.seeders, response.leechers, {});
-// SAFETY: tier_raw is the live tier; the callback can re-enter the announcer, so no reference to it is live across the call
-unsafe { publish_helpers::publishPeerCounts(tier_raw, response.seeders, response.leechers, None); }
-// SAFETY: tier_raw is still the live tier; the earlier reference is not used again
-tier = unsafe { &mut *tier_raw };
+publish_helpers::publishPeerCounts(tier, response.seeders, response.leechers, None, &mut events);
 //|
 //|         tier->isRunning = is_running_on_success;
 tier.isRunning = is_running_on_success;
@@ -2640,6 +2658,8 @@ announce_helpers::tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_NONE, now.sat
 //|     }
 }
 //| }
+// SAFETY: tor is the live torrent of the tier (checked non-null); the tier reference is no longer used, so the callbacks can re-enter the announcer
+if !tor.is_null() { publish_helpers::dispatch(unsafe { &mut *tor }, events); }
 } }
 //|
 //| void tr_announcer_impl::startTorrent(tr_torrent* tor)
@@ -3031,8 +3051,11 @@ tracker.consecutive_failures = 0;
 } }
 //|
 //|             publishPeerCounts(tier, row.seeders, row.leechers, row.downloaders);
-// SAFETY: tier_raw is the live tier; the callback can re-enter the announcer, so no reference to it is live across the call
-unsafe { publish_helpers::publishPeerCounts(tier_raw, row.seeders, row.leechers, row.downloaders); }
+// [gap: Rust-only] RW-20: the event is built under the tier borrow and delivered after it (tier is not used again in this row)
+let mut events: Vec<tr_tracker_event> = Vec::new();
+publish_helpers::publishPeerCounts(tier, row.seeders, row.leechers, row.downloaders, &mut events);
+// SAFETY: tor is live (non-null, checked above); the callback can re-enter the announcer, so no reference to the tier is live across the call
+publish_helpers::dispatch(unsafe { &mut *tor }, events);
 //|         }
 }
 //|     }
@@ -3676,8 +3699,7 @@ let tor_ref: &tr_torrent = tor;
 TR_ASSERT!(!tor_ref.torrent_announcer.is_null());
 //|
 //|     auto const& tiers = tor->torrent_announcer->tiers;
-// SAFETY: torrent_announcer is live while the torrent is, as upstream requires
-let tiers: &Vec<Box<tr_tier>> = &unsafe { tor_ref.torrent_announcer.as_ref() }.expect("torrent_announcer is set while the torrent is live").tiers;
+let tiers: &Vec<Box<tr_tier>> = &torrent_announcer_of(tor_ref).expect("torrent_announcer is set while the torrent is live").tiers;
 //|     return std::accumulate(
 //|         std::begin(tiers),
 //|         std::end(tiers),
@@ -3705,8 +3727,7 @@ let mut tier_index: usize = 0;
 let mut tracker_index: usize = 0;
 //|     for (auto const& tier : tor->torrent_announcer->tiers)
 //|     {
-// SAFETY: torrent_announcer is live while the torrent is, as upstream requires
-for tier in unsafe { tor_ref.torrent_announcer.as_ref() }.expect("torrent_announcer is set while the torrent is live").tiers.iter() {
+for tier in torrent_announcer_of(tor_ref).expect("torrent_announcer is set while the torrent is live").tiers.iter() {
 //|         for (auto const& tracker : tier.trackers)
 //|         {
 for tracker in tier.trackers.iter() {

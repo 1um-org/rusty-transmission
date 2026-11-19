@@ -815,3 +815,63 @@ TEST_F!(SessionTest, rw20_tracker_view_fields_for_rpc, |this| {
     EXPECT_TRUE!(allowed > tr_time());
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
+
+// RW-20 golden: the stop requests of removed torrents are queued by removeTorrent (only for tiers that are running and have announced
+// successfully) and leave through `announce` when the shutdown flushes them, each once, with the STOPPED event. The transport seam
+// (`announce_test_sink`) stands in for the HTTP/UDP transports.
+TEST_F!(SessionTest, rw20_stop_flush_at_shutdown, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://rw20s1.example/announce\n\nhttp://rw20s2.example/announce");
+    // only tier 0 announces successfully while running; tier 1 never announced
+    let response = rw20_response(tor);
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
+    let sink = crate::announcer::announce_test_sink::install();
+    let announcer = rw20_impl(tor);
+    let session = bug23_ref(tor).session;
+    {
+        // the session lock keeps the upkeep timer (session thread; it also flushes the stops) out until the torrent has its announcer again
+        let _lock = bug23_ref(session).session_lock();
+        // SAFETY: the impl is the live announcer of the session; tor is a live torrent of it; the session lock is held, so the session thread does not touch the announcer meanwhile
+        unsafe {
+            (*announcer).removeTorrent(tor);
+            EXPECT_TRUE!(sink.borrow().is_empty()); // queued, not sent, until the flush
+            tr_announcer_impl::startShutdown(announcer);
+            EXPECT_EQ!(vec![(b"http://rw20s1.example/announce".to_vec(), TR_ANNOUNCE_EVENT_STOPPED)], *sink.borrow());
+            // the queue is empty after the flush: a second flush sends nothing
+            tr_announcer_impl::startShutdown(announcer);
+            EXPECT_EQ!(1, sink.borrow().len());
+            // give the torrent an announcer again so the session thread can keep running; tr_torrentRemove below takes it out
+            (*tor).torrent_announcer = (*announcer).addTorrent(tor, None);
+        }
+    }
+    crate::announcer::announce_test_sink::uninstall();
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// RW-20 golden: a callback that re-enters the announcer (a manual announce from inside the Warning event) does not change the order
+// of the events, and the request it queues is on the tier afterwards.
+TEST_F!(SessionTest, rw20_event_order_with_reentrant_callback, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    bug23_set_trackers(tor, "http://rw20r.example/announce");
+    let log = rw20_record(tor);
+    let recorder = bug23_announcer(tor).callback.take().unwrap();
+    let mut recorder = recorder;
+    bug23_announcer(tor).callback = Some(Box::new(move |t: &mut tr_torrent, ev: &tr_tracker_event| {
+        recorder(t, ev);
+        if ev.r#type == tr_tracker_event__Type::Warning {
+            tr_announcerManualAnnounce(t);
+        }
+    }));
+    let before = bug23_announcer(tor).tiers[0].announce_events.len();
+    let mut response = rw20_response(tor);
+    response.warning = b"careful".to_vec();
+    response.seeders = Some(1);
+    response.pex.push(tr_pex { socket_address: tr_socket_address::new(), flags: 0 });
+    rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
+    let types: Vec<u8> = log.borrow().iter().map(|e| e.0).collect();
+    EXPECT_EQ!(vec![tr_tracker_event__Type::ErrorClear.0, tr_tracker_event__Type::Warning.0, tr_tracker_event__Type::Peers.0, tr_tracker_event__Type::Counts.0], types);
+    EXPECT_TRUE!(bug23_announcer(tor).tiers[0].announce_events.len() > before);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
