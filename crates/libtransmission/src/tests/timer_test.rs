@@ -978,18 +978,22 @@ TEST_F!(TimerTest, RW31_stopAndRestartFromInsideOwnCallback, |this| {
 // stop/restart leaves stale entries in the deadline queue; they are compacted once they outnumber the live ones twice over
 TEST_F!(TimerTest, RW31_staleQueueEntriesAreCompacted, |this| {
     let mut maker = EvTimerMaker::new(this.evbase_.get());
+    // `early` stays armed at the head of the queue, so the stale entries of `t` sit behind it and are not popped by the head check
+    let mut early = maker.create().unwrap();
+    early.set_callback(Box::new(|| {}));
+    early.start_single_shot(milliseconds(30_000));
     let mut t = maker.create().unwrap();
     t.set_callback(Box::new(|| {}));
     let bridge = Bridge::for_base(this.evbase_.get());
     for _ in 0..50 {
         t.start_single_shot(milliseconds(60_000));
         t.stop();
-        EXPECT_TRUE!(bridge.queued_for_test() <= 2);
+        EXPECT_TRUE!(bridge.queued_for_test() <= 3); // one live timer: at most two stale entries
     }
     t.start_single_shot(milliseconds(60_000));
     for _ in 0..50 {
         t.stop();
         t.start_single_shot(milliseconds(60_000));
-        EXPECT_TRUE!(bridge.queued_for_test() <= 3);
+        EXPECT_TRUE!(bridge.queued_for_test() <= 6); // two live timers: at most four stale entries
     }
 });
