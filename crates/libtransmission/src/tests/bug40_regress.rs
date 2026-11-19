@@ -15,12 +15,11 @@ fn bug40_unparsable_url_completes_at_once_with_status_0() {
     let seen: Arc<Mutex<Vec<(i64, bool)>>> = Arc::new(Mutex::new(Vec::new()));
     for url in ["not a url", "", "http://[x"] {
         let seen2 = seen.clone();
-        web.as_mut().unwrap().fetch(tr_web__FetchOptions::new(
+        web.fetch(tr_web__FetchOptions::with_closure(
             url.as_bytes(),
-            Box::new(move |r: &tr_web__FetchResponse| {
+            move |r: &tr_web__FetchResponse| {
                 seen2.lock().unwrap().push((r.status as i64, r.did_connect))
-            }),
-            std::ptr::null_mut(),
+            },
             seconds(60),
         ));
     }
@@ -35,7 +34,7 @@ fn bug40_unparsable_url_completes_at_once_with_status_0() {
         "done function not called for each bad URL"
     );
     assert!(
-        web.as_ref().unwrap().is_idle(),
+        web.is_idle(),
         "bad-URL tasks must not stay queued or running"
     );
 }
@@ -58,16 +57,14 @@ fn uns06_done_closure_owns_its_state_and_drops_it_once_after_completion() {
     let mut web = tr_web::create(&mut mediator);
     let guard = DropCount(drops.clone());
     let calls2 = calls.clone();
-    web.as_mut()
-        .unwrap()
-        .fetch(tr_web__FetchOptions::with_closure(
-            b"not a url",
-            Box::new(move |_r: &tr_web__FetchResponse| {
-                let _owned = &guard;
-                calls2.fetch_add(1, SeqCst);
-            }),
-            seconds(60),
-        ));
+    web.fetch(tr_web__FetchOptions::with_closure(
+        b"not a url",
+        Box::new(move |_r: &tr_web__FetchResponse| {
+            let _owned = &guard;
+            calls2.fetch_add(1, SeqCst);
+        }),
+        seconds(60),
+    ));
     let t0 = Instant::now();
     while calls.load(SeqCst) < 1 && t0.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(20));
@@ -98,24 +95,22 @@ fn uns06_done_closure_state_is_dropped_once_when_web_is_destroyed_with_a_pending
     let mut mediator = M;
     let mut web = tr_web::create(&mut mediator);
     let guard = DropCount(drops.clone());
-    web.as_mut()
-        .unwrap()
-        .fetch(tr_web__FetchOptions::with_closure(
-            format!("http://127.0.0.1:{port}/x").as_bytes(),
-            Box::new(move |_r: &tr_web__FetchResponse| {
-                let _owned = &guard;
-            }),
-            seconds(60),
-        ));
+    web.fetch(tr_web__FetchOptions::with_closure(
+        format!("http://127.0.0.1:{port}/x").as_bytes(),
+        Box::new(move |_r: &tr_web__FetchResponse| {
+            let _owned = &guard;
+        }),
+        seconds(60),
+    ));
     let (_conn, _) = l.accept().unwrap(); // the request is in flight and gets no answer
     assert_eq!(
         drops.load(SeqCst),
         0,
         "state must live while the request is pending"
     );
-    web.as_mut().unwrap().startShutdown(milliseconds(500));
+    web.startShutdown(milliseconds(500));
     let t0 = Instant::now();
-    while !web.as_ref().unwrap().is_idle() && t0.elapsed() < Duration::from_secs(10) {
+    while !web.is_idle() && t0.elapsed() < Duration::from_secs(10) {
         std::thread::sleep(Duration::from_millis(50));
     }
     drop(web);

@@ -1,118 +1,69 @@
 use crate::*;
-//@ upstream: libtransmission/web.h
-//| // This file Copyright © Mnemosyne LLC.
-//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
-//| // or any future license endorsed by Mnemosyne LLC.
-//| // License text can be found in the licenses/ folder.
-//|
-//| #pragma once
-// [no-equivalent: include guard]
-//|
-//| #include <chrono>
-// [no-equivalent: #include of C++ standard library]
+//@ rewritten-from: libtransmission/web.h
+//@ rewritten-from: libtransmission/web.cc
+// RW-09: tr_web on the `curl` crate (PLAN §4: the 1:1 text is retrievable at last-1to1:cc24c5dd).
+//
+// Design. `tr_web` owns an `Arc<Shared>` and the curl thread. `Shared` holds what both sides touch: the mediator, the
+// immutable curl settings, the shutdown deadline (atomic) and, under one mutex, the queue of tasks not started yet and
+// the number of tasks that run. Everything libcurl lives on the curl thread, in `Worker`: the `Multi`, the share handle,
+// the running transfers (`Easy2Handle<TaskHandler>` keyed by a token) and the pool of idle easy handles per host. The
+// libcurl callbacks are `TaskHandler` methods (write, header, open_socket); a bandwidth pause is `WriteError::Pause`.
+//
+// Threads. A `Task` is built on the caller's thread (NW-B3: the mediator's proxy and bind addresses are read there, before
+// the queue lock is taken) and moved to the curl thread through the queue, so it is `Send`; the done function is `Send`
+// (UNS-06: the compiler checks what the curl thread may drop). Pending done functions are run, not dropped, at shutdown:
+// the deadline turns every running task into a 408 answer and `Mediator::run` hands it to the session thread.
+use crate::log::*;
 use crate::shim::*;
-use std::ffi::c_void;
-//| #include <cstddef> // size_t
-// [no-equivalent: #include of C/C++ standard library]
-//| #include <cstdint> // uint64_t
-// [no-equivalent: #include of C/C++ standard library]
-//| #include <ctime> // time_t
-// [no-equivalent: #include of C/C++ standard library]
-//| #include <functional>
-// [no-equivalent: #include of C++ standard library]
-//| #include <memory>
-// [no-equivalent: #include of C++ standard library]
-//| #include <optional>
-// [no-equivalent: #include of C++ standard library]
-//| #include <string>
-// [no-equivalent: #include of C++ standard library]
-//| #include <string_view>
-// [no-equivalent: #include of C++ standard library]
-//| #include <utility>
-// [no-equivalent: #include of C++ standard library]
-//|
-//| class tr_web
-//| {
-//| public:
-// [no-equivalent: access specifier]
-//|     // The response struct passed to the user's FetchDoneFunc callback
-//|     // when a fetch() finishes.
-//|     struct FetchResponse
-//|     {
-//|         long status = 0; // http server response, e.g. 200
-// [no-equivalent: field; see struct tr_web__FetchResponse below]
-//|         std::string body;
-// [no-equivalent: field; see struct tr_web__FetchResponse below]
-//|         std::string primary_ip;
-// [no-equivalent: field; see struct tr_web__FetchResponse below]
-//|         bool did_connect = false;
-// [no-equivalent: field; see struct tr_web__FetchResponse below]
-//|         bool did_timeout = false;
-// [no-equivalent: field; see struct tr_web__FetchResponse below]
-//|         void* user_data = nullptr;
-// [no-equivalent: field; see struct tr_web__FetchResponse below]
-//|     };
-#[repr(C)]
-#[derive(Clone, Debug)]
+use crate::utils::*;
+use crate::web_utils::*;
+use curl::easy::{Easy2, Handler, HttpVersion, IpResolve, WriteError};
+use curl::multi::{Easy2Handle, Multi};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::ffi::c_int;
+use std::os::fd::IntoRawFd;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+// ---
+// web.h
+
+/// The response passed to the fetch done function.
+#[derive(Clone, Debug, Default)]
 pub struct tr_web__FetchResponse {
-    pub status: i64,
+    pub status: i64, // http server response, e.g. 200
     pub body: Vec<u8>,
     pub primary_ip: Vec<u8>,
     pub did_connect: bool,
     pub did_timeout: bool,
-    /// Always null: the done closure owns its state. Kept only for the held test helpers that build responses.
-    pub user_data: *mut c_void,
 }
 impl tr_web__FetchResponse {
     pub fn new() -> Self {
-        Self { status: 0, body: Vec::new(), primary_ip: Vec::new(), did_connect: false, did_timeout: false, user_data: std::ptr::null_mut() }
+        Self::default()
     }
 }
-impl Default for tr_web__FetchResponse {
-    fn default() -> Self { Self::new() }
-}
-//|
-//|     // Callback to invoke when fetch() is done
-//|     using FetchDoneFunc = std::function<void(FetchResponse const&)>;
-pub type tr_web__FetchDoneFunc = Box<dyn FnMut(&tr_web__FetchResponse)>;
-//|
-//|     class FetchOptions
-//|     {
-//|     public:
-// [no-equivalent: access specifier]
-//|         enum class IPProtocol : uint8_t
-//|         {
-//|             ANY,
-impl tr_web__FetchOptions__IPProtocol {
-    pub const ANY: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(0);
-}
-//|             V4,
-impl tr_web__FetchOptions__IPProtocol {
-    pub const V4: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(tr_web__FetchOptions__IPProtocol::ANY.0 + 1);
-}
-//|             V6,
-impl tr_web__FetchOptions__IPProtocol {
-    pub const V6: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(tr_web__FetchOptions__IPProtocol::V4.0 + 1);
-}
-//|         };
+
+/// Called when a fetch is done. `Send`: a pending request is dropped on the curl thread when its web object goes away.
+pub type tr_web__FetchDoneFunc = Box<dyn FnMut(&tr_web__FetchResponse) + Send>;
+
 #[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct tr_web__FetchOptions__IPProtocol(pub u8);
-//|
-//|         FetchOptions(
-//|             std::string_view url_in,
-//|             FetchDoneFunc&& done_func_in,
-//|             void* done_func_user_data_in,
-//|             std::chrono::seconds timeout_secs_in = DefaultTimeoutSecs)
-//|             : url{ url_in }
-//|             , done_func{ std::move(done_func_in) }
-//|             , done_func_user_data{ done_func_user_data_in }
-//|             , timeout_secs{ timeout_secs_in }
-//|         {
+impl tr_web__FetchOptions__IPProtocol {
+    pub const ANY: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(0);
+    pub const V4: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(1);
+    pub const V6: tr_web__FetchOptions__IPProtocol = tr_web__FetchOptions__IPProtocol(2);
+}
+
 /// State owned by a fetch done closure that is touched and dropped only on the session thread, in the run path.
 /// If the closure is dropped unrun (web shutdown on the curl thread, a torn-down job queue) the state is leaked, never
 /// dropped there, as upstream where it is a raw `done_func_user_data` that nothing frees (UNS-06).
 pub struct LeakUnrun<T>(Option<T>);
+// SAFETY: moving a `LeakUnrun` to another thread and dropping it there only leaks the state (`Drop` forgets it), so no
+// `T` is ever dropped or touched off its thread by the move; the holder reads or takes the state (`Deref`, `take`) only on
+// the thread the state belongs to, the session thread in the done closure's run path (the contract above).
+unsafe impl<T> Send for LeakUnrun<T> {}
 impl<T> LeakUnrun<T> {
     pub fn new(v: T) -> Self {
         Self(Some(v))
@@ -143,26 +94,41 @@ impl<T> std::ops::DerefMut for LeakUnrun<T> {
         self.0.as_mut().expect("state already released")
     }
 }
+
+pub struct tr_web__FetchOptions {
+    /// the URL to fetch
+    pub url: Vec<u8>,
+    /// called with the response when done; it owns its state (captured by the closure), run once and dropped after it ran
+    pub done_func: Option<tr_web__FetchDoneFunc>,
+    /// if you need to set multiple cookies, set them all using a single option concatenated like this: "name1=content1; name2=content2;"
+    pub cookies: Option<Vec<u8>>,
+    /// if set, bytes [range->first...range->second] are requested
+    pub range: Option<(u64, u64)>,
+    /// tag used by `Mediator::clamp` to limit some transfers' bandwidth
+    pub speed_limit_tag: Option<i32>,
+    /// optionally set the underlying sockets' send/receive buffers' size
+    pub sndbuf: Option<i32>,
+    pub rcvbuf: Option<i32>,
+    /// maximum time to wait before timeout
+    pub timeout_secs: seconds,
+    /// called periodically by the web internals when data is received; runs on the curl thread (webseeds report to tr_bandwidth)
+    pub on_data_received: Option<Box<dyn FnMut(usize)>>,
+    /// IP protocol to use when making the request
+    pub ip_proto: tr_web__FetchOptions__IPProtocol,
+}
 impl tr_web__FetchOptions {
-    /// Compatibility constructor for callers that still pass the C++ `done_func_user_data` slot (always null): the
-    /// closure owns its state, so the slot is gone; use `with_closure` in new code.
-    pub fn new(url_in: &[u8], done_func_in: tr_web__FetchDoneFunc, done_func_user_data_in: *mut c_void, timeout_secs_in: seconds) -> Self {
-        debug_assert!(done_func_user_data_in.is_null(), "done_func_user_data is gone: capture the state in the closure");
-        Self::with_boxed(url_in, done_func_in, timeout_secs_in)
-    }
+    pub const DefaultTimeoutSecs: seconds = seconds(120);
+
     /// Boxes a done function, the compiler checking that it is `Send` (it may be dropped on the curl thread).
     pub fn send_done<F: FnMut(&tr_web__FetchResponse) + Send + 'static>(f: F) -> tr_web__FetchDoneFunc {
         Box::new(f)
     }
     /// `done_func` owns its state (captured by the closure); it is dropped after it ran, or with the request.
-    /// The closure must be `Send`: a pending request is dropped on the curl thread at web shutdown, and the closure with it.
+    /// The closure must be `Send`: a pending request is dropped on the curl thread when the web object goes away.
     pub fn with_closure<F: FnMut(&tr_web__FetchResponse) + Send + 'static>(url_in: &[u8], done_func_in: F, timeout_secs_in: seconds) -> Self {
-        Self::with_boxed(url_in, Self::send_done(done_func_in), timeout_secs_in)
-    }
-    fn with_boxed(url_in: &[u8], done_func_in: tr_web__FetchDoneFunc, timeout_secs_in: seconds) -> Self {
-        let mut this = Self {
+        Self {
             url: url_in.to_vec(),
-            done_func: Some(done_func_in),
+            done_func: Some(Self::send_done(done_func_in)),
             cookies: None,
             range: None,
             speed_limit_tag: None,
@@ -171,2146 +137,689 @@ impl tr_web__FetchOptions {
             timeout_secs: timeout_secs_in,
             on_data_received: None,
             ip_proto: tr_web__FetchOptions__IPProtocol::ANY,
-        };
-//|         }
-        this
+        }
     }
 }
-//|
-//|         // the URL to fetch
-//|         std::string url;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         // Callback to invoke with a FetchResponse when done
-//|         FetchDoneFunc done_func = nullptr;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|         void* done_func_user_data = nullptr;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         // If you need to set multiple cookies, set them all using a single
-//|         // option concatenated like this: "name1=content1; name2=content2;"
-//|         std::optional<std::string> cookies;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         // If set, bytes [range->first...range->second] are requested.
-//|         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Range_requests
-//|         std::optional<std::pair<uint64_t, uint64_t>> range;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         // Tag used by tr_web::Mediator to limit some transfers' bandwidth
-//|         std::optional<int> speed_limit_tag;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         // Optionally set the underlying sockets' send/receive buffers' size.
-//|         // Can be used to conserve resources for scrapes and announces, where
-//|         // the payload is known to be small.
-//|         std::optional<int> sndbuf;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|         std::optional<int> rcvbuf;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         // Maximum time to wait before timeout
-//|         std::chrono::seconds timeout_secs = DefaultTimeoutSecs;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         // Called periodically by the web internals when data is received.
-//|         // Used by webseeds to report to tr_bandwidth for data xfer stats
-//|         std::function<void(size_t /*n_bytes*/)> on_data_received;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         // IP protocol to use when making the request
-//|         IPProtocol ip_proto = IPProtocol::ANY;
-// [no-equivalent: field; see struct tr_web__FetchOptions below]
-//|
-//|         static auto constexpr DefaultTimeoutSecs = std::chrono::seconds{ 120 };
-impl tr_web__FetchOptions {
-    pub const DefaultTimeoutSecs: seconds = seconds(120);
-}
-//|     };
-#[repr(C)]
-pub struct tr_web__FetchOptions {
-    pub url: Vec<u8>,
-    pub done_func: Option<tr_web__FetchDoneFunc>,
-    pub cookies: Option<Vec<u8>>,
-    pub range: Option<(u64, u64)>,
-    pub speed_limit_tag: Option<i32>,
-    pub sndbuf: Option<i32>,
-    pub rcvbuf: Option<i32>,
-    pub timeout_secs: seconds,
-    pub on_data_received: Option<Box<dyn FnMut(usize)>>,
-    pub ip_proto: tr_web__FetchOptions__IPProtocol,
-}
-//|
-//|     void fetch(FetchOptions&& options);
-// [no-equivalent: declaration; definition in source section]
-//|
-//|     // Notify tr_web that it's going to be destroyed soon.
-//|     // New fetch() tasks will be rejected, but already-running tasks
-//|     // are left alone so that they can finish.
-//|     void startShutdown(std::chrono::milliseconds /*deadline*/);
-// [no-equivalent: declaration; definition in source section]
-//|
-//|     [[nodiscard]] bool is_idle() const noexcept;
-// [no-equivalent: declaration; definition in source section]
-//|
-//|     // If you want to give running tasks a chance to finish, call closeSoon()
-//|     // before destroying the tr_web object. Deleting the object will cancel
-//|     // all of its tasks.
-//|     ~tr_web();
-// [no-equivalent: declaration; definition in source section]
-//|
-//|     tr_web(tr_web const&) = delete;
-// [no-equivalent: deleted special member]
-//|     tr_web(tr_web&&) = delete;
-// [no-equivalent: deleted special member]
-//|     tr_web& operator=(tr_web const&) = delete;
-// [no-equivalent: deleted special member]
-//|     tr_web& operator=(tr_web&&) = delete;
-// [no-equivalent: deleted special member]
-//|
-//|     /**
-//|      * Mediates between `tr_web` and its clients.
-//|      *
-//|      * NB: Note that `tr_web` calls all these methods from its own thread.
-//|      * Overridden methods should take care to be threadsafe.
-//|      */
-//|     class Mediator
-//|     {
+
+/// Mediates between `tr_web` and its clients. NB: `tr_web` calls these methods from its own thread (the curl thread; the
+/// proxy and bind address ones from the thread that calls `fetch`). Overridden methods should take care to be threadsafe.
 pub trait tr_web__Mediator {
-//|     public:
-// [no-equivalent: access specifier]
-//|         virtual ~Mediator() = default;
-// [no-equivalent: destructor is implicit]
-//|
-//|         // Return the location of the cookie file, or nullopt to not use one
-//|         [[nodiscard]] virtual std::optional<std::string> cookieFile() const
-//|         {
+    /// the location of the cookie file, or None to not use one
     fn cookieFile(&self) -> Option<Vec<u8>> {
-//|             return std::nullopt;
-        return None;
-//|         }
+        None
     }
-//|
-//|         // Return IPv4 user public address string, or nullopt to not use one
-//|         [[nodiscard]] virtual std::optional<std::string> bind_address_V4() const
-//|         {
+    /// IPv4 user public address string, or None to not use one
     fn bind_address_V4(&self) -> Option<Vec<u8>> {
-//|             return std::nullopt;
-        return None;
-//|         }
+        None
     }
-//|
-//|         // Return IPv6 user public address string, or nullopt to not use one
-//|         [[nodiscard]] virtual std::optional<std::string> bind_address_V6() const
-//|         {
+    /// IPv6 user public address string, or None to not use one
     fn bind_address_V6(&self) -> Option<Vec<u8>> {
-//|             return std::nullopt;
-        return None;
-//|         }
+        None
     }
-//|
-//|         // Return the preferred user aagent, or nullopt to not use one
-//|         [[nodiscard]] virtual std::optional<std::string_view> userAgent() const
-//|         {
+    /// the preferred user agent, or None to not use one
     fn userAgent(&self) -> Option<&[u8]> {
-//|             return std::nullopt;
-        return None;
-//|         }
+        None
     }
-//|
-//|         // Return the number of bytes that should be allowed. See tr_bandwidth::clamp()
-//|         [[nodiscard]] virtual size_t clamp([[maybe_unused]] int bandwidth_tag, size_t byte_count) const
-//|         {
-    fn clamp(&self, bandwidth_tag: i32, byte_count: usize) -> usize {
-//|             return byte_count;
-        return byte_count;
-//|         }
+    /// the number of bytes that should be allowed. See tr_bandwidth::clamp()
+    fn clamp(&self, _bandwidth_tag: i32, byte_count: usize) -> usize {
+        byte_count
     }
-//|
-//|         // Return the preferred proxy url
-//|         [[nodiscard]] virtual std::optional<std::string> proxyUrl() const
-//|         {
+    /// the preferred proxy url
     fn proxyUrl(&self) -> Option<Vec<u8>> {
-//|             return std::nullopt;
-        return None;
-//|         }
+        None
     }
-//|
-//|         // Invoke the user-provided fetch callback
-//|         virtual void run(FetchDoneFunc&& func, FetchResponse&& response) const
-//|         {
+    /// invoke the user-provided fetch callback
     fn run(&self, mut func: tr_web__FetchDoneFunc, response: tr_web__FetchResponse) {
-//|             func(response);
         func(&response);
-//|         }
     }
-//|
-//|         [[nodiscard]] virtual time_t now() const
-//|         {
     fn now(&self) -> i64 {
-//|             return time(nullptr);
-        return shim::time_now();
-//|         }
+        shim::time_now()
     }
-//|     };
 }
-//|
-//|     // Note that tr_web does no management of the `mediator` reference.
-//|     // The caller must ensure `mediator` is valid for tr_web's lifespan.
-//|     [[nodiscard]] static std::unique_ptr<tr_web> create(Mediator& mediator);
-// [no-equivalent: declaration; definition in source section]
-//|
-//| private:
-// [no-equivalent: access specifier]
-//|     class Impl;
-// [no-equivalent: forward declaration]
-//|     std::unique_ptr<Impl> const impl_;
-// [no-equivalent: field; see struct tr_web below]
-//|     explicit tr_web(Mediator& mediator);
-// [no-equivalent: declaration; definition in source section]
-//| };
-#[repr(C)]
-pub struct tr_web {
-    // [deviation: web.026]
-    impl_: *mut tr_web__Impl,
-}
-//|
-//| void tr_sessionFetch(struct tr_session* session, tr_web::FetchOptions&& options);
+
 pub use crate::session::tr_sessionFetch;
-//@ upstream: libtransmission/web.cc
-//| // This file Copyright © Mnemosyne LLC.
-//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
-//| // or any future license endorsed by Mnemosyne LLC.
-//| // License text can be found in the licenses/ folder.
-//|
-//| #include <algorithm>
-// [no-equivalent: #include of C++ standard library]
-//| #ifdef _WIN32
-// [no-equivalent-block: out-of-scope platform]
-//| #include <array>
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| #include <atomic>
-// [no-equivalent: #include of C++ standard library]
-//| #include <chrono>
-// [no-equivalent: #include of C++ standard library]
-//| #include <condition_variable>
-// [no-equivalent: #include of C++ standard library]
-//| #include <cstddef>
-// [no-equivalent: #include of C/C++ standard library]
-//| #include <cstdint> // for uint64_t
-// [no-equivalent: #include of C/C++ standard library]
-//| #include <ctime>
-// [no-equivalent: #include of C/C++ standard library]
-//| #include <functional> // for std::less()
-// [no-equivalent: #include of C++ standard library]
-//| #include <list>
-// [no-equivalent: #include of C++ standard library]
-//| #include <map>
-// [no-equivalent: #include of C++ standard library]
-//| #include <memory>
-// [no-equivalent: #include of C++ standard library]
-//| #include <mutex>
-// [no-equivalent: #include of C++ standard library]
-//| #include <stack>
-// [no-equivalent: #include of C++ standard library]
-//| #include <string>
-// [no-equivalent: #include of C++ standard library]
-//| #include <thread>
-// [no-equivalent: #include of C++ standard library]
-//| #include <utility>
-// [no-equivalent: #include of C++ standard library]
-//|
-//| #ifdef _WIN32
-// [no-equivalent-block: out-of-scope platform]
-//| #include <windows.h>
-//| #include <wincrypt.h>
-//| #include <ws2tcpip.h>
-//| #else
-// [no-equivalent: preprocessor directive]
-//| #include <sys/socket.h> // setsockopt, SOL_SOCKET, SO_RC...
-use libc;
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|
-//| #include <curl/curl.h>
-use tr_curl_sys::*;
-//|
-//| #include <fmt/format.h>
-// [no-equivalent: replaced library fmt]
-use crate::shim::*;
-//|
-//| #ifdef _WIN32
-// [no-equivalent-block: out-of-scope platform]
-//| #include "libtransmission/crypto-utils.h"
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| #include "libtransmission/log.h"
-use crate::log::*;
-//| #include "libtransmission/tr-assert.h"
-use crate::tr_assert::*;
-//| #include "libtransmission/utils.h"
-use crate::utils::*;
-//| #include "libtransmission/web.h"
-// [no-equivalent: header of this module is in the same file]
-//| #include "libtransmission/web-utils.h"
-use crate::web_utils::*;
-//|
-//| using namespace std::literals;
-// [no-equivalent: using-directive]
-//|
-//| // ---
-//|
-//| namespace
-//| {
-// [no-equivalent: anonymous namespace; items are private]
-//| namespace curl_helpers
-//| {
-mod curl_helpers {
-// [deviation: web.001]
-use super::*;
-//|
-//| struct ShareDeleter
-//| {
-//|     void operator()(CURLSH* shared)
-//|     {
-impl ShareDeleter {
-    pub fn operator_call(&mut self, shared: Option<&mut CURLSH>) {
-//|         if (shared == nullptr)
-//|         {
-if shared.is_none() {
-//|             return;
-return;
-//|         }
-}
-//|
-//|         [[maybe_unused]] auto const status = curl_share_cleanup(shared);
-// SAFETY: shared is a live CURLSH owned by the guard that runs this deleter; libcurl contract.
-let status = unsafe { curl_share_cleanup(shared.unwrap()) };
-//|         TR_ASSERT(status == CURLSHE_OK);
-TR_ASSERT!(status == CURLSHE_OK);
-//|     }
-} }
-//| };
-pub struct ShareDeleter;
-//|
-//| using shared_unique_ptr = std::unique_ptr<CURLSH, ShareDeleter>;
-// [no-equivalent: alias; the guard type is struct shared_unique_ptr below]
-// [deviation: web.002]
-impl shared_unique_ptr {
-    pub fn new(ptr: *mut CURLSH) -> Self {
-        Self { ptr_: ptr }
-    }
-    pub fn get(&self) -> *mut CURLSH {
-        self.ptr_
-    }
-    pub fn release(&mut self) -> *mut CURLSH {
-        std::mem::replace(&mut self.ptr_, std::ptr::null_mut())
-    }
-}
-#[repr(C)]
-pub struct shared_unique_ptr {
-    ptr_: *mut CURLSH,
-}
-impl Drop for shared_unique_ptr {
-    fn drop(&mut self) {
-        if !self.ptr_.is_null() {
-            // SAFETY: ptr_ is owned by this guard and is a live CURLSH; unique_ptr runs the deleter only on non-null.
-            ShareDeleter.operator_call(unsafe { self.ptr_.as_mut() });
-        }
-    }
-}
-//|
-//| struct MultiDeleter
-//| {
-//|     void operator()(CURLM* multi) const
-//|     {
-impl MultiDeleter {
-    pub fn operator_call(&self, multi: Option<&mut CURLM>) {
-//|         if (multi == nullptr)
-//|         {
-if multi.is_none() {
-//|             return;
-return;
-//|         }
-}
-//|
-//|         [[maybe_unused]] auto const status = curl_multi_cleanup(multi);
-// SAFETY: multi is a live CURLM owned by the guard that runs this deleter; libcurl contract.
-let status = unsafe { curl_multi_cleanup(multi.unwrap()) };
-//|         TR_ASSERT(status == CURLM_OK);
-TR_ASSERT!(status == CURLM_OK);
-//|     }
-} }
-//| };
-pub struct MultiDeleter;
-//|
-//| using multi_unique_ptr = std::unique_ptr<CURLM, MultiDeleter>;
-// [no-equivalent: alias; the guard type is struct multi_unique_ptr below]
-// [deviation: web.003]
-impl multi_unique_ptr {
-    pub fn new(ptr: *mut CURLM) -> Self {
-        Self { ptr_: ptr }
-    }
-    pub fn get(&self) -> *mut CURLM {
-        self.ptr_
-    }
-    pub fn release(&mut self) -> *mut CURLM {
-        std::mem::replace(&mut self.ptr_, std::ptr::null_mut())
-    }
-}
-#[repr(C)]
-pub struct multi_unique_ptr {
-    ptr_: *mut CURLM,
-}
-impl Drop for multi_unique_ptr {
-    fn drop(&mut self) {
-        if !self.ptr_.is_null() {
-            // SAFETY: ptr_ is owned by this guard and is a live CURLM; unique_ptr runs the deleter only on non-null.
-            MultiDeleter.operator_call(unsafe { self.ptr_.as_mut() });
-        }
-    }
-}
-//|
-//| struct EasyDeleter
-//| {
-//|     void operator()(CURL* val) const noexcept
-//|     {
-impl EasyDeleter {
-    pub fn operator_call(&self, val: Option<&mut CURL>) {
-//|         if (val != nullptr)
-//|         {
-if val.is_some() {
-//|             curl_easy_cleanup(val);
-// SAFETY: val is a live CURL easy handle owned by the guard that runs this deleter; libcurl contract.
-unsafe { curl_easy_cleanup(val.unwrap()) };
-//|         }
-}
-//|     }
-} }
-//| };
-pub struct EasyDeleter;
-//|
-//| using easy_unique_ptr = std::unique_ptr<CURL, EasyDeleter>;
-// [no-equivalent: alias; the guard type is struct easy_unique_ptr below]
-// [deviation: web.004]
-impl easy_unique_ptr {
-    pub fn new(ptr: *mut CURL) -> Self {
-        Self { ptr_: ptr }
-    }
-    pub fn get(&self) -> *mut CURL {
-        self.ptr_
-    }
-    pub fn release(&mut self) -> *mut CURL {
-        std::mem::replace(&mut self.ptr_, std::ptr::null_mut())
-    }
-}
-#[repr(C)]
-pub struct easy_unique_ptr {
-    ptr_: *mut CURL,
-}
-impl Drop for easy_unique_ptr {
-    fn drop(&mut self) {
-        if !self.ptr_.is_null() {
-            // SAFETY: ptr_ is owned by this guard and is a live CURL; unique_ptr runs the deleter only on non-null.
-            EasyDeleter.operator_call(unsafe { self.ptr_.as_mut() });
-        }
-    }
-}
-//|
-//| } // namespace curl_helpers
-}
-//|
-//| #ifdef _WIN32
-// [no-equivalent-block: out-of-scope platform]
-//| CURLcode ssl_context_func(CURL* /*curl*/, void* ssl_ctx, void* /*user_data*/)
-//| {
-//|     auto const cert_store = tr_ssl_get_x509_store(ssl_ctx);
-//|     if (cert_store == nullptr)
-//|     {
-//|         return CURLE_OK;
-//|     }
-//|
-//|     curl_version_info_data const* const curl_ver = curl_version_info(CURLVERSION_NOW);
-//|     if (curl_ver->age >= 0 && strncmp(curl_ver->ssl_version, "Schannel", 8) == 0)
-//|     {
-//|         return CURLE_OK;
-//|     }
-//|
-//|     static auto constexpr SysStoreNames = std::array<LPCWSTR, 2>{
-//|         L"CA",
-//|         L"ROOT",
-//|     };
-//|
-//|     for (auto& sys_store_name : SysStoreNames)
-//|     {
-//|         auto* const sys_cert_store = CertOpenSystemStoreW(0, sys_store_name);
-//|         if (sys_cert_store == nullptr)
-//|         {
-//|             continue;
-//|         }
-//|
-//|         PCCERT_CONTEXT sys_cert = nullptr;
-//|
-//|         while (true)
-//|         {
-//|             sys_cert = CertFindCertificateInStore(sys_cert_store, X509_ASN_ENCODING, 0, CERT_FIND_ANY, nullptr, sys_cert);
-//|             if (sys_cert == nullptr)
-//|             {
-//|                 break;
-//|             }
-//|
-//|             auto* const cert = tr_x509_cert_new(sys_cert->pbCertEncoded, sys_cert->cbCertEncoded);
-//|             if (cert == nullptr)
-//|             {
-//|                 continue;
-//|             }
-//|
-//|             tr_x509_store_add(cert_store, cert);
-//|             tr_x509_cert_free(cert);
-//|         }
-//|
-//|         CertCloseStore(sys_cert_store, 0);
-//|     }
-//|
-//|     return CURLE_OK;
-//| }
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| } // namespace
-// [no-equivalent: anonymous namespace; items are private]
-//|
-//| // ---
-//|
-//| class tr_web::Impl
-//| {
-//| public:
-// [no-equivalent: access specifier]
-//|     explicit Impl(Mediator& mediator_in)
-//|         : mediator{ mediator_in }
-//|     {
-impl tr_web__Impl {
-// [deviation: web.026]
-pub fn new(mediator_in: &mut dyn tr_web__Mediator) -> *mut Self {
-let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-    curl_verbose: tr_env_key_exists_cstr(c"TR_CURL_VERBOSE"),
-    curl_ssl_verify: !tr_env_key_exists_cstr(c"TR_CURL_SSL_NO_VERIFY"),
-    curl_proxy_ssl_verify: !tr_env_key_exists_cstr(c"TR_CURL_PROXY_SSL_NO_VERIFY"),
-    curl_avoid_http2: tr_web__Impl::check_curl_gh10936() || tr_web__Impl::check_curl_gh6312(),
-    // [deviation: web.009]
-    // SAFETY: the caller keeps the mediator valid for tr_web's whole lifespan (upstream contract); only the borrow lifetime is erased.
-    mediator: unsafe { std::mem::transmute::<&mut dyn tr_web__Mediator, *mut (dyn tr_web__Mediator + 'static)>(mediator_in) },
-    curl_ca_bundle: Vec::new(),
-    cookie_file: Vec::new(),
-    user_agent: Vec::new(),
-    // [deviation: web.026]
-    curl_thread: Box::into_raw(Box::new(None)),
-    // [deviation: web.023]
-    curl_thread_id: std::sync::OnceLock::new(),
-    deadline_: std::sync::atomic::AtomicI64::new(0),
-    // SAFETY: curl_share_init has no preconditions; the handle is owned by the guard.
-    curlsh_: curl_helpers::shared_unique_ptr::new(unsafe { curl_share_init() }),
-    easy_pool_: std::collections::BTreeMap::new(),
-    // [deviation: web.025]
-    tasks_mutex_: Box::new(shim::Mutex::new()),
-    queued_tasks_cv_: shim::Condvar::new(),
-    queued_tasks_: std::collections::LinkedList::new(),
-    running_tasks_: std::collections::LinkedList::new(),
-    paused_easy_handles: std::collections::BTreeMap::new(),
-}));
-//|         auto const curl_version_num = get_curl_version();
-let curl_version_num = tr_web__Impl::get_curl_version();
-//|         if (curl_version_num == 0x080901)
-//|         {
-if curl_version_num == 0x080901 {
-//|             tr_logAddWarn(_("Consider upgrading your curl installation."));
-tr_logAddWarn!(__!(b"Consider upgrading your curl installation.").to_vec());
-//|             tr_logAddWarn(
-//|                 fmt::format(
-//|                     fmt::runtime(_("curl {curl_version} is prone to SIGPIPE crashes. {details_url}")),
-//|                     fmt::arg("curl_version", "8.9.1"),
-//|                     fmt::arg("details_url", "https://github.com/transmission/transmission/issues/7035")));
-// [deviation: web.005]
-tr_logAddWarn!(shim::fmt_runtime(__!(b"curl {curl_version} is prone to SIGPIPE crashes. {details_url}"), &[("curl_version", &B(b"8.9.1")), ("details_url", &B(b"https://github.com/transmission/transmission/issues/7035"))]));
-//|         }
-}
-//|
-//|         if (curl_version_num == 0x080B01)
-//|         {
-if curl_version_num == 0x080B01 {
-//|             tr_logAddWarn(_("Consider upgrading your curl installation."));
-tr_logAddWarn!(__!(b"Consider upgrading your curl installation.").to_vec());
-//|             tr_logAddWarn(
-//|                 fmt::format(
-//|                     fmt::runtime(
-//|                         _("curl {curl_version} is prone to an eventfd double close vulnerability that might cause SIGABRT "
-//|                           "crashes for the transmission-daemon systemd service. {details_url}")),
-//|                     fmt::arg("curl_version", "8.11.1"),
-//|                     fmt::arg("details_url", "https://curl.se/docs/CVE-2025-0665.html")));
-// [deviation: web.006]
-tr_logAddWarn!(shim::fmt_runtime(__!(b"curl {curl_version} is prone to an eventfd double close vulnerability that might cause SIGABRT crashes for the transmission-daemon systemd service. {details_url}"), &[("curl_version", &B(b"8.11.1")), ("details_url", &B(b"https://curl.se/docs/CVE-2025-0665.html"))]));
-//|         }
-}
-//|
-//|         if (auto bundle = tr_env_get_string("CURL_CA_BUNDLE"); !std::empty(bundle))
-//|         {
-{
-let bundle = tr_env_get_string(b"CURL_CA_BUNDLE", b"");
-if !bundle.is_empty() {
-//|             curl_ca_bundle = std::move(bundle);
-// SAFETY: this_ptr is the box leaked above and nothing else touches it until the constructor returns.
-unsafe { (*this_ptr).curl_ca_bundle = bundle; }
-//|         }
-} }
-//|
-//|         share_setopt();
-// SAFETY: this_ptr is the box leaked above and nothing else touches it until the constructor returns.
-unsafe { (*this_ptr).share_setopt(); }
-//|
-//|         if (curl_ssl_verify)
-//|         {
-// SAFETY: this_ptr is the box leaked above and nothing else touches it until the constructor returns.
-if unsafe { (*this_ptr).curl_ssl_verify } {
-//|             auto const* bundle = std::empty(curl_ca_bundle) ? "none" : curl_ca_bundle.c_str();
-// [deviation: web.007]
-// [deviation: web.022]
-// SAFETY: this_ptr is the box leaked above and nothing else touches it until the constructor returns.
-let bundle: &[u8] = unsafe { if (*this_ptr).curl_ca_bundle.is_empty() { &b"none"[..] } else { (&(*this_ptr).curl_ca_bundle).as_slice() } };
-//|             tr_logAddInfo(
-//|                 fmt::format(
-//|                     fmt::runtime(_("Will verify tracker certs using envvar CURL_CA_BUNDLE: {bundle}")),
-//|                     fmt::arg("bundle", bundle)));
-// [deviation: web.008]
-tr_logAddInfo!(shim::fmt_runtime(__!(b"Will verify tracker certs using envvar CURL_CA_BUNDLE: {bundle}"), &[("bundle", &B(bundle))]));
-//|             tr_logAddInfo(_("NB: this only works if you built against libcurl with openssl or gnutls, NOT nss"));
-tr_logAddInfo!(__!(b"NB: this only works if you built against libcurl with openssl or gnutls, NOT nss").to_vec());
-//|             tr_logAddInfo(_("NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors"));
-tr_logAddInfo!(__!(b"NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors").to_vec());
-//|         }
-}
-//|
-//|         if (auto const& file = mediator.cookieFile(); file)
-//|         {
-{
-// SAFETY: this_ptr is the box leaked above and the mediator outlives tr_web (upstream contract).
-let file = unsafe { (*(*this_ptr).mediator).cookieFile() };
-if file.is_some() {
-//|             this->cookie_file = *file;
-// SAFETY: this_ptr is the box leaked above and nothing else touches it until the constructor returns.
-unsafe { (*this_ptr).cookie_file = file.as_ref().unwrap().clone(); }
-//|         }
-} }
-//|
-//|         if (auto const& ua = mediator.userAgent(); ua)
-//|         {
-{
-// SAFETY: this_ptr is the box leaked above and the mediator outlives tr_web (upstream contract).
-let ua = unsafe { (*(*this_ptr).mediator).userAgent() };
-if ua.is_some() {
-//|             this->user_agent = *ua;
-// SAFETY: this_ptr is the box leaked above and nothing else touches it until the constructor returns.
-unsafe { (*this_ptr).user_agent = ua.unwrap().to_vec(); }
-//|         }
-} }
-//|
-//|         auto const lock = std::unique_lock{ tasks_mutex_ };
-// SAFETY: this_ptr is the box leaked above; the guard is released when the constructor returns, as in upstream.
-let lock = unsafe { (*this_ptr).tasks_mutex_.lock() };
-//|         curl_thread = std::make_unique<std::thread>(&Impl::curlThreadFunc, this);
-// [deviation: web.026]
-// SAFETY: this_ptr is the box leaked above; the field is only read, and the cell it points to is never reached by the curl thread.
-let curl_thread_cell = unsafe { (*this_ptr).curl_thread };
-// the Impl outlives its curl thread, which ~Impl joins; the thread reaches it only through the fields its own comments name
-let this_send = SendPtr::new(this_ptr);
-// [deviation: web.026]
-// SAFETY: curl_thread_cell is the live cell allocated above, owned by this spawner until ~Impl; no Impl field is written after the spawn.
-unsafe { *curl_thread_cell = Some(std::thread::spawn(move || {
-    let this_ptr = this_send.get();
-    // [deviation: web.023]
-    // SAFETY: the Impl outlives its curl thread, which ~Impl joins; the id cell is written once, by this thread.
-    let _ = unsafe { &(*this_ptr).curl_thread_id }.set(std::thread::current().id());
-    // SAFETY: the Impl outlives its curl thread, which ~Impl joins.
-    unsafe { tr_web__Impl::curlThreadFunc(this_ptr); }
-})); }
-//|     }
-// [deviation: web.026]
-this_ptr
-} }
-//|
-//|     Impl(Impl&&) = delete;
-// [no-equivalent: deleted special member]
-//|     Impl(Impl const&) = delete;
-// [no-equivalent: deleted special member]
-//|     Impl& operator=(Impl&&) = delete;
-// [no-equivalent: deleted special member]
-//|     Impl& operator=(Impl const&) = delete;
-// [no-equivalent: deleted special member]
-//|
-//|     ~Impl()
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this came from Impl::new and is destroyed exactly once, here; no whole-object reference is held while the curl thread runs.
-    pub unsafe fn destructor(this: *mut tr_web__Impl) {
-//|         startShutdown(0ms);
-// SAFETY: this is the live Impl (see the function note above).
-unsafe { tr_web__Impl::startShutdown(this, milliseconds(0)) };
-//|         curl_thread->join();
-// [deviation: web.010]
-// SAFETY: curl_thread is the cell allocated by Impl::new; the curl thread never reaches it.
-unsafe { (*(*this).curl_thread).take().unwrap().join().unwrap() };
-//|     }
-// [deviation: web.026]
-// SAFETY: the curl thread is joined, so nothing else touches the Impl or the cell; both were leaked by Impl::new and are reclaimed once.
-unsafe { drop(Box::from_raw((*this).curl_thread)); drop(Box::from_raw(this)); }
-} }
-//|
-//|     void startShutdown(std::chrono::milliseconds deadline)
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; only individual fields are accessed, shared ones under tasks_mutex_ as upstream.
-    pub unsafe fn startShutdown(this: *mut tr_web__Impl, deadline: milliseconds) {
-//|         // Set the deadline under the mutex.
-//|         // curlThreadFunc() tests the deadline to decide whether to sleep.
-//|         // An unsynchronized store could land between that test and the
-//|         // sleep and go unnoticed.
-//|         {
-{
-//|             auto const lock = std::unique_lock{ tasks_mutex_ };
-// [deviation: web.026]
-// SAFETY: the mutex is boxed in the live Impl and only read; the guard does not borrow the whole Impl.
-let lock = unsafe { (*this).tasks_mutex_.lock() };
-//|             deadline_ = mediator.now() + std::chrono::duration_cast<std::chrono::seconds>(deadline).count();
-// SAFETY: the mediator outlives tr_web (upstream contract); deadline_ is an atomic.
-unsafe { (*this).deadline_.store((*(*this).mediator).now() + duration_cast::<seconds>(deadline).count(), std::sync::atomic::Ordering::SeqCst) };
-//|         }
-}
-//|         queued_tasks_cv_.notify_one();
-// SAFETY: this is the live Impl; the condvar synchronises internally.
-unsafe { (*this).queued_tasks_cv_.notify_one() };
-//|     }
-} }
-//|
-//|     void fetch(FetchOptions&& options)
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; only individual fields are accessed, shared ones under tasks_mutex_ as upstream.
-    pub unsafe fn fetch(this: *mut tr_web__Impl, options: tr_web__FetchOptions) {
-//|         auto const lock = std::unique_lock{ tasks_mutex_ };
-// [deviation: web.011]
-// SAFETY: the mutex is boxed in the live Impl and only read.
-let mutex: *const shim::Mutex = unsafe { &*(*this).tasks_mutex_ };
-// [deviation: web.028]
-// BUG-15a (NW-B3): the mediator values are read here, before tasks_mutex_ is taken (the mediator may take the session lock; is_idle takes tasks_mutex_ under it)
-// SAFETY: the mediator outlives tr_web (upstream contract).
-let (proxy_snap, v4_snap, v6_snap) = unsafe { ((*(*this).mediator).proxyUrl(), (*(*this).mediator).bind_address_V4(), (*(*this).mediator).bind_address_V6()) };
-// SAFETY: mutex is the boxed mutex of the Impl, which has a stable address and outlives the guard; the guard does not borrow the Impl.
-let lock = unsafe { (*mutex).lock() };
-//|
-//|         if (deadline_exists()) // no new tasks once shutdown has begun
-//|         {
-// SAFETY: this is the live Impl (see the function note above).
-if unsafe { tr_web__Impl::deadline_exists(this) } {
-//|             return;
-return;
-//|         }
-}
-//|
-//|         queued_tasks_.emplace_back(*this, std::move(options));
-// SAFETY: this is the live Impl and tasks_mutex_ is held.
-let mut task = unsafe { tr_web__Impl__Task::new(this, options) };
-task.proxy_url_ = proxy_snap;
-task.bind_v4_ = v4_snap;
-task.bind_v6_ = v6_snap;
-// [deviation: web.027]
-// BUG-40 (NW-B2): a task without an easy handle (URL that does not parse, or curl_easy_init failed) can never be driven by libcurl; it completes at once with status 0 and did_connect false, outside tasks_mutex_ (the done function may call fetch)
-if task.easy().is_null() {
-drop(lock);
-task.done();
-return;
-}
-// SAFETY: this is the live Impl and tasks_mutex_ is held, which guards queued_tasks_.
-unsafe { (*this).queued_tasks_.push_back(task) };
-//|         queued_tasks_cv_.notify_one();
-// SAFETY: this is the live Impl; the condvar synchronises internally.
-unsafe { (*this).queued_tasks_cv_.notify_one() };
-//|     }
-} }
-//|
-//|     [[nodiscard]] bool is_idle() const noexcept
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; only the two list fields are read, under tasks_mutex_ (BUG-15a, UB-web-002).
-    pub unsafe fn is_idle(this: *const tr_web__Impl) -> bool {
-//|         return std::empty(queued_tasks_) && std::empty(running_tasks_);
-// [deviation: web.028]
-// [upstream-bug: UB-web-002] fixed here (BUG-15a): the lists are read under tasks_mutex_
-// SAFETY: this is the live Impl (see the function note above); tasks_mutex_ is boxed in it and the guard lives only for this read.
-let _lock = unsafe { (*this).tasks_mutex_.lock() };
-// SAFETY: as above, and tasks_mutex_ is held.
-return unsafe { tr_web__Impl::is_idle_locked(this) };
-//|     }
-} }
-impl tr_web__Impl {
-    // The body of is_idle for callers that already hold tasks_mutex_ (the mutex is not recursive).
-    // SAFETY: this is the live Impl and the caller holds tasks_mutex_.
-    pub unsafe fn is_idle_locked(this: *const tr_web__Impl) -> bool {
-        // SAFETY: this is the live Impl and tasks_mutex_ is held.
-        unsafe { (*this).queued_tasks_.is_empty() && (*this).running_tasks_.is_empty() }
-    }
-}
-//|
-//|     class Task
-//|     {
-//|     public:
-// [no-equivalent: access specifier]
-//|         Task(tr_web::Impl& impl_in, tr_web::FetchOptions&& options_in)
-//|             : impl{ impl_in }
-//|             , options_{ std::move(options_in) }
-//|         {
-impl tr_web__Impl__Task {
-// [deviation: web.026]
-// SAFETY: impl_in is the live Impl constructing this task; only individual fields are accessed through it.
-pub unsafe fn new(impl_in: *mut tr_web__Impl, options_in: tr_web__FetchOptions) -> Self {
-let mut this = Self { r#impl: impl_in, response: tr_web__FetchResponse::new(), options_: options_in, easy_: std::ptr::null_mut(), proxy_url_: None, bind_v4_: None, bind_v6_: None };
-//|             auto const parsed = tr_urlParse(options_.url);
-let parsed = tr_urlParse(&this.options_.url);
-//|             easy_ = parsed ? impl.get_easy(parsed->host) : nullptr;
-if parsed.is_some() {
-    // SAFETY: impl is the live Impl constructing this task; the host view points into options_.url, which this task owns.
-    this.easy_ = unsafe { tr_web__Impl::get_easy(this.r#impl, &*parsed.as_ref().unwrap().host) };
-} else {
-    this.easy_ = std::ptr::null_mut();
-}
-//|
-//|             response.user_data = options_.done_func_user_data;
-//|
-//|             if (options_.range)
-//|             {
-if this.options_.range.is_some() {
-//|                 // preallocate the response body buffer
-//|                 auto const& [first, last] = *options_.range;
-let (first, last) = *this.options_.range.as_ref().unwrap();
-//|                 response.body.reserve(last + 1U - first);
-this.response.body.reserve(last.wrapping_add(1).wrapping_sub(first) as usize);
-//|             }
-}
-//|         }
-this
-} }
-//|
-//|         // Some of the curl_easy_setopt() args took a pointer to this task.
-//|         // Disable moving so that we don't accidentally invalidate those pointers.
-//|         Task(Task&&) = delete;
-// [no-equivalent: deleted special member]
-//|         Task(Task const&) = delete;
-// [no-equivalent: deleted special member]
-//|         Task& operator=(Task&&) = delete;
-// [no-equivalent: deleted special member]
-//|         Task& operator=(Task const&) = delete;
-// [no-equivalent: deleted special member]
-//|
-//|         ~Task()
-//|         {
-impl Drop for tr_web__Impl__Task {
-    fn drop(&mut self) {
-//|             easy_dispose(easy_);
-self.easy_dispose(self.easy_);
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto* easy() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn easy(&self) -> *mut CURL {
-//|             return easy_;
-return self.easy_;
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto const& speedLimitTag() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn speedLimitTag(&self) -> &Option<i32> {
-//|             return options_.speed_limit_tag;
-return &self.options_.speed_limit_tag;
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto const& url() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn url(&self) -> &Vec<u8> {
-//|             return options_.url;
-return &self.options_.url;
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto const& range() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn range(&self) -> &Option<(u64, u64)> {
-//|             return options_.range;
-return &self.options_.range;
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto const& cookies() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn cookies(&self) -> &Option<Vec<u8>> {
-//|             return options_.cookies;
-return &self.options_.cookies;
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto const& sndbuf() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn sndbuf(&self) -> &Option<i32> {
-//|             return options_.sndbuf;
-return &self.options_.sndbuf;
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto const& rcvbuf() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn rcvbuf(&self) -> &Option<i32> {
-//|             return options_.rcvbuf;
-return &self.options_.rcvbuf;
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto const& timeoutSecs() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn timeoutSecs(&self) -> &seconds {
-//|             return options_.timeout_secs;
-return &self.options_.timeout_secs;
-//|         }
-} }
-//|
-//|         [[nodiscard]] constexpr auto ipProtocol() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn ipProtocol(&self) -> i32 {
-//|             switch (options_.ip_proto)
-//|             {
-match self.options_.ip_proto {
-//|             case FetchOptions::IPProtocol::V4:
-//|                 return CURL_IPRESOLVE_V4;
-tr_web__FetchOptions__IPProtocol::V4 => {
-    return CURL_IPRESOLVE_V4 as i32;
-}
-//|             case FetchOptions::IPProtocol::V6:
-//|                 return CURL_IPRESOLVE_V6;
-tr_web__FetchOptions__IPProtocol::V6 => {
-    return CURL_IPRESOLVE_V6 as i32;
-}
-//|             default:
-//|                 return CURL_IPRESOLVE_WHATEVER;
-_ => {
-    return CURL_IPRESOLVE_WHATEVER as i32;
-}
-//|             }
-}
-//|         }
-} }
-//|
-//|         [[nodiscard]] auto bind_address() const
-//|         {
-impl tr_web__Impl__Task {
-    pub fn bind_address(&self) -> Option<Vec<u8>> {
-//|             switch (options_.ip_proto)
-//|             {
-match self.options_.ip_proto {
-//|             case FetchOptions::IPProtocol::V4:
-//|                 return impl.mediator.bind_address_V4();
-tr_web__FetchOptions__IPProtocol::V4 => {
-    // SAFETY: the mediator outlives tr_web (upstream contract).
-    return self.bind_v4_.clone();
-}
-//|             case FetchOptions::IPProtocol::V6:
-//|                 return impl.mediator.bind_address_V6();
-tr_web__FetchOptions__IPProtocol::V6 => {
-    // SAFETY: the mediator outlives tr_web (upstream contract).
-    return self.bind_v6_.clone();
-}
-//|             default:
-//|                 auto ip = impl.mediator.bind_address_V4();
-_ => {
-    // SAFETY: the mediator outlives tr_web (upstream contract).
-    let mut ip = self.bind_v4_.clone();
-//|                 if (ip == std::nullopt)
-//|                 {
-if ip.is_none() {
-//|                     ip = impl.mediator.bind_address_V6();
-ip = self.bind_v6_.clone();
-//|                 }
-}
-//|
-//|                 return ip;
-return ip;
-}
-//|             }
-}
-//|         }
-} }
-//|
-//|         void add_data(void const* data, size_t const n_bytes)
-//|         {
-impl tr_web__Impl__Task {
-    pub fn add_data(&mut self, data: *const std::ffi::c_void, n_bytes: usize) {
-//|             response.body.append(static_cast<char const*>(data), n_bytes);
-// SAFETY: curl hands us n_bytes readable bytes at data.
-self.response.body.extend_from_slice(unsafe { slice_from_raw_parts(data as *const u8, n_bytes) });
-//|             tr_logAddTrace(fmt::format("wrote {} bytes to task {}'s buffer", n_bytes, fmt::ptr(this)));
-// [deviation: web.013]
-tr_logAddTrace!(bformat!("wrote {} bytes to task {:p}'s buffer", n_bytes, self as *const Self));
-//|
-//|             if (options_.on_data_received)
-//|             {
-if self.options_.on_data_received.is_some() {
-//|                 options_.on_data_received(n_bytes);
-(self.options_.on_data_received.as_mut().unwrap())(n_bytes);
-//|             }
-}
-//|         }
-} }
-//|
-//|         void done()
-//|         {
-impl tr_web__Impl__Task {
-    pub fn done(&mut self) {
-//|             if (!options_.done_func)
-//|             {
-if self.options_.done_func.is_none() {
-//|                 return;
-return;
-//|             }
-}
-//|
-//|             impl.mediator.run(std::move(options_.done_func), std::move(this->response));
-// SAFETY: the mediator outlives tr_web (upstream contract).
-unsafe { (*(*self.r#impl).mediator).run(std::mem::take(&mut self.options_.done_func).unwrap(), std::mem::take(&mut self.response)); }
-//|             options_.done_func = {};
-self.options_.done_func = None;
-//|         }
-} }
-//|
-//|         [[nodiscard]] bool operator==(Task const& that) const noexcept
-//|         {
-impl tr_web__Impl__Task {
-    pub fn operator_eq(&self, that: &tr_web__Impl__Task) -> bool {
-//|             return easy() == that.easy();
-return self.easy() == that.easy();
-//|         }
-} }
-//|
-//|         tr_web::Impl& impl;
-// [no-equivalent: field; see struct tr_web__Impl__Task below]
-//|         tr_web::FetchResponse response;
-// [no-equivalent: field; see struct tr_web__Impl__Task below]
-//|
-//|     private:
-// [no-equivalent: access specifier]
-//|         void easy_dispose(CURL* easy)
-//|         {
-impl tr_web__Impl__Task {
-    fn easy_dispose(&mut self, easy: *mut CURL) {
-//|             if (easy == nullptr)
-//|             {
-if easy.is_null() {
-//|                 return;
-return;
-//|             }
-}
-//|
-//|             impl.paused_easy_handles.erase(easy_);
-// SAFETY: impl is the Impl that owns this task and outlives it.
-unsafe { (*self.r#impl).paused_easy_handles.remove(&self.easy_); }
-//|
-//|             if (auto const url = tr_urlParse(options_.url); url)
-//|             {
-{
-let url = tr_urlParse(&self.options_.url);
-if url.is_some() {
-//|                 curl_easy_reset(easy);
-// SAFETY: easy is the live easy handle this task owns; libcurl contract.
-unsafe { curl_easy_reset(easy) };
-//|                 impl.easy_pool_[std::string{ url->host }].emplace(easy);
-// SAFETY: impl is the Impl that owns this task and outlives it; the host view points into options_.url.
-unsafe { (*self.r#impl).easy_pool_.entry((&*url.as_ref().unwrap().host).to_vec()).or_default().push(curl_helpers::easy_unique_ptr::new(easy)); }
-//|             }
-//|             else
-//|             {
-} else {
-//|                 curl_easy_cleanup(easy);
-// SAFETY: easy is the live easy handle this task owns; libcurl contract.
-unsafe { curl_easy_cleanup(easy) };
-//|             }
-} }
-//|         }
-} }
-//|
-//|         tr_web::FetchOptions options_;
-// [no-equivalent: field; see struct tr_web__Impl__Task below]
-//|
-//|         CURL* easy_;
-// [no-equivalent: field; see struct tr_web__Impl__Task below]
-//|     };
-#[repr(C)]
-pub struct tr_web__Impl__Task {
-    pub r#impl: *mut tr_web__Impl,
-    pub response: tr_web__FetchResponse,
-    options_: tr_web__FetchOptions,
-    easy_: *mut CURL,
-    // [deviation: web.028]
-    // BUG-15a (NW-B3): proxy and bind addresses, read from the mediator by `fetch` on the caller's thread, so that the curl thread never calls into the session for them
-    proxy_url_: Option<Vec<u8>>,
-    bind_v4_: Option<Vec<u8>>,
-    bind_v6_: Option<Vec<u8>>,
-}
-//|
-//|     [[nodiscard]] static unsigned int get_curl_version() noexcept
-//|     {
-impl tr_web__Impl {
-    pub fn get_curl_version() -> u32 {
-//|         static auto const ver = curl_version_info(CURLVERSION_NOW)->version_num;
-// [deviation: web.021]
-const CURLVERSION_NOW: CURLversion = CURLVERSION_ELEVENTH;
-// SAFETY: curl_version_info returns a pointer to static data valid for the program's lifetime; libcurl contract.
-static ver: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| unsafe { (*curl_version_info(CURLVERSION_NOW)).version_num });
-//|         return ver;
-return *ver;
-//|     }
-} }
-//|
-//|     // https://github.com/curl/curl/issues/10936
-//|     [[nodiscard]] static bool check_curl_gh10936() noexcept
-//|     {
-impl tr_web__Impl {
-    pub fn check_curl_gh10936() -> bool {
-//|         static bool const in_range = 0x075700 /* 7.87.0 */ <= get_curl_version() && get_curl_version() <= 0x080500 /* 8.5.0 */;
-static in_range: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| 0x075700 <= tr_web__Impl::get_curl_version() && tr_web__Impl::get_curl_version() <= 0x080500);
-//|         return in_range;
-return *in_range;
-//|     }
-} }
-//|
-//|     // https://github.com/curl/curl/issues/6312
-//|     [[nodiscard]] static bool check_curl_gh6312() noexcept
-//|     {
-impl tr_web__Impl {
-    pub fn check_curl_gh6312() -> bool {
-//|         static bool const in_range = 0x074700 /* 7.71.0 */ <= get_curl_version() && get_curl_version() <= 0x074a00 /* 7.74.0 */;
-static in_range: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| 0x074700 <= tr_web__Impl::get_curl_version() && tr_web__Impl::get_curl_version() <= 0x074a00);
-//|         return in_range;
-return *in_range;
-//|     }
-} }
-//|
-//|     static auto constexpr BandwidthPauseMsec = long{ 500 };
-impl tr_web__Impl {
-    pub const BandwidthPauseMsec: i64 = 500;
-}
-//|     static auto constexpr DnsCacheTimeoutSecs = long{ 60 * 60 };
-impl tr_web__Impl {
-    pub const DnsCacheTimeoutSecs: i64 = 60 * 60;
-}
-//|     static auto constexpr MaxRedirects = long{ 10 };
-impl tr_web__Impl {
-    pub const MaxRedirects: i64 = 10;
-}
-//|
-//|     bool const curl_verbose = tr_env_key_exists("TR_CURL_VERBOSE");
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|     bool const curl_ssl_verify = !tr_env_key_exists("TR_CURL_SSL_NO_VERIFY");
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|     bool const curl_proxy_ssl_verify = !tr_env_key_exists("TR_CURL_PROXY_SSL_NO_VERIFY");
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|     bool const curl_avoid_http2 = check_curl_gh10936() || check_curl_gh6312(); // both related to curl http2 bugs
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|
-//|     Mediator& mediator;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|
-//|     std::string curl_ca_bundle;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|
-//|     std::string cookie_file;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|     std::string user_agent;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|
-//|     std::unique_ptr<std::thread> curl_thread;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|
-//|     // if unset: steady-state, all is good
-//|     // if set: do not accept new tasks
-//|     // if set and deadline reached: kill all remaining tasks
-//|     std::atomic<time_t> deadline_ = {}; // NOLINT(readability-redundant-member-init)
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|
-//|     [[nodiscard]] auto deadline() const
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; deadline_ is an atomic.
-    pub unsafe fn deadline(this: *const tr_web__Impl) -> i64 {
-//|         return deadline_.load();
-return (*this).deadline_.load(std::sync::atomic::Ordering::SeqCst);
-//|     }
-} }
-//|
-//|     [[nodiscard]] bool deadline_exists() const
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; deadline_ is an atomic.
-    pub unsafe fn deadline_exists(this: *const tr_web__Impl) -> bool {
-//|         return deadline() != time_t{};
-return tr_web__Impl::deadline(this) != 0i64;
-//|     }
-} }
-//|
-//|     [[nodiscard]] bool deadline_reached() const
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; deadline_ is an atomic and mediator is only read.
-    pub unsafe fn deadline_reached(this: *const tr_web__Impl) -> bool {
-//|         return deadline_exists() && deadline() <= mediator.now();
-// SAFETY: the mediator outlives tr_web (upstream contract).
-return tr_web__Impl::deadline_exists(this) && tr_web__Impl::deadline(this) <= unsafe { (*(*this).mediator).now() };
-//|     }
-} }
-//|
-//|     [[nodiscard]] CURL* get_easy(std::string_view host)
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; only the easy_pool_ field is accessed.
-    pub unsafe fn get_easy(this: *mut tr_web__Impl, host: &[u8]) -> *mut CURL {
-//|         CURL* easy = nullptr;
-let mut easy: *mut CURL = std::ptr::null_mut();
-//|
-//|         if (auto iter = easy_pool_.find(host); iter != std::end(easy_pool_) && !std::empty(iter->second))
-//|         {
-{
-let mut iter = (*this).easy_pool_.get_mut(host);
-if iter.is_some() && !iter.as_ref().unwrap().is_empty() {
-//|             easy = iter->second.top().release();
-easy = iter.as_mut().unwrap().last_mut().unwrap().release();
-//|             iter->second.pop();
-iter.as_mut().unwrap().pop();
-//|         }
-} }
-//|
-//|         if (easy == nullptr)
-//|         {
-if easy.is_null() {
-//|             easy = curl_easy_init();
-// SAFETY: curl_easy_init has no preconditions.
-easy = unsafe { curl_easy_init() };
-//|         }
-}
-//|
-//|         return easy;
-return easy;
-//|     }
-} }
-//|
-//|     static size_t onDataReceived(void* data, size_t size, size_t nmemb, void* vtask)
-//|     {
-impl tr_web__Impl {
-// SAFETY: libcurl calls this write callback with its own arguments and the task pointer registered as CURLOPT_WRITEDATA.
-pub unsafe extern "C" fn onDataReceived(data: *mut std::ffi::c_void, size: usize, nmemb: usize, vtask: *mut std::ffi::c_void) -> usize {
-//|         size_t const bytes_used = size * nmemb;
-let bytes_used: usize = size.wrapping_mul(nmemb);
-//|         auto* task = static_cast<Task*>(vtask);
-let task = vtask as *mut tr_web__Impl__Task;
-//|         TR_ASSERT(std::this_thread::get_id() == task->impl.curl_thread->get_id());
-// SAFETY: task is the live task registered as CURLOPT_WRITEDATA; its Impl outlives the callback.
-let impl_tid = unsafe { (*(*task).r#impl).curl_thread_id.get().copied().unwrap() };
-TR_ASSERT!(std::thread::current().id() == impl_tid);
-//|
-//|         if (auto const range = task->range())
-//|         {
-{
-// SAFETY: task is the live task of this callback.
-let range = unsafe { *(*task).range() };
-if range.is_some() {
-//|             // https://curl.se/libcurl/c/CURLINFO_RESPONSE_CODE.html
-//|             // "The stored value will be zero if no server response code has been received"
-//|             static auto constexpr NoResponseCode = 0L;
+
+// ---
+// web.cc
+
+const BandwidthPauseMsec: u64 = 500;
+const DnsCacheTimeoutSecs: u64 = 60 * 60;
+const MaxRedirects: u32 = 10;
+// https://curl.se/libcurl/c/CURLINFO_RESPONSE_CODE.html: "The stored value will be zero if no server response code has been received"
 const NoResponseCode: i64 = 0;
-//|             static auto constexpr PartialContentResponseCode = 206L;
 const PartialContentResponseCode: i64 = 206;
-//|
-//|             // Test for webservers that don't support partial-content, see GH #4595
-//|             auto code = long{};
-let mut code: i64 = 0;
-//|             (void)curl_easy_getinfo(task->easy(), CURLINFO_RESPONSE_CODE, &code);
-// SAFETY: the easy handle of the live task is valid and code is a live long out parameter; libcurl contract.
-let _ = unsafe { curl_easy_getinfo((*task).easy(), CURLINFO_RESPONSE_CODE, &mut code as *mut i64) };
-//|             if (code != NoResponseCode && code != PartialContentResponseCode)
-//|             {
-if code != NoResponseCode && code != PartialContentResponseCode {
-//|                 tr_logAddWarn(
-//|                     fmt::format(
-//|                         fmt::runtime(
-//|                             _("Couldn't fetch '{url}': expected HTTP response code {expected_code}, got {actual_code}")),
-//|                         fmt::arg("url", task->url()),
-//|                         fmt::arg("expected_code", PartialContentResponseCode),
-//|                         fmt::arg("actual_code", code)));
-// [deviation: web.014]
-// SAFETY: task is the live task of this callback; its URL is only read here.
-let task_url: &Vec<u8> = unsafe { (*task).url() };
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't fetch '{url}': expected HTTP response code {expected_code}, got {actual_code}"), &[("url", &B(task_url)), ("expected_code", &PartialContentResponseCode), ("actual_code", &code)]));
-//|
-//|                 // Tell curl to error out. Returning anything that's not
-//|                 // `bytes_used` signals an error and causes the transfer
-//|                 // to be aborted w/CURLE_WRITE_ERROR.
-//|                 return bytes_used + 1;
-return bytes_used.wrapping_add(1);
-//|             }
+// A pending shutdown ends the wait so that the loop reaches the exit check. The timeout keeps libcurl's connection cache
+// serviced while no tasks are running.
+const IdleUpkeepInterval: Duration = Duration::from_secs(1);
+
+/// The libcurl version number, e.g. 0x080901.
+fn get_curl_version() -> u32 {
+    static VER: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| curl::Version::get().version_num());
+    *VER
 }
-//|         }
-} }
-//|
-//|         if (auto const& tag = task->speedLimitTag(); tag)
-//|         {
-{
-// SAFETY: task is the live task of this callback; the tag is copied out before use.
-let tag = unsafe { *(*task).speedLimitTag() };
-if tag.is_some() {
-//|             // If this is more bandwidth than is allocated for this tag,
-//|             // then pause the torrent for a tick. curl will deliver `data`
-//|             // again when the transfer is unpaused.
-//|             if (task->impl.mediator.clamp(*tag, bytes_used) < bytes_used)
-//|             {
-// SAFETY: task and its Impl are live; the mediator outlives tr_web (upstream contract).
-let clamped = unsafe { (*(*(*task).r#impl).mediator).clamp(tag.unwrap(), bytes_used) };
-if clamped < bytes_used {
-//|                 task->impl.paused_easy_handles.emplace(task->easy(), tr_time_msec());
-// SAFETY: task and its Impl are live; this callback runs on the curl thread, which owns the paused map.
-let paused = unsafe { &mut (*(*task).r#impl).paused_easy_handles };
-// SAFETY: task is the live task of this callback.
-let easy = unsafe { (*task).easy() };
-if !paused.contains_key(&easy) {
-    paused.insert(easy, tr_time_msec());
+// https://github.com/curl/curl/issues/10936
+fn check_curl_gh10936() -> bool {
+    (0x075700 /* 7.87.0 */..=0x080500 /* 8.5.0 */).contains(&get_curl_version())
 }
-//|                 return CURL_WRITEFUNC_PAUSE;
-return CURL_WRITEFUNC_PAUSE as usize;
-//|             }
+// https://github.com/curl/curl/issues/6312
+fn check_curl_gh6312() -> bool {
+    (0x074700 /* 7.71.0 */..=0x074a00 /* 7.74.0 */).contains(&get_curl_version())
 }
-//|         }
-} }
-//|
-//|         task->add_data(data, bytes_used);
-// SAFETY: task is the live task of this callback; add_data reads bytes_used bytes from data as libcurl promised.
-unsafe { (*task).add_data(data, bytes_used) };
-//|         return bytes_used;
-return bytes_used;
-//|     }
-} }
-//|
-//|     static int onSocketCreated(void* vtask, curl_socket_t fd, curlsocktype /*purpose*/)
-//|     {
-impl tr_web__Impl {
-// [deviation: web.015]
-// SAFETY: libcurl calls this sockopt callback with the task pointer registered as CURLOPT_SOCKOPTDATA.
-pub unsafe extern "C" fn onSocketCreated(vtask: *mut std::ffi::c_void, fd: curl_socket_t, _: std::ffi::c_uint) -> i32 {
-//|         auto const* const task = static_cast<Task const*>(vtask);
-let task = vtask as *const tr_web__Impl__Task;
-//|         TR_ASSERT(std::this_thread::get_id() == task->impl.curl_thread->get_id());
-// SAFETY: task is the live task registered as CURLOPT_SOCKOPTDATA; its Impl outlives the callback.
-let impl_tid = unsafe { (*(*task).r#impl).curl_thread_id.get().copied().unwrap() };
-TR_ASSERT!(std::thread::current().id() == impl_tid);
-//|
-//|         // Ignore the sockopt() return values -- these are suggestions
-//|         // rather than hard requirements & it's OK for them to fail
-//|
-//|         if (auto const& buf = task->sndbuf(); buf)
-//|         {
-{
-// SAFETY: task is the live task of this callback; the option value is only read here.
-let buf = unsafe { (*task).sndbuf() };
-if buf.is_some() {
-//|             (void)setsockopt(fd, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<char const*>(&*buf), sizeof(*buf));
-// SAFETY: fd is the socket libcurl just created and buf points to the live option value of this task.
-let _ = unsafe { libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_SNDBUF, buf.as_ref().unwrap() as *const i32 as *const std::ffi::c_void, std::mem::size_of::<i32>() as libc::socklen_t) };
-//|         }
-} }
-//|         if (auto const& buf = task->rcvbuf(); buf)
-//|         {
-{
-// SAFETY: task is the live task of this callback; the option value is only read here.
-let buf = unsafe { (*task).rcvbuf() };
-if buf.is_some() {
-//|             (void)setsockopt(fd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<char const*>(&*buf), sizeof(*buf));
-// SAFETY: fd is the socket libcurl just created and buf points to the live option value of this task.
-let _ = unsafe { libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_RCVBUF, buf.as_ref().unwrap() as *const i32 as *const std::ffi::c_void, std::mem::size_of::<i32>() as libc::socklen_t) };
-//|         }
-} }
-//|
-//|         // return nonzero if this function encountered an error
-//|         return 0;
-return 0;
-//|     }
-} }
-//|
-//|     void initEasy(Task& task)
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl, used on the curl thread; only individual fields are accessed, all written before the thread was spawned.
-    pub unsafe fn initEasy(this: *mut tr_web__Impl, task: &mut tr_web__Impl__Task) {
-//|         TR_ASSERT(std::this_thread::get_id() == curl_thread->get_id());
-TR_ASSERT!(std::thread::current().id() == (*this).curl_thread_id.get().copied().unwrap());
-//|         auto* const e = task.easy();
-let e = task.easy();
-//|
-//|         (void)curl_easy_setopt(e, CURLOPT_SHARE, shared());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_SHARE, tr_web__Impl::shared(this)) };
-//|         (void)curl_easy_setopt(e, CURLOPT_DNS_CACHE_TIMEOUT, DnsCacheTimeoutSecs);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_DNS_CACHE_TIMEOUT, tr_web__Impl::DnsCacheTimeoutSecs) };
-//|         (void)curl_easy_setopt(e, CURLOPT_AUTOREFERER, 1L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_AUTOREFERER, 1i64) };
-//|         (void)curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, "");
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, c"".as_ptr()) };
-//|         (void)curl_easy_setopt(e, CURLOPT_FOLLOWLOCATION, 1L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_FOLLOWLOCATION, 1i64) };
-//|         (void)curl_easy_setopt(e, CURLOPT_MAXREDIRS, MaxRedirects);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_MAXREDIRS, tr_web__Impl::MaxRedirects) };
-//|         (void)curl_easy_setopt(e, CURLOPT_NOSIGNAL, 1L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_NOSIGNAL, 1i64) };
-//|         (void)curl_easy_setopt(e, CURLOPT_PRIVATE, &task);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_PRIVATE, &mut *task as *mut tr_web__Impl__Task as *mut std::ffi::c_void) };
-//|         (void)curl_easy_setopt(e, CURLOPT_IPRESOLVE, task.ipProtocol());
-// [upstream-bug: UB-web-001]
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_IPRESOLVE, task.ipProtocol() as i64) };
-//|         (void)curl_easy_setopt(e, CURLOPT_SOCKOPTFUNCTION, onSocketCreated);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_SOCKOPTFUNCTION, tr_web__Impl::onSocketCreated as unsafe extern "C" fn(*mut std::ffi::c_void, curl_socket_t, std::ffi::c_uint) -> i32) };
-//|         (void)curl_easy_setopt(e, CURLOPT_SOCKOPTDATA, &task);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_SOCKOPTDATA, &mut *task as *mut tr_web__Impl__Task as *mut std::ffi::c_void) };
-//|
-//|         if (!curl_ssl_verify)
-//|         {
-if !(*this).curl_ssl_verify {
-//|             (void)curl_easy_setopt(e, CURLOPT_CAINFO, nullptr);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_CAINFO, std::ptr::null::<std::ffi::c_char>()) };
-//|             (void)curl_easy_setopt(e, CURLOPT_CAPATH, nullptr);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_CAPATH, std::ptr::null::<std::ffi::c_char>()) };
-//| #if LIBCURL_VERSION_NUM >= 0x073400 /* 7.52.0 */
-// [no-equivalent: preprocessor directive]
-//|             (void)curl_easy_setopt(e, CURLOPT_SSL_VERIFYHOST, 0L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_SSL_VERIFYHOST, 0i64) };
-//|             (void)curl_easy_setopt(e, CURLOPT_SSL_VERIFYPEER, 0L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_SSL_VERIFYPEER, 0i64) };
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|         }
-//|         else if (!std::empty(curl_ca_bundle))
-//|         {
-} else if !(*this).curl_ca_bundle.is_empty() {
-//|             (void)curl_easy_setopt(e, CURLOPT_CAINFO, curl_ca_bundle.c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_CAINFO, shim::c_str(&(*this).curl_ca_bundle).as_ptr()) };
-//|         }
-//|         else
-//|         {
-} else {
-//| #ifdef _WIN32
-// [no-equivalent-block: out-of-scope platform]
-//|             (void)curl_easy_setopt(e, CURLOPT_SSL_CTX_FUNCTION, ssl_context_func);
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|         }
+
+/// The mediator the caller keeps valid for the lifespan of its `tr_web` (the upstream contract of `tr_web::create`).
+#[derive(Clone, Copy)]
+struct MediatorRef(*mut (dyn tr_web__Mediator + 'static));
+// SAFETY: the pointer only carries the address; the contract of `create` is that the mediator outlives the web object and
+// that its methods are threadsafe (they are called from the curl thread), so sharing the address across threads is sound.
+unsafe impl Send for MediatorRef {}
+// SAFETY: as above; only `&self` methods are reached through it.
+unsafe impl Sync for MediatorRef {}
+impl MediatorRef {
+    fn get(&self) -> &dyn tr_web__Mediator {
+        // SAFETY: the caller of `tr_web::create` keeps the mediator alive until the web object is dropped, which joins the curl thread.
+        unsafe { &*self.0 }
+    }
 }
-//|
-//|         if (!curl_proxy_ssl_verify)
-//|         {
-if !(*this).curl_proxy_ssl_verify {
-//| #if LIBCURL_VERSION_NUM >= 0x073400 /* 7.52.0 */
-// [no-equivalent: preprocessor directive]
-//|             (void)curl_easy_setopt(e, CURLOPT_PROXY_SSL_VERIFYHOST, 0L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY_SSL_VERIFYHOST, 0i64) };
-//|             (void)curl_easy_setopt(e, CURLOPT_PROXY_SSL_VERIFYPEER, 0L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY_SSL_VERIFYPEER, 0i64) };
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|         }
-//|         else if (!std::empty(curl_ca_bundle))
-//|         {
-} else if !(*this).curl_ca_bundle.is_empty() {
-//| #if LIBCURL_VERSION_NUM >= 0x073400 /* 7.52.0 */
-// [no-equivalent: preprocessor directive]
-//|             (void)curl_easy_setopt(e, CURLOPT_PROXY_CAINFO, curl_ca_bundle.c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY_CAINFO, shim::c_str(&(*this).curl_ca_bundle).as_ptr()) };
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|         }
+
+/// A callback that the caller guarantees to be used from the curl thread only (webseed's, which captures a task pointer).
+struct CurlThreadCallback(Box<dyn FnMut(usize)>);
+// SAFETY: the callback is created before the task is queued, called only by the curl thread while the transfer runs and
+// dropped there with the transfer's state (a refused fetch drops it unrun on the caller's thread), as the raw closure was
+// when the Task lived in the Impl lists; the webseed task it points to outlives its fetch (webseed.rs contract, RW-10 types it).
+unsafe impl Send for CurlThreadCallback {}
+
+struct Config {
+    curl_verbose: bool,
+    curl_ssl_verify: bool,
+    curl_proxy_ssl_verify: bool,
+    curl_avoid_http2: bool, // both related to curl http2 bugs
+    curl_ca_bundle: Vec<u8>,
+    cookie_file: Vec<u8>,
+    user_agent: Vec<u8>,
 }
-//|
-//|         if (auto const& ua = user_agent; !std::empty(ua))
-//|         {
-{
-let ua = &(*this).user_agent;
-if !ua.is_empty() {
-//|             (void)curl_easy_setopt(e, CURLOPT_USERAGENT, ua.c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_USERAGENT, shim::c_str(ua).as_ptr()) };
-//|         }
-} }
-//|
-//|         (void)curl_easy_setopt(e, CURLOPT_TIMEOUT, static_cast<long>(task.timeoutSecs().count()));
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_TIMEOUT, task.timeoutSecs().count() as i64) };
-//|         (void)curl_easy_setopt(e, CURLOPT_URL, task.url().c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_URL, shim::c_str(task.url()).as_ptr()) };
-//|         (void)curl_easy_setopt(e, CURLOPT_VERBOSE, curl_verbose ? 1L : 0L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_VERBOSE, if (*this).curl_verbose { 1i64 } else { 0i64 }) };
-//|         (void)curl_easy_setopt(e, CURLOPT_WRITEDATA, &task);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_WRITEDATA, &mut *task as *mut tr_web__Impl__Task as *mut std::ffi::c_void) };
-//|         (void)curl_easy_setopt(e, CURLOPT_WRITEFUNCTION, &tr_web::Impl::onDataReceived);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_WRITEFUNCTION, tr_web__Impl::onDataReceived as unsafe extern "C" fn(*mut std::ffi::c_void, usize, usize, *mut std::ffi::c_void) -> usize) };
-//|
-//|         if (auto const addrstr = task.bind_address(); addrstr)
-//|         {
-{
-let addrstr = task.bind_address();
-if addrstr.is_some() {
-//|             (void)curl_easy_setopt(e, CURLOPT_INTERFACE, addrstr->c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_INTERFACE, shim::c_str(addrstr.as_ref().unwrap()).as_ptr()) };
-//|         }
-} }
-//|
-//|         if (auto const& cookies = task.cookies(); cookies)
-//|         {
-{
-let cookies = task.cookies();
-if cookies.is_some() {
-//|             (void)curl_easy_setopt(e, CURLOPT_COOKIE, cookies->c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_COOKIE, shim::c_str(cookies.as_ref().unwrap()).as_ptr()) };
-//|         }
-} }
-//|
-//|         if (auto const& file = cookie_file; !std::empty(file))
-//|         {
-{
-let file = &(*this).cookie_file;
-if !file.is_empty() {
-//|             (void)curl_easy_setopt(e, CURLOPT_COOKIEFILE, file.c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_COOKIEFILE, shim::c_str(file).as_ptr()) };
-//|         }
-} }
-//|
-//|         if (auto const& proxy_url = mediator.proxyUrl(); proxy_url)
-//|         {
-{
-// [deviation: web.028]
-// BUG-15a (NW-B3): the proxy URL was snapshotted by fetch
-let proxy_url = task.proxy_url_.clone();
-if proxy_url.is_some() {
-//|             (void)curl_easy_setopt(e, CURLOPT_PROXY, proxy_url->c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY, shim::c_str(proxy_url.as_ref().unwrap()).as_ptr()) };
-//|         }
-//|         else
-//|         {
-} else {
-//|             (void)curl_easy_setopt(e, CURLOPT_PROXY, nullptr);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_PROXY, std::ptr::null::<std::ffi::c_char>()) };
-//|         }
-} }
-//|
-//|         if (auto const& range = task.range())
-//|         {
-{
-let range = task.range();
-if range.is_some() {
-//|             // don't bother asking the server to compress webseed fragments
-//|             (void)curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, "identity");
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_ACCEPT_ENCODING, c"identity".as_ptr()) };
-//|             (void)curl_easy_setopt(e, CURLOPT_HTTP_CONTENT_DECODING, 0L);
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_HTTP_CONTENT_DECODING, 0i64) };
-//|
-//|             // set the range request
-//|             auto const& [first, last] = *range;
-let (first, last) = *range.as_ref().unwrap();
-//|             auto const str = fmt::format("{:d}-{:d}", first, last);
-// [deviation: web.016]
-let str = bformat!("{}-{}", first, last);
-//|             (void)curl_easy_setopt(e, CURLOPT_RANGE, str.c_str());
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_RANGE, shim::c_str(&str).as_ptr()) };
-//|         }
-} }
-//|
-//|         if (curl_avoid_http2)
-//|         {
-if (*this).curl_avoid_http2 {
-//|             (void)curl_easy_setopt(e, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1);
-// [upstream-bug: UB-web-001]
-// SAFETY: e is the live easy handle of this task and the value has the type libcurl reads for this option.
-let _ = unsafe { curl_easy_setopt(e, CURLOPT_HTTP_VERSION, CURL_HTTP_VERSION_1_1 as i64) };
-//|         }
+
+/// A fetch that waits in the queue for the curl thread.
+struct Task {
+    url: Vec<u8>,
+    host: Vec<u8>,
+    done_func: Option<tr_web__FetchDoneFunc>,
+    cookies: Option<Vec<u8>>,
+    range: Option<(u64, u64)>,
+    speed_limit_tag: Option<i32>,
+    sndbuf: Option<i32>,
+    rcvbuf: Option<i32>,
+    timeout_secs: seconds,
+    on_data_received: Option<CurlThreadCallback>,
+    ip_proto: tr_web__FetchOptions__IPProtocol,
+    // BUG-15a (NW-B3): read from the mediator by `fetch` on the caller's thread, so that the curl thread never calls into the session for them
+    proxy_url: Option<Vec<u8>>,
+    bind_v4: Option<Vec<u8>>,
+    bind_v6: Option<Vec<u8>>,
 }
-//|     }
-} }
-//|
-//|     void resumePausedTasks()
-//|     {
-impl tr_web__Impl {
-// [deviation: web.024]
-// SAFETY: this is the live Impl and is only used on the curl thread; no reference into the Impl is kept across curl_easy_pause.
-    pub unsafe fn resumePausedTasks(this: *mut tr_web__Impl) {
-//|         TR_ASSERT(std::this_thread::get_id() == curl_thread->get_id());
-// SAFETY: this is the live Impl on the curl thread.
-let impl_tid = unsafe { (*this).curl_thread_id.get().copied().unwrap() };
-TR_ASSERT!(std::thread::current().id() == impl_tid);
-//|
-//|         auto& paused = paused_easy_handles;
-// [no-equivalent: alias of paused_easy_handles; each use reads (*this).paused_easy_handles]
-//|         if (std::empty(paused))
-//|         {
-// SAFETY: this is the live Impl on the curl thread.
-if unsafe { (*this).paused_easy_handles.is_empty() } {
-//|             return;
-return;
-//|         }
+impl Task {
+    fn bind_address(&self) -> Option<&Vec<u8>> {
+        match self.ip_proto {
+            tr_web__FetchOptions__IPProtocol::V4 => self.bind_v4.as_ref(),
+            tr_web__FetchOptions__IPProtocol::V6 => self.bind_v6.as_ref(),
+            _ => self.bind_v4.as_ref().or(self.bind_v6.as_ref()),
+        }
+    }
 }
-//|
-//|         auto const now = tr_time_msec();
-let now = tr_time_msec();
-//|
-//|         for (auto it = std::begin(paused); it != std::end(paused);)
-//|         {
-// [gap: stl map iterator; the iterator is the position in key order]
-{
-let mut it: usize = 0;
-// SAFETY: this is the live Impl; the length is read through this at every step, with no reference kept.
-while it != unsafe { (*this).paused_easy_handles.len() } {
-//|             if (it->second + BandwidthPauseMsec < now)
-//|             {
-// SAFETY: this is the live Impl; the entry at it is copied out so that no reference is held across curl_easy_pause.
-let (easy_key, paused_at) = unsafe {
-    let (k, v) = (*this).paused_easy_handles.iter().nth(it).unwrap();
-    (*k, *v)
-};
-if paused_at.wrapping_add(tr_web__Impl::BandwidthPauseMsec as u64) < now {
-//|                 // N.B. The paused handles map iterator *MUST* be erased before calling `curl_easy_pause`,
-//|                 // because `curl_easy_pause` may call the write callback synchronously, which might
-//|                 // try to insert this easy handle back into the paused handles map.
-//|                 auto* const easy = it->first;
-let easy = easy_key;
-//|                 it = paused.erase(it);
-// SAFETY: this is the live Impl; easy is a key read from the map just above.
-unsafe { (*this).paused_easy_handles.remove(&easy); } // `it` now designates the element after the erased one
-//|                 curl_easy_pause(easy, CURLPAUSE_CONT);
-// SAFETY: easy is a live easy handle that was paused by onDataReceived; libcurl contract.
-unsafe { curl_easy_pause(easy, CURLPAUSE_CONT as i32) };
-//|             }
-//|             else
-//|             {
-} else {
-//|                 ++it;
-it = it.wrapping_add(1);
-//|             }
+
+struct State {
+    queued: VecDeque<Task>,
+    /// the number of tasks the curl thread runs (the transfers themselves live on that thread)
+    running: usize,
 }
-//|         }
-} }
-//|     }
-} }
-//|
-//|     void remove_task(Task const& task)
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.017]
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; only individual fields are accessed, the task lists under tasks_mutex_.
-    pub unsafe fn remove_task(this: *mut tr_web__Impl, task: *const tr_web__Impl__Task) -> Option<tr_web__Impl__Task> {
-//|         auto const lock = std::unique_lock{ tasks_mutex_ };
-// SAFETY: the mutex is boxed in the live Impl and only read; the guard does not borrow the whole Impl.
-let lock = unsafe { (*this).tasks_mutex_.lock() };
-//|
-//|         auto const iter = std::find(std::begin(running_tasks_), std::end(running_tasks_), task);
-// SAFETY: task points into running_tasks_ or is a live task of the caller; it is not freed before the comparison ends.
-let iter = (*this).running_tasks_.iter().position(|e| e.operator_eq(unsafe { &*task })).unwrap_or((*this).running_tasks_.len());
-//|         TR_ASSERT(iter != std::end(running_tasks_));
-TR_ASSERT!(iter != (*this).running_tasks_.len());
-//|         if (iter == std::end(running_tasks_))
-//|         {
-if iter == (*this).running_tasks_.len() {
-//|             return;
-return None;
-//|         }
+impl State {
+    fn is_idle(&self) -> bool {
+        self.queued.is_empty() && self.running == 0
+    }
 }
-//|
-//|         iter->done();
-(*this).running_tasks_.iter_mut().nth(iter).unwrap().done();
-//|         running_tasks_.erase(iter);
-// [gap: stl list erase; the node at position iter is split off, dropped and the rest re-appended]
-let mut tail = (*this).running_tasks_.split_off(iter);
-let removed = tail.pop_front();
-(*this).running_tasks_.append(&mut tail);
-return removed;
-//|     }
-} }
-//|
-//|     void timeout_task(Task& task)
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.017]
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl and task a live task of running_tasks_.
-    pub unsafe fn timeout_task(this: *mut tr_web__Impl, task: *mut tr_web__Impl__Task) -> Option<tr_web__Impl__Task> {
-//|         task.response.status = 408; // request timed out
-// SAFETY: task points to a live task in running_tasks_.
-unsafe { (*task).response.status = 408; } // request timed out
-//|         task.response.did_timeout = true;
-// SAFETY: task points to a live task in running_tasks_.
-unsafe { (*task).response.did_timeout = true; }
-//|         remove_task(task);
-return tr_web__Impl::remove_task(this, task);
-//|     }
-} }
-//|
-//|     // the thread started by Impl.curl_thread runs this function
-//|     void curlThreadFunc()
-//|     {
-impl tr_web__Impl {
-// [deviation: web.024]
-// SAFETY: this is the live Impl, which ~Impl joins before it is freed; the thread reaches it only through short reborrows, never a whole-object &mut kept across a call.
-    pub unsafe fn curlThreadFunc(this: *mut tr_web__Impl) {
-//|         auto const multi = curl_helpers::multi_unique_ptr{ curl_multi_init() };
-// SAFETY: curl_multi_init has no preconditions; the handle is owned by the guard.
-let multi = curl_helpers::multi_unique_ptr::new(unsafe { curl_multi_init() });
-//|
-//|         auto repeats = unsigned{};
-let mut repeats: u32 = 0;
-// [deviation: web.027]
-// BUG-40 (NW-B2): without a multi handle no task can run; tasks queued meanwhile are failed at once
-if multi.get().is_null() {
-tr_logAddError!(b"curl_multi_init failed; web requests will fail".to_vec());
+
+struct Shared {
+    mediator: MediatorRef,
+    config: Config,
+    // if unset: steady-state, all is good
+    // if set: do not accept new tasks
+    // if set and deadline reached: kill all remaining tasks
+    deadline: AtomicI64,
+    state: Mutex<State>,
+    queued_tasks_cv: Condvar,
 }
-//|         for (;;)
-//|         {
-loop {
-//|             if (deadline_reached())
-//|             {
-// SAFETY: this is the live Impl (see the function note above).
-if unsafe { tr_web__Impl::deadline_reached(this) } {
-//|                 while (!std::empty(running_tasks_))
-//|                 {
-// [upstream-bug: UB-web-002]
-// SAFETY: this is the live Impl (see the function note above); the list is read without tasks_mutex_, as upstream.
-while unsafe { !(*this).running_tasks_.is_empty() } {
-//|                     auto& task = running_tasks_.front();
-// [deviation: web.018]
-// SAFETY: this is the live Impl; the pointer is used only while the task stays in running_tasks_.
-let task: *mut tr_web__Impl__Task = unsafe { (*this).running_tasks_.front_mut().unwrap() as *mut tr_web__Impl__Task };
-//|                     curl_multi_remove_handle(multi.get(), task.easy());
-// SAFETY: task points to the live front task of running_tasks_ and multi is a live multi handle; libcurl contract.
-unsafe { curl_multi_remove_handle(multi.get(), (*task).easy()) };
-//|                     timeout_task(task);
-// SAFETY: this is the live Impl; the removed task is dropped after the borrow of the Impl ends.
-let removed = unsafe { tr_web__Impl::timeout_task(this, task) };
-drop(removed);
-//|                 }
+impl Shared {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn deadline_exists(&self) -> bool {
+        self.deadline.load(Ordering::SeqCst) != 0
+    }
+    fn deadline_reached(&self) -> bool {
+        self.deadline_exists() && self.deadline.load(Ordering::SeqCst) <= self.mediator.get().now()
+    }
 }
-//|             }
+
+/// What one transfer needs while libcurl runs it; lives inside the easy handle (the libcurl callbacks reach it).
+struct TransferState {
+    url: Vec<u8>,
+    has_range: bool,
+    speed_limit_tag: Option<i32>,
+    sndbuf: Option<i32>,
+    rcvbuf: Option<i32>,
+    on_data_received: Option<CurlThreadCallback>,
+    body: Vec<u8>,
+    /// the status code of the latest response head seen (0 until one arrives): CURLINFO_RESPONSE_CODE as the write callback needs it
+    status: i64,
+    /// when the transfer was paused for bandwidth (None: not paused)
+    paused_at: Option<u64>,
 }
-//|
-//|             if (auto lock = std::unique_lock{ tasks_mutex_ }; lock.owns_lock())
-//|             {
-let mut failed_tasks: std::collections::LinkedList<tr_web__Impl__Task> = std::collections::LinkedList::new();
-{
-// [deviation: web.019]
-// SAFETY: the mutex is boxed in the live Impl, so its address is stable and the guard does not borrow the Impl.
-let mutex: *const shim::Mutex = unsafe { &*(*this).tasks_mutex_ as *const shim::Mutex };
-// SAFETY: mutex is the live boxed mutex of this Impl.
-let mut lock = unsafe { (*mutex).lock() };
-if lock.owns_lock() {
-//|                 auto const stop_waiting = [this]()
-//|                 {
-let stop_waiting = || {
-//|                     return !is_idle() || deadline_exists();
-// SAFETY: this is the live Impl and the lock is held, so the task lists do not change.
-return unsafe { !tr_web__Impl::is_idle_locked(this) || tr_web__Impl::deadline_exists(this) };
-//|                 };
-};
-//|
-//|                 // A pending shutdown ends the wait so that the loop reaches
-//|                 // the exit check below.
-//|                 // The timeout keeps libcurl's connection cache serviced
-//|                 // while no tasks are running.
-//|                 static auto constexpr IdleUpkeepInterval = std::chrono::seconds{ 1 };
-const IdleUpkeepInterval: seconds = seconds(1);
-//|                 if (!stop_waiting())
-//|                 {
-if !stop_waiting() {
-//|                     queued_tasks_cv_.wait_for(lock, IdleUpkeepInterval, stop_waiting);
-// SAFETY: this is the live Impl; the condvar is waited on with the lock it guards.
-unsafe { (*this).queued_tasks_cv_.wait_for(&mut lock, IdleUpkeepInterval, stop_waiting) };
-//|                 }
+
+/// The libcurl callbacks of every easy handle. The transfer state is replaced for each use of a pooled handle.
+struct TaskHandler {
+    shared: Arc<Shared>,
+    transfer: Option<TransferState>,
 }
-//|
-//|                 if (deadline_exists() && is_idle())
-//|                 {
-// SAFETY: this is the live Impl and the lock is held.
-if unsafe { tr_web__Impl::deadline_exists(this) && tr_web__Impl::is_idle_locked(this) } {
-//|                     break;
-break;
-//|                 }
+impl Handler for TaskHandler {
+    fn write(&mut self, data: &[u8]) -> Result<usize, WriteError> {
+        let bytes_used = data.len();
+        let Some(t) = self.transfer.as_mut() else { return Ok(bytes_used) };
+        if t.has_range {
+            // Test for webservers that don't support partial-content, see GH #4595
+            let code = t.status;
+            if code != NoResponseCode && code != PartialContentResponseCode {
+                tr_logAddWarn!(shim::fmt_runtime(
+                    __!(b"Couldn't fetch '{url}': expected HTTP response code {expected_code}, got {actual_code}"),
+                    &[("url", &B(&t.url)), ("expected_code", &PartialContentResponseCode), ("actual_code", &code)]
+                ));
+                // Tell curl to error out. Returning anything that's not `bytes_used` signals an error and causes the
+                // transfer to be aborted w/CURLE_WRITE_ERROR.
+                return Ok(bytes_used + 1);
+            }
+        }
+        if let Some(tag) = t.speed_limit_tag {
+            // If this is more bandwidth than is allocated for this tag, then pause the transfer for a tick. curl will
+            // deliver `data` again when the transfer is unpaused.
+            if self.shared.mediator.get().clamp(tag, bytes_used) < bytes_used {
+                t.paused_at.get_or_insert_with(tr_time_msec);
+                return Err(WriteError::Pause);
+            }
+        }
+        t.body.extend_from_slice(data);
+        tr_logAddTrace!(bformat!("wrote {} bytes to task {:p}'s buffer", bytes_used, t as *const TransferState));
+        if let Some(cb) = t.on_data_received.as_mut() {
+            (cb.0)(bytes_used);
+        }
+        Ok(bytes_used)
+    }
+
+    // [deviation: web.604]
+    fn header(&mut self, data: &[u8]) -> bool {
+        if let (Some(t), Some(code)) = (self.transfer.as_mut(), status_of_head_line(data)) {
+            t.status = code;
+        }
+        true
+    }
+
+    // [deviation: web.603]
+    /// Replaces the sockopt callback: the socket is created as libcurl would, then the buffer sizes are suggested
+    /// (the results are ignored: they are suggestions rather than hard requirements, and it's OK for them to fail).
+    fn open_socket(&mut self, family: c_int, socktype: c_int, protocol: c_int) -> Option<curl_sys::curl_socket_t> {
+        let sock = socket2::Socket::new(family.into(), socktype.into(), Some(protocol.into())).ok()?;
+        if let Some(t) = &self.transfer {
+            if let Some(buf) = t.sndbuf.and_then(|b| usize::try_from(b).ok()) {
+                let _ = sock.set_send_buffer_size(buf);
+            }
+            if let Some(buf) = t.rcvbuf.and_then(|b| usize::try_from(b).ok()) {
+                let _ = sock.set_recv_buffer_size(buf);
+            }
+        }
+        Some(sock.into_raw_fd())
+    }
 }
-//|
-// [deviation: web.027]
-// BUG-40 (NW-B2): no multi handle, so nothing queued can run: take the queued tasks out to fail them below, outside the lock
-if multi.get().is_null() {
-// SAFETY: this is the live Impl and the lock is held, which guards queued_tasks_.
-unsafe { failed_tasks.append(&mut (*this).queued_tasks_) };
+
+/// The status code of an HTTP status line ("HTTP/1.1 206 Partial Content", "HTTP/2 200"), None for any other header line.
+fn status_of_head_line(line: &[u8]) -> Option<i64> {
+    let rest = line.strip_prefix(b"HTTP/")?;
+    let after_version = &rest[rest.iter().position(|b| *b == b' ')?..];
+    let digits: Vec<u8> = after_version.iter().skip_while(|b| **b == b' ').take_while(|b| b.is_ascii_digit()).copied().collect();
+    std::str::from_utf8(&digits).ok()?.parse().ok()
 }
-//|                 // add queued tasks
-//|                 if (!std::empty(queued_tasks_))
-//|                 {
-// SAFETY: this is the live Impl and the lock is held.
-if unsafe { !(*this).queued_tasks_.is_empty() } {
-//|                     for (auto& task : queued_tasks_)
-//|                     {
-// [deviation: web.020]
-// SAFETY: queued_tasks_ is a field of the live Impl; the list is re-read through this pointer at every step.
-let queued: *mut std::collections::LinkedList<tr_web__Impl__Task> = unsafe { &mut (*this).queued_tasks_ as *mut std::collections::LinkedList<tr_web__Impl__Task> };
-let mut i: usize = 0;
-// SAFETY: queued is a live field pointer of the Impl.
-while i < unsafe { (*queued).len() } {
-    // SAFETY: i is below len, so the element exists; it is re-derived from the list on every step.
-    let task: *mut tr_web__Impl__Task = unsafe { (*queued).iter_mut().nth(i).unwrap() as *mut tr_web__Impl__Task };
-//|                         initEasy(task);
-    // SAFETY: this is the live Impl and task is a live element of its queue, which initEasy leaves in place.
-    unsafe { tr_web__Impl::initEasy(this, &mut *task) };
-//|                         curl_multi_add_handle(multi.get(), task.easy());
-    // SAFETY: multi is a live multi handle and task.easy() a live easy handle initialised above; libcurl contract.
-    unsafe { curl_multi_add_handle(multi.get(), (*task).easy()) };
-//|                     }
-    i = i.wrapping_add(1);
+
+/// The libcurl share handle: cookies, DNS, TLS sessions, connections and the public-suffix list are shared by all easy
+/// handles of one web object, which all run on the curl thread. Do *not* share the HSTS cache:
+/// https://github.com/transmission/transmission/issues/5199
+/// The curl crate has no share API, so this is the one raw corner of the file.
+struct Share(*mut curl_sys::CURLSH);
+impl Share {
+    fn new() -> Self {
+        // The values of curl_lock_data; the PSL one is not exported by curl-sys. An option an old libcurl does not know is refused and ignored.
+        const SHARED: [c_int; 5] = [
+            curl_sys::CURL_LOCK_DATA_COOKIE as c_int,
+            curl_sys::CURL_LOCK_DATA_DNS as c_int,
+            curl_sys::CURL_LOCK_DATA_SSL_SESSION as c_int,
+            curl_sys::CURL_LOCK_DATA_CONNECT as c_int,
+            6, // CURL_LOCK_DATA_PSL
+        ];
+        // SAFETY: plain libcurl calls on the handle `curl_share_init` just returned (null is checked); the handle is owned by `Share`.
+        unsafe {
+            let sh = curl_sys::curl_share_init();
+            if !sh.is_null() {
+                for data in SHARED {
+                    curl_sys::curl_share_setopt(sh, curl_sys::CURLSHOPT_SHARE, data);
+                }
+            }
+            Self(sh)
+        }
+    }
+    fn attach<H>(&self, easy: &Easy2<H>) {
+        if !self.0.is_null() {
+            // SAFETY: easy.raw() is a live easy handle; the share handle outlives every handle of the worker (field order of `Worker`).
+            unsafe { curl_sys::curl_easy_setopt(easy.raw(), curl_sys::CURLOPT_SHARE, self.0) };
+        }
+    }
 }
-//|
-//|                     running_tasks_.splice(std::end(running_tasks_), queued_tasks_);
-// [gap: stl list splice; append moves every node without moving the tasks' contents]
-// SAFETY: this is the live Impl; running_tasks_ and queued_tasks_ are distinct fields.
-unsafe { (*this).running_tasks_.append(&mut (*this).queued_tasks_) };
-//|                 }
+impl Drop for Share {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: the handle is owned by this guard; every easy handle that used it is gone (field order of `Worker`).
+            let status = unsafe { curl_sys::curl_share_cleanup(self.0) };
+            TR_ASSERT!(status == curl_sys::CURLSHE_OK);
+        }
+    }
 }
-//|             }
-} }
-//|
-//|             resumePausedTasks();
-if !failed_tasks.is_empty() {
-for task in failed_tasks.iter_mut() {
-task.done();
+
+struct Running {
+    handle: Easy2Handle<TaskHandler>,
+    host: Vec<u8>,
+    done_func: Option<tr_web__FetchDoneFunc>,
+    timeout_secs: seconds,
 }
-failed_tasks.clear();
-continue;
+
+/// How a running transfer ends.
+enum End {
+    Finished,
+    TimedOut,
 }
-// SAFETY: this is the live Impl, used on the curl thread only.
-unsafe { tr_web__Impl::resumePausedTasks(this) };
-//|
-//|             // Adapted from https://curl.se/libcurl/c/curl_multi_wait.html docs.
-//|             // 'numfds' being zero means either a timeout or no file descriptors to
-//|             // wait for. Try timeout on first occurrence, then assume no file
-//|             // descriptors and no file descriptors to wait for means wait for 100
-//|             // milliseconds.
-//|             auto numfds = int{};
-let mut numfds: i32 = 0;
-//|             curl_multi_wait(multi.get(), nullptr, 0, 1000, &numfds);
-// SAFETY: multi is a live multi handle and numfds a live int; libcurl contract.
-unsafe { curl_multi_wait(multi.get(), std::ptr::null_mut(), 0, 1000, &mut numfds) };
-//|             if (numfds == 0)
-//|             {
-if numfds == 0 {
-//|                 ++repeats;
-repeats = repeats.wrapping_add(1);
-//|                 if (repeats > 1U)
-//|                 {
-if repeats > 1 {
-//|                     std::this_thread::sleep_for(100ms);
-sleep_for(milliseconds(100));
-//|                 }
+
+/// Everything the curl thread owns. The fields are declared in the order they must be dropped: the transfers and the
+/// pooled easy handles first, then the multi handle, then the share handle they use.
+struct Worker {
+    running: BTreeMap<usize, Running>,
+    pool: HashMap<Vec<u8>, Vec<Easy2<TaskHandler>>>,
+    multi: Multi,
+    share: Share,
+    shared: Arc<Shared>,
+    next_token: usize,
 }
-//|             }
-//|             else
-//|             {
-} else {
-//|                 repeats = 0;
-repeats = 0;
-//|             }
+
+impl Worker {
+    // [deviation: web.601]
+    fn new(shared: Arc<Shared>) -> Self {
+        Self { running: BTreeMap::new(), pool: HashMap::new(), multi: Multi::new(), share: Share::new(), shared, next_token: 0 }
+    }
+
+    /// The pooled easy handle of the task's host, or a new one.
+    fn get_easy(&mut self, host: &[u8]) -> Easy2<TaskHandler> {
+        match self.pool.get_mut(host).and_then(Vec::pop) {
+            Some(easy) => easy,
+            None => Easy2::new(TaskHandler { shared: self.shared.clone(), transfer: None }),
+        }
+    }
+
+    /// Sets up the easy handle for the task and adds it to the multi handle; a task that cannot be added ends at once.
+    fn start(&mut self, mut task: Task) {
+        let mut easy = self.get_easy(&task.host);
+        self.init_easy(&mut easy, &task);
+        let mut body = Vec::new();
+        if let Some((first, last)) = task.range {
+            // preallocate the response body buffer
+            let _ = body.try_reserve(usize::try_from(last.wrapping_add(1).wrapping_sub(first)).unwrap_or(0));
+        }
+        easy.get_mut().transfer = Some(TransferState {
+            url: task.url.clone(),
+            has_range: task.range.is_some(),
+            speed_limit_tag: task.speed_limit_tag,
+            sndbuf: task.sndbuf,
+            rcvbuf: task.rcvbuf,
+            on_data_received: task.on_data_received.take(),
+            body,
+            status: NoResponseCode,
+            paused_at: None,
+        });
+        let token = self.next_token;
+        self.next_token = self.next_token.wrapping_add(1);
+        match self.multi.add2(easy) {
+            Ok(mut handle) => {
+                let _ = handle.set_token(token);
+                self.running.insert(token, Running { handle, host: task.host, done_func: task.done_func.take(), timeout_secs: task.timeout_secs });
+            }
+            Err(_) => {
+                // [deviation: web.607]
+                // libcurl refused the handle (the handle is gone with the error): the task can never run, so it ends like a failed connect
+                self.complete(task.done_func.take(), tr_web__FetchResponse::new());
+            }
+        }
+    }
+
+    fn init_easy(&self, e: &mut Easy2<TaskHandler>, task: &Task) {
+        let cfg = &self.shared.config;
+        self.share.attach(e);
+        let _ = e.dns_cache_timeout(Duration::from_secs(DnsCacheTimeoutSecs));
+        let _ = e.autoreferer(true);
+        let _ = e.accept_encoding("");
+        let _ = e.follow_location(true);
+        let _ = e.max_redirections(MaxRedirects);
+        let _ = e.ip_resolve(match task.ip_proto {
+            tr_web__FetchOptions__IPProtocol::V4 => IpResolve::V4,
+            tr_web__FetchOptions__IPProtocol::V6 => IpResolve::V6,
+            _ => IpResolve::Any,
+        });
+        // A new or reset handle has no CA file and path of its own, which is what an unverified transfer wants
+        if !cfg.curl_ssl_verify {
+            let _ = e.ssl_verify_host(false);
+            let _ = e.ssl_verify_peer(false);
+        } else if !cfg.curl_ca_bundle.is_empty() {
+            let _ = e.cainfo(as_path(&cfg.curl_ca_bundle));
+        }
+        if !cfg.curl_proxy_ssl_verify {
+            let _ = e.proxy_ssl_verify_host(false);
+            let _ = e.proxy_ssl_verify_peer(false);
+        } else if !cfg.curl_ca_bundle.is_empty() {
+            let _ = e.proxy_cainfo(&as_str(&cfg.curl_ca_bundle));
+        }
+        if !cfg.user_agent.is_empty() {
+            let _ = e.useragent(&as_str(&cfg.user_agent));
+        }
+        // [deviation: web.605]
+        let _ = e.timeout(Duration::from_secs(u64::try_from(task.timeout_secs.count()).unwrap_or(0)));
+        let _ = e.url(&as_str(&task.url));
+        let _ = e.verbose(cfg.curl_verbose);
+        if let Some(addr) = task.bind_address() {
+            let _ = e.interface(&as_str(addr));
+        }
+        if let Some(cookies) = &task.cookies {
+            let _ = e.cookie(&as_str(cookies));
+        }
+        if !cfg.cookie_file.is_empty() {
+            let _ = e.cookie_file(as_path(&cfg.cookie_file));
+        }
+        // a null proxy (none from the mediator) lets libcurl use its own defaults: what a new or reset handle does
+        if let Some(proxy_url) = &task.proxy_url {
+            let _ = e.proxy(&as_str(proxy_url));
+        }
+        if let Some((first, last)) = task.range {
+            // don't bother asking the server to compress webseed fragments
+            let _ = e.accept_encoding("identity");
+            let _ = e.http_content_decoding(false);
+            // set the range request
+            let _ = e.range(&format!("{first}-{last}"));
+        }
+        if cfg.curl_avoid_http2 {
+            let _ = e.http_version(HttpVersion::V11);
+        }
+    }
+
+    /// Hands the response to the mediator (it runs the done function) and takes the task out of the running count.
+    fn complete(&self, done_func: Option<tr_web__FetchDoneFunc>, response: tr_web__FetchResponse) {
+        if let Some(func) = done_func {
+            self.shared.mediator.get().run(func, response);
+        }
+        let mut st = self.shared.lock();
+        st.running = st.running.saturating_sub(1);
+    }
+
+    /// Ends the transfer: reads its result, removes it from the multi handle, runs its done function and pools the easy handle.
+    fn end(&mut self, token: usize, how: End) {
+        let Some(Running { mut handle, host, done_func, timeout_secs }) = self.running.remove(&token) else { return };
+        let mut response = tr_web__FetchResponse::new();
+        match how {
+            End::Finished => {
+                response.status = handle.response_code().map_or(0, i64::from);
+                let req_bytes_sent = handle.request_size().unwrap_or(0);
+                let total_time = handle.total_time().unwrap_or_default();
+                response.did_connect = response.status > 0 || req_bytes_sent > 0;
+                response.did_timeout = response.status == 0 && total_time.as_secs_f64() >= timeout_secs.count() as f64;
+                response.primary_ip = handle.primary_ip().ok().flatten().unwrap_or("").as_bytes().to_vec();
+            }
+            End::TimedOut => {
+                response.status = 408; // request timed out
+                response.did_timeout = true;
+            }
+        }
+        if let Some(t) = handle.get_mut().transfer.take() {
+            response.body = t.body;
+        }
+        let removed = self.multi.remove2(handle);
+        self.complete(done_func, response);
+        if let Ok(mut easy) = removed {
+            // keep the easy handle for the next fetch to this host
+            easy.reset();
+            self.pool.entry(host).or_default().push(easy);
+        }
+    }
+
+    fn resume_paused_tasks(&mut self) {
+        let now = tr_time_msec();
+        for running in self.running.values_mut() {
+            let due = running.handle.get_ref().transfer.as_ref().and_then(|t| t.paused_at).is_some_and(|at| at.wrapping_add(BandwidthPauseMsec) < now);
+            if due {
+                // N.B. The pause mark *MUST* be cleared before unpausing, because unpausing may call the write
+                // callback synchronously, which might pause the transfer again.
+                if let Some(t) = running.handle.get_mut().transfer.as_mut() {
+                    t.paused_at = None;
+                }
+                let _ = running.handle.unpause_write();
+            }
+        }
+    }
+
+    /// The thread started by `tr_web::create` runs this function.
+    fn run(&mut self) {
+        let mut repeats: u32 = 0;
+        loop {
+            if self.shared.deadline_reached() {
+                while let Some(token) = self.running.keys().next().copied() {
+                    self.end(token, End::TimedOut);
+                }
+            }
+
+            let queued = {
+                let shared = self.shared.clone();
+                let mut st = shared.lock();
+                // is_idle() tests under the lock, deadline_exists() is atomic: a store of the deadline is made under the lock too
+                if st.is_idle() && !shared.deadline_exists() {
+                    st = shared.queued_tasks_cv.wait_timeout_while(st, IdleUpkeepInterval, |st| st.is_idle() && !shared.deadline_exists()).unwrap_or_else(PoisonError::into_inner).0;
+                }
+                if shared.deadline_exists() && st.is_idle() {
+                    break;
+                }
+                // add queued tasks (the running count rises under the lock, so the web object never looks idle in between)
+                let queued = std::mem::take(&mut st.queued);
+                st.running += queued.len();
+                queued
+            };
+            for task in queued {
+                self.start(task);
+            }
+
+            self.resume_paused_tasks();
+
+            // Adapted from https://curl.se/libcurl/c/curl_multi_wait.html docs. 'numfds' being zero means either a
+            // timeout or no file descriptors to wait for. Try timeout on first occurrence, then assume no file
+            // descriptors and no file descriptors to wait for means wait for 100 milliseconds.
+            let numfds = self.multi.wait(&mut [], Duration::from_millis(1000)).unwrap_or(0);
+            if numfds == 0 {
+                repeats = repeats.wrapping_add(1);
+                if repeats > 1 {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            } else {
+                repeats = 0;
+            }
+
+            // nonblocking update of the tasks
+            let _ = self.multi.perform();
+
+            // process any tasks that just finished
+            let mut finished = Vec::new();
+            self.multi.messages(|msg| {
+                if msg.result().is_some() {
+                    if let Ok(token) = msg.token() {
+                        finished.push(token);
+                    }
+                }
+            });
+            for token in finished {
+                self.end(token, End::Finished);
+            }
+        }
+    }
 }
-//|
-//|             // nonblocking update of the tasks
-//|             auto n_running = int{};
-let mut n_running: i32 = 0;
-//|             curl_multi_perform(multi.get(), &n_running);
-// SAFETY: multi is a live multi handle and n_running a live int; libcurl contract.
-unsafe { curl_multi_perform(multi.get(), &mut n_running) };
-//|
-//|             // process any tasks that just finished
-//|             CURLMsg* msg = nullptr;
-let mut msg: *mut CURLMsg = std::ptr::null_mut();
-//|             auto unused = int{};
-let mut unused: i32 = 0;
-//|             while ((msg = curl_multi_info_read(multi.get(), &unused)) != nullptr)
-//|             {
-while {
-    // SAFETY: multi is a live multi handle and unused a live int; libcurl contract.
-    msg = unsafe { curl_multi_info_read(multi.get(), &mut unused) };
-    !msg.is_null()
-} {
-//|                 if (msg->msg == CURLMSG_DONE && msg->easy_handle != nullptr)
-//|                 {
-// SAFETY: msg is the non-null message libcurl just returned.
-if unsafe { (*msg).msg == CURLMSG_DONE && !(*msg).easy_handle.is_null() } {
-//|                     auto* const e = msg->easy_handle;
-// SAFETY: msg is the non-null message libcurl just returned.
-let e = unsafe { (*msg).easy_handle };
-//|
-//|                     Task* task = nullptr;
-let mut task: *mut tr_web__Impl__Task = std::ptr::null_mut();
-//|                     curl_easy_getinfo(e, CURLINFO_PRIVATE, &task);
-// SAFETY: e is a live easy handle whose CURLOPT_PRIVATE was set to a task pointer in initEasy.
-unsafe { curl_easy_getinfo(e, CURLINFO_PRIVATE, &mut task as *mut *mut tr_web__Impl__Task) };
-//|
-//|                     auto req_bytes_sent = long{};
-let mut req_bytes_sent: i64 = 0;
-//|                     auto total_time = double{};
-let mut total_time: f64 = 0.0;
-//|                     char* primary_ip = nullptr;
-let mut primary_ip: *mut std::ffi::c_char = std::ptr::null_mut();
-//|                     curl_easy_getinfo(e, CURLINFO_REQUEST_SIZE, &req_bytes_sent);
-// SAFETY: e is a live easy handle and req_bytes_sent a live long; libcurl contract.
-unsafe { curl_easy_getinfo(e, CURLINFO_REQUEST_SIZE, &mut req_bytes_sent as *mut i64) };
-//|                     curl_easy_getinfo(e, CURLINFO_TOTAL_TIME, &total_time);
-// SAFETY: e is a live easy handle and total_time a live double; libcurl contract.
-unsafe { curl_easy_getinfo(e, CURLINFO_TOTAL_TIME, &mut total_time as *mut f64) };
-//|                     curl_easy_getinfo(e, CURLINFO_RESPONSE_CODE, &task->response.status);
-// SAFETY: e is a live easy handle and task points to its live task; libcurl contract.
-unsafe { curl_easy_getinfo(e, CURLINFO_RESPONSE_CODE, &mut (*task).response.status as *mut i64) };
-//|                     curl_easy_getinfo(e, CURLINFO_PRIMARY_IP, &primary_ip);
-// SAFETY: e is a live easy handle and primary_ip a live char*; libcurl contract.
-unsafe { curl_easy_getinfo(e, CURLINFO_PRIMARY_IP, &mut primary_ip as *mut *mut std::ffi::c_char) };
-//|                     task->response.did_connect = task->response.status > 0 || req_bytes_sent > 0;
-// SAFETY: task points to the live task of the finished easy handle.
-unsafe { (*task).response.did_connect = (*task).response.status > 0 || req_bytes_sent > 0; }
-//|                     task->response.did_timeout = task->response.status == 0 &&
-//|                         std::chrono::duration<double>(total_time) >= task->timeoutSecs();
-// [gap: chrono duration<double>; the elapsed seconds are compared as f64]
-// SAFETY: task points to the live task of the finished easy handle.
-unsafe { (*task).response.did_timeout = (*task).response.status == 0 && total_time >= ((*task).timeoutSecs().count() as f64); }
-//|                     task->response.primary_ip = primary_ip;
-// SAFETY: task points to the live task of the finished easy handle and primary_ip is the NUL-terminated string libcurl returned.
-unsafe { (*task).response.primary_ip = cstr_to_sv(primary_ip).to_vec(); }
-//|                     curl_multi_remove_handle(multi.get(), e);
-// SAFETY: multi is a live multi handle and e a handle added to it; libcurl contract.
-unsafe { curl_multi_remove_handle(multi.get(), e) };
-//|                     remove_task(*task);
-// SAFETY: this is the live Impl; the removed task is dropped after the borrow of the Impl ends.
-let removed = unsafe { tr_web__Impl::remove_task(this, task) };
-drop(removed);
-//|                 }
+
+// [deviation: web.602]
+fn as_str(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
+    String::from_utf8_lossy(bytes)
 }
-//|             }
+fn as_path(bytes: &[u8]) -> &std::path::Path {
+    std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(bytes))
 }
-//|         }
+
+pub struct tr_web {
+    shared: Arc<Shared>,
+    curl_thread: Option<std::thread::JoinHandle<()>>,
 }
-//|     }
-} }
-//|
-//|     curl_helpers::shared_unique_ptr const curlsh_{ curl_share_init() };
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|
-//|     std::map<std::string /*host*/, std::stack<curl_helpers::easy_unique_ptr>, std::less<>> easy_pool_;
-// [no-equivalent: field; see struct tr_web__Impl below]
-// [gap: stl stack; std::stack<T> is a Vec used through push/last_mut/pop]
-//|
-//|     std::mutex tasks_mutex_;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|     std::condition_variable queued_tasks_cv_;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|     std::list<Task> queued_tasks_;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|     std::list<Task> running_tasks_;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//|
-//|     CURLSH* shared()
-//|     {
-impl tr_web__Impl {
-    // [deviation: web.026]
-    // SAFETY: this is the live Impl; only the curlsh_ field is read.
-    pub unsafe fn shared(this: *mut tr_web__Impl) -> *mut CURLSH {
-//|         return curlsh_.get();
-return (*this).curlsh_.get();
-//|     }
-} }
-//|
-//|     void share_setopt()
-//|     {
-impl tr_web__Impl {
-    pub fn share_setopt(&mut self) {
-//|         // Do *not* share HSTS cache
-//|         // https://github.com/transmission/transmission/issues/5199
-//|
-//|         auto* const sh = shared();
-// SAFETY: self is the live Impl, not yet shared with any thread.
-let sh = unsafe { tr_web__Impl::shared(self) };
-//|         curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_COOKIE);
-// SAFETY: sh is the live share handle owned by curlsh_; libcurl contract.
-unsafe { curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_COOKIE as i32) };
-//|         curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS);
-// SAFETY: sh is the live share handle owned by curlsh_; libcurl contract.
-unsafe { curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_DNS as i32) };
-//| #if LIBCURL_VERSION_NUM >= 0x071700 /* 7.23.0 */
-// [no-equivalent: preprocessor directive]
-//|         curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION);
-// SAFETY: sh is the live share handle owned by curlsh_; libcurl contract.
-unsafe { curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_SSL_SESSION as i32) };
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| #if LIBCURL_VERSION_NUM >= 0x073900 /* 7.57.0 */
-// [no-equivalent: preprocessor directive]
-//|         curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT);
-// SAFETY: sh is the live share handle owned by curlsh_; libcurl contract.
-unsafe { curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_CONNECT as i32) };
-//| #endif
-// [no-equivalent: preprocessor directive]
-//| #if LIBCURL_VERSION_NUM >= 0x073D00 /* 7.61.0 */
-// [no-equivalent: preprocessor directive]
-//|         curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_PSL);
-// SAFETY: sh is the live share handle owned by curlsh_; libcurl contract.
-unsafe { curl_share_setopt(sh, CURLSHOPT_SHARE, CURL_LOCK_DATA_PSL as i32) };
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|     }
-} }
-//|
-//|     std::map<CURL*, uint64_t /*tr_time_msec()*/> paused_easy_handles;
-// [no-equivalent: field; see struct tr_web__Impl below]
-//| };
-// [gap: drop order; fields are declared in reverse of the C++ order so Rust drops them as ~Impl does]
-#[repr(C)]
-pub struct tr_web__Impl {
-    pub paused_easy_handles: std::collections::BTreeMap<*mut CURL, u64>,
-    pub running_tasks_: std::collections::LinkedList<tr_web__Impl__Task>,
-    pub queued_tasks_: std::collections::LinkedList<tr_web__Impl__Task>,
-    pub queued_tasks_cv_: shim::Condvar,
-    // [deviation: web.025]
-    pub tasks_mutex_: Box<shim::Mutex>,
-    pub easy_pool_: std::collections::BTreeMap<Vec<u8>, Vec<curl_helpers::easy_unique_ptr>>,
-    pub curlsh_: curl_helpers::shared_unique_ptr,
-    pub deadline_: std::sync::atomic::AtomicI64,
-    // [deviation: web.026]
-    pub curl_thread: *mut Option<std::thread::JoinHandle<()>>,
-    // [deviation: web.023]
-    pub curl_thread_id: std::sync::OnceLock<std::thread::ThreadId>,
-    pub user_agent: Vec<u8>,
-    pub cookie_file: Vec<u8>,
-    pub curl_ca_bundle: Vec<u8>,
-    pub mediator: *mut (dyn tr_web__Mediator + 'static),
-    pub curl_avoid_http2: bool,
-    pub curl_proxy_ssl_verify: bool,
-    pub curl_ssl_verify: bool,
-    pub curl_verbose: bool,
-}
-//|
-//| tr_web::tr_web(Mediator& mediator)
-//|     : impl_{ std::make_unique<Impl>(mediator) }
-//| {
+
 impl tr_web {
-    fn new(mediator: &mut dyn tr_web__Mediator) -> Self {
-let mut this = Self { impl_: tr_web__Impl::new(mediator) };
-//| }
-this
-} }
-//|
-//| // ~Impl() itself starts an immediate shutdown before joining the curl
-//| // thread, so there's nothing to do here beyond destroying the members
-//| tr_web::~tr_web() = default;
-// [deviation: web.026]
+    /// The libcurl version number the web layer runs on (announcer_http's workaround for libcurl before 7.77.0 reads it).
+    pub fn curl_version_num() -> u32 {
+        get_curl_version()
+    }
+
+    /// Note that tr_web does no management of the `mediator` reference. The caller must ensure `mediator` is valid and
+    /// threadsafe for tr_web's lifespan.
+    pub fn create(mediator: &mut dyn tr_web__Mediator) -> Box<tr_web> {
+        let curl_version_num = get_curl_version();
+        if curl_version_num == 0x080901 {
+            tr_logAddWarn!(__!(b"Consider upgrading your curl installation.").to_vec());
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"curl {curl_version} is prone to SIGPIPE crashes. {details_url}"), &[("curl_version", &B(b"8.9.1")), ("details_url", &B(b"https://github.com/transmission/transmission/issues/7035"))]));
+        }
+        if curl_version_num == 0x080B01 {
+            tr_logAddWarn!(__!(b"Consider upgrading your curl installation.").to_vec());
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"curl {curl_version} is prone to an eventfd double close vulnerability that might cause SIGABRT crashes for the transmission-daemon systemd service. {details_url}"), &[("curl_version", &B(b"8.11.1")), ("details_url", &B(b"https://curl.se/docs/CVE-2025-0665.html"))]));
+        }
+
+        let curl_ca_bundle = tr_env_get_string(b"CURL_CA_BUNDLE", b"");
+        let curl_ssl_verify = !tr_env_key_exists_cstr(c"TR_CURL_SSL_NO_VERIFY");
+        if curl_ssl_verify {
+            let bundle: &[u8] = if curl_ca_bundle.is_empty() { b"none" } else { &curl_ca_bundle };
+            tr_logAddInfo!(shim::fmt_runtime(__!(b"Will verify tracker certs using envvar CURL_CA_BUNDLE: {bundle}"), &[("bundle", &B(bundle))]));
+            tr_logAddInfo!(__!(b"NB: this only works if you built against libcurl with openssl or gnutls, NOT nss").to_vec());
+            tr_logAddInfo!(__!(b"NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors").to_vec());
+        }
+
+        let config = Config {
+            curl_verbose: tr_env_key_exists_cstr(c"TR_CURL_VERBOSE"),
+            curl_ssl_verify,
+            curl_proxy_ssl_verify: !tr_env_key_exists_cstr(c"TR_CURL_PROXY_SSL_NO_VERIFY"),
+            curl_avoid_http2: check_curl_gh10936() || check_curl_gh6312(),
+            curl_ca_bundle,
+            cookie_file: mediator.cookieFile().unwrap_or_default(),
+            user_agent: mediator.userAgent().map(<[u8]>::to_vec).unwrap_or_default(),
+        };
+        // SAFETY: only the borrow lifetime of the mediator is erased; the caller keeps it valid until the returned web object is dropped (upstream contract).
+        let mediator = MediatorRef(unsafe { std::mem::transmute::<&mut dyn tr_web__Mediator, *mut (dyn tr_web__Mediator + 'static)>(mediator) });
+        let shared = Arc::new(Shared { mediator, config, deadline: AtomicI64::new(0), state: Mutex::new(State { queued: VecDeque::new(), running: 0 }), queued_tasks_cv: Condvar::new() });
+        let thread_shared = shared.clone();
+        let curl_thread = std::thread::spawn(move || Worker::new(thread_shared).run());
+        Box::new(tr_web { shared, curl_thread: Some(curl_thread) })
+    }
+
+    pub fn fetch(&mut self, options: tr_web__FetchOptions) {
+        let shared = &*self.shared;
+        // BUG-15a (NW-B3): the mediator values are read here, before the queue lock is taken (the mediator may take the
+        // session lock; is_idle takes the queue lock under it)
+        let med = shared.mediator.get();
+        let (proxy_url, bind_v4, bind_v6) = (med.proxyUrl(), med.bind_address_V4(), med.bind_address_V6());
+        let parsed = tr_urlParse(&options.url);
+
+        let mut st = shared.lock();
+        if shared.deadline_exists() {
+            // no new tasks once shutdown has begun
+            return;
+        }
+        let tr_web__FetchOptions { url, done_func, cookies, range, speed_limit_tag, sndbuf, rcvbuf, timeout_secs, on_data_received, ip_proto } = options;
+        let Some(parsed) = parsed else {
+            // BUG-40 (NW-B2): a URL that does not parse can never be driven by libcurl; it completes at once with status 0
+            // and did_connect false, outside the lock (the done function may call fetch)
+            drop(st);
+            if let Some(func) = done_func {
+                med.run(func, tr_web__FetchResponse::new());
+            }
+            return;
+        };
+        // SAFETY: the host view points into `url`, which is alive here (parsed from it above).
+        let host = unsafe { &*parsed.host }.to_vec();
+        st.queued.push_back(Task {
+            url,
+            host,
+            done_func,
+            cookies,
+            range,
+            speed_limit_tag,
+            sndbuf,
+            rcvbuf,
+            timeout_secs,
+            on_data_received: on_data_received.map(CurlThreadCallback),
+            ip_proto,
+            proxy_url,
+            bind_v4,
+            bind_v6,
+        });
+        shared.queued_tasks_cv.notify_one();
+    }
+
+    /// Notify tr_web that it's going to be destroyed soon. New fetch() tasks will be rejected, but already-running tasks
+    /// are left alone so that they can finish until the deadline.
+    pub fn startShutdown(&mut self, deadline: milliseconds) {
+        // Set the deadline under the mutex. The curl thread tests the deadline to decide whether to sleep. An
+        // unsynchronized store could land between that test and the sleep and go unnoticed.
+        {
+            let _st = self.shared.lock();
+            self.shared.deadline.store(self.shared.mediator.get().now() + duration_cast::<seconds>(deadline).count(), Ordering::SeqCst);
+        }
+        self.shared.queued_tasks_cv.notify_one();
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.shared.lock().is_idle()
+    }
+}
+
+// startShutdown(0) itself starts an immediate shutdown before joining the curl thread; the members are then destroyed
 impl Drop for tr_web {
     fn drop(&mut self) {
-        // SAFETY: impl_ came from Impl::new and is destroyed exactly once, here; tr_web holds no reference into it.
-        unsafe { tr_web__Impl::destructor(self.impl_) };
+        self.startShutdown(milliseconds(0));
+        if let Some(thread) = self.curl_thread.take() {
+            thread.join().unwrap();
+        }
     }
 }
-//|
-//| std::unique_ptr<tr_web> tr_web::create(Mediator& mediator)
-//| {
-impl tr_web {
-    pub fn create(mediator: &mut dyn tr_web__Mediator) -> Option<Box<tr_web>> {
-//|     return std::unique_ptr<tr_web>(new tr_web(mediator));
-return Some(Box::new(tr_web::new(mediator)));
-//| }
-} }
-//|
-//| void tr_web::fetch(FetchOptions&& options)
-//| {
-impl tr_web {
-    pub fn fetch(&mut self, options: tr_web__FetchOptions) {
-//|     impl_->fetch(std::move(options));
-// SAFETY: impl_ is the live Impl owned by this tr_web; no whole-object reference to it exists.
-unsafe { tr_web__Impl::fetch(self.impl_, options) };
-//| }
-} }
-//|
-//| void tr_web::startShutdown(std::chrono::milliseconds deadline)
-//| {
-impl tr_web {
-    pub fn startShutdown(&mut self, deadline: milliseconds) {
-//|     impl_->startShutdown(deadline);
-// SAFETY: impl_ is the live Impl owned by this tr_web; no whole-object reference to it exists.
-unsafe { tr_web__Impl::startShutdown(self.impl_, deadline) };
-//| }
-} }
-//|
-//| bool tr_web::is_idle() const noexcept
-//| {
-impl tr_web {
-    pub fn is_idle(&self) -> bool {
-//|     return impl_->is_idle();
-// SAFETY: impl_ is the live Impl owned by this tr_web; no whole-object reference to it exists.
-return unsafe { tr_web__Impl::is_idle(self.impl_) };
-//| }
-} }
+
+#[cfg(test)]
+mod rw09_head_line_tests {
+    use super::status_of_head_line;
+
+    #[test]
+    fn status_lines_give_their_code_and_other_header_lines_none() {
+        assert_eq!(status_of_head_line(b"HTTP/1.1 206 Partial Content\r\n"), Some(206));
+        assert_eq!(status_of_head_line(b"HTTP/1.0 200 OK\r\n"), Some(200));
+        assert_eq!(status_of_head_line(b"HTTP/2 200 \r\n"), Some(200));
+        assert_eq!(status_of_head_line(b"HTTP/2 404\r\n"), Some(404));
+        assert_eq!(status_of_head_line(b"HTTP/1.1 100 Continue\r\n"), Some(100));
+        assert_eq!(status_of_head_line(b"HTTP/1.1\r\n"), None);
+        assert_eq!(status_of_head_line(b"HTTP/1.1 abc\r\n"), None);
+        assert_eq!(status_of_head_line(b"Content-Length: 5\r\n"), None);
+        assert_eq!(status_of_head_line(b"\r\n"), None);
+        assert_eq!(status_of_head_line(b""), None);
+    }
+}

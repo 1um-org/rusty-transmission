@@ -2876,10 +2876,9 @@ fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Box<
 //|         [](tr_web::FetchResponse const& r) { onPortTested(r); },
 //|         idle_data,
 //|     };
-    let mut options = tr_web__FetchOptions::new(
+    let mut options = tr_web__FetchOptions::with_closure(
         &url,
         owned_done(idle_data, onPortTested),
-        std::ptr::null_mut(),
         tr_web__FetchOptions::DefaultTimeoutSecs,
     );
 //|     options.timeout_secs = TimeoutSecs;
@@ -2901,7 +2900,7 @@ fn portTest(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Box<
 //|
 //| void onBlocklistFetched(tr_web::FetchResponse const& web_response)
 //| {
-fn onBlocklistFetched_owned(data: Box<tr_rpc_idle_data>, web_response: &tr_web__FetchResponse) {
+pub(crate) fn onBlocklistFetched_owned(data: Box<tr_rpc_idle_data>, web_response: &tr_web__FetchResponse) {
 //|     using namespace JsonRpc;
     // [no-equivalent: using-directive]
 //|
@@ -3034,13 +3033,6 @@ fn onBlocklistFetched_owned(data: Box<tr_rpc_idle_data>, web_response: &tr_web__
     tr_rpc_idle_done(data, Error::SUCCESS, &[]);
 //| }
 }
-/// Entry point for callers that carry the idle record in `FetchResponse::user_data` (the BUG-20 GR test in the held
-/// tests/rpc_test.rs); takes over that `Box::into_raw` pointer. Production passes the owned record through the closure.
-pub(crate) fn onBlocklistFetched(web_response: &tr_web__FetchResponse) {
-    // SAFETY: user_data is a Box<tr_rpc_idle_data> leaked with Box::into_raw by the caller, which hands it over here exactly once
-    let data = unsafe { Box::from_raw(web_response.user_data as *mut tr_rpc_idle_data) };
-    onBlocklistFetched_owned(data, web_response);
-}
 //|
 //| void blocklistUpdate(tr_session* session, tr_variant::Map const& /*args_in*/, struct tr_rpc_idle_data* idle_data)
 //| {
@@ -3052,10 +3044,9 @@ fn blocklistUpdate(session: *mut tr_session, args_in: &tr_variant__Map, idle_dat
 //|             idle_data,
 //|         });
     let url = session_ref(session).blocklistUrl();
-    let options = tr_web__FetchOptions::new(
+    let options = tr_web__FetchOptions::with_closure(
         url,
         owned_done(idle_data, onBlocklistFetched_owned),
-        std::ptr::null_mut(),
         tr_web__FetchOptions::DefaultTimeoutSecs,
     );
     // SAFETY: session is the live session (raw receiver, D-115 a1)
@@ -3469,10 +3460,9 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Bo
 //|             [](tr_web::FetchResponse const& r) { onMetadataFetched(r); },
 //|             d,
 //|         };
-        let mut options = tr_web__FetchOptions::new(
+        let mut options = tr_web__FetchOptions::with_closure(
             filename,
             owned_done(d, onMetadataFetched),
-            std::ptr::null_mut(),
             tr_web__FetchOptions::DefaultTimeoutSecs,
         );
 //|         options.cookies = cookies;

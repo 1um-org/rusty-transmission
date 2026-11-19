@@ -628,8 +628,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|     auto mediator = Mediator{};
     let mut mediator = Mediator;
 //|     auto web = tr_web::create(mediator);
-    // [deviation: show.186] upstream dereferences the unique_ptr without a check; unwrap() panics on a null tr_web instead
-    let mut web = tr_web::create(&mut mediator).unwrap();
+    let mut web = tr_web::create(&mut mediator);
 //|
 //|     for (auto const& tracker : metainfo.announce_list())
 //|     {
@@ -683,8 +682,8 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
         });
 //|               nullptr,
 //|               TimeoutSecs });
-// [deviation: show.185] the fetch options are built with tr_web__FetchOptions::new and the callback is a boxed closure sending the response over a channel (show.252); the C++ aggregate passes nullptr user data
-        let options = tr_web__FetchOptions::new(scrape_url.sv(), done_func, std::ptr::null_mut(), TimeoutSecs);
+// [deviation: show.185] the fetch options are built with tr_web__FetchOptions::with_closure and the callback is a boxed closure sending the response over a channel (show.252); there is no user data slot
+        let options = tr_web__FetchOptions::with_closure(scrape_url.sv(), done_func, TimeoutSecs);
         web.fetch(options);
 //|         response_cv.wait(lock);
         // [deviation: show.252] a closed channel (the web thread dropped the callback without answering) counts as a failed fetch

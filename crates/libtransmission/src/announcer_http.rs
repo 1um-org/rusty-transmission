@@ -551,10 +551,9 @@ let (use_announce_ip, announce_ip) = unsafe {
     (session_ref.useAnnounceIP(), session_ref.announceIP())
 };
 //|     auto options = tr_web::FetchOptions{ url.sv(), onAnnounceDone, d };
-let mut options = tr_web__FetchOptions::new(
+let mut options = tr_web__FetchOptions::with_closure(
     url.sv(),
-    tr_web__FetchOptions::send_done({ let d = d.clone(); move |r: &tr_web__FetchResponse| announce_helpers::onAnnounceDone(&d, r) }),
-    std::ptr::null_mut(),
+    { let d = d.clone(); move |r: &tr_web__FetchResponse| announce_helpers::onAnnounceDone(&d, r) },
     tr_web__FetchOptions::DefaultTimeoutSecs,
 );
 //|     options.timeout_secs = TrAnnounceTimeoutSec;
@@ -584,7 +583,7 @@ let do_make_request = |protocol_name: &[u8], opt: tr_web__FetchOptions| {
 //|      */
 //|     static auto const use_curl_workaround = curl_version_info(CURLVERSION_NOW)->version_num < 0x074D00 /* 7.77.0 */;
 // [deviation: announcer_http.117]
-static use_curl_workaround: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| tr_web__Impl::get_curl_version() < 0x074D00);
+static use_curl_workaround: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| tr_web::curl_version_num() < 0x074D00);
 //|     if (use_curl_workaround || session->useAnnounceIP())
 //|     {
     if *use_curl_workaround || use_announce_ip {

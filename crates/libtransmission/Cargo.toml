@@ -11,10 +11,13 @@ name = "libtransmission"
 
 [dependencies]
 base64 = "0.22"
+curl = { version = "0.4", default-features = false }
+curl-sys = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 libc = "0.2"
 openssl = "0.10"
 paste = "1"
+socket2 = "0.6"
 tr-curl-sys = { path = "../tr-curl-sys" }
 tr-dht-sys = { path = "../tr-dht-sys" }
 tr-libevent-sys = { path = "../tr-libevent-sys" }

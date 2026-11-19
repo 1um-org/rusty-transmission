@@ -29,23 +29,20 @@ fn bug54_web_deadline_releases_is_idle_with_a_silent_tracker() {
     let url = format!("http://127.0.0.1:{port}/announce");
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done2 = done.clone();
-    web.as_mut().unwrap().fetch(tr_web__FetchOptions::new(
+    web.fetch(tr_web__FetchOptions::with_closure(
         url.as_bytes(),
-        Box::new(move |_: &tr_web__FetchResponse| {
-            done2.store(true, std::sync::atomic::Ordering::SeqCst)
-        }),
-        std::ptr::null_mut(),
+        move |_: &tr_web__FetchResponse| done2.store(true, std::sync::atomic::Ordering::SeqCst),
         seconds(60),
     ));
     // wait until the request is really in flight (connected)
     let (_conn, _) = listener.accept().unwrap();
-    assert!(!web.as_ref().unwrap().is_idle());
+    assert!(!web.is_idle());
 
     let t0 = Instant::now();
-    web.as_mut().unwrap().startShutdown(milliseconds(2000));
+    web.startShutdown(milliseconds(2000));
     let mut idle_after = None;
     while t0.elapsed() < Duration::from_secs(20) {
-        if web.as_ref().unwrap().is_idle() {
+        if web.is_idle() {
             idle_after = Some(t0.elapsed());
             break;
         }

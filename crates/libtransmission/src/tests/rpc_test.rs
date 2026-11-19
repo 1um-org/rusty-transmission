@@ -1782,7 +1782,7 @@ TEST_F!(RpcTest, BlocklistGzipBombRejected, |this| {
     let bomb: &[u8] = include_bytes!("fixtures/blocklist_bomb_256mib_plus1.gz");
     let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let out2 = out.clone();
-    let data = Box::into_raw(Box::new(tr_rpc_idle_data {
+    let data = Box::new(tr_rpc_idle_data {
         id: tr_variant::default(),
         session: this.session_,
         args_out: tr_variant__Map::new(),
@@ -1792,12 +1792,11 @@ TEST_F!(RpcTest, BlocklistGzipBombRejected, |this| {
             *out2.borrow_mut() = serde.to_string(&resp);
         }),
         is_jsonrpc: false,
-    }));
+    });
     let mut resp = crate::web::tr_web__FetchResponse::new();
     resp.status = 200;
     resp.body = bomb.to_vec();
-    resp.user_data = data as *mut std::ffi::c_void;
-    onBlocklistFetched(&resp);
+    onBlocklistFetched_owned(data, &resp);
     let text = String::from_utf8_lossy(&out.borrow()).to_string();
     assert!(text.contains("blocklist too large"), "response: {}", text);
     assert!(!text.contains("blocklist_size")  && !text.contains("blocklist-size"), "response: {}", text);

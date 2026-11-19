@@ -522,7 +522,6 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
                 primary_ip: Vec::new(),
                 did_connect: true,
                 did_timeout: false,
-                user_data: std::ptr::null_mut(),
             };
 //|             options.done_func(response);
             (options.done_func.as_mut().unwrap())(&response);

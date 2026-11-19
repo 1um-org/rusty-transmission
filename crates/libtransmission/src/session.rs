@@ -8702,7 +8702,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).port_forwarding_ = <dyn tr_port_forwarding>::create(Box::new(tr_session__PortForwardingMediator::new(this)));
         (*this).ip_cache_ = Some(tr_ip_cache::create(Box::new(tr_session__IPCacheMediator::new(this))));
         (*this).web_mediator_ = tr_session__WebMediator::new(this);
-        (*this).web_ = tr_web::create(&mut (*this).web_mediator_);
+        (*this).web_ = Some(tr_web::create(&mut (*this).web_mediator_));
         (*this).cache = Some(Box::new(Cache::new(crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));
         (*this).announcer_udp_mediator_ = tr_session__AnnouncerUdpMediator::new(this);
         (*this).announcer_udp_ = <dyn tr_announcer_udp>::create(&mut (*this).announcer_udp_mediator_);

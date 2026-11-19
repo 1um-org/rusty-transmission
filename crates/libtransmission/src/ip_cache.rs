@@ -716,7 +716,7 @@ const IPProtocolMap: [tr_web__FetchOptions__IPProtocol; 2] = [tr_web__FetchOptio
 //|         {
 // [deviation: ip_cache.018] the weak handle (a non-atomic count) is cloned, upgraded and dropped only on the session thread; a closure dropped unrun on the curl thread (web shutdown) leaks it via LeakUnrun, as upstream's weak_ptr copy is never touched there (UNS-14)
 let weak = crate::web::LeakUnrun::new(self.weak_this.clone());
-let done_func: Box<dyn FnMut(&tr_web__FetchResponse)> = Box::new(move |response: &tr_web__FetchResponse| {
+let done_func: tr_web__FetchDoneFunc = Box::new(move |response: &tr_web__FetchResponse| {
 //|             if (auto const ptr = weak.lock())
 //|             {
 if let Some(ptr) = weak.upgrade() {
@@ -729,7 +729,7 @@ ptr.on_response_ip_query(r#type, response);
 });
 //|         nullptr,
 //|     };
-let mut options = tr_web__FetchOptions::new(IPQueryServices[r#type.0 as usize][ix_service], done_func, std::ptr::null_mut(), tr_web__FetchOptions::DefaultTimeoutSecs);
+let mut options = tr_web__FetchOptions::with_closure(IPQueryServices[r#type.0 as usize][ix_service], done_func, tr_web__FetchOptions::DefaultTimeoutSecs);
 //|     options.ip_proto = IPProtocolMap[type];
 options.ip_proto = IPProtocolMap[r#type.0 as usize];
 //|     options.sndbuf = 4096;
