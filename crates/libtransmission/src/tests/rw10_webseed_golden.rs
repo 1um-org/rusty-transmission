@@ -371,3 +371,57 @@ TEST_F!(SessionTest, rw10WebseedDropWhileATaskRunsIsQuiet, |this| {
         "{ev:?}"
     );
 });
+
+// Review fix-up (B60): `request_blocks` is entered with the peer manager's `&mut self`. A URL that does not parse
+// completes the fetch inline, on the session thread; if the fetch ran inside `request_blocks` the completion would take
+// a second `&mut` to the webseed. The steps are queued instead, so nothing happens inside the call.
+TEST_F!(
+    SessionTest,
+    rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl,
+    |this| {
+        let id = 1006usize;
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        let tor_addr = tor as usize;
+        let session = this.session_;
+        let events_inside = on_session(session, move || {
+            let tor = tor_addr as *mut tr_torrent;
+            tr_torrentStart(torr_mut(tor));
+            let mut ws =
+                tr_webseed::create(tor, b"not a url", Some(record), id as *mut c_void).unwrap();
+            let spans = [tr_block_span_t { begin: 0, end: 2 }];
+            tr_peer__virtual::request_blocks(&mut *ws, &spans);
+            // still inside the session-thread closure that called request_blocks: nothing has run yet
+            let inside = events(id);
+            WS.with(|w| *w.borrow_mut() = Some(ws));
+            inside
+        });
+        assert!(
+            events_inside.is_empty(),
+            "nothing ran inside request_blocks: {events_inside:?}"
+        );
+        let ev = wait_for_events(id, |e| {
+            e.iter().filter(|x| matches!(x, Ev::Rej(_))).count() >= 2
+        });
+        assert_eq!(ev.iter().filter(|e| **e == Ev::Rej(0)).count(), 1, "{ev:?}");
+        assert_eq!(ev.iter().filter(|e| **e == Ev::Rej(1)).count(), 1, "{ev:?}");
+        assert!(
+            ev.contains(&Ev::Sent {
+                begin: 0,
+                len: 32768
+            }),
+            "{ev:?}"
+        );
+        on_session(session, || {
+            WS.with(|w| {
+                assert_eq!(
+                    w.borrow()
+                        .as_ref()
+                        .unwrap()
+                        .active_req_count(TR_CLIENT_TO_PEER),
+                    0
+                );
+                *w.borrow_mut() = None;
+            })
+        });
+    }
+);

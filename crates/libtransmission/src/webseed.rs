@@ -27,8 +27,9 @@ use crate::web::*;
 use crate::web_utils::*;
 use crate::*;
 use std::ffi::c_void;
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicPtr, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 pub type tr_peer_callback_webseed = tr_peer_callback_generic;
 
@@ -201,9 +202,33 @@ enum Step {
     Idle,
 }
 type Steps = Vec<Step>;
+/// Steps queued on the session thread by `request_blocks`: the events hold raw pointers (not `Send`), but the steps are
+/// made on the session thread, sit in its own queue and run there.
+struct QueuedSteps(Steps);
+// SAFETY: see the type note; the steps never run on any other thread
+unsafe impl Send for QueuedSteps {}
+
+/// The webseed's bandwidth node. A node is an `Arc` of mutex-protected state, and what is not `Send` in it (the weak
+/// link to a peer connection) is not touched by the webseed: it only books and reads rates, as the curl thread did
+/// before, under the session lock.
+struct SendBandwidth(Box<tr_bandwidth>);
+// SAFETY: see the type note; every access from here goes through the `Core::bandwidth` mutex
+unsafe impl Send for SendBandwidth {}
+
+/// What the curl thread shares with the session thread: the connection limiter and the ids of the live tasks. Only ever
+/// locked for a short, self-contained step (no other lock and no callback while it is held).
+#[derive(Default)]
+struct Shared {
+    limiter: ConnectionLimiter,
+    live: HashSet<u64>,
+}
 
 struct Core {
     peer: AtomicPtr<tr_webseed_impl>,
+    shared: Mutex<Shared>,
+    /// The webseed's bandwidth node: here (not in the object) so the curl thread books data without ever forming a
+    /// reference to the object. `Drop` takes it out, so it is released with the webseed as before.
+    bandwidth: Mutex<Option<SendBandwidth>>,
     callback: tr_peer_callback_webseed,
     callback_data: usize,
     session: usize,
@@ -213,14 +238,24 @@ struct Core {
 }
 
 impl Core {
-    /// The one place that turns the stored address back into the object. The callers run on the session thread, or on
-    /// the curl thread under the session lock; `Drop` clears the address before the object goes.
+    fn limiter<R>(&self, f: impl FnOnce(&mut ConnectionLimiter) -> R) -> R {
+        f(&mut self.shared.lock().unwrap_or_else(|e| e.into_inner()).limiter)
+    }
+    fn task_live(&self, id: u64) -> bool {
+        self.shared.lock().unwrap_or_else(|e| e.into_inner()).live.contains(&id)
+    }
+    fn bandwidth<R>(&self, f: impl FnOnce(&tr_bandwidth) -> R) -> Option<R> {
+        self.bandwidth.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|b| f(&b.0))
+    }
+
+    /// The one place that turns the stored address back into the object. Session thread only: the curl thread never
+    /// calls it (it uses `Shared` and `bandwidth`); `Drop` clears the address before the object goes.
     fn with_peer<R>(&self, f: impl FnOnce(&mut tr_webseed_impl) -> R) -> Option<R> {
         let p = self.peer.load(Ordering::Acquire);
         if p.is_null() {
             return None;
         }
-        // SAFETY: p is the address of the live boxed webseed (set in `new`, cleared in `Drop`); no other `&mut` to it is live while a step runs, because the methods that hold one return their `Steps` before anything is published or fetched.
+        // SAFETY: p is the address of the live boxed webseed (set in `new`, cleared in `Drop`); only the session thread calls this, and no other `&mut` to it is live while a step runs, because the methods that hold one return their `Steps` before anything is published or fetched, and the trait entry (`request_blocks`) defers its steps.
         Some(f(unsafe { &mut *p }))
     }
 
@@ -258,9 +293,7 @@ fn run_steps(core: &Arc<Core>, steps: Steps) {
             Step::UnsetRequests { begin, end } => {
                 core.with_peer(|ws| ws.base.base.active_requests.unset_span(begin as usize, end as usize));
             }
-            Step::GotData => {
-                core.with_peer(|ws| ws.connection_limiter.got_data());
-            }
+            Step::GotData => core.limiter(|l| l.got_data()),
             Step::Idle => on_idle(core),
         }
     }
@@ -292,11 +325,9 @@ struct tr_webseed_impl {
     pub base: tr_webseed,
     core: Arc<Core>,
     is_banned_: bool,
-    bandwidth_: Box<tr_bandwidth>,
     have_: tr_bitfield,
     idle_timer_: Option<Box<dyn Timer>>,
     tasks: TaskSlab,
-    connection_limiter: ConnectionLimiter,
     base_url_c_str: shim::CStrTemp,
     base_url: Vec<u8>,
     tor: *mut tr_torrent,
@@ -313,6 +344,8 @@ impl tr_webseed_impl {
         let session_ref: &mut tr_session = unsafe { &mut *session };
         let core = Arc::new(Core {
             peer: AtomicPtr::new(std::ptr::null_mut()),
+            shared: Mutex::new(Shared::default()),
+            bandwidth: Mutex::new(Some(SendBandwidth(tr_bandwidth::new_shared(Some(tor.bandwidth__2()), false)))),
             callback: callback_in,
             callback_data: callback_data_in as usize,
             session: session as usize,
@@ -326,11 +359,9 @@ impl tr_webseed_impl {
             base: tr_webseed::new(tor),
             core: core.clone(),
             is_banned_: false,
-            bandwidth_: tr_bandwidth::new_shared(Some(tor.bandwidth__2()), false),
             have_: tr_bitfield::new(tor.piece_count() as usize),
             idle_timer_: idle_timer,
             tasks: TaskSlab::default(),
-            connection_limiter: ConnectionLimiter::new(),
             // [deviation: webseed.006]
             base_url_c_str: shim::c_str(url),
             base_url: url.to_vec(),
@@ -349,7 +380,7 @@ impl tr_webseed_impl {
     }
 
     fn get_piece_speed(&self, now: u64, dir: tr_direction) -> tr_peer__Speed {
-        if dir == TR_DOWN { self.bandwidth_.get_piece_speed(now, dir) } else { tr_peer__Speed::new() }
+        if dir == TR_DOWN { self.core.bandwidth(|b| b.get_piece_speed(now, dir)).unwrap_or_else(tr_peer__Speed::new) } else { tr_peer__Speed::new() }
     }
 
     fn get_view(&self) -> tr_webseed_view {
@@ -376,6 +407,7 @@ impl tr_webseed_impl {
         self.idle_timer_.as_mut().unwrap().stop();
         // the callbacks of the running tasks find nothing and drop their answers
         self.tasks.clear();
+        self.core.shared.lock().unwrap_or_else(|e| e.into_inner()).live.clear();
     }
 
     fn ban(&mut self) {
@@ -384,7 +416,7 @@ impl tr_webseed_impl {
     }
 
     fn max_available_reqs(&self) -> tr_webseed_impl__RequestLimit {
-        let n_slots = self.connection_limiter.slots_available();
+        let n_slots = self.core.limiter(|l| l.slots_available());
         if n_slots == 0 {
             return tr_webseed_impl__RequestLimit::default();
         }
@@ -409,11 +441,17 @@ impl tr_webseed_impl {
                 let tasks = &mut self.tasks;
                 tasks.insert(|id| Task::new(id, tor, *span))
             };
+            self.core.shared.lock().unwrap_or_else(|e| e.into_inner()).live.insert(key.id);
             self.request_next_chunk(key, &mut steps);
             self.base.base.active_requests.set_span(span.begin as usize, span.end as usize, true);
             steps.push(Step::Publish(tr_peer_event::SentRequest(self.tor().block_info(), *span)));
         }
         steps
+    }
+
+    fn remove_task(&mut self, key: TaskKey) {
+        self.tasks.remove(key);
+        self.core.shared.lock().unwrap_or_else(|e| e.into_inner()).live.remove(&key.id);
     }
 
     fn request_next_chunk(&mut self, key: TaskKey, steps: &mut Steps) {
@@ -431,7 +469,7 @@ impl tr_webseed_impl {
         let tag = tor.id();
         let mut url = tr_urlbuf::new();
         makeUrl(&self.base_url, tor.file_subpath(file_index), shim::back_inserter(&mut url));
-        self.connection_limiter.task_started();
+        self.core.limiter(|l| l.task_started());
         let (done_core, data_core) = (self.core.clone(), self.core.clone());
         let mut options = tr_web__FetchOptions::with_closure(
             url.sv(),
@@ -460,10 +498,10 @@ impl tr_webseed_impl {
         // a task that was stopped has no entry: its answer is dropped
         let Some(task) = self.tasks.get_mut(key) else { return Steps::new() };
         let span = tr_block_span_t { begin: task.loc.block, end: task.blocks.end };
-        self.connection_limiter.task_finished(success);
+        self.core.limiter(|l| l.task_finished(success));
         if !success {
             let steps = self.on_rejection(span);
-            self.tasks.remove(key);
+            self.remove_task(key);
             return steps;
         }
         let Some(task) = self.tasks.get_mut(key) else { return Steps::new() };
@@ -476,7 +514,7 @@ impl tr_webseed_impl {
         }
         TR_ASSERT!(task.content.empty());
         TR_ASSERT!(task.loc.byte == task.end_byte);
-        self.tasks.remove(key);
+        self.remove_task(key);
         steps.push(Step::Idle);
         steps
     }
@@ -523,23 +561,14 @@ impl tr_webseed_impl {
         }
         steps
     }
-
-    /// On the curl thread under the session lock: bandwidth is booked and `GotPieceData` published.
-    fn data_received(&mut self, key: TaskKey, n_bytes: usize) -> Steps {
-        if self.tasks.get_mut(key).is_none() {
-            return Steps::new();
-        }
-        let now = tr_time_msec();
-        self.bandwidth_.notify_bandwidth_consumed(TR_DOWN, n_bytes, false, now);
-        self.bandwidth_.notify_bandwidth_consumed(TR_DOWN, n_bytes, true, now);
-        vec![Step::Publish(tr_peer_event::GotPieceData(n_bytes as u32)), Step::GotData]
-    }
 }
 
 impl Drop for tr_webseed_impl {
     fn drop(&mut self) {
         self.stop();
         self.core.peer.store(std::ptr::null_mut(), Ordering::Release);
+        // the bandwidth node goes with the webseed, as before
+        self.core.bandwidth.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
 }
 
@@ -553,16 +582,25 @@ fn on_partial_data_fetched(core: &Arc<Core>, key: TaskKey, response: &tr_web__Fe
     }
 }
 
-/// Data callback of the curl thread: the webseed is reached under the session lock.
+/// Data callback of the curl thread, under the session lock. It never forms a reference to the webseed object: the
+/// task's liveness, the bandwidth node and the limiter live in `Core` behind their own mutexes, and the event goes out
+/// through the stored address as before.
 fn on_data_received(core: &Arc<Core>, key: TaskKey, n_bytes: usize) {
     if n_bytes == 0 {
         return;
     }
     // [deviation: webseed.010]
     let _lock = RecursiveRawGuard::new(core.session_mutex.clone());
-    if let Some(steps) = core.with_peer(|ws| ws.data_received(key, n_bytes)) {
-        run_steps(core, steps);
+    if !core.task_live(key.id) {
+        return;
     }
+    let now = tr_time_msec();
+    core.bandwidth(|b| {
+        b.notify_bandwidth_consumed(TR_DOWN, n_bytes, false, now);
+        b.notify_bandwidth_consumed(TR_DOWN, n_bytes, true, now);
+    });
+    core.publish(&tr_peer_event::GotPieceData(n_bytes as u32));
+    core.limiter(|l| l.got_data());
 }
 
 fn makeUrl<OutputIt: shim::OutputIt<u8>>(base_url: &[u8], name: &[u8], out: OutputIt) {
@@ -610,10 +648,21 @@ impl tr_peer__virtual for tr_webseed_impl {
         tr_webseed_impl::active_req_count(self, dir)
     }
     fn request_blocks(&mut self, block_spans: &[tr_block_span_t]) {
-        // the trait gives the peer manager's `&mut self`; the steps still run after our own work is done
+        // the trait gives the peer manager's `&mut self`, which stays live until we return: only the mutation happens
+        // here, and the steps (fetches, events: they can complete inline and re-enter the webseed) are queued on the
+        // session thread, so they run after the caller's borrow has ended
         let steps = self.request_spans(block_spans);
+        if steps.is_empty() {
+            return;
+        }
         let core = self.core.clone();
-        run_steps(&core, steps);
+        let session = core.session as *mut tr_session;
+        let queued = QueuedSteps(steps);
+        // SAFETY: the session outlives the torrent and so the webseed; the closure owns its data and finds the webseed through `Core`, which returns None once the webseed is gone (the steps are then dropped)
+        unsafe { tr_session::queue_session_thread(session, move || {
+            let queued = queued;
+            run_steps(&core, queued.0)
+        }) };
     }
     fn ban(&mut self) {
         tr_webseed_impl::ban(self)
@@ -684,5 +733,60 @@ mod rw10_slab_tests {
         l.task_started();
         l.got_data();
         assert_eq!(l.max_connections(), 4);
+    }
+
+    fn test_core() -> Arc<Core> {
+        Arc::new(Core {
+            peer: AtomicPtr::new(std::ptr::null_mut()),
+            shared: Mutex::new(Shared::default()),
+            bandwidth: Mutex::new(Some(SendBandwidth(tr_bandwidth::new_shared(None, false)))),
+            callback: None,
+            callback_data: 0,
+            session: 0,
+            tor: 0,
+            tor_id: 0,
+            session_mutex: Arc::new(RecursiveMutex::new()),
+        })
+    }
+
+    /// The curl thread's callback runs while the session thread adds and removes tasks and reads the speed. The callback
+    /// reaches only `Shared` and the bandwidth mutex, never the object (which this test does not even have), so the
+    /// interleaving is race free. Miri (Stacked or Tree Borrows) or TSan would flag the old design if this test ran
+    /// against it, but the old path needed a whole `tr_webseed_impl`; here they would only confirm the mutex use.
+    #[test]
+    fn data_received_races_with_task_insert_and_remove_on_the_session_thread() {
+        let core = test_core();
+        core.limiter(|l| l.task_started());
+        let stable = TaskKey { slot: 0, id: 1 };
+        core.shared.lock().unwrap().live.insert(stable.id);
+        let curl = {
+            let core = core.clone();
+            std::thread::spawn(move || {
+                for i in 0..5000u64 {
+                    on_data_received(&core, stable, 100);
+                    on_data_received(&core, TaskKey { slot: 1, id: 2 + (i % 50) }, 100);
+                }
+            })
+        };
+        let mut slab = TaskSlab::default();
+        for i in 0..5000u64 {
+            let key = slab.insert(task);
+            core.shared.lock().unwrap().live.insert(1000 + key.id);
+            let _ = core.bandwidth(|b| b.get_piece_speed(tr_time_msec(), TR_DOWN).base_quantity());
+            slab.remove(key);
+            core.shared.lock().unwrap().live.remove(&(1000 + key.id));
+            if i % 100 == 0 {
+                core.shared.lock().unwrap().live.clear();
+                core.shared.lock().unwrap().live.insert(stable.id);
+            }
+        }
+        curl.join().unwrap();
+        // a dead key leaves the limiter alone; the live one resets it
+        core.limiter(|l| l.paused_until_ = i64::MAX);
+        on_data_received(&core, TaskKey { slot: 9, id: 999_999 }, 1);
+        assert_eq!(core.limiter(|l| l.paused_until_), i64::MAX);
+        core.shared.lock().unwrap().live.insert(stable.id);
+        on_data_received(&core, stable, 1);
+        assert_eq!(core.limiter(|l| l.paused_until_), 0);
     }
 }
