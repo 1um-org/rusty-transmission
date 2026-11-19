@@ -238,7 +238,8 @@ let src_sv = src.value_if__2::<&[u8]>().unwrap_or(sv!(""));
 //|     auto constexpr WillBeReplaced = "some other string"sv;
 const WillBeReplaced: &[u8] = sv!("some other string");
 //|     static_assert(Original != WillBeReplaced);
-// [no-equivalent: static_assert]
+// [no-equivalent: static_assert] restored as a runtime assert (RS-09)
+assert_ne!(Original, WillBeReplaced);
 //|     auto tgt = tr_variant::unmanaged_string(WillBeReplaced);
 let mut tgt = tr_variant::unmanaged_string(WillBeReplaced);
 //|     auto tgt_sv = tgt.value_if<std::string_view>().value_or(""sv);

@@ -1,0 +1,21 @@
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 41.91s
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 33.94s
+fmt rc=0
+== variant
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 1170 filtered out; finished in 3.00s
+== benc
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 1207 filtered out; finished in 0.01s
+== json
+test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 1169 filtered out; finished in 2.86s
+== quark
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1212 filtered out; finished in 3.47s
+== values
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1214 filtered out; finished in 0.00s

@@ -198,7 +198,7 @@ impl<'a> ContextHandler<'a> {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     transmission::benc::parse(Benc, stack, handler, nullptr, &error);
-    let _ = benc::parse_with_error(Benc, &mut stack, &mut handler, &mut error);
+    assert!(benc::parse_with_error(Benc, &mut stack, &mut handler, &mut error).is_ok());
 //|     EXPECT_FALSE(error);
     EXPECT_FALSE!(error.operator_bool());
 //| }

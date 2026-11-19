@@ -463,6 +463,12 @@ impl tr_variant__Map {
     pub fn iter_keys(&self) -> impl Iterator<Item = (&tr_variant__MapKey, &tr_variant)> {
         self.vec_.iter().map(|e| (&e.0, &e.1))
     }
+    /// `(key bytes, child)` sorted by key bytes. Keys are unique by construction, so no tie-break is needed.
+    pub fn sorted_entries(&self) -> Vec<(&[u8], &tr_variant)> {
+        let mut entries: Vec<(&[u8], &tr_variant)> = self.iter_keys().map(|(key, child)| (key.bytes(), child)).collect();
+        entries.sort_unstable_by_key(|e| e.0);
+        return entries;
+    }
 }
 // glue (RULEBOOK 1.3 item 14)
 impl tr_variant__Map {

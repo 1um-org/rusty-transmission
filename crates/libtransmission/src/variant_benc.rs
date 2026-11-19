@@ -512,27 +512,19 @@ pub type OutBuf = Vec<u8>;
 //| {
 pub fn sorted_entries(map: &tr_variant__Map) -> Vec<(&[u8], &tr_variant)> {
 //|     static auto constexpr N = 32U;
-    const N: u32 = 32;
 //|     auto entries = small::vector<std::pair<std::string_view, tr_variant const*>, N>{};
     // [deviation: variant_benc.002]
-    let mut entries: Vec<(&[u8], &tr_variant)> = Vec::new();
 //|     entries.reserve(map.size());
-    entries.reserve(map.size());
 //|     for (auto const& [key, child] : map)
 //|     {
     // [deviation: variant_benc.010] the key bytes come from the map key itself (never interned)
-    for (key, child) in map.iter_keys() {
 //|         entries.emplace_back(tr_quark_get_string_view(key), &child);
-        entries.push((key.bytes(), child));
 //|     }
-    }
 //|
 //|     std::sort(std::begin(entries), std::end(entries));
-    // pair<string_view, pointer> ordering: key first, then the address of the child
-    entries.sort_unstable_by(|a, b| a.0.cmp(b.0).then_with(|| (a.1 as *const tr_variant).cmp(&(b.1 as *const tr_variant))));
 //|     return entries;
-    return entries;
 //| }
+    return map.sorted_entries();
 }
 //|
 //| struct BencWriter
