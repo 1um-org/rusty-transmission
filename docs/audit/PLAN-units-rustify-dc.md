@@ -52,10 +52,12 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### RS-10 disk-io (review `disk-io.md`)
 - `Result` error layer beyond file_posix (file_capacity, open_files, lock_file, watchdir); `OwnedFd`/`Dir`/`Bufferevent` RAII handles; enums for path type, preallocation, lock status, watchdir action; `Option` sentinels; `#[must_use]` on lock_file; `checked_add` assert; `Watchdir__generic_rescan_interval_` const; one errno-to-`tr_error` helper; one "Couldn't {verb}" log helper; preallocate helpers as two `if`s; hot spots `tr_sys_path_copy`, `get__2`, `tr_sys_file_lock`, `processFile`.
 - Medium (errno texts) · GK, GS u8-*, file tests · UNS-13a..c, RW-11 · y · sonnet · M
+- Status (B65, D-7121): done. errno and log helpers, `#[must_use]`, `checked_add` assert, Default; skipped error-layer and handle refactors, I/O-loop helpers (rewrite unit), `setTimeoutDuration`/`retryDuration`/`new_move` (DC-03), rescan const (track C).
 
 ### RS-11 net-web leftovers (review `net-web.md`: web_utils, blocklist, mime_types, ip_cache)
 - `tr_urlParse` split (scheme/authority/path), `split_once`, `find_map` parsers, `windows(2)`, `&'static str` mime table, one `warn_io`, `parse_addr` helper, `ensureLoaded` split, scheme list once, `psl_builtin_ctx`, test tables (net_test predicates, web_utils parts, ip_cache mediators, blocklist asserts) keeping every case.
 - Low · GRPC (`sitename`), GK, net/web_utils/blocklist tests · RW-08, RW-09, RW-10 · y · sonnet · M
+- Status (B65, D-7120): done. `warn_io!`, `repr(C)` drops, `?`/let-else cleanups; skipped tr_urlParse/ensureLoaded splits and `//|`-reordering items (D-7102), ip_cache merges, net_test predicate table (track C).
 
 ### RS-12 dht-udp leftovers (review `dht-udp.md`)
 - Enums for state newtypes, counts struct returns, `Option<tr_socket_t>`, `BufRead::split` + `parse_port`, tr_lpd `sort_unstable_by_key`, `for` over families, plain `if` instead of the `if constexpr` glue, `create` returns `Box`, drop `#[repr(C)]`, DRY v4/v6 twins (`open_udp_socket(family)`), YAGNI constants, test fixture helpers. Hot spots `tr_udp_core::new`, `event_callback`, `get_nodes_from_bootstrap_file`, `parseAnnounceMsg`, `onCanRead`, `announceUpkeep`, `init_state`.
