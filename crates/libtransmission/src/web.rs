@@ -739,6 +739,7 @@ impl tr_web {
 
     pub fn fetch(&mut self, options: tr_web__FetchOptions) {
         let shared = &*self.shared;
+        // [deviation: web.611]
         // BUG-15a (NW-B3): the mediator values are read here, before the queue lock is taken (the mediator may take the
         // session lock; is_idle takes the queue lock under it)
         let med = shared.mediator.get();
@@ -752,6 +753,7 @@ impl tr_web {
         }
         let tr_web__FetchOptions { url, done_func, cookies, range, speed_limit_tag, sndbuf, rcvbuf, timeout_secs, on_data_received, ip_proto } = options;
         let Some(parsed) = parsed else {
+            // [deviation: web.610]
             // BUG-40 (NW-B2): a URL that does not parse can never be driven by libcurl; it completes at once with status 0
             // and did_connect false, outside the lock (the done function may call fetch)
             drop(st);
