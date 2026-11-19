@@ -730,12 +730,7 @@ impl tr_address {
 //|         struct in_addr addr4;
 // [no-equivalent: field; see struct tr_address below]
 //|     } addr = {};
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub union tr_address__addr {
-    pub addr6: libc::in6_addr,
-    pub addr4: libc::in_addr,
-}
+// [deviation: net.030] the union is a private [u8; 16] (field `bytes` of struct tr_address below)
 //|
 //|     static auto constexpr CompactAddrBytes = std::array{ 4U, 16U };
 impl tr_address {
@@ -804,26 +799,24 @@ impl tr_address {
 //|     }
 } }
 //| };
-#[repr(C)]
 #[derive(Clone, Copy)]
 pub struct tr_address {
     pub r#type: tr_address_type,
-    pub addr: tr_address__addr,
+    bytes: [u8; 16],
 }
-// [deviation: net.030] every constructor writes all 16 bytes of the union (IPv4 in bytes 0-3, the rest zero), and the
-// bytes are read in one place (raw_bytes); callers use the typed accessors below instead of the union members
+// [deviation: net.030] the address is stored as a private [u8; 16] instead of the in6_addr/in_addr union: every
+// constructor writes all 16 bytes (IPv4 in bytes 0-3, the rest zero); callers use the typed accessors below
 impl tr_address {
     pub const fn new() -> Self {
         tr_address::set_bytes(NUM_TR_AF_INET_TYPES, [0; 16])
     }
     /// The one constructor: a type and all 16 address bytes (IPv4 in bytes 0-3).
     const fn set_bytes(r#type: tr_address_type, bytes: [u8; 16]) -> tr_address {
-        tr_address { r#type, addr: tr_address__addr { addr6: libc::in6_addr { s6_addr: bytes } } }
+        tr_address { r#type, bytes }
     }
     /// The 16 stored bytes, whatever the type.
     fn raw_bytes(&self) -> [u8; 16] {
-        // SAFETY: every constructor writes all 16 bytes through addr6 (set_bytes), so they are always initialized.
-        unsafe { self.addr.addr6.s6_addr }
+        self.bytes
     }
     /// An IPv4 address from its four bytes in network order.
     pub const fn from_v4_octets(o: [u8; 4]) -> tr_address {

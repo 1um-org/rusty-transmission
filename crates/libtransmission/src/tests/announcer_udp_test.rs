@@ -1461,8 +1461,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
         let port = addr_port.port_;
 //|         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|         buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
-        // SAFETY: the union holds an in_addr for an IPv4 address
-        let s_addr = unsafe { addr.addr.addr4.s_addr };
+        let s_addr = u32::from_ne_bytes(addr.v4_octets().unwrap());
         buf.add_slice(&s_addr.to_ne_bytes());
 //|         buf.add_uint16(port.host());
         buf.add_uint16(port.host());
@@ -1618,8 +1617,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
         let port = addr_port.port_;
 //|         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|         buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
-        // SAFETY: the union holds an in6_addr for an IPv6 address
-        let s6_addr = unsafe { addr.addr.addr6.s6_addr };
+        let s6_addr = addr.v6_octets().unwrap();
         buf.add_slice(&s6_addr);
 //|         buf.add_uint16(port.host());
         buf.add_uint16(port.host());
@@ -1838,8 +1836,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
             if ipp == TR_AF_INET.0 as usize {
 //|                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|                 buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
-                // SAFETY: reading the address bytes of the in_addr union member that the test just filled as IPv4
-                let bytes = unsafe { addr.addr.addr4.s_addr }.to_ne_bytes();
+                let bytes = u32::from_ne_bytes(addr.v4_octets().unwrap()).to_ne_bytes();
                 buf.add_slice(&bytes);
 //|             }
 //|             else
@@ -1847,8 +1844,7 @@ TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
             } else {
 //|                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|                 buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
-                // SAFETY: reading the address bytes of the in6_addr union member that the test just filled as IPv6
-                let bytes = unsafe { addr.addr.addr6.s6_addr };
+                let bytes = addr.v6_octets().unwrap();
                 buf.add_slice(&bytes);
 //|             }
             }
@@ -2038,8 +2034,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
                 let port = socket_addr.port_;
 //|                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|                 buf.add(&addr.addr.addr4.s_addr, sizeof(addr.addr.addr4.s_addr));
-                // SAFETY: reading the address bytes of the in_addr union member that the test just filled as IPv4
-                let bytes = unsafe { addr.addr.addr4.s_addr }.to_ne_bytes();
+                let bytes = u32::from_ne_bytes(addr.v4_octets().unwrap()).to_ne_bytes();
                 buf.add_slice(&bytes);
 //|                 buf.add_uint16(port.host());
                 buf.add_uint16(port.host());
@@ -2242,8 +2237,7 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
                 let port = socket_addr.port_;
 //|                 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-union-access)
 //|                 buf.add(&addr.addr.addr6.s6_addr, sizeof(addr.addr.addr6.s6_addr));
-                // SAFETY: reading the address bytes of the in6_addr union member that the test just filled as IPv6
-                let bytes = unsafe { addr.addr.addr6.s6_addr };
+                let bytes = addr.v6_octets().unwrap();
                 buf.add_slice(&bytes);
 //|                 buf.add_uint16(port.host());
                 buf.add_uint16(port.host());
