@@ -1,0 +1,4 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.91s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+passes=30 failures=0 of 30 (filter announcer_udp, test-threads=4)
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.95s

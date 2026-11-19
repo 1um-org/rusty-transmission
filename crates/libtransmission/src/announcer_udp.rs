@@ -1999,6 +1999,8 @@ mod bug25_tests {
     // BUG-25 (UB-announcer_udp-001): a connect ERROR on one family fails only the requests of that family; the other family keeps its queued request.
     #[test]
     fn bug25_connect_error_fails_only_the_requests_of_that_family() {
+        // reads and compares `tr_time()`: the fixture tests (AnnouncerUdpTest::SetUp) move that global clock, so serialise with them
+        let _lock = crate::shim::gtest::global_state_lock();
         let calls = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = NullMediator;
         let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_INET, TR_AF_INET6], &calls);
@@ -2018,6 +2020,8 @@ mod bug25_tests {
     // BUG-25: an UNSPEC request goes with the failed family only when no other family is connected or connecting.
     #[test]
     fn bug25_unspec_request_fails_only_when_no_other_family_is_up() {
+        // reads and compares `tr_time()`: the fixture tests (AnnouncerUdpTest::SetUp) move that global clock, so serialise with them
+        let _lock = crate::shim::gtest::global_state_lock();
         let calls = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = NullMediator;
         // IPv4 is connected: the UNSPEC request survives an IPv6 error

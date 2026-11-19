@@ -1,0 +1,45 @@
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (358) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.92s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (431) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.92s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (504) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (577) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (650) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (723) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.92s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (796) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (869) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (21) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (94) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (167) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (240) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.90s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (313) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (386) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+thread 'announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up' (459) panicked at crates/libtransmission/src/announcer_udp.rs:2034:9:
+test result: FAILED. 24 passed; 1 failed; 0 ignored; 0 measured; 1135 filtered out; finished in 2.91s
