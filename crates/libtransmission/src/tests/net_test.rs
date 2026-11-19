@@ -1945,3 +1945,460 @@ TEST!(NetTest, bug41_display_name_writes_into_out, {
     let name = addr.display_name(&mut out);
     EXPECT_EQ!(sv!("10.10.10.5"), name);
 });
+
+// ---- Rust-only section: RW-08 golden tests, not translated from upstream.
+// [no-equivalent: RW-08 golden tests; they pin the address strings, sockaddr, compact and hash behaviour of the
+// libevent based code so that the std based rewrite can be checked against it]
+
+// libevent's own evutil_inet_ntop (third-party/libevent/evutil.c; the bundled build sets EVENT__HAVE_INET_NTOP 0, so it
+// never calls the libc inet_ntop) ported line by line. IPv4-compatible (words 0-5 zero, words 6 and 7 both non-zero)
+// prints "::a.b.c.d", IPv4-mapped (words 0-4 zero, word 5 ffff) prints "::ffff:a.b.c.d"; otherwise the first longest run
+// of at least two zero words is "::" and every other word prints as %x.
+fn rw08_evutil_ntop(addr: &tr_address) -> String {
+    let mut b = Vec::new();
+    addr.to_compact(&mut b);
+    if b.len() == 4 {
+        return format!("{}.{}.{}.{}", b[0], b[1], b[2], b[3]);
+    }
+    let words: Vec<u32> = (0..8).map(|i| ((b[2 * i] as u32) << 8) + b[2 * i + 1] as u32).collect();
+    if words[..5].iter().all(|&w| w == 0) && ((words[5] == 0 && words[6] != 0 && words[7] != 0) || words[5] == 0xffff) {
+        if words[5] == 0 {
+            return format!("::{}.{}.{}.{}", b[12], b[13], b[14], b[15]);
+        }
+        return format!("::{:x}:{}.{}.{}.{}", words[5], b[12], b[13], b[14], b[15]);
+    }
+    let (mut longest_gap_len, mut longest_gap_pos) = (0usize, -1i32);
+    let mut i = 0usize;
+    while i < 8 {
+        if words[i] == 0 {
+            let cur_gap_pos = i as i32;
+            i += 1;
+            let mut cur_gap_len = 1;
+            while i < 8 && words[i] == 0 {
+                i += 1;
+                cur_gap_len += 1;
+            }
+            if cur_gap_len > longest_gap_len {
+                longest_gap_pos = cur_gap_pos;
+                longest_gap_len = cur_gap_len;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    if longest_gap_len <= 1 {
+        longest_gap_pos = -1;
+    }
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < 8 {
+        if words[i] == 0 && longest_gap_pos == i as i32 {
+            if i == 0 {
+                out.push(':');
+            }
+            out.push(':');
+            while i < 8 && words[i] == 0 {
+                i += 1;
+            }
+            continue;
+        }
+        out.push_str(&format!("{:x}", words[i]));
+        if i != 7 {
+            out.push(':');
+        }
+        i += 1;
+    }
+    out
+}
+
+fn rw08_v6(b: [u8; 16]) -> tr_address {
+    tr_address::from_compact_ipv6(&b).unwrap().0
+}
+
+fn rw08_v4(b: [u8; 4]) -> tr_address {
+    tr_address::from_compact_ipv4(&b).unwrap().0
+}
+
+fn rw08_words(w: [u16; 8]) -> tr_address {
+    let mut b = [0u8; 16];
+    for (i, x) in w.iter().enumerate() {
+        b[2 * i..2 * i + 2].copy_from_slice(&x.to_be_bytes());
+    }
+    rw08_v6(b)
+}
+
+TEST!(NetTest, rw08_display_name_matches_evutil, {
+    // literal rows (input text -> evutil output); each is also checked against the port above
+    let rows: &[(&str, &str)] = &[
+        ("::", "::"),
+        ("::1", "::1"),
+        ("::2", "::2"),
+        ("::1.2.3.4", "::1.2.3.4"),
+        ("::102:304", "::1.2.3.4"),
+        ("::0.0.0.1", "::1"),
+        ("::0.1.0.0", "::1:0"),
+        ("::1:0", "::1:0"),
+        ("::1:80", "::0.1.0.128"),
+        ("::ffff:0:0", "::ffff:0.0.0.0"),
+        ("::ffff:0.0.0.0", "::ffff:0.0.0.0"),
+        ("::ffff:1.2.3.4", "::ffff:1.2.3.4"),
+        ("::ffff:102:304", "::ffff:1.2.3.4"),
+        ("0:0:0:0:0:ffff:102:304", "::ffff:1.2.3.4"),
+        ("::ffff:0:102:304", "::ffff:0:102:304"),
+        ("::1:ffff:102:304", "::1:ffff:102:304"),
+        ("1:0:2:3:4:5:6:7", "1:0:2:3:4:5:6:7"),
+        ("1:0:0:2:0:0:3:4", "1::2:0:0:3:4"),
+        ("1:0:0:2:0:0:0:4", "1:0:0:2::4"),
+        ("2001:db8::1", "2001:db8::1"),
+        ("2001:DB8:0:0:0:0:0:1", "2001:db8::1"),
+        ("fe80::", "fe80::"),
+        ("fe80::1", "fe80::1"),
+        ("ff02::1", "ff02::1"),
+        ("1::", "1::"),
+        ("1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8"),
+        ("1:2:3:4:5:6:7::", "1:2:3:4:5:6:7:0"),
+        ("::2:3:4:5:6:7:8", "0:2:3:4:5:6:7:8"),
+        ("0:0:1::", "0:0:1::"),
+        ("::1:0:0:0:0", "0:0:0:1::"),
+        ("abcd:ef01:2345:6789:abcd:ef01:2345:6789", "abcd:ef01:2345:6789:abcd:ef01:2345:6789"),
+        ("0:0:0:0:1:0:0:0", "::1:0:0:0"),
+        ("1.2.3.4", "1.2.3.4"),
+        ("0.0.0.0", "0.0.0.0"),
+        ("255.255.255.255", "255.255.255.255"),
+        ("10.0.0.1", "10.0.0.1"),
+    ];
+    for (input, expected) in rows {
+        let addr = tr_address::from_string(input.as_bytes()).unwrap();
+        EXPECT_EQ!(expected.as_bytes().to_vec(), addr.display_name__2());
+        EXPECT_EQ!(expected.to_string(), rw08_evutil_ntop(&addr));
+    }
+    // structured addresses: every zero run position and length, IPv4-compatible and IPv4-mapped
+    let mut n = 0usize;
+    for base in 0..8usize {
+        for len in 0..=(8 - base) {
+            for fill in [1u16, 0xffff, 0x0a0b] {
+                let mut w = [fill; 8];
+                for x in w.iter_mut().skip(base).take(len) {
+                    *x = 0;
+                }
+                let addr = rw08_words(w);
+                EXPECT_EQ!(rw08_evutil_ntop(&addr).into_bytes(), addr.display_name__2());
+                n += 1;
+            }
+        }
+    }
+    // seeded xorshift: half random, half with words 0-5 forced to the compatible/mapped shapes or random zero words
+    let mut s: u64 = 0x2545_f491_4f6c_dd1d;
+    let mut next = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        s
+    };
+    for k in 0..20_000 {
+        let mut b = [0u8; 16];
+        b[..8].copy_from_slice(&next().to_ne_bytes());
+        b[8..].copy_from_slice(&next().to_ne_bytes());
+        match k % 4 {
+            1 => b[..12].fill(0),
+            2 => {
+                b[..10].fill(0);
+                b[10] = 0xff;
+                b[11] = 0xff;
+            }
+            3 => {
+                let mask = next();
+                for i in 0..8 {
+                    if mask >> i & 1 == 1 {
+                        b[2 * i] = 0;
+                        b[2 * i + 1] = 0;
+                    }
+                }
+            }
+            _ => {}
+        }
+        if k % 16 == 5 {
+            b[12..14].fill(0);
+        }
+        if k % 16 == 9 {
+            b[14..16].fill(0);
+        }
+        let addr = rw08_v6(b);
+        EXPECT_EQ!(rw08_evutil_ntop(&addr).into_bytes(), addr.display_name__2());
+        let a4 = rw08_v4([b[0], b[1], b[2], b[3]]);
+        EXPECT_EQ!(rw08_evutil_ntop(&a4).into_bytes(), a4.display_name__2());
+        n += 1;
+    }
+    EXPECT_TRUE!(n > 20_000);
+});
+
+TEST!(NetTest, rw08_display_name_buffer_rules, {
+    for text in ["1.2.3.4", "255.255.255.255", "2001:db8::1", "::ffff:1.2.3.4", "abcd:ef01:2345:6789:abcd:ef01:2345:6789"] {
+        let addr = tr_address::from_string(text.as_bytes()).unwrap();
+        let name = text.to_lowercase().into_bytes();
+        let mut out0: [u8; 0] = [];
+        EXPECT_EQ!(sv!("Invalid address"), addr.display_name(&mut out0));
+        // evutil_inet_ntop: IPv4 needs room for the NUL; IPv6 fails only when the name is longer than the buffer and
+        // otherwise strlcpy()s it, so a buffer of exactly the name's length gets the name minus its last byte
+        let mut out1 = vec![0xAAu8; name.len()];
+        if addr.is_ipv4() {
+            EXPECT_EQ!(sv!("Invalid address"), addr.display_name(&mut out1));
+        } else {
+            EXPECT_EQ!(&name[..name.len() - 1], addr.display_name(&mut out1));
+            EXPECT_EQ!(0u8, out1[name.len() - 1]);
+        }
+        let mut out1b = vec![0xAAu8; name.len() - 1];
+        EXPECT_EQ!(sv!("Invalid address"), addr.display_name(&mut out1b));
+        let mut out2 = vec![0xAAu8; name.len() + 1];
+        EXPECT_EQ!(&name[..], addr.display_name(&mut out2));
+        EXPECT_EQ!(0u8, out2[name.len()]);
+        EXPECT_EQ!(&name[..], &out2[..name.len()]);
+        let mut out3 = vec![0xAAu8; 64];
+        EXPECT_EQ!(&name[..], addr.display_name(&mut out3));
+        EXPECT_EQ!(0u8, out3[name.len()]);
+    }
+});
+
+fn rw08_from_string_row(input: &[u8]) -> String {
+    let a = tr_address::from_string(input).map_or("-".to_string(), |a| String::from_utf8(a.display_name__2()).unwrap());
+    let s = tr_socket_address::from_string(input).map_or("-".to_string(), |s| String::from_utf8(s.display_name__2()).unwrap());
+    format!("{} {}", a, s)
+}
+
+fn rw08_from_string_inputs() -> Vec<Vec<u8>> {
+    let mut v: Vec<Vec<u8>> = [
+        // tools/difftest/gen_lib_cases.py gen_addr literals ("2001:db8::1%eth0" is left out: eth0 is not in every container)
+        "1.2.3.4", "0.0.0.0", "255.255.255.255", "256.1.1.1", "1.2.3", "1.2.3.4.5", "01.02.03.04", "1.2.3.4:80", "1.2.3.4:0",
+        "1.2.3.4:65535", "1.2.3.4:65536", "1.2.3.4:-1", "1.2.3.4:", ":80", "", " ", "1.2.3.4 ", " 1.2.3.4", "::", "::1",
+        "[::1]", "[::1]:80", "[::1]:", "::1:80", "[::ffff:1.2.3.4]:5", "::ffff:1.2.3.4", "2001:db8::1", "2001:DB8::1",
+        "2001:db8:0:0:0:0:0:1", "fe80::1%lo", "fe80::1%999", "[fe80::1%1]:7", "[2001:db8::1]:6881",
+        "[2001:db8::1]6881", "[2001:db8::1", "2001:db8::1]", "1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8:9", "g::1", "localhost",
+        "example.com:80", "0x7f.0.0.1", "127.1", "1.2.3.4abc", "abc", "[::]:1", "[::]", "1.2.3.4:99999999999",
+        "1.2.3.4:00080", "1.2.3.4:+80", "[1.2.3.4]:80", "0:0:0:0:0:ffff:102:304", "::1.2.3.4", "1::", "::1::",
+        // evutil_parse_sockaddr_port edge cases
+        "1.2.3.4:80x", "1.2.3.4: 80", "1.2.3.4:4295032831", "1.2.3.4:-0", "1.2.3.4:4294967376", "1.2.3.4:  +80",
+        "[::1]x", "[::1]:", "[::1]:0", "[::1]:65536", "[::1]:80:", "[::1]]:80", "[[::1]]:80",
+        "fe80::1%lo", "fe80::1%", "fe80::1%7", "fe80::1%+7", "fe80::1% 7", "fe80::1%-1", "fe80::1%nosuchif0", "fe80::1%lo:80",
+        "[fe80::1%lo]:80", "[fe80::1%nosuchif0]:80", "fe80::1%7x", "1.2.3.4%lo",
+        "1:2:3:4:5:6:7::", "::1:2:3:4:5:6:7", "1::2:3:4:5:6:7", "1:2:3:4:5:6:1.2.3.4", "::ffff:01.2.3.4", "00001::",
+        "1.2.3.04", "1::2::3", ":1::", "::1.2.3", "1:2:3:4:5:6:7:8::", "::ffff:1.2.3.4:80", "1:2:3:4:5:6:7:1.2.3.4",
+        "1.2.3.4.", ".1.2.3.4", "1..2.3", "1.2.3.-4", "1.2.3.4:80:90", "[1:2:3:4:5:6:7:8]:65535", "::FFFF:1.2.3.4",
+        "fffff::", "::1:2:3:4:5:6:1.2.3.4", "1:2:3:4:5::1.2.3.4", "0.0.0.0:1",
+    ]
+    .iter()
+    .map(|s| s.as_bytes().to_vec())
+    .collect();
+    v.push(b"1.2.3.4\0junk".to_vec());
+    v.push(b"[::1]\0:80".to_vec());
+    v.push([b"[".as_slice(), &[b'1'; 128], b"]"].concat());
+    v.push([b"[".as_slice(), &[b'1'; 127], b"]"].concat());
+    v.push([[b'9'; 128].as_slice(), b":1"].concat());
+    v.push([[b'9'; 127].as_slice(), b":1"].concat());
+    v
+}
+
+TEST!(NetTest, rw08_from_string_table, {
+    // expected values captured by running the evutil_parse_sockaddr_port based code (C58 524360b5); one line per input:
+    // tr_address::from_string display (or -), then tr_socket_address::from_string display (or -)
+    let expected = RW08_FROM_STRING_EXPECTED.lines().collect::<Vec<_>>();
+    let inputs = rw08_from_string_inputs();
+    EXPECT_EQ!(inputs.len(), expected.len());
+    for (input, want) in inputs.iter().zip(expected) {
+        let got = rw08_from_string_row(input);
+        EXPECT_EQ!((String::from_utf8_lossy(input).to_string(), want.to_string()), (String::from_utf8_lossy(input).to_string(), got));
+    }
+});
+
+TEST!(NetTest, rw08_sockaddr_roundtrip, {
+    for (text, port, family, len) in [
+        ("1.2.3.4", 6881u16, libc::AF_INET, 16u32),
+        ("255.0.128.1", 1, libc::AF_INET, 16),
+        ("2001:db8::1", 51413, libc::AF_INET6, 28),
+        ("::ffff:1.2.3.4", 65535, libc::AF_INET6, 28),
+        ("fe80::1", 0x1234, libc::AF_INET6, 28),
+    ] {
+        let addr = tr_address::from_string(text.as_bytes()).unwrap();
+        let (ss, sslen) = tr_socket_address::to_sockaddr(&addr, tr_port::from_host(port));
+        EXPECT_EQ!(family, ss.ss_family as i32);
+        EXPECT_EQ!(len, sslen as u32);
+        let back = crate::sys_net::address_of_storage(&ss).unwrap();
+        EXPECT_EQ!(addr, *back.address());
+        EXPECT_EQ!(port, back.port().host());
+        let mut compact = Vec::new();
+        tr_socket_address::to_compact__4(&mut compact, Some(&ss));
+        let mut want = Vec::new();
+        tr_socket_address::new__2(&addr, tr_port::from_host(port)).to_compact__2(&mut want);
+        EXPECT_EQ!(want, compact);
+    }
+    let mut unix: libc::sockaddr_storage = <libc::sockaddr_storage as crate::sys_net::CPlain>::zeroed();
+    unix.ss_family = libc::AF_UNIX as libc::sa_family_t;
+    EXPECT_TRUE!(crate::sys_net::address_of_storage(&unix).is_none());
+    let mut out = Vec::new();
+    tr_socket_address::to_compact__4(&mut out, Some(&unix));
+    tr_socket_address::to_compact__4(&mut out, None);
+    EXPECT_TRUE!(out.is_empty());
+});
+
+TEST!(NetTest, rw08_compact_and_hash, {
+    let a4 = tr_address::from_string(b"1.2.3.4").unwrap();
+    let a6 = tr_address::from_string(b"2001:db8::ff").unwrap();
+    let mut out = Vec::new();
+    a4.to_compact(&mut out);
+    a6.to_compact(&mut out);
+    tr_socket_address::new__2(&a4, tr_port::from_host(0x1AE1)).to_compact__2(&mut out);
+    tr_socket_address::new__2(&a6, tr_port::from_host(0x0102)).to_compact__2(&mut out);
+    let want: Vec<u8> = [
+        &[1u8, 2, 3, 4][..],
+        &[0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff],
+        &[1, 2, 3, 4, 0x1A, 0xE1],
+        &[0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0x01, 0x02],
+    ]
+    .concat();
+    EXPECT_EQ!(want, out);
+    // IPv4 hash: hash_combine(u32::from_ne_bytes(octets), port)
+    let hasher = std__hash__tr_socket_address;
+    for (text, port) in [("1.2.3.4", 6881u16), ("255.255.255.255", 65535), ("0.0.0.0", 0), ("10.20.30.40", 1)] {
+        let addr = tr_address::from_string(text.as_bytes()).unwrap();
+        let mut c = Vec::new();
+        addr.to_compact(&mut c);
+        let a = u32::from_ne_bytes([c[0], c[1], c[2], c[3]]) as usize;
+        let b = port as usize;
+        let want = a ^ (b.wrapping_add(0x9e37_79b9).wrapping_add(a << 6).wrapping_add(a >> 2));
+        EXPECT_EQ!(want, hasher.operator_call(&tr_socket_address::new__2(&addr, tr_port::from_host(port))));
+    }
+    EXPECT_EQ!(RW08_HASH_1234_6881, hasher.operator_call(&tr_socket_address::new__2(&a4, tr_port::from_host(6881))));
+    // IPv6 hash: equal for equal addresses
+    let b6 = tr_address::from_string(b"2001:DB8:0::FF").unwrap();
+    EXPECT_EQ!(
+        hasher.operator_call(&tr_socket_address::new__2(&a6, tr_port::from_host(7))),
+        hasher.operator_call(&tr_socket_address::new__2(&b6, tr_port::from_host(7)))
+    );
+    // compare: IPv4 < IPv6 < no type; byte order within a family
+    let none = tr_address::new();
+    let a4b = tr_address::from_string(b"1.2.3.5").unwrap();
+    let a6b = tr_address::from_string(b"2001:db8::1:0").unwrap();
+    let cmp = [a4.compare(&a6), a6.compare(&a4), a4.compare(&none), none.compare(&a6), a4.compare(&a4b), a4b.compare(&a4), a6.compare(&a6b), a6.compare(&b6)];
+    EXPECT_EQ!(RW08_COMPARE_SIGNS, cmp.map(i32::signum));
+    EXPECT_TRUE!(a4 < a6 && a4 < a4b && a6 < a6b && a6 == b6);
+});
+
+TEST!(NetTest, rw08_interface_index, {
+    let lo = tr_address::from_string(b"127.0.0.1").unwrap().to_interface_index();
+    EXPECT_TRUE!(lo.is_some_and(|n| n > 0));
+    EXPECT_EQ!(None, tr_address::from_string(b"192.0.2.1").unwrap().to_interface_index());
+});
+const RW08_FROM_STRING_EXPECTED: &str = "\
+1.2.3.4 1.2.3.4:0\n\
+0.0.0.0 0.0.0.0:0\n\
+255.255.255.255 255.255.255.255:0\n\
+- -\n\
+- -\n\
+- -\n\
+1.2.3.4 1.2.3.4:0\n\
+1.2.3.4 1.2.3.4:80\n\
+- -\n\
+1.2.3.4 1.2.3.4:65535\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+1.2.3.4 1.2.3.4:0\n\
+:: [::]:0\n\
+::1 [::1]:0\n\
+::1 [::1]:0\n\
+::1 [::1]:80\n\
+- -\n\
+::0.1.0.128 [::0.1.0.128]:0\n\
+::ffff:1.2.3.4 [::ffff:1.2.3.4]:5\n\
+::ffff:1.2.3.4 [::ffff:1.2.3.4]:0\n\
+2001:db8::1 [2001:db8::1]:0\n\
+2001:db8::1 [2001:db8::1]:0\n\
+2001:db8::1 [2001:db8::1]:0\n\
+fe80::1 [fe80::1]:0\n\
+fe80::1 [fe80::1]:0\n\
+fe80::1 [fe80::1]:7\n\
+2001:db8::1 [2001:db8::1]:6881\n\
+2001:db8::1 [2001:db8::1]:0\n\
+- -\n\
+- -\n\
+1:2:3:4:5:6:7:8 [1:2:3:4:5:6:7:8]:0\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+:: [::]:1\n\
+:: [::]:0\n\
+- -\n\
+1.2.3.4 1.2.3.4:80\n\
+1.2.3.4 1.2.3.4:80\n\
+- -\n\
+::ffff:1.2.3.4 [::ffff:1.2.3.4]:0\n\
+::1.2.3.4 [::1.2.3.4]:0\n\
+1:: [1::]:0\n\
+- -\n\
+1.2.3.4 1.2.3.4:80\n\
+1.2.3.4 1.2.3.4:80\n\
+1.2.3.4 1.2.3.4:65535\n\
+- -\n\
+1.2.3.4 1.2.3.4:80\n\
+1.2.3.4 1.2.3.4:80\n\
+::1 [::1]:0\n\
+- -\n\
+- -\n\
+- -\n\
+::1 [::1]:80\n\
+::1 [::1]:0\n\
+- -\n\
+fe80::1 [fe80::1]:0\n\
+fe80::1 [fe80::1]:0\n\
+fe80::1 [fe80::1]:0\n\
+fe80::1 [fe80::1]:0\n\
+fe80::1 [fe80::1]:0\n\
+fe80::1 [fe80::1]:0\n\
+- -\n\
+fe80::1 [fe80::1]:0\n\
+fe80::1 [fe80::1]:80\n\
+- -\n\
+- -\n\
+- -\n\
+1:2:3:4:5:6:7:0 [1:2:3:4:5:6:7:0]:0\n\
+0:1:2:3:4:5:6:7 [0:1:2:3:4:5:6:7]:0\n\
+1:0:2:3:4:5:6:7 [1:0:2:3:4:5:6:7]:0\n\
+1:2:3:4:5:6:102:304 [1:2:3:4:5:6:102:304]:0\n\
+::ffff:1.2.3.4 [::ffff:1.2.3.4]:0\n\
+- -\n\
+1.2.3.4 1.2.3.4:0\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+1:2:3:4:5:6:7:8 [1:2:3:4:5:6:7:8]:65535\n\
+::ffff:1.2.3.4 [::ffff:1.2.3.4]:0\n\
+- -\n\
+- -\n\
+1:2:3:4:5:0:102:304 [1:2:3:4:5:0:102:304]:0\n\
+0.0.0.0 0.0.0.0:1\n\
+1.2.3.4 1.2.3.4:0\n\
+::1 [::1]:0\n\
+- -\n\
+- -\n\
+- -\n\
+- -\n\
+";
+// std__hash__tr_socket_address of 1.2.3.4:6881 on a little-endian 64-bit target (captured on the base)
+const RW08_HASH_1234_6881: usize = 6911940443;
+const RW08_COMPARE_SIGNS: [i32; 8] = [-1, 1, -1, 1, -1, 1, -1, 0];

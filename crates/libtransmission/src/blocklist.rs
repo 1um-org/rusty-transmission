@@ -1448,3 +1448,59 @@ impl Blocklists {
 //|
 //| } // namespace libtransmission
 // [no-equivalent: namespace flattened]
+
+// RW-08 golden tests: the .bin record bytes (upstream's std::pair<tr_address, tr_address> layout) and the decoder.
+// [no-equivalent: Rust-only regression tests]
+#[cfg(test)]
+mod rw08_tests {
+    use super::*;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{:02x}", b)).collect()
+    }
+
+    #[test]
+    fn rw08_bin_record_bytes() {
+        let a = tr_address::from_string(b"1.2.3.4").unwrap();
+        let b = tr_address::from_string(b"1.2.3.255").unwrap();
+        assert_eq!(
+            hex(&encode_address_range(&a, &b)),
+            "000000000102030400000000000000000000000000000000010203ff000000000000000000000000"
+        );
+        let a = tr_address::from_string(b"2001:db8::").unwrap();
+        let b = tr_address::from_string(b"2001:db8::ffff").unwrap();
+        assert_eq!(
+            hex(&encode_address_range(&a, &b)),
+            "0100000020010db80000000000000000000000000100000020010db800000000000000000000ffff"
+        );
+        assert_eq!(hex(&encode_address_range(&tr_address::new(), &tr_address::new())), "02".to_string() + &"0".repeat(38) + "02" + &"0".repeat(38));
+    }
+
+    #[test]
+    fn rw08_bin_decode_keeps_raw_bytes() {
+        let mut rec = [0u8; 20];
+        rec[4..20].copy_from_slice(&[9, 8, 7, 6, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+        let v4 = decode_address(&rec);
+        assert_eq!(TR_AF_INET, v4.r#type);
+        assert_eq!(b"9.8.7.6".to_vec(), v4.display_name__2());
+        let mut out = [0u8; 20];
+        encode_address(&v4, &mut out);
+        assert_eq!(hex(&out), "0000000009080706000000000000000000000000");
+        rec[0] = 1;
+        let v6 = decode_address(&rec);
+        assert_eq!(TR_AF_INET6, v6.r#type);
+        encode_address(&v6, &mut out);
+        assert_eq!(out, rec);
+        rec[0] = 7;
+        let odd = decode_address(&rec);
+        assert_eq!(tr_address_type(7), odd.r#type);
+        let mut out = [0u8; 20];
+        encode_address(&odd, &mut out);
+        assert_eq!(hex(&out), "07".to_string() + &"0".repeat(38));
+        // an unknown type byte is kept whatever the address bytes are
+        let mut rec2 = rec;
+        rec2[19] ^= 1;
+        let odd2 = decode_address(&rec2);
+        assert_eq!(odd.r#type, odd2.r#type);
+    }
+}
