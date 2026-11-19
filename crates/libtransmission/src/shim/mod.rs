@@ -2,6 +2,8 @@
 //! line format. All names are re-exported flat (`shim::BytePtr`), except `gtest` (`shim::gtest`,
 //! test builds only) and the `rapidjson` and `wide` modules, which are reached by path.
 
+// [deviation: global.002] shim::global (Global) and its 1 baseline test (lazy_once_and_mutable) removed by bc9a760f; successors are std LazyLock/Mutex/atomics (HK-20a, D-7802).
+// [deviation: global.003] baseline test non_sync_payload_in_static removed by 60d5b99d (BUG-15b; doctest replacement removed by bc9a760f); successors are std LazyLock/Mutex/atomics (HK-20a, D-7802).
 pub mod cint;
 pub mod conc;
 pub mod fast_float;
