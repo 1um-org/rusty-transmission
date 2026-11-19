@@ -32,6 +32,7 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | memchr | 2.8.3 | fast byte search (regex, nom) | none | 340 | 2026-11-17 |
 | minimal-lexical | 0.2.1 | float parsing helper (nom) | none | 44 | 2026-11-17 |
 | miniz_oxide | 0.9.1 | pure-Rust DEFLATE engine (flate2 backend; `#![forbid(unsafe_code)]`) | none | 3 | 2026-11-17 |
+| mio | 1.2.5 | OS readiness poll (epoll) for the libevent bridge (RW-31b, PD-7; libtransmission direct dep, features os-poll + os-ext, default features off) | none | 164 | 2026-11-18 |
 | nom | 7.1.3 | parser combinators (bindgen, cexpr) | none | 6 | 2026-11-17 |
 | openssl | 0.10.82 | safe bindings to the system libssl/libcrypto: SHA-1, SHA-256, RAND_bytes behind tr_sha1/tr_sha256/tr_rand_buffer_crypto (libtransmission direct dep, UNS-25, PD-5; same system library, vendored feature not used) | none | 1245 | 2026-11-17 |
 | openssl-macros | 0.1.1 | proc macro (openssl, build-time) | none | 0 | 2026-11-17 |
@@ -51,7 +52,9 @@ Own unsafe: no cargo-geiger (not installed; the gate does not need it). Figure =
 | syn | 2.0.119 | Rust syntax parser (proc macros, bindgen) | none | 98 | 2026-11-17 |
 | unicode-ident | 1.0.27 | Unicode identifier tables (proc-macro2) | none | 2 | 2026-11-17 |
 | vcpkg | 0.2.15 | locates vcpkg libraries (openssl-sys, Windows build-time) | none | 0 | 2026-11-17 |
+| wasi | 0.11.1+wasi-snapshot-preview1 | WASI bindings (mio target dep, wasm only; never built here) | none | 62 | 2026-11-18 |
 | windows-link | 0.2.1 | Windows link attributes (Windows only) | none | 0 | 2026-11-17 |
+| windows-sys | 0.61.2 | Windows API bindings (mio target dep, Windows only; never built here; 18 MB of generated bindings, its unsafe count is the generated extern declarations) | none | 12530 | 2026-11-18 |
 
 Total lines with `unsafe` in vendored crates: 2172 (37 crates; UNS-23 added adler2, crc32fast, flate2, miniz_oxide, simd-adler32: +104).
 Total lines with `unsafe` in vendored crates: 3526 (38 crates).
@@ -60,3 +63,6 @@ UNS-24 (D-2004) adopted no crate for the public-suffix lookup: `publicsuffix` 2.
 
 UNS-23 (D-2204) adopted `flate2` 1.1 (default features off, `rust_backend`) for libdeflate: the established gzip crate (plan step 2), pure Rust via miniz_oxide (`#![forbid(unsafe_code)]`); the unsafe line counts of flate2, crc32fast and simd-adler32 are approximate and mostly belong to C-zlib backends, SIMD paths and tests (no zlib/libz-sys is built). Cargo.lock only adds the 5 crates; no existing crate changed.
 HK-14 (D-2202): `vendor-miri/` (31 crates, 19 MB) is NOT part of the product build and not in `Cargo.lock`: it is the nightly rust-src `library/Cargo.lock` dependency set (cfg-if 1.0.4, cc 1.4.3, ...) that `scripts/miri.sh` uses offline to build the Miri sysroot (std). Regenerate it when NIGHTLY changes (command in `scripts/miri.sh`). Not covered by the advisories gate (it only builds std for Miri runs).
+
+
+RW-31b (D-6720) adopted `mio` 1.2.5 (default features off; `os-poll`, `os-ext`) for the libevent bridge: std has no epoll/kqueue readiness poll and the only alternative in tree is libevent itself. Established (tokio ecosystem foundation, 1.x stable, active releases, no open RustSec advisory in the snapshot), its own unsafe is the syscall layer (164 lines, vendored crate count). Cargo.lock only adds mio, wasi and windows-sys (target-specific deps of mio, never compiled on Linux/macOS, but cargo needs their sources in the directory source); no existing crate changed.

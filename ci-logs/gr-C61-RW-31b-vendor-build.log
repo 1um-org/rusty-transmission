@@ -1,0 +1,19 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling libc v0.2.191
+   Compiling prettyplease v0.2.37
+   Compiling bindgen v0.72.1
+   Compiling openssl-sys v0.9.118
+   Compiling paste v1.0.15
+   Compiling openssl v0.10.82
+   Compiling syn v2.0.119
+   Compiling clang-sys v1.9.1
+   Compiling mio v1.2.5
+   Compiling openssl-macros v0.1.1
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.19s
