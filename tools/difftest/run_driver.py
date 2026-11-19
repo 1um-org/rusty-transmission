@@ -4,6 +4,11 @@
 Usage: run_driver.py [--timeout SEC] [--batch N] <driver> <mode> <corpus-dir> <out-file>
 Output is the driver's records concatenated; an input that kills the driver (signal, exit
 code, timeout) gets a synthetic record "STATUS CRASH <why>" and the run resumes after it.
+Sidecar <out-file>.crashes (only when something crashed): one tab-separated line per crash,
+"<kind>\t<why>\t<culprit>\t<batch inputs in order up to and including the culprit, comma separated>",
+kind = crash (a record without END), early (died before the first record) or teardown (every record of the
+batch was complete, the process died or hung afterwards, e.g. session close). Teardown events are not records
+(the compared output is unchanged) and are counted separately in the summary line.
 """
 import os
 import subprocess
@@ -26,6 +31,8 @@ def main():
     files = sorted(os.listdir(cdir))
     i = 0
     crashes = 0
+    teardown = 0
+    events = []
     with open(out, 'wb') as o, open(out + '.stderr', 'wb') as err:
         while i < len(files):
             chunk = files[i:i + batch]
@@ -49,6 +56,7 @@ def main():
                     if line == b'END':
                         cur[2] = True
             done = 0
+            blamed = 0
             for name, lines, complete in recs:
                 if complete:
                     o.write(b'\n'.join(lines) + b'\n')
@@ -57,6 +65,14 @@ def main():
                     o.write(b'== ' + name.encode() + b'\nSTATUS CRASH ' + (why or 'incomplete').encode() + b'\nEND\n')
                     crashes += 1
                     done += 1
+                    blamed += 1
+                    base = [os.path.basename(c) for c in chunk]
+                    k = base.index(os.path.basename(name)) if os.path.basename(name) in base else len(chunk) - 1
+                    events.append(('crash', why or 'incomplete', chunk[k], chunk[:k + 1]))
+            if why is not None and blamed == 0 and done == len(chunk):
+                # every record complete, the process died or hung after the last END (teardown)
+                teardown += 1
+                events.append(('teardown', why, chunk[-1], chunk))
             if why is None and done == len(chunk):
                 i += len(chunk)
             else:
@@ -64,8 +80,14 @@ def main():
                     o.write(b'== ' + chunk[0].encode() + b'\nSTATUS CRASH ' + (why or 'early').encode() + b'\nEND\n')
                     crashes += 1
                     done = 1
+                    events.append(('early', why or 'early', chunk[0], chunk[:1]))
                 i += done
-    print('%s %s: %d inputs, %d crash/hang' % (os.path.basename(driver), mode, len(files), crashes))
+    if events:
+        with open(out + '.crashes', 'w') as c:
+            for kind, w, culprit, prefix in events:
+                c.write('%s\t%s\t%s\t%s\n' % (kind, w, culprit, ','.join(prefix)))
+    extra = ', %d teardown crash/hang after the last record' % teardown if teardown else ''
+    print('%s %s: %d inputs, %d crash/hang%s' % (os.path.basename(driver), mode, len(files), crashes, extra))
 
 
 if __name__ == '__main__':

@@ -8,7 +8,7 @@ The crash/hang detection lives in `tools/difftest/run_driver.py` (not changed, n
 
 ## What is saved
 After the C++ run, for every `STATUS CRASH` record in `target/difftest-peer/out/<mode>.cpp.out`, the script copies the corpus file to `target/difftest-peer-crashes/<mode>/<name>` (outside the corpus, which is wiped on every run) plus `<name>.txt` (mode, case, seed, cpp_status such as `signal=11`/`exit=N`/`timeout=Ns`, corpus path, replay command), and prints `C++ CRASH SAVED: <path> (<status>, seed S); replay: ...` and `C++ crashes saved: N` in the log.
-Caveat (existing behaviour, documented in the .txt): a crashed batch loses its buffered stdout, so run_driver.py blames every unfinished record of the batch; replay tells which one is the culprit.
+Caveat (corrected in Follow-up 1): the original text here claimed a crashed batch loses buffered stdout and every unfinished record is blamed. That is wrong for the real driver, which flushes after `== name` and after `END`: only the record with a header and no END is blamed.
 
 ## Replay
 `scripts/difftest-peer.sh --replay <saved-file> [--no-build]` (mode from the file's directory, or `--modes <mode>`; file must be under the repo root): runs the C++ reference and the Rust driver (release) on that one file, prints each one's records and `exit status: N` (139 = SEGV).
@@ -21,3 +21,21 @@ Needs `target/difftest-peer/cpp-driver-peer` and `target/linux-u9b/release/difft
 
 ## Test-change table (D-697)
 No existing test line changed.
+
+## Follow-up 1 (HK-23b, review R-23 findings)
+Files: `scripts/difftest-peer.sh`, `tools/difftest/run_driver.py` (only the crash handling), this note.
+
+| Finding | Change | Evidence |
+|---|---|---|
+| M1 crash/hang after the last END was unrecorded | run_driver.py detects "process failed, every record complete, none blamed" as a teardown event. It is NOT written as a record (the compared output and every compare_peer column stay as they are, so no summary row can change); it is counted in its own visible counter on the summary line (`, N teardown crash/hang after the last record`, printed only when N > 0, so a clean run prints the old line byte for byte) and written to the sidecar `<out>.crashes` (kind, why, culprit, batch inputs). cpp_crash is deliberately not used: teardown does not lose a record, and the comparison of the records is still valid. The script saves the whole batch. | forced teardown (wrapper SEGV after the last END of every msgs batch): `ci-logs/difftest-forced-crash-B74-D2-2.log`: `msgs: 479 inputs, 0 crash/hang, 5 teardown crash/hang after the last record`, 5 saved with 100 batch inputs each (the last batch 79) |
+| M1 (mid-batch still works) | same sidecar for kind crash/early | same log: handshake wrapper SEGV on 00007 after its header: `1 crash/hang`, saved with batch 00000..00007 in order |
+| M2 wrong caveat; session state | caveat corrected (note, script header, .txt). msgs/handshake: batch inputs up to and including the culprit are saved in order as `<name>.batch/NN_<input>`; `--replay` takes several files and runs them in order through one process (one session) of both drivers; mode from the first file's directory (`.batch` is skipped) or `--modes` | `ci-logs/difftest-replay-B74-D2-3.log`: wrapper trigger present in the batch: C++ exit 139, Rust 0; prefix without the trigger: exit 0; culprit alone: 139 (the wrapper triggers on the name only: it shows the plumbing, a real state-dependent crash was not available); real driver, 8 files: one run, records in order, exit 0 |
+| M3 saved inputs lost with target/ | every saved input, batch and .txt is copied to `ci-logs/difftest-peer-crashes/<mode>/`; path printed on the SAVED line and the summary line (the printed replay command uses the durable copy). Not cleared by the script (a clean run leaves it alone); each .txt names seed/count so stale files are recognisable | forced log above |
+| Low: count/session-count | `count=`, `session_count=`, `kind=`, `batch_inputs=` in the .txt | .txt in forced log run |
+| Low: stale crash dir | `rm -rf target/difftest-peer-crashes` (explicit path, the script's own) before the C++ run | |
+| Low: quoting | replay passes values as positional args to `sh -c` | replay log |
+| Low: mode check | replay mode must be one of the eight modes, else exit 2 | replay log: `unknown replay mode '.'`, rc=2 |
+| Low: failed save aborts gate | each save is in try/except (`C++ CRASH SAVE FAILED: ...`, counted in the summary line) and the whole step ends with `|| echo` | not provoked (code path only) |
+
+Full release run, no crash: `ci-logs/difftest-peer-B74-D2-4.log` (script rc 0): per-mode summary table identical to `ci-logs/difftest-peer-B72.log` (diff empty), `C++ crashes saved: 0 (save failures: 0)`, no teardown counters. Load (1-min) at start 113.8 (another job; 36.9 at the end). The small run `ci-logs/difftest-peer-small-B74-D2-1.log` is the same code with `--count 40`.
+The temporary wrappers were in ignored target/ only and are gone; nothing of them is committed. Test-change table: no existing test changed.
