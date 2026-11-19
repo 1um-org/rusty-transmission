@@ -1,0 +1,188 @@
+=== asan test 2026-11-19T16:23:59Z: 146 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+bandwidth	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.02s 
+blocklist	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.01s 
+announcer_udp	rc=101	test-failed	test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 1230 filtered out; finished in 0.04s 
+crypto_utils	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.01s 
+error	rc=0	clean	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 0.00s 
+announce_list	rc=0	clean	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 0.19s 
+file_capacity	rc=0	clean	test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1229 filtered out; finished in 0.03s 
+file_posix	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.03s 
+log	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.01s 
+magnet_metainfo	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.00s 
+observable	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.01s 
+peer_socket	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 0.00s 
+port_forwarding	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.00s 
+port_forwarding_natpmp	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.00s 
+port_forwarding_upnp	rc=0	clean	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 0.21s 
+rpc_server	rc=0	clean	test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 1225 filtered out; finished in 0.02s 
+rpcimpl	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.01s 
+serializer	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.00s 
+peer_io	rc=1	ASAN-ERROR	no result line
+session_thread	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.01s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+inout	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 3.10s 
+shim	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 131 passed; 0 failed; 2 ignored; 0 measured; 1105 filtered out; finished in 0.29s 
+stats	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.00s 
+tests::a44_char_regress	rc=0	clean	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 0.00s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+session	rc=1	LEAK-EXIT+LEAK(rust-project)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 3.31s 
+tests::a44_ub_regress	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 1.94s 
+completion	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 7.06s 
+tests::announce_list_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 34 passed; 0 failed; 0 ignored; 0 measured; 1204 filtered out; finished in 2.84s 
+tests::api_compat_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.07s 
+tests::benc_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 0.01s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::announcer_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 1217 filtered out; finished in 2.44s 
+tests::block_info_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1229 filtered out; finished in 0.02s 
+tests::announcer_udp_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1221 filtered out; finished in 3.05s 
+tests::buffer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.00s 
+tests::bug07_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.04s 
+tests::bug08_regress	rc=0	clean	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 0.04s 
+tests::bug09_regress	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.00s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::blocklist_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 1.15s 
+tests::bug07b_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.01s 
+tests::bug38_regress	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.00s 
+tests::bug38b_regress	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.00s 
+tests::bitfield_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1227 filtered out; finished in 2.80s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::bug15a_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 1.40s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::bug36_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1228 filtered out; finished in 1.13s 
+tests::bug67_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.00s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::bug38c_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 1.73s 
+  UNALLOWED rust-project: <libtransmission::announcer_http::announce_helpers::http_announce_data>::new @ announcer_http.rs:172
+tests::bug40_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 1.03s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::bug72_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 1.26s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::c30_ses_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 1.42s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::bug54_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 10.03s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::c37_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 25.03s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::c30_tor_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1229 filtered out; finished in 26.81s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::c40_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 24.60s 
+tests::clients_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1230 filtered out; finished in 0.29s 
+tests::completion_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1221 filtered out; finished in 0.16s 
+tests::config_dir_lock_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 0.11s 
+tests::crypto_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 1224 filtered out; finished in 1.47s 
+tests::dht_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1221 filtered out; finished in 0.61s 
+tests::copy_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 3.82s 
+tests::file_piece_map_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 0.01s 
+tests::error_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 0.00s 
+tests::getopt_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 1217 filtered out; finished in 0.19s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::cache_session_thread_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 25.18s 
+tests::history_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 0.00s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::ip_cache_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 0.08s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::file_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 1219 filtered out; finished in 2.91s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::handshake_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1221 filtered out; finished in 3.70s 
+tests::lru_cache_test	rc=0	clean	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 0.01s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::lpd_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 1 passed; 0 failed; 3 ignored; 0 measured; 1234 filtered out; finished in 1.39s 
+tests::magnet_metainfo_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 2.32s 
+tests::makemeta_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 1222 filtered out; finished in 4.14s 
+tests::net_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1196 filtered out; finished in 0.87s 
+tests::json_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 1210 filtered out; finished in 11.80s 
+tests::p6_u16_regress	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 0.45s 
+tests::p6_ue_regress	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.27s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::cache_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 23.83s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::open_files_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1228 filtered out; finished in 1.39s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::peer_mgr_wishlist_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 1195 filtered out; finished in 18.58s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::move_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 27.14s 
+tests::phase5_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.01s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::phase6_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 1.40s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::platform_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1230 filtered out; finished in 1.55s 
+tests::phase4_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 25.54s 
+tests::quark_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1228 filtered out; finished in 9.90s 
+tests::remove_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 9.73s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::rename_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 1.88s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::peer_msgs_test	rc=1	LEAK-EXIT+LEAK(harness,intentional-static,rust-project)	test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 1213 filtered out; finished in 39.91s 
+tests::port_forwarding_natpmp_test	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 18.39s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::resume_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 1208 filtered out; finished in 3.60s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::rw10_webseed_golden	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 1.53s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::rw15a_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 1.41s 
+tests::session_alt_speeds_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 0.09s 
+tests::serializer_tests	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 1214 filtered out; finished in 0.09s 
+tests::settings_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 1207 filtered out; finished in 0.06s 
+tests::shim_demo	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 14 passed; 0 failed; 1 ignored; 0 measured; 1223 filtered out; finished in 0.02s 
+tests::strbuf_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 1223 filtered out; finished in 0.02s 
+tests::subprocess_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 0.52s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::session_test	rc=1	test-failed+LEAK(harness,rust-project)	test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 1222 filtered out; finished in 3.80s 
+tests::timer_test	rc=1	test-failed+LEAK(harness)	test result: FAILED. 25 passed; 1 failed; 2 ignored; 0 measured; 1210 filtered out; finished in 1.16s 
+tests::torrent_files_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1226 filtered out; finished in 0.49s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::rw27_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1228 filtered out; finished in 22.88s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::tb17_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1231 filtered out; finished in 15.42s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::torrent_magnet_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 9.35s 
+tests::torrent_queue_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1235 filtered out; finished in 0.35s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::torrent_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 2.87s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::rpc_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 36 passed; 0 failed; 2 ignored; 0 measured; 1200 filtered out; finished in 34.95s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::torrent_metainfo_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 1216 filtered out; finished in 6.31s 
+tests::tr_peer_info_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.00s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::torrents_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 3.09s 
+tests::uns21_base64_oracle	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 5.88s 
+tests::uns22_wildmat_oracle	rc=0	clean	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 5.33s 
+tests::uns25_openssl_oracle	rc=0	clean	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 0.14s 
+tests::values_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1230 filtered out; finished in 0.01s 
+tests::utils_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 1210 filtered out; finished in 0.41s 
+tests::watchdir_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 6 passed; 0 failed; 2 ignored; 0 measured; 1230 filtered out; finished in 1.96s 
+tests::variant_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 1192 filtered out; finished in 12.87s 
+tests::web_utils_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 1.07s 
+tests::uns24_psl_oracle	rc=0	clean	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1232 filtered out; finished in 20.85s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+torrent_ctor	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 1.22s 
+torrent_files	rc=0	clean	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 0.01s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+torrent	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1237 filtered out; finished in 1.62s 
+tr_lpd	rc=0	clean	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1228 filtered out; finished in 0.01s 
+tr_udp	rc=0	clean	test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1230 filtered out; finished in 0.02s 
+variant_json	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 0.01s 
+utils	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 0.01s 
+web	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 0.00s 
+webseed	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 0.05s 
+verify	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 0.17s 
+pkg:tr-dht-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libevent-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libutp-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+tests::web_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 1220 filtered out; finished in 20.50s 
+pkg:tr-crcany-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libb64-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libdeflate-sys	rc=0	clean	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libnatpmp-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libpsl-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-openssl-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-wildmat-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-miniupnpc-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:utils	rc=0	clean	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 fi
+pkg:line-check	rc=0	clean	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 fil
+libtransmission:non-lib	rc=1	ASAN-ERROR	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:difftest	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+tests::uns23_gzip_parity	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1234 filtered out; finished in 43.55s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+pkg:daemon	rc=101	test-failed+LEAK(rust-project)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filt

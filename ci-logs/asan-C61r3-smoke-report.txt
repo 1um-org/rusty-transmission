@@ -1,0 +1,46 @@
+
+=================================================================
+==8741==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 184 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaab9ce1998 in malloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/transmission-daemon+0x261998) (BuildId: dc47e9dcf88013144d28af2745626d994b76e1ef)
+    #1 0xaaaaba1b11a4 in alloc::alloc::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:158:9
+    #2 0xaaaaba1b11a4 in <alloc::alloc::Global>::alloc_impl_runtime /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:335:73
+    #3 0xaaaaba1b1b68 in <alloc::alloc::Global>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:457:9
+    #4 0xaaaaba1b1b68 in <alloc::alloc::Global as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:575:14
+    #5 0xaaaab9d65898 in <alloc::boxed::Box<alloc::rcs::rc::RcInner<core::mem::maybe_uninit::MaybeUninit<libtransmission::ip_cache::tr_ip_cache>>>>::try_new_uninit_in /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:620:19
+    #6 0xaaaab9d6582c in <alloc::boxed::Box<alloc::rcs::rc::RcInner<core::mem::maybe_uninit::MaybeUninit<libtransmission::ip_cache::tr_ip_cache>>>>::new_uninit_in /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:590:15
+    #7 0xaaaab9d6592c in <alloc::boxed::Box<alloc::rcs::rc::RcInner<core::mem::maybe_uninit::MaybeUninit<libtransmission::ip_cache::tr_ip_cache>>>>::new_in /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:534:25
+    #8 0xaaaaba1ea86c in <alloc::rcs::rc::Rc<libtransmission::ip_cache::tr_ip_cache>>::new_cyclic_in::<<libtransmission::ip_cache::tr_ip_cache>::new::{closure#0}> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/rcs/rc.rs:807:69
+    #9 0xaaaaba1ea160 in <alloc::rcs::rc::Rc<libtransmission::ip_cache::tr_ip_cache>>::new_cyclic::<<libtransmission::ip_cache::tr_ip_cache>::new::{closure#0}> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/rcs/rc.rs:503:9
+    #10 0xaaaaba4e8d84 in <libtransmission::ip_cache::tr_ip_cache>::new /w/crates/libtransmission/src/ip_cache.rs:498:10
+    #11 0xaaaaba4e9314 in <libtransmission::ip_cache::tr_ip_cache>::create /w/crates/libtransmission/src/ip_cache.rs:547:8
+    #12 0xaaaab9d8733c in <libtransmission::session::tr_session>::new /w/crates/libtransmission/src/session.rs:8703:34
+    #13 0xaaaab9d8e368 in libtransmission::session::tr_sessionInit /w/crates/libtransmission/src/session.rs:4923:33
+    #14 0xaaaab9d148ac in <daemon::daemon::DaemonRt>::start /w/crates/daemon/src/daemon.rs:757:34
+    #15 0xaaaab9d15ef4 in <daemon::daemon::DaemonRt>::spawn /w/crates/daemon/src/daemon_posix.rs:149:20
+    #16 0xaaaab9d1cf30 in daemon::daemon::tr_main /w/crates/daemon/src/daemon.rs:922:14
+    #17 0xaaaab9d1c778 in daemon::daemon::main /w/crates/daemon/src/daemon.rs:935:16
+    #18 0xaaaab9d0e8fc in transmission_daemon::main /w/crates/daemon/src/bin/transmission-daemon.rs:3:5
+    #19 0xaaaab9d0e9f0 in <fn() as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #20 0xaaaab9d0eb84 in std::sys::backtrace::__rust_begin_short_backtrace::<fn(), ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+    #21 0xaaaab9d0ed6c in std::rt::lang_start::<()>::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:206:18
+    #22 0xaaaaba70bac8 in <&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:287:21
+    #23 0xaaaaba70bac8 in std::panicking::catch_unwind::do_call::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #24 0xaaaaba70bac8 in std::panicking::catch_unwind::<i32, &dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #25 0xaaaaba70bac8 in std::panic::catch_unwind::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #26 0xaaaaba70bac8 in std::rt::lang_start_internal::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/rt.rs:175:24
+    #27 0xaaaaba70bac8 in std::panicking::catch_unwind::do_call::<std::rt::lang_start_internal::{closure#0}, isize> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #28 0xaaaaba70bac8 in std::panicking::catch_unwind::<isize, std::rt::lang_start_internal::{closure#0}> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #29 0xaaaaba70bac8 in std::panic::catch_unwind::<std::rt::lang_start_internal::{closure#0}, isize> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #30 0xaaaaba70bac8 in std::rt::lang_start_internal /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/rt.rs:171:5
+    #31 0xaaaab9d0ecb0 in std::rt::lang_start::<()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:205:5
+    #32 0xaaaab9d0e934 in main (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/transmission-daemon+0x28e934) (BuildId: dc47e9dcf88013144d28af2745626d994b76e1ef)
+    #33 0xffff8c162258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #34 0xffff8c162338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #35 0xaaaab9c4f3ec in _start (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/transmission-daemon+0x1cf3ec) (BuildId: dc47e9dcf88013144d28af2745626d994b76e1ef)
+
+Objects leaked above:
+0xfcff8a5e0040 (184 bytes)
+
+SUMMARY: AddressSanitizer: 184 byte(s) leaked in 1 allocation(s).

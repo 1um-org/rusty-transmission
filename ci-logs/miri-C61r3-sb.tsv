@@ -1,0 +1,32 @@
+tests::timer_test::TimerTest_BUG16a_restartFromCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_BUG43a_fireAfterOwnerMutCall	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot	ignored
+tests::timer_test::TimerTest_DISABLED_restartWithSameInterval	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_bridgeTiesFireInStartOrder	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_DISABLED_singleShotStop	ignored
+tests::timer_test::TimerTest_RW31_earlierDeadlineFiresFirst	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_dropLastFdWatchWhileLoopRunsCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_dropLastArmedTimerWhileLoopRunsCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_dropFromAnotherThreadWaitsForTheRunningCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_fdWatchLevelTriggeredDispatchAndDrop	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_sameIntervalFiresInStartOrder	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_repeatingAndSingleShotInterleave	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_setIntervalWhileRunningRearms	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_stopThenRestart	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_staleQueueEntriesAreCompacted	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_stopAndRestartFromInsideOwnCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_timerStartedOnAnotherThreadFiresOnTheLoopThread	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_destroyedTimersStop	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_canInstantiate	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_repeatingCallsCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_repeatingStop	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_singleShotCallsCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_repeatingHonorsInterval	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_singleShotHonorsInterval	unsupported: calling a function pointer through the FFI boundary
+tests::lpd_test::LpdTest_DISABLED_CanAnnounceAndRead	ignored
+tests::lpd_test::LpdTest_DISABLED_canMultiAnnounce	ignored
+tests::lpd_test::LpdTest_DISABLED_DoesNotReannounceTooSoon	ignored
+tests::lpd_test::LpdTest_HelloWorld	unsupported: fcntl: unsupported command 0x25
