@@ -726,3 +726,119 @@ TEST_F!(TimerTest, BUG43a_fireAfterOwnerMutCall, |this| {
     EXPECT_TRUE!(n_calls.get() >= 3);
     timer.as_mut().unwrap().stop();
 });
+
+// RW-31b golden tests (pinned on the libevent timers before the mio bridge; same assertions afterwards)
+type Rw31Log = std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>;
+fn rw31_timer(maker: &mut EvTimerMaker, log: &Rw31Log, name: &'static str) -> Box<dyn Timer> {
+    let mut t = maker.create().unwrap();
+    let log = log.clone();
+    t.set_callback(Box::new(move || log.borrow_mut().push(name)));
+    t
+}
+
+// the earlier deadline fires first whatever the start order
+TEST_F!(TimerTest, RW31_earlierDeadlineFiresFirst, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let log: Rw31Log = Default::default();
+    let mut a = rw31_timer(&mut maker, &log, "a");
+    let mut b = rw31_timer(&mut maker, &log, "b");
+    let mut c = rw31_timer(&mut maker, &log, "c");
+    a.start_single_shot(milliseconds(90));
+    b.start_single_shot(milliseconds(30));
+    c.start_single_shot(milliseconds(60));
+    waitFor__3(this.evbase_.get(), &mut || log.borrow().len() >= 3, milliseconds(5000));
+    EXPECT_EQ!(vec!["b", "c", "a"], log.borrow().clone());
+});
+
+// timers with the same interval started one after the other: all fire, the first started fires first. (libevent runs timers whose
+// deadlines tie on its coarse clock in min-heap order, which observed as a, c, b; the bridge's strict start-order is tested separately.)
+TEST_F!(TimerTest, RW31_sameIntervalFiresInStartOrder, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let log: Rw31Log = Default::default();
+    let mut a = rw31_timer(&mut maker, &log, "a");
+    let mut b = rw31_timer(&mut maker, &log, "b");
+    let mut c = rw31_timer(&mut maker, &log, "c");
+    a.start_single_shot(milliseconds(30));
+    b.start_single_shot(milliseconds(30));
+    c.start_single_shot(milliseconds(30));
+    waitFor__3(this.evbase_.get(), &mut || log.borrow().len() >= 3, milliseconds(5000));
+    let got = log.borrow().clone();
+    EXPECT_EQ!("a", got[0]);
+    let mut sorted = got.clone();
+    sorted.sort();
+    EXPECT_EQ!(vec!["a", "b", "c"], sorted);
+});
+
+// a repeating timer keeps firing until stopped, a single shot fires once, and both interleave by deadline
+TEST_F!(TimerTest, RW31_repeatingAndSingleShotInterleave, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let log: Rw31Log = Default::default();
+    let mut r = rw31_timer(&mut maker, &log, "r");
+    let mut s = rw31_timer(&mut maker, &log, "s");
+    r.start_repeating(milliseconds(40));
+    s.start_single_shot(milliseconds(100));
+    waitFor__3(this.evbase_.get(), &mut || log.borrow().iter().filter(|n| **n == "r").count() >= 4, milliseconds(5000));
+    r.stop();
+    let got = log.borrow().clone();
+    EXPECT_EQ!(1usize, got.iter().filter(|n| **n == "s").count());
+    // the single shot (deadline 100 ms) sits after the 40 ms and 80 ms repeats and before the 160 ms one
+    let pos = got.iter().position(|n| *n == "s").unwrap();
+    EXPECT_EQ!(vec!["r", "r"], got[..pos].to_vec());
+    let n_before = got.len();
+    this.sleepMsec(milliseconds(120));
+    EXPECT_EQ!(n_before, log.borrow().len());
+});
+
+// stop() before the deadline cancels the shot; start() again fires once
+TEST_F!(TimerTest, RW31_stopThenRestart, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let log: Rw31Log = Default::default();
+    let mut a = rw31_timer(&mut maker, &log, "a");
+    a.start_single_shot(milliseconds(30));
+    a.stop();
+    this.sleepMsec(milliseconds(100));
+    EXPECT_TRUE!(log.borrow().is_empty());
+    a.start_single_shot(milliseconds(30));
+    waitFor__3(this.evbase_.get(), &mut || !log.borrow().is_empty(), milliseconds(5000));
+    this.sleepMsec(milliseconds(100));
+    EXPECT_EQ!(vec!["a"], log.borrow().clone());
+});
+
+// changing the interval of a running timer re-arms it with the new interval
+TEST_F!(TimerTest, RW31_setIntervalWhileRunningRearms, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let log: Rw31Log = Default::default();
+    let mut a = rw31_timer(&mut maker, &log, "a");
+    a.start_single_shot(milliseconds(5000));
+    a.set_interval(milliseconds(20));
+    EXPECT_TRUE!(waitFor__3(this.evbase_.get(), &mut || !log.borrow().is_empty(), milliseconds(1000)));
+    EXPECT_EQ!(vec!["a"], log.borrow().clone());
+});
+
+// a callback starts other timers and stops/restarts itself: order and counts are pinned
+TEST_F!(TimerTest, RW31_timerSetFromInsideCallback, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let log: Rw31Log = Default::default();
+    let b = std::rc::Rc::new(std::cell::RefCell::new(rw31_timer(&mut maker, &log, "b")));
+    let a = std::rc::Rc::new(std::cell::RefCell::new(maker.create().unwrap()));
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    {
+        let (b, log, calls, aw) = (b.clone(), log.clone(), calls.clone(), std::rc::Rc::downgrade(&a));
+        a.borrow_mut().set_callback(Box::new(move || {
+            calls.set(calls.get() + 1);
+            log.borrow_mut().push("a");
+            if calls.get() == 1 {
+                b.borrow_mut().start_single_shot(milliseconds(20));
+            } else {
+                // the repeating timer stops itself from its own callback
+                aw.upgrade().unwrap().borrow_mut().stop();
+            }
+        }));
+    }
+    a.borrow_mut().start_repeating(milliseconds(50));
+    waitFor__3(this.evbase_.get(), &mut || log.borrow().len() >= 3, milliseconds(5000));
+    this.sleepMsec(milliseconds(150));
+    // a at 50 ms, b 20 ms later, a again at 100 ms and then stopped
+    EXPECT_EQ!(vec!["a", "b", "a"], log.borrow().clone());
+    EXPECT_EQ!(2usize, calls.get());
+});
