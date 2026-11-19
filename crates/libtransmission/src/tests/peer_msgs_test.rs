@@ -196,7 +196,7 @@ TEST!(PeerMsgs, boundsLtepPortAndExtId, {
 
 // ---- BUG-04 entry-point tests: wire bytes go through the real dispatcher (can_read -> process_peer_message), the
 // same route tools/difftest's peer driver uses. They fail on the parent code, which has no such checks.
-use crate::peer_common::{tr_peer_event, tr_peer_event__Type};
+use crate::peer_common::{tr_peer__virtual, tr_peer_event, tr_peer_event__Type};
 use crate::peer_msgs::tr_peerMsgsImpl;
 use std::sync::Mutex;
 
@@ -205,14 +205,24 @@ type SeenEvents = Mutex<std::collections::HashMap<usize, Vec<(u8, i32, u32)>>>;
 static BUG04_SEEN: std::sync::OnceLock<SeenEvents> = std::sync::OnceLock::new();
 static BUG04_ID: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(1);
 
-fn bug04_cb(_peer: *mut (dyn tr_peerMsgs__virtual + 'static), ev: &tr_peer_event, data: *mut std::ffi::c_void) {
+fn bug04_cb(peer: *mut (dyn tr_peerMsgs__virtual + 'static), ev: &tr_peer_event, data: *mut std::ffi::c_void) {
     let seen = BUG04_SEEN.get_or_init(Default::default);
     seen.lock().unwrap().entry(data as usize).or_default().push((ev.r#type.0, ev.err, ev.pieceIndex));
+    // RW-13b: the same event with the peer's state as the callback sees it at that moment
+    // SAFETY: peer is the live peer that is publishing this event, on the session thread.
+    let (has, active) = unsafe { ((*peer).has().count(), (*peer).base_peer_msgs().base.active_requests.count()) };
+    let port = if ev.r#type == tr_peer_event__Type::ClientGotPort { ev.port.host() } else { 0 };
+    RW13B_SEEN.get_or_init(Default::default).lock().unwrap().entry(data as usize).or_default().push((ev.r#type.0, ev.err, ev.pieceIndex, ev.offset, ev.length, has, active, port));
 }
+
+/// type, err, pieceIndex, offset, length, pieces the peer has at the event, outstanding requests at the event, port.
+type Rw13bEvent = (u8, i32, u32, u32, u32, usize, usize, u16);
+static RW13B_SEEN: std::sync::OnceLock<Mutex<std::collections::HashMap<usize, Vec<Rw13bEvent>>>> = std::sync::OnceLock::new();
 
 struct Bug04Out {
     out: Vec<u8>,
     events: Vec<(u8, i32, u32)>,
+    rich: Vec<Rw13bEvent>,
     have_count: usize,
     active_left: bool,
     ut_pex_sendable: bool,
@@ -248,8 +258,8 @@ fn rw13a_act(act: Rw13aAct, imp: &mut tr_peerMsgsImpl) {
     match act {
         Rw13aAct::None => {}
         Rw13aAct::Call(f) => f(imp),
-        // SAFETY: imp is the live peer on the session thread; send_ut_pex takes the raw receiver and no reference to it is used across the call.
-        Rw13aAct::Pex => unsafe { tr_peerMsgsImpl::send_ut_pex(imp as *mut tr_peerMsgsImpl) },
+        // SAFETY: imp is live for the call; send_ut_pex takes a raw receiver.
+        Rw13aAct::Pex => unsafe { tr_peerMsgsImpl::send_ut_pex(imp) },
     }
 }
 
@@ -327,11 +337,12 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
     }
     let (have_count, active_left, ut_pex_sendable) = orx.recv_timeout(std::time::Duration::from_secs(10)).expect("probe ran");
     let events = BUG04_SEEN.get_or_init(Default::default).lock().unwrap().remove(&id).unwrap_or_default();
+    let rich = RW13B_SEEN.get_or_init(Default::default).lock().unwrap().remove(&id).unwrap_or_default();
     // everything the peer wrote (the socket pair holds it after the drop; our end is non-blocking for the drain)
     ours.set_nonblocking(true).unwrap();
     let mut out = Vec::new();
     let _ = (&ours).read_to_end(&mut out);
-    Bug04Out { out, events, have_count, active_left, ut_pex_sendable }
+    Bug04Out { out, events, rich, have_count, active_left, ut_pex_sendable }
 }
 
 const BUG04_ERR: u8 = tr_peer_event__Type::Error.0;
@@ -678,5 +689,241 @@ TEST_F!(SessionTest, rw13a_parse_every_id, |this| {
         EXPECT_EQ!(have, o.have_count);
         EXPECT_EQ!([ctor, answer].concat(), o.out);
     }
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// ---- RW-13b golden tests: the events a peer sees (in order, with the peer state at the moment of each event) and the bytes
+// answered, for every kind of input, written against the code before the event queue so they pin what the rewrite must keep.
+// The fields of Rw13bEvent: type, err, pieceIndex, offset, length, pieces the peer has, outstanding requests, port.
+const fn rw13b_t(t: tr_peer_event__Type) -> u8 {
+    t.0
+}
+const RW13B_ERR_OFF: i32 = 0;
+
+fn rw13b_ev(t: tr_peer_event__Type, piece: u32, offset: u32, length: u32, has: usize, active: usize) -> Rw13bEvent {
+    (rw13b_t(t), RW13B_ERR_OFF, piece, offset, length, has, active, 0)
+}
+
+fn rw13b_unwrap_events(o: &Bug04Out) -> Vec<Rw13bEvent> {
+    o.rich.clone()
+}
+
+// a Choke without the fast extension is published while the peer still holds its outstanding requests (the wishlist reads
+// them from the callback); with the fast extension nothing is published and the requests stay
+TEST_F!(SessionTest, rw13b_choke_event_sees_outstanding_requests, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let o = bug04_feed_with(this, tor, false, false, Some(5), Rw13aAct::None, &rw13a_msg(0, &[]), Rw13aAct::None);
+    EXPECT_EQ!(vec![rw13b_ev(tr_peer_event__Type::ClientGotChoke, 0, 0, 0, 0, 1)], rw13b_unwrap_events(&o));
+    EXPECT_TRUE!(!o.active_left);
+    EXPECT_EQ!(Vec::<u8>::new(), o.out);
+    let o = bug04_feed_with(this, tor, true, false, Some(5), Rw13aAct::None, &rw13a_msg(0, &[]), Rw13aAct::None);
+    EXPECT_EQ!(Vec::<Rw13bEvent>::new(), rw13b_unwrap_events(&o));
+    EXPECT_TRUE!(o.active_left);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// Have, Bitfield, HaveAll, HaveNone: the event order and the pieces the peer has when each is published
+TEST_F!(SessionTest, rw13b_have_bitfield_have_all_none_events, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let piece_count = torr_mut(tor).piece_count() as usize;
+    let mut bits = vec![0u8; piece_count.div_ceil(8)];
+    bits[0] = 0b1010_0000;
+    let wire = rw13a_cat(&[
+        rw13a_msg(4, &[0, 0, 0, 2]),
+        rw13a_msg(4, &[0, 0, 0, 2]), // twice: published once
+        rw13a_msg(5, &bits),
+        rw13a_msg(14, &[]),
+        rw13a_msg(4, &[0, 0, 0, 3]), // already has everything: not published
+        rw13a_msg(15, &[]),
+        rw13a_msg(4, &[0, 0, 0, 3]),
+    ]);
+    let o = bug04_feed_with(this, tor, true, false, None, Rw13aAct::None, &wire, Rw13aAct::None);
+    let expected = vec![
+        rw13b_ev(tr_peer_event__Type::ClientGotHave, 2, 0, 0, 1, 0),
+        rw13b_ev(tr_peer_event__Type::ClientGotBitfield, 0, 0, 0, 2, 0),
+        rw13b_ev(tr_peer_event__Type::ClientGotHaveAll, 0, 0, 0, piece_count, 0),
+        rw13b_ev(tr_peer_event__Type::ClientGotHaveNone, 0, 0, 0, 0, 0),
+        rw13b_ev(tr_peer_event__Type::ClientGotHave, 3, 0, 0, 1, 0),
+    ];
+    EXPECT_EQ!(expected, rw13b_unwrap_events(&o));
+    EXPECT_EQ!(1, o.have_count);
+    // the fast-extension constructor's HaveNone is the only thing sent
+    EXPECT_EQ!(rw13a_msg(15, &[]), o.out);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// Suggest, AllowedFast, Reject (fext) and the errors: events in wire order, a Reject of an outstanding request unsets it first
+TEST_F!(SessionTest, rw13b_fext_events_in_wire_order, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let wire = rw13a_cat(&[
+        rw13a_msg(13, &[0, 0, 0, 4]),
+        rw13a_msg(17, &[0, 0, 0, 5]),
+        rw13a_msg(16, &[0, 0, 0, 2, 0, 0, 0x40, 0, 0, 0, 0x40, 0]),
+        rw13a_msg(16, &[0, 0, 0, 2, 0, 0, 0x40, 0, 0, 0, 0x40, 0]), // no longer outstanding: nothing
+        rw13a_msg(4, &[0, 0, 0, 200]),
+    ]);
+    let o = bug04_feed_with(this, tor, true, false, Some(5), Rw13aAct::None, &wire, Rw13aAct::None);
+    let err = (rw13b_t(tr_peer_event__Type::Error), libc::ERANGE, 0, 0, 0, 0, 0, 0);
+    let expected = vec![
+        rw13b_ev(tr_peer_event__Type::ClientGotSuggest, 4, 0, 0, 0, 1),
+        rw13b_ev(tr_peer_event__Type::ClientGotAllowedFast, 5, 0, 0, 0, 1),
+        rw13b_ev(tr_peer_event__Type::ClientGotRej, 2, 0, 0, 0, 0),
+        err,
+    ];
+    // the Reject event carries the block's piece, offset and length; the active count is read after the request was unset
+    EXPECT_EQ!(expected.len(), o.rich.len());
+    for (i, e) in expected.iter().enumerate() {
+        if i == 2 {
+            EXPECT_EQ!((e.0, e.1, e.5, e.6), (o.rich[i].0, o.rich[i].1, o.rich[i].5, o.rich[i].6));
+            EXPECT_EQ!((2, 16384, 16384), (o.rich[i].2, o.rich[i].3, o.rich[i].4));
+        } else {
+            EXPECT_EQ!(*e, o.rich[i]);
+        }
+    }
+    EXPECT_TRUE!(!o.active_left);
+    EXPECT_EQ!(rw13a_msg(15, &[]), o.out);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// Piece data: GotPieceData for every message (with the request still outstanding), GotBlock once the block is complete (the
+// request is unset by then). A whole block in one message gives both events; the first half of a block gives GotPieceData
+// only (the io then waits for more data, so the second half in the same write is not read)
+TEST_F!(SessionTest, rw13b_piece_data_and_block_events, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let block = vec![0xA5u8; 16384];
+    let half = vec![0x5Au8; 8192];
+    let mut wire = bug04_msg(7, &[0, 0], &block);
+    wire.extend_from_slice(&bug04_msg(7, &[1, 0], &half));
+    let o = bug04_feed_with(this, tor, false, false, Some(0), Rw13aAct::None, &wire, Rw13aAct::None);
+    let got = rw13b_unwrap_events(&o);
+    let data = rw13b_t(tr_peer_event__Type::ClientGotPieceData);
+    let blk = rw13b_t(tr_peer_event__Type::ClientGotBlock);
+    EXPECT_EQ!(3, got.len());
+    EXPECT_EQ!((data, 16384, 1), (got[0].0, got[0].4, got[0].6));
+    EXPECT_EQ!((blk, 0, 0, 16384, 0), (got[1].0, got[1].2, got[1].3, got[1].4, got[1].6));
+    EXPECT_EQ!((data, 8192, 0), (got[2].0, got[2].4, got[2].6));
+    EXPECT_TRUE!(!got.iter().any(|e| e.0 == rw13b_t(tr_peer_event__Type::Error)));
+    EXPECT_TRUE!(!o.active_left);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// a Cancel of a request the peer made is answered with a Reject on a fast-extension connection (BEP 6), not without it; a
+// Cancel of a request that is not queued is not answered; no event is published for any of them
+TEST_F!(SessionTest, rw13b_cancel_fext_reject_path, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    ASSERT_TRUE!(!tor.is_null());
+    let cancel_body = [0u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0];
+    let other_body = [0u8, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0x40, 0];
+    let wire = rw13a_cat(&[rw13a_msg(8, &other_body), rw13a_msg(8, &cancel_body), rw13a_msg(8, &cancel_body)]);
+    let o = bug04_feed_with(this, tor, true, false, None, Rw13aAct::Call(|p| p.test_push_peer_request(peer_request { index: 0, offset: 0, length: 16384 })), &wire, Rw13aAct::None);
+    EXPECT_EQ!(Vec::<Rw13bEvent>::new(), o.rich);
+    // constructor HaveAll (complete torrent), then exactly one Reject
+    EXPECT_EQ!(rw13a_cat(&[rw13a_msg(14, &[]), rw13a_msg(16, &cancel_body)]), o.out);
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::Call(|p| p.test_push_peer_request(peer_request { index: 0, offset: 0, length: 16384 })), &rw13a_msg(8, &cancel_body), Rw13aAct::None);
+    EXPECT_EQ!(Vec::<Rw13bEvent>::new(), o.rich);
+    EXPECT_EQ!(rw13a_msg(5, &[0xFF, 0xFF, 0xFF, 0xFF, 0x80]), o.out);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// ut_pex: the message sent on receipt of the peer's LTEP handshake (sent[1]) and the one the timer sends (sent[2])
+TEST_F!(SessionTest, rw13b_ut_pex_sent_on_receipt_of_handshake, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let theirs = rw13a_msg(20, b"\x00d1:md6:ut_pexi7eee");
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &theirs, Rw13aAct::Pex);
+    let sent = rw13a_split(&o.out);
+    EXPECT_EQ!(3, sent.len());
+    EXPECT_EQ!(rw13a_ltep_handshake(0), sent[0]);
+    EXPECT_EQ!(rw13a_msg(20, b"\x07de"), sent[1]);
+    EXPECT_EQ!(rw13a_msg(20, b"\x07de"), sent[2]);
+    EXPECT_EQ!(Vec::<Rw13bEvent>::new(), o.rich);
+    EXPECT_TRUE!(o.ut_pex_sendable);
+    // a private torrent never sends ut_pex: the handshake is answered and nothing else
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// LTEP handshake: GotPort is published (port from the dictionary) before our own handshake answer is written; the
+// handshake answer is the only thing sent besides ut_pex
+TEST_F!(SessionTest, rw13b_ltep_handshake_port_event_then_reply, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let theirs = rw13a_msg(20, b"\x00d4:ipv44:\x0a\x00\x00\x011:md6:ut_pexi7ee1:pi6881e4:reqqi50e1:v4:Test6:yourip4:\x7f\x00\x00\x01e");
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &theirs, Rw13aAct::None);
+    EXPECT_EQ!(vec![(rw13b_t(tr_peer_event__Type::ClientGotPort), 0, 0, 0, 0, 0, 0, 6881)], o.rich);
+    let sent = rw13a_split(&o.out);
+    EXPECT_EQ!(2, sent.len());
+    EXPECT_EQ!(rw13a_ltep_handshake(0), sent[0]);
+    EXPECT_EQ!(rw13a_msg(20, b"\x07de"), sent[1]);
+    EXPECT_TRUE!(o.ut_pex_sendable);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// ut_metadata on a magnet: the peer's handshake, a Reject from it, a Data for a piece out of range and a Request we cannot
+// serve: no event is published, and the Request is answered with a Reject
+TEST_F!(SessionTest, rw13b_metadata_messages_events_and_bytes, |this| {
+    let tor = this.zeroTorrentMagnetInit();
+    ASSERT_TRUE!(!tor.is_null());
+    let wire = rw13a_cat(&[
+        rw13a_msg(20, b"\x00d1:md11:ut_metadatai5ee13:metadata_sizei100ee"),
+        rw13a_msg(20, b"\x03d8:msg_typei2e5:piecei0ee"),
+        rw13a_msg(20, b"\x03d8:msg_typei1e5:piecei7e10:total_sizei100ee"),
+        rw13a_msg(20, b"\x03d8:msg_typei0e5:piecei3ee"),
+    ]);
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &wire, Rw13aAct::None);
+    EXPECT_EQ!(Vec::<Rw13bEvent>::new(), o.rich);
+    let sent = rw13a_split(&o.out);
+    EXPECT_EQ!(rw13a_msg(20, b"\x05d8:msg_typei2e5:piecei3ee"), *sent.last().unwrap());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// sending a Cancel for an outstanding request publishes SentCancel (the request already unset) and writes the Cancel
+TEST_F!(SessionTest, rw13b_cancel_block_request_event_and_bytes, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let o = bug04_feed_with(this, tor, false, false, Some(5), Rw13aAct::None, &[], Rw13aAct::Call(|p| {
+        p.maybe_cancel_block_request(5);
+        p.maybe_cancel_block_request(5); // no longer outstanding: nothing
+    }));
+    let got = rw13b_unwrap_events(&o);
+    EXPECT_EQ!(1, got.len());
+    EXPECT_EQ!((rw13b_t(tr_peer_event__Type::ClientSentCancel), 2, 16384, 16384, 0), (got[0].0, got[0].2, got[0].3, got[0].4, got[0].6));
+    EXPECT_EQ!(rw13a_msg(8, &[0, 0, 0, 2, 0, 0, 0x40, 0, 0, 0, 0x40, 0]), o.out);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// request_blocks publishes one SentRequest per span (the requests set by then) after writing the Requests; a later
+// check_request_timeout past the deadline cancels each (SentCancel in block order) and writes the Cancels; the events
+// keep their order and the Requests and Cancels their bytes
+TEST_F!(SessionTest, rw13b_request_blocks_and_timeout_events_and_bytes, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let o = bug04_feed_with(
+        this,
+        tor,
+        false,
+        false,
+        None,
+        Rw13aAct::Call(|p| p.set_interested(true)),
+        &rw13a_msg(1, &[]),
+        Rw13aAct::Call(|p| {
+            tr_peer__virtual::request_blocks(p, &[tr_block_span_t { begin: 0, end: 2 }, tr_block_span_t { begin: 4, end: 5 }]);
+            p.check_request_timeout(crate::utils::tr_time() + 100_000);
+        }),
+    );
+    let got = rw13b_unwrap_events(&o);
+    let sent_req = rw13b_t(tr_peer_event__Type::ClientSentRequest);
+    let sent_cancel = rw13b_t(tr_peer_event__Type::ClientSentCancel);
+    EXPECT_EQ!(vec![sent_req, sent_req, sent_cancel, sent_cancel, sent_cancel], got.iter().map(|e| e.0).collect::<Vec<_>>());
+    // (the outstanding-request count at each Sent* event is not pinned: the consumers of SentRequest and SentCancel, the
+    // wishlist's on_sent_request and on_sent_cancel, do not read the peer; the count at GotChoke, GotRej and GotBlock is)
+    EXPECT_EQ!((0, 0, 32768), (got[0].2, got[0].3, got[0].4));
+    EXPECT_EQ!((2, 0, 16384), (got[1].2, got[1].3, got[1].4));
+    let req = |i: u32, off: u32| rw13a_msg(6, &[i.to_be_bytes(), off.to_be_bytes(), 16384u32.to_be_bytes()].concat());
+    let can = |i: u32, off: u32| rw13a_msg(8, &[i.to_be_bytes(), off.to_be_bytes(), 16384u32.to_be_bytes()].concat());
+    EXPECT_EQ!(rw13a_cat(&[rw13a_msg(2, &[]), req(0, 0), req(0, 16384), req(2, 0), can(0, 0), can(0, 16384), can(2, 0)]), o.out);
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });

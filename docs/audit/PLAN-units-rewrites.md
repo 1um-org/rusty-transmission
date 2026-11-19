@@ -101,6 +101,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: handlers take `&mut self`, push `tr_peer_event`s into a local `SmallVec`; trampolines (`can_read`, `did_write`, timers) publish after the borrow while holding `keep_alive`; `GotBitfield` re-checked (publishes `&have_`).
 - Where: `peer_msgs.rs` raw receivers (`1214, 1333, 1757, 2321, 2384-3225, 3704-4234`).
 - Medium-high (event order) · GS, GPe, peer_msgs_test, peer_mgr tests, trace-log diff of event order over a recorded session · RW-13a, BUG-09 · n · sonnet · L
+- Status (A63, D-6920): done; peer_msgs.rs unsafe 60 -> 37; raw receivers left: publish, process_peer_message, client_got_block, maybe_send_block_requests, send_ut_pex, reply_to_ltep_handshake, did_write, got_error -> RW-15b.
 
 ### RW-14 Wishlist wiring + test fixture (peer-mgr R2, R3)
 - Design: `Wishlist { candidates, salter }` with plain `on_*` methods called where the swarm emits today, `next(&mut self, med: &dyn Mediator, n, has_piece)`, `upkeep(&mut self, med)`; delete 15 observables and 24 forwarders; test fixture helpers `make_mediator`, `set_spans`, `run_n`, `get_spans` with every test name, input and `EXPECT_*` kept.
