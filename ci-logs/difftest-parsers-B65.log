@@ -1,0 +1,102 @@
+==> build C++ driver (reference image)
+built /w/target/difftest/cpp-driver
+built /w/target/difftest/cpp-driver-nofma
+==> build Rust driver (dev image, release and debug)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `release` profile [optimized] target(s) in 14.65s
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cc v1.11.2
+   Compiling cfg-if v1.0.5
+   Compiling glob v0.3.4
+   Compiling prettyplease v0.2.37
+   Compiling clang-sys v1.9.1
+   Compiling libc v0.2.191
+   Compiling syn v2.0.119
+   Compiling memchr v2.8.3
+   Compiling minimal-lexical v0.2.1
+   Compiling regex-syntax v0.8.11
+   Compiling nom v7.1.3
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bitflags v2.13.2
+   Compiling either v1.19.0
+   Compiling bindgen v0.72.1
+   Compiling itertools v0.13.0
+   Compiling regex v1.13.1
+   Compiling cexpr v0.6.0
+   Compiling rustc-hash v2.1.3
+   Compiling pkg-config v0.3.34
+   Compiling shlex v1.3.0
+   Compiling log v0.4.35
+   Compiling vcpkg v0.2.15
+   Compiling libz-sys v1.1.33
+   Compiling openssl-sys v0.9.118
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling cmake v0.1.58
+   Compiling crc32fast v1.5.5
+   Compiling simd-adler32 v0.3.10
+   Compiling openssl v0.10.82
+   Compiling curl v0.4.51
+   Compiling adler2 v2.0.1
+   Compiling foreign-types-shared v0.1.1
+   Compiling paste v1.0.15
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling socket2 v0.6.5
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling base64 v0.22.1
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 35.37s
+==> generate corpus (count=3000 seed=20261115)
+benc      seeds+edge=  269 total_unique= 2531
+json      seeds+edge=  304 total_unique= 2590
+metainfo  seeds+edge=  158 total_unique= 2579
+magnet    seeds+edge=   90 total_unique= 2492
+==> run C++ drivers (stock, then -ffp-contract=off variant)
+cpp-driver benc: 2531 inputs, 0 crash/hang
+cpp-driver-nofma benc: 2531 inputs, 0 crash/hang
+cpp-driver json: 2590 inputs, 8 crash/hang
+cpp-driver-nofma json: 2590 inputs, 8 crash/hang
+cpp-driver metainfo: 2579 inputs, 0 crash/hang
+cpp-driver-nofma metainfo: 2579 inputs, 0 crash/hang
+cpp-driver magnet: 2492 inputs, 0 crash/hang
+cpp-driver-nofma magnet: 2492 inputs, 0 crash/hang
+==> run Rust driver (release, then debug)
+difftest benc: 2531 inputs, 0 crash/hang
+difftest benc: 2531 inputs, 0 crash/hang
+difftest json: 2590 inputs, 0 crash/hang
+difftest json: 2590 inputs, 0 crash/hang
+difftest metainfo: 2579 inputs, 0 crash/hang
+difftest metainfo: 2579 inputs, 0 crash/hang
+difftest magnet: 2492 inputs, 0 crash/hang
+difftest magnet: 2492 inputs, 0 crash/hang
+==> compare
+STOCK reference build (rusty-transmission/reference:4.1.4) vs Rust release
+mode       inputs   agree   differ  rust_crash  cpp_crash  classes
+benc         2531    2353      178           0          0        3
+json         2590    2563       27           0          8        3
+metainfo     2579    2409      170           0          0       20
+magnet       2492    2479       13           0          0        1
+
+reference with variant-json.cc rebuilt -ffp-contract=off vs Rust release
+mode       inputs   agree   differ  rust_crash  cpp_crash  classes
+benc         2531    2353      178           0          0        3
+json         2590    2567       23           0          8        2
+metainfo     2579    2409      170           0          0       20
+magnet       2492    2479       13           0          0        1
+
+
+rust debug profile (asserts on) differs from rust release: benc=0/2531, json=0/2590, metainfo=0/2579, magnet=0/2492
+log: ci-logs/difftest-parsers-p4.log
