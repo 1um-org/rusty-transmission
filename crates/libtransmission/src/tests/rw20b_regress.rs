@@ -204,9 +204,7 @@ TEST_F!(SessionTest, rw20b_torrent_facing_lookups, |this| {
         }
         EXPECT_EQ!(4242, tr_announcerNextManualAnnounce(torr(tor)));
         let can = tr_announcerCanManualAnnounce(torr(tor));
-        if !torr(tor).is_running() {
-            EXPECT_FALSE!(can);
-        }
+        EXPECT_EQ!(torr(tor).is_running(), can);
         rw20b_announcer(tor).tiers[1].isRunning = false;
     }
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
