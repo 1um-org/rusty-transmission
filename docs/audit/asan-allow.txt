@@ -7,5 +7,3 @@
 # No rows yet: tests::buffer_test leaks are all harness (shim/gtest.rs TestInfo, see docs/audit/batches/B01/HK-06.md).
 # A68 BUG-75: intentional unrun-closure leak pinned by tests unrun_done_closure_dropped_off_thread_leaves_counts (UNS-14 contract); the run path is guarded by run_done_closure_releases_weak_handle (BUG-75)
 BUG-75-unrun	ip_cache	ip_cache.rs:498
-# A68 BUG-75c: the whole-lib group libtransmission:non-lib also runs ip_cache::uns14_unrun_leak_tests (intentional unrun-closure leak, UNS-14 contract); the run path is guarded by tests::ip_cache_test::uns14_done_handle::run_done_closure_releases_weak_handle (no ASan needed) and the per-module ASan groups still report any run-path leak.
-BUG-75c-unrun-whole-lib	libtransmission:non-lib	ip_cache.rs:498
