@@ -635,6 +635,7 @@ impl Bridge {
         ev_ctl(&self.timer_ev, next.map(|deadline| Some(timeval_of(deadline.saturating_duration_since(std::time::Instant::now())))));
     }
     // run every timer whose deadline has passed, in (deadline, arming order) order
+    // [deviation: timer_ev.004] equal deadlines fire in start order process-wide (libevent: heap order of one event per timer)
     fn fire(&self) {
         let now = std::time::Instant::now();
         // libevent adds the delay to its cached loop time, the bridge measures from Instant::now(): a deadline within 1 ms counts as due, or the event could wake the loop and run nothing

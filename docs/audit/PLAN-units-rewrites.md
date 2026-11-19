@@ -234,11 +234,13 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - What: `evutil_make_socket_nonblocking`, `evutil_inet_ntop/pton`, `evutil_socketpair`, closesocket → std (`set_nonblocking`, `IpAddr` with the IPv4-compatible-IPv6 special case, `UnixStream::pair`, `OwnedFd`).
 - Where: 7 `inet_ntop` sites, 9 nonblocking sites, net.rs/session/rpc_server/tr_udp/tr_lpd.
 - Low-medium · GL `addr`, GPe, GS · RW-08 · y · sonnet · S
+- Status (C61, D-6710/D-6720): done; gates in the C61 cell gate. Deferred: none.
 
 ### RW-31b bridge: `mio::Poll` inside libevent; timers, utils_ev, tr_udp, tr_lpd
 - What: register the `mio::Poll` epoll fd as one libevent read event; std `BinaryHeap` deadline queue drives the poll timeout; move timer_ev/utils_ev (with DHT-UDP R1/R2 shapes), tr_udp, tr_lpd to tokens.
 - Where: `timer_ev.rs`, `timer.rs`, `utils_ev.rs`, `tr_udp.rs`, `tr_lpd.rs`, `session_thread.rs` registration.
 - High (timer ordering) · GS (all + u7), timer_test, GPe, GA · RW-31a, BUG-16a, BUG-43a, UNS-00 · n · sonnet · L
+- Status (C61, D-6710/D-6720): done; gates in the C61 cell gate. Deferred: utils_ev.rs and session_thread.rs evthread registration to RW-31f; tr_utp, peer_io/listener sockets and watchdir to RW-31c; evhttp to RW-31d; signals to RW-31e. Go/no-go (PD-7) open for the OWNER.
 
 ### RW-31c watchdir_inotify, session bound sockets, peer_io on mio
 - What: inotify via `rustix::fs::inotify`; listener sockets and peer_io read/write readiness as mio sources; `event_new/add/del` gone from these modules.
