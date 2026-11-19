@@ -1968,6 +1968,22 @@ mod bug25_tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    /// Pins the global cached clock (`tr_time()`) to the real time for a test that holds `global_state_lock`. On drop it sets
+    /// the clock to the real time again, never to an older value: tests that do not take the lock may read the clock
+    /// concurrently and must never see it move backward (it is 0 until something updates it).
+    pub(super) struct ClockPin;
+    impl ClockPin {
+        pub(super) fn new() -> Self {
+            tr_timeUpdate(shim::time_now());
+            Self
+        }
+    }
+    impl Drop for ClockPin {
+        fn drop(&mut self) {
+            tr_timeUpdate(shim::time_now());
+        }
+    }
+
     struct NullMediator;
     impl tr_announcer_udp__Mediator for NullMediator {
         fn sendto(&mut self, _buf: &[u8], _addr: &libc::sockaddr_storage) {}
@@ -2001,12 +2017,13 @@ mod bug25_tests {
     fn bug25_connect_error_fails_only_the_requests_of_that_family() {
         // reads and compares `tr_time()`: the fixture tests (AnnouncerUdpTest::SetUp) move that global clock, so serialise with them
         let _lock = crate::shim::gtest::global_state_lock();
+        let _clock = ClockPin::new();
         let calls = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = NullMediator;
         let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_INET, TR_AF_INET6], &calls);
         tracker.connection_id[TR_AF_INET.0 as usize] = 0x1234;
         tracker.connection_expiration_time[TR_AF_INET.0 as usize] = tr_time() + 60; // connected (a nonzero id that has not expired)
-        tracker.connecting_at[TR_AF_INET6.0 as usize] = 1;
+        tracker.connecting_at[TR_AF_INET6.0 as usize] = tr_time(); // connecting now (the clock is pinned above, so nonzero and not timed out)
         connect_error(&mut tracker, TR_AF_INET6);
         assert_eq!(1, calls.borrow().len(), "only the IPv6 request is failed");
         assert_eq!(1, tracker.announces.len(), "the IPv4 request stays queued");
@@ -2022,6 +2039,7 @@ mod bug25_tests {
     fn bug25_unspec_request_fails_only_when_no_other_family_is_up() {
         // reads and compares `tr_time()`: the fixture tests (AnnouncerUdpTest::SetUp) move that global clock, so serialise with them
         let _lock = crate::shim::gtest::global_state_lock();
+        let _clock = ClockPin::new();
         let calls = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = NullMediator;
         // IPv4 is connected: the UNSPEC request survives an IPv6 error
@@ -2033,7 +2051,7 @@ mod bug25_tests {
         assert_eq!(1, tracker.announces.len());
         // IPv4 is only connecting: the UNSPEC request still survives
         let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_UNSPEC], &calls);
-        tracker.connecting_at[TR_AF_INET.0 as usize] = 1; // tr_time() is the cached clock and can read 0 in a unit test, which means "not connecting"
+        tracker.connecting_at[TR_AF_INET.0 as usize] = tr_time(); // connecting now: the clock is pinned above (nonzero, so not "not connecting"), and the upkeep in connect_error does not time it out
         connect_error(&mut tracker, TR_AF_INET6);
         assert_eq!(0, calls.borrow().len());
         assert_eq!(1, tracker.announces.len());
@@ -2109,7 +2127,7 @@ mod rw21_golden_tests {
     #[test]
     fn rw21_golden_wire_bytes_of_connect_announce_and_scrape_requests() {
         let _lock = crate::shim::gtest::global_state_lock();
-        tr_timeUpdate(shim::time_now());
+        let _clock = super::bug25_tests::ClockPin::new();
         let sent = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = RecMediator { sent_: sent.clone() };
         let mut tracker = new_tracker(&mut mediator);
@@ -2166,7 +2184,7 @@ mod rw21_golden_tests {
     #[test]
     fn rw21_golden_expired_requests_fail_in_order_and_leave_the_queue() {
         let _lock = crate::shim::gtest::global_state_lock();
-        tr_timeUpdate(shim::time_now());
+        let _clock = super::bug25_tests::ClockPin::new();
         let sent = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = RecMediator { sent_: sent.clone() };
         let mut tracker = new_tracker(&mut mediator);
@@ -2206,7 +2224,7 @@ mod rw21_golden_tests {
     #[test]
     fn rw21_golden_connect_timeout_fails_that_family_with_the_connection_failed_text() {
         let _lock = crate::shim::gtest::global_state_lock();
-        tr_timeUpdate(shim::time_now());
+        let _clock = super::bug25_tests::ClockPin::new();
         let sent = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = RecMediator { sent_: sent.clone() };
         let mut tracker = new_tracker(&mut mediator);
@@ -2233,7 +2251,7 @@ mod rw21_golden_tests {
     #[test]
     fn rw21_golden_connect_error_text_comes_from_the_tracker() {
         let _lock = crate::shim::gtest::global_state_lock();
-        tr_timeUpdate(shim::time_now());
+        let _clock = super::bug25_tests::ClockPin::new();
         let sent = Rc::new(RefCell::new(Vec::new()));
         let mut mediator = RecMediator { sent_: sent.clone() };
         let mut tracker = new_tracker(&mut mediator);

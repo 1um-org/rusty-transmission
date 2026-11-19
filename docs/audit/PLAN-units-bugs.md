@@ -473,3 +473,8 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: test-only. `uns06_unrun_announce_state_is_leaked_and_run_state_dropped_once` leaves an unrun `SharedAnnounce` that LeakUnrun forgets by design (UNS-06); ASan reported `http_announce_data::new` at announcer_http.rs:172. The test now releases the state after its leak assertion. The production unrun leak is the intended UNS-06 compatibility leak, not a defect.
 - Where: `crates/libtransmission/src/tests/bug40_regress.rs`, `docs/audit/batches/A68/BUG-76-fixer-note.md`.
 - Status: done in A68 (fixer commit 9e3056a7, cherry-picked onto A68; A68 commit `git log --grep 'A68 BUG-76'`; D-7430). Before: ci-logs/gr-A68-BUG76-asan-before.log; after: ci-logs/gr-A68-BUG76-asan-after.log.
+
+### BUG-77 announcer_udp clock-dependent tests leave the global clock set (D-7440)
+- What: test-only. The rw21 golden tests set the global clock and left it, so `bug25_unspec_request_fails_only_when_no_other_family_is_up` failed in about 5 of 30 runs (announcer_udp.rs:2038). A `ClockPin` now sets the clock for each clock-dependent test and restores the real time on drop; bug25 sets `connecting_at = tr_time()`.
+- Where: `crates/libtransmission/src/announcer_udp.rs` (bug25_tests, rw21_golden_tests), `docs/audit/batches/A68/BUG-77-fixer-note.md`.
+- Status: done in A68 (fixer commits d9ac1447 and f6ae6fcb, cherry-picked onto A68; A68 commit `git log --grep 'A68 BUG-77'`; D-7440). Before: ci-logs/gr-A68-BUG77-before.log; after: ci-logs/gr-A68-BUG77-asan30-full.log and gr-A68-BUG77-asan30-narrow.log (30/30 each).
