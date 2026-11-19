@@ -380,7 +380,6 @@ impl tr_torrent {
             bytes_downloaded_: tr_torrent__CumulativeCount::new(),
             bytes_uploaded_: tr_torrent__CumulativeCount::new(),
             session: std::ptr::null_mut(),
-            torrent_announcer: std::ptr::null_mut(),
             lpdAnnounceAt: 0,
             stats_: Default::default(), // [gap: value-init of tr_stat: no Default impl yet]
             error_: Default::default(), // [gap: value-init of Error: no Default impl yet]
@@ -2920,7 +2919,6 @@ pub struct tr_torrent {
     pub bytes_downloaded_: tr_torrent__CumulativeCount,
     pub bytes_uploaded_: tr_torrent__CumulativeCount,
     pub session: *mut tr_session,
-    pub torrent_announcer: *mut tr_torrent_announcer,
     // RW-15a: the swarm is owned by the peer manager and found by torrent id (`swarm_ptr`)
     pub lpdAnnounceAt: i64,
     pub stats_: tr_stat,
@@ -4139,7 +4137,7 @@ unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
 //|
 //|     session->announcer_->removeTorrent(tor);
 // SAFETY: session is live, as upstream
-unsafe { (*session).announcer_.as_deref_mut().unwrap().removeTorrent(tor) };
+unsafe { (*session).announcer_.as_deref_mut().unwrap().removeTorrent(&*tor) };
 //|
 //|     session->torrents().remove(tor, tr_time());
 // SAFETY: session is live, as upstream
@@ -4965,7 +4963,7 @@ impl tr_torrent {
 //|     torrent_announcer = session->announcer_->addTorrent(this, &tr_torrent::on_tracker_response);
         // [deviation: torrent.556] the upstream member pointer `&tr_torrent::on_tracker_response` is a boxed closure over the member call (no callbacks-statics form for it).
         // SAFETY: session is the live session that owns this torrent, as upstream
-        self.torrent_announcer = unsafe { (*session).announcer_.as_mut().unwrap().addTorrent(self as *mut Self, Some(Box::new(|tor: &mut tr_torrent, event: &tr_tracker_event| {
+        unsafe { (*session).announcer_.as_mut().unwrap().addTorrent(&*self, Some(Box::new(|tor: &mut tr_torrent, event: &tr_tracker_event| {
             // D-111(a): the announcer's `&mut tr_torrent` is turned into a raw pointer once and not used again; the body reaches the torrent only through it.
             let tor = tor as *mut tr_torrent;
             // SAFETY: tor is the live torrent the announcer passed; the call-scoped `&mut` of the member call is the only reference and nothing else is held across it
@@ -6909,7 +6907,7 @@ impl tr_torrent {
 //|
 //|     session->announcer_->resetTorrent(this);
         // SAFETY: session is live for the torrent's lifetime; the announcer is set before any torrent is added (upstream contract).
-        unsafe { (*self.session).announcer_.as_mut().unwrap().resetTorrent(self as *mut tr_torrent) };
+        unsafe { (*self.session).announcer_.as_mut().unwrap().resetTorrent(&*self) };
 //| }
     }
 }

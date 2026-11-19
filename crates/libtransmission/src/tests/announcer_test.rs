@@ -482,7 +482,8 @@ fn bug23_ref<'a, T: ?Sized>(p: *mut T) -> &'a mut T {
 }
 
 fn bug23_announcer(tor: *mut tr_torrent) -> &'static mut tr_torrent_announcer {
-    bug23_ref(bug23_ref(tor).torrent_announcer)
+    let id = bug23_ref(tor).id();
+    bug23_ref(rw20_impl(tor)).torrent_announcer(id).expect("the torrent has an announcer")
 }
 
 TEST_F!(SessionTest, phase6_announcer_reset_keeps_callback, |this| {
@@ -834,7 +835,7 @@ TEST_F!(SessionTest, rw20_stop_flush_at_shutdown, |this| {
         let _lock = bug23_ref(session).session_lock();
         // SAFETY: the impl is the live announcer of the session; tor is a live torrent of it; the session lock is held, so the session thread does not touch the announcer meanwhile
         unsafe {
-            (*announcer).removeTorrent(tor);
+            (*announcer).removeTorrent(torr(tor));
             EXPECT_TRUE!(sink.borrow().is_empty()); // queued, not sent, until the flush
             tr_announcer_impl::startShutdown(announcer);
             EXPECT_EQ!(vec![(b"http://rw20s1.example/announce".to_vec(), TR_ANNOUNCE_EVENT_STOPPED)], *sink.borrow());
@@ -842,7 +843,7 @@ TEST_F!(SessionTest, rw20_stop_flush_at_shutdown, |this| {
             tr_announcer_impl::startShutdown(announcer);
             EXPECT_EQ!(1, sink.borrow().len());
             // give the torrent an announcer again so the session thread can keep running; tr_torrentRemove below takes it out
-            (*tor).torrent_announcer = (*announcer).addTorrent(tor, None);
+            (*announcer).addTorrent(torr(tor), None);
         }
     }
     crate::announcer::announce_test_sink::uninstall();

@@ -1,0 +1,11 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.79s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 3 tests
+test tests::rw20b_regress::SessionTest_rw20b_upkeep_walk_announces_and_scrapes_tiers ... ok
+test tests::rw20b_regress::SessionTest_rw20b_upkeep_announce_cap_orders_by_priority ... ok
+test tests::rw20b_regress::SessionTest_rw20b_torrent_facing_lookups ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1222 filtered out; finished in 1.01s
+

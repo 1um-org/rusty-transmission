@@ -7254,7 +7254,7 @@ impl tr_session {
                 if unsafe { (*tor).is_public() } {
 //|                 announcer_->resetTorrent(tor);
                     // SAFETY: as above (raw `this`, no field `&mut` held across the re-entrant call)
-                    unsafe { (*this).announcer_.as_deref_mut().unwrap().resetTorrent(tor) };
+                    unsafe { (*this).announcer_.as_deref_mut().unwrap().resetTorrent(&*tor) };
 //|             }
                 }
 //|         }
