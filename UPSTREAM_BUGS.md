@@ -1091,3 +1091,12 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - bitfield set_from_bools (libtransmission/bitfield.cc:308): with more flags than bit_count_, upstream trips the count assert in debug builds; in NDEBUG builds it keeps a bitfield whose count is above its size (invalid state). On a has_all bitfield it also keeps the stale has_all hint and ORs the flags into the rebuilt all-ones array, leaving an invalid count (assert in debug). Fixed in audit (BUG-73, D-6910): the port ignores flags past bit_count_ and resets the count and hint before the rebuild. Test Bitfield.setFromBoolsKeepsInvariantsA63BF. DEV bitfield.005.
 - bitfield set (libtransmission/bitfield.cc:327): set(n, false) on a zero-size bitfield holding the has_all hint with count 0 wraps the count to 2^64-1 (assert in debug builds, kept in NDEBUG builds). Fixed in audit (BUG-73, D-6910): the port makes that call a no-op; set(n, true) growth is unchanged. Tests Bitfield.setUnsetOutOfRangeKeepsCountsA63BF2 and zeroSizeGrowthDuplicateHaveA63BF3. DEV bitfield.006.
 - Found as the GPe debug vs release difference in bitfield mode (912 of 3029, then 6 of 3029 after bitfield.005; 0 of 3029 after bitfield.006).
+
+## UB-rpc_server-001
+- upstream: libtransmission/session.cc:1901-1996 (tr_sessionSetRPCEnabled, tr_sessionSetRPCPort and the other tr_sessionSetRPC* setters call rpc-server.cc set_enabled/set_port/... on the caller's thread, which write `settings_`, rpc-server.cc:889-936) and libtransmission/rpc-server.cc:443 (`isHostnameAllowed` reads `settings_` on the session thread)
+- rust: crates/libtransmission/src/rpc_server.rs (no code anchor; the port guards `Config` with a Mutex, see BUG-80, D-7910)
+- kind: race
+- what: the RPC setters write the server settings on the calling thread with no lock while the session thread reads them in the request handlers and start_server.
+- why-bug: an unsynchronised write and read of the same settings from two threads is a data race (undefined behaviour in C++).
+- translated-as: faithful behaviour (the threading is kept; the Rust port serialises access with a Mutex, BUG-80, D-7910; the race itself is not reproduced in Rust)
+- status: open

@@ -24,3 +24,7 @@ Evidence (ci-logs/): test-A73-BUG80-before.log, test-A73-BUG80-after.log, test20
 
 Unsafe (count-unsafe.sh, round-1 code vs round 2; both include the test file): 1882/1936 -> 1883/1937 (+1: `unsafe impl Sync for SessionWeak`; the Send impl is not new).
 Evidence: ci-logs/{test-A73-BUG80r2-before,test-A73-BUG80r2-after,test20-A73-BUG80r2,test-modules-A73-BUG80r2,clippy-A73-BUG80r2,fmt-A73-BUG80r2,unsafe-A73-BUG80r2-before,unsafe-A73-BUG80r2-after}.log.
+
+## Review round 2 (lows, wording)
+
+Two low findings of the round-2 review were wording only; fixed by comment (no code token changed) on `SessionWeak` in rpc_server.rs. A closure still queued when the session thread shuts down is dropped by `tr_session_thread_impl::drop` (session_thread.rs ~532-537) on the closing thread, after `thread_.join()`, so nothing runs concurrently. The test hook `weak_count_for_test` (~:443) reads the count off-thread only while the session thread is parked behind an mpsc handshake.

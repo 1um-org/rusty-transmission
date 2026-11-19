@@ -695,7 +695,7 @@ struct Inner {
     generation: Cell<u64>,
 }
 
-/// A `Weak<Inner>` that is shared with the session thread through an `Arc`. Other threads (tr_sessionSetRPCEnabled/Port) only clone and drop the `Arc`, whose count is atomic; the `Weak` itself is only upgraded on the session thread. Its own drop happens with the last `Arc`: on the session thread when a queued closure holds the last one, otherwise when the server is destroyed (no closure pending, no reply token alive).
+/// A `Weak<Inner>` that is shared with the session thread through an `Arc`. Other threads (tr_sessionSetRPCEnabled/Port) only clone and drop the `Arc`, whose count is atomic; the `Weak` itself is only upgraded on the session thread. Its own drop happens with the last `Arc`: on the session thread when a queued closure holds the last one, otherwise when the server is destroyed (no closure pending, no reply token alive). A closure still queued when the session thread shuts down is dropped by `tr_session_thread_impl::drop` (session_thread.rs ~532-537) on the closing thread, after `thread_.join()`, so nothing runs concurrently. The test hook `weak_count_for_test` (~:443) reads the count off-thread only while the session thread is parked behind an mpsc handshake.
 struct SessionWeak(Weak<Inner>);
 // SAFETY: a thread that is not the session thread never calls a method of the Weak (no clone, upgrade or count change through it); the only access is the session thread's `upgrade`, which, like the raw server pointer the old code queued, runs where the server's non-atomic state lives. A shared reference is therefore only used on one thread.
 unsafe impl Send for SessionWeak {}
