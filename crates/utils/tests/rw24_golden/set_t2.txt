@@ -1,0 +1,27 @@
+args: -t 1 -D -U --no-honor-session --seedratio-default --default-idle-seeding-limit -g 1-2 -G 3 --priority-high 4 --priority-normal 5 --priority-low 6 --bandwidth-low -L a,b --bandwidth-group g1 --no-sequential-download
+exit: 0
+--- stdout
+127.0.0.1:PORT/transmission/rpc/ returned a successful response
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 349
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"bandwidthPriority":-1,"downloadLimited":false,"files-unwanted":[3],"files-wanted":[1,2],"group":"g1","honorsSessionLimits":false,"ids":1,"labels":["a","b"],"priority-high":[4],"priority-low":[6],"priority-normal":[5],"seedIdleMode":0,"seedRatioMode":0,"sequential_download":false,"uploadLimited":false},"method":"torrent-set","tag":0}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 349
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"bandwidthPriority":-1,"downloadLimited":false,"files-unwanted":[3],"files-wanted":[1,2],"group":"g1","honorsSessionLimits":false,"ids":1,"labels":["a","b"],"priority-high":[4],"priority-low":[6],"priority-normal":[5],"seedIdleMode":0,"seedRatioMode":0,"sequential_download":false,"uploadLimited":false},"method":"torrent-set","tag":0}
+---

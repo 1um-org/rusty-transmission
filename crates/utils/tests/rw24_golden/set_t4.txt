@@ -1,0 +1,27 @@
+args: -t 1 --bandwidth-normal -pr 5
+exit: 0
+--- stdout
+127.0.0.1:PORT/transmission/rpc/ returned a successful response
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 91
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"bandwidthPriority":0,"ids":1,"peer-limit":5},"method":"torrent-set","tag":0}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 91
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"bandwidthPriority":0,"ids":1,"peer-limit":5},"method":"torrent-set","tag":0}
+---

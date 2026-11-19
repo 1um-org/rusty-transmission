@@ -1,0 +1,26 @@
+args: --list-groups
+exit: 0
+--- stdout
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 30
+Content-Type: application/x-www-form-urlencoded
+
+{"method":"group-get","tag":6}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 30
+Content-Type: application/x-www-form-urlencoded
+
+{"method":"group-get","tag":6}
+---

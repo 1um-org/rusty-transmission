@@ -1,0 +1,27 @@
+args: -a magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01 --sequential-download 2 -g 1 -G 2 -L a --tracker-add http://a --bandwidth-high --priority-low 3 --bandwidth-group g
+exit: 0
+--- stdout
+127.0.0.1:PORT/transmission/rpc/ returned a successful response
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 317
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"bandwidthPriority":1,"filename":"magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01","files-unwanted":[2],"files-wanted":[1],"group":"g","labels":["a"],"priority-low":[3],"sequential_download":true,"sequential_download_from_piece":2,"trackerAdd":["http://a"]},"method":"torrent-add","tag":11}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 317
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"bandwidthPriority":1,"filename":"magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01","files-unwanted":[2],"files-wanted":[1],"group":"g","labels":["a"],"priority-low":[3],"sequential_download":true,"sequential_download_from_piece":2,"trackerAdd":["http://a"]},"method":"torrent-add","tag":11}
+---

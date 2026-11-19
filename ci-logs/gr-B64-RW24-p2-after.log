@@ -1,0 +1,47 @@
+   Compiling utils v0.1.0 (/w/crates/utils)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.83s
+     Running tests/rw24_curl_link.rs (target/linux/debug/build/utils/f01a1656cc0f2785/out/rw24_curl_link-f01a1656cc0f2785)
+
+running 1 test
+test global_init_easy_init_and_version ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/rw24_remote_golden.rs (target/linux/debug/build/utils/6e84929ba485bdb6/out/rw24_remote_golden-6e84929ba485bdb6)
+
+running 32 tests
+test golden_exit_session ... ok
+test golden_list ... ok
+test golden_add_magnet_set ... ok
+test golden_blocklist_update ... ok
+test golden_list_groups ... ok
+test golden_list_json ... ok
+test golden_port_test ... ok
+test golden_session_info ... ok
+test golden_session_limits_off ... ok
+test golden_session_set_and_auth ... ok
+test golden_session_set_errors ... ok
+test golden_session_limits_on ... ok
+test golden_session_set_on ... ok
+test golden_session_set_values ... ok
+test golden_session_set_off ... ok
+test golden_torrent_find ... ok
+test golden_session_stats ... ok
+test golden_torrent_info_files_peers_trackers ... ok
+test golden_torrent_reannounce ... ok
+test golden_torrent_info ... ok
+test golden_torrent_move ... ok
+test golden_torrent_remove ... ok
+test golden_torrent_remove_delete ... ok
+test golden_torrent_rename ... ok
+test golden_torrent_set_errors ... ok
+test golden_torrent_set_normal ... ok
+test golden_torrent_set_off ... ok
+test golden_torrent_set_on ... ok
+test golden_torrent_set_unlimited ... ok
+test golden_torrent_start ... ok
+test golden_torrent_stop ... ok
+test golden_torrent_verify ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+

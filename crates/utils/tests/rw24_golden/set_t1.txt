@@ -1,0 +1,27 @@
+args: -t 1 -d 100 -u 50 -pr 20 --honor-session --seedratio 2.5 --idle-seeding-limit 9 --tracker-add http://a --tracker-add http://b --tracker-remove 3 --sequential-download 3
+exit: 0
+--- stdout
+127.0.0.1:PORT/transmission/rpc/ returned a successful response
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 371
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"downloadLimit":100,"downloadLimited":true,"honorsSessionLimits":true,"ids":1,"peer-limit":20,"seedIdleLimit":9,"seedIdleMode":1,"seedRatioLimit":2.5,"seedRatioMode":1,"sequential_download":true,"sequential_download_from_piece":3,"trackerAdd":["http://a","http://b"],"trackerRemove":[3],"uploadLimit":50,"uploadLimited":true},"method":"torrent-set","tag":0}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 371
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"downloadLimit":100,"downloadLimited":true,"honorsSessionLimits":true,"ids":1,"peer-limit":20,"seedIdleLimit":9,"seedIdleMode":1,"seedRatioLimit":2.5,"seedRatioMode":1,"sequential_download":true,"sequential_download_from_piece":3,"trackerAdd":["http://a","http://b"],"trackerRemove":[3],"uploadLimit":50,"uploadLimited":true},"method":"torrent-set","tag":0}
+---

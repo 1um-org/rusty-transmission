@@ -31,3 +31,27 @@ Status: the curl move and the PORT-01 remote.rs rows are done as one green commi
 
 ## Left (second commit, not done)
 typed `Opt` enum + option table for the getopt arms, `send_request -> Result`, `Mode` consts, `print_field/yes_no/fmt_limit` helpers.
+
+# Part 2 (second session): option table, send_request, bounded flush
+
+Decision: remote.rs is declared rewritten. Marker is now `//@ rewritten-from: utils/remote.cc` (PLAN.md §4; it is the only marker in the file, so "every section" is one line) and all 3650 `//|` mapping lines are removed (file 7154 -> 3129 lines). `[deviation: x.N]`, `[no-equivalent: ...]` and `[upstream-bug: ...]` tags are kept. Tags removed: `remote.403` (the raw-pointer closure that picked the args map is gone). `remote.409`-`.415` (bad-integer/number messages) now sit on their table rows.
+
+## What changed (crates/utils/src/remote.rs)
+- One static table `SET_OPTS: &[SetOpt]` (opt code, mode mask, optional side, key, `ValueKind`, optional companion key) replaces the five `step_mode` match blocks (session-set, torrent-set, torrent-set|add, session|torrent, all three; about 1100 lines). `-d -D -u -U -pr` have one row per side (torrent when `-t` given, else session). On/off pairs are separate rows. `get_opt_mode` asks the table for these options. `apply_set_opt` picks the map (add / torrent / session) from the mode exactly as before, then writes via `write_value`; error messages and `status |= EXIT_FAILURE` are unchanged, a companion key (`-enabled`, `-limited`, `-mode`) is written only when the first value parsed.
+- `send_request(rpcurl, config, method, params, id) -> c_int` replaces 12 hand-built `{jsonrpc, method, params, id}` maps (remove, start/stop, torrent actions, session-get/close/stats, port-test, blocklist, move/find, rename, groups). It returns the exit status (the code's error type is the c_int status, not Result).
+- `flush`: the 409 recursion is a bounded `for attempt in 0..2` loop over `flush_once` (which returns `(status, session_rejected)`); same output, same "rejected twice" failure. `Option<Easy2>` juggling and `tr_curl_easy_cleanup` removed (handle drops at end of `flush_once`).
+- `rpcurl` is `&[u8]` through `process_args`/`flush` instead of `*const c_char` (removes `cstr_to_sv` unsafe); `unsafe` raw-pointer `targs`/`sargs` and the closure at the all-three arm are gone. Two unit tests only changed call shape (`url.as_bytes()` instead of a CString pointer); assertions are the same.
+- `yes_no` / `enabled` helpers replace 15 inline `if b { "Yes" } else { "No" }` / Enabled-Disabled expressions.
+
+## Not done (KISS, reason)
+- Typed `enum Opt` for getopt: the 106-row `Options` table and the meta/get/action arms still use the integer codes; an enum would touch every arm without removing duplication or unsafe. `Mode` stays plain `MODE_*` consts (own consts, no crate; nothing to add).
+- `print_field` / `fmt_limit`: the print_* functions are layout-specific one-offs; only `yes_no`/`enabled` were worth sharing.
+
+## Unsafe in remote.rs (scripts/count-unsafe.sh)
+Before 22 (SAFETY 23), after 6 (SAFETY 7): 16 sites really removed, 0 moved. Left: shim::copy_n/OutputIt (3, rpc_parse_list), libc::isdigit (1), shim::format_to_n/slice_from_raw_parts (2, format_date), curl_easy_setopt NETRC_FILE (1, no crate setter) (the first two groups are on the second-session list of shim users, home unit shim removal; the setopt stays per part 1). Workspace TOTAL 2074 -> 2058 (this file only).
+
+## Tests
+Golden tests widened from 7 to 32 (`crates/utils/tests/rw24_remote_golden.rs`, goldens `tests/rw24_golden/set_*.txt`, `req_*.txt`): session-set on/off option groups, values (`-alt-speed-*`, time/days, transports, encryption), `-d/-D/-u/-U/-pr` in session and torrent mode, torrent-set on/off/unlimited/bandwidth, tracker add/remove, files/priorities/labels/group, `-a magnet` with set options, both error paths (`-pr x -e y -gsr z -gisl q`; `-t 1 -tr x -sr y -isl z`), and requests for `-r`, `--remove-and-delete`, `-s`, `-S`, `-v`, `--reannounce`, `-pt`, `--blocklist-update`, `--list-groups`, `--exit`, `--move`, `--find`, `--rename`. Blessed on the unchanged code; before log ci-logs/gr-B64-RW24-p2-before.log (32 + 1 pass), after ci-logs/gr-B64-RW24-p2-after.log (32 + 1 pass), goldens byte-identical (stdout, stderr, exit, request bytes). `cargo test -p utils` ok (ci-logs/utils-B64-RW24-p2-test.log), `cargo check --workspace --all-targets` + `clippy -D warnings` ok in the dev container (ci-logs/clippy-B64-RW24-p2.log), fmt ok. `tools/difftest/lib-remote.sh` needs the C++ reference build: left to the gate.
+
+## Behaviour changes needing a DEV row
+None: output and request bytes identical on all 32 goldens.

@@ -178,3 +178,297 @@ fn golden_session_set_and_auth() {
         &["-n", "user:pw", "--no-torrent-done-script", "-d", "100"],
     );
 }
+
+#[test]
+fn golden_session_set_on() {
+    check(
+        "set_s1.txt",
+        &[
+            "-p",
+            "5000",
+            "-P",
+            "-o",
+            "-x",
+            "-y",
+            "-m",
+            "-e",
+            "8",
+            "-er",
+            "-gsr",
+            "1.5",
+            "-gisl",
+            "10",
+            "-c",
+            "/inc",
+            "--utp",
+            "--alt-speed",
+            "--alt-speed-scheduler",
+            "--torrent-done-script",
+            "/bin/x",
+            "--torrent-done-seeding-script",
+            "/bin/y",
+            "--trash-torrent",
+            "--start-paused",
+        ],
+    );
+}
+
+#[test]
+fn golden_session_set_off() {
+    check(
+        "set_s2.txt",
+        &[
+            "-O",
+            "-X",
+            "-Y",
+            "-M",
+            "-ep",
+            "--no-global-seedratio",
+            "--no-global-idle-seeding-limit",
+            "--no-utp",
+            "--no-alt-speed",
+            "--no-alt-speed-scheduler",
+            "-C",
+            "--no-torrent-done-script",
+            "--no-torrent-done-seeding-script",
+            "--no-trash-torrent",
+            "--no-start-paused",
+        ],
+    );
+}
+
+#[test]
+fn golden_session_set_values() {
+    check(
+        "set_s3.txt",
+        &[
+            "--encryption-tolerated",
+            "--alt-speed-downlimit",
+            "5",
+            "--alt-speed-uplimit",
+            "6",
+            "--alt-speed-time-begin",
+            "0930",
+            "--alt-speed-time-end",
+            "1700",
+            "--alt-speed-days",
+            "1-5",
+            "--preferred-transports",
+            "utp,tcp",
+        ],
+    );
+}
+
+#[test]
+fn golden_session_limits_on() {
+    check(
+        "set_s4.txt",
+        &[
+            "-d",
+            "100",
+            "-u",
+            "50",
+            "-pr",
+            "20",
+            "--sequential-download",
+            "3",
+        ],
+    );
+}
+
+#[test]
+fn golden_session_limits_off() {
+    check("set_s5.txt", &["-D", "-U", "--no-sequential-download"]);
+}
+
+#[test]
+fn golden_torrent_set_on() {
+    check(
+        "set_t1.txt",
+        &[
+            "-t",
+            "1",
+            "-d",
+            "100",
+            "-u",
+            "50",
+            "-pr",
+            "20",
+            "--honor-session",
+            "--seedratio",
+            "2.5",
+            "--idle-seeding-limit",
+            "9",
+            "--tracker-add",
+            "http://a",
+            "--tracker-add",
+            "http://b",
+            "--tracker-remove",
+            "3",
+            "--sequential-download",
+            "3",
+        ],
+    );
+}
+
+#[test]
+fn golden_torrent_set_off() {
+    check(
+        "set_t2.txt",
+        &[
+            "-t",
+            "1",
+            "-D",
+            "-U",
+            "--no-honor-session",
+            "--seedratio-default",
+            "--default-idle-seeding-limit",
+            "-g",
+            "1-2",
+            "-G",
+            "3",
+            "--priority-high",
+            "4",
+            "--priority-normal",
+            "5",
+            "--priority-low",
+            "6",
+            "--bandwidth-low",
+            "-L",
+            "a,b",
+            "--bandwidth-group",
+            "g1",
+            "--no-sequential-download",
+        ],
+    );
+}
+
+#[test]
+fn golden_torrent_set_unlimited() {
+    check(
+        "set_t3.txt",
+        &[
+            "-t",
+            "1",
+            "--no-seedratio",
+            "--no-idle-seeding-limit",
+            "--bandwidth-high",
+            "--no-bandwidth-group",
+        ],
+    );
+}
+
+#[test]
+fn golden_torrent_set_normal() {
+    check("set_t4.txt", &["-t", "1", "--bandwidth-normal", "-pr", "5"]);
+}
+
+#[test]
+fn golden_session_set_errors() {
+    check(
+        "set_e1.txt",
+        &["-pr", "x", "-e", "y", "-gsr", "z", "-gisl", "q"],
+    );
+}
+
+#[test]
+fn golden_torrent_set_errors() {
+    check(
+        "set_e2.txt",
+        &["-t", "1", "-tr", "x", "-sr", "y", "-isl", "z"],
+    );
+}
+
+#[test]
+fn golden_add_magnet_set() {
+    check(
+        "set_add.txt",
+        &[
+            "-a",
+            "magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01",
+            "--sequential-download",
+            "2",
+            "-g",
+            "1",
+            "-G",
+            "2",
+            "-L",
+            "a",
+            "--tracker-add",
+            "http://a",
+            "--bandwidth-high",
+            "--priority-low",
+            "3",
+            "--bandwidth-group",
+            "g",
+        ],
+    );
+}
+
+#[test]
+fn golden_torrent_remove() {
+    check("req_r.txt", &["-t", "1", "-r"]);
+}
+
+#[test]
+fn golden_torrent_remove_delete() {
+    check("req_rd.txt", &["-t", "1", "--remove-and-delete"]);
+}
+
+#[test]
+fn golden_torrent_start() {
+    check("req_s.txt", &["-t", "1", "-s"]);
+}
+
+#[test]
+fn golden_torrent_stop() {
+    check("req_S.txt", &["-t", "1", "-S"]);
+}
+
+#[test]
+fn golden_torrent_verify() {
+    check("req_v.txt", &["-t", "1", "-v"]);
+}
+
+#[test]
+fn golden_torrent_reannounce() {
+    check("req_reannounce.txt", &["-t", "1", "--reannounce"]);
+}
+
+#[test]
+fn golden_port_test() {
+    check("req_pt.txt", &["-pt"]);
+}
+
+#[test]
+fn golden_blocklist_update() {
+    check("req_bl.txt", &["--blocklist-update"]);
+}
+
+#[test]
+fn golden_list_groups() {
+    check("req_groups.txt", &["--list-groups"]);
+}
+
+#[test]
+fn golden_exit_session() {
+    check("req_exit.txt", &["--exit"]);
+}
+
+#[test]
+fn golden_torrent_move() {
+    check("req_move.txt", &["-t", "1", "--move", "/x"]);
+}
+
+#[test]
+fn golden_torrent_find() {
+    check("req_find.txt", &["-t", "1", "--find", "/y"]);
+}
+
+#[test]
+fn golden_torrent_rename() {
+    check(
+        "req_rename.txt",
+        &["-t", "1", "--path", "foo", "--rename", "bar"],
+    );
+}
