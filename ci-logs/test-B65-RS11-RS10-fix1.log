@@ -1,0 +1,21 @@
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+    Checking line-check v0.1.0 (/w/tools/line-check)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 38.03s
+FMT=0
+F=web_utils
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1216 filtered out; finished in 0.29s
+F=blocklist
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1211 filtered out; finished in 1.97s
+F=ip_cache
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1216 filtered out; finished in 0.01s
+F=file
+test result: ok. 74 passed; 0 failed; 0 ignored; 0 measured; 1148 filtered out; finished in 12.08s
+F=watchdir
+test result: ok. 6 passed; 0 failed; 2 ignored; 0 measured; 1214 filtered out; finished in 1.94s
+F=open_files
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1212 filtered out; finished in 2.75s

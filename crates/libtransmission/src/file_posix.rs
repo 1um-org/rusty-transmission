@@ -1556,7 +1556,6 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
     TR_ASSERT!(handle != TR_BAD_SYS_FILE);
 //|
 //|     using prealloc_func = bool (*)(tr_sys_file_t, uint64_t);
-    type prealloc_func = Option<fn(tr_sys_file_t, u64) -> bool>;
 //|
 //|     // these approaches are fast and should be tried first
 //|     auto approaches = std::vector<prealloc_func>{
@@ -1566,7 +1565,9 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|     };
-    let mut approaches: Vec<prealloc_func> = vec![Some(preallocate_fallocate64 as fn(tr_sys_file_t, u64) -> bool)];
+    // the fast approach is tried first; errno is reset before each attempt, and ENOSPC stops the later ones
+    shim::set_errno(0);
+    let mut success: bool = preallocate_fallocate64(handle, size);
 //|
 //|     // these approaches are sometimes slower in some settings (e.g.
 //|     // a slow zeroing of all the preallocated space) so only use them
@@ -1596,35 +1597,30 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|             });
-        let __end: usize = approaches.len();
-        approaches.insert(__end, Some(full_preallocate_posix as fn(tr_sys_file_t, u64) -> bool));
+        if !success && shim::errno() != libc::ENOSPC {
+            shim::set_errno(0);
+            success = full_preallocate_posix(handle, size);
+        }
 //|     }
     }
 //|
 //|     for (auto& approach : approaches) // try until one of them works
 //|     {
-    for approach in approaches.iter_mut() {
+    {
 //|         errno = 0;
-        shim::set_errno(0);
 //|
 //|         if (auto const success = approach(handle, size); success)
 //|         {
-        {
-            let success: bool = (approach.unwrap())(handle, size);
-            if success {
+        if success {
 //|             return success;
-                return success;
+            return success;
 //|         }
-            }
         }
 //|
 //|         if (errno == ENOSPC) // disk full, so subsequent approaches will fail too
 //|         {
-        if shim::errno() == libc::ENOSPC {
 //|             break;
-            break;
 //|         }
-        }
 //|     }
     }
 //|

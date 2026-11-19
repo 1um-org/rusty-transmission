@@ -17,3 +17,8 @@ Skipped (reason)
 Unsafe (lines containing `unsafe`, before/after): file_posix 11/11, file_capacity 4/4, inout 3/3, watchdir_base 1/1, watchdir_generic 4/4, watchdir_inotify 15/15, others 0. None removed, none moved.
 
 Tests (container): check --workspace --all-targets, clippy -D warnings, fmt ok; lib tests file 74, open_files 10, config_dir_lock 7, watchdir 6 (+2 pre-existing ignored), lock_file 0 (none), inout 1 passed. `//|`/`//@` diff empty. No behaviour change, no DEV rows.
+
+Fix round 1 (review rs11-rs10-review1)
+- FIX done: watchdir_inotify `log_watch_error` is now `macro_rules! log_watch_error!`, so the three "Couldn't watch" errors keep their own logged line.
+- MORE done: file_posix `tr_sys_file_preallocate` has no `Vec<Option<fn>>`: fallocate64 first, then (unless SPARSE) `full_preallocate_posix` unless errno is ENOSPC; errno reset before each attempt; same final errno/ENOSYS handling.
+- Unsafe: unchanged (none touched); none removed, none moved. No DEV row. Tests: file 74, watchdir 6 (2 ignored as before), open_files 10 passed; check, clippy -D warnings, fmt ok; `//|`/`//@` diff empty. Log: ci-logs/test-B65-RS11-RS10-fix1.log.

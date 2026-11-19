@@ -1,4 +1,11 @@
 use crate::*;
+/// The "Couldn't watch '{path}': {error} ({error_code})" error log of the constructor's three failure steps (a macro so each call keeps its own logged line).
+macro_rules! log_watch_error {
+    ($dirname:expr, $error_code:expr) => {{
+        let error_str = errno_message($error_code);
+        tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't watch '{path}': {error} ({error_code})"), &[("path", &B($dirname)), ("error", &B(&error_str)), ("error_code", &$error_code)]));
+    }};
+}
 use std::ffi::{c_char, c_short, c_void};
 //@ upstream: libtransmission/watchdir-inotify.cc
 //| // This file Copyright © Mnemosyne LLC.
@@ -175,7 +182,7 @@ impl INotifyWatchdir {
 //|                     fmt::arg("error", tr_strerror(error_code)),
 //|                     fmt::arg("error_code", error_code)));
             // [deviation: watchdir_inotify.001]
-            log_watch_error(self.base.dirname(), error_code);
+            log_watch_error!(self.base.dirname(), error_code);
 //|             return;
             return;
 //|         }
@@ -196,7 +203,7 @@ impl INotifyWatchdir {
 //|                     fmt::arg("error", tr_strerror(error_code)),
 //|                     fmt::arg("error_code", error_code)));
             // [deviation: watchdir_inotify.002]
-            log_watch_error(self.base.dirname(), error_code);
+            log_watch_error!(self.base.dirname(), error_code);
 //|             return;
             return;
 //|         }
@@ -217,7 +224,7 @@ impl INotifyWatchdir {
 //|                     fmt::arg("error", tr_strerror(error_code)),
 //|                     fmt::arg("error_code", error_code)));
             // [deviation: watchdir_inotify.003]
-            log_watch_error(self.base.dirname(), error_code);
+            log_watch_error!(self.base.dirname(), error_code);
 //|             return;
             return;
 //|         }
@@ -425,9 +432,3 @@ impl dyn Watchdir {
 //|
 //| } // namespace libtransmission
 // [no-equivalent: namespace flattened]
-
-/// The "Couldn't watch '{path}': {error} ({error_code})" error log of the constructor's three failure steps.
-fn log_watch_error(dirname: &[u8], error_code: i32) {
-    let error_str = errno_message(error_code);
-    tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't watch '{path}': {error} ({error_code})"), &[("path", &B(dirname)), ("error", &B(&error_str)), ("error_code", &error_code)]));
-}
