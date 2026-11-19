@@ -154,8 +154,7 @@ return b"";
 //|     std::string log_name;
 // [no-equivalent: field; see struct tr_announce_request below]
 //| };
-#[repr(C)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct tr_announce_request {
     pub event: tr_announce_event,
     pub partial_seed: bool,
@@ -174,27 +173,7 @@ pub struct tr_announce_request {
 }
 impl tr_announce_request {
     pub fn new() -> Self {
-        Self {
-            event: Default::default(),
-            partial_seed: false,
-            port: Default::default(),
-            key: 0,
-            numwant: 0,
-            up: 0,
-            down: 0,
-            corrupt: 0,
-            leftUntilComplete: 0,
-            announce_url: Default::default(),
-            tracker_id: Vec::new(),
-            peer_id: [0; 20],
-            info_hash: [0; 20],
-            log_name: Vec::new(),
-        }
-    }
-}
-impl Default for tr_announce_request {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|
@@ -293,8 +272,7 @@ return -tr_compare_3way(&lhs.errmsg.is_empty(), &rhs.errmsg.is_empty());
 }
 }
 //| };
-#[repr(C)]
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct tr_announce_response {
     pub info_hash: tr_sha1_digest_t,
     pub did_connect: bool,
@@ -313,27 +291,7 @@ pub struct tr_announce_response {
 }
 impl tr_announce_response {
     pub fn new() -> Self {
-        Self {
-            info_hash: [0; 20],
-            did_connect: false,
-            did_timeout: false,
-            interval: 0,
-            min_interval: 0,
-            seeders: None,
-            leechers: None,
-            downloads: None,
-            pex: Vec::new(),
-            pex6: Vec::new(),
-            errmsg: Vec::new(),
-            warning: Vec::new(),
-            tracker_id: Vec::new(),
-            external_ip: None,
-        }
-    }
-}
-impl Default for tr_announce_response {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|
@@ -374,7 +332,6 @@ pub const TrScrapeTimeoutSec: shim::seconds = shim::seconds(30);
 //|     size_t info_hash_count = 0U;
 // [no-equivalent: field; see struct tr_scrape_request below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_scrape_request {
     pub scrape_url: tr_interned_string,
@@ -422,8 +379,7 @@ impl Default for tr_scrape_request {
 //|     std::optional<int64_t> downloaders;
 // [no-equivalent: field; see struct tr_scrape_response_row below]
 //| };
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct tr_scrape_response_row {
     pub info_hash: tr_sha1_digest_t,
     pub seeders: Option<i64>,
@@ -433,18 +389,7 @@ pub struct tr_scrape_response_row {
 }
 impl tr_scrape_response_row {
     pub fn new() -> Self {
-        Self {
-            info_hash: [0; 20],
-            seeders: None,
-            leechers: None,
-            downloads: None,
-            downloaders: None,
-        }
-    }
-}
-impl Default for tr_scrape_response_row {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|
@@ -479,7 +424,6 @@ impl Default for tr_scrape_response_row {
 //|     time_t min_request_interval;
 // [no-equivalent: field; see struct tr_scrape_response below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_scrape_response {
     pub did_connect: bool,
@@ -506,5 +450,45 @@ impl tr_scrape_response {
 impl Default for tr_scrape_response {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod rs07_golden {
+    use super::*;
+
+    /// B65 RS-07: `new()`/`default()` of the announce/scrape records keep their zero values.
+    #[test]
+    fn defaults_are_zeroed() {
+        let r = tr_announce_request::default();
+        assert_eq!((r.partial_seed, r.key, r.numwant, r.up, r.down, r.corrupt, r.leftUntilComplete), (false, 0, 0, 0, 0, 0, 0));
+        assert!(r.tracker_id.is_empty() && r.log_name.is_empty() && r.peer_id == [0; 20] && r.info_hash == [0; 20] && r.event == Default::default());
+        let r = tr_announce_response::default();
+        assert_eq!((r.did_connect, r.did_timeout, r.interval, r.min_interval, r.seeders, r.leechers, r.downloads), (false, false, 0, 0, None, None, None));
+        assert!(r.pex.is_empty() && r.pex6.is_empty() && r.errmsg.is_empty() && r.warning.is_empty() && r.tracker_id.is_empty() && r.external_ip.is_none() && r.info_hash == [0; 20]);
+        let r = tr_scrape_request::new();
+        assert_eq!(r.info_hash_count, 0);
+        assert!(r.info_hash.iter().all(|h| *h == [0; 20]) && r.log_name.is_empty());
+        let r = tr_scrape_response_row::default();
+        assert_eq!((r.seeders, r.leechers, r.downloads, r.downloaders, r.info_hash), (None, None, None, None, [0; 20]));
+        let r = tr_scrape_response::default();
+        assert_eq!((r.did_connect, r.did_timeout, r.row_count, r.min_request_interval), (false, false, 0, 0));
+        assert!(r.errmsg.is_empty() && r.rows.iter().all(|x| x.seeders.is_none()));
+    }
+
+    #[test]
+    fn compare_failed_orders_by_reach() {
+        let mut a = tr_announce_response::new();
+        let mut b = tr_announce_response::new();
+        assert_eq!(tr_announce_response::compare_failed(&a, &b), 0);
+        b.did_connect = true;
+        assert!(tr_announce_response::compare_failed(&a, &b) < 0);
+        a.did_connect = true;
+        a.did_timeout = true;
+        assert!(tr_announce_response::compare_failed(&a, &b) < 0);
+        a.did_timeout = false;
+        b.errmsg = b"x".to_vec();
+        assert!(tr_announce_response::compare_failed(&a, &b) < 0);
+        assert!(tr_announce_response::compare_failed(&b, &a) > 0);
     }
 }

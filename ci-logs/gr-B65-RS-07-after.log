@@ -1,0 +1,9 @@
+test announcer_common::rs07_golden::compare_failed_orders_by_reach ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1225 filtered out; finished in 0.04s
+test announcer_common::rs07_golden::compare_failed_orders_by_reach ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_connect_timeout_fails_that_family_with_the_connection_failed_text ... ok
+test result: ok. 99 passed; 0 failed; 1 ignored; 0 measured; 1135 filtered out; finished in 6.33s
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1233 filtered out; finished in 0.00s
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1193 filtered out; finished in 0.95s
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1229 filtered out; finished in 1.02s
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1226 filtered out; finished in 2.76s

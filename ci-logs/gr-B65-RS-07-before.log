@@ -1,0 +1,19 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 28.28s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 10 tests
+test announce_list::rs07_golden::announce_to_scrape_table ... ok
+test announce_list::rs07_golden::parse_lines_tiers_and_failure ... ok
+test announce_list::rs07_golden::siblings_share_a_tier_others_get_the_given_one ... ok
+test announce_list::rs07_golden::add_validates_and_dedups ... ok
+test announce_list::rs07_golden::replace_and_remove ... ok
+test announcer_common::rs07_golden::compare_failed_orders_by_reach ... ok
+test announcer_common::rs07_golden::defaults_are_zeroed ... ok
+test announce_list::rs07_golden::to_string_separates_tiers ... ok
+test announcer_http::rs07_golden::scrape_url_new_table ... ok
+test announcer_http::rs07_golden::scrape_response_rows_and_announce_response ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1225 filtered out; finished in 0.04s
+

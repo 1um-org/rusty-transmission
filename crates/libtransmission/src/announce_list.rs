@@ -100,8 +100,7 @@ impl tr_announce_list__tracker_info {
     }
 }
 //|     };
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct tr_announce_list__tracker_info {
     pub announce: tr_interned_string,
     pub scrape: tr_interned_string,
@@ -111,14 +110,18 @@ pub struct tr_announce_list__tracker_info {
 }
 impl tr_announce_list__tracker_info {
     pub fn new() -> Self {
-        Self { announce: Default::default(), scrape: Default::default(), announce_parsed: Default::default(), tier: 0, id: 0 }
+        Self::default()
     }
-}
-impl Default for tr_announce_list__tracker_info {
-    fn default() -> Self { Self::new() }
 }
 impl PartialEq for tr_announce_list__tracker_info {
     fn eq(&self, other: &Self) -> bool { self.operator_eq(other) }
+}
+impl Eq for tr_announce_list__tracker_info {}
+impl PartialOrd for tr_announce_list__tracker_info {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> { Some(self.cmp(other)) }
+}
+impl Ord for tr_announce_list__tracker_info {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering { self.compare(other).cmp(&0) }
 }
 //|
 //| private:
@@ -273,20 +276,20 @@ impl tr_announce_list {
 //|     trackers_t trackers_;
 // [no-equivalent: field; see struct tr_announce_list below]
 //| };
-#[repr(C)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct tr_announce_list {
     trackers_: tr_announce_list__trackers_t,
 }
 impl tr_announce_list {
     pub fn new() -> Self {
-        Self { trackers_: Vec::new() }
+        Self::default()
     }
 }
-impl Default for tr_announce_list {
-    fn default() -> Self { Self::new() }
-}
 impl tr_announce_list {
+    /// The URL validation prelude of `add` and `replace`: the URL parses as a tracker URL and is not already in the list.
+    fn is_addable(&self, announce_url: &[u8]) -> bool {
+        tr_urlParseTracker(announce_url).is_some_and(|announce| self.can_add(&announce))
+    }
     pub fn iter(&self) -> std::slice::Iter<'_, tr_announce_list__tracker_info> {
         self.trackers_.iter()
     }
@@ -363,11 +366,11 @@ impl tr_announce_list {
         let it = self.find(announce_url);
 //|     if (it == std::end(trackers_))
 //|     {
-        if it == self.trackers_.len() {
+        let Some(it) = it else {
 //|         return false;
             return false;
 //|     }
-        }
+        };
 //|
 //|     trackers_.erase(it);
         self.trackers_.remove(it);
@@ -382,14 +385,14 @@ impl tr_announce_list {
 impl tr_announce_list {
     pub fn remove__2(&mut self, id: tr_tracker_id_t) -> bool {
 //|     auto it = find(id);
-        let mut it = self.find__2(id);
+        let it = self.find__2(id);
 //|     if (it == std::end(trackers_))
 //|     {
-        if it == self.trackers_.len() {
+        let Some(it) = it else {
 //|         return false;
             return false;
 //|     }
-        }
+        };
 //|
 //|     trackers_.erase(it);
         self.trackers_.remove(it);
@@ -405,21 +408,21 @@ impl tr_announce_list {
     pub fn replace(&mut self, id: tr_tracker_id_t, announce_url_sv: &[u8]) -> bool {
 //|     if (auto const announce = tr_urlParseTracker(announce_url_sv); !announce || !can_add(*announce))
 //|     {
-        { let announce = tr_urlParseTracker(announce_url_sv); if !announce.is_some() || !self.can_add(announce.as_ref().unwrap()) {
-//|         return false;
-            return false;
-//|     }
-        } }
-//|
-//|     auto it = find(id);
-        let mut it = self.find__2(id);
-//|     if (it == std::end(trackers_))
-//|     {
-        if it == self.trackers_.len() {
+        if !self.is_addable(announce_url_sv) {
 //|         return false;
             return false;
 //|     }
         }
+//|
+//|     auto it = find(id);
+        let it = self.find__2(id);
+//|     if (it == std::end(trackers_))
+//|     {
+        let Some(it) = it else {
+//|         return false;
+            return false;
+//|     }
+        };
 //|
 //|     auto const tier = it->tier;
         let tier = self.trackers_[it].tier;
@@ -438,11 +441,11 @@ impl tr_announce_list {
 //|     // Make sure the announce URL is usable before we intern it.
 //|     if (auto const announce = tr_urlParseTracker(announce_url); !announce || !can_add(*announce))
 //|     {
-        { let announce = tr_urlParseTracker(announce_url); if !announce.is_some() || !self.can_add(announce.as_ref().unwrap()) {
+        if !self.is_addable(announce_url) {
 //|         return false;
             return false;
 //|     }
-        } }
+        }
 //|
 //|     // Parse again with the interned string so that `parsed` fields all
 //|     // point to the interned addresses. This second call should never
@@ -472,14 +475,14 @@ impl tr_announce_list {
 //|
 //|     if (auto const scrape_str = announce_to_scrape(tracker.announce.sv()); scrape_str)
 //|     {
-        { let scrape_str = tr_announce_list::announce_to_scrape(tracker.announce.sv()); if scrape_str.is_some() {
+        if let Some(scrape_str) = tr_announce_list::announce_to_scrape(tracker.announce.sv()) {
 //|         tracker.scrape = *scrape_str;
-            tracker.scrape.operator_assign__2(scrape_str.as_deref().unwrap());
+            tracker.scrape.operator_assign__2(&scrape_str);
 //|     }
-        } }
+        }
 //|
 //|     auto const it = std::lower_bound(std::begin(trackers_), std::end(trackers_), tracker);
-        let it = self.trackers_.partition_point(|e| e.operator_lt(&tracker));
+        let it = self.trackers_.partition_point(|e| *e < tracker);
 //|     trackers_.insert(it, tracker);
         self.trackers_.insert(it, tracker);
 //|
@@ -545,13 +548,11 @@ impl tr_announce_list {
         const Newval: &[u8] = sv!("/scrape");
 //|     if (auto pos = announce.rfind(Oldval.front()); pos != std::string_view::npos && announce.find(Oldval, pos) == pos)
 //|     {
-        { let pos: usize = announce.iter().rposition(|c| *c == *Oldval.first().unwrap()).unwrap_or(usize::MAX); if pos != usize::MAX && shim::sv_find(&announce[pos..], Oldval) == 0 {
+        if let Some(pos) = announce.iter().rposition(|c| *c == Oldval[0]).filter(|&pos| announce[pos..].starts_with(Oldval)) {
 //|         return std::string{ announce }.replace(pos, std::size(Oldval), Newval);
-            let mut replaced: Vec<u8> = announce.to_vec();
-            replaced.splice(pos..pos.wrapping_add(Oldval.len()), Newval.iter().copied()).for_each(drop);
-            return Some(replaced);
+            return Some([&announce[..pos], Newval, &announce[pos + Oldval.len()..]].concat());
 //|     }
-        } }
+        }
 //|
 //|     // some torrents with UDP announce URLs don't have /announce
 //|     if (tr_strv_starts_with(announce, "udp:"sv))
@@ -573,7 +574,7 @@ impl tr_announce_list {
 impl tr_announce_list {
     pub fn nextTier(&self) -> tr_tracker_tier_t {
 //|     return std::empty(trackers_) ? 0 : trackers_.back().tier + 1;
-        return if self.trackers_.is_empty() { 0 } else { self.trackers_.last().unwrap().tier.wrapping_add(1) };
+        return self.trackers_.last().map_or(0, |t| t.tier.wrapping_add(1));
 //| }
     }
 }
@@ -594,7 +595,7 @@ impl tr_announce_list {
 //| tr_announce_list::trackers_t::iterator tr_announce_list::find(tr_tracker_id_t id)
 //| {
 impl tr_announce_list {
-    fn find__2(&mut self, id: tr_tracker_id_t) -> usize {
+    fn find__2(&self, id: tr_tracker_id_t) -> Option<usize> {
 //|     auto const test = [&id](auto const& tracker)
 //|     {
         let test = |tracker: &tr_announce_list__tracker_info| {
@@ -603,7 +604,7 @@ impl tr_announce_list {
 //|     };
         };
 //|     return std::find_if(std::begin(trackers_), std::end(trackers_), test);
-        return self.trackers_.iter().position(test).unwrap_or(self.trackers_.len());
+        return self.trackers_.iter().position(test);
 //| }
     }
 }
@@ -611,7 +612,7 @@ impl tr_announce_list {
 //| tr_announce_list::trackers_t::iterator tr_announce_list::find(std::string_view announce)
 //| {
 impl tr_announce_list {
-    fn find(&mut self, announce: &[u8]) -> usize {
+    fn find(&self, announce: &[u8]) -> Option<usize> {
 //|     auto const test = [&announce](auto const& tracker)
 //|     {
         let test = |tracker: &tr_announce_list__tracker_info| {
@@ -620,7 +621,7 @@ impl tr_announce_list {
 //|     };
         };
 //|     return std::find_if(std::begin(trackers_), std::end(trackers_), test);
-        return self.trackers_.iter().position(test).unwrap_or(self.trackers_.len());
+        return self.trackers_.iter().position(test);
 //| }
     }
 }
@@ -649,17 +650,16 @@ impl tr_announce_list {
 //|
 //|         auto const candidate = tr_urlParse(tracker_announce);
             // [upstream-bug: UB-announce_list-002]
-            let candidate = tr_urlParse(tracker_announce);
+            let candidate = &tracker.announce_parsed;
 //|         return candidate->host == announce.host && candidate->path == announce.path;
-            let candidate = candidate.as_ref().unwrap();
             return url_view(candidate.host) == url_view(announce.host) && url_view(candidate.path) == url_view(announce.path);
 //|     };
         };
 //|
 //|     auto const it = std::find_if(std::begin(trackers_), std::end(trackers_), is_sibling);
-        let it = self.trackers_.iter().position(is_sibling).unwrap_or(self.trackers_.len());
+        let it = self.trackers_.iter().find(|t| is_sibling(t));
 //|     return it != std::end(trackers_) ? it->tier : tier;
-        return if it != self.trackers_.len() { self.trackers_[it].tier } else { tier };
+        return it.map_or(tier, |t| t.tier);
 //| }
     }
 }
@@ -688,11 +688,10 @@ impl tr_announce_list {
 //|
 //|         auto const tracker_parsed = tr_urlParse(tracker_announce);
             // [upstream-bug: UB-announce_list-003]
-            let tracker_parsed = tr_urlParse(tracker_announce);
+            let tracker_parsed = &tracker.announce_parsed;
 //|         return tracker_parsed->scheme == announce.scheme && tracker_parsed->host == announce.host &&
 //|             tracker_parsed->port == announce.port && tracker_parsed->path == announce.path &&
 //|             tracker_parsed->query == announce.query;
-            let tracker_parsed = tracker_parsed.as_ref().unwrap();
             return url_view(tracker_parsed.scheme) == url_view(announce.scheme) && url_view(tracker_parsed.host) == url_view(announce.host) &&
                 tracker_parsed.port == announce.port && url_view(tracker_parsed.path) == url_view(announce.path) &&
                 url_view(tracker_parsed.query) == url_view(announce.query);
@@ -844,9 +843,9 @@ impl tr_announce_list {
         while tr_strv_sep__4(&mut text, &mut line, b'\n') {
 //|         if (tr_strv_ends_with(line, '\r'))
 //|         {
-            if tr_strv_ends_with__2(line, b'\r') {
+            if let Some(stripped) = line.strip_suffix(b"\r") {
 //|             line = line.substr(0, std::size(line) - 1);
-                line = &line[0..std::cmp::min(line.len().wrapping_sub(1), line.len())];
+                line = stripped;
 //|         }
             }
 //|
@@ -883,7 +882,7 @@ impl tr_announce_list {
         }
 //|
 //|     *this = scratch;
-        *self = scratch.clone();
+        *self = scratch;
 //|     return true;
         return true;
 //| }
@@ -904,7 +903,7 @@ impl tr_announce_list {
         for tracker in self.iter() {
 //|         if (current_tier && *current_tier != tracker.tier)
 //|         {
-            if current_tier.is_some() && current_tier.unwrap() != tracker.tier {
+            if current_tier.is_some_and(|t| t != tracker.tier) {
 //|             text += '\n';
                 text.push(b'\n');
 //|         }
@@ -945,4 +944,149 @@ mod bug24_tests {
 pub(crate) fn url_view<'a>(p: *const [u8]) -> &'a [u8] {
     // SAFETY: every field of a tr_url_parsed_t is the empty slice or a view into the URL buffer that the caller of tr_urlParse keeps alive while it uses the parsed object, as upstream's string_views require
     unsafe { &*p }
+}
+
+/// B65 RS-07 golden tests: pin the behaviour of the URL validation prelude, the sibling/same-URL checks, the scrape URL derivation and the `parse` line handling, so that the simplifications of this module keep it.
+#[cfg(test)]
+mod rs07_golden {
+    use super::*;
+
+    fn urls(list: &tr_announce_list) -> Vec<(u32, String)> {
+        list.iter().map(|t| (t.tier as u32, String::from_utf8(t.announce.sv().to_vec()).unwrap())).collect()
+    }
+
+    #[test]
+    fn announce_to_scrape_table() {
+        let cases: &[(&[u8], Option<&[u8]>)] = &[
+            (b"http://a.example/announce", Some(b"http://a.example/scrape")),
+            (b"http://a.example/announce.php", Some(b"http://a.example/scrape.php")),
+            (b"http://a.example/announce?k=v", Some(b"http://a.example/scrape?k=v")),
+            (b"http://a.example/x/announce", Some(b"http://a.example/x/scrape")),
+            (b"http://a.example/announce/x", None),
+            (b"http://a.example/announcer", Some(b"http://a.example/scraper")),
+            (b"http://a.example/foo", None),
+            (b"http://a.example", None),
+            (b"udp://a.example:80/announce", Some(b"udp://a.example:80/scrape")),
+            (b"udp://a.example:80", Some(b"udp://a.example:80")),
+            (b"", None),
+        ];
+        for (input, want) in cases {
+            assert_eq!(tr_announce_list::announce_to_scrape(input).as_deref(), *want, "{}", String::from_utf8_lossy(input));
+        }
+    }
+
+    #[test]
+    fn add_validates_and_dedups() {
+        let mut list = tr_announce_list::new();
+        assert!(!list.add(b"not a url"));
+        assert!(!list.add(b"ftp://a.example/announce"));
+        assert!(!list.add(b""));
+        assert!(list.add(b"http://a.example/announce"));
+        assert!(!list.add(b"http://a.example/announce"));
+        assert!(list.add(b"https://a.example/announce"));
+        assert!(list.add(b"http://a.example:81/announce"));
+        assert!(list.add(b"http://a.example/announce?x=1"));
+        assert_eq!(list.size(), 4);
+        let mut got = urls(&list);
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                (0, "http://a.example/announce".to_string()),
+                (0, "http://a.example/announce?x=1".to_string()),
+                (0, "http://a.example:81/announce".to_string()),
+                (0, "https://a.example/announce".to_string()),
+            ]
+        );
+    }
+
+    #[test]
+    fn siblings_share_a_tier_others_get_the_given_one() {
+        let mut list = tr_announce_list::new();
+        assert!(list.add__2(b"http://a.example/announce", 3));
+        // same host and path, other scheme: sibling, so the requested tier is ignored
+        assert!(list.add__2(b"https://a.example/announce", 7));
+        // other path: not a sibling
+        assert!(list.add__2(b"http://a.example/other", 5));
+        // other host: not a sibling
+        assert!(list.add__2(b"http://b.example/announce", 9));
+        let mut tiers: Vec<(String, u32)> = list.iter().map(|t| (String::from_utf8(t.announce.sv().to_vec()).unwrap(), t.tier as u32)).collect();
+        tiers.sort();
+        assert_eq!(
+            tiers,
+            vec![
+                ("http://a.example/announce".to_string(), 3),
+                ("http://a.example/other".to_string(), 5),
+                ("http://b.example/announce".to_string(), 9),
+                ("https://a.example/announce".to_string(), 3),
+            ]
+        );
+        // scrape URLs are derived for each
+        for t in list.iter() {
+            if t.announce.sv().ends_with(b"/announce") {
+                assert!(t.scrape.sv().ends_with(b"/scrape"));
+            } else {
+                assert!(t.scrape.sv().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn replace_and_remove() {
+        let mut list = tr_announce_list::new();
+        assert!(list.add__2(b"http://a.example/announce", 2));
+        assert!(list.add__2(b"http://b.example/announce", 4));
+        let id_a = list.iter().find(|t| t.announce.sv() == b"http://a.example/announce").unwrap().id;
+        let id_b = list.iter().find(|t| t.announce.sv() == b"http://b.example/announce").unwrap().id;
+        // invalid or duplicate replacement leaves the list untouched
+        assert!(!list.replace(id_a, b"junk"));
+        assert!(!list.replace(id_a, b"ftp://c.example/announce"));
+        assert!(!list.replace(id_a, b"http://b.example/announce"));
+        assert!(!list.replace(u32::MAX, b"http://c.example/announce"));
+        assert_eq!(list.size(), 2);
+        // a valid replacement keeps the tier
+        assert!(list.replace(id_a, b"http://c.example/announce"));
+        let c = list.iter().find(|t| t.announce.sv() == b"http://c.example/announce").unwrap();
+        assert_eq!(c.tier as u32, 2);
+        assert_eq!(list.size(), 2);
+        assert!(!list.remove(b"http://nope.example/announce"));
+        assert!(list.remove(b"http://c.example/announce"));
+        assert!(!list.remove__2(id_a));
+        assert!(list.remove__2(id_b));
+        assert!(list.empty());
+    }
+
+    #[test]
+    fn parse_lines_tiers_and_failure() {
+        let mut list = tr_announce_list::new();
+        assert!(list.parse(b"http://a.example/announce\r\nhttp://b.example/announce\n\n  http://c.example/announce  \r\n\r\n\nhttp://d.example/announce\r"));
+        assert_eq!(
+            urls(&list),
+            vec![
+                (0, "http://a.example/announce".to_string()),
+                (0, "http://b.example/announce".to_string()),
+                (1, "http://c.example/announce".to_string()),
+                (2, "http://d.example/announce".to_string()),
+            ]
+        );
+        let before = urls(&list);
+        // a bad line fails the whole parse and leaves the list untouched
+        assert!(!list.parse(b"http://z.example/announce\nbogus\n"));
+        assert_eq!(urls(&list), before);
+        // parse replaces the list on success
+        assert!(list.parse(b"http://z.example/announce\n"));
+        assert_eq!(urls(&list), vec![(0, "http://z.example/announce".to_string())]);
+        assert!(list.parse(b""));
+        assert!(list.empty());
+        assert_eq!(list.to_string(), Vec::<u8>::new());
+    }
+
+    #[test]
+    fn to_string_separates_tiers() {
+        let mut list = tr_announce_list::new();
+        assert!(list.add__2(b"http://a.example/announce", 0));
+        assert!(list.add__2(b"http://b.example/announce", 1));
+        assert!(list.add__2(b"http://c.example/announce", 1));
+        assert_eq!(list.to_string(), b"http://a.example/announce\n\nhttp://b.example/announce\nhttp://c.example/announce\n".to_vec());
+    }
 }

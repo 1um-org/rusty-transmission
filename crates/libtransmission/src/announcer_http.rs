@@ -194,7 +194,6 @@ impl http_announce_data {
 //|     std::string log_name;
 // [no-equivalent: field; see struct http_announce_data below]
 //| };
-#[repr(C)]
 pub struct http_announce_data {
     pub info_hash: tr_sha1_digest_t,
     pub failed_response: Option<tr_announce_response>,
@@ -228,7 +227,6 @@ pub fn handleAnnounceResponse(web_response: &tr_web__FetchResponse, response: &m
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
 let status = web_response.status;
 let body = &web_response.body;
-let primary_ip = &web_response.primary_ip;
 let did_connect = web_response.did_connect;
 let did_timeout = web_response.did_timeout;
 // the request state is owned by the fetch closure, which passes its log name in
@@ -298,7 +296,6 @@ pub fn onAnnounceDone(data: &SharedAnnounce, web_response: &tr_web__FetchRespons
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
 let status = web_response.status;
 let body = &web_response.body;
-let primary_ip = &web_response.primary_ip;
 let did_connect = web_response.did_connect;
 let did_timeout = web_response.did_timeout;
 //|     auto* const data = static_cast<http_announce_data*>(vdata);
@@ -666,7 +663,6 @@ impl<'a> AnnounceHandler<'a> {
             base: AnnounceHandler__BasicHandler::new(),
             response_: response,
             log_name_: log_name,
-            row_: None,
             pex_: tr_pex::new(),
             pex_bad_port: false,
         };
@@ -870,13 +866,11 @@ impl<'a> AnnounceHandler<'a> {
     }
 }
 //|     };
-#[repr(C)]
 pub struct AnnounceHandler<'a> {
     pub base: AnnounceHandler__BasicHandler<'a>,
     pub response_: &'a mut tr_announce_response,
     // [gap: stored string_view]
     pub log_name_: &'a [u8],
-    pub row_: Option<usize>,
     pub pex_: tr_pex,
     // [deviation: announcer.657] ANNOUNCER-B6: set when the current peer entry has a port outside 0..=65535; the entry is then dropped
     pub pex_bad_port: bool,
@@ -1003,7 +997,6 @@ impl scrape_data {
 //|     std::string log_name_;
 // [no-equivalent: field; see struct scrape_data below]
 //| };
-#[repr(C)]
 pub struct scrape_data {
     pub response_: tr_scrape_response,
     pub response_func_: tr_scrape_response_func,
@@ -1016,7 +1009,6 @@ pub fn onScrapeDone(data_ref: &mut scrape_data, web_response: &tr_web__FetchResp
 //|     auto const& [status, body, primary_ip, did_connect, did_timeout, vdata] = web_response;
 let status = web_response.status;
 let body = &web_response.body;
-let primary_ip = &web_response.primary_ip;
 let did_connect = web_response.did_connect;
 let did_timeout = web_response.did_timeout;
 //|     auto* const data = static_cast<scrape_data*>(vdata);
@@ -1073,17 +1065,15 @@ pub fn scrape_url_new(scrape_url: &mut tr_pathbuf, req: &tr_scrape_request) {
 //|
 //|     for (size_t i = 0; i < req.info_hash_count; ++i)
 //|     {
-{ let mut i: usize = 0;
-    while i < req.info_hash_count {
+    for hash in &req.info_hash[..req.info_hash_count] {
 //|         scrape_url.append(delimiter, "info_hash=");
         scrape_url.append__4((delimiter, b"info_hash="));
 //|         tr_urlPercentEncode(std::back_inserter(scrape_url), req.info_hash[i]);
-        url_percent_encode_digest(&mut *scrape_url, &req.info_hash[i]);
+        url_percent_encode_digest(&mut *scrape_url, hash);
 //|         delimiter = '&';
         delimiter = b'&';
 //|     }
-        i = i.wrapping_add(1);
-} }
+    }
 //| }
 }
 //| } // namespace scrape_helpers
@@ -1108,13 +1098,11 @@ pub fn tr_tracker_http_scrape(session: *mut tr_session, request: &tr_scrape_requ
     response.row_count = request.info_hash_count;
 //|     for (size_t i = 0; i < response.row_count; ++i)
 //|     {
-{ let mut i: usize = 0;
-    while i < response.row_count {
+    for (row, hash) in response.rows.iter_mut().zip(&request.info_hash[..response.row_count]) {
 //|         response.rows[i].info_hash = request.info_hash[i];
-        response.rows[i].info_hash = request.info_hash[i];
+        row.info_hash = *hash;
 //|     }
-        i = i.wrapping_add(1);
-} }
+    }
 //|
 //|     auto scrape_url = tr_pathbuf{};
     let mut scrape_url = tr_pathbuf::new();
@@ -1335,7 +1323,6 @@ impl<'a> ScrapeHandler<'a> {
     }
 }
 //|     };
-#[repr(C)]
 pub struct ScrapeHandler<'a> {
     pub base: ScrapeHandler__BasicHandler<'a>,
     pub response_: &'a mut tr_scrape_response,
@@ -1416,4 +1403,58 @@ fn url_percent_encode<const N: usize>(out: &mut crate::tr_strbuf::tr_strbuf<u8, 
 fn url_percent_encode_digest<const N: usize>(out: &mut crate::tr_strbuf::tr_strbuf<u8, N>, digest: &tr_sha1_digest_t) {
     // SAFETY: the inserter appends to a tr_strbuf, which cannot fail.
     unsafe { tr_urlPercentEncode__2(shim::back_inserter(out), digest) };
+}
+
+/// B65 RS-07 golden tests: the scrape URL derivation and the scrape/announce response parsers, pinned before the loop simplifications.
+#[cfg(test)]
+mod rs07_golden {
+    use super::*;
+    use crate::interned_string::tr_interned_string;
+
+    fn scrape_url(base: &[u8], hashes: &[tr_sha1_digest_t]) -> Vec<u8> {
+        let mut req = tr_scrape_request::new();
+        req.scrape_url = tr_interned_string::new__3(base);
+        req.info_hash_count = hashes.len();
+        for (i, h) in hashes.iter().enumerate() {
+            req.info_hash[i] = *h;
+        }
+        let mut out = tr_pathbuf::new();
+        scrape_helpers::scrape_url_new(&mut out, &req);
+        out.sv().to_vec()
+    }
+
+    #[test]
+    fn scrape_url_new_table() {
+        let h1 = [0xAB; 20];
+        let mut h2 = [0u8; 20];
+        h2[0] = b' ';
+        h2[19] = 0xFF;
+        assert_eq!(scrape_url(b"http://t.example/scrape", &[]), b"http://t.example/scrape".to_vec());
+        assert_eq!(scrape_url(b"http://t.example/scrape", &[h1]), format!("http://t.example/scrape?info_hash={}", "%AB".repeat(20)).into_bytes());
+        assert_eq!(
+            scrape_url(b"http://t.example/scrape?k=v", &[h1, h2]),
+            format!("http://t.example/scrape?k=v&info_hash={}&info_hash=%20{}%FF", "%AB".repeat(20), "%00".repeat(18)).into_bytes()
+        );
+    }
+
+    #[test]
+    fn scrape_response_rows_and_announce_response() {
+        let mut resp = tr_scrape_response::new();
+        resp.row_count = 1;
+        resp.rows[0].info_hash = [7; 20];
+        let mut body = b"d5:filesd20:".to_vec();
+        body.extend_from_slice(&[7; 20]);
+        body.extend_from_slice(b"d8:completei5e10:downloadedi6e10:incompletei7e11:downloadersi8eee5:flagsd20:min_request_intervali99999999999eee");
+        tr_announcerParseHttpScrapeResponse(&mut resp, &body, b"t");
+        assert_eq!((resp.rows[0].seeders, resp.rows[0].downloads, resp.rows[0].leechers, resp.rows[0].downloaders), (Some(5), Some(6), Some(7), Some(8)));
+        assert_eq!(resp.min_request_interval, i32::MAX as i64);
+
+        let mut ann = tr_announce_response::new();
+        tr_announcerParseHttpAnnounceResponse(&mut ann, b"d8:completei3e10:incompletei4e8:intervali1800e12:min intervali60e5:peers6:\x01\x02\x03\x04\x1a\xe1e", b"t");
+        assert_eq!((ann.seeders, ann.leechers, ann.interval, ann.min_interval), (Some(3), Some(4), 1800, 60));
+        assert_eq!(ann.pex.len(), 1);
+        let mut bad = tr_announce_response::new();
+        tr_announcerParseHttpAnnounceResponse(&mut bad, b"d14:failure reason4:nopee", b"t");
+        assert_eq!(bad.errmsg, b"nope".to_vec());
+    }
 }
