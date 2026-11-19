@@ -1,0 +1,16 @@
+19:35  up 79 days,  6:20, 4 users, load averages: 28.92 20.52 15.75
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.49s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 4 tests
+test tests::bug15a_regress::SessionTest_bug15aGetterOffThreadTakesSessionLock ... ok
+test tests::bug15a_regress::SessionTest_bug15aPollingGetterVersusToggler ... ok
+test tests::bug15a_regress::SessionTest_bug15aSetterOffThreadIsAppliedOnSessionThread ... ok
+test tests::bug15a_regress::SessionTest_bug15aRestGettersTakeSessionLock ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+
+rc=0
+19:35  up 79 days,  6:21, 4 users, load averages: 25.76 20.37 15.81
