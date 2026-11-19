@@ -112,6 +112,12 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - HK-20d tests/bitfield_test.rs `Bitfield.bitwiseAnd` stricter `EXPECT_NEAR` on b (c, D-7703, no row): a record row for the stricter assert, or revert to the baseline line. Holder: A63 (tests/bitfield_test.rs in its file list). STATUS: done on B72f (D-7804): kept as a stricter-only assert, decision row written, no test change; A63 left it untouched.
 - HK-20e (observation D-7704) tests/peer_mgr_wishlist_test.rs: RW-14 (75849437) removed the upstream `//|` C++ comment lines from the baseline file. The OWNER decides whether PORT-02 or a new HK item restores them. Holder: free; OWNER ruling first. STATUS: done on B72-E (D-7801): 2625 `//|` lines restored, comments only.
 
+### HK-24 bug15a polling test assumes the getter runs before the toggler ends (D-7890)
+- What: test-only: the getter signals its first poll (e.g. via a channel or Barrier) before the toggler starts, so `polls > 0` holds under any load; no assertion removed.
+- Where: `crates/libtransmission/src/tests/bug15a_regress.rs:95-124`.
+- Status: open.
+- Holder: free.
+
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
 - Low · G0 offline; GDC · HK-01 · y · sonnet · S
