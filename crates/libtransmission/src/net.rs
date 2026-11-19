@@ -335,9 +335,10 @@ impl tr_address {
 //|     {
 impl tr_address {
     // [deviation: net.025] the output is a growable Vec<u8> (the bytes are appended), not a raw output iterator
-    pub fn to_compact_ipv4(out: &mut Vec<u8>, addr4: &libc::in_addr) {
+    // [deviation: net.025] the address is its four bytes in network order, not an in_addr
+    pub fn to_compact_ipv4(out: &mut Vec<u8>, addr4: &[u8; 4]) {
 //|         return std::copy_n(reinterpret_cast<std::byte const*>(&addr4.s_addr), sizeof(addr4.s_addr), out);
-        out.extend_from_slice(&addr4.s_addr.to_ne_bytes());
+        out.extend_from_slice(addr4);
 //|     }
 } }
 //|
@@ -346,9 +347,9 @@ impl tr_address {
 //|     {
 impl tr_address {
     // [deviation: net.025]
-    pub fn to_compact_ipv6(out: &mut Vec<u8>, addr6: &libc::in6_addr) {
+    pub fn to_compact_ipv6(out: &mut Vec<u8>, addr6: &[u8; 16]) {
 //|         return std::copy_n(reinterpret_cast<std::byte const*>(&addr6.s6_addr), sizeof(addr6.s6_addr), out);
-        out.extend_from_slice(&addr6.s6_addr);
+        out.extend_from_slice(addr6);
 //|     }
 } }
 //|
@@ -364,12 +365,12 @@ impl tr_address {
 //|         case TR_AF_INET:
 //|             return to_compact_ipv4(out, addr.addr4);
             TR_AF_INET => {
-                tr_address::to_compact_ipv4(out, &self.v4_in_addr().unwrap_or(libc::in_addr { s_addr: 0 }))
+                tr_address::to_compact_ipv4(out, &self.v4_octets().unwrap_or([0; 4]))
             }
 //|         case TR_AF_INET6:
 //|             return to_compact_ipv6(out, addr.addr6);
             TR_AF_INET6 => {
-                tr_address::to_compact_ipv6(out, &self.v6_in6_addr().unwrap_or(libc::in6_addr { s6_addr: [0; 16] }))
+                tr_address::to_compact_ipv6(out, &self.v6_octets().unwrap_or([0; 16]))
             }
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid address type");
@@ -653,7 +654,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_unspecified(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_UNSPECIFIED(&addr.addr6);
-        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_UNSPECIFIED(&a));
+        return self.v6_octets().is_some_and(|a| a == [0u8; 16]);
 //|     }
 } }
 //|
@@ -663,7 +664,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_loopback(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_LOOPBACK(&addr.addr6);
-        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_LOOPBACK(&a));
+        return self.v6_octets().is_some_and(|a| a[..15] == [0u8; 15] && a[15] == 1);
 //|     }
 } }
 //|
@@ -673,7 +674,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_ipv4_mapped(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_V4MAPPED(&addr.addr6);
-        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_V4MAPPED(&a));
+        return self.v6_octets().is_some_and(|a| a[..10] == [0u8; 10] && a[10] == 0xff && a[11] == 0xff);
 //|     }
 } }
 //|
@@ -683,7 +684,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_teredo(&self) -> bool {
 //|         return is_ipv6() && reinterpret_cast<uint32_t const*>(&addr.addr6)[0] == htonl(0x20010000U);
-        return self.v6_in6_addr().is_some_and(|a| a.s6_addr[..4] == 0x2001_0000u32.to_be_bytes());
+        return self.v6_octets().is_some_and(|a| a[..4] == 0x2001_0000u32.to_be_bytes());
 //|     }
 } }
 //|
@@ -693,7 +694,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_6to4(&self) -> bool {
 //|         return is_ipv6() && reinterpret_cast<uint16_t const*>(&addr.addr6)[0] == htons(0x2002U);
-        return self.v6_in6_addr().is_some_and(|a| a.s6_addr[..2] == 0x2002u16.to_be_bytes());
+        return self.v6_octets().is_some_and(|a| a[..2] == 0x2002u16.to_be_bytes());
 //|     }
 } }
 //|
@@ -703,7 +704,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_link_local(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_LINKLOCAL(&addr.addr6);
-        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_LINKLOCAL(&a));
+        return self.v6_octets().is_some_and(|a| a[0] == 0xfe && (a[1] & 0xc0) == 0x80);
 //|     }
 } }
 //|
@@ -713,7 +714,7 @@ impl tr_address {
 impl tr_address {
     pub fn is_ipv6_multicast(&self) -> bool {
 //|         return is_ipv6() && IN6_IS_ADDR_MULTICAST(&addr.addr6);
-        return self.v6_in6_addr().is_some_and(|a| shim::sys::IN6_IS_ADDR_MULTICAST(&a));
+        return self.v6_octets().is_some_and(|a| a[0] == 0xff);
 //|     }
 } }
 //|
@@ -757,12 +758,12 @@ impl tr_address {
 //|         case TR_AF_INET:
 //|             return tr_address{ TR_AF_INET, { { { { INADDR_ANY } } } } };
             TR_AF_INET => {
-                return tr_address { r#type: TR_AF_INET, addr: tr_address__addr { addr4: libc::in_addr { s_addr: libc::INADDR_ANY } } };
+                return tr_address::from_v4_octets(libc::INADDR_ANY.to_ne_bytes());
             }
 //|         case TR_AF_INET6:
 //|             return tr_address{ TR_AF_INET6, { IN6ADDR_ANY_INIT } };
             TR_AF_INET6 => {
-                return tr_address { r#type: TR_AF_INET6, addr: tr_address__addr { addr6: libc::in6_addr { s6_addr: [0; 16] } } };
+                return tr_address::from_v6_octets([0; 16]);
             }
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid type");
@@ -809,30 +810,49 @@ pub struct tr_address {
     pub r#type: tr_address_type,
     pub addr: tr_address__addr,
 }
+// [deviation: net.030] every constructor writes all 16 bytes of the union (IPv4 in bytes 0-3, the rest zero), and the
+// bytes are read in one place (raw_bytes); callers use the typed accessors below instead of the union members
 impl tr_address {
-    pub fn new() -> Self {
-        Self {
-            r#type: NUM_TR_AF_INET_TYPES,
-            addr: tr_address__addr { addr6: libc::in6_addr { s6_addr: [0; 16] } },
-        }
+    pub const fn new() -> Self {
+        tr_address::set_bytes(NUM_TR_AF_INET_TYPES, [0; 16])
+    }
+    /// The one constructor: a type and all 16 address bytes (IPv4 in bytes 0-3).
+    const fn set_bytes(r#type: tr_address_type, bytes: [u8; 16]) -> tr_address {
+        tr_address { r#type, addr: tr_address__addr { addr6: libc::in6_addr { s6_addr: bytes } } }
+    }
+    /// The 16 stored bytes, whatever the type.
+    fn raw_bytes(&self) -> [u8; 16] {
+        // SAFETY: every constructor writes all 16 bytes through addr6 (set_bytes), so they are always initialized.
+        unsafe { self.addr.addr6.s6_addr }
+    }
+    /// An IPv4 address from its four bytes in network order.
+    pub const fn from_v4_octets(o: [u8; 4]) -> tr_address {
+        tr_address::set_bytes(TR_AF_INET, [o[0], o[1], o[2], o[3], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    }
+    /// An IPv6 address from its 16 bytes in network order.
+    pub const fn from_v6_octets(o: [u8; 16]) -> tr_address {
+        tr_address::set_bytes(TR_AF_INET6, o)
+    }
+    /// The blocklist .bin decoder: any type byte and all 16 bytes, kept as read.
+    pub(crate) fn from_bin_parts(type_byte: u8, bytes: [u8; 16]) -> tr_address {
+        tr_address::set_bytes(tr_address_type(type_byte), bytes)
     }
     /// `memcmp`-style sign of an ordering.
     fn ordering_to_i32(o: std::cmp::Ordering) -> i32 {
         o as i32
     }
-    /// The IPv4 address when `type` is TR_AF_INET.
+    /// The IPv4 address when `type` is TR_AF_INET (tr_lpd's ip_mreq needs an in_addr).
     pub(crate) fn v4_in_addr(&self) -> Option<libc::in_addr> {
-        // SAFETY: addr4 is the active union member whenever type is TR_AF_INET, and in_addr is plain Copy data.
-        self.is_ipv4().then(|| unsafe { self.addr.addr4 })
+        self.v4_octets().map(|o| libc::in_addr { s_addr: u32::from_ne_bytes(o) })
     }
     /// The four address bytes in memory (network) order when `type` is TR_AF_INET.
-    fn v4_octets(&self) -> Option<[u8; 4]> {
-        self.v4_in_addr().map(|a| a.s_addr.to_ne_bytes())
+    pub fn v4_octets(&self) -> Option<[u8; 4]> {
+        let b = self.raw_bytes();
+        self.is_ipv4().then_some([b[0], b[1], b[2], b[3]])
     }
-    /// The IPv6 address when `type` is TR_AF_INET6.
-    pub(crate) fn v6_in6_addr(&self) -> Option<libc::in6_addr> {
-        // SAFETY: addr6 is the active union member whenever type is TR_AF_INET6, and in6_addr is plain Copy data.
-        self.is_ipv6().then(|| unsafe { self.addr.addr6 })
+    /// The 16 address bytes in network order when `type` is TR_AF_INET6.
+    pub fn v6_octets(&self) -> Option<[u8; 16]> {
+        self.is_ipv6().then(|| self.raw_bytes())
     }
 }
 impl Default for tr_address {
@@ -986,24 +1006,15 @@ impl tr_socket_address {
 //|     template<typename OutputIt>
 //|     static OutputIt to_compact(OutputIt out, sockaddr const* saddr)
 //|     {
-impl tr_socket_address {
-// [deviation: net.024]
-// [deviation: net.025]
-// SAFETY: saddr is null or points to a sockaddr whose family-specific struct is readable, as from_sockaddr requires.
-    pub unsafe fn to_compact__3(out: &mut Vec<u8>, saddr: *const libc::sockaddr) {
+// [deviation: net.024] no raw-sockaddr form: its only caller (the sockaddr_storage form below) reads the storage
+// through tr_socket_address::from_storage
 //|         if (auto socket_address = from_sockaddr(saddr); socket_address)
 //|         {
-        // SAFETY: saddr is forwarded from this function's contract.
-        { let socket_address = unsafe { tr_socket_address::from_sockaddr(saddr) };
-            if socket_address.is_some() {
 //|             return socket_address->to_compact(out);
-                return socket_address.as_ref().unwrap().to_compact__2(out);
 //|         }
-            } }
 //|
 //|         return out;
 //|     }
-} }
 //|
 //|     template<typename OutputIt>
 //|     static OutputIt to_compact(OutputIt out, sockaddr_storage const* ss)
@@ -1013,8 +1024,9 @@ impl tr_socket_address {
     pub fn to_compact__4(out: &mut Vec<u8>, ss: Option<&libc::sockaddr_storage>) {
 //|         return to_compact(out, reinterpret_cast<sockaddr const*>(ss));
         // [deviation: net.024]
-        // SAFETY: ss, when present, is a whole sockaddr_storage, large enough for any family it names.
-        unsafe { tr_socket_address::to_compact__3(out, ss.map_or(std::ptr::null(), |ss| ss as *const libc::sockaddr_storage as *const libc::sockaddr)) };
+        if let Some(socket_address) = ss.and_then(tr_socket_address::from_storage) {
+            socket_address.to_compact__2(out);
+        }
 //|     }
 } }
 //|
@@ -1142,13 +1154,13 @@ impl std__hash__tr_socket_address {
 //|             return IPv4Hasher(addr.addr.addr4.s_addr);
             TR_AF_INET => {
                 // [gap: stl std::hash<uint32_t>; identity in libstdc++]
-                return addr.v4_in_addr().map_or(0, |a| a.s_addr) as usize;
+                return addr.v4_octets().map_or(0, u32::from_ne_bytes) as usize;
             }
 //|         case TR_AF_INET6:
 //|             return IPv6Hasher({ reinterpret_cast<char const*>(addr.addr.addr6.s6_addr), sizeof(addr.addr.addr6.s6_addr) });
             TR_AF_INET6 => {
                 // [gap: stl std::hash<std::string_view> (libstdc++ _Hash_bytes) over the addr6 bytes; hashed with DefaultHasher]
-                let bytes: [u8; 16] = addr.v6_in6_addr().map_or([0; 16], |a| a.s6_addr);
+                let bytes: [u8; 16] = addr.v6_octets().unwrap_or([0; 16]);
                 // [deviation: net.023]
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
                 std::hash::Hasher::write(&mut hasher, &bytes);
@@ -2167,57 +2179,32 @@ return Some((tr_port::from_network(nport), compact));
 impl tr_address {
 pub fn from_string(address_sv: &[u8]) -> Option<tr_address> {
 //|     auto const address_sz = tr_strbuf<char, TrAddrStrlen>{ address_sv };
-let address_sz = tr_strbuf::<u8, { TrAddrStrlen as usize }>::new__2((address_sv,));
+// [deviation: net.031] std-based port of evutil_parse_sockaddr_port, see parse_sockaddr_port below
 //|
 //|     auto ss = sockaddr_storage{};
-// SAFETY: sockaddr_storage is plain data, and all-zero is a valid value of it.
-let mut ss: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|     auto sslen = int{ sizeof(ss) };
-let mut sslen: i32 = std::mem::size_of_val(&ss) as i32;
 //|     if (evutil_parse_sockaddr_port(address_sz, reinterpret_cast<sockaddr*>(&ss), &sslen) != 0)
 //|     {
-// [deviation: net.019]
-// SAFETY: address_sz is NUL-terminated, and ss and sslen are live locals sized as the call expects.
-if unsafe { evutil_parse_sockaddr_port(address_sz.operator_auto() as *const c_char, &mut ss as *mut libc::sockaddr_storage as *mut tr_libevent_sys::sockaddr, &mut sslen) } != 0 {
 //|         return {};
-return None;
 //|     }
-}
 //|
 //|     auto addr = tr_address{};
-let mut addr = tr_address::new();
 //|     switch (ss.ss_family)
 //|     {
-match ss.ss_family as i32 {
 //|     case AF_INET:
-libc::AF_INET => {
 //|         addr.addr.addr4 = reinterpret_cast<sockaddr_in*>(&ss)->sin_addr;
-// SAFETY: ss holds a sockaddr_in written by the parser, so the view is in bounds.
-addr.addr.addr4 = unsafe { (*(&ss as *const libc::sockaddr_storage as *const libc::sockaddr_in)).sin_addr };
 //|         addr.type = TR_AF_INET;
-addr.r#type = TR_AF_INET;
 //|         return addr;
-return Some(addr);
-}
 //|
 //|     case AF_INET6:
-libc::AF_INET6 => {
 //|         addr.addr.addr6 = reinterpret_cast<sockaddr_in6*>(&ss)->sin6_addr;
-// SAFETY: ss holds a sockaddr_in6 written by the parser, so the view is in bounds.
-addr.addr.addr6 = unsafe { (*(&ss as *const libc::sockaddr_storage as *const libc::sockaddr_in6)).sin6_addr };
 //|         addr.type = TR_AF_INET6;
-addr.r#type = TR_AF_INET6;
 //|         return addr;
-return Some(addr);
-}
 //|
 //|     default:
-_ => {
 //|         return {};
-return None;
-}
 //|     }
-}
+return parse_sockaddr_port(address_sv).map(|(addr, _)| addr);
 //| }
 } }
 //|
@@ -2230,16 +2217,13 @@ pub fn display_name<'a>(&self, out: &'a mut [u8]) -> &'a [u8] {
 TR_ASSERT!(self.is_valid__2());
 //|     if (auto* name = evutil_inet_ntop(tr_ip_protocol_to_af(type), &addr, out, outlen))
 //|     {
-{
-// SAFETY: out is a writable buffer of out.len() bytes, and the family comes from a valid address.
-let name = unsafe { evutil_inet_ntop(tr_ip_protocol_to_af(self.r#type), &self.addr as *const _ as *const c_void, out.as_mut_ptr() as *mut c_char, out.len()) };
-if !name.is_null() {
+// [deviation: net.031] std-based port of libevent's own evutil_inet_ntop, see inet_ntop below
+if let Some(len) = inet_ntop(self, out) {
 //|         return name;
-// evutil_inet_ntop wrote a NUL-terminated string at the start of out
 let out: &'a [u8] = out;
-return out.split(|&c| c == 0).next().unwrap_or(&[]);
+return &out[..len];
 //|     }
-} }
+}
 //|     return "Invalid address"sv;
 return sv!("Invalid address");
 //| }
@@ -2272,7 +2256,7 @@ const _: () = assert!(std::mem::size_of::<libc::in_addr>() == Addr4Len as usize)
 address.r#type = TR_AF_INET;
 //|     std::copy_n(compact, Addr4Len, reinterpret_cast<std::byte*>(&address.addr));
 let (head, rest) = compact.split_first_chunk::<{ Addr4Len as usize }>()?;
-address.addr.addr4 = libc::in_addr { s_addr: u32::from_ne_bytes(*head) };
+address = tr_address::from_v4_octets(*head);
 //|     compact += Addr4Len;
 compact = rest;
 //|
@@ -2295,7 +2279,7 @@ let mut address = tr_address::new();
 address.r#type = TR_AF_INET6;
 //|     std::copy_n(compact, Addr6Len, reinterpret_cast<std::byte*>(&address.addr.addr6.s6_addr));
 let (head, rest) = compact.split_first_chunk::<{ Addr6Len as usize }>()?;
-address.addr.addr6 = libc::in6_addr { s6_addr: *head };
+address = tr_address::from_v6_octets(*head);
 //|     compact += Addr6Len;
 compact = rest;
 //|
@@ -2470,7 +2454,7 @@ return val;
 //|
 //|     return this->is_ipv4() ? memcmp(&this->addr.addr4, &that.addr.addr4, sizeof(this->addr.addr4)) :
 //|                              memcmp(&this->addr.addr6.s6_addr, &that.addr.addr6.s6_addr, sizeof(this->addr.addr6.s6_addr));
-return if self.is_ipv4() { tr_address::ordering_to_i32(self.v4_octets().cmp(&that.v4_octets())) } else { tr_address::ordering_to_i32(self.v6_in6_addr().map(|a| a.s6_addr).cmp(&that.v6_in6_addr().map(|a| a.s6_addr))) };
+return if self.is_ipv4() { tr_address::ordering_to_i32(self.v4_octets().cmp(&that.v4_octets())) } else { tr_address::ordering_to_i32(self.v6_octets().cmp(&that.v6_octets())) };
 //| }
 } }
 //|
@@ -2526,7 +2510,7 @@ return None;
 }
 //|
 //|     return from_compact_ipv4(reinterpret_cast<std::byte const*>(&addr.addr6.s6_addr) + 12).first;
-return self.v6_in6_addr().and_then(|a| tr_address::from_compact_ipv4(&a.s6_addr[12..]).map(|(addr, _)| addr));
+return self.v6_octets().and_then(|a| tr_address::from_compact_ipv4(&a[12..]).map(|(addr, _)| addr));
 //| }
 } }
 //|
@@ -2559,25 +2543,16 @@ return self.is_valid() && !self.port_.empty() && !self.address_.is_ipv6_link_loc
 //| {
 impl tr_socket_address {
 pub fn from_string(sockaddr_sv: &[u8]) -> Option<tr_socket_address> {
+// [deviation: net.031] std-based port of evutil_parse_sockaddr_port, see parse_sockaddr_port below
 //|     auto ss = sockaddr_storage{};
-// SAFETY: sockaddr_storage is plain data, and all-zero is a valid value of it.
-let mut ss: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|     auto sslen = int{ sizeof(ss) };
-let mut sslen: i32 = std::mem::size_of_val(&ss) as i32;
 //|     if (evutil_parse_sockaddr_port(tr_strbuf<char, TrAddrStrlen>{ sockaddr_sv }, reinterpret_cast<sockaddr*>(&ss), &sslen) != 0)
 //|     {
-// [deviation: net.020]
-// SAFETY: the strbuf holds a NUL-terminated copy of the input, and ss and sslen are sized as the call expects.
-if unsafe { evutil_parse_sockaddr_port(tr_strbuf::<u8, { TrAddrStrlen as usize }>::new__2((sockaddr_sv,)).operator_auto() as *const c_char, &mut ss as *mut libc::sockaddr_storage as *mut tr_libevent_sys::sockaddr, &mut sslen) } != 0 {
 //|         return {};
-return None;
 //|     }
-}
 //|
 //|     return from_sockaddr(reinterpret_cast<struct sockaddr const*>(&ss));
-// [deviation: net.024]
-// SAFETY: ss is a live local sockaddr_storage, so it is a valid sockaddr for the call.
-return unsafe { tr_socket_address::from_sockaddr(&ss as *const libc::sockaddr_storage as *const libc::sockaddr) };
+return parse_sockaddr_port(sockaddr_sv).map(|(addr, port)| tr_socket_address::new__2(&addr, tr_port::from_host(port)));
 //| }
 } }
 //|
@@ -2595,96 +2570,99 @@ return None;
 //|     }
 }
 //|
+// SAFETY: from is non-null and points at a sockaddr, whose family field is always valid to read.
+let family = unsafe { (*from).sa_family };
 //|     if (from->sa_family == AF_INET)
 //|     {
-// SAFETY: from is non-null and points at a sockaddr, whose family field is always valid to read.
-if unsafe { (*from).sa_family as i32 } == libc::AF_INET {
+if family as i32 == libc::AF_INET {
 //|         auto const* const sin = reinterpret_cast<struct sockaddr_in const*>(from);
-let sin: *const libc::sockaddr_in = from as *const libc::sockaddr_in;
+// SAFETY: the family says sockaddr_in, so from points at a whole sockaddr_in (the caller's contract).
+let sin: &libc::sockaddr_in = unsafe { &*(from as *const libc::sockaddr_in) };
 //|         auto addr = tr_address{};
-let mut addr = tr_address::new();
 //|         addr.type = TR_AF_INET;
-addr.r#type = TR_AF_INET;
 //|         addr.addr.addr4 = sin->sin_addr;
-// SAFETY: the family says sockaddr_in, so sin points at a sockaddr_in.
-addr.addr.addr4 = unsafe { (*sin).sin_addr };
 //|         return tr_socket_address{ addr, tr_port::from_network(sin->sin_port) };
-// SAFETY: the family says sockaddr_in, so sin points at a sockaddr_in.
-return Some(tr_socket_address::new__2(&addr, tr_port::from_network(unsafe { (*sin).sin_port })));
+return Some(tr_socket_address::from_sockaddr_in(sin));
 //|     }
 }
 //|
 //|     if (from->sa_family == AF_INET6)
 //|     {
-// SAFETY: from is non-null and points at a sockaddr, whose family field is always valid to read.
-if unsafe { (*from).sa_family as i32 } == libc::AF_INET6 {
+if family as i32 == libc::AF_INET6 {
 //|         auto const* const sin6 = reinterpret_cast<struct sockaddr_in6 const*>(from);
-let sin6: *const libc::sockaddr_in6 = from as *const libc::sockaddr_in6;
+// SAFETY: the family says sockaddr_in6, so from points at a whole sockaddr_in6 (the caller's contract).
+let sin6: &libc::sockaddr_in6 = unsafe { &*(from as *const libc::sockaddr_in6) };
 //|         auto addr = tr_address{};
-let mut addr = tr_address::new();
 //|         addr.type = TR_AF_INET6;
-addr.r#type = TR_AF_INET6;
 //|         addr.addr.addr6 = sin6->sin6_addr;
-// SAFETY: the family says sockaddr_in6, so sin6 points at a sockaddr_in6.
-addr.addr.addr6 = unsafe { (*sin6).sin6_addr };
 //|         return tr_socket_address{ addr, tr_port::from_network(sin6->sin6_port) };
-// SAFETY: the family says sockaddr_in6, so sin6 points at a sockaddr_in6.
-return Some(tr_socket_address::new__2(&addr, tr_port::from_network(unsafe { (*sin6).sin6_port })));
+return Some(tr_socket_address::from_sockaddr_in6(sin6));
 //|     }
 }
 //|
 //|     tr_logAddDebug(fmt::format("Unsupported address family {:d}", from->sa_family));
-// SAFETY: from is non-null and points at a sockaddr.
 // [deviation: net.018]
-tr_logAddDebug!(bformat!("Unsupported address family {}", unsafe { (*from).sa_family }));
+tr_logAddDebug!(bformat!("Unsupported address family {}", family));
 //|     return {};
 return None;
 //| }
 } }
+// [deviation: net.024] the safe forms of from_sockaddr: a typed sockaddr_in / sockaddr_in6, or a whole sockaddr_storage
+impl tr_socket_address {
+pub(crate) fn from_sockaddr_in(sin: &libc::sockaddr_in) -> tr_socket_address {
+    tr_socket_address::new__2(&tr_address::from_v4_octets(sin.sin_addr.s_addr.to_ne_bytes()), tr_port::from_network(sin.sin_port))
+}
+pub(crate) fn from_sockaddr_in6(sin6: &libc::sockaddr_in6) -> tr_socket_address {
+    tr_socket_address::new__2(&tr_address::from_v6_octets(sin6.sin6_addr.s6_addr), tr_port::from_network(sin6.sin6_port))
+}
+pub fn from_storage(ss: &libc::sockaddr_storage) -> Option<tr_socket_address> {
+    match crate::sys_net::sockaddr_ref(ss) {
+        crate::sys_net::SockaddrRef::In(sin) => Some(tr_socket_address::from_sockaddr_in(sin)),
+        crate::sys_net::SockaddrRef::In6(sin6) => Some(tr_socket_address::from_sockaddr_in6(sin6)),
+        crate::sys_net::SockaddrRef::Other(family) => {
+            // [deviation: net.018]
+            tr_logAddDebug!(bformat!("Unsupported address family {}", family));
+            None
+        }
+    }
+}
+}
 //|
 //| std::pair<sockaddr_storage, socklen_t> tr_socket_address::to_sockaddr(tr_address const& addr, tr_port port) noexcept
 //| {
 impl tr_socket_address {
 pub fn to_sockaddr(addr: &tr_address, port: tr_port) -> (libc::sockaddr_storage, libc::socklen_t) {
 //|     auto ss = sockaddr_storage{};
-// SAFETY: sockaddr_storage is plain data, and all-zero is a valid value of it.
-let mut ss: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+// [deviation: net.024] a typed sockaddr_in / sockaddr_in6 is filled and copied into the storage by sys_net
 //|
 //|     if (addr.is_ipv4())
 //|     {
 if addr.is_ipv4() {
 //|         auto* const ss4 = reinterpret_cast<sockaddr_in*>(&ss);
-let ss4: *mut libc::sockaddr_in = &mut ss as *mut libc::sockaddr_storage as *mut libc::sockaddr_in;
+let mut ss4: libc::sockaddr_in = crate::sys_net::CPlain::zeroed();
 //|         ss4->sin_addr = addr.addr.addr4;
-// SAFETY: ss is large enough to hold a sockaddr_in, and ss4 points into it.
-unsafe { (*ss4).sin_addr = addr.addr.addr4 };
+ss4.sin_addr = libc::in_addr { s_addr: u32::from_ne_bytes(addr.v4_octets().unwrap_or([0; 4])) };
 //|         ss4->sin_family = AF_INET;
-// SAFETY: ss4 points into ss, which is large enough for a sockaddr_in.
-unsafe { (*ss4).sin_family = libc::AF_INET as libc::sa_family_t };
+ss4.sin_family = libc::AF_INET as libc::sa_family_t;
 //|         ss4->sin_port = port.network();
-// SAFETY: ss4 points into ss, which is large enough for a sockaddr_in.
-unsafe { (*ss4).sin_port = port.network() };
+ss4.sin_port = port.network();
 //|         return { ss, sizeof(sockaddr_in) };
-return (ss, std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t);
+return (crate::sys_net::storage_from_in(&ss4), std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t);
 //|     }
 }
 //|
 //|     auto* const ss6 = reinterpret_cast<sockaddr_in6*>(&ss);
-let ss6: *mut libc::sockaddr_in6 = &mut ss as *mut libc::sockaddr_storage as *mut libc::sockaddr_in6;
+let mut ss6: libc::sockaddr_in6 = crate::sys_net::CPlain::zeroed();
 //|     ss6->sin6_addr = addr.addr.addr6;
-// SAFETY: ss is large enough to hold a sockaddr_in6, and ss6 points into it.
-unsafe { (*ss6).sin6_addr = addr.addr.addr6 };
+ss6.sin6_addr = libc::in6_addr { s6_addr: addr.raw_bytes() };
 //|     ss6->sin6_family = AF_INET6;
-// SAFETY: ss6 points into ss, which is large enough for a sockaddr_in6.
-unsafe { (*ss6).sin6_family = libc::AF_INET6 as libc::sa_family_t };
+ss6.sin6_family = libc::AF_INET6 as libc::sa_family_t;
 //|     ss6->sin6_flowinfo = 0;
-// SAFETY: ss6 points into ss, which is large enough for a sockaddr_in6.
-unsafe { (*ss6).sin6_flowinfo = 0 };
+ss6.sin6_flowinfo = 0;
 //|     ss6->sin6_port = port.network();
-// SAFETY: ss6 points into ss, which is large enough for a sockaddr_in6.
-unsafe { (*ss6).sin6_port = port.network() };
+ss6.sin6_port = port.network();
 //|     return { ss, sizeof(sockaddr_in6) };
-return (ss, std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t);
+return (crate::sys_net::storage_from_in6(&ss6), std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t);
 //| }
 } }
 
@@ -2692,3 +2670,252 @@ return (ss, std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t);
 const _: () = {
     let _ = tr_port::from_host(51413);
 };
+
+// ---- RW-08: address text on std, with libevent's own rules (Rust-only; [deviation: net.031]).
+// The bundled libevent is built with EVENT__HAVE_INET_NTOP/EVENT__HAVE_INET_PTON 0, so upstream's evutil_inet_ntop,
+// evutil_inet_pton and evutil_parse_sockaddr_port (third-party/libevent/evutil.c) never call the libc functions. These
+// are line-by-line ports of those three; the tests in tests/net_test.rs (rw08_*) pin them against the libevent code.
+
+// C isspace() in the "C" locale
+fn c_isspace(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
+}
+
+// strtoul(s, &end, 10) on a 64-bit long: whitespace, optional sign, digits (saturating; '-' negates modulo 2^64).
+// Returns the value and the number of bytes consumed (0 when no digit was found, as strtoul sets end = s).
+fn c_strtoul10(s: &[u8]) -> (u64, usize) {
+    let mut i = 0;
+    while i < s.len() && c_isspace(s[i]) {
+        i += 1;
+    }
+    let neg = i < s.len() && s[i] == b'-';
+    if i < s.len() && (s[i] == b'-' || s[i] == b'+') {
+        i += 1;
+    }
+    let start = i;
+    let mut value: Option<u64> = Some(0);
+    while i < s.len() && s[i].is_ascii_digit() {
+        value = value.and_then(|v| v.checked_mul(10)).and_then(|v| v.checked_add(u64::from(s[i] - b'0')));
+        i += 1;
+    }
+    if i == start {
+        return (0, 0);
+    }
+    (value.map_or(u64::MAX, |v| if neg { v.wrapping_neg() } else { v }), i)
+}
+
+// atoi(s) == (int)strtol(s, NULL, 10) on a 64-bit long: saturating at the long limits, then truncated to int
+fn c_atoi(s: &[u8]) -> i32 {
+    let mut i = 0;
+    while i < s.len() && c_isspace(s[i]) {
+        i += 1;
+    }
+    let neg = i < s.len() && s[i] == b'-';
+    if i < s.len() && (s[i] == b'-' || s[i] == b'+') {
+        i += 1;
+    }
+    let mut value: i128 = 0;
+    while i < s.len() && s[i].is_ascii_digit() {
+        value = (value * 10 + i128::from(s[i] - b'0')).min(i128::from(i64::MAX) + 1);
+        i += 1;
+    }
+    let value = if neg { (-value).max(i128::from(i64::MIN)) } else { value.min(i128::from(i64::MAX)) };
+    value as i64 as i32
+}
+
+// sscanf(s, "%u.%u.%u.%u%c", ...) == 4: four %u conversions (each skips whitespace and takes an optional sign, then
+// strtoul's value cast to unsigned int), literal dots, and nothing after the fourth number
+fn scan_dotted_quad(s: &[u8]) -> Option<[u32; 4]> {
+    let mut out = [0u32; 4];
+    let mut pos = 0;
+    for (k, slot) in out.iter_mut().enumerate() {
+        if k > 0 {
+            if s.get(pos) != Some(&b'.') {
+                return None;
+            }
+            pos += 1;
+        }
+        let (value, used) = c_strtoul10(&s[pos..]);
+        if used == 0 {
+            return None;
+        }
+        *slot = value as u32;
+        pos += used;
+    }
+    (pos == s.len()).then_some(out)
+}
+
+// evutil_inet_pton(AF_INET, ...)
+fn inet_pton4(s: &[u8]) -> Option<[u8; 4]> {
+    let [a, b, c, d] = scan_dotted_quad(s)?;
+    if a > 255 || b > 255 || c > 255 || d > 255 {
+        return None;
+    }
+    Some([a as u8, b as u8, c as u8, d as u8])
+}
+
+// evutil_inet_pton(AF_INET6, ...)
+fn inet_pton6(src: &[u8]) -> Option<[u8; 16]> {
+    let at = |i: usize| src.get(i).copied().unwrap_or(0);
+    let mut words = [0u16; 8];
+    let mut gap_pos: Option<usize> = None;
+    let mut set_words = 0usize;
+    let dot = src.iter().position(|&c| c == b'.');
+    let eow = match dot {
+        Some(0) => return None,
+        None => src.len(),
+        Some(dot) => {
+            let mut eow = dot;
+            while eow > 0 && src[eow - 1].is_ascii_digit() {
+                eow -= 1;
+            }
+            let [b1, b2, b3, b4] = scan_dotted_quad(&src[eow..])?;
+            if b1 > 255 || b2 > 255 || b3 > 255 || b4 > 255 {
+                return None;
+            }
+            words[6] = ((b1 << 8) | b2) as u16;
+            words[7] = ((b3 << 8) | b4) as u16;
+            set_words += 2;
+            eow
+        }
+    };
+    let mut i = 0usize;
+    let mut p = 0usize;
+    while p < eow {
+        if i > 7 {
+            return None;
+        }
+        let c = src[p];
+        if c.is_ascii_hexdigit() {
+            // strtol(src, &next, 16): an optional "0x" prefix, then hex digits
+            let mut q = p;
+            if c == b'0' && (at(p + 1) == b'x' || at(p + 1) == b'X') && at(p + 2).is_ascii_hexdigit() {
+                q += 2;
+            }
+            while q < src.len() && src[q].is_ascii_hexdigit() {
+                q += 1;
+            }
+            if q - p > 4 {
+                return None;
+            }
+            let digits = &src[p..q];
+            let digits = if digits.len() > 2 && (digits[1] == b'x' || digits[1] == b'X') { &digits[2..] } else { digits };
+            words[i] = digits.iter().fold(0u16, |v, &d| (v << 4) | (d as char).to_digit(16).unwrap_or(0) as u16);
+            i += 1;
+            set_words += 1;
+            p = q;
+            if at(p) != b':' && p != eow {
+                return None;
+            }
+            p += 1;
+        } else if c == b':' && i > 0 && gap_pos.is_none() {
+            gap_pos = Some(i);
+            p += 1;
+        } else if c == b':' && i == 0 && at(p + 1) == b':' && gap_pos.is_none() {
+            gap_pos = Some(i);
+            p += 2;
+        } else {
+            return None;
+        }
+    }
+    if set_words > 8 || (set_words == 8 && gap_pos.is_some()) || (set_words < 8 && gap_pos.is_none()) {
+        return None;
+    }
+    if let Some(gap_pos) = gap_pos {
+        let n_to_move = (set_words - if dot.is_some() { 2 } else { 0 }).checked_sub(gap_pos)?;
+        let gap_len = 8 - set_words;
+        words.copy_within(gap_pos..gap_pos + n_to_move, gap_pos + gap_len);
+        words[gap_pos..gap_pos + gap_len].fill(0);
+    }
+    let mut out = [0u8; 16];
+    for (k, w) in words.iter().enumerate() {
+        out[2 * k..2 * k + 2].copy_from_slice(&w.to_be_bytes());
+    }
+    Some(out)
+}
+
+// evutil_inet_pton_scope(AF_INET6, ...): a "%zone" suffix must name an interface or be a whole strtoul() number; the
+// scope id itself is dropped (tr_address has no field for it, as upstream)
+fn inet_pton6_scope(src: &[u8]) -> Option<[u8; 16]> {
+    let Some(pct) = src.iter().position(|&c| c == b'%') else {
+        return inet_pton6(src);
+    };
+    let zone = &src[pct + 1..];
+    let name = std::ffi::CString::new(zone).ok()?;
+    if crate::sys_net::sys_if_nametoindex(&name) == 0 {
+        let (_, used) = c_strtoul10(zone);
+        if used != zone.len() {
+            return None;
+        }
+    }
+    inet_pton6(&src[..pct])
+}
+
+// evutil_parse_sockaddr_port on a C string: "[v6]:port", "[v6]", "v6", "v4:port" or "v4"; the port follows atoi()
+// and must be 1..=65535 when present (0 when absent)
+pub(crate) fn parse_sockaddr_port(input: &[u8]) -> Option<(tr_address, u16)> {
+    let s = input.split(|&c| c == 0).next().unwrap_or(&[]);
+    const BUF_LEN: usize = 128;
+    let colon = s.iter().position(|&c| c == b':');
+    let (addr_part, port_part, is_ipv6): (&[u8], Option<&[u8]>, bool) = if s.first() == Some(&b'[') {
+        let close = s.iter().position(|&c| c == b']')?;
+        if close - 1 > BUF_LEN - 1 {
+            return None;
+        }
+        let port_part = (s.get(close + 1) == Some(&b':')).then(|| &s[close + 2..]);
+        (&s[1..close], port_part, true)
+    } else if colon.is_some_and(|c| s[c + 1..].contains(&b':')) {
+        (s, None, true)
+    } else if let Some(c) = colon {
+        if c > BUF_LEN - 1 {
+            return None;
+        }
+        (&s[..c], Some(&s[c + 1..]), false)
+    } else {
+        (s, None, false)
+    };
+    let port = match port_part {
+        None => 0,
+        Some(p) => {
+            let port = c_atoi(p);
+            if port <= 0 || port > 65535 {
+                return None;
+            }
+            port as u16
+        }
+    };
+    if is_ipv6 {
+        Some((tr_address::from_v6_octets(inet_pton6_scope(addr_part)?), port))
+    } else {
+        Some((tr_address::from_v4_octets(inet_pton4(addr_part)?), port))
+    }
+}
+
+// evutil_inet_ntop into out: the name and a NUL. IPv4 needs room for the NUL; IPv6 fails only when the name is longer
+// than out and is otherwise strlcpy()d (cut to out.len() - 1 bytes). Returns the length written before the NUL.
+fn inet_ntop(addr: &tr_address, out: &mut [u8]) -> Option<usize> {
+    let name = if let Some(o) = addr.v4_octets() {
+        let name = std::net::Ipv4Addr::from(o).to_string().into_bytes();
+        if name.len() >= out.len() {
+            return None;
+        }
+        name
+    } else if let Some(b) = addr.v6_octets() {
+        // std prints an IPv4-compatible address in hex; libevent prints it dotted when words 6 and 7 are both non-zero
+        let name = if b[..12] == [0u8; 12] && b[12..14] != [0, 0] && b[14..16] != [0, 0] {
+            format!("::{}.{}.{}.{}", b[12], b[13], b[14], b[15]).into_bytes()
+        } else {
+            std::net::Ipv6Addr::from(b).to_string().into_bytes()
+        };
+        if name.len() > out.len() {
+            return None;
+        }
+        name
+    } else {
+        return None;
+    };
+    let len = name.len().min(out.len() - 1);
+    out[..len].copy_from_slice(&name[..len]);
+    out[len] = 0;
+    Some(len)
+}

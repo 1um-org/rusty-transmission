@@ -62,8 +62,43 @@ pub(crate) fn strerror_sv(code: i32) -> Vec<u8> {
 }
 // tr_socket_address::from_sockaddr of a local sockaddr_storage
 pub(crate) fn address_of_storage(from: &libc::sockaddr_storage) -> Option<tr_socket_address> {
-    // SAFETY: from is a live sockaddr_storage, which is valid storage for any sockaddr family.
-    unsafe { tr_socket_address::from_sockaddr(from as *const libc::sockaddr_storage as *const libc::sockaddr) }
+    tr_socket_address::from_storage(from)
+}
+// RW-08: the sockaddr views and copies net.rs needs. libc::sockaddr_storage has private padding fields, so it cannot be
+// built or viewed as a sockaddr_in/sockaddr_in6 without one pointer cast; these are the only such casts.
+// a sockaddr_storage holding sin (its first size_of::<sockaddr_in>() bytes), the rest zero
+pub(crate) fn storage_from_in(sin: &libc::sockaddr_in) -> libc::sockaddr_storage {
+    let mut ss: libc::sockaddr_storage = CPlain::zeroed();
+    // SAFETY: sockaddr_storage is larger than sockaddr_in and at least as aligned, and ss is a live local we own.
+    unsafe { *(&mut ss as *mut libc::sockaddr_storage as *mut libc::sockaddr_in) = *sin };
+    ss
+}
+// a sockaddr_storage holding sin6 (its first size_of::<sockaddr_in6>() bytes), the rest zero
+pub(crate) fn storage_from_in6(sin6: &libc::sockaddr_in6) -> libc::sockaddr_storage {
+    let mut ss: libc::sockaddr_storage = CPlain::zeroed();
+    // SAFETY: sockaddr_storage is larger than sockaddr_in6 and at least as aligned, and ss is a live local we own.
+    unsafe { *(&mut ss as *mut libc::sockaddr_storage as *mut libc::sockaddr_in6) = *sin6 };
+    ss
+}
+// the typed view of a sockaddr_storage, chosen by its family
+pub(crate) enum SockaddrRef<'a> {
+    In(&'a libc::sockaddr_in),
+    In6(&'a libc::sockaddr_in6),
+    Other(libc::sa_family_t),
+}
+pub(crate) fn sockaddr_ref(ss: &libc::sockaddr_storage) -> SockaddrRef<'_> {
+    match ss.ss_family as i32 {
+        // SAFETY: sockaddr_storage is larger than sockaddr_in and at least as aligned, every bit pattern is a valid sockaddr_in, and the view borrows ss.
+        libc::AF_INET => SockaddrRef::In(unsafe { &*(ss as *const libc::sockaddr_storage as *const libc::sockaddr_in) }),
+        // SAFETY: sockaddr_storage is larger than sockaddr_in6 and at least as aligned, every bit pattern is a valid sockaddr_in6, and the view borrows ss.
+        libc::AF_INET6 => SockaddrRef::In6(unsafe { &*(ss as *const libc::sockaddr_storage as *const libc::sockaddr_in6) }),
+        _ => SockaddrRef::Other(ss.ss_family),
+    }
+}
+// if_nametoindex(name)
+pub(crate) fn sys_if_nametoindex(name: &std::ffi::CStr) -> u32 {
+    // SAFETY: name is a live NUL-terminated string; if_nametoindex only reads it.
+    unsafe { libc::if_nametoindex(name.as_ptr()) }
 }
 // C plain-data structs for which the all-zero bit pattern is a valid value (C++ `T x = {}`)
 pub(crate) trait CPlain: Copy {

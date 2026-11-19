@@ -336,20 +336,13 @@ const BinFileSuffix: &[u8] = b".bin";
 //| using address_range_t = std::pair<tr_address, tr_address>;
 type address_range_t = (tr_address, tr_address);
 // [deviation: blocklist.022]
-// The .bin file holds upstream's std::pair<tr_address, tr_address> bytes: first, then second.
-// Rust tuple layout is unspecified, so records are copied through this repr(C) mirror.
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct AddressRangeMirror {
-    first: tr_address,
-    second: tr_address,
-}
-// [deviation: blocklist.022]
-const _: () = assert!(std::mem::size_of::<AddressRangeMirror>() == 40);
+// The .bin file holds upstream's std::pair<tr_address, tr_address> bytes: first, then second, 20 bytes each
+// (type at byte 0, bytes 1-3 padding, the 16-byte address union at bytes 4-19).
+const BIN_RECORD_LEN: usize = 40;
 // [deviation: blocklist.022]
 // Encodes a pair as its 40 bytes in upstream's layout; every byte not set below stays zero.
-fn encode_address_range(first: &tr_address, second: &tr_address) -> [u8; 40] {
-    let mut record = [0_u8; 40];
+fn encode_address_range(first: &tr_address, second: &tr_address) -> [u8; BIN_RECORD_LEN] {
+    let mut record = [0_u8; BIN_RECORD_LEN];
     encode_address(first, &mut record[..20]);
     encode_address(second, &mut record[20..]);
     record
@@ -358,10 +351,10 @@ fn encode_address_range(first: &tr_address, second: &tr_address) -> [u8; 40] {
 // Writes type at byte 0 (bytes 1-3 stay zero), then the active union member at bytes 4-19, zero-padded to 16 bytes for IPv4.
 fn encode_address(addr: &tr_address, out: &mut [u8]) {
     out[0] = addr.r#type.0;
-    if let Some(addr4) = addr.v4_in_addr() {
-        out[4..8].copy_from_slice(&addr4.s_addr.to_ne_bytes());
-    } else if let Some(addr6) = addr.v6_in6_addr() {
-        out[4..20].copy_from_slice(&addr6.s6_addr);
+    if let Some(addr4) = addr.v4_octets() {
+        out[4..8].copy_from_slice(&addr4);
+    } else if let Some(addr6) = addr.v6_octets() {
+        out[4..20].copy_from_slice(&addr6);
     }
 }
 // [deviation: blocklist.022]
@@ -369,7 +362,7 @@ fn encode_address(addr: &tr_address, out: &mut [u8]) {
 fn decode_address(bytes: &[u8]) -> tr_address {
     let mut s6_addr = [0_u8; 16];
     s6_addr.copy_from_slice(&bytes[4..20]);
-    tr_address { r#type: tr_address_type(bytes[0]), addr: tr_address__addr { addr6: libc::in6_addr { s6_addr } } }
+    tr_address::from_bin_parts(bytes[0], s6_addr)
 }
 //|
 //| void save(std::string_view filename, address_range_t const* ranges, size_t n_ranges)
@@ -410,7 +403,7 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
     let write_failed = out.write_all(BinContentsPrefix).is_err() || {
         // [deviation: blocklist.022]
         let src = ranges;
-        let mut bytes = Vec::with_capacity(n_ranges * std::mem::size_of::<AddressRangeMirror>());
+        let mut bytes = Vec::with_capacity(n_ranges * BIN_RECORD_LEN);
         for &(first, second) in src {
             bytes.extend_from_slice(&encode_address_range(&first, &second));
         }
@@ -677,7 +670,7 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
     // [p6-fix: UB-blocklist-001] /32 is a single address: the full mask (a shift by 32 would overflow)
     let mask: u32 = if pflen == 32 { u32::MAX } else { !(!0u32 >> pflen) };
 //|     auto const ip_u = ntohl(addrpair.first.addr.addr4.s_addr);
-    let ip_u = u32::from_be(addrpair.0.v4_in_addr()?.s_addr);
+    let ip_u = u32::from_be_bytes(addrpair.0.v4_octets()?);
 //|     auto tmp = htonl(ip_u & mask);
     let mut tmp = (ip_u & mask).to_be();
 //|     std::tie(addrpair.first, std::ignore) = tr_address::from_compact_ipv4(reinterpret_cast<std::byte*>(&tmp));
@@ -1027,7 +1020,7 @@ impl Blocklists__Blocklist {
         }
 //|     else if (((file_info->size - std::size(BinContentsPrefix)) % sizeof(address_range_t)) != 0) // wrong size
 //|     {
-        else if ((file_info.size.wrapping_sub(BinContentsPrefix.len() as u64)) % (std::mem::size_of::<AddressRangeMirror>() as u64)) != 0 {
+        else if ((file_info.size.wrapping_sub(BinContentsPrefix.len() as u64)) % (BIN_RECORD_LEN as u64)) != 0 {
 //|         supported_file = false;
             supported_file = false;
 //|     }
@@ -1088,7 +1081,7 @@ impl Blocklists__Blocklist {
         // [deviation: blocklist.022]
         let mut record = [0_u8; 40];
 //|     rules_.reserve((file_info->size - std::size(BinContentsPrefix)) / sizeof(address_range_t));
-        self.rules_.borrow_mut().reserve(((file_info.size as usize).wrapping_sub(BinContentsPrefix.len())) / std::mem::size_of::<AddressRangeMirror>());
+        self.rules_.borrow_mut().reserve(((file_info.size as usize).wrapping_sub(BinContentsPrefix.len())) / BIN_RECORD_LEN);
 //|     while (in.read(reinterpret_cast<char*>(&range), sizeof(range)))
 //|     {
         loop {

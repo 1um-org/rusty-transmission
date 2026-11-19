@@ -624,15 +624,11 @@ pub trait BufferWriterBytes: BufferWriter<u8> {
     fn add_address(&mut self, addr: &tr_address) {
         match addr.r#type {
             TR_AF_INET => {
-                // SAFETY: the union holds addr4 when the type is TR_AF_INET
-                let s_addr = unsafe { addr.addr.addr4.s_addr };
-                self.add_slice(&s_addr.to_ne_bytes());
+                self.add_slice(&addr.v4_octets().unwrap_or([0; 4]));
                 // [no-equivalent: trailing break; the match arm ends the case]
             }
             TR_AF_INET6 => {
-                // SAFETY: the union holds addr6 when the type is TR_AF_INET6
-                let s6_addr = unsafe { addr.addr.addr6.s6_addr };
-                self.add_slice(&s6_addr);
+                self.add_slice(&addr.v6_octets().unwrap_or([0; 16]));
                 // [no-equivalent: trailing break; the match arm ends the case]
             }
             _ => {

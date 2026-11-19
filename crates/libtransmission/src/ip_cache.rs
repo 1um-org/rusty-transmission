@@ -416,8 +416,7 @@ if unsafe { libc::getsockname(sock, &mut src_ss as *mut libc::sockaddr_storage a
 //|                     if (auto const addrport = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr*>(&src_ss)); addrport)
 //|                     {
 // [deviation: net.024]
-// SAFETY: src_ss is a local sockaddr_storage that getsockname has just filled, so it is a valid sockaddr.
-{ let addrport = unsafe { tr_socket_address::from_sockaddr(&src_ss as *const libc::sockaddr_storage as *const libc::sockaddr) }; if addrport.is_some() {
+{ let addrport = tr_socket_address::from_storage(&src_ss); if addrport.is_some() {
 //|                         tr_net_close_socket(sock);
 tr_net_close_socket(sock);
 //|                         set_sockerrno(save);

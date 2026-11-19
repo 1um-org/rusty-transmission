@@ -617,8 +617,7 @@ impl tr_dht_impl {
             sin.sin_family = libc::AF_INET as libc::sa_family_t;
 //|             sin.sin_addr = addr.addr.addr4;
             // [deviation: tr_dht.014]
-            // SAFETY: the address union holds the IPv4 (resp. IPv6) member for this address family, as upstream
-            sin.sin_addr = tr_dht_sys::in_addr { s_addr: unsafe { addr.addr.addr4.s_addr } };
+            sin.sin_addr = tr_dht_sys::in_addr { s_addr: u32::from_ne_bytes(addr.v4_octets().unwrap_or([0; 4])) };
 //|             sin.sin_port = port.network();
             sin.sin_port = port.network();
 //|             mediator_.api().ping_node(reinterpret_cast<sockaddr*>(&sin), sizeof(sin));
@@ -635,8 +634,7 @@ impl tr_dht_impl {
             sin6.sin6_family = libc::AF_INET6 as libc::sa_family_t;
 //|             sin6.sin6_addr = addr.addr.addr6;
             // [deviation: tr_dht.014]
-            // SAFETY: the address union holds the IPv4 (resp. IPv6) member for this address family, as upstream
-            sin6.sin6_addr = unsafe { std::mem::transmute::<libc::in6_addr, tr_dht_sys::in6_addr>(addr.addr.addr6) };
+            sin6.sin6_addr = tr_dht_sys::in6_addr { __in6_u: tr_dht_sys::in6_addr__bindgen_ty_1 { __u6_addr8: addr.v6_octets().unwrap_or([0; 16]) } };
 //|             sin6.sin6_port = port.network();
             sin6.sin6_port = port.network();
 //|             mediator_.api().ping_node(reinterpret_cast<sockaddr*>(&sin6), sizeof(sin6));

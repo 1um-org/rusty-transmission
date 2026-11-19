@@ -936,8 +936,7 @@ impl tr_lpd__IfConstexprJoin for tr_lpd_Af<{ TR_AF_INET.0 }> {
             copy_sockaddr(&mut this.mcast_addr_, &mcast_ss, mcast_sslen);
             let mut mcast_req: libc::ip_mreq = CPlain::zeroed();
             mcast_req.imr_multiaddr = this.mcast_addr_.sin_addr;
-            // SAFETY: bind_address() for the IPv4 protocol returns the addr4 member of the address union.
-            mcast_req.imr_interface = unsafe { this.mediator().bind_address(TR_AF_INET).addr.addr4 };
+            mcast_req.imr_interface = this.mediator().bind_address(TR_AF_INET).v4_in_addr().unwrap_or(libc::in_addr { s_addr: 0 });
             if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_ADD_MEMBERSHIP, &mcast_req) == -1 {
                 return false;
             }
