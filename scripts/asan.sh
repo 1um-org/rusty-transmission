@@ -128,7 +128,7 @@ test)
       [ "$rc" -ne 0 ] || rc=$r
     done <"$out/exes/$idx.tsv"
     case "$n" in pkg:*) # doc tests of the package (no test executable); a package without a lib has none
-      timeout "$ASAN_TEST_TIMEOUT" cargo +"$NIGHTLY" test --doc --target aarch64-unknown-linux-gnu $sel >>"$f.doc" 2>&1; r=$?
+      timeout "$ASAN_TEST_TIMEOUT" cargo +"$NIGHTLY" test --doc --target $tgt $sel >>"$f.doc" 2>&1; r=$?
       if [ "$r" -ne 0 ] && ! grep -q "no library targets found" "$f.doc"; then [ "$rc" -ne 0 ] || rc=$r; fi
       cat "$f.doc" >>"$f"; rm -f "$f.doc";;
     esac

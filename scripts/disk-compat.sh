@@ -68,8 +68,6 @@ run_daemon() {
   echo "[$label] $impl $kind: $(cat "$out/exit.txt")"; tail -n 3 "$out/scenario.txt"
 }
 
-cleanup() { :; }
-
 do_prep() {
   if [ ! -f "$W/data/torrents/rust-created.torrent" ]; then
     rm -rf "$W/data"; mkdir -p "$W/data"

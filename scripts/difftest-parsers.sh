@@ -28,6 +28,8 @@ work=target/difftest
 corpus=$work/corpus
 out=$work/out
 mkdir -p "$work" "$out" ci-logs
+# batch size per mode, defined once for both container shells below
+bs='bs() { case $1 in metainfo|magnet) echo 1 ;; *) echo 500 ;; esac; }'
 
 if [ "$build" = 1 ]; then
   echo "==> build C++ driver (reference image)"
@@ -46,16 +48,14 @@ python3 -I tools/difftest/gen_corpus.py --out "$corpus" --count "$count" --seed 
 echo "==> run C++ drivers (stock, then -ffp-contract=off variant)"
 # metainfo and magnet run one process per input: the order of trackers inside a tier follows
 # tr_interned_string quark values, i.e. the interning history of the process (upstream behaviour).
-docker run --rm -v "$root":/w "$ref" sh -c '
-  bs() { case $1 in metainfo|magnet) echo 1 ;; *) echo 500 ;; esac; }
+docker run --rm -v "$root":/w "$ref" sh -c "$bs"'
   for m in benc json metainfo magnet; do
     python3 -I /w/tools/difftest/run_driver.py --batch $(bs $m) /w/target/difftest/cpp-driver $m /w/target/difftest/corpus/$m /w/target/difftest/out/$m.cpp.out
     python3 -I /w/tools/difftest/run_driver.py --batch $(bs $m) /w/target/difftest/cpp-driver-nofma $m /w/target/difftest/corpus/$m /w/target/difftest/out/$m.cppnofma.out
   done'
 
 echo "==> run Rust driver (release, then debug)"
-scripts/dev.sh sh -c '
-  bs() { case $1 in metainfo|magnet) echo 1 ;; *) echo 500 ;; esac; }
+scripts/dev.sh sh -c "$bs"'
   for m in benc json metainfo magnet; do
     python3 -I /w/tools/difftest/run_driver.py --batch $(bs $m) /w/target/linux/release/difftest $m /w/target/difftest/corpus/$m /w/target/difftest/out/$m.rs.out
     python3 -I /w/tools/difftest/run_driver.py --batch $(bs $m) /w/target/linux/debug/difftest $m /w/target/difftest/corpus/$m /w/target/difftest/out/$m.rsdbg.out

@@ -9,23 +9,16 @@ fn main() {
     let include = tp.join("wildmat");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
 
-    let sources = ["wildmat/wildmat.c"];
-
     let mut build = cc::Build::new();
     build.std("c11").include(&include).warnings(false);
-    for s in &sources {
-        build.file(tp.join(s));
-        println!("cargo:rerun-if-changed={}", tp.join(s).display());
-    }
+    let source = tp.join("wildmat/wildmat.c");
+    build.file(&source);
+    println!("cargo:rerun-if-changed={}", source.display());
     build.compile("wildmat");
 
-    let headers = ["wildmat/wildmat.h"];
-    let mut wrapper = String::new();
-    for h in &headers {
-        let p = tp.join(h);
-        println!("cargo:rerun-if-changed={}", p.display());
-        wrapper.push_str(&format!("#include \"{}\"\n", p.display()));
-    }
+    let header = tp.join("wildmat/wildmat.h");
+    println!("cargo:rerun-if-changed={}", header.display());
+    let wrapper = format!("#include \"{}\"\n", header.display());
 
     bindgen::Builder::default()
         .header_contents("wrapper.h", &wrapper)

@@ -134,14 +134,12 @@ for e in json.load(open(sys.argv[2])):
 json.dump(s, open(sys.argv[4], "w"), indent=4)
 EOF
   docker rm -f "$rd" "$ru" >/dev/null 2>&1
-  docker create --name "$rd" --network "$net" -e TRANSMISSION_WEB_HOME=/web "$REF_IMG" \
-    transmission-daemon -f -g /cfg >/dev/null || exit 1
+  mkd() { docker create --name "$1" --network "$net" "${@:2}" >/dev/null || exit 1; }
+  mkd "$rd" -e TRANSMISSION_WEB_HOME=/web "$REF_IMG" transmission-daemon -f -g /cfg
   if [ -n "${SELF:-}" ]; then # noise floor: a second reference daemon instead of the Rust one
-    docker create --name "$ru" --network "$net" -e TRANSMISSION_WEB_HOME=/web "$REF_IMG" \
-      transmission-daemon -f -g /cfg >/dev/null || exit 1
+    mkd "$ru" -e TRANSMISSION_WEB_HOME=/web "$REF_IMG" transmission-daemon -f -g /cfg
   else
-  docker create --name "$ru" --network "$net" -e RUST_BACKTRACE=1 -e TRANSMISSION_WEB_HOME=/web -v "$BIN":/rt:ro "$DEV_IMG" \
-    /rt/transmission-daemon -f -g /cfg >/dev/null || exit 1
+    mkd "$ru" -e RUST_BACKTRACE=1 -e TRANSMISSION_WEB_HOME=/web -v "$BIN":/rt:ro "$DEV_IMG" /rt/transmission-daemon -f -g /cfg
   fi
   for c in "$rd" "$ru"; do
     docker cp "$W/cfg" "$c":/cfg

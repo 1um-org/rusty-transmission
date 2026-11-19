@@ -14,13 +14,13 @@ fn main() {
         sources.push("wingettimeofday.c");
     }
 
+    // each define is written once: cc gets the macro, bindgen the matching -D flag
+    let defines = ["ENABLE_STRNATPMPERR", "NATPMP_STATICLIB"];
     let mut build = cc::Build::new();
-    build
-        .std("c11")
-        .include(&root)
-        .define("ENABLE_STRNATPMPERR", None)
-        .define("NATPMP_STATICLIB", None)
-        .warnings(false);
+    build.std("c11").include(&root).warnings(false);
+    for d in defines {
+        build.define(d, None);
+    }
     for s in &sources {
         build.file(root.join(s));
         println!("cargo:rerun-if-changed={}", root.join(s).display());
@@ -37,9 +37,10 @@ fn main() {
     let header = root.join("natpmp.h");
     let mut b = bindgen::Builder::default()
         .header_contents("wrapper.h", &format!("#include \"{}\"\n", header.display()))
-        .clang_arg(format!("-I{}", root.display()))
-        .clang_arg("-DENABLE_STRNATPMPERR")
-        .clang_arg("-DNATPMP_STATICLIB");
+        .clang_arg(format!("-I{}", root.display()));
+    for d in defines {
+        b = b.clang_arg(format!("-D{d}"));
+    }
     for f in [
         "initnatpmp",
         "closenatpmp",

@@ -2,7 +2,7 @@
 //! real `upstream/` checkout.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn crate_dir() -> PathBuf {
@@ -13,7 +13,7 @@ fn upstream_dir() -> PathBuf {
     fs::canonicalize(crate_dir().join("../../upstream")).expect("upstream/ checkout is present")
 }
 
-fn line_check(cwd: &PathBuf, args: &[&str]) -> Output {
+fn line_check(cwd: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_line-check"))
         .current_dir(cwd)
         .args(args)

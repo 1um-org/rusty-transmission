@@ -9,23 +9,16 @@ fn main() {
     let include = tp.join("madler-crcany");
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
 
-    let sources = ["madler-crcany/crc32iscsi.c"];
-
     let mut build = cc::Build::new();
     build.std("c11").include(&include).warnings(false);
-    for s in &sources {
-        build.file(tp.join(s));
-        println!("cargo:rerun-if-changed={}", tp.join(s).display());
-    }
+    let source = tp.join("madler-crcany/crc32iscsi.c");
+    build.file(&source);
+    println!("cargo:rerun-if-changed={}", source.display());
     build.compile("crcany");
 
-    let headers = ["madler-crcany/crc32iscsi.h"];
-    let mut wrapper = String::new();
-    for h in &headers {
-        let p = tp.join(h);
-        println!("cargo:rerun-if-changed={}", p.display());
-        wrapper.push_str(&format!("#include \"{}\"\n", p.display()));
-    }
+    let header = tp.join("madler-crcany/crc32iscsi.h");
+    println!("cargo:rerun-if-changed={}", header.display());
+    let wrapper = format!("#include \"{}\"\n", header.display());
 
     bindgen::Builder::default()
         .header_contents("wrapper.h", &wrapper)
