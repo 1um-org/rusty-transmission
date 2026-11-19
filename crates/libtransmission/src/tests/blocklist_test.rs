@@ -98,7 +98,7 @@ TEST_F!(BlocklistTest, parsing, |this| {
     unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_TRUE(tr_blocklistExists(session_));
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_TRUE!(unsafe { tr_blocklistExists(this.base.session_) });
+    EXPECT_TRUE!(unsafe { tr_blocklistExists(&*this.base.session_) });
 //|     EXPECT_EQ(size_t{ 6 }, tr_blocklistGetRuleCount(session_));
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     EXPECT_EQ!(6, unsafe { tr_blocklistGetRuleCount(this.base.session_) });
@@ -106,13 +106,13 @@ TEST_F!(BlocklistTest, parsing, |this| {
 //|     // enable the blocklist
 //|     EXPECT_FALSE(tr_blocklistIsEnabled(session_));
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_FALSE!(unsafe { tr_blocklistIsEnabled(this.base.session_) });
+    EXPECT_FALSE!(unsafe { tr_blocklistIsEnabled(&*this.base.session_) });
 //|     tr_blocklistSetEnabled(session_, true);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_blocklistSetEnabled(this.base.session_, true) };
 //|     EXPECT_TRUE(tr_blocklistIsEnabled(session_));
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_TRUE!(unsafe { tr_blocklistIsEnabled(this.base.session_) });
+    EXPECT_TRUE!(unsafe { tr_blocklistIsEnabled(&*this.base.session_) });
 //|
 //|     // test blocked addresses
 //|     EXPECT_FALSE(addressIsBlocked("0.0.0.1"));

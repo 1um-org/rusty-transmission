@@ -122,16 +122,16 @@ impl WithParam<(Vec<u8>, Vec<u8>)> for IncompleteDirTest {
 TEST_P!(IncompleteDirTest, incompleteDir, |this| {
 //|     auto const* download_dir = tr_sessionGetDownloadDir(session_);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    let download_dir = unsafe { tr_sessionGetDownloadDir(this.base.session_) };
+    let download_dir = unsafe { tr_sessionGetDownloadDir(&*this.base.session_) };
 //|     auto const* incomplete_dir = tr_sessionGetIncompleteDir(session_);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    let incomplete_dir = unsafe { tr_sessionGetIncompleteDir(this.base.session_) };
+    let incomplete_dir = unsafe { tr_sessionGetIncompleteDir(&*this.base.session_) };
 //|
 //|     // init an incomplete torrent.
 //|     // the test zero_torrent will be missing its first piece.
 //|     tr_sessionSetIncompleteFileNamingEnabled(session_, true);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    unsafe { tr_sessionSetIncompleteFileNamingEnabled(this.base.session_, true) };
+    unsafe { tr_sessionSetIncompleteFileNamingEnabled(&mut *this.base.session_, true) };
 //|     auto* const tor = zeroTorrentInit(ZeroTorrentState::Partial);
     let tor = this.base.zeroTorrentInit(SessionTest__ZeroTorrentState::Partial);
 //|     auto path = tr_pathbuf{};
@@ -169,7 +169,7 @@ TEST_P!(IncompleteDirTest, incompleteDir, |this| {
         };
 //|     tr_sessionSetCompletenessCallback(session_, zeroes_completeness_func, &completeness);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    unsafe { tr_sessionSetCompletenessCallback(this.base.session_, Some(zeroes_completeness_func), Arc::into_raw(Arc::clone(&completeness)) as *mut c_void) };
+    unsafe { tr_sessionSetCompletenessCallback(&mut *this.base.session_, Some(zeroes_completeness_func), Arc::into_raw(Arc::clone(&completeness)) as *mut c_void) };
 //|
 //|     struct TestIncompleteDirData
 //|     {
@@ -286,7 +286,7 @@ struct TestIncompleteDirData {
     EXPECT_EQ!(TR_SEED.0 as i32, completeness_now);
     // unregister so no callback can run after this body returns
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    unsafe { tr_sessionSetCompletenessCallback(this.base.session_, None, std::ptr::null_mut()) };
+    unsafe { tr_sessionSetCompletenessCallback(&mut *this.base.session_, None, std::ptr::null_mut()) };
 //|
 //|     auto const n = tr_torrentFileCount(tor);
     let n = tr_torrentFileCount(torr(tor));

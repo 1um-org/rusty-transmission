@@ -4462,33 +4462,23 @@ pub unsafe fn tr_sessionFetch(session: *mut tr_session, options: tr_web__FetchOp
 //|
 //| tr_encryption_mode tr_sessionGetEncryption(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetEncryption(session: *const tr_session) -> tr_encryption_mode {
+pub fn tr_sessionGetEncryption(session: &tr_session) -> tr_encryption_mode {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->encryptionMode();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).encryptionMode() }
+    session.encryptionMode()
 //| }
 }
 //|
 //| void tr_sessionSetEncryption(tr_session* session, tr_encryption_mode mode)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetEncryption(session: *mut tr_session, mode: tr_encryption_mode) {
+pub fn tr_sessionSetEncryption(session: &mut tr_session, mode: tr_encryption_mode) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(mode == TR_ENCRYPTION_PREFERRED || mode == TR_ENCRYPTION_REQUIRED || mode == TR_CLEAR_PREFERRED);
     TR_ASSERT!(mode == TR_ENCRYPTION_PREFERRED || mode == TR_ENCRYPTION_REQUIRED || mode == TR_CLEAR_PREFERRED);
 //|
 //|     session->settings_.encryption_mode = mode;
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.encryption_mode = mode };
+    session.settings_.encryption_mode = mode;
 //| }
 }
 //|
@@ -4763,10 +4753,7 @@ pub fn tr_sessionLoadSettings(config_dir: &[u8], app_defaults: Option<&tr_varian
 //|
 //| void tr_sessionSaveSettings(tr_session* session, char const* config_dir, tr_variant const& client_settings)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSaveSettings(session: &tr_session, config_dir: *const c_char, client_settings: &tr_variant) {
+pub fn tr_sessionSaveSettings(session: &tr_session, config_dir: &[u8], client_settings: &tr_variant) {
 //|     using namespace bandwidth_group_helpers;
     // [no-equivalent: using namespace directive; names are qualified below]
 //|
@@ -4782,8 +4769,7 @@ pub unsafe fn tr_sessionSaveSettings(session: &tr_session, config_dir: *const c_
     }
 //|
 //|     auto const filename = tr_pathbuf{ config_dir, "/settings.json"sv };
-    // SAFETY: config_dir is the caller's NUL-terminated directory string, as upstream.
-    let config_dir_sv = unsafe { shim::cstr_to_sv(config_dir) };
+    let config_dir_sv = config_dir;
     let filename = tr_pathbuf::new__2((config_dir_sv, sv!("/settings.json")));
 //|
 //|     // from highest to lowest precedence:
@@ -4848,12 +4834,13 @@ pub(crate) fn apply_early_log_level(settings_map: &tr_variant__Map) {
 //|         , settings{ settings_in }
 //|     {
 impl tr_session__init_data {
-    pub fn new(message_queuing_enabled_in: bool, config_dir_in: &[u8], settings_in: &tr_variant) -> Self {
-        let mut this = Self {
+    // D-667 ruling 3: the init data is owned (config dir and settings moved in) and `done` replaces done_cv.
+    pub fn new(message_queuing_enabled_in: bool, config_dir_in: &[u8], settings_in: tr_variant, done: std::sync::mpsc::Sender<()>) -> Self {
+        let this = Self {
             message_queuing_enabled: message_queuing_enabled_in,
-            config_dir: config_dir_in as *const [u8],
-            settings: settings_in as *const tr_variant,
-            done_cv: shim::CondvarAny::new(),
+            config_dir: config_dir_in.to_vec(),
+            settings: settings_in,
+            done,
         };
 //|     }
         this
@@ -4870,12 +4857,11 @@ impl tr_session__init_data {
 //|     std::condition_variable_any done_cv;
 // [no-equivalent: field; see struct tr_session__init_data below]
 //| };
-#[repr(C)]
 pub struct tr_session__init_data {
     pub message_queuing_enabled: bool,
-    pub config_dir: *const [u8],
-    pub settings: *const tr_variant,
-    pub done_cv: shim::CondvarAny,
+    pub config_dir: Vec<u8>,
+    pub settings: tr_variant,
+    pub done: std::sync::mpsc::Sender<()>,
 }
 //|
 //| tr_session* tr_sessionInit(std::string_view const config_dir, bool message_queueing_enabled, tr_variant const& client_settings)
@@ -4926,27 +4912,29 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
 //|
 //|     // run initImpl() in the libtransmission thread
 //|     auto data = tr_session::init_data{ message_queueing_enabled, config_dir, settings };
-    let data = tr_session__init_data::new(message_queueing_enabled, config_dir, &settings);
+    // D-667 ruling 3: the settings are moved into the init data, which moves into the session-thread closure.
+    let (done_tx, done_rx) = std::sync::mpsc::channel::<()>();
+    let data = tr_session__init_data::new(message_queueing_enabled, config_dir, settings, done_tx);
 //|     auto lock = session->unique_lock();
     // SAFETY: session is the live session created above and is not yet shared with the session thread.
     let lock = unsafe { tr_session::unique_lock(session) };
 //|     session->run_in_session_thread([&session, &data]() { session->initImpl(data); });
-    // BUG-16b (SESSION-B7): both threads hold only shared references to `data` (initImpl takes `&init_data`, notify is `&self`)
-    let data__p: *mut tr_session__init_data = &data as *const tr_session__init_data as *mut tr_session__init_data;
-    let (session_p, data_p) = (SessionPtr::new(session), SessionPtr::new(data__p));
-    // SAFETY: data outlives the session-thread call, because this thread waits on done_cv below, as upstream.
+    let session_p = SessionPtr::new(session);
+    // SAFETY: session is live: it is closed only by its owner, after this function returned.
     unsafe {
         tr_session::run_in_session_thread(session, move || {
-            let (session, data__p) = (session_p.get(), data_p.get());
-            // SAFETY: session and data__p stay valid until initImpl returns, which done_cv waits for.
-            unsafe { (*session).initImpl(&*data__p) };
+            let session = session_p.get();
+            // SAFETY: session is live and, on the session thread, no other reference to it is live during initImpl.
+            unsafe { (*session).initImpl(&data) };
+            // initImpl has returned: its lock guard is dropped and its `&mut` has ended before the waiter is woken.
+            let _ = data.done.send(());
         }, ());
     }
 //|     data.done_cv.wait(lock); // wait for the session to be ready
-    // [deviation: session.501] condition_variable_any::wait(lock) is shim Condvar::wait_any on the session mutex the guard `lock` holds.
-    // SAFETY: session is live; its mutex is the one `lock` holds.
-    unsafe { data.done_cv.wait_any(&(*session).session_mutex_) };
+    // [deviation: session.501] condition_variable_any::wait(lock) is an mpsc channel (D-667 ruling 3): the session lock
+    // is released, then this thread blocks until `done` is sent after initImpl returned; no reference to the session is held here.
     drop(lock);
+    let _ = done_rx.recv();
 //|
 //|     return session;
     return session;
@@ -5223,8 +5211,7 @@ impl tr_session {
         TR_ASSERT!(self.am_in_session_thread());
 //|
 //|     auto const& settings = data.settings;
-        // SAFETY: data.settings points at the caller's settings, which outlive the init call, as upstream.
-        let settings = unsafe { &*data.settings };
+        let settings = &data.settings;
 //|     TR_ASSERT(settings.holds_alternative<tr_variant::Map>());
         TR_ASSERT!(settings.holds_alternative::<tr_variant__Map>());
 //|
@@ -5263,7 +5250,8 @@ impl tr_session {
 //|
 //|     /* cleanup */
 //|     data.done_cv.notify_one();
-        data.done_cv.notify_one();
+        // [deviation: session.501] `done` is sent by the session-thread closure in tr_sessionInit after initImpl has returned,
+        // i.e. after this lock guard and `&mut self` have ended (upstream's waiter reacquires the lock before it returns).
 //| }
     }
 }
@@ -5722,32 +5710,22 @@ unsafe fn session_c_bytes_or_empty<'a>(dir: *const c_char) -> Option<&'a std::ff
     }
 }
 
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetDownloadDir(session: *mut tr_session, dir: *const c_char) {
+pub fn tr_sessionSetDownloadDir(session: &mut tr_session, dir: Option<&[u8]>) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->setDownloadDir(dir != nullptr ? dir : "");
-    // SAFETY: session is live (asserted above, as upstream); dir, when non-null, is a NUL-terminated string
-    unsafe { (*session).setDownloadDir(session_c_bytes_or_empty(dir).map_or(&b""[..], |c| c.to_bytes())) };
+    session.setDownloadDir(dir.unwrap_or(b""));
 //| }
 }
 //|
 //| char const* tr_sessionGetDownloadDir(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetDownloadDir(session: *const tr_session) -> *const c_char {
+pub fn tr_sessionGetDownloadDir(session: &tr_session) -> *const c_char {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->downloadDir().c_str();
     // [deviation: session.302] returns the stored NUL-terminated copy (D-111(b)), valid until the directory changes.
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).download_dir_c_.as_ptr() }
+    session.download_dir_c_.as_ptr()
 //| }
 }
 //|
@@ -5786,31 +5764,21 @@ pub unsafe fn tr_sessionConfigDirIsContended(session: *const tr_session) -> bool
 //|
 //| void tr_sessionSetIncompleteFileNamingEnabled(tr_session* session, bool enabled)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetIncompleteFileNamingEnabled(session: *mut tr_session, enabled: bool) {
+pub fn tr_sessionSetIncompleteFileNamingEnabled(session: &mut tr_session, enabled: bool) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.is_incomplete_file_naming_enabled = enabled;
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.is_incomplete_file_naming_enabled = enabled };
+    session.settings_.is_incomplete_file_naming_enabled = enabled;
 //| }
 }
 //|
 //| bool tr_sessionIsIncompleteFileNamingEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsIncompleteFileNamingEnabled(session: *const tr_session) -> bool {
+pub fn tr_sessionIsIncompleteFileNamingEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->isIncompleteFileNamingEnabled();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).isIncompleteFileNamingEnabled() }
+    session.isIncompleteFileNamingEnabled()
 //| }
 }
 //|
@@ -5818,32 +5786,22 @@ pub unsafe fn tr_sessionIsIncompleteFileNamingEnabled(session: *const tr_session
 //|
 //| void tr_sessionSetIncompleteDir(tr_session* session, char const* dir)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetIncompleteDir(session: *mut tr_session, dir: *const c_char) {
+pub fn tr_sessionSetIncompleteDir(session: &mut tr_session, dir: Option<&[u8]>) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->setIncompleteDir(dir != nullptr ? dir : "");
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).setIncompleteDir(session_c_bytes_or_empty(dir).map_or(&b""[..], |c| c.to_bytes())) };
+    session.setIncompleteDir(dir.unwrap_or(b""));
 //| }
 }
 //|
 //| char const* tr_sessionGetIncompleteDir(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetIncompleteDir(session: *const tr_session) -> *const c_char {
+pub fn tr_sessionGetIncompleteDir(session: &tr_session) -> *const c_char {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->incompleteDir().c_str();
     // [deviation: session.302] returns the stored NUL-terminated copy (D-111(b)), valid until the directory changes.
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).incomplete_dir_c_.as_ptr() }
+    session.incomplete_dir_c_.as_ptr()
 //| }
 }
 //|
@@ -5881,6 +5839,34 @@ pub unsafe fn tr_sessionIsIncompleteDirEnabled(session: *const tr_session) -> bo
 //|
 //| void tr_sessionSetPeerPort(tr_session* session, uint16_t hport)
 //| {
+// [deviation: session.602] BUG-15a (SESSION-B4): the four toggles (PeerPort, DHT, UTP, LPD) share one helper. On the
+// session thread it skips when `unchanged` holds, else copies the settings, applies `set` and calls setSettings__2.
+// It stays raw: the closure writes the session through the root pointer on the session thread (RW-19 home).
+// SAFETY: the caller passes the live session (the contract of the four toggles); the closure runs on the session
+// thread, where no other reference to the session is live (as upstream).
+unsafe fn set_in_session_thread(
+    session: *mut tr_session,
+    unchanged: impl FnOnce(&tr_session) -> bool + Send + 'static,
+    set: impl FnOnce(&mut tr_session__Settings) + Send + 'static,
+) {
+    let session_p = SessionPtr::new(session);
+    // SAFETY: session is live (see above); the closure runs on the session thread (as upstream)
+    unsafe {
+        tr_session::run_in_session_thread(
+            session,
+            move || {
+                let session = session_p.get();
+                if unchanged(&*session) {
+                    return;
+                }
+                let mut settings = (*session).settings_.clone();
+                set(&mut settings);
+                tr_session::setSettings__2(session, settings, false);
+            },
+            (),
+        );
+    }
+}
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
@@ -5893,7 +5879,6 @@ pub unsafe fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
     let port = tr_port::from_host(hport);
     // [deviation: session.602]
     // BUG-15a (SESSION-B4): the comparison with the current port runs inside the closure, on the session thread, not on the caller's thread
-    let session_p = SessionPtr::new(session);
     {
 //|         session->run_in_session_thread(
 //|             [session, port]()
@@ -5902,22 +5887,8 @@ pub unsafe fn tr_sessionSetPeerPort(session: *mut tr_session, hport: u16) {
 //|                 settings.peer_port = port;
 //|                 session->setSettings(std::move(settings), false);
 //|             });
-        // SAFETY: session is live (asserted above); the closure runs on the session thread (as upstream)
-        unsafe {
-            tr_session::run_in_session_thread(
-                session,
-                move || {
-                    let session = session_p.get();
-                    if port == (*session).localPeerPort() {
-                        return;
-                    }
-                    let mut settings = (*session).settings_.clone();
-                    settings.peer_port = port;
-                    tr_session::setSettings__2(session, settings, false);
-                },
-                (),
-            );
-        }
+        // SAFETY: session is live (the caller's contract); the helper runs the compare and setSettings on the session thread (as upstream)
+        unsafe { set_in_session_thread(session, move |session| port == session.localPeerPort(), move |settings| settings.peer_port = port) };
 //|     }
     }
 //| }
@@ -5955,46 +5926,31 @@ pub unsafe fn tr_sessionSetPeerPortRandom(session: *mut tr_session) -> u16 {
 //|
 //| void tr_sessionSetPeerPortRandomOnStart(tr_session* session, bool random)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetPeerPortRandomOnStart(session: *mut tr_session, random: bool) {
+pub fn tr_sessionSetPeerPortRandomOnStart(session: &mut tr_session, random: bool) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.peer_port_random_on_start = random;
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.peer_port_random_on_start = random };
+    session.settings_.peer_port_random_on_start = random;
 //| }
 }
 //|
 //| bool tr_sessionGetPeerPortRandomOnStart(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetPeerPortRandomOnStart(session: *const tr_session) -> bool {
+pub fn tr_sessionGetPeerPortRandomOnStart(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->isPortRandom();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).isPortRandom() }
+    session.isPortRandom()
 //| }
 }
 //|
 //| tr_port_forwarding_state tr_sessionGetPortForwarding(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetPortForwarding(session: *const tr_session) -> tr_port_forwarding_state {
+pub fn tr_sessionGetPortForwarding(session: &tr_session) -> tr_port_forwarding_state {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->port_forwarding_->state();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).port_forwarding_.as_deref().unwrap().state() }
+    session.port_forwarding_.as_deref().unwrap().state()
 //| }
 }
 //|
@@ -6022,61 +5978,41 @@ impl tr_session {
 //|
 //| void tr_sessionSetRatioLimited(tr_session* session, bool is_limited)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetRatioLimited(session: *mut tr_session, is_limited: bool) {
+pub fn tr_sessionSetRatioLimited(session: &mut tr_session, is_limited: bool) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.ratio_limit_enabled = is_limited;
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.ratio_limit_enabled = is_limited };
+    session.settings_.ratio_limit_enabled = is_limited;
 //| }
 }
 //|
 //| void tr_sessionSetRatioLimit(tr_session* session, double desired_ratio)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetRatioLimit(session: *mut tr_session, desired_ratio: f64) {
+pub fn tr_sessionSetRatioLimit(session: &mut tr_session, desired_ratio: f64) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.ratio_limit = desired_ratio;
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.ratio_limit = desired_ratio };
+    session.settings_.ratio_limit = desired_ratio;
 //| }
 }
 //|
 //| bool tr_sessionIsRatioLimited(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsRatioLimited(session: *const tr_session) -> bool {
+pub fn tr_sessionIsRatioLimited(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->isRatioLimited();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).isRatioLimited() }
+    session.isRatioLimited()
 //| }
 }
 //|
 //| double tr_sessionGetRatioLimit(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetRatioLimit(session: *const tr_session) -> f64 {
+pub fn tr_sessionGetRatioLimit(session: &tr_session) -> f64 {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->desiredRatio();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).desiredRatio() }
+    session.desiredRatio()
 //| }
 }
 //|
@@ -6084,61 +6020,41 @@ pub unsafe fn tr_sessionGetRatioLimit(session: *const tr_session) -> f64 {
 //|
 //| void tr_sessionSetIdleLimited(tr_session* session, bool is_limited)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetIdleLimited(session: *mut tr_session, is_limited: bool) {
+pub fn tr_sessionSetIdleLimited(session: &mut tr_session, is_limited: bool) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.idle_seeding_limit_enabled = is_limited;
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.idle_seeding_limit_enabled = is_limited };
+    session.settings_.idle_seeding_limit_enabled = is_limited;
 //| }
 }
 //|
 //| void tr_sessionSetIdleLimit(tr_session* session, uint16_t idle_minutes)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetIdleLimit(session: *mut tr_session, idle_minutes: u16) {
+pub fn tr_sessionSetIdleLimit(session: &mut tr_session, idle_minutes: u16) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.idle_seeding_limit_minutes = idle_minutes;
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.idle_seeding_limit_minutes = idle_minutes as usize };
+    session.settings_.idle_seeding_limit_minutes = idle_minutes as usize;
 //| }
 }
 //|
 //| bool tr_sessionIsIdleLimited(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsIdleLimited(session: *const tr_session) -> bool {
+pub fn tr_sessionIsIdleLimited(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->isIdleLimited();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).isIdleLimited() }
+    session.isIdleLimited()
 //| }
 }
 //|
 //| uint16_t tr_sessionGetIdleLimit(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetIdleLimit(session: *const tr_session) -> u16 {
+pub fn tr_sessionGetIdleLimit(session: &tr_session) -> u16 {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->idleLimitMinutes();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).idleLimitMinutes() as u16 }
+    session.idleLimitMinutes() as u16
 //| }
 }
 //|
@@ -6152,8 +6068,7 @@ impl tr_session {
 //|     {
 //|         return alt_speeds_.speed_limit(dir);
 //|     }
-        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-        if unsafe { tr_sessionUsesAltSpeed(self as *const tr_session) } {
+        if tr_sessionUsesAltSpeed(self) {
             return Some(self.alt_speeds_.speed_limit(dir));
         }
 //|
@@ -6233,14 +6148,8 @@ impl tr_session__AltSpeedMediator {
 //|     session->set_speed_limit(dir, Speed{ limit_kbyps, Speed::Units::KByps });
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetSpeedLimit_KBps(session: *mut tr_session, dir: tr_direction, limit_kbyps: usize) {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionSetSpeedLimit_KBps(session: &mut tr_session, dir: tr_direction, limit_kbyps: usize) {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &mut *session };
     session.set_speed_limit(dir, Speed::new__2(limit_kbyps as u64, SpeedUnits::KByps));
 }
 //| size_t tr_sessionGetSpeedLimit_KBps(tr_session const* session, tr_direction dir)
@@ -6251,14 +6160,8 @@ pub unsafe fn tr_sessionSetSpeedLimit_KBps(session: *mut tr_session, dir: tr_dir
 //|     return session->speed_limit(dir).count(Speed::Units::KByps);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetSpeedLimit_KBps(session: *const tr_session, dir: tr_direction) -> usize {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionGetSpeedLimit_KBps(session: &tr_session, dir: tr_direction) -> usize {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &*session };
     session.speed_limit(dir).count(SpeedUnits::KByps) as usize
 }
 //| void tr_sessionLimitSpeed(tr_session* session, tr_direction const dir, bool limited)
@@ -6278,14 +6181,8 @@ pub unsafe fn tr_sessionGetSpeedLimit_KBps(session: *const tr_session, dir: tr_d
 //|     session->update_bandwidth(dir);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionLimitSpeed(session: *mut tr_session, dir: tr_direction, limited: bool) {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionLimitSpeed(session: &mut tr_session, dir: tr_direction, limited: bool) {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &mut *session };
     if dir == TR_DOWN {
         session.settings_.speed_limit_down_enabled = limited;
     } else {
@@ -6303,14 +6200,8 @@ pub unsafe fn tr_sessionLimitSpeed(session: *mut tr_session, dir: tr_direction, 
 //|
 //| // --- Session alt speed limits
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsSpeedLimited(session: *const tr_session, dir: tr_direction) -> bool {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionIsSpeedLimited(session: &tr_session, dir: tr_direction) -> bool {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &*session };
     session.is_speed_limited(dir)
 }
 //| void tr_sessionSetAltSpeed_KBps(tr_session* const session, tr_direction const dir, size_t const limit_kbyps)
@@ -6322,17 +6213,10 @@ pub unsafe fn tr_sessionIsSpeedLimited(session: *const tr_session, dir: tr_direc
 //|     session->update_bandwidth(dir);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetAltSpeed_KBps(session: *mut tr_session, dir: tr_direction, limit_kbyps: usize) {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionSetAltSpeed_KBps(session: &mut tr_session, dir: tr_direction, limit_kbyps: usize) {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    unsafe {
-        (*session).alt_speeds_.set_speed_limit(dir, tr_session_alt_speeds__Speed::new__2(limit_kbyps as u64, SpeedUnits::KByps));
-        (*session).update_bandwidth(dir);
-    }
+    session.alt_speeds_.set_speed_limit(dir, tr_session_alt_speeds__Speed::new__2(limit_kbyps as u64, SpeedUnits::KByps));
+    session.update_bandwidth(dir);
 }
 //| size_t tr_sessionGetAltSpeed_KBps(tr_session const* session, tr_direction dir)
 //| {
@@ -6342,14 +6226,9 @@ pub unsafe fn tr_sessionSetAltSpeed_KBps(session: *mut tr_session, dir: tr_direc
 //|     return session->alt_speeds_.speed_limit(dir).count(Speed::Units::KByps);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetAltSpeed_KBps(session: *const tr_session, dir: tr_direction) -> usize {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionGetAltSpeed_KBps(session: &tr_session, dir: tr_direction) -> usize {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.speed_limit(dir).count(SpeedUnits::KByps) as usize }
+    session.alt_speeds_.speed_limit(dir).count(SpeedUnits::KByps) as usize
 }
 //| void tr_sessionUseAltSpeedTime(tr_session* session, bool enabled)
 //| {
@@ -6373,13 +6252,8 @@ pub unsafe fn tr_sessionUseAltSpeedTime(session: *mut tr_session, enabled: bool)
 //|     return session->alt_speeds_.is_scheduler_enabled();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionUsesAltSpeedTime(session: *const tr_session) -> bool {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.is_scheduler_enabled() }
+pub fn tr_sessionUsesAltSpeedTime(session: &tr_session) -> bool {
+    session.alt_speeds_.is_scheduler_enabled()
 }
 //| void tr_sessionSetAltSpeedBegin(tr_session* session, size_t minutes_since_midnight)
 //| {
@@ -6402,13 +6276,8 @@ pub unsafe fn tr_sessionSetAltSpeedBegin(session: *mut tr_session, minutes_since
 //|
 //|     return session->alt_speeds_.start_minute();
 //| }
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetAltSpeedBegin(session: *const tr_session) -> usize {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.start_minute() }
+pub fn tr_sessionGetAltSpeedBegin(session: &tr_session) -> usize {
+    session.alt_speeds_.start_minute()
 }
 //| void tr_sessionSetAltSpeedEnd(tr_session* session, size_t minutes_since_midnight)
 //| {
@@ -6432,13 +6301,8 @@ pub unsafe fn tr_sessionSetAltSpeedEnd(session: *mut tr_session, minutes_since_m
 //|     return session->alt_speeds_.end_minute();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetAltSpeedEnd(session: *const tr_session) -> usize {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.end_minute() }
+pub fn tr_sessionGetAltSpeedEnd(session: &tr_session) -> usize {
+    session.alt_speeds_.end_minute()
 }
 //| void tr_sessionSetAltSpeedDay(tr_session* session, tr_sched_day days)
 //| {
@@ -6462,13 +6326,8 @@ pub unsafe fn tr_sessionSetAltSpeedDay(session: *mut tr_session, days: tr_sched_
 //|     return session->alt_speeds_.weekdays();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetAltSpeedDay(session: *const tr_session) -> tr_sched_day {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.weekdays() }
+pub fn tr_sessionGetAltSpeedDay(session: &tr_session) -> tr_sched_day {
+    session.alt_speeds_.weekdays()
 }
 //| void tr_sessionUseAltSpeed(tr_session* session, bool enabled)
 //| {
@@ -6489,13 +6348,8 @@ pub unsafe fn tr_sessionUseAltSpeed(session: *mut tr_session, enabled: bool) {
 //|     return session->alt_speeds_.is_active();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionUsesAltSpeed(session: *const tr_session) -> bool {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.is_active() }
+pub fn tr_sessionUsesAltSpeed(session: &tr_session) -> bool {
+    session.alt_speeds_.is_active()
 }
 //| void tr_sessionSetAltSpeedFunc(tr_session* session, tr_altSpeedFunc func, void* user_data)
 //| {
@@ -6507,16 +6361,9 @@ pub unsafe fn tr_sessionUsesAltSpeed(session: *const tr_session) -> bool {
 //|
 //| // ---
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetAltSpeedFunc(session: *mut tr_session, func: tr_altSpeedFunc, user_data: *mut c_void) {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    unsafe {
-        (*session).alt_speed_active_changed_func_ = func;
-        (*session).alt_speed_active_changed_func_user_data_ = user_data;
-    }
+pub fn tr_sessionSetAltSpeedFunc(session: &mut tr_session, func: tr_altSpeedFunc, user_data: *mut c_void) {
+    session.alt_speed_active_changed_func_ = func;
+    session.alt_speed_active_changed_func_user_data_ = user_data;
 }
 //| void tr_sessionSetPeerLimit(tr_session* session, uint16_t max_global_peers)
 //| {
@@ -6525,30 +6372,26 @@ pub unsafe fn tr_sessionSetAltSpeedFunc(session: *mut tr_session, func: tr_altSp
 //|     session->settings_.peer_limit_global = max_global_peers;
 //| }
 //|
-/// Safe code cannot call it (BUG-55a, SESSION-B2): the raw `session` pointer must be vouched for in an `unsafe` block.
+/// Takes the session by reference (BUG-55a, SESSION-B2, RW-17): a raw `session` pointer does not compile, not even
+/// inside `unsafe`.
 ///
 /// ```compile_fail
 /// use libtransmission::session::{tr_session, tr_sessionSetPeerLimit};
 /// let p: *mut tr_session = std::ptr::null_mut();
-/// tr_sessionSetPeerLimit(p, 5);
+/// // SAFETY: doctest only, never compiles
+/// unsafe { tr_sessionSetPeerLimit(p, 5) };
 /// ```
 ///
-/// Inside `unsafe` the same call compiles (`no_run`: the pointer is null).
+/// A caller holding a raw pointer vouches for it once, where it makes the reference (`no_run`: the pointer is null).
 ///
 /// ```no_run
 /// use libtransmission::session::{tr_session, tr_sessionSetPeerLimit};
 /// let p: *mut tr_session = std::ptr::null_mut();
 /// // SAFETY: doctest only, never run
-/// unsafe { tr_sessionSetPeerLimit(p, 5) };
+/// tr_sessionSetPeerLimit(unsafe { &mut *p }, 5);
 /// ```
-///
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetPeerLimit(session: *mut tr_session, max_global_peers: u16) {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.peer_limit_global = max_global_peers as usize };
+pub fn tr_sessionSetPeerLimit(session: &mut tr_session, max_global_peers: u16) {
+    session.settings_.peer_limit_global = max_global_peers as usize;
 }
 //| uint16_t tr_sessionGetPeerLimit(tr_session const* session)
 //| {
@@ -6557,28 +6400,23 @@ pub unsafe fn tr_sessionSetPeerLimit(session: *mut tr_session, max_global_peers:
 //|     return session->peerLimit();
 //| }
 //|
-/// A dangling or null `*const tr_session` can no longer reach this getter from safe code.
+/// A dangling or null `*const tr_session` cannot reach this getter: it takes `&tr_session` (RW-17).
 ///
 /// ```compile_fail
 /// use libtransmission::session::{tr_session, tr_sessionGetPeerLimit};
 /// let p: *const tr_session = std::ptr::null();
-/// let _ = tr_sessionGetPeerLimit(p);
+/// // SAFETY: doctest only, never compiles
+/// let _ = unsafe { tr_sessionGetPeerLimit(p) };
 /// ```
 ///
 /// ```no_run
 /// use libtransmission::session::{tr_session, tr_sessionGetPeerLimit};
 /// let p: *const tr_session = std::ptr::null();
 /// // SAFETY: doctest only, never run
-/// let _ = unsafe { tr_sessionGetPeerLimit(p) };
+/// let _ = tr_sessionGetPeerLimit(unsafe { &*p });
 /// ```
-///
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetPeerLimit(session: *const tr_session) -> u16 {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).peerLimit() as u16 }
+pub fn tr_sessionGetPeerLimit(session: &tr_session) -> u16 {
+    session.peerLimit() as u16
 }
 //| void tr_sessionSetPeerLimitPerTorrent(tr_session* session, uint16_t max_peers)
 //| {
@@ -6587,13 +6425,8 @@ pub unsafe fn tr_sessionGetPeerLimit(session: *const tr_session) -> u16 {
 //|     session->settings_.peer_limit_per_torrent = max_peers;
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetPeerLimitPerTorrent(session: *mut tr_session, max_peers: u16) {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.peer_limit_per_torrent = max_peers as usize };
+pub fn tr_sessionSetPeerLimitPerTorrent(session: &mut tr_session, max_peers: u16) {
+    session.settings_.peer_limit_per_torrent = max_peers as usize;
 }
 //| uint16_t tr_sessionGetPeerLimitPerTorrent(tr_session const* session)
 //| {
@@ -6604,13 +6437,8 @@ pub unsafe fn tr_sessionSetPeerLimitPerTorrent(session: *mut tr_session, max_pee
 //|
 //| // ---
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetPeerLimitPerTorrent(session: *const tr_session) -> u16 {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).peerLimitPerTorrent() as u16 }
+pub fn tr_sessionGetPeerLimitPerTorrent(session: &tr_session) -> u16 {
+    session.peerLimitPerTorrent() as u16
 }
 //| void tr_sessionSetPaused(tr_session* session, bool is_paused)
 //| {
@@ -6619,13 +6447,8 @@ pub unsafe fn tr_sessionGetPeerLimitPerTorrent(session: *const tr_session) -> u1
 //|     session->settings_.should_start_added_torrents = !is_paused;
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetPaused(session: *mut tr_session, is_paused: bool) {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.should_start_added_torrents = !is_paused };
+pub fn tr_sessionSetPaused(session: &mut tr_session, is_paused: bool) {
+    session.settings_.should_start_added_torrents = !is_paused;
 }
 //| bool tr_sessionGetPaused(tr_session const* session)
 //| {
@@ -6651,13 +6474,8 @@ pub unsafe fn tr_sessionGetPaused(session: *const tr_session) -> bool {
 //|
 //| // ---
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetDeleteSource(session: *mut tr_session, delete_source: bool) {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).settings_.should_delete_source_torrents = delete_source };
+pub fn tr_sessionSetDeleteSource(session: &mut tr_session, delete_source: bool) {
+    session.settings_.should_delete_source_torrents = delete_source;
 }
 //| double tr_sessionGetRawSpeed_KBps(tr_session const* session, tr_direction dir)
 //| {
@@ -6669,13 +6487,8 @@ pub unsafe fn tr_sessionSetDeleteSource(session: *mut tr_session, delete_source:
 //|     return {};
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetRawSpeed_KBps(session: *const tr_session, dir: tr_direction) -> f64 {
-    if !session.is_null() {
-        // SAFETY: the pointer is live for the duration of this access (as upstream)
-        let session = unsafe { &*session };
+pub fn tr_sessionGetRawSpeed_KBps(session: Option<&tr_session>, dir: tr_direction) -> f64 {
+    if let Some(session) = session {
         return session.top_bandwidth_.get_raw_speed(0, dir).count(SpeedUnits::KByps);
     }
     0.0
@@ -7140,23 +6953,19 @@ pub unsafe fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_cto
 //|     return n;
 //| }
 //|
-/// Returns the torrents as a `Vec` (BUG-55a); the caller no longer supplies an out-buffer. It is `unsafe` because of the session pointer.
+/// Returns the torrents as a `Vec` (BUG-55a); the caller no longer supplies an out-buffer. It takes the session by
+/// reference (RW-17).
 ///
 /// ```no_run
 /// use libtransmission::session::{tr_session, tr_sessionGetAllTorrents};
 /// use libtransmission::torrent::tr_torrent;
 /// let p: *mut tr_session = std::ptr::null_mut();
 /// // SAFETY: doctest only, never run
-/// let _v: Vec<*mut tr_torrent> = unsafe { tr_sessionGetAllTorrents(p) };
+/// let _v: Vec<*mut tr_torrent> = tr_sessionGetAllTorrents(unsafe { &mut *p });
 /// ```
-///
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetAllTorrents(session: *mut tr_session) -> Vec<*mut tr_torrent> {
+pub fn tr_sessionGetAllTorrents(session: &mut tr_session) -> Vec<*mut tr_torrent> {
     // [deviation: session.356] BUG-55a: returns the torrents as a Vec instead of filling a `tr_torrent**` buffer (the buflen/size_t return form is gone; no caller used it)
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).torrents() }.get_all()
+    session.torrents().get_all()
 }
 //| // ---
 //|
@@ -7210,16 +7019,11 @@ pub unsafe fn tr_sessionIsPexEnabled(session: *const tr_session) -> bool {
 //|
 //| bool tr_sessionIsDHTEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsDHTEnabled(session: *const tr_session) -> bool {
+pub fn tr_sessionIsDHTEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->allowsDHT();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).allowsDHT() }
+    session.allowsDHT()
 //| }
 }
 //|
@@ -7236,7 +7040,6 @@ pub unsafe fn tr_sessionSetDHTEnabled(session: *mut tr_session, enabled: bool) {
 //|     {
     // [deviation: session.602]
     // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
-    let session_p = SessionPtr::new(session);
     {
 //|         session->run_in_session_thread(
 //|             [session, enabled]()
@@ -7245,22 +7048,8 @@ pub unsafe fn tr_sessionSetDHTEnabled(session: *mut tr_session, enabled: bool) {
 //|                 settings.dht_enabled = enabled;
 //|                 session->setSettings(std::move(settings), false);
 //|             });
-        // SAFETY: session is live; the closure runs on the session thread (as upstream)
-        unsafe {
-            tr_session::run_in_session_thread(
-                session,
-                move || {
-                    let session = session_p.get();
-                    if enabled == (*session).allowsDHT() {
-                        return;
-                    }
-                    let mut settings = (*session).settings_.clone();
-                    settings.dht_enabled = enabled;
-                    tr_session::setSettings__2(session, settings, false);
-                },
-                (),
-            );
-        }
+        // SAFETY: session is live (the caller's contract); the helper runs the compare and setSettings on the session thread (as upstream)
+        unsafe { set_in_session_thread(session, move |session| enabled == session.allowsDHT(), move |settings| settings.dht_enabled = enabled) };
 //|     }
     }
 //| }
@@ -7318,7 +7107,6 @@ pub unsafe fn tr_sessionSetUTPEnabled(session: *mut tr_session, enabled: bool) {
 //|     }
     // [deviation: session.602]
     // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
-    let session_p = SessionPtr::new(session);
 //|
 //|     session->run_in_session_thread(
 //|         [session, enabled]()
@@ -7328,23 +7116,8 @@ pub unsafe fn tr_sessionSetUTPEnabled(session: *mut tr_session, enabled: bool) {
 //|             settings.fixup_to_preferred_transports();
 //|             session->setSettings(std::move(settings), false);
 //|         });
-    // SAFETY: session is live; the closure runs on the session thread (as upstream)
-    unsafe {
-        tr_session::run_in_session_thread(
-            session,
-            move || {
-                let session = session_p.get();
-                if enabled == (*session).allowsUTP() {
-                    return;
-                }
-                let mut settings = (*session).settings_.clone();
-                settings.utp_enabled = enabled;
-                settings.fixup_to_preferred_transports();
-                tr_session::setSettings__2(session, settings, false);
-            },
-            (),
-        );
-    }
+    // SAFETY: session is live (the caller's contract); the helper runs the compare and setSettings on the session thread (as upstream)
+    unsafe { set_in_session_thread(session, move |session| enabled == session.allowsUTP(), move |settings| { settings.utp_enabled = enabled; settings.fixup_to_preferred_transports(); }) };
 //| }
 }
 //|
@@ -7361,7 +7134,6 @@ pub unsafe fn tr_sessionSetLPDEnabled(session: *mut tr_session, enabled: bool) {
 //|     {
     // [deviation: session.602]
     // BUG-15a (SESSION-B4): the comparison runs inside the closure, on the session thread
-    let session_p = SessionPtr::new(session);
     {
 //|         session->run_in_session_thread(
 //|             [session, enabled]()
@@ -7370,22 +7142,8 @@ pub unsafe fn tr_sessionSetLPDEnabled(session: *mut tr_session, enabled: bool) {
 //|                 settings.lpd_enabled = enabled;
 //|                 session->setSettings(std::move(settings), false);
 //|             });
-        // SAFETY: session is live; the closure runs on the session thread (as upstream)
-        unsafe {
-            tr_session::run_in_session_thread(
-                session,
-                move || {
-                    let session = session_p.get();
-                    if enabled == (*session).allowsLPD() {
-                        return;
-                    }
-                    let mut settings = (*session).settings_.clone();
-                    settings.lpd_enabled = enabled;
-                    tr_session::setSettings__2(session, settings, false);
-                },
-                (),
-            );
-        }
+        // SAFETY: session is live (the caller's contract); the helper runs the compare and setSettings on the session thread (as upstream)
+        unsafe { set_in_session_thread(session, move |session| enabled == session.allowsLPD(), move |settings| settings.lpd_enabled = enabled) };
 //|     }
     }
 //| }
@@ -7393,16 +7151,11 @@ pub unsafe fn tr_sessionSetLPDEnabled(session: *mut tr_session, enabled: bool) {
 //|
 //| bool tr_sessionIsLPDEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsLPDEnabled(session: *const tr_session) -> bool {
+pub fn tr_sessionIsLPDEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->allowsLPD();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).allowsLPD() }
+    session.allowsLPD()
 //| }
 }
 //|
@@ -7433,16 +7186,11 @@ pub unsafe fn tr_sessionSetCacheLimit_MB(session: *mut tr_session, mbytes: usize
 //|
 //| size_t tr_sessionGetCacheLimit_MB(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetCacheLimit_MB(session: *const tr_session) -> usize {
+pub fn tr_sessionGetCacheLimit_MB(session: &tr_session) -> usize {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->settings_.cache_size_mbytes;
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).settings_.cache_size_mbytes }
+    session.settings_.cache_size_mbytes
 //| }
 }
 //|
@@ -7450,16 +7198,11 @@ pub unsafe fn tr_sessionGetCacheLimit_MB(session: *const tr_session) -> usize {
 //|
 //| void tr_sessionSetCompleteVerifyEnabled(tr_session* session, bool enabled)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetCompleteVerifyEnabled(session: *mut tr_session, enabled: bool) {
+pub fn tr_sessionSetCompleteVerifyEnabled(session: &mut tr_session, enabled: bool) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->settings_.torrent_complete_verify_enabled = enabled;
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).settings_.torrent_complete_verify_enabled = enabled };
+    session.settings_.torrent_complete_verify_enabled = enabled;
 //| }
 }
 //|
@@ -7600,16 +7343,11 @@ pub unsafe fn tr_sessionSetPortForwardingEnabled(session: *mut tr_session, enabl
 //|
 //| bool tr_sessionIsPortForwardingEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsPortForwardingEnabled(session: *const tr_session) -> bool {
+pub fn tr_sessionIsPortForwardingEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->port_forwarding_->is_enabled();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).port_forwarding_.as_deref().unwrap().is_enabled() }
+    session.port_forwarding_.as_deref().unwrap().is_enabled()
 //| }
 }
 //|
@@ -7646,16 +7384,11 @@ pub unsafe fn tr_blocklistGetRuleCount(session: *const tr_session) -> usize {
 //|
 //| bool tr_blocklistIsEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_blocklistIsEnabled(session: *const tr_session) -> bool {
+pub fn tr_blocklistIsEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->blocklist_enabled();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).blocklist_enabled() }
+    session.blocklist_enabled()
 //| }
 }
 //|
@@ -7676,16 +7409,11 @@ pub unsafe fn tr_blocklistSetEnabled(session: *mut tr_session, enabled: bool) {
 //|
 //| bool tr_blocklistExists(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_blocklistExists(session: *const tr_session) -> bool {
+pub fn tr_blocklistExists(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->blocklists_.num_lists() > 0U;
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).blocklists_.num_lists() > 0 }
+    session.blocklists_.num_lists() > 0
 //| }
 }
 //|
@@ -7694,44 +7422,35 @@ pub unsafe fn tr_blocklistExists(session: *const tr_session) -> bool {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_blocklistSetContent(session: *mut tr_session, content_filename: *const c_char) -> usize {
+pub unsafe fn tr_blocklistSetContent(session: *mut tr_session, content_filename: Option<&[u8]>) -> usize {
 //|     auto const lock = session->unique_lock();
     // SAFETY: session is live (upstream contract); the guard holds only the session mutex address (D-081)
     let _lock = unsafe { tr_session::unique_lock(session as *const tr_session) };
 //|     return session->blocklists_.update_primary_blocklist(content_filename, session->blocklist_enabled());
-    // [deviation: session.408] a null `content_filename` is mapped to the empty string (session_c_bytes_or_empty, session.304); upstream passes the pointer unchecked.
+    // [deviation: session.408] a null `content_filename` (`None`) is mapped to the empty string; upstream passes the pointer unchecked.
     // SAFETY: session is live and locked above
     let enabled = unsafe { (*session).blocklist_enabled() };
     // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).blocklists_.update_primary_blocklist(session_c_bytes_or_empty(content_filename).map_or(&b""[..], |c| c.to_bytes()), enabled) }
+    unsafe { (*session).blocklists_.update_primary_blocklist(content_filename.unwrap_or(b""), enabled) }
 //| }
 }
 //|
 //| void tr_blocklistSetURL(tr_session* session, char const* url)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_blocklistSetURL(session: *mut tr_session, url: *const c_char) {
+pub fn tr_blocklistSetURL(session: &mut tr_session, url: Option<&[u8]>) {
 //|     session->setBlocklistUrl(url != nullptr ? url : "");
-    // SAFETY: session is live (upstream contract)
-    unsafe { (*session).setBlocklistUrl(session_c_bytes_or_empty(url).map_or(&b""[..], |c| c.to_bytes())) };
+    session.setBlocklistUrl(url.unwrap_or(b""));
     // [deviation: session.400] the NUL-terminated copy returned by tr_blocklistGetURL is refreshed here (D-111(b)); the header writers of the URL refresh it too (see notes T5d-9).
-    // SAFETY: session is live (upstream contract)
-    unsafe { (*session).blocklist_url_c_ = crate::shim::c_str((*session).blocklistUrl()) };
+    session.blocklist_url_c_ = crate::shim::c_str(session.blocklistUrl());
 //| }
 }
 //|
 //| char const* tr_blocklistGetURL(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_blocklistGetURL(session: *const tr_session) -> *const c_char {
+pub fn tr_blocklistGetURL(session: &tr_session) -> *const c_char {
 //|     return session->blocklistUrl().c_str();
     // [deviation: session.400] returns the stored NUL-terminated copy (D-106(b)), valid until the URL changes.
-    // SAFETY: session is live (upstream contract)
-    unsafe { (*session).blocklist_url_c_.as_ptr() }
+    session.blocklist_url_c_.as_ptr()
 //| }
 }
 //|
@@ -7789,16 +7508,11 @@ pub unsafe fn tr_sessionSetRPCEnabled(session: *mut tr_session, is_enabled: bool
 //|
 //| bool tr_sessionIsRPCEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsRPCEnabled(session: *const tr_session) -> bool {
+pub fn tr_sessionIsRPCEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->rpc_server_->is_enabled();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref().unwrap().is_enabled() }
+    session.rpc_server_.as_deref().unwrap().is_enabled()
 //| }
 }
 //|
@@ -7824,16 +7538,11 @@ pub unsafe fn tr_sessionSetRPCPort(session: *mut tr_session, hport: u16) {
 //|
 //| uint16_t tr_sessionGetRPCPort(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetRPCPort(session: *const tr_session) -> u16 {
+pub fn tr_sessionGetRPCPort(session: &tr_session) -> u16 {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->rpc_server_ ? session->rpc_server_->port().host() : uint16_t{};
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref().map_or(0u16, |rpc_server| rpc_server.port().host()) }
+    session.rpc_server_.as_deref().map_or(0u16, |rpc_server| rpc_server.port().host())
 //| }
 }
 //|
@@ -7857,154 +7566,104 @@ pub unsafe fn tr_sessionSetRPCCallback(session: *mut tr_session, func: tr_rpc_fu
 //|
 //| void tr_sessionSetRPCWhitelist(tr_session* session, char const* whitelist)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetRPCWhitelist(session: *mut tr_session, whitelist: *const c_char) {
+pub fn tr_sessionSetRPCWhitelist(session: &mut tr_session, whitelist: Option<&[u8]>) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->setRpcWhitelist(whitelist != nullptr ? whitelist : "");
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).setRpcWhitelist(session_c_bytes_or_empty(whitelist).map_or(&b""[..], |c| c.to_bytes())) };
+    session.setRpcWhitelist(whitelist.unwrap_or(b""));
 //| }
 }
 //|
 //| char const* tr_sessionGetRPCWhitelist(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetRPCWhitelist(session: *const tr_session) -> *const c_char {
+pub fn tr_sessionGetRPCWhitelist(session: &tr_session) -> *const c_char {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->rpc_server_->whitelist().c_str();
     // [deviation: session.407] the NUL-terminated copy is owned by tr_rpc_server (whitelist_c_str, D-106(b)); see notes T5d-9.
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref().unwrap().whitelist_c_str() }
+    session.rpc_server_.as_deref().unwrap().whitelist_c_str()
 //| }
 }
 //|
 //| void tr_sessionSetRPCWhitelistEnabled(tr_session* session, bool enabled)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetRPCWhitelistEnabled(session: *mut tr_session, enabled: bool) {
+pub fn tr_sessionSetRPCWhitelistEnabled(session: &mut tr_session, enabled: bool) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->useRpcWhitelist(enabled);
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).useRpcWhitelist(enabled) };
+    session.useRpcWhitelist(enabled);
 //| }
 }
 //|
 //| bool tr_sessionGetRPCWhitelistEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetRPCWhitelistEnabled(session: *const tr_session) -> bool {
+pub fn tr_sessionGetRPCWhitelistEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->useRpcWhitelist();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).useRpcWhitelist__2() }
+    session.useRpcWhitelist__2()
 //| }
 }
 //|
 //| void tr_sessionSetRPCPassword(tr_session* session, char const* password)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetRPCPassword(session: *mut tr_session, password: *const c_char) {
+pub fn tr_sessionSetRPCPassword(session: &mut tr_session, password: Option<&[u8]>) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->rpc_server_->set_password(password != nullptr ? password : "");
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref_mut().unwrap().set_password(session_c_bytes_or_empty(password).map_or(&b""[..], |c| c.to_bytes())) };
+    session.rpc_server_.as_deref_mut().unwrap().set_password(password.unwrap_or(b""));
 //| }
 }
 //|
 //| char const* tr_sessionGetRPCPassword(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetRPCPassword(session: *const tr_session) -> *const c_char {
+pub fn tr_sessionGetRPCPassword(session: &tr_session) -> *const c_char {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->rpc_server_->get_salted_password().c_str();
     // [deviation: session.407] the NUL-terminated copy is owned by tr_rpc_server (get_salted_password_c_str, D-106(b)); see notes T5d-9.
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref().unwrap().get_salted_password_c_str() }
+    session.rpc_server_.as_deref().unwrap().get_salted_password_c_str()
 //| }
 }
 //|
 //| void tr_sessionSetRPCUsername(tr_session* session, char const* username)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetRPCUsername(session: *mut tr_session, username: *const c_char) {
+pub fn tr_sessionSetRPCUsername(session: &mut tr_session, username: Option<&[u8]>) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->rpc_server_->set_username(username != nullptr ? username : "");
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref_mut().unwrap().set_username(session_c_bytes_or_empty(username).map_or(&b""[..], |c| c.to_bytes())) };
+    session.rpc_server_.as_deref_mut().unwrap().set_username(username.unwrap_or(b""));
 //| }
 }
 //|
 //| char const* tr_sessionGetRPCUsername(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetRPCUsername(session: *const tr_session) -> *const c_char {
+pub fn tr_sessionGetRPCUsername(session: &tr_session) -> *const c_char {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->rpc_server_->username().c_str();
     // [deviation: session.407] the NUL-terminated copy is owned by tr_rpc_server (username_c_str, D-106(b)); see notes T5d-9.
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref().unwrap().username_c_str() }
+    session.rpc_server_.as_deref().unwrap().username_c_str()
 //| }
 }
 //|
 //| void tr_sessionSetRPCPasswordEnabled(tr_session* session, bool enabled)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetRPCPasswordEnabled(session: *mut tr_session, enabled: bool) {
+pub fn tr_sessionSetRPCPasswordEnabled(session: &mut tr_session, enabled: bool) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     session->rpc_server_->set_password_enabled(enabled);
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref_mut().unwrap().set_password_enabled(enabled) };
+    session.rpc_server_.as_deref_mut().unwrap().set_password_enabled(enabled);
 //| }
 }
 //|
 //| bool tr_sessionIsRPCPasswordEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsRPCPasswordEnabled(session: *const tr_session) -> bool {
+pub fn tr_sessionIsRPCPasswordEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->rpc_server_->is_password_enabled();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_server_.as_deref().unwrap().is_password_enabled() }
+    session.rpc_server_.as_deref().unwrap().is_password_enabled()
 //| }
 }
 //|
@@ -8012,73 +7671,52 @@ pub unsafe fn tr_sessionIsRPCPasswordEnabled(session: *const tr_session) -> bool
 //|
 //| void tr_sessionSetScriptEnabled(tr_session* session, TrScript type, bool enabled)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetScriptEnabled(session: *mut tr_session, type_: TrScript, enabled: bool) {
+pub fn tr_sessionSetScriptEnabled(session: &mut tr_session, type_: TrScript, enabled: bool) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(type < TR_SCRIPT_N_TYPES);
     TR_ASSERT!(type_ < TR_SCRIPT_N_TYPES);
 //|
 //|     session->useScript(type, enabled);
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).useScript(type_, enabled) };
+    session.useScript(type_, enabled);
 //| }
 }
 //|
 //| bool tr_sessionIsScriptEnabled(tr_session const* session, TrScript type)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsScriptEnabled(session: *const tr_session, type_: TrScript) -> bool {
+pub fn tr_sessionIsScriptEnabled(session: &tr_session, type_: TrScript) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(type < TR_SCRIPT_N_TYPES);
     TR_ASSERT!(type_ < TR_SCRIPT_N_TYPES);
 //|
 //|     return session->useScript(type);
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).useScript__2(type_) }
+    session.useScript__2(type_)
 //| }
 }
 //|
 //| void tr_sessionSetScript(tr_session* session, TrScript type, char const* script)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetScript(session: *mut tr_session, type_: TrScript, script: *const c_char) {
+pub fn tr_sessionSetScript(session: &mut tr_session, type_: TrScript, script: Option<&[u8]>) {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(type < TR_SCRIPT_N_TYPES);
     TR_ASSERT!(type_ < TR_SCRIPT_N_TYPES);
 //|
 //|     session->setScript(type, script != nullptr ? script : "");
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).setScript(type_, session_c_bytes_or_empty(script).map_or(&b""[..], |c| c.to_bytes())) };
+    session.setScript(type_, script.unwrap_or(b""));
     // [deviation: session.401] refresh the NUL-terminated copy returned by tr_sessionGetScript (D-111(b)).
-    // SAFETY: session is live and type_ < TR_SCRIPT_N_TYPES (asserted above)
-    unsafe { (*session).script_c_[type_.0 as usize] = crate::shim::c_str((*session).script(type_)) };
+    session.script_c_[type_.0 as usize] = crate::shim::c_str(session.script(type_));
 //| }
 }
 //|
 //| char const* tr_sessionGetScript(tr_session const* session, TrScript type)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetScript(session: *const tr_session, type_: TrScript) -> *const c_char {
+pub fn tr_sessionGetScript(session: &tr_session, type_: TrScript) -> *const c_char {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(type < TR_SCRIPT_N_TYPES);
     TR_ASSERT!(type_ < TR_SCRIPT_N_TYPES);
 //|
 //|     return session->script(type).c_str();
     // [deviation: session.401] returns the stored NUL-terminated copy (D-106(b)), not a temporary.
-    // SAFETY: session is live and type_ < TR_SCRIPT_N_TYPES (asserted above)
-    unsafe { (*session).script_c_[type_.0 as usize].as_ptr() }
+    session.script_c_[type_.0 as usize].as_ptr()
 //| }
 }
 //|
@@ -8099,14 +7737,8 @@ pub unsafe fn tr_sessionGetScript(session: *const tr_session, type_: TrScript) -
 //|     }
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetQueueSize(session: *mut tr_session, dir: tr_direction, max_simultaneous_torrents: usize) {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionSetQueueSize(session: &mut tr_session, dir: tr_direction, max_simultaneous_torrents: usize) {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &mut *session };
     if dir == TR_DOWN {
         session.settings_.download_queue_size = max_simultaneous_torrents;
     } else {
@@ -8121,14 +7753,9 @@ pub unsafe fn tr_sessionSetQueueSize(session: *mut tr_session, dir: tr_direction
 //|     return session->queueSize(dir);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetQueueSize(session: *const tr_session, dir: tr_direction) -> usize {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionGetQueueSize(session: &tr_session, dir: tr_direction) -> usize {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).queueSize(dir) }
+    session.queueSize(dir)
 }
 //| void tr_sessionSetQueueEnabled(tr_session* session, tr_direction dir, bool do_limit_simultaneous_torrents)
 //| {
@@ -8145,14 +7772,8 @@ pub unsafe fn tr_sessionGetQueueSize(session: *const tr_session, dir: tr_directi
 //|     }
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetQueueEnabled(session: *mut tr_session, dir: tr_direction, do_limit_simultaneous_torrents: bool) {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionSetQueueEnabled(session: &mut tr_session, dir: tr_direction, do_limit_simultaneous_torrents: bool) {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &mut *session };
     if dir == TR_DOWN {
         session.settings_.download_queue_enabled = do_limit_simultaneous_torrents;
     } else {
@@ -8167,14 +7788,9 @@ pub unsafe fn tr_sessionSetQueueEnabled(session: *mut tr_session, dir: tr_direct
 //|     return session->queueEnabled(dir);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetQueueEnabled(session: *const tr_session, dir: tr_direction) -> bool {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionGetQueueEnabled(session: &tr_session, dir: tr_direction) -> bool {
     TR_ASSERT!(tr_isDirection(dir));
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).queueEnabled(dir) }
+    session.queueEnabled(dir)
 }
 //| void tr_sessionSetQueueStalledMinutes(tr_session* session, int minutes)
 //| {
@@ -8184,16 +7800,10 @@ pub unsafe fn tr_sessionGetQueueEnabled(session: *const tr_session, dir: tr_dire
 //|     session->settings_.queue_stalled_minutes = minutes;
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetQueueStalledMinutes(session: *mut tr_session, minutes: i32) {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionSetQueueStalledMinutes(session: &mut tr_session, minutes: i32) {
     // [deviation: session.561] upstream asserts minutes > 0 (abort in debug, wraps to SIZE_MAX in release): a value
     // <= 0 is rejected here (old value kept) so no caller (RPC, settings, C API) can reach the narrowing.
     let Some(minutes) = usize::try_from(minutes).ok().filter(|m| *m > 0) else { return };
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &mut *session };
     session.settings_.queue_stalled_minutes = minutes;
 }
 //| void tr_sessionSetQueueStalledEnabled(tr_session* session, bool is_enabled)
@@ -8203,13 +7813,7 @@ pub unsafe fn tr_sessionSetQueueStalledMinutes(session: *mut tr_session, minutes
 //|     session->settings_.queue_stalled_enabled = is_enabled;
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetQueueStalledEnabled(session: *mut tr_session, is_enabled: bool) {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &mut *session };
+pub fn tr_sessionSetQueueStalledEnabled(session: &mut tr_session, is_enabled: bool) {
     session.settings_.queue_stalled_enabled = is_enabled;
 }
 //| bool tr_sessionGetQueueStalledEnabled(tr_session const* session)
@@ -8219,13 +7823,8 @@ pub unsafe fn tr_sessionSetQueueStalledEnabled(session: *mut tr_session, is_enab
 //|     return session->queueStalledEnabled();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetQueueStalledEnabled(session: *const tr_session) -> bool {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).queueStalledEnabled() }
+pub fn tr_sessionGetQueueStalledEnabled(session: &tr_session) -> bool {
+    session.queueStalledEnabled()
 }
 //| size_t tr_sessionGetQueueStalledMinutes(tr_session const* session)
 //| {
@@ -8234,13 +7833,8 @@ pub unsafe fn tr_sessionGetQueueStalledEnabled(session: *const tr_session) -> bo
 //|     return session->queueStalledMinutes();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetQueueStalledMinutes(session: *const tr_session) -> usize {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).queueStalledMinutes() }
+pub fn tr_sessionGetQueueStalledMinutes(session: &tr_session) -> usize {
+    session.queueStalledMinutes()
 }
 //| // ---
 //|
@@ -8252,16 +7846,10 @@ pub unsafe fn tr_sessionGetQueueStalledMinutes(session: *const tr_session) -> us
 //|     session->rpc_server_->set_anti_brute_force_limit(max_bad_requests);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetAntiBruteForceThreshold(session: *mut tr_session, max_bad_requests: i32) {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionSetAntiBruteForceThreshold(session: &mut tr_session, max_bad_requests: i32) {
     // [deviation: session.562] same as session.561: max_bad_requests <= 0 is rejected (old value kept), not asserted.
     let Some(max_bad_requests) = usize::try_from(max_bad_requests).ok().filter(|m| *m > 0) else { return };
     // [deviation: session.454] rpc_server_ is an Option in Rust; upstream dereferences it unconditionally.
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &mut *session };
     session.rpc_server_.as_deref_mut().unwrap().set_anti_brute_force_limit(max_bad_requests);
 }
 //| int tr_sessionGetAntiBruteForceThreshold(tr_session const* session)
@@ -8271,14 +7859,9 @@ pub unsafe fn tr_sessionSetAntiBruteForceThreshold(session: *mut tr_session, max
 //|     return session->rpc_server_->get_anti_brute_force_limit();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetAntiBruteForceThreshold(session: *const tr_session) -> i32 {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionGetAntiBruteForceThreshold(session: &tr_session) -> i32 {
     // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).rpc_server_.as_deref().unwrap().get_anti_brute_force_limit() as i32 }
+    session.rpc_server_.as_deref().unwrap().get_anti_brute_force_limit() as i32
 }
 //| void tr_sessionSetAntiBruteForceEnabled(tr_session* session, bool is_enabled)
 //| {
@@ -8287,14 +7870,8 @@ pub unsafe fn tr_sessionGetAntiBruteForceThreshold(session: *const tr_session) -
 //|     session->rpc_server_->set_anti_brute_force_enabled(is_enabled);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetAntiBruteForceEnabled(session: *mut tr_session, is_enabled: bool) {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionSetAntiBruteForceEnabled(session: &mut tr_session, is_enabled: bool) {
     // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
-    let session = unsafe { &mut *session };
     session.rpc_server_.as_deref_mut().unwrap().set_anti_brute_force_enabled(is_enabled);
 }
 //| bool tr_sessionGetAntiBruteForceEnabled(tr_session const* session)
@@ -8304,14 +7881,9 @@ pub unsafe fn tr_sessionSetAntiBruteForceEnabled(session: *mut tr_session, is_en
 //|     return session->rpc_server_->is_anti_brute_force_enabled();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetAntiBruteForceEnabled(session: *const tr_session) -> bool {
-    TR_ASSERT!(!session.is_null());
+pub fn tr_sessionGetAntiBruteForceEnabled(session: &tr_session) -> bool {
     // [deviation: session.454] see tr_sessionSetAntiBruteForceThreshold.
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).rpc_server_.as_deref().unwrap().is_anti_brute_force_enabled() }
+    session.rpc_server_.as_deref().unwrap().is_anti_brute_force_enabled()
 }
 //| // ---
 //|
@@ -8404,97 +7976,65 @@ pub fn close_torrent_file(&mut self, tor: &tr_torrent, file_num: tr_file_index_t
 //|     session->setQueueStartCallback(callback, user_data);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetQueueStartCallback(session: *mut tr_session, callback: tr_session__queue_start_callback_t, user_data: *mut c_void) {
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).setQueueStartCallback(callback, user_data) };
+pub fn tr_sessionSetQueueStartCallback(session: &mut tr_session, callback: tr_session__queue_start_callback_t, user_data: *mut c_void) {
+    session.setQueueStartCallback(callback, user_data);
 }
 //| void tr_sessionSetRatioLimitHitCallback(tr_session* session, tr_session_ratio_limit_hit_func callback, void* user_data)
 //| {
 //|     session->setRatioLimitHitCallback(callback, user_data);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetRatioLimitHitCallback(session: *mut tr_session, callback: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).setRatioLimitHitCallback(callback, user_data) };
+pub fn tr_sessionSetRatioLimitHitCallback(session: &mut tr_session, callback: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
+    session.setRatioLimitHitCallback(callback, user_data);
 }
 //| void tr_sessionSetIdleLimitHitCallback(tr_session* session, tr_session_idle_limit_hit_func callback, void* user_data)
 //| {
 //|     session->setIdleLimitHitCallback(callback, user_data);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetIdleLimitHitCallback(session: *mut tr_session, callback: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).setIdleLimitHitCallback(callback, user_data) };
+pub fn tr_sessionSetIdleLimitHitCallback(session: &mut tr_session, callback: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
+    session.setIdleLimitHitCallback(callback, user_data);
 }
 //| void tr_sessionSetMetadataCallback(tr_session* session, tr_session_metadata_func callback, void* user_data)
 //| {
 //|     session->setMetadataCallback(callback, user_data);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetMetadataCallback(session: *mut tr_session, callback: tr_session_metadata_func, user_data: *mut c_void) {
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).setMetadataCallback(callback, user_data) };
+pub fn tr_sessionSetMetadataCallback(session: &mut tr_session, callback: tr_session_metadata_func, user_data: *mut c_void) {
+    session.setMetadataCallback(callback, user_data);
 }
 //| void tr_sessionSetCompletenessCallback(tr_session* session, tr_torrent_completeness_func callback, void* user_data)
 //| {
 //|     session->setTorrentCompletenessCallback(callback, user_data);
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionSetCompletenessCallback(session: *mut tr_session, callback: tr_torrent_completeness_func, user_data: *mut c_void) {
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).setTorrentCompletenessCallback(callback, user_data) };
+pub fn tr_sessionSetCompletenessCallback(session: &mut tr_session, callback: tr_torrent_completeness_func, user_data: *mut c_void) {
+    session.setTorrentCompletenessCallback(callback, user_data);
 }
 //| tr_session_stats tr_sessionGetStats(tr_session const* session)
 //| {
 //|     return session->stats().current();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetStats(session: *const tr_session) -> tr_session_stats {
+pub fn tr_sessionGetStats(session: &tr_session) -> tr_session_stats {
     // stats__2 is the const accessor; `current()` is tr_stats' method (header type note in T5d-10.md).
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).stats__2().current() }
+    session.stats__2().current()
 }
 //| tr_session_stats tr_sessionGetCumulativeStats(tr_session const* session)
 //| {
 //|     return session->stats().cumulative();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetCumulativeStats(session: *const tr_session) -> tr_session_stats {
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).stats__2().cumulative() }
+pub fn tr_sessionGetCumulativeStats(session: &tr_session) -> tr_session_stats {
+    session.stats__2().cumulative()
 }
 //| void tr_sessionClearStats(tr_session* session)
 //| {
 //|     session->stats().clear();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionClearStats(session: *mut tr_session) {
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).stats().clear() };
+pub fn tr_sessionClearStats(session: &mut tr_session) {
+    session.stats().clear();
 }
 //| // ---
 //|
@@ -8931,9 +8471,7 @@ pub(crate) mod bug14_tests {
         let settings = quiet_settings(&dir, free_port());
         log_begin();
         let session = tr_sessionInit(dir.as_bytes(), true, &settings);
-        let c_dir = std::ffi::CString::new(dir.clone()).unwrap();
-        // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-        unsafe { tr_sessionSaveSettings(sess(session), c_dir.as_ptr(), &tr_variant::make_map(0)) };
+        tr_sessionSaveSettings(sess(session), dir.as_bytes(), &tr_variant::make_map(0));
         // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
         unsafe { tr_sessionClose(session, 5) };
         let logs = log_take();

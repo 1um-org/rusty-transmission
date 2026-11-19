@@ -185,3 +185,78 @@ Not edited (they keep a compatible API, checked by grep and by the cargo prototy
 - rpcimpl.rs, api_compat.rs, announcer.rs (B57): none use a changed API
 
 Hot: net.rs (whole unit), sys_net.rs (shared with tr_udp/tr_lpd/tr_utp), tr_dht.rs (BUG-49 in C58 also edits it: sequential on track C)
+
+## RW-17
+
+API change:
+- **102 C-API fns of session.rs become safe and take references** (all `tr_session*`/`tr_blocklist*` fns except the 17 kept below):
+  - `session: *mut tr_session` -> `&mut tr_session`; `*const tr_session` -> `&tr_session`; `# Safety` docs, `TR_ASSERT!(!session.is_null())` and the body `unsafe` blocks go.
+  - null-tolerant upstream getters take `Option<&tr_session>`: `tr_sessionGetPeerPort`, `tr_sessionGetRawSpeed_KBps`.
+  - nullable `char const*` inputs -> `Option<&[u8]>` (None = upstream nullptr = ""): SetDownloadDir, SetIncompleteDir, SetScript, SetRPCWhitelist/Password/Username, `tr_blocklistSetURL`, `tr_blocklistSetContent`. `session_c_bytes_or_empty` (unsafe fn) is deleted.
+  - `tr_sessionSaveSettings(&tr_session, config_dir: &[u8], &tr_variant)` (was `*const c_char`, unsafe fn).
+  - `tr_sessionLock(&tr_session)` uses the safe `session_lock()`.
+  - getters keep returning `*const c_char` (the session-owned NUL copies, D-111(b)); no rpc_server.rs change.
+  - callers that already pass a reference compile unchanged (`&T` -> `*const T` coercion went the other way before); raw-pointer callers pass `&*p` / `&mut *p` inside the unsafe block they already have.
+- **Kept raw `unsafe fn` (17), with homes:** they hop to the session thread through a `SessionPtr` or call a re-entrant raw receiver, so a `&mut tr_session` parameter would be live (protected) while the session thread or a mediator writes through the root pointer (D-115, SB).
+  - `tr_sessionSet` -> RW-18 (setSettings__2).
+  - `tr_sessionClose` (consumes the session; the owning handle with `tr_sessionInit`) -> RW-19.
+  - `tr_sessionLoadTorrents`, `tr_sessionFetch`, `tr_sessionSetPeerPort`, `tr_sessionSetPeerPortRandom`, `tr_sessionSetPexEnabled`, `tr_sessionSetDHTEnabled`, `tr_sessionSetUTPEnabled`, `tr_sessionSetLPDEnabled`, `tr_sessionSetPortForwardingEnabled`, `tr_sessionSetDefaultTrackers` -> RW-19 (thread-crossing callbacks carry one SessionPtr).
+  - alt-speed setters that reach `set_active` -> `AltSpeedMediator::is_active_changed` -> inline session-thread closure: `tr_sessionUseAltSpeed`, `tr_sessionUseAltSpeedTime`, `tr_sessionSetAltSpeedBegin/End/Day` -> RW-19 (notifications queued).
+  - **As landed (A63 review fixes): 34 raw.** Phase 2 added `tr_sessionGetPeerPort`, `tr_sessionIsPexEnabled`, `tr_sessionLock` (BUG-15a lock inside). The review of d0598b7b added 14, all -> RW-19: `tr_sessionSetCacheLimit_MB` (cache trim -> tr_ioWrite -> `&mut *tor.session`; setSettings__2 keeps the raw call), `tr_sessionSetRPCEnabled`, `tr_sessionSetRPCPort` (run_in_session; rpc_test thread), `tr_blocklistSetContent`, `tr_sessionReloadBlocklists`, `tr_blocklistSetEnabled` (Blocklists::changed_ -> peer_mgr reads `*torrents_`), `tr_sessionSetRPCCallback`, `tr_sessionGetConfigDir`, `tr_sessionConfigDirIsContended` (daemon main thread), `tr_sessionSetIncompleteDirEnabled`, `tr_sessionIsIncompleteDirEnabled`, `tr_sessionGetPaused`, `tr_sessionIsUTPEnabled` (lock inside, BUG-15a), `tr_blocklistGetRuleCount` (lazy file load; blocklist_test thread). 85 made safe; per-fn table in docs/audit/batches/A63/RW-17-fixer-note.md.
+- **Done in session.rs only (no other file):**
+  - one `unsafe fn set_in_session_thread(session: *mut tr_session, f: impl FnOnce(&mut tr_session__Settings) + Send + 'static)` replaces the four toggle copies (PeerPort, DHT, UTP, LPD; same compare-then-setSettings__2 order on the session thread).
+  - initImpl owned form (D-667 ruling 3): `tr_session__init_data` owns `config_dir: Vec<u8>`, `settings: tr_variant`, `done: mpsc::Sender<()>`; it moves into the session-thread closure; `tr_sessionInit` waits on the channel instead of `done_cv.wait_any` on the session mutex (no raw `*const [u8]`/`*const tr_variant` fields; `initImpl(&mut self, data: tr_session__init_data)`).
+  - BUG-55a doctests (compile_fail / no_run at `tr_sessionSetPeerLimit`, `tr_sessionGetPeerLimit`, `tr_sessionGetAllTorrents`) rewritten for the reference form (a raw pointer still does not compile; the `no_run` shows `&mut *p`). Not covered by cargo check: run `cargo test --doc -p libtransmission session::`.
+- **rpcimpl.rs:** the 12 `sess_get!` sites and 23 of 34 `sess_set!` sites become plain calls; `sess_get!` is deleted; `sess_set!` stays for the 11 sites of the kept raw fns. `tr_blocklistSetContent(session_mut(session), Some(filename.sv()))`.
+- **No Cargo/vendor change. No `//|`/`//@` line touched** (only Rust lines between them).
+
+Re-checked on 742688e5:
+- grep of crates/ and tools/ for all 119 `tr_session*`/`tr_blocklist*` names (+ `tr_sessionInit`, `init_data`, `sess_set!`/`sess_get!`, `timer_maker`, `lock_raw`).
+- `cargo check --workspace --all-targets` (container, heavyA3) on a throwaway prototype (`target/a63-scratch-RW17/proto.patch`, 2963 lines, applies with `git apply` on 742688e5):
+  - first full-typed run: lib 41 errors, lib test 145 errors (112 distinct sites), all in the files below; daemon/utils/difftest not reached.
+  - final run: rc 0, whole workspace incl. crates/daemon, crates/utils, tools/difftest, 0 warnings.
+  - worktree restored (`git status --short` empty), build dir deleted.
+- unsafe count (scripts/count-unsafe.sh) on the prototype: TOTAL 2385 -> 2175; session.rs 460 -> 254, rpcimpl.rs 35 -> 33, tests/session_test.rs 116 -> 114.
+
+Files (11):
+- crates/libtransmission/src/session.rs — def (C-API section :4440-8500, + 2 internal callers):
+  - 102 fns safe, by reference (see API change); 17 kept raw
+  - `session_c_bytes_or_empty` deleted; `tr_sessionGetPeerPort`/`GetRawSpeed_KBps` take Option
+  - :5348 setSettings__2 -> `tr_sessionSetCacheLimit_MB(unsafe { &mut *this }, ..)` (1 moved); :6054 AltSpeed mediator `tr_sessionUsesAltSpeed(self)` (plain)
+  - `set_in_session_thread`, initImpl channel form, doctests, orphan `// SAFETY:` lines removed
+  - test module :8530 `tr_sessionSaveSettings(sess(session), dir.as_bytes(), ..)`
+  - prototype: 208+/618-; unsafe 460 -> 254 (phase 2 adds the dedupe and initImpl: ~ -5 more)
+- crates/libtransmission/src/rpcimpl.rs (call-site lines only) — B60 also edits it: 36+/53-
+  - 12 `sess_get!` + 23 `sess_set!` call lines :3833-4824 -> plain calls; `sess_get!` macro (:598-613) deleted
+  - :3024-3028 `tr_blocklistSetContent` call (adjacent to B60's :3037 hunk in onBlocklistFetched_owned: whoever integrates second rebases)
+  - more than a forced call-site edit only in the macro deletion (dead code after the change); unsafe 35 -> 33
+- crates/libtransmission/src/tests/session_test.rs — 62 call lines (`&*p`/`&mut *p`, `Some(&value[..])`/`None` for the nullptr cases, SaveSettings `&[u8]` dir); same assertions; unsafe 116 -> 114
+- crates/libtransmission/src/tests/blocklist_test.rs — 19 call lines (`&*`/`&mut *`)
+- crates/libtransmission/src/tests/rpc_test.rs — 9 call lines (RPCPort/RPCEnabled; B60 edits :1785-1799, ours :2011-2079)
+- crates/libtransmission/src/tests/bug15a_regress.rs — 7 call lines (IsPexEnabled by ref, GetPeerPort `.as_ref()`); the SetPexEnabled raw calls unchanged
+- crates/libtransmission/src/tests/move_test.rs — 5 call lines
+- crates/libtransmission/src/tests/rename_test.rs — 1 call line (:815)
+- crates/libtransmission/src/tests/c30_tor_regress.rs — 1 call line (:200)
+- crates/libtransmission/src/torrent.rs — 1 call line (:3854 `tr_sessionIsScriptEnabled(&*session, ..)`)
+- crates/daemon/src/daemon.rs (call-site lines only) — C61-held: 7 lines (:901 GetRawSpeed `.as_ref()`, :1640 GetConfigDir, :1652 ReloadBlocklists, :1776 ConfigDirIsContended, :1796 SetRPCCallback, :1801 and :2080 SaveSettings `&config_dir_`); only forced call-site edits, no new unsafe (all inside existing unsafe blocks/fns). NOTE: C61-RW25 (4e323d57) rewrites daemon.rs; the same 6 calls move to its wrapper (:69-85, :410). If C61 lands first, RW-17 re-applies these 6-7 call forms on its rebase.
+
+Not edited (they keep a compatible API, checked by grep and by the cargo prototype):
+- tests/test_fixtures.rs (already passes `&*self.session_`; Close kept raw), tests/c30_ses_regress.rs, tests/bug54_regress.rs, tools/difftest/src/bin/difftest_peer/session_modes.rs (Close/Init only)
+- transmission.rs, web.rs: `pub use` only
+- crates/utils/*, crates/daemon/tests/*, daemon_posix.rs: no call of a changed fn
+- rpc_server.rs (getters keep `*const c_char`), session_thread.rs, timer.rs, timer_ev.rs, utils.rs, web.rs, webseed.rs, announcer.rs, tests/announcer_udp_test.rs: none touched
+- peer_msgs.rs, tests/peer_msgs_test.rs (RW-13b): not needed
+
+Cannot go now (homes):
+- 17 raw fns above -> RW-18 (`tr_sessionSet`) / RW-19 (Close+Init owning handle, thread-hop toggles, LoadTorrents, Fetch, DefaultTrackers, alt-speed setters). With them: their 11 `sess_set!` sites in rpcimpl.rs.
+- SESSION-B13 lock callbacks (`lock_lock`/`lock_unlock` -> `lock_raw`/`unlock_raw`, session_thread.rs:217-250 + shim/conc.rs): not an RW-17 call site; session_thread.rs is C61's (RW-31b) and the evthread hooks go away with the mio bridge -> RW-31c..f (C track), or a small unit after C61 lands. Not done in RW-17.
+- Mediator `timer_maker(&self) -> &dyn TimerMaker`: needs `TimerMaker::create(&self)` in timer.rs + timer_ev.rs (C61) and touches ~18 files (handshake, ip_cache (B60), port_forwarding, peer_mgr, peer_msgs (RW-13b), webseed/announcer (B60), tr_lpd/tr_dht/tr_utp, peer_io, rpc_server, 4 mediators' tests, difftest lib_dht/session_modes). Removes ~0 unsafe (mediators deref `session_` either way). Not a last step of RW-17: home = a separate small wide unit after C61, B60 and RW-13b land (proposed RW-17b), or fold into RW-19 (mediators get context per call).
+- UNS-18 rest in rpcimpl.rs (`session_ref`/`session_mut`, rpcNotify, getTorrents, idle Box, fetch) -> RW-22.
+- BUG-55a's 13 lint-flagged non-`tr_session*` fns and the raw receivers (onIdleLimitHit, rpcNotify, fetch, set_global_address, on_*_timer, closeImpl*, verify_add/remove, addTorrent) -> RW-19.
+
+Unsafe estimate (D-685, grep method): 2385 -> ~2170.
+- really removed: session.rs ~206 (102 `unsafe fn` + ~104 body blocks) + ~5 (toggle dedupe 4->1, initImpl data/wait); rpcimpl.rs 2 grep (`sess_get!` macro) and 35 macro-hidden call sites become plain calls (of the ~44 UNS-18 concentrated sites; 11 stay in `sess_set!` for the raw fns); tests 2.
+- moved: 1 (setSettings__2 -> `&mut *this` for SetCacheLimit_MB). Test and daemon call sites keep their existing unsafe block (deref of the raw fixture/daemon pointer): not counted as removed.
+- PD-8 +284 (D-674): ~211 taken back here; the rest (~34 in the 17 raw fns + their callers) with RW-18/RW-19.
+
+Hot: session.rs (whole C-API section; B60 :8705 and C61-RW31b :915 hunks are outside it), rpcimpl.rs (B60 hunks :2879-3475; ours :3024-3028 adjacent to :3037), daemon.rs (C61-RW25 rewrite: call forms re-applied by whoever integrates second).

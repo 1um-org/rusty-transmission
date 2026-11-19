@@ -1,0 +1,13 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.54s
+   Doc-tests libtransmission
+
+running 5 tests
+test crates/libtransmission/src/session.rs - session::tr_sessionGetAllTorrents (line 6959) - compile ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionGetPeerLimit (line 6405) - compile fail ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionGetPeerLimit (line 6412) - compile ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionSetPeerLimit (line 6378) - compile fail ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionSetPeerLimit (line 6387) - compile ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 42 filtered out; finished in 0.19s
+

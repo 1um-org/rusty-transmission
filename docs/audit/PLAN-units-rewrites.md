@@ -137,6 +137,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: fns take `&tr_session`/`&mut tr_session`; one `set_in_session_thread(s, impl FnOnce(&mut Settings)+Send)` replaces the four toggle copies and off-thread writes; `tr_sessionInit` returns an owning handle, `tr_sessionClose` consumes it; removes BUG-55a markers.
 - Where: `session.rs:4399-7917, 5553-5609, 6870-7177`; callers rpcimpl, daemon, utils, tests.
 - Medium (many call sites, compiler-checked; re-entrant callers keep raw receivers until RW-19) · GRPC, GL, session_test, settings_test · BUG-55a, UNS-18 · n · sonnet · L
+- Status (A63, D-6930, D-6931): done (partial by design): 85 safe / 34 raw with homes; owned init + channel; toggles deduped; SESSION-B13 and timer_maker homed per D-6931.
 
 ### RW-18 `setSettings__2` (session rewrite 2)
 - Design: `let old = mem::replace(&mut self.settings_, new)`, then `apply_*(&mut self, &old, force) -> Vec<Deferred>` steps (log/dirs, bandwidth, listeners with BUG-14 order, udp, lpd/dht/utp, port forwarding), deferred re-entrant calls run after borrows end; one v4/v6 bind helper.

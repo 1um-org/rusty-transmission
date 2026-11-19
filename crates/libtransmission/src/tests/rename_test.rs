@@ -812,7 +812,7 @@ TEST_F!(RenameTest, partialFile, |this| {
 //|
 //|     tr_sessionSetIncompleteFileNamingEnabled(session_, true);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    unsafe { tr_sessionSetIncompleteFileNamingEnabled(this.base.session_, true) };
+    unsafe { tr_sessionSetIncompleteFileNamingEnabled(&mut *this.base.session_, true) };
 //|
 //|     auto* tor = zeroTorrentInit(ZeroTorrentState::Partial);
     let mut tor = this.base.zeroTorrentInit(SessionTest__ZeroTorrentState::Partial);

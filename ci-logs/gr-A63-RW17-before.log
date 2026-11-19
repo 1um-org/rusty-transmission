@@ -1,0 +1,14 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.55s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 4 tests
+test tests::session_test::rw17::SessionTest_rw17_togglesApplyOnSessionThread ... ok
+test tests::session_test::rw17::SessionTest_rw17_nullTolerantGetters ... ok
+test tests::session_test::rw17::SessionTest_rw17_nullableInputsAreEmpty ... ok
+test tests::session_test::rw17::SessionTest_rw17_initReturnsAfterSettingsApplied ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1188 filtered out; finished in 1.19s
+
+[2026-11-19T03:34:13.799+0000] net.rs:1965: Couldn't bind port 51413 on 0.0.0.0: Address already in use (98) -- Is another copy of Transmission already running?

@@ -3024,7 +3024,7 @@ pub(crate) fn onBlocklistFetched_owned(data: Box<tr_rpc_idle_data>, web_response
     // feed it to the session and give the client a response
     let filename_c = shim::c_str(filename.sv());
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    let blocklist_size = unsafe { tr_blocklistSetContent(session, filename_c.as_ptr()) };
+    let blocklist_size = unsafe { tr_blocklistSetContent(session, Some(filename.sv())) };
 //|     data->args_out.try_emplace(TR_KEY_blocklist_size, blocklist_size);
     data.args_out.try_emplace(TR_KEY_blocklist_size, blocklist_size);
 //|     tr_sys_path_remove(filename);
@@ -3822,7 +3822,7 @@ map.entry(
 //|         TR_KEY_alt_speed_down,
 TR_KEY_alt_speed_down).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeed_KBps(&src, TR_DOWN); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeed_KBps, src, TR_DOWN)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeed_KBps(src, TR_DOWN)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3830,7 +3830,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeed_KBps(&tgt, TR_DOWN, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_down), err) { sess_set!(tr_sessionSetAltSpeed_KBps, tgt, TR_DOWN, v); }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_down), err) { tr_sessionSetAltSpeed_KBps(tgt, TR_DOWN, v); }
 //|             }
 }
 //|         });
@@ -3842,7 +3842,7 @@ map.entry(
 //|         TR_KEY_alt_speed_enabled,
 TR_KEY_alt_speed_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionUsesAltSpeed(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionUsesAltSpeed, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionUsesAltSpeed(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3862,7 +3862,7 @@ map.entry(
 //|         TR_KEY_alt_speed_time_begin,
 TR_KEY_alt_speed_time_begin).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedBegin(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeedBegin, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedBegin(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3882,7 +3882,7 @@ map.entry(
 //|         TR_KEY_alt_speed_time_day,
 TR_KEY_alt_speed_time_day).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedDay(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeedDay, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedDay(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3902,7 +3902,7 @@ map.entry(
 //|         TR_KEY_alt_speed_time_enabled,
 TR_KEY_alt_speed_time_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionUsesAltSpeedTime(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionUsesAltSpeedTime, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionUsesAltSpeedTime(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3922,7 +3922,7 @@ map.entry(
 //|         TR_KEY_alt_speed_time_end,
 TR_KEY_alt_speed_time_end).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeedEnd(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeedEnd, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeedEnd(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3942,7 +3942,7 @@ map.entry(
 //|         TR_KEY_alt_speed_up,
 TR_KEY_alt_speed_up).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAltSpeed_KBps(&src, TR_UP); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAltSpeed_KBps, src, TR_UP)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAltSpeed_KBps(src, TR_UP)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3950,7 +3950,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAltSpeed_KBps(&tgt, TR_UP, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_up), err) { sess_set!(tr_sessionSetAltSpeed_KBps, tgt, TR_UP, v); }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_alt_speed_up), err) { tr_sessionSetAltSpeed_KBps(tgt, TR_UP, v); }
 //|             }
 }
 //|         });
@@ -3962,7 +3962,7 @@ map.entry(
 //|         TR_KEY_anti_brute_force_enabled,
 TR_KEY_anti_brute_force_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAntiBruteForceEnabled(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAntiBruteForceEnabled, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAntiBruteForceEnabled(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -3970,7 +3970,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetAntiBruteForceEnabled(&tgt, *val);
-sess_set!(tr_sessionSetAntiBruteForceEnabled, tgt, val);
+tr_sessionSetAntiBruteForceEnabled(tgt, val);
 //|             }
 }
 //|         });
@@ -3982,7 +3982,7 @@ map.entry(
 //|         TR_KEY_anti_brute_force_threshold,
 TR_KEY_anti_brute_force_threshold).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetAntiBruteForceThreshold(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetAntiBruteForceThreshold, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetAntiBruteForceThreshold(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -3990,7 +3990,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetAntiBruteForceThreshold(&tgt, static_cast<int>(*val));
-if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_anti_brute_force_threshold), err) { sess_set!(tr_sessionSetAntiBruteForceThreshold, tgt, v); }
+if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_anti_brute_force_threshold), err) { tr_sessionSetAntiBruteForceThreshold(tgt, v); }
 //|             }
 }
 //|         });
@@ -4052,7 +4052,7 @@ map.entry(
 //|         TR_KEY_cache_size_mib,
 TR_KEY_cache_size_mib).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionGetCacheLimit_MB(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionGetCacheLimit_MB, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionGetCacheLimit_MB(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 //|         {
@@ -4168,7 +4168,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueEnabled(&tgt, TR_DOWN, *val);
-sess_set!(tr_sessionSetQueueEnabled, tgt, TR_DOWN, val);
+tr_sessionSetQueueEnabled(tgt, TR_DOWN, val);
 //|             }
 }
 //|         });
@@ -4188,7 +4188,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueSize(&tgt, TR_DOWN, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_download_queue_size), err) { sess_set!(tr_sessionSetQueueSize, tgt, TR_DOWN, v); }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_download_queue_size), err) { tr_sessionSetQueueSize(tgt, TR_DOWN, v); }
 //|             }
 }
 //|         });
@@ -4228,7 +4228,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetIdleLimit(&tgt, *val);
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_idle_seeding_limit), err) { sess_set!(tr_sessionSetIdleLimit, tgt, v); }
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_idle_seeding_limit), err) { tr_sessionSetIdleLimit(tgt, v); }
 //|             }
 }
 //|         });
@@ -4248,7 +4248,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetIdleLimited(&tgt, *val);
-sess_set!(tr_sessionSetIdleLimited, tgt, val);
+tr_sessionSetIdleLimited(tgt, val);
 //|             }
 }
 //|         });
@@ -4339,7 +4339,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetPeerLimit(&tgt, *val);
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_global), err) { sess_set!(tr_sessionSetPeerLimit, tgt, v); }
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_global), err) { tr_sessionSetPeerLimit(tgt, v); }
 //|             }
 }
 //|         });
@@ -4359,7 +4359,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetPeerLimitPerTorrent(&tgt, *val);
-if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_per_torrent), err) { sess_set!(tr_sessionSetPeerLimitPerTorrent, tgt, v); }
+if let Some(v) = arg_or_err(arg_in_range::<u16>(val, TR_KEY_peer_limit_per_torrent), err) { tr_sessionSetPeerLimitPerTorrent(tgt, v); }
 //|             }
 }
 //|         });
@@ -4399,7 +4399,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPeerPortRandomOnStart(&tgt, *val);
-sess_set!(tr_sessionSetPeerPortRandomOnStart, tgt, val);
+tr_sessionSetPeerPortRandomOnStart(tgt, val);
 //|             }
 }
 //|         });
@@ -4431,7 +4431,7 @@ map.entry(
 //|         TR_KEY_port_forwarding_enabled,
 TR_KEY_port_forwarding_enabled).or_insert((
 //|         [](tr_session const& src) -> tr_variant { return tr_sessionIsPortForwardingEnabled(&src); },
-Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(sess_get!(tr_sessionIsPortForwardingEnabled, src)) }),
+Box::new(|src: &tr_session| -> tr_variant { tr_variant::new__2(tr_sessionIsPortForwardingEnabled(src)) }),
 //|         [](tr_session& tgt, tr_variant const& src, ErrorInfo& /*err*/)
 Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 //|         {
@@ -4479,7 +4479,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueStalledEnabled(&tgt, *val);
-sess_set!(tr_sessionSetQueueStalledEnabled, tgt, val);
+tr_sessionSetQueueStalledEnabled(tgt, val);
 //|             }
 }
 //|         });
@@ -4499,7 +4499,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueStalledMinutes(&tgt, static_cast<int>(*val));
-if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_queue_stalled_minutes), err) { sess_set!(tr_sessionSetQueueStalledMinutes, tgt, v); }
+if let Some(v) = arg_or_err(arg_positive_i32(val, TR_KEY_queue_stalled_minutes), err) { tr_sessionSetQueueStalledMinutes(tgt, v); }
 //|             }
 }
 //|         });
@@ -4519,7 +4519,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetIncompleteFileNamingEnabled(&tgt, *val);
-sess_set!(tr_sessionSetIncompleteFileNamingEnabled, tgt, val);
+tr_sessionSetIncompleteFileNamingEnabled(tgt, val);
 //|             }
 }
 //|         });
@@ -4577,7 +4577,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<f64>() {
 //|             {
 //|                 tr_sessionSetRatioLimit(&tgt, *val);
-sess_set!(tr_sessionSetRatioLimit, tgt, val);
+tr_sessionSetRatioLimit(tgt, val);
 //|             }
 }
 //|         });
@@ -4597,7 +4597,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetRatioLimited(&tgt, *val);
-sess_set!(tr_sessionSetRatioLimited, tgt, val);
+tr_sessionSetRatioLimited(tgt, val);
 //|             }
 }
 //|         });
@@ -4617,7 +4617,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetQueueEnabled(&tgt, TR_UP, *val);
-sess_set!(tr_sessionSetQueueEnabled, tgt, TR_UP, val);
+tr_sessionSetQueueEnabled(tgt, TR_UP, val);
 //|             }
 }
 //|         });
@@ -4637,7 +4637,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<i64>() {
 //|             {
 //|                 tr_sessionSetQueueSize(&tgt, TR_UP, *val);
-if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_seed_queue_size), err) { sess_set!(tr_sessionSetQueueSize, tgt, TR_UP, v); }
+if let Some(v) = arg_or_err(arg_in_range::<usize>(val, TR_KEY_seed_queue_size), err) { tr_sessionSetQueueSize(tgt, TR_UP, v); }
 //|             }
 }
 //|         });
@@ -4702,7 +4702,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionLimitSpeed(&tgt, TR_DOWN, *val);
-sess_set!(tr_sessionLimitSpeed, tgt, TR_DOWN, val);
+tr_sessionLimitSpeed(tgt, TR_DOWN, val);
 //|             }
 }
 //|         });
@@ -4743,7 +4743,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionLimitSpeed(&tgt, TR_UP, *val);
-sess_set!(tr_sessionLimitSpeed, tgt, TR_UP, val);
+tr_sessionLimitSpeed(tgt, TR_UP, val);
 //|             }
 }
 //|         });
@@ -4763,7 +4763,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetPaused(&tgt, !*val);
-sess_set!(tr_sessionSetPaused, tgt, !val);
+tr_sessionSetPaused(tgt, !val);
 //|             }
 }
 //|         });
@@ -4787,7 +4787,7 @@ Some(Box::new(|tgt: &mut tr_session, src: &tr_variant, _err: &mut ErrorInfo| {
 if let Some(val) = src.value_if__2::<bool>() {
 //|             {
 //|                 tr_sessionSetDeleteSource(&tgt, *val);
-sess_set!(tr_sessionSetDeleteSource, tgt, val);
+tr_sessionSetDeleteSource(tgt, val);
 //|             }
 }
 //|         });

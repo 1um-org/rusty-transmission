@@ -898,7 +898,7 @@ fn raw_speed_on_session_thread(session: *mut tr_session, dir: tr_direction) -> f
         tr_session::run_in_session_thread(
             session,
             move || {
-                let _ = tx.send(tr_sessionGetRawSpeed_KBps(session_p.get() as *const tr_session, dir));
+                let _ = tx.send(tr_sessionGetRawSpeed_KBps((session_p.get() as *const tr_session).as_ref(), dir));
             },
             (),
         )
@@ -1798,7 +1798,7 @@ impl tr_daemon {
 //|     tr_sessionSaveSettings(session, config_dir_.c_str(), settings_);
         // SAFETY: session/my_session_ is the live tr_session created in start(), freed only by tr_sessionClose below; ctor is the live tr_ctor from tr_ctorNew.
         // SAFETY: session is the live tr_session returned by tr_sessionInit above; this is the live tr_daemon the caller passed, and config_dir_ and settings_ are borrowed only for this call.
-        tr_sessionSaveSettings(unsafe { &*session }, libtransmission::shim::strings::c_str(unsafe { &(*this).config_dir_ }).as_ptr(), unsafe { &(*this).settings_ });
+        tr_sessionSaveSettings(unsafe { &*session }, unsafe { &(*this).config_dir_ }, unsafe { &(*this).settings_ });
 //|
 //|     auto const* const settings_map = settings_.get_if<tr_variant::Map>();
         // SAFETY: this is the live tr_daemon the caller passed; settings_ is borrowed only for this check, and the map is re-derived at each later use.
@@ -2077,7 +2077,7 @@ impl tr_daemon {
 //|
 //|     tr_sessionSaveSettings(my_session_, config_dir_.c_str(), settings_);
         // SAFETY: my_session_ is still the live tr_session (closed only by tr_sessionClose below), and this is the live tr_daemon the caller passed; config_dir_ and settings_ are borrowed only for this call.
-        tr_sessionSaveSettings(unsafe { &*(*this).my_session_ }, libtransmission::shim::strings::c_str(unsafe { &(*this).config_dir_ }).as_ptr(), unsafe { &(*this).settings_ });
+        tr_sessionSaveSettings(unsafe { &*(*this).my_session_ }, unsafe { &(*this).config_dir_ }, unsafe { &(*this).settings_ });
 //|     tr_sessionClose(my_session_);
         // SAFETY: my_session_ is the live tr_session created in start(); this is its last use, and tr_sessionClose frees it.
         tr_sessionClose(unsafe { (*this).my_session_ }, 15); // default argument of tr_sessionClose (transmission.h:258)

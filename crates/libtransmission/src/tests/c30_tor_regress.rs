@@ -197,7 +197,7 @@ TEST_F!(SessionTest, c30Bug12CreateEmptyFilesLogsFailure, |this| {
     ));
     tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    let dl = cs(unsafe { tr_sessionGetDownloadDir(session) })
+    let dl = cs(unsafe { tr_sessionGetDownloadDir(&*session) })
         .to_bytes()
         .to_vec();
     let dl = std::path::PathBuf::from(
