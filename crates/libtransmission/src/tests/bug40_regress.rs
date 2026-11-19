@@ -149,9 +149,18 @@ fn uns06_unrun_announce_state_is_leaked_and_run_state_dropped_once() {
         if run {
             a.borrow_mut().release();
         }
-        drop(a);
         h.join().unwrap();
         assert_eq!(drops.load(SeqCst), usize::from(run), "run={run}");
+        // The unrun state is leaked by design (UNS-06), and the closure that would run it does not exist in this test:
+        // free it here, after the leak assertion, on this thread (the session thread's role), so LeakSanitizer sees no leak.
+        a.borrow_mut().release();
+        assert_eq!(
+            drops.load(SeqCst),
+            1,
+            "run={run}: state released exactly once in the end"
+        );
+        drop(a);
+        assert_eq!(drops.load(SeqCst), 1, "run={run}");
     }
 }
 
