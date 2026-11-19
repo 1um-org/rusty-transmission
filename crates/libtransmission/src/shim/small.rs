@@ -46,37 +46,35 @@ impl<K: PartialEq, V> UnorderedMap<K, V> {
     pub fn contains_key(&self, k: &K) -> bool {
         self.position(k).is_some()
     }
+    /// Index of `k`, pushing `(k, make())` when absent; the flag is true when pushed.
+    fn find_or_push(&mut self, k: K, make: impl FnOnce() -> V) -> (usize, bool) {
+        match self.position(&k) {
+            Some(i) => (i, false),
+            None => {
+                self.items.push((k, make()));
+                (self.items.len() - 1, true)
+            }
+        }
+    }
     /// `m.insert_or_assign(k, v)` / `m.insert(k, v)` returning the old value.
     pub fn insert(&mut self, k: K, v: V) -> Option<V> {
-        match self.position(&k) {
-            Some(i) => Some(std::mem::replace(&mut self.items[i].1, v)),
-            None => {
-                self.items.push((k, v));
-                None
-            }
+        let mut v = Some(v);
+        let (i, pushed) = self.find_or_push(k, || v.take().expect("value is taken once"));
+        match v {
+            Some(v) if !pushed => Some(std::mem::replace(&mut self.items[i].1, v)),
+            _ => None,
         }
     }
     /// `m.try_emplace(k, v)`: true when inserted.
     pub fn try_emplace(&mut self, k: K, v: V) -> bool {
-        if self.contains_key(&k) {
-            false
-        } else {
-            self.items.push((k, v));
-            true
-        }
+        self.find_or_push(k, || v).1
     }
     /// `m[k]`: inserts a default value when absent.
     pub fn entry_or_default(&mut self, k: K) -> &mut V
     where
         V: Default,
     {
-        let i = match self.position(&k) {
-            Some(i) => i,
-            None => {
-                self.items.push((k, V::default()));
-                self.items.len() - 1
-            }
-        };
+        let (i, _) = self.find_or_push(k, V::default);
         &mut self.items[i].1
     }
     pub fn remove(&mut self, k: &K) -> Option<V> {

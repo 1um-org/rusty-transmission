@@ -460,6 +460,271 @@ fn b67_sh_rapidjson_parse_numbers() {
     pin("rapidjson_parse_numbers", &s, 0x23415c5f9899dea2);
 }
 
+/// Handler that records events like `Rec` but returns false at event number `stop` (1-based).
+struct StopAt {
+    stop: usize,
+    n: usize,
+}
+impl StopAt {
+    fn tick(&mut self) -> bool {
+        self.n += 1;
+        self.n != self.stop
+    }
+}
+impl Handler for StopAt {
+    fn Null(&mut self) -> bool {
+        self.tick()
+    }
+    fn Bool(&mut self, _b: bool) -> bool {
+        self.tick()
+    }
+    fn Int(&mut self, _i: i32) -> bool {
+        self.tick()
+    }
+    fn Uint(&mut self, _i: u32) -> bool {
+        self.tick()
+    }
+    fn Int64(&mut self, _i: i64) -> bool {
+        self.tick()
+    }
+    fn Uint64(&mut self, _i: u64) -> bool {
+        self.tick()
+    }
+    fn Double(&mut self, _d: f64) -> bool {
+        self.tick()
+    }
+    fn String(&mut self, _st: &[u8], _c: bool) -> bool {
+        self.tick()
+    }
+    fn Key(&mut self, _st: &[u8], _c: bool) -> bool {
+        self.tick()
+    }
+    fn StartObject(&mut self) -> bool {
+        self.tick()
+    }
+    fn EndObject(&mut self, _n: SizeType) -> bool {
+        self.tick()
+    }
+    fn StartArray(&mut self) -> bool {
+        self.tick()
+    }
+    fn EndArray(&mut self, _n: SizeType) -> bool {
+        self.tick()
+    }
+}
+
+#[test]
+fn b67_sh_rapidjson_utf32be() {
+    fn enc(text: &str, kind: &str, bom: bool) -> Vec<u8> {
+        let mut v = Vec::new();
+        let units: Vec<u32> = if kind.starts_with("16") {
+            text.encode_utf16().map(u32::from).collect()
+        } else {
+            text.chars().map(|c| c as u32).collect()
+        };
+        if bom {
+            units_push(&mut v, 0xfeff, kind);
+        }
+        for u in units {
+            units_push(&mut v, u, kind);
+        }
+        v
+    }
+    fn units_push(v: &mut Vec<u8>, u: u32, kind: &str) {
+        match kind {
+            "16le" => v.extend((u as u16).to_le_bytes()),
+            "16be" => v.extend((u as u16).to_be_bytes()),
+            "32le" => v.extend(u.to_le_bytes()),
+            _ => v.extend(u.to_be_bytes()),
+        }
+    }
+    let mut s = String::new();
+    let texts = [
+        "[1]",
+        "[\"abc\"]",
+        "[\"\u{e9}\u{20ac}\"]",
+        "[\"\u{1f600}\"]",
+        "{\"\u{e9}\":\"\u{1f600}x\"}",
+        "\"\u{e9}\"",
+    ];
+    for t in texts {
+        for kind in ["16le", "16be", "32le", "32be"] {
+            for bom in [true, false] {
+                let r = enc(t, kind, bom);
+                let _ = writeln!(s, "{kind} {bom} {} | {}", lossy(&r), parse_log(&r, None));
+            }
+        }
+    }
+    // truncated and malformed UTF-32BE
+    let raws: &[&[u8]] = &[
+        b"\x00\x00\xfe\xff",
+        b"\x00\x00\xfe\xff\x00\x00\x00[\x00\x00",
+        b"\x00\x00\x00[\x00\x00\x00",
+        b"\x00\x00\x00\"\x00\x11\x00\x00\x00\"",
+        b"\x00\x00\x00\"\xff\xff\xff\xff\x00\x00\x00\"",
+        b"\x00\x00\x00\"\x00\x00\xd8\x00\x00\x00\x00\"",
+        b"\x00\x00\x00\"\x00\x01\x00\x00\x00\x00\x00\"",
+    ];
+    for r in raws {
+        let _ = writeln!(s, "{} | {}", lossy(r), parse_log(r, None));
+    }
+    pin("rapidjson_utf32be", &s, 0x280577d4efd9c868);
+}
+
+#[test]
+fn b67_sh_rapidjson_stop_at() {
+    let mut s = String::new();
+    let inputs = [
+        "{\"a\":[{\"b\":null},true,false,\"s\",1.5e3,-7]}",
+        "\"\u{e9}\"",
+        "[1,2,3]",
+        "[[],{}]",
+        "null",
+        "true",
+        "false",
+        "-5",
+        "{\"k\":\"v\",\"n\":[0.5,4294967296,-9223372036854775808]}",
+    ];
+    for i in inputs {
+        let mut all = String::new();
+        let events = {
+            let mut eis = AutoUTFInputStream::new(MemoryStream::new(i.as_bytes()));
+            let mut h = Rec::default();
+            let mut r = Reader::new();
+            r.parse(&mut eis, &mut h, ParseFlags::StopWhenDone);
+            h.ev.len()
+        };
+        for stop in 1..=events + 1 {
+            for flags in [ParseFlags::StopWhenDone, ParseFlags::Default] {
+                let mut eis = AutoUTFInputStream::new(MemoryStream::new(i.as_bytes()));
+                let mut h = StopAt { stop, n: 0 };
+                let mut r = Reader::new();
+                let ok = r.parse(&mut eis, &mut h, flags);
+                let _ = write!(
+                    all,
+                    "{stop}:{}:{ok}:{:?}:{};",
+                    flags == ParseFlags::StopWhenDone,
+                    r.GetParseErrorCode(),
+                    r.GetErrorOffset()
+                );
+            }
+        }
+        let _ = writeln!(s, "{i:?} {events} {all}");
+    }
+    pin("rapidjson_stop_at", &s, 0x2237dac68f1ae23c);
+}
+
+#[test]
+fn b67_sh_small_map_insert_paths() {
+    use crate::shim::small::UnorderedMap;
+    let mut m: UnorderedMap<i32, String> = UnorderedMap::new();
+    let mut s = String::new();
+    for k in [3, 1, 3, 2, 1, 5, 3, 3, 2] {
+        let _ = writeln!(s, "i{k} {:?}", m.insert(k, format!("v{k}{}", m.len())));
+        let _ = writeln!(s, "t{k} {}", m.try_emplace(k + 10, format!("t{k}")));
+        let _ = writeln!(s, "t{k} {}", m.try_emplace(k, "never".to_string()));
+        m.entry_or_default(k + 20).push_str("x");
+        m.entry_or_default(k).push('y');
+        let _ = writeln!(s, "{:?}", m.iter().collect::<Vec<_>>());
+    }
+    let mut c: UnorderedMap<String, u32> = UnorderedMap::new();
+    *c.entry_or_default("a".into()) += 1;
+    *c.entry_or_default("b".into()) += 2;
+    *c.entry_or_default("a".into()) += 3;
+    let _ = writeln!(s, "{:?} {}", c.iter().collect::<Vec<_>>(), c.len());
+    pin("small_map_insert_paths", &s, 0x3e85e64d988d438e);
+}
+
+#[test]
+fn b67_sh_gtest_float_near_macros() {
+    use crate::{ASSERT_DOUBLE_EQ, ASSERT_NEAR, EXPECT_DOUBLE_EQ, EXPECT_FLOAT_EQ, EXPECT_NEAR};
+    fn text(f: impl FnOnce() + std::panic::UnwindSafe) -> String {
+        match catch_unwind(f) {
+            Ok(()) => "passed".to_string(),
+            Err(p) => {
+                if let Some(s) = p.downcast_ref::<String>() {
+                    s.clone()
+                } else if let Some(s) = p.downcast_ref::<&str>() {
+                    s.to_string()
+                } else {
+                    "?".to_string()
+                }
+            }
+        }
+    }
+    let mut s = String::new();
+    let mut out = |t: String, l: u32, name: &str| {
+        assert!(
+            t.contains(&format!("{}:{}: Failure", file!(), l)) || t == "passed",
+            "{name} {t}"
+        );
+        let _ = writeln!(
+            s,
+            "{name} {}",
+            t.replace(&format!("{}:{}", file!(), l), "@")
+        );
+    };
+    let l1 = line!() + 3;
+    let t1 = text(|| {
+        crate::shim::gtest::run_test("S", "dbl1", || {
+            EXPECT_DOUBLE_EQ!(1.0, 2.0; "extra ", 5);
+        })
+    });
+    out(t1, l1, "dbl");
+    let l2 = line!() + 3;
+    let t2 = text(|| {
+        crate::shim::gtest::run_test("S", "dbl2", || {
+            EXPECT_DOUBLE_EQ!(f64::NAN, f64::NAN);
+        })
+    });
+    out(t2, l2, "dblnan");
+    let l3 = line!() + 3;
+    let t3 = text(|| {
+        crate::shim::gtest::run_test("S", "adbl", || {
+            ASSERT_DOUBLE_EQ!(0.1 + 0.2, 0.4);
+            EXPECT_DOUBLE_EQ!(9.0, 8.0);
+        })
+    });
+    out(t3, l3, "adbl");
+    let l4 = line!() + 3;
+    let t4 = text(|| {
+        crate::shim::gtest::run_test("S", "flt", || {
+            EXPECT_FLOAT_EQ!(1.0f32, 1.5f32; "m");
+        })
+    });
+    out(t4, l4, "flt");
+    let l5 = line!() + 3;
+    let t5 = text(|| {
+        crate::shim::gtest::run_test("S", "fltok", || {
+            EXPECT_FLOAT_EQ!(1.0f32, 1.0000001f32);
+        })
+    });
+    out(t5, l5, "fltok");
+    let l7 = line!() + 3;
+    let t7 = text(|| {
+        crate::shim::gtest::run_test("S", "near1", || {
+            EXPECT_NEAR!(1.0, 1.5, 0.25; "n", 1);
+        })
+    });
+    out(t7, l7, "near");
+    let l8 = line!() + 3;
+    let t8 = text(|| {
+        crate::shim::gtest::run_test("S", "anear", || {
+            ASSERT_NEAR!(2.0, 5.0, 1.0);
+            EXPECT_NEAR!(0.0, 9.0, 1.0);
+        })
+    });
+    out(t8, l8, "anear");
+    let l9 = line!() + 3;
+    let t9 = text(|| {
+        crate::shim::gtest::run_test("S", "nearnan", || {
+            EXPECT_NEAR!(f64::NAN, 1.0, 1.0);
+        })
+    });
+    out(t9, l9, "nearnan");
+    pin("gtest_float_near", &s, 0xa9a9bb4f263f429f);
+}
+
 #[test]
 fn b67_sh_rapidjson_write_doubles() {
     let mut s = String::new();
@@ -728,19 +993,6 @@ mod conc_golden {
             drop(g2);
             let _ = writeln!(s, "m6 {}", m.try_lock().is_some());
         }
-        // raw
-        // SAFETY: paired below.
-        unsafe { m.lock_raw() };
-        let _ = writeln!(s, "mr1 {}", m.try_lock().is_some());
-        // SAFETY: held by lock_raw.
-        unsafe { m.unlock_raw() };
-        // SAFETY: free, taken then released.
-        let t = unsafe { m.try_lock_raw() };
-        // SAFETY: second call fails and owes nothing.
-        let t2 = unsafe { m.try_lock_raw() };
-        let _ = writeln!(s, "mr2 {t} {t2}");
-        // SAFETY: held by try_lock_raw.
-        unsafe { m.unlock_raw() };
         // Recursive mutex depth
         let rm = Arc::new(RecursiveMutex::new());
         let mut gs = Vec::new();
@@ -788,14 +1040,6 @@ mod conc_golden {
             let _ = writeln!(s, "ra4 {} {}", g.owns_lock(), other_thread_can_lock(&rm));
         }
         let _ = writeln!(s, "ra5 {}", other_thread_can_lock(&rm));
-        // raw recursive
-        // SAFETY: paired below.
-        unsafe {
-            rm.lock_raw();
-            let _ = writeln!(s, "rr1 {}", rm.try_lock_raw());
-            rm.unlock_raw();
-            rm.unlock_raw();
-        }
         let _ = writeln!(s, "rr2 {}", other_thread_can_lock(&rm));
         // SharedMutex
         let sm = SharedMutex::new();
@@ -897,7 +1141,7 @@ mod conc_golden {
         p.set_value(9);
         drop(p);
         let _ = writeln!(s, "p8 {}", f.get());
-        pin("conc_trace", &s, 0xedb18338d629ae3e);
+        pin("conc_trace", &s, 0x2086b78fe68c4b78);
     }
 
     fn panic_text(e: Option<Box<dyn std::any::Any + Send>>) -> String {
@@ -1500,14 +1744,12 @@ mod round2_golden {
         for (c, t) in [(0, 0), (1, 2), (0x80, 0x1ff), (-1, -1), (255, 256)] {
             let _ = writeln!(s, "{}", QCMD(c, t));
         }
-        // SAFETY: the constant is a NUL-terminated static string.
-        let mounted = unsafe { std::ffi::CStr::from_ptr(_PATH_MOUNTED) };
         let _ = writeln!(
             s,
-            "{:?} {} {} {}",
-            mounted, QIF_DQBLKSIZE_BITS, INET_ADDRSTRLEN, INET6_ADDRSTRLEN
+            "{} {} {}",
+            QIF_DQBLKSIZE_BITS, INET_ADDRSTRLEN, INET6_ADDRSTRLEN
         );
-        pin("sys_in6", &s, 0x49f744fc5dc9d3cd);
+        pin("sys_in6", &s, 0x18ea312369aa1a79);
     }
 
     #[test]

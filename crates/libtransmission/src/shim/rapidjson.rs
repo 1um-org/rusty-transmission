@@ -95,11 +95,9 @@ pub fn GetParseError_En(code: ParseErrorCode) -> &'static str {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ParseFlags(pub u32);
-
-impl ParseFlags {
-    pub const Default: ParseFlags = ParseFlags(0);
-    pub const StopWhenDone: ParseFlags = ParseFlags(2);
+pub enum ParseFlags {
+    Default,
+    StopWhenDone,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -565,10 +563,6 @@ impl Reader {
         handler: &mut H,
         flags: ParseFlags,
     ) -> bool {
-        debug_assert!(
-            flags.0 & !ParseFlags::StopWhenDone.0 == 0,
-            "unsupported rapidjson parse flag"
-        );
         self.code = kParseErrorNone;
         self.offset = 0;
         self.depth = 0;
@@ -599,7 +593,7 @@ impl Reader {
             return Self::error(kParseErrorDocumentEmpty, is.Tell());
         }
         self.parse_value(is, handler)?;
-        if flags.0 & ParseFlags::StopWhenDone.0 == 0 {
+        if flags != ParseFlags::StopWhenDone {
             Self::skip_ws(is);
             if is.Peek() != 0 {
                 return Self::error(kParseErrorDocumentRootNotSingular, is.Tell());

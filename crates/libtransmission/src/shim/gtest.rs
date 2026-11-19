@@ -521,61 +521,58 @@ pub fn float_almost_eq(a: f32, b: f32) -> bool {
 }
 
 #[macro_export]
-macro_rules! EXPECT_DOUBLE_EQ {
-    ($a:expr, $b:expr $(; $($m:expr),+ $(,)?)?) => {{
-        let (l, r): (f64, f64) = ($a, $b);
-        if !$crate::shim::gtest::double_almost_eq(l, r) {
-            $crate::shim::gtest::__report(file!(), line!(), false,
+macro_rules! __gt_ulp {
+    ($fatal:expr, $ty:ty, $cmp:ident, $a:expr, $b:expr, [$($m:expr),*], $ret:block) => {{
+        let (l, r): ($ty, $ty) = ($a, $b);
+        if !$crate::shim::gtest::$cmp(l, r) {
+            $crate::shim::gtest::__report(file!(), line!(), $fatal,
                 format!("Expected equality of these values (4 ULPs): {} = {:?}, {} = {:?}", stringify!($a), l, stringify!($b), r),
-                $crate::__gt_extra!($($($m),+)?));
+                $crate::__gt_extra!($($m),*));
+            $ret
         }
     }};
+}
+#[macro_export]
+macro_rules! __gt_near {
+    ($fatal:expr, $a:expr, $b:expr, $abs:expr, [$($m:expr),*], $ret:block) => {{
+        let (l, r, d): (f64, f64, f64) = ($a, $b, $abs);
+        if !((l - r).abs() <= d) {
+            $crate::shim::gtest::__report(file!(), line!(), $fatal,
+                format!("The difference between {} and {} is {:?}, which exceeds {} ({:?})", stringify!($a), stringify!($b), (l - r).abs(), stringify!($abs), d),
+                $crate::__gt_extra!($($m),*));
+            $ret
+        }
+    }};
+}
+#[macro_export]
+macro_rules! EXPECT_DOUBLE_EQ {
+    ($a:expr, $b:expr $(; $($m:expr),+ $(,)?)?) => {
+        $crate::__gt_ulp!(false, f64, double_almost_eq, $a, $b, [$($($m),+)?], {})
+    };
 }
 #[macro_export]
 macro_rules! ASSERT_DOUBLE_EQ {
-    ($a:expr, $b:expr $(; $($m:expr),+ $(,)?)?) => {{
-        let (l, r): (f64, f64) = ($a, $b);
-        if !$crate::shim::gtest::double_almost_eq(l, r) {
-            $crate::shim::gtest::__report(file!(), line!(), true,
-                format!("Expected equality of these values (4 ULPs): {} = {:?}, {} = {:?}", stringify!($a), l, stringify!($b), r),
-                $crate::__gt_extra!($($($m),+)?));
-            return;
-        }
-    }};
+    ($a:expr, $b:expr $(; $($m:expr),+ $(,)?)?) => {
+        $crate::__gt_ulp!(true, f64, double_almost_eq, $a, $b, [$($($m),+)?], { return; })
+    };
 }
 #[macro_export]
 macro_rules! EXPECT_FLOAT_EQ {
-    ($a:expr, $b:expr $(; $($m:expr),+ $(,)?)?) => {{
-        let (l, r): (f32, f32) = ($a, $b);
-        if !$crate::shim::gtest::float_almost_eq(l, r) {
-            $crate::shim::gtest::__report(file!(), line!(), false,
-                format!("Expected equality of these values (4 ULPs): {} = {:?}, {} = {:?}", stringify!($a), l, stringify!($b), r),
-                $crate::__gt_extra!($($($m),+)?));
-        }
-    }};
+    ($a:expr, $b:expr $(; $($m:expr),+ $(,)?)?) => {
+        $crate::__gt_ulp!(false, f32, float_almost_eq, $a, $b, [$($($m),+)?], {})
+    };
 }
 #[macro_export]
 macro_rules! EXPECT_NEAR {
-    ($a:expr, $b:expr, $abs:expr $(; $($m:expr),+ $(,)?)?) => {{
-        let (l, r, d): (f64, f64, f64) = ($a, $b, $abs);
-        if !((l - r).abs() <= d) {
-            $crate::shim::gtest::__report(file!(), line!(), false,
-                format!("The difference between {} and {} is {:?}, which exceeds {} ({:?})", stringify!($a), stringify!($b), (l - r).abs(), stringify!($abs), d),
-                $crate::__gt_extra!($($($m),+)?));
-        }
-    }};
+    ($a:expr, $b:expr, $abs:expr $(; $($m:expr),+ $(,)?)?) => {
+        $crate::__gt_near!(false, $a, $b, $abs, [$($($m),+)?], {})
+    };
 }
 #[macro_export]
 macro_rules! ASSERT_NEAR {
-    ($a:expr, $b:expr, $abs:expr $(; $($m:expr),+ $(,)?)?) => {{
-        let (l, r, d): (f64, f64, f64) = ($a, $b, $abs);
-        if !((l - r).abs() <= d) {
-            $crate::shim::gtest::__report(file!(), line!(), true,
-                format!("The difference between {} and {} is {:?}, which exceeds {} ({:?})", stringify!($a), stringify!($b), (l - r).abs(), stringify!($abs), d),
-                $crate::__gt_extra!($($($m),+)?));
-            return;
-        }
-    }};
+    ($a:expr, $b:expr, $abs:expr $(; $($m:expr),+ $(,)?)?) => {
+        $crate::__gt_near!(true, $a, $b, $abs, [$($($m),+)?], { return; })
+    };
 }
 
 /// `ADD_FAILURE() << msg`.

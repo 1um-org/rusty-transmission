@@ -11,11 +11,14 @@ fn unpoison<T>(r: Result<T, PoisonError<T>>) -> T {
 }
 
 /// The acquire/release pair behind a guard; implemented by the two mutexes with a guard type.
-#[doc(hidden)]
-pub trait RawLock {
-    fn acquire(&self);
-    fn release(&self);
+mod raw {
+    /// Sealed: only this module's users can name it, so `release` stays out of safe reach.
+    pub trait RawLock {
+        fn acquire(&self);
+        fn release(&self);
+    }
 }
+use raw::RawLock;
 
 /// The guard of `Mutex` (`std::unique_lock<std::mutex>` / `lock_guard`), of `RecursiveMutex`
 /// (`std::unique_lock<std::recursive_mutex>`) and of an `Arc<RecursiveMutex>`; may be unlocked and

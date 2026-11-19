@@ -455,6 +455,40 @@ impl<T: FmtArg + ?Sized> FmtArg for &T {
     }
 }
 
+/// The text of a `{...}` field up to its closing `}` (the opening `{` is already consumed).
+fn read_field(it: &mut impl Iterator<Item = char>) -> String {
+    let mut field = String::new();
+    loop {
+        match it.next() {
+            Some('}') => return field,
+            Some(ch) => field.push(ch),
+            None => panic!("fmt_runtime: unmatched '{{' in format string"),
+        }
+    }
+}
+
+/// The argument a field names: next positional (empty name), explicit index, or by name.
+fn select_arg<'a, 'b>(
+    name: &str,
+    args: &'a [(&'b str, &'b dyn FmtArg)],
+    next_pos: &mut usize,
+) -> &'a (&'b str, &'b dyn FmtArg) {
+    if name.is_empty() {
+        let a = args
+            .get(*next_pos)
+            .unwrap_or_else(|| panic!("fmt_runtime: argument index out of range"));
+        *next_pos += 1;
+        a
+    } else if let Ok(i) = name.parse::<usize>() {
+        args.get(i)
+            .unwrap_or_else(|| panic!("fmt_runtime: argument index out of range"))
+    } else {
+        args.iter()
+            .find(|(n, _)| *n == name)
+            .unwrap_or_else(|| panic!("fmt_runtime: argument not found: {name}"))
+    }
+}
+
 /// `fmt::format(fmt::runtime(s), fmt::arg("n", v), ...)`. Supports `{name}`, `{name:spec}`,
 /// `{}` (positional, in argument order) and `{{` / `}}`; the spec understands fill, align,
 /// `0`, width and precision (type letters are ignored). Panics on an unknown name, as fmt
@@ -475,29 +509,9 @@ pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn FmtArg)]) -> Vec<u8> {
                 out.push('}');
             }
             '{' => {
-                let mut field = String::new();
-                loop {
-                    match it.next() {
-                        Some('}') => break,
-                        Some(ch) => field.push(ch),
-                        None => panic!("fmt_runtime: unmatched '{{' in format string"),
-                    }
-                }
+                let field = read_field(&mut it);
                 let (name, spec) = field.split_once(':').unwrap_or((field.as_str(), ""));
-                let arg = if name.is_empty() {
-                    let a = args
-                        .get(next_pos)
-                        .unwrap_or_else(|| panic!("fmt_runtime: argument index out of range"));
-                    next_pos += 1;
-                    a
-                } else if let Ok(i) = name.parse::<usize>() {
-                    args.get(i)
-                        .unwrap_or_else(|| panic!("fmt_runtime: argument index out of range"))
-                } else {
-                    args.iter()
-                        .find(|(n, _)| *n == name)
-                        .unwrap_or_else(|| panic!("fmt_runtime: argument not found: {name}"))
-                };
+                let arg = select_arg(name, args, &mut next_pos);
                 out.push_str(&apply_spec(
                     arg.1.escaped(),
                     &parse_spec(spec),
