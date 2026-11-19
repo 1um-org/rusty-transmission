@@ -1,0 +1,306 @@
+==> build C++ driver (reference image)
+built /w/target/difftest-lib/cpp-driver-lib
+built /w/target/difftest-lib/cpp-consts-session
+==> build Rust drivers and utils (dev image, release and debug)
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cc v1.11.2
+   Compiling glob v0.3.4
+   Compiling prettyplease v0.2.37
+   Compiling clang-sys v1.9.1
+   Compiling libc v0.2.191
+   Compiling syn v2.0.119
+   Compiling regex-syntax v0.8.11
+   Compiling minimal-lexical v0.2.1
+   Compiling cfg-if v1.0.5
+   Compiling memchr v2.8.3
+   Compiling nom v7.1.3
+   Compiling libloading v0.8.9
+   Compiling regex-automata v0.4.18
+   Compiling either v1.19.0
+   Compiling bindgen v0.72.1
+   Compiling itertools v0.13.0
+   Compiling cexpr v0.6.0
+   Compiling regex v1.13.1
+   Compiling shlex v1.3.0
+   Compiling bitflags v2.13.2
+   Compiling log v0.4.35
+   Compiling pkg-config v0.3.34
+   Compiling rustc-hash v2.1.3
+   Compiling vcpkg v0.2.15
+   Compiling libz-sys v1.1.33
+   Compiling openssl-sys v0.9.118
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling cmake v0.1.58
+   Compiling crc32fast v1.5.5
+   Compiling simd-adler32 v0.3.10
+   Compiling openssl v0.10.82
+   Compiling adler2 v2.0.1
+   Compiling curl v0.4.51
+   Compiling foreign-types-shared v0.1.1
+   Compiling paste v1.0.15
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling socket2 v0.6.5
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling base64 v0.22.1
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `release` profile [optimized] target(s) in 48.56s
+   Compiling find-msvc-tools v0.1.15
+   Compiling shlex v2.0.1
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling cc v1.11.2
+   Compiling unicode-ident v1.0.27
+   Compiling cfg-if v1.0.5
+   Compiling glob v0.3.4
+   Compiling prettyplease v0.2.37
+   Compiling libc v0.2.191
+   Compiling clang-sys v1.9.1
+   Compiling regex-syntax v0.8.11
+   Compiling minimal-lexical v0.2.1
+   Compiling syn v2.0.119
+   Compiling memchr v2.8.3
+   Compiling nom v7.1.3
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bindgen v0.72.1
+   Compiling bitflags v2.13.2
+   Compiling either v1.19.0
+   Compiling cexpr v0.6.0
+   Compiling itertools v0.13.0
+   Compiling regex v1.13.1
+   Compiling rustc-hash v2.1.3
+   Compiling shlex v1.3.0
+   Compiling pkg-config v0.3.34
+   Compiling log v0.4.35
+   Compiling vcpkg v0.2.15
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling libz-sys v1.1.33
+   Compiling openssl-sys v0.9.118
+   Compiling cmake v0.1.58
+   Compiling crc32fast v1.5.5
+   Compiling adler2 v2.0.1
+   Compiling foreign-types-shared v0.1.1
+   Compiling paste v1.0.15
+   Compiling openssl v0.10.82
+   Compiling simd-adler32 v0.3.10
+   Compiling curl v0.4.51
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling socket2 v0.6.5
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling base64 v0.22.1
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 46.93s
+==> generate cases and payload (count=3000 seed=20261115)
+pct           6488 cases
+ratio         2990 cases
+values        3908 cases
+clients       1819 cases
+addr           556 cases
+num           6829 cases
+range          401 cases
+utf8          5277 cases
+dh             137 cases
+observable     888 cases
+mime           908 cases
+transports     302 cases
+fpm            627 cases
+dht             82 cases
+==> run C++ driver (reference image, no network)
+==> run Rust driver (dev image, no network): release, then debug
+==> whole programs: transmission-show/-create/-edit/-remote and the CURLAUTH_ANY server test
+show runs: 442
+done
+done
+done
+show runs: 442
+done
+done
+done
+==> compare
+== driver modes (C++ reference vs Rust release)
+mode          cases   agree  differ unclas what
+pct            6488    6481       7      7 tr_truncd / tr_strpercent / tr_strratio over doubles
+ratio          2990    2990       0      0 tr_getRatio + tr_strratio over u64 pairs
+values         3908    3908       0      0 Values::Memory/Storage/Speed (ctor, to_string(buf,len), count)
+clients        1819    1793      26      0 tr_clientForId (format_to_n heavy)
+addr            556     556       0      0 tr_address / tr_socket_address parse + display_name
+num            6829    6829       0      0 tr_num_parse int/double variants (fast_float, from_chars)
+range           401     385      16     16 tr_num_parse_range
+utf8           5277    5277       0      0 tr_strv_replace_invalid / tr_strv_convert_utf8 (utfcpp)
+dh              137     137       0      0 peer-mse DH public key and secret (wide-integer powm)
+observable      888     888       0      0 SimpleObservable emission order (small::map)
+mime            908     908       0      0 tr_torrent_files::primary_mime_type (small::unordered_map)
+transports      302     302       0      0 tr_session::Settings preferred_transports load/save (small::max_size_unordered_set)
+fpm             627     627       0      0 tr_file_piece_map (small::set edge pieces): spans, is_edge_piece, file_offset
+dht              82      51      31     31 tr_dht bootstrap file (tr_dht.020 port parse), seen through ping_node
+
+== Rust debug profile (debug_assertions, overflow checks) vs Rust release, same cases
+pct         0 of 6488 records differ from release
+ratio       0 of 2990 records differ from release
+values      0 of 3908 records differ from release
+clients     0 of 1819 records differ from release
+addr        0 of 556 records differ from release
+num         0 of 6829 records differ from release
+range       0 of 401 records differ from release
+utf8        0 of 5277 records differ from release
+dh          0 of 137 records differ from release
+observable  0 of 888 records differ from release
+mime        0 of 908 records differ from release
+transports  0 of 302 records differ from release
+fpm         0 of 627 records differ from release
+dht         0 of 82 records differ from release
+
+== difference classes (driver modes)
+class A  clients-equal_range    mode=clients  count=26  clients.rs tr_clientForId: std::equal_range translated as two partition_point calls; the Clients table is not partitioned for keys under the prefix pairs -WT/-WT-, M/Mbrst, Q/QVOD, so libstdc++'s mid-point search and the two binary searches pick different entries
+class ?  UNCLASSIFIED           mode=dht      count=31  unclassified
+class ?  UNCLASSIFIED           mode=pct      count=7  unclassified
+class ?  UNCLASSIFIED           mode=range    count=16  unclassified
+
+-- examples: mode=clients tag=clients-equal_range (first 6 of 26)
+  case 255: 4d62727374393531334c746f6126573751494039 80
+    cpp: name=BitTorrent
+    rs : name=burst! 9.1.L
+  case 283: 4d627273743130393327293d40756f714f5b3738 2
+    cpp: name=B
+    rs : name=b
+  case 409: 4d62727374303030302d33732b6850213f2b6e21 80
+    cpp: name=BitTorrent
+    rs : name=burst! 0.0.-
+  case 423: 51564f44397a395a2d2f226a555f5a6b6d61696e 80
+    cpp: name=Queen Bee
+    rs : name=QVOD 9.61.9.35
+  case 493: 51564f443431353543475d4e72215d715c686f55 80
+    cpp: name=Queen Bee
+    rs : name=QVOD 4.1.5.5
+  case 679: 4d627273742d427642546928562c2f4f74482c35 80
+    cpp: name=BitTorrent b.st.B
+    rs : name=burst! -.v.T
+-- examples: mode=dht tag=UNCLASSIFIED (first 6 of 31)
+  case 7: 3132372e302e302e312036353533360a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 8: 3132372e302e302e312036353533370a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 9: 3132372e302e302e312039393939390a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 10: 3132372e302e302e31203130303030300a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 11: 3132372e302e302e3120343239343936373239350a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+  case 12: 3132372e302e302e3120343239343936373239360a
+    cpp: n=1 [127.0.0.1:65535,]
+    rs : n=0 []
+-- examples: mode=pct tag=UNCLASSIFIED (first 6 of 7)
+  case 63: bff8000000000000
+    cpp: t0=bff0000000000000 t1=bff8000000000000 t2=bff8000000000000 t3=bff8000000000000 t8=bff8000000000000 pct=-1.50 ratio=None
+    rs : t0=bff0000000000000 t1=bff8000000000000 t2=bff8000000000000 t3=bff8000000000000 t8=bff8000000000000 pct=-1.50 ratio=-1.50
+  case 64: c004000000000000
+    cpp: t0=c000000000000000 t1=c004000000000000 t2=c004000000000000 t3=c004000000000000 t8=c004000000000000 pct=-2.50 ratio=Inf
+    rs : t0=c000000000000000 t1=c004000000000000 t2=c004000000000000 t3=c004000000000000 t8=c004000000000000 pct=-2.50 ratio=-2.50
+  case 6138: c0013a52b45553b1
+    cpp: t0=c000000000000000 t1=c000cccccccccccd t2=c001333333333333 t3=c001395810624dd3 t8=c0013a52b32b3b17 pct=-2.15 ratio=Inf
+    rs : t0=c000000000000000 t1=c000cccccccccccd t2=c001333333333333 t3=c001395810624dd3 t8=c0013a52b32b3b17 pct=-2.15 ratio=-2.15
+  case 6210: bff4e10782adc667
+    cpp: t0=bff0000000000000 t1=bff4cccccccccccd t2=bff4cccccccccccd t3=bff4dd2f1a9fbe77 t8=bff4e10781d480f6 pct=-1.30 ratio=None
+    rs : t0=bff0000000000000 t1=bff4cccccccccccd t2=bff4cccccccccccd t3=bff4dd2f1a9fbe77 t8=bff4e10781d480f6 pct=-1.30 ratio=-1.30
+  case 6382: c001c2a08f09f734
+    cpp: t0=c000000000000000 t1=c00199999999999a t2=c001c28f5c28f5c3 t3=c001c28f5c28f5c3 t8=c001c2a08e8060e3 pct=-2.22 ratio=Inf
+    rs : t0=c000000000000000 t1=c00199999999999a t2=c001c28f5c28f5c3 t3=c001c28f5c28f5c3 t8=c001c2a08e8060e3 pct=-2.22 ratio=-2.22
+  case 6386: bff34113c04ca7c0
+    cpp: t0=bff0000000000000 t1=bff3333333333333 t2=bff3333333333333 t3=bff33f7ced916873 t8=bff34113be78cc1a pct=-1.20 ratio=None
+    rs : t0=bff0000000000000 t1=bff3333333333333 t2=bff3333333333333 t3=bff33f7ced916873 t8=bff34113be78cc1a pct=-1.20 ratio=-1.20
+-- examples: mode=range tag=UNCLASSIFIED (first 6 of 16)
+  case 33: 312c322d
+    cpp: n=1 [1,]
+    rs : n=0 []
+  case 34: 312d352c2c37
+    cpp: n=5 [1,2,3,4,5,]
+    rs : n=0 []
+  case 36: 312d332c78
+    cpp: n=3 [1,2,3,]
+    rs : n=0 []
+  case 72: 362c20382d35
+    cpp: n=1 [6,]
+    rs : n=0 []
+  case 77: 313638322c2c2d
+    cpp: n=1 [1682,]
+    rs : n=0 []
+  case 90: 2d3437372c323930613434313735
+    cpp: n=1 [-477,]
+    rs : n=0 []
+
+== whole-program runs (C++ reference binaries vs Rust binaries; stdout, stderr, exit code, produced files)
+program      runs  agree differ
+transmission-show    442    442      0
+transmission-create     20     18      2
+transmission-edit     21     21      0
+-- create: 2 differing files, first 12:
+   bad-s17.out: bytes differ (79 vs 0)
+   bad-s3.out: bytes differ (78 vs 0)
+
+== transmission-remote vs canned server (3 data profiles: typical, edge, random; stdout, stderr, exit code, request bodies)
+runs 580  agree 574  differ 6
+class ?  UNCLASSIFIED     runs=3  unclassified
+class A-low  list-tie-order   runs=3  remote.rs print_torrent_list: std::sort translated as sort_unstable_by; rows with equal addedDate come out in another order than libstdc++'s introsort when there are more than 16 torrents (C++ order is unspecified but deterministic); same row set. RULEBOOK std::sort mapping; sibling of DEV show.183
+-- examples: remote tag=UNCLASSIFIED (first 4 of 3)
+  run edge.218: transmission-remote -ne -l
+    rc cpp: 0
+    rc rs : 1
+  run random.176: transmission-remote -ne -l
+    rc cpp: 0
+    rc rs : 1
+  run typical.162: transmission-remote -ne -l
+    rc cpp: 0
+    rc rs : 1
+-- examples: remote tag=list-tie-order (first 4 of 3)
+  run edge.001: transmission-remote -l
+    out cpp:     13*   100%  9007.2 TB  1 days          1.0  1099511627.8   99.9  Queued       café € 日本語.mkv
+    out rs :      7    100%    1.02 kB  1 min      1000000.0     100.0   0.01  Idle         percent%20sign {braces} {0}
+  run edge.139: transmission-remote -t all -l
+    out cpp:     13*   100%  9007.2 TB  1 days          1.0  1099511627.8   99.9  Queued       café € 日本語.mkv
+    out rs :      7    100%    1.02 kB  1 min      1000000.0     100.0   0.01  Idle         percent%20sign {braces} {0}
+  run edge.217: transmission-remote -b -l
+    out cpp:     13*   100%  9007.2 TB  1 days          1.0  1099511627.8   99.9  Queued       café € 日本語.mkv
+    out rs :      7    100%    1.02 kB  1 min      1000000.0     100.0   0.01  Idle         percent%20sign {braces} {0}
+
+== remote.361 (CURLAUTH_ANY): transmission-remote against an authenticating stand-in server
+  server mode none      request log identical (2 requests)
+  server mode basic     request log identical (4 requests)
+  server mode digest    request log identical (4 requests)
+  server mode both      request log identical (4 requests)
+  server mode ntlm-only request log identical (5 requests)
+  C value in the reference image : CURLAUTH_ANY=ffffffffffffffef CURLAUTH_DIGEST_IE=10 sizeof_long=8
+  C value in the dev image       : CURLAUTH_ANY=ffffffffffffffef CURLAUTH_DIGEST_IE=10 sizeof_long=8
+  Rust expression `!(1i64 << 4)`  : CURLAUTH_ANY=ffffffffffffffef
+  result: agree
+
+== session.455 (QueueInterval / SaveInterval)
+  C++ (session.cc compiled): QueueInterval_ms=1000 SaveInterval_ms=360000
+  Rust (session.rs)        : QueueInterval_ms=1000 SaveInterval_ms=360000
+  result: agree
+
+unclassified driver differences: 57
+log: ci-logs/difftest-lib-p4.log
