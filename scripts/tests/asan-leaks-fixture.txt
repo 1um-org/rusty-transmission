@@ -331,3 +331,81 @@ Direct leak of 340 byte(s) in 1 object(s) allocated from:
     #0 0x1000 in malloc (/w/x+0x1)
     #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
     #2 0x3ea in libtransmission::widget::x /w/crates/libtransmission/src/widget.rs
+
+# fixture case (HK-19f): inner #![..] then outer #[cfg(test)] fn: only the fn is test -> harness-test
+Direct leak of 341 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::innerouter::x /w/crates/libtransmission/src/innerouter.rs:3:5
+
+# fixture case (HK-19f): production after it -> rust-project
+Direct leak of 342 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::innerouter::x /w/crates/libtransmission/src/innerouter.rs:4:5
+
+# fixture case (HK-19f): production before an inline mod with inner #![cfg(test)] -> rust-project
+Direct leak of 343 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::innermod::x /w/crates/libtransmission/src/innermod.rs:1:5
+
+# fixture case (HK-19f): inside that mod -> harness-test
+Direct leak of 344 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::innermod::x /w/crates/libtransmission/src/innermod.rs:4:5
+
+# fixture case (HK-19f): production after that mod -> rust-project
+Direct leak of 345 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::innermod::x /w/crates/libtransmission/src/innermod.rs:6:5
+
+# fixture case (HK-19f): #![cfg(test)] at depth 0: whole file -> harness-test
+Direct leak of 346 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::wholetest::x /w/crates/libtransmission/src/wholetest.rs:2:5
+
+# fixture case (HK-19f): before a cfg(test) block-tail macro without `;` -> rust-project
+Direct leak of 347 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::macrotail::x /w/crates/libtransmission/src/macrotail.rs:1:5
+
+# fixture case (HK-19f): cfg(test) println!(..) without `;` -> harness-test
+Direct leak of 348 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::macrotail::x /w/crates/libtransmission/src/macrotail.rs:4:5
+
+# fixture case (HK-19f): production after it -> rust-project
+Direct leak of 349 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::macrotail::x /w/crates/libtransmission/src/macrotail.rs:6:5
+
+# fixture case (HK-19f): cfg(test) m! { .. } without `;` -> harness-test
+Direct leak of 350 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::macrotail::x /w/crates/libtransmission/src/macrotail.rs:9:5
+
+# fixture case (HK-19f): production after it -> rust-project
+Direct leak of 351 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::macrotail::x /w/crates/libtransmission/src/macrotail.rs:11:5
+
+# fixture case (HK-19f): cfg(test) m!(..) without `;` -> harness-test
+Direct leak of 352 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::macrotail::x /w/crates/libtransmission/src/macrotail.rs:14:5
+
+# fixture case (HK-19f): production after it -> rust-project
+Direct leak of 353 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::macrotail::x /w/crates/libtransmission/src/macrotail.rs:16:5

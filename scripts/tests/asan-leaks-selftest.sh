@@ -1,5 +1,5 @@
 #!/bin/sh
-# HK-19 / HK-19r / HK-19e self-test: asan-leaks.py must give every fixture leak the expected class (classification by FILE:LINE
+# HK-19 / HK-19r / HK-19e / HK-19f self-test: asan-leaks.py must give every fixture leak the expected class (classification by FILE:LINE
 # against the fixture source tree scripts/tests/asan-leaks-src, mapped like /w in the container). Exit non-zero on any mismatch.
 # Optional $1: path of the classifier script (default: the one next to this directory), to run an older version on the fixture.
 d=$(cd "$(dirname "$0")" && pwd)
@@ -64,7 +64,20 @@ other	336
 other	337
 other	338
 rust-project	339
-other	340"
+other	340
+harness-test	341
+rust-project	342
+rust-project	343
+harness-test	344
+rust-project	345
+harness-test	346
+rust-project	347
+harness-test	348
+rust-project	349
+harness-test	350
+rust-project	351
+harness-test	352
+rust-project	353"
 summ() { awk '/^== /{c=$2; sub(/:$/,"",c); next} /^ *[0-9][0-9]* obj/{printf "%s\t%d\n", c, $3}' | sort; }
 got=$(echo "$out" | summ)
 want=$(echo "$exp" | sort)

@@ -144,13 +144,29 @@ def _item_end(toks, j):
     else:
         return None
     modname = toks[k + 1][1] if word == 'mod' and k + 1 < len(toks) else None
+    if word != 'macro_rules' and kind == 'brace' and k + 2 < n and toks[k + 1][1] == '!' and word not in ITEM_KW:
+        # macro invocation item/statement: ends at the closing bracket of its argument group (plus a trailing `;`), never later
+        if toks[k + 2][0] != 'p' or toks[k + 2][1] not in '([{': return None
+        d, i = 0, k + 2
+        while i < n:
+            if toks[i][0] == 'p':
+                if toks[i][1] in '([{': d += 1
+                elif toks[i][1] in ')]}':
+                    d -= 1
+                    if d == 0:
+                        if i + 1 < n and toks[i + 1][0] == 'p' and toks[i + 1][1] == ';': i += 1
+                        return i, word, None
+            i += 1
+        return None
     d, i = 0, k
     while i < len(toks):
         t = toks[i]
         if t[0] == 'p':
             v = t[1]
             if v in '([': d += 1
-            elif v in ')]': d -= 1
+            elif v in ')]':
+                d -= 1
+                if d < 0: return None  # ran out of the enclosing group: not an item of ours
             elif v == '{':
                 if kind == 'brace' and d == 0:
                     bd = 0
@@ -162,7 +178,9 @@ def _item_end(toks, j):
                         i += 1
                     return None
                 d += 1
-            elif v == '}': d -= 1
+            elif v == '}':
+                d -= 1
+                if d < 0: return None
             elif v == ';' and d <= 0: return i, word, modname
         i += 1
     return None
@@ -174,11 +192,11 @@ def scan_source(text):
     toks = lex(text)
     if toks is None: return None
     ranges, decls, alld, unp, ntest = [], [], [], None, 0
-    i = 0
+    i, bstack = 0, []  # bstack: token indexes of the open `{` around toks[i]
     while i < len(toks):
         if toks[i][0] == 'p' and toks[i][1] == '#' and i + 1 < len(toks) and (toks[i + 1][1] == '[' or (toks[i + 1][1] == '!' and i + 2 < len(toks) and toks[i + 2][1] == '[')):
             first_line, kinds, inner = toks[i][2], [], toks[i + 1][1] == '!'
-            while i < len(toks) and toks[i][1] == '#' and toks[i][0] == 'p' and i + 1 < len(toks) and (toks[i + 1][1] == '[' or toks[i + 1][1] == '!'):
+            while i < len(toks) and toks[i][1] == '#' and toks[i][0] == 'p' and i + 1 < len(toks) and (toks[i + 1][1] == '[' or toks[i + 1][1] == '!') and (toks[i + 1][1] == '!') == inner:  # a group ends when inner/outer switches
                 e = _attr_end(toks, i)
                 if e is None: return None
                 a = i + (3 if toks[i + 1][1] == '!' else 2)
@@ -187,7 +205,18 @@ def scan_source(text):
             if 'unparsed' in kinds:
                 unp = first_line if unp is None else min(unp, first_line)
             if inner:
-                if 'test' in kinds: ranges.append((first_line, 10 ** 9))  # #![cfg(test)]: the whole file
+                if 'test' in kinds:
+                    if not bstack: ranges.append((first_line, 10 ** 9))  # #![cfg(test)] at depth 0: the whole file
+                    else:  # inside `mod m { #![cfg(test)] .. }`: only that block
+                        bd, q = 0, bstack[-1]
+                        while q < len(toks):
+                            if toks[q][0] == 'p' and toks[q][1] == '{': bd += 1
+                            elif toks[q][0] == 'p' and toks[q][1] == '}':
+                                bd -= 1
+                                if bd == 0: break
+                            q += 1
+                        if q >= len(toks): return None
+                        ranges.append((toks[bstack[-1]][2], toks[q][2]))
                 continue
             path = next((k[5:] for k in kinds if k and k.startswith('path:')), None)
             it = _item_end(toks, i) if i < len(toks) else None
@@ -199,6 +228,9 @@ def scan_source(text):
             continue
         if toks[i][0] == 'id' and toks[i][1] == 'mod' and i + 2 < len(toks) and toks[i + 2][1] == ';':
             alld.append((toks[i + 1][1], None, False))
+        if toks[i][0] == 'p':
+            if toks[i][1] == '{': bstack.append(i)
+            elif toks[i][1] == '}' and bstack: bstack.pop()
         i += 1
     return ranges, decls, unp, alld, ntest
 
