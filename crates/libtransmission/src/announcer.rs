@@ -2658,6 +2658,7 @@ announce_helpers::tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_NONE, now.sat
 //|     }
 }
 //| }
+// [deviation: announcer.660]
 // SAFETY: tor is the live torrent of the tier (checked non-null); the tier reference is no longer used, so the callbacks can re-enter the announcer
 if !tor.is_null() { publish_helpers::dispatch(unsafe { &mut *tor }, events); }
 } }
