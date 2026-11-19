@@ -119,11 +119,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: peer events returned/queued (`Vec<PeerEvent>` from RW-13b) and drained by `Swarm::handle(event, ctx)`; no re-entrant callback.
 - Where: `peer_mgr.rs:2474-2647` (`peer_callback_bt`), `4025-4190` (`on_handshake_done`).
 - High · as RW-15a · RW-15a, RW-13b · n · sonnet · L
+- Status (A73, D-7930): partial (cancel walk drains SentCancel after the walk; pulse residual done (raw `unsafe fn` off the trait); peer_callback_bt drain and on_handshake_done homed to RW-15c (a deferred drain changes when wishlist/torrent see GotBlock/Error/Port; on_handshake_done destroys its caller); unsafe peer_msgs 37->37, peer_mgr 209->209, torrent 171->171, +3 in the new test file; golden tests rw15a+rw15b 9/9 before and after, 4 mutations killed; opus review ACCEPT).
 
 ### RW-15c peer_mgr pulses with `Ctx` + facade references (stage 3; PM-B9 step 2)
 - Design: every pulse/entry `fn x(&mut self, ctx: &mut Ctx)`, timers call `mgr.pulse_*(ctx)` through session-owned closures; `tr_peerMgr*` facade takes `&tr_torrent`/ids (PM-B9 step 2 removes the `unsafe fn` markers of BUG-55b).
 - Where: `peer_mgr.rs:5375-6770`, facade fns.
 - High · as RW-15a · RW-15b, RW-17 · n · sonnet · L
+- Adds (A73, D-7930): peer_callback_bt drain and on_handshake_done from RW-15b; tests for the drained on_sent_cancel and the pulse timeout SentCancel (review gap).
 
 ## Torrent, session, announcer
 
