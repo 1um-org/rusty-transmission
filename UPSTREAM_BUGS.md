@@ -656,7 +656,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-handshake-101
 - upstream: libtransmission/handshake.cc:80
-- rust: crates/libtransmission/src/handshake.rs | 839 (anchor: `// [upstream-bug: UB-handshake-101]`, above `self.pad_b_len_ = ...` in read_yb)
+- rust: crates/libtransmission/src/handshake.rs | 442 (anchor: `// [upstream-bug: UB-handshake-101]`, above `self.pad_b_len_ = ...` in read_yb)
 - kind: logic
 - what: `pad_b_len_` (`uint16_t`) is assigned the read-buffer size (`size_t`), so a buffer of more than 65535 bytes is truncated before the `PadbMaxlen` early-exit check.
 - why-bug: the truncated count can pass the check, and the handshake then discards only the wrapped count instead of rejecting the peer.
@@ -665,7 +665,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-handshake-102
 - upstream: libtransmission/handshake.cc:386
-- rust: crates/libtransmission/src/handshake.rs | 1380 (anchor: `// [upstream-bug: UB-handshake-102]`, above `self.pad_a_len_ = ...` in read_ya)
+- rust: crates/libtransmission/src/handshake.rs | 624 (anchor: `// [upstream-bug: UB-handshake-102]`, above `self.pad_a_len_ = ...` in read_ya)
 - kind: logic
 - what: `pad_a_len_` (`uint16_t`) is assigned the read-buffer size (`size_t`), so a buffer of more than 65535 bytes is truncated before the `PadaMaxlen` early-exit check.
 - why-bug: same as UB-handshake-101: the wrapped count can pass the check and the rest of the buffer is treated as PadA.
@@ -953,7 +953,7 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - UB-peer_msgs-bounds-002 (BUG-04, PW-B5, PW-B6, PW-B8): fixed in audit B03 BUG-04. Metadata piece arithmetic overflows signed i64, request end wraps u32, and piece indices are not range-checked before piece_loc. DEV peer_msgs.466, .467, .471, .472.
 - UB-peer_msgs-ltep-001 (BUG-04, PW-B7): fixed in audit B03 BUG-04. LTEP port and extension ids are narrowed without a range check. DEV peer_msgs.468-.470.
 - UB-handshake-101: fixed in audit (BUG-06, D-1810). The PadB length is saturated to u16::MAX before the PadbMaxlen check, so a buffer of 65536 + n bytes is rejected instead of wrapping to n. Helper tr_handshake::pad_len_from_buffer_size (handshake.rs), test HandshakeTest.padLenFromBufferSizeNoWrap.
-- UB-handshake-102: fixed in audit (BUG-06, D-1810). Same saturation for the PadA length (handshake.rs:1377). Same helper and test.
+- UB-handshake-102: fixed in audit (BUG-06, D-1810). Same saturation for the PadA length (handshake.rs:624). Same helper and test.
 - UB-handshake_test-250: fixed in audit (BUG-06, D-1810). startHandshake hands the result back through Arc<Mutex<Option<Result>>> and every wait in the six result tests is ASSERT_TRUE.
 ## Fixed in audit (BUG-51b, C12)
 - A14-B3 (no UB id filed; the UB-remote-350 tag is not this bug): fixed in audit (BUG-51b, D-1820). Upstream `--ssl` sets CURLOPT_SSL_VERIFYHOST and CURLOPT_SSL_VERIFYPEER to 0 (utils/remote.cc:2402, 2405). Verification is now on by default; TR_REMOTE_SSL_NO_VERIFY=1 restores the old options. Test `ssl_verify_opt_out_only_for_exact_one`. DEV remote.1615.

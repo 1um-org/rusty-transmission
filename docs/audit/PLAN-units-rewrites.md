@@ -87,11 +87,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `fn step(&mut self, io: &mut tr_peerIo, mediator: &dyn Mediator) -> Step { Read(ReadState) | Done(bool) | Retry }`, typed `State` enum; the `extern` trampoline borrows, steps, drops the borrow, then fires `on_done` once; same shape for `on_error`.
 - Where: `handshake.rs` (48 unsafe; `:305-355, 400-2306`).
 - Medium (callback order vs peer_mgr) · 11 HandshakeTest cases, GPe (`--modes handshake`), GS (MSE and plaintext both directions, tracker-smoke-utp) · BUG-06, BUG-08, UNS-09a · y · sonnet · M
+- Status (A59): done (D-6500)
 
 ### RW-13a `peer_msgs` stage 1: typed message writer and ids (peer-wire R4)
 - Design: `#[repr(u8)] enum BtMsg/LtepMsg/MetadataMsg` with `TryFrom<u8>`; messages built as byte vectors by a typed writer replacing the 170-line variadic `protocol_send_message` emulation (`:1993-2232`); `process_peer_message` split per id.
 - Where: `peer_msgs.rs:543, 701-723, 1993-2232, 3225-3700`.
 - Medium · GPe (byte-identical wire), GS · BUG-04, UNS-09b · n · sonnet · M
+- Status (A59): done (D-6520)
 
 ### RW-13b `peer_msgs` stage 2: event queue
 - Design: handlers take `&mut self`, push `tr_peer_event`s into a local `SmallVec`; trampolines (`can_read`, `did_write`, timers) publish after the borrow while holding `keep_alive`; `GotBitfield` re-checked (publishes `&have_`).
