@@ -422,19 +422,27 @@ impl Default for tr_rpc_server__Settings {
 //|     [[nodiscard]] constexpr Settings const& settings() const
 //|     {
 impl tr_rpc_server {
-    pub fn settings(&self) -> Ref<'_, tr_rpc_server__Settings> {
+    pub fn settings(&self) -> tr_rpc_server__Settings {
 //|         return settings_;
-        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_);
+        return self.inner.cfg().settings_.clone();
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr tr_port port() const noexcept
 //|     {
+#[cfg(test)]
+impl tr_rpc_server {
+    /// Test hook (BUG-80): runs `f` while this thread holds the settings guard, as a session-thread HTTP handler does.
+    pub(crate) fn hold_cfg_for_test(&self, f: impl FnOnce()) {
+        let _guard = self.inner.cfg();
+        f();
+    }
+}
 impl tr_rpc_server {
     pub fn port(&self) -> tr_port {
 //|         return settings_.port;
-        return self.inner.cfg.borrow().settings_.port;
+        return self.inner.cfg().settings_.port;
 //|     }
     }
 }
@@ -447,7 +455,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn is_enabled(&self) -> bool {
 //|         return settings_.is_enabled;
-        return self.inner.cfg.borrow().settings_.is_enabled;
+        return self.inner.cfg().settings_.is_enabled;
 //|     }
     }
 }
@@ -460,7 +468,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn is_whitelist_enabled(&self) -> bool {
 //|         return settings_.is_whitelist_enabled;
-        return self.inner.cfg.borrow().settings_.is_whitelist_enabled;
+        return self.inner.cfg().settings_.is_whitelist_enabled;
 //|     }
     }
 }
@@ -470,7 +478,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_whitelist_enabled(&mut self, is_whitelist_enabled: bool) {
 //|         settings_.is_whitelist_enabled = is_whitelist_enabled;
-        self.inner.cfg.borrow_mut().settings_.is_whitelist_enabled = is_whitelist_enabled;
+        self.inner.cfg().settings_.is_whitelist_enabled = is_whitelist_enabled;
 //|     }
     }
 }
@@ -481,23 +489,24 @@ fn nul_terminated_copy(v: &[u8]) -> Vec<u8> {
     c
 }
 impl tr_rpc_server {
+    /// The pointers of the three `*_c_str` getters point into the NUL-terminated copy owned by the server: valid until the next set_whitelist/set_username/set_password (as before; the lock is not held after return).
     pub fn whitelist_c_str(&self) -> *const c_char {
-        self.inner.cfg.borrow().whitelist_c_.as_ptr() as *const c_char
+        self.inner.cfg().whitelist_c_.as_ptr() as *const c_char
     }
     pub fn username_c_str(&self) -> *const c_char {
-        self.inner.cfg.borrow().username_c_.as_ptr() as *const c_char
+        self.inner.cfg().username_c_.as_ptr() as *const c_char
     }
     pub fn get_salted_password_c_str(&self) -> *const c_char {
-        self.inner.cfg.borrow().salted_password_c_.as_ptr() as *const c_char
+        self.inner.cfg().salted_password_c_.as_ptr() as *const c_char
     }
 }
 //|
 //|     [[nodiscard]] constexpr auto const& whitelist() const noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn whitelist(&self) -> Ref<'_, Vec<u8>> {
+    pub fn whitelist(&self) -> Vec<u8> {
 //|         return settings_.whitelist_str;
-        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_.whitelist_str);
+        return self.inner.cfg().settings_.whitelist_str.clone();
 //|     }
     }
 }
@@ -508,9 +517,9 @@ impl tr_rpc_server {
 //|     [[nodiscard]] constexpr auto const& username() const noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn username(&self) -> Ref<'_, Vec<u8>> {
+    pub fn username(&self) -> Vec<u8> {
 //|         return settings_.username;
-        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_.username);
+        return self.inner.cfg().settings_.username.clone();
 //|     }
     }
 }
@@ -523,7 +532,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn is_password_enabled(&self) -> bool {
 //|         return settings_.authentication_required;
-        return self.inner.cfg.borrow().settings_.authentication_required;
+        return self.inner.cfg().settings_.authentication_required;
 //|     }
     }
 }
@@ -534,9 +543,9 @@ impl tr_rpc_server {
 //|     [[nodiscard]] constexpr auto const& get_salted_password() const noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn get_salted_password(&self) -> Ref<'_, Vec<u8>> {
+    pub fn get_salted_password(&self) -> Vec<u8> {
 //|         return settings_.salted_password;
-        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_.salted_password);
+        return self.inner.cfg().settings_.salted_password.clone();
 //|     }
     }
 }
@@ -549,7 +558,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn is_anti_brute_force_enabled(&self) -> bool {
 //|         return settings_.is_anti_brute_force_enabled;
-        return self.inner.cfg.borrow().settings_.is_anti_brute_force_enabled;
+        return self.inner.cfg().settings_.is_anti_brute_force_enabled;
 //|     }
     }
 }
@@ -562,7 +571,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn get_anti_brute_force_limit(&self) -> usize {
 //|         return settings_.anti_brute_force_limit;
-        return self.inner.cfg.borrow().settings_.anti_brute_force_limit;
+        return self.inner.cfg().settings_.anti_brute_force_limit;
 //|     }
     }
 }
@@ -573,7 +582,7 @@ impl tr_rpc_server {
     // [deviation: rpc_server.267] takes usize: the callers validate the int (> 0), so no `as usize` narrowing wraps a negative.
     pub fn set_anti_brute_force_limit(&mut self, limit: usize) {
 //|         settings_.anti_brute_force_limit = limit;
-        self.inner.cfg.borrow_mut().settings_.anti_brute_force_limit = limit;
+        self.inner.cfg().settings_.anti_brute_force_limit = limit;
 //|     }
     }
 }
@@ -584,9 +593,9 @@ impl tr_rpc_server {
 //|     [[nodiscard]] constexpr auto const& url() const noexcept
 //|     {
 impl tr_rpc_server {
-    pub fn url(&self) -> Ref<'_, Vec<u8>> {
+    pub fn url(&self) -> Vec<u8> {
 //|         return settings_.url;
-        return Ref::map(self.inner.cfg.borrow(), |c| &c.settings_.url);
+        return self.inner.cfg().settings_.url.clone();
 //|     }
     }
 }
@@ -602,7 +611,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn socket_mode(&self) -> tr_mode_t {
 //|         return settings_.socket_mode;
-        return self.inner.cfg.borrow().settings_.socket_mode;
+        return self.inner.cfg().settings_.socket_mode;
 //|     }
     }
 }
@@ -670,9 +679,11 @@ struct EvState {
 struct Inner {
     session: *mut tr_session,
     weak_self: Weak<Inner>,
-    cfg: RefCell<Config>,
+    // [deviation: rpc_server.266] BUG-80: a Mutex, not a RefCell: the setters and getters of `tr_rpc_server` run on any thread (tr_sessionSetRPC*, tr_sessionGetSettings, the daemon's save), the HTTP handlers and start_server on the session thread. Locks are short and never held across a libevent call or start_server/stop_server.
+    cfg: Mutex<Config>,
     ev: RefCell<EvState>,
-    login_attempts_: Cell<usize>,
+    // [deviation: rpc_server.266] BUG-80: an atomic, not a Cell: set_anti_brute_force_enabled(false) resets it from any thread
+    login_attempts_: AtomicUsize,
     start_retry_counter: Cell<i32>,
     // [deviation: rpc_server.265] BUG-21 (A05-B6): bumped by every start and stop; a reply closure holds the generation of the start that accepted its request, so a reply to a request of an earlier start is dropped (session thread only)
     generation: Cell<u64>,
@@ -709,7 +720,7 @@ impl Inner {
         Rc::new_cyclic(|weak| Inner {
             session,
             weak_self: weak.clone(),
-            cfg: RefCell::new(Config {
+            cfg: Mutex::new(Config {
                 salted_password_c_: vec![0],
                 username_c_: vec![0],
                 whitelist_c_: vec![0],
@@ -720,10 +731,15 @@ impl Inner {
                 settings_: Default::default(),
             }),
             ev: RefCell::new(EvState { httpd: evhttp_unique_ptr::default(), gencb_arg: std::ptr::null(), start_retry_timer: None }),
-            login_attempts_: Cell::new(0),
+            login_attempts_: AtomicUsize::new(0),
             start_retry_counter: Cell::new(0),
             generation: Cell::new(0),
         })
+    }
+
+    /// The settings guard. A poisoned lock is used as is: every critical section is a plain field update.
+    fn cfg(&self) -> MutexGuard<'_, Config> {
+        self.cfg.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn reply_token(&self) -> ReplyToken {
@@ -783,7 +799,9 @@ pub fn rpc_gzip(content: &[u8]) -> Vec<u8> {
 //|
 //| #include <algorithm>
 // [no-equivalent: #include of C++ standard library]
-use std::cell::{Cell, Ref, RefCell};
+use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::ffi::{c_char, c_void, CStr};
 use std::rc::{Rc, Weak};
 use std::fmt::Display;
@@ -1466,7 +1484,7 @@ drop(response);
 //| void handle_web_client(struct evhttp_request* req, tr_rpc_server const* server)
 //| {
 fn handle_web_client(req: EvRequest, server: &Inner) {
-let web_client_dir = server.cfg.borrow().web_client_dir_.clone();
+let web_client_dir = server.cfg().web_client_dir_.clone();
 //|     if (std::empty(server->web_client_dir_))
 //|     {
 if web_client_dir.is_empty() {
@@ -1495,7 +1513,7 @@ return;
 const Web: &[u8] = sv!("web/");
 //|     auto subpath = std::string_view{ evhttp_request_get_uri(req) }.substr(std::size(server->url()) + std::size(Web));
 let uri = req.uri();
-let url_len = server.cfg.borrow().settings_.url.len();
+let url_len = server.cfg().settings_.url.len();
 let mut subpath: &[u8] = &uri[url_len.wrapping_add(Web.len())..];
 //|
 //|     // remove any trailing query / fragment
@@ -1624,7 +1642,7 @@ fn is_address_allowed(server: &Inner, address: &[u8]) -> bool {
 //|     {
 //|         return true;
 //|     }
-if !server.cfg.borrow().settings_.is_whitelist_enabled {
+if !server.cfg().settings_.is_whitelist_enabled {
     return true;
 }
 //|
@@ -1650,7 +1668,7 @@ let mut addr: Vec<u8> = if native.is_empty() { address_bytes.to_vec() } else { n
 addr.push(0); // [deviation: rpc_server.153]
 //|
 //|     auto const& src = server->whitelist_;
-let cfg = server.cfg.borrow();
+let cfg = server.cfg();
 let src = &cfg.whitelist_;
 //|     return std::any_of(std::begin(src), std::end(src), [&addr](auto const& s) { return tr_wildmat(addr, s.c_str()); });
 return src.iter().any(|s| {
@@ -1684,7 +1702,7 @@ fn isHostnameAllowed(server: &Inner, req: EvRequest) -> bool {
 //|     {
 //|         return true;
 //|     }
-if server.cfg.borrow().settings_.authentication_required {
+if server.cfg().settings_.authentication_required {
     return true;
 }
 //|
@@ -1693,7 +1711,7 @@ if server.cfg.borrow().settings_.authentication_required {
 //|     {
 //|         return true;
 //|     }
-if !server.cfg.borrow().settings_.is_host_whitelist_enabled {
+if !server.cfg().settings_.is_host_whitelist_enabled {
     return true;
 }
 //|
@@ -1735,7 +1753,7 @@ if hostname == &b"localhost"[..] || hostname == &b"localhost."[..] {
 }
 //|
 //|     auto const& src = server->host_whitelist_;
-let cfg = server.cfg.borrow();
+let cfg = server.cfg();
 let src = &cfg.host_whitelist_;
 //|     auto const hostname_sz = tr_urlbuf{ hostname };
 let hostname_sz = tr_urlbuf::new__2((hostname,));
@@ -1767,7 +1785,7 @@ fn is_authorized(server: &Inner, auth_header: Option<&[u8]>) -> bool {
 //|     {
 //|         return true;
 //|     }
-if !server.cfg.borrow().settings_.authentication_required {
+if !server.cfg().settings_.authentication_required {
     return true;
 }
 //|
@@ -1797,7 +1815,7 @@ let username = tr_strv_sep__3(&mut decoded, b':');
 //|     auto const password = decoded;
 let password = decoded;
 //|     return server->username() == username && tr_ssha1_matches(server->settings().salted_password, password);
-let cfg = server.cfg.borrow();
+let cfg = server.cfg();
 return cfg.settings_.username.as_slice() == username && tr_ssha1_matches(&cfg.settings_.salted_password, password);
 //| }
 }
@@ -1857,7 +1875,11 @@ add_clickjacking_prevention_headers(req);
 //|
 //|     if (server->is_anti_brute_force_enabled() && server->login_attempts_ >= server->settings().anti_brute_force_limit)
 //|     {
-if server.cfg.borrow().settings_.is_anti_brute_force_enabled && server.login_attempts_.get() >= server.cfg.borrow().settings_.anti_brute_force_limit {
+let (abf_enabled, abf_limit) = {
+    let cfg = server.cfg();
+    (cfg.settings_.is_anti_brute_force_enabled, cfg.settings_.anti_brute_force_limit)
+};
+if abf_enabled && server.login_attempts_.load(Ordering::Relaxed) >= abf_limit {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
@@ -1907,9 +1929,9 @@ tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (failed auth
 req.add_header(c"WWW-Authenticate", b"Basic realm=\"Transmission\"");
 //|         if (server->is_anti_brute_force_enabled())
 //|         {
-if server.cfg.borrow().settings_.is_anti_brute_force_enabled {
+if server.cfg().settings_.is_anti_brute_force_enabled {
 //|             ++server->login_attempts_;
-server.login_attempts_.set(server.login_attempts_.get() + 1);
+server.login_attempts_.fetch_add(1, Ordering::Relaxed);
 //|         }
 }
 //|
@@ -1921,14 +1943,14 @@ return;
 }
 //|
 //|     server->login_attempts_ = 0;
-server.login_attempts_.set(0);
+server.login_attempts_.store(0, Ordering::Relaxed);
 //|
 //|     auto const* const uri = evhttp_request_get_uri(req);
 let uri = req.uri();
 //|     auto const uri_sv = std::string_view{ uri };
 let uri_sv: &[u8] = &uri; // [deviation: rpc_server.150]
 //|     auto const location = tr_strv_starts_with(uri_sv, server->url()) ? uri_sv.substr(std::size(server->url())) : ""sv;
-let url = server.cfg.borrow().settings_.url.clone();
+let url = server.cfg().settings_.url.clone();
 let location: &[u8] = if tr_strv_starts_with__2(uri_sv, url.as_slice()) { &uri_sv[url.len()..] } else { &[] };
 //|
 //|     if (std::empty(location) || location == "web"sv)
@@ -2250,16 +2272,16 @@ if httpd.is_null() {
     unsafe { tr_libevent_sys::evhttp_set_allowed_methods(httpd, (tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_GET | tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_POST | tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_OPTIONS) as u16) };
 //|
 //|     auto const address = server->get_bind_address();
-    let address = self.cfg.borrow().bind_address();
+    let address = self.cfg().bind_address();
 //|     auto const port = server->port();
-    let port = self.cfg.borrow().settings_.port;
+    let port = self.cfg().settings_.port;
 //|
 //|     bool const success = server->bind_address_->is_unix_addr() ?
 //|         bindUnixSocket(base, httpd, address.c_str(), server->settings().socket_mode) :
 //|         (tr_evhttp_bind_socket(httpd, address.c_str(), port.host()) != -1);
     let address_c = address.c_str();
     let (is_unix, socket_mode) = {
-        let cfg = self.cfg.borrow();
+        let cfg = self.cfg();
         (cfg.bind_address_.is_unix_addr(), cfg.settings_.socket_mode)
     };
     let success = if is_unix {
@@ -2271,7 +2293,7 @@ if httpd.is_null() {
     };
 //|
 //|     auto const addr_port_str = server->bind_address_->to_string(port);
-    let addr_port_str = self.cfg.borrow().bind_address_.to_string(port);
+    let addr_port_str = self.cfg().bind_address_.to_string(port);
 //|
 //|     if (!success)
 //|     {
@@ -2369,7 +2391,7 @@ fn stop_server(&self) {
     }
 //|
 //|     auto const address = server->get_bind_address();
-    let address = self.cfg.borrow().bind_address();
+    let address = self.cfg().bind_address();
 //|
 //|     httpd.reset();
     drop(httpd);
@@ -2380,7 +2402,7 @@ fn stop_server(&self) {
 //|
 //|     if (server->bind_address_->is_unix_addr())
 //|     {
-    let is_unix = self.cfg.borrow().bind_address_.is_unix_addr();
+    let is_unix = self.cfg().bind_address_.is_unix_addr();
     if is_unix {
 //|         unlink(address.c_str() + std::size(TrUnixSocketPrefix));
         let address_c = address.c_str();
@@ -2394,7 +2416,7 @@ fn stop_server(&self) {
 //|             fmt::runtime(_("Stopped listening for RPC and Web requests on '{address}'")),
 //|             fmt::arg("address", server->bind_address_->to_string(server->port()))));
     let addr_port_str = {
-        let cfg = self.cfg.borrow();
+        let cfg = self.cfg();
         cfg.bind_address_.to_string(cfg.settings_.port)
     };
     tr_logAddInfo!(shim::fmt_runtime(__!(b"Stopped listening for RPC and Web requests on '{address}'"), &[("address", &shim::B(&addr_port_str))])); // [deviation: rpc_server.151]
@@ -2408,7 +2430,7 @@ impl Inner {
 fn restart_server(&self) {
 //|     if (server->is_enabled())
 //|     {
-    if self.cfg.borrow().settings_.is_enabled {
+    if self.cfg().settings_.is_enabled {
 //|         stop_server(server);
         self.stop_server();
 //|         start_server(server);
@@ -2458,7 +2480,7 @@ fn parse_whitelist(whitelist: &[u8]) -> Vec<Vec<u8>> {
 impl tr_rpc_server {
     pub fn set_enabled(&mut self, is_enabled: bool) {
 //|     settings_.is_enabled = is_enabled;
-        self.inner.cfg.borrow_mut().settings_.is_enabled = is_enabled;
+        self.inner.cfg().settings_.is_enabled = is_enabled;
 //|
 //|     session->run_in_session_thread(
 //|         [this]()
@@ -2473,7 +2495,7 @@ impl tr_rpc_server {
 //|             }
 //|         });
         self.inner.run_in_session(|server| {
-            let enabled = server.cfg.borrow().settings_.is_enabled;
+            let enabled = server.cfg().settings_.is_enabled;
             if !enabled {
                 server.stop_server();
             } else {
@@ -2492,12 +2514,12 @@ impl tr_rpc_server {
 //|     {
 //|         return;
 //|     }
-        if self.inner.cfg.borrow().settings_.port == port {
+        if self.inner.cfg().settings_.port == port {
             return;
         }
 //|
 //|     settings_.port = port;
-        self.inner.cfg.borrow_mut().settings_.port = port;
+        self.inner.cfg().settings_.port = port;
 //|
 //|     if (is_enabled())
 //|     {
@@ -2515,7 +2537,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_url(&mut self, url: &[u8]) {
 //|     settings_.url = url;
-        self.inner.cfg.borrow_mut().settings_.url = url.to_vec();
+        self.inner.cfg().settings_.url = url.to_vec();
 //|     tr_logAddDebug(fmt::format("setting our URL to '{:s}'", url));
         // [deviation: rpc_server.202] fmt::format becomes bformat! with positional args
         tr_logAddDebug!(bformat!("setting our URL to '{}'", shim::B(url)));
@@ -2528,7 +2550,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_whitelist(&mut self, whitelist: &[u8]) {
 //|     settings_.whitelist_str = whitelist;
-        let mut guard = self.inner.cfg.borrow_mut();
+        let mut guard = self.inner.cfg();
         let cfg = &mut *guard;
         cfg.settings_.whitelist_str = whitelist.to_vec();
         cfg.whitelist_c_ = nul_terminated_copy(&cfg.settings_.whitelist_str); // [deviation: rpc_server.251]
@@ -2545,7 +2567,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_username(&mut self, username: &[u8]) {
 //|     settings_.username = username;
-        let mut guard = self.inner.cfg.borrow_mut();
+        let mut guard = self.inner.cfg();
         let cfg = &mut *guard;
         cfg.settings_.username = username.to_vec();
         cfg.username_c_ = nul_terminated_copy(&cfg.settings_.username); // [deviation: rpc_server.251]
@@ -2563,7 +2585,7 @@ impl tr_rpc_server {
 //|     auto const is_salted = tr_ssha1_test(password);
         let is_salted = tr_ssha1_test(password);
 //|     settings_.salted_password = is_salted ? password : tr_ssha1(password);
-        let mut guard = self.inner.cfg.borrow_mut();
+        let mut guard = self.inner.cfg();
         let cfg = &mut *guard;
         cfg.settings_.salted_password = if is_salted { password.to_vec() } else { tr_ssha1(password) };
         cfg.salted_password_c_ = nul_terminated_copy(&cfg.settings_.salted_password); // [deviation: rpc_server.251]
@@ -2580,7 +2602,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_password_enabled(&mut self, enabled: bool) {
 //|     settings_.authentication_required = enabled;
-        self.inner.cfg.borrow_mut().settings_.authentication_required = enabled;
+        self.inner.cfg().settings_.authentication_required = enabled;
 //|     tr_logAddDebug(fmt::format("setting password-enabled to '{}'", enabled));
         // [deviation: rpc_server.205] fmt::format becomes bformat! with positional args
         tr_logAddDebug!(bformat!("setting password-enabled to '{}'", enabled));
@@ -2593,7 +2615,7 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn get_bind_address(&self) -> Vec<u8> {
 //|     return bind_address_->to_string();
-        return self.inner.cfg.borrow().bind_address();
+        return self.inner.cfg().bind_address();
 //| }
     }
 }
@@ -2603,13 +2625,13 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     pub fn set_anti_brute_force_enabled(&mut self, enabled: bool) {
 //|     settings_.is_anti_brute_force_enabled = enabled;
-        self.inner.cfg.borrow_mut().settings_.is_anti_brute_force_enabled = enabled;
+        self.inner.cfg().settings_.is_anti_brute_force_enabled = enabled;
 //|
 //|     if (!enabled)
 //|     {
         if !enabled {
 //|         login_attempts_ = 0;
-            self.inner.login_attempts_.set(0);
+            self.inner.login_attempts_.store(0, Ordering::Relaxed);
 //|     }
         }
 //| }
@@ -2645,16 +2667,16 @@ impl tr_rpc_server {
     pub fn load(&mut self, settings: tr_rpc_server__Settings) -> bool {
         let mut want_start = false;
 //|     settings_ = std::move(settings);
-        self.inner.cfg.borrow_mut().settings_ = settings;
+        self.inner.cfg().settings_ = settings;
 //|
 //|     if (!tr_strv_ends_with(settings_.url, '/'))
 //|     {
-        let needs_slash = !tr_strv_ends_with__2(&self.inner.cfg.borrow().settings_.url, b'/');
+        let needs_slash = !tr_strv_ends_with__2(&self.inner.cfg().settings_.url, b'/');
         if needs_slash {
 //|         settings_.url = fmt::format("{:s}/", settings_.url);
             // [deviation: rpc_server.206] fmt::format("{:s}/") becomes bformat!
             {
-                let mut cfg = self.inner.cfg.borrow_mut();
+                let mut cfg = self.inner.cfg();
                 let url = bformat!("{}/", shim::B(&cfg.settings_.url));
                 cfg.settings_.url = url;
             }
@@ -2663,28 +2685,28 @@ impl tr_rpc_server {
 //|
 //|     host_whitelist_ = parse_whitelist(settings_.host_whitelist_str);
         {
-            let mut cfg = self.inner.cfg.borrow_mut();
+            let mut cfg = self.inner.cfg();
             let parsed = parse_whitelist(&cfg.settings_.host_whitelist_str);
             cfg.host_whitelist_ = parsed;
         }
 //|     set_password_enabled(settings_.authentication_required);
-        let authentication_required = self.inner.cfg.borrow().settings_.authentication_required;
+        let authentication_required = self.inner.cfg().settings_.authentication_required;
         self.set_password_enabled(authentication_required);
 //|     set_whitelist(settings_.whitelist_str);
         // [deviation: rpc_server.207] the stored value is cloned before each setter call (the setter takes &mut self; the C++ view is copied)
-        let whitelist_str = self.inner.cfg.borrow().settings_.whitelist_str.clone();
+        let whitelist_str = self.inner.cfg().settings_.whitelist_str.clone();
         self.set_whitelist(&whitelist_str);
 //|     set_username(settings_.username);
-        let username = self.inner.cfg.borrow().settings_.username.clone();
+        let username = self.inner.cfg().settings_.username.clone();
         self.set_username(&username);
 //|     set_password(settings_.salted_password);
-        let salted_password = self.inner.cfg.borrow().settings_.salted_password.clone();
+        let salted_password = self.inner.cfg().settings_.salted_password.clone();
         self.set_password(&salted_password);
 //|
 //|     if (!bind_address_->from_string(settings_.bind_address_str))
 //|     {
         let bind_ok = {
-            let mut guard = self.inner.cfg.borrow_mut();
+            let mut guard = self.inner.cfg();
             let cfg = &mut *guard;
             cfg.bind_address_.from_string(&cfg.settings_.bind_address_str)
         };
@@ -2696,18 +2718,18 @@ impl tr_rpc_server {
 //|                     "The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'")),
 //|                 fmt::arg("key", tr_quark_get_string_view(TR_KEY_rpc_bind_address)),
 //|                 fmt::arg("value", settings_.bind_address_str)));
-            tr_logAddWarn!(shim::fmt_runtime(__!(b"The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'"), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address))), ("value", &shim::B(&self.inner.cfg.borrow().settings_.bind_address_str))])); // [deviation: rpc_server.151]
+            tr_logAddWarn!(shim::fmt_runtime(__!(b"The '{key}' setting is '{value}' but must be an IPv4 or IPv6 address or a Unix socket path. Using default value '0.0.0.0'"), &[("key", &shim::B(tr_quark_get_string_view(TR_KEY_rpc_bind_address))), ("value", &shim::B(&self.inner.cfg().settings_.bind_address_str))])); // [deviation: rpc_server.151]
 //|     }
         }
 //|
 //|     if (bind_address_->is_unix_addr())
 //|     {
-        let is_unix = self.inner.cfg.borrow().bind_address_.is_unix_addr();
+        let is_unix = self.inner.cfg().bind_address_.is_unix_addr();
         if is_unix {
 //|         set_whitelist_enabled(false);
             self.set_whitelist_enabled(false);
 //|         settings_.is_host_whitelist_enabled = false;
-            self.inner.cfg.borrow_mut().settings_.is_host_whitelist_enabled = false;
+            self.inner.cfg().settings_.is_host_whitelist_enabled = false;
 //|     }
         }
 //|     if (this->is_enabled())
@@ -2715,10 +2737,10 @@ impl tr_rpc_server {
         if self.is_enabled() {
 //|         auto const rpc_uri = bind_address_->to_string(port()) + settings_.url;
             let mut rpc_uri = {
-                let cfg = self.inner.cfg.borrow();
+                let cfg = self.inner.cfg();
                 cfg.bind_address_.to_string(cfg.settings_.port)
             };
-            rpc_uri.extend_from_slice(&self.inner.cfg.borrow().settings_.url);
+            rpc_uri.extend_from_slice(&self.inner.cfg().settings_.url);
 //|         tr_logAddInfo(fmt::format(fmt::runtime(_("Serving RPC and Web requests on {address}")), fmt::arg("address", rpc_uri)));
             tr_logAddInfo!(shim::fmt_runtime(__!(b"Serving RPC and Web requests on {address}"), &[("address", &shim::B(&rpc_uri))])); // [deviation: rpc_server.151]
 //|         session->run_in_session_thread(start_server, this);
@@ -2754,7 +2776,7 @@ impl tr_rpc_server {
 //|
 //|     if (!std::empty(web_client_dir_))
 //|     {
-        let web_client_dir = self.inner.cfg.borrow().web_client_dir_.clone();
+        let web_client_dir = self.inner.cfg().web_client_dir_.clone();
         if !web_client_dir.is_empty() {
 //|         tr_logAddInfo(
 //|             fmt::format(fmt::runtime(_("Serving RPC and Web requests from '{path}'")), fmt::arg("path", web_client_dir_)));
@@ -2881,8 +2903,8 @@ mod rw23_tests {
         assert!(inner.ev.borrow().gencb_arg.is_null());
         assert!(inner.ev.borrow().start_retry_timer.is_none());
         assert_eq!(inner.start_retry_counter.get(), 0);
-        assert_eq!(inner.login_attempts_.get(), 0);
-        assert!(!inner.cfg.borrow().settings_.is_enabled);
+        assert_eq!(inner.login_attempts_.load(Ordering::Relaxed), 0);
+        assert!(!inner.cfg().settings_.is_enabled);
     }
 
     #[test]
