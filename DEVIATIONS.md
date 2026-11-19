@@ -2155,3 +2155,45 @@ DEV net.030 | crates/libtransmission/src/net.rs | 733, 807 | p6-refactor | libtr
 DEV net.031 | crates/libtransmission/src/net.rs | 2154, 2192, 2503 | p6-refactor | libtransmission/net.cc:485, libtransmission/net.cc:511, libtransmission/net.cc:718 | RW-08 (C58, D-6440): from_string and display_name are std ports of libevent's own evutil_parse_sockaddr_port, inet_pton and inet_ntop (the bundled libevent has EVENT__HAVE_INET_NTOP/PTON 0, so its internal code is the oracle, not glibc); no observable change, pinned by rw08_from_string_table and rw08_display_name_* tests.
 DEV tr_lpd.205 | crates/libtransmission/src/tr_lpd.rs | 940 | p6-refactor | libtransmission/tr-lpd.cc:363 | RW-08 (C58, D-6440): imr_interface takes the bind address through v4_in_addr, so it is the address only when it is IPv4 and INADDR_ANY (0) otherwise; upstream reads addr4 of whatever bind_address(TR_AF_INET) returns; unreachable with the session mediator.
 DEV peer_mgr.667 | crates/libtransmission/src/peer_mgr.rs | 2193 | p6-fix | libtransmission/peer-mgr.cc:1 | RW-14 order note (behaviour-preserving): the wishlist is reached through direct swarm calls (wishlist_notify) instead of observers; the four torrent-signal handlers (files wanted, priority, sequential download x2) are registered at swarm construction, so they run before observers registered later (no other production observer of these signals exists, here or upstream); in got_bad_piece the wishlist update now comes before the TR_ANN_CORRUPT announce (the announce does not touch the wishlist).
+DEV web.601 | crates/libtransmission/src/web.rs | 452 | p6-refactor | libtransmission/web.cc:729 | `Multi::new` / `Easy2::new` assert non-null; the BUG-40 "curl_multi_init failed" log-and-fail path of web.027 is gone (out-of-memory only).
+DEV web.603 | crates/libtransmission/src/web.rs | 359 | replaced-library | libtransmission/web.cc:584 | SOCKOPTFUNCTION replaced by the crate's open_socket hook (socket2) (RW-09, B60).
+DEV web.604 | crates/libtransmission/src/web.rs | 351 | replaced-library | libtransmission/web.cc:515 | partial-content check reads the status of the latest header line instead of `CURLINFO_RESPONSE_CODE` (RW-09, B60).
+DEV web.605 | crates/libtransmission/src/web.rs | 529 | replaced-library | libtransmission/web.cc:626 | CURLOPT_TIMEOUT -> TIMEOUT_MS via `timeout(Duration)`; verbose output formatted by the crate's debug callback (RW-09, B60).
+DEV web.607 | crates/libtransmission/src/web.rs | 493 | p6-fix | libtransmission/web.cc:772 | libcurl refusing `curl_multi_add_handle` ends the task at once (RW-09, B60).
+WITHDRAWN web.001 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.002 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.003 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.004 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.005 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.006 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.007 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.008 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.009 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.010 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.011 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.013 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.014 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.015 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.016 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.017 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.018 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.019 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.020 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.021 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.022 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.023 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.024 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.025 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.026 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.027 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+WITHDRAWN web.028 | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code
+CORRECTION web.027 | the null curl_multi_init part is withdrawn by DEV web.601 (Multi::new asserts non-null); the tag itself is removed with the rewrite (RW-09, B60).
+WITHDRAWN show.186 | RW-09 (B60): tr_web::create returns the owned Box, so show.rs has no unwrap; tag removed from the code
+CORRECTION show.185 | RW-09 (B60): the fetch options are built with tr_web__FetchOptions::with_closure (the 4-arg compat new and the user data slot are gone)
+CORRECTION announcer_http.117 | RW-09 (B60): the curl version is read through tr_web::curl_version_num() (tr_web__Impl is gone); same value
+WITHDRAWN webseed.002 | superseded by RW-10 (B60): the block data is a Vec<u8> moved into the step, no Box<Cache__BlockData> leak; tag removed from the code
+WITHDRAWN webseed.007 | superseded by RW-10 (B60): the methods are safe &mut self methods returning Steps that run after the borrow; no unsafe fn receivers; tag removed from the code
+WITHDRAWN webseed.008 | superseded by RW-10 (B60): the task functions are methods of tr_webseed_impl keyed by TaskKey; tag removed from the code
+WITHDRAWN webseed.012 | superseded by RW-10 (B60): the raw torrent pointer is read once (tr_webseed_impl::new takes it as the swarm passes it); tag removed from the code
+CORRECTION webseed.009 | RW-10 (B60): the lock is taken with RecursiveRawGuard::new(session_mutex Arc) (the Arc is cloned once in new), no raw tr_session::unique_lock
+CORRECTION webseed.010 | RW-10 (B60): the lock is taken with RecursiveRawGuard::new(session_mutex Arc) (the Arc is cloned once in new), no raw tr_session::unique_lock

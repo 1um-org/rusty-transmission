@@ -70,11 +70,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `web.rs:429-2219`; `utils.rs` curl init `:1622-1717`; session mediator `session.rs:3644-3645, 4310-4371, 8120`.
 - PORT-01: this unit also takes the curl `setopt` sites with `long` arguments (PORT-01 in `docs/audit/PLAN-units-rustify-dc.md`): typed `c_long` or the curl crate's setter, never i64.
 - Medium (pause/resume, deadline, connection reuse) · web_test, GS (tracker-smoke, u7-trk-*, u7-ws-*, u8-*), GRPC (by-URL, blocklist-update, port-test), GDC smoke; shutdown repro of BUG-54 unchanged · UNS-06, BUG-40, BUG-54, UNS-00 · n · sonnet · L
+- Status (B60, D-6601): done (web.rs on the curl crate; DEV web.601, 603-605, 607; unsafe web.rs 170 -> 10; reviewed twice, ACCEPT).
 
 ### RW-10 `webseed.rs` (net-web R2; U12 carry-over, D-607)
 - Design: `tr_webseed_impl { tor_id, tasks: Slab-like Vec<Option<Task>> + free list (no new crate) }`; fetch callbacks capture `(SessionPtr, tor_id, webseed key, task key)` and re-resolve on the session thread; `got_piece_data`/`on_rejection`/`request_blocks(&mut self) -> Vec<tr_peer_event>` published after the borrow; curl-thread data callback sends `(task key, n)` resolved under the session lock. Real raw-pointer removal (not block merging; D-607 lesson).
 - Where: `webseed.rs:150-1272` (91 unsafe).
 - Medium (throughput, accounting) · GS (u7-ws-*), peer_mgr tests, torrent_metainfo/magnet webseed paths, new Miri webseed unit test · RW-09, BUG-42, UNS-04 · y · sonnet · L
+- Status (B60, D-6602): done (webseed.rs slab and Core rewrite; unsafe webseed.rs 92 -> 13; reviewed, two fix-ups, ACCEPT; open: no Miri webseed test, Drop without the session lock).
 
 ### RW-28 `tr_upnpPulse` (dht-udp R4)
 - Design: `enum UpnpState` with exhaustive match, per-state methods, `Proto::{Tcp,Udp}` loop, one error-log helper; `tr_upnp` owned as `Box`.
