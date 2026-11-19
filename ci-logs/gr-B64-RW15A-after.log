@@ -1,0 +1,12 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.43s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/ed73507d1d171429/out/libtransmission-ed73507d1d171429)
+
+running 4 tests
+test tests::rw15a_regress::SessionTest_rw15a_swarm_after_removal_starts_empty ... ok
+test tests::rw15a_regress::SessionTest_rw15a_two_swarms_independent_and_doomed_removal ... ok
+test tests::rw15a_regress::SessionTest_rw15a_wishlist_mediator_answers ... ok
+test tests::rw15a_regress::SessionTest_rw15a_new_torrent_has_empty_swarm ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1217 filtered out; finished in 1.44s
+

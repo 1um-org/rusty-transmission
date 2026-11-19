@@ -153,7 +153,7 @@ TEST_F!(
         unsafe {
             EXPECT_EQ!(0usize, tr_peerMgrAddPex(tor, TR_PEER_FROM_PEX, &[]));
             EXPECT_EQ!(3usize, tr_peerMgrAddPex(tor, TR_PEER_FROM_PEX, &pexes));
-            let stats = tr_swarmGetStats((*tor).swarm);
+            let stats = tr_swarmGetStats((*tor).swarm_ptr());
             EXPECT_EQ!(
                 3usize,
                 stats

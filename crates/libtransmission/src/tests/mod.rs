@@ -391,5 +391,6 @@ pub mod c30_tor_regress;
 pub mod c37_regress;
 pub mod c40_regress;
 pub mod rw10_webseed_golden;
+pub mod rw15a_regress;
 pub mod rw27_regress;
 pub mod tb17_regress;

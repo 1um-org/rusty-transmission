@@ -1994,18 +1994,15 @@ pub type tr_swarm__Pool = BTreeMap<tr_socket_address, PeerInfoPtr>;
 //|     public:
 // [no-equivalent: access specifier]
 //|         explicit WishlistMediator(tr_swarm& swarm)
-impl tr_swarm__WishlistMediator {
-// [deviation: peer_mgr.602]
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn new(swarm: *mut tr_swarm) -> Self {
-let mut this = Self {
+impl tr_swarm__WishlistMediator<'_> {
+// [deviation: peer_mgr.602] RW-15a: the mediator is a short-lived view built from the swarm's fields (BUG-11c rest): it holds `&tr_torrent` and shared borrows of the peers and webseeds, no raw pointers
+pub fn new(swarm: &tr_swarm) -> tr_swarm__WishlistMediator<'_> {
+let this = tr_swarm__WishlistMediator {
 //|             : tor_{ *swarm.tor }
-// SAFETY: swarm is the live swarm under construction, reached only as a place expression (D-070..D-072)
-tor_: unsafe { (*swarm).tor },
+tor_: swarm.tor_ref(),
 //|             , swarm_{ swarm }
-swarm_: swarm,
+peers_: &swarm.peers,
+webseeds_: &swarm.webseeds,
 };
 //|         {
 //|         }
@@ -2086,13 +2083,13 @@ this
 //|         tr_swarm& swarm_;
 // [no-equivalent: field; see struct tr_swarm__WishlistMediator below]
 //|     };
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-pub struct tr_swarm__WishlistMediator {
-    tor_: *mut tr_torrent,
-    swarm_: *mut tr_swarm,
+#[derive(Clone, Copy)]
+pub struct tr_swarm__WishlistMediator<'a> {
+    tor_: &'a tr_torrent,
+    peers_: &'a tr_swarm__Peers,
+    webseeds_: &'a Vec<Option<Box<dyn tr_webseed__virtual>>>,
 }
-impl Wishlist__Mediator for tr_swarm__WishlistMediator {
+impl Wishlist__Mediator for tr_swarm__WishlistMediator<'_> {
     fn client_has_block(&self, block: tr_block_index_t) -> bool {
         tr_swarm__WishlistMediator::client_has_block(self, block)
     }
@@ -2158,7 +2155,6 @@ tor: tor_in,
 //|         , tags_{ {
 webseeds: Vec::new(),
 peers: Vec::new(),
-wishlist_mediator: tr_swarm__WishlistMediator { tor_: null_mut(), swarm_: null_mut() },
 wishlist: None,
 connectable_pool: BTreeMap::new(),
 // [deviation: peer_mgr.500]
@@ -2170,7 +2166,6 @@ pool_is_all_upload_only_: Cell::new(None),
 //|               tor_in->done_.observe([this](tr_torrent*, bool) { on_torrent_done(); }),
 // SAFETY: this_ptr comes from Box::into_raw above and stays valid until Box::from_raw at the end; tor outlives the swarm, as in upstream
 unsafe {
-(*this_ptr).wishlist_mediator = tr_swarm__WishlistMediator::new(this_ptr);
 // [deviation: peer_mgr.658] the port getter captures the session once at construction (BUG-03), not re-read through the swarm
 let session: *mut tr_session = (*tor_in).session;
 (*this_ptr).get_client_advertised_port = Box::new(move || (*session).advertisedPeerPort());
@@ -2231,6 +2226,12 @@ TR_ASSERT!(self.peers.is_empty());
 //|
 //|     [[nodiscard]] uint16_t count_active_webseeds(uint64_t now) const noexcept
 //|     {
+impl tr_swarm {
+/// RW-15a: the torrent this swarm belongs to, as a shared reference (it outlives the swarm; one `unsafe` for all mediator reads).
+pub fn tor_ref<'a>(&self) -> &'a tr_torrent {
+    // SAFETY: tor is live for the swarm's lifetime, as in upstream (the swarm is removed from the manager when the torrent is freed)
+    unsafe { &*self.tor }
+} }
 impl tr_swarm {
 pub fn count_active_webseeds(&self, now: u64) -> u16 {
 //|         if (!tor->is_running() || tor->is_done())
@@ -2818,7 +2819,8 @@ let lock = self.session_lock();
 self.stop();
 //|         tor->swarm = nullptr;
 // SAFETY: tor is live for the swarm's lifetime, as in upstream
-unsafe { (*self.tor).swarm = null_mut(); }
+// RW-15a: the swarm leaves the manager's lookup (it stays alive until remove_swarm after the emit)
+unsafe { (*self.manager).detach_swarm((*self.tor).id()); }
 //|         delete this;
 // [deviation: peer_mgr.153] [deviation: peer_mgr.657] the swarm is NOT freed here: it is still inside the doomed_ emit; freeTorrent drops it after the emit returns (BUG-01)
 //|     }
@@ -3292,7 +3294,6 @@ pub struct tr_swarm {
     optimistic: *mut dyn tr_peerMsgs__virtual,
     connectable_pool: tr_swarm__Pool,
     wishlist: Option<Box<Wishlist>>,
-    wishlist_mediator: tr_swarm__WishlistMediator,
     peers: tr_swarm__Peers,
     webseeds: Vec<Option<Box<dyn tr_webseed__virtual>>>,
     tor: *mut tr_torrent,
@@ -3306,57 +3307,57 @@ pub struct tr_swarm {
 //|
 //| bool tr_swarm::WishlistMediator::client_has_block(tr_block_index_t block) const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn client_has_block(&self, block: tr_block_index_t) -> bool {
 //|     return tor_.has_block(block);
 // SAFETY: tor_ is the live torrent of the swarm that owns this mediator, as in upstream
-unsafe { (*self.tor_).has_block(block) }
+self.tor_.has_block(block)
 //| }
 } }
 //|
 //| bool tr_swarm::WishlistMediator::client_has_piece(tr_piece_index_t piece) const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn client_has_piece(&self, piece: tr_piece_index_t) -> bool {
 //|     return tor_.has_blocks(block_span(piece));
 // SAFETY: tor_ is the live torrent of the swarm that owns this mediator, as in upstream
-unsafe { (*self.tor_).has_blocks(self.block_span(piece)) }
+self.tor_.has_blocks(self.block_span(piece))
 //| }
 } }
 //|
 //| bool tr_swarm::WishlistMediator::client_wants_piece(tr_piece_index_t piece) const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn client_wants_piece(&self, piece: tr_piece_index_t) -> bool {
 //|     return tor_.piece_is_wanted(piece);
 // SAFETY: tor_ is the live torrent of the swarm that owns this mediator, as in upstream
-unsafe { (*self.tor_).piece_is_wanted(piece) }
+self.tor_.piece_is_wanted(piece)
 //| }
 } }
 //|
 //| bool tr_swarm::WishlistMediator::is_sequential_download() const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn is_sequential_download(&self) -> bool {
 //|     return tor_.is_sequential_download();
 // SAFETY: tor_ is the live torrent of the swarm that owns this mediator, as in upstream
-unsafe { (*self.tor_).is_sequential_download() }
+self.tor_.is_sequential_download()
 //| }
 } }
 //|
 //| tr_piece_index_t tr_swarm::WishlistMediator::sequential_download_from_piece() const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn sequential_download_from_piece(&self) -> tr_piece_index_t {
 //|     return tor_.sequential_download_from_piece();
 // SAFETY: tor_ is the live torrent of the swarm that owns this mediator, as in upstream
-unsafe { (*self.tor_).sequential_download_from_piece() }
+self.tor_.sequential_download_from_piece()
 //| }
 } }
 //|
 //| size_t tr_swarm::WishlistMediator::count_piece_replication(tr_piece_index_t piece) const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn count_piece_replication(&self, piece: tr_piece_index_t) -> usize {
 //|     auto const op = [piece](size_t acc, auto const& peer)
 //|     {
@@ -3364,42 +3365,41 @@ pub fn count_piece_replication(&self, piece: tr_piece_index_t) -> usize {
 //|     };
 //|     return std::accumulate(std::begin(swarm_.peers), std::end(swarm_.peers), size_t{}, op) +
 //|         std::accumulate(std::begin(swarm_.webseeds), std::end(swarm_.webseeds), size_t{}, op);
-// SAFETY: swarm_ is the live swarm that owns this mediator, as in upstream
+// SAFETY: the peers are live peer objects of the swarm this view borrows from, as in upstream
 unsafe {
-let swarm: &tr_swarm = &*self.swarm_;
-let from_peers: usize = swarm.peers.iter().fold(0usize, |acc, peer| acc.wrapping_add(usize::from((*(peer.get_unsized() as *mut dyn tr_peer__virtual)).has_piece(piece))));
-let from_webseeds: usize = swarm.webseeds.iter().fold(0usize, |acc, webseed| acc.wrapping_add(usize::from((&**webseed.as_ref().unwrap() as &dyn tr_peer__virtual).has_piece(piece))));
+let from_peers: usize = self.peers_.iter().fold(0usize, |acc, peer| acc.wrapping_add(usize::from((*(peer.get_unsized() as *mut dyn tr_peer__virtual)).has_piece(piece))));
+let from_webseeds: usize = self.webseeds_.iter().fold(0usize, |acc, webseed| acc.wrapping_add(usize::from((&**webseed.as_ref().unwrap() as &dyn tr_peer__virtual).has_piece(piece))));
 from_peers.wrapping_add(from_webseeds)
 //| }
 } } }
 //|
 //| tr_block_span_t tr_swarm::WishlistMediator::block_span(tr_piece_index_t piece) const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn block_span(&self, piece: tr_piece_index_t) -> tr_block_span_t {
 //|     return tor_.block_span_for_piece(piece);
 // SAFETY: tor_ is the live torrent of the swarm that owns this mediator, as in upstream
-unsafe { (*self.tor_).block_span_for_piece(piece) }
+self.tor_.block_span_for_piece(piece)
 //| }
 } }
 //|
 //| tr_piece_index_t tr_swarm::WishlistMediator::piece_count() const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn piece_count(&self) -> tr_piece_index_t {
 //|     return tor_.piece_count();
 // SAFETY: tor_ is the live torrent of the swarm that owns this mediator, as in upstream
-unsafe { (*self.tor_).piece_count() }
+self.tor_.piece_count()
 //| }
 } }
 //|
 //| tr_priority_t tr_swarm::WishlistMediator::priority(tr_piece_index_t piece) const
 //| {
-impl tr_swarm__WishlistMediator {
+impl tr_swarm__WishlistMediator<'_> {
 pub fn priority(&self, piece: tr_piece_index_t) -> tr_priority_t {
 //|     return tor_.piece_priority(piece);
 // SAFETY: tor_ is the live torrent of the swarm that owns this mediator, as in upstream
-unsafe { (*self.tor_).piece_priority(piece) }
+self.tor_.piece_priority(piece)
 //| }
 } }
 //|
@@ -3595,6 +3595,8 @@ impl tr_peerMgr {
             rechoke_timer_: None,
 //|         , blocklists_tag_{ blocklist.observe_changes([this]() { on_blocklists_changed(); }) }
             blocklists_tag_: ObserverTag::new(),
+            swarms_: HashMap::new(),
+            doomed_swarms_: HashMap::new(),
         }));
 //|     {
         // SAFETY: this_ptr comes from Box::into_raw above and stays valid until the Box::from_raw at the end; the timers and the blocklist observer only call back while the manager lives, as upstream
@@ -3676,7 +3678,8 @@ impl tr_peerMgr {
         let tor: *mut tr_torrent = unsafe { (*self.torrents_).get__2(hash) };
 //|         return tor == nullptr ? nullptr : tor->swarm;
         // SAFETY: tor is non-null here and points at a live torrent, as upstream requires
-        return if tor.is_null() { std::ptr::null_mut() } else { unsafe { (*tor).swarm } };
+        // RW-15a: looked up in the manager's own table
+        return if tor.is_null() { std::ptr::null_mut() } else { unsafe { self.swarm_of((*tor).id()) } };
 //|     }
     } }
 //|
@@ -3731,7 +3734,7 @@ impl tr_peerMgr {
 //|             for (auto const& [socket_address, peer_info] : tor->swarm->connectable_pool)
 //|             {
             // SAFETY: tor is a live torrent and its swarm is live, as upstream requires
-            for (socket_address, peer_info) in unsafe { (*(*tor).swarm).connectable_pool.iter() } {
+            for (socket_address, peer_info) in unsafe { (*(*tor).swarm_ptr()).connectable_pool.iter() } {
 //|                 peer_info->set_blocklisted_dirty();
                 peer_info.borrow_mut().set_blocklisted_dirty();
 //|             }
@@ -3740,7 +3743,7 @@ impl tr_peerMgr {
 //|             for (auto const& peer : tor->swarm->peers)
 //|             {
             // SAFETY: tor is a live torrent and its swarm is live, as upstream requires
-            for peer in unsafe { (*(*tor).swarm).peers.iter() } {
+            for peer in unsafe { (*(*tor).swarm_ptr()).peers.iter() } {
 //|                 peer->peer_info->set_blocklisted_dirty();
 //|                 if (peer->peer_info->is_blocklisted(blocklists_))
 //|                 {
@@ -3793,6 +3796,59 @@ pub struct tr_peerMgr {
     pub blocklists_: *mut Blocklists,
     pub torrents_: *mut tr_torrents,
     pub session: *mut tr_session,
+    // RW-15a: the manager owns the swarms, keyed by torrent id; a torrent finds its swarm through `tr_torrent::swarm_ptr`
+    swarms_: HashMap<tr_torrent_id_t, SwarmBox>,
+    // RW-15a: swarms of doomed torrents: out of the lookup (as `tor->swarm = nullptr` was) but alive until `remove_swarm`, which `freeTorrent` calls after the doomed_ emit (BUG-01)
+    doomed_swarms_: HashMap<tr_torrent_id_t, SwarmBox>,
+}
+// RW-15a: owner of one swarm. The swarm lives at a stable heap address (its observers and peers hold raw pointers to it), so it is held
+// by pointer and freed with `Box::from_raw` here, not moved around inside a `Box` (which would invalidate those pointers under Stacked Borrows).
+struct SwarmBox(std::ptr::NonNull<tr_swarm>);
+impl Drop for SwarmBox {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from Box::into_raw in tr_swarm::new, is owned by exactly this SwarmBox and freed exactly once, here
+        drop(unsafe { Box::from_raw(self.0.as_ptr()) });
+    }
+}
+impl tr_peerMgr {
+    /// Takes ownership of `swarm` (a `tr_swarm::new` result) as the swarm of torrent `id`.
+    fn add_swarm(&mut self, id: tr_torrent_id_t, swarm: *mut tr_swarm) {
+        let swarm = std::ptr::NonNull::new(swarm).expect("tr_swarm::new returned null");
+        let old = self.swarms_.insert(id, SwarmBox(swarm));
+        TR_ASSERT!(old.is_none());
+    }
+    /// The live swarm of torrent `id`, or null (none yet, doomed, or removed).
+    pub fn swarm_of(&self, id: tr_torrent_id_t) -> *mut tr_swarm {
+        self.swarms_.get(&id).map_or(std::ptr::null_mut(), |b| b.0.as_ptr())
+    }
+    /// The swarm of torrent `id` leaves the lookup (on_torrent_doomed) but stays alive until `remove_swarm`.
+    fn detach_swarm(&mut self, id: tr_torrent_id_t) {
+        if let Some(b) = self.swarms_.remove(&id) {
+            self.doomed_swarms_.insert(id, b);
+        }
+    }
+    /// Frees the swarm of torrent `id` (live or doomed), after the doomed_ emit. No-op for an unknown id.
+    pub fn remove_swarm(&mut self, id: tr_torrent_id_t) {
+        let live = self.swarms_.remove(&id);
+        let doomed = self.doomed_swarms_.remove(&id);
+        drop(live);
+        drop(doomed);
+    }
+}
+impl tr_torrent {
+    /// RW-15a: the torrent's swarm, found by its id in the session's peer manager; null when it has none (not added, doomed, freed, or no manager).
+    pub fn swarm_ptr(&self) -> *mut tr_swarm {
+        if self.session.is_null() {
+            return std::ptr::null_mut();
+        }
+        // SAFETY: self.session is the live session that owns this torrent; its peer manager pointer is null or the live manager, used on the session thread
+        let mgr: *const tr_peerMgr = unsafe { (*self.session).peer_mgr_.ptr_ };
+        if mgr.is_null() {
+            return std::ptr::null_mut();
+        }
+        // SAFETY: mgr is non-null, so it is the live peer manager of the session
+        unsafe { (*mgr).swarm_of(self.id()) }
+    }
 }
 //|
 //| // --- tr_peer virtual functions
@@ -3804,7 +3860,7 @@ impl tr_peer {
 //|     : session{ tor.session }
             session: tor.session,
 //|     , swarm{ tor.swarm }
-            swarm: tor.swarm,
+            swarm: tor.swarm_ptr(),
             blocks_sent_to_peer: tr_recentHistory::new(),
             cancels_sent_to_client: tr_recentHistory::new(),
 //|     , active_requests{ tor.block_count() }
@@ -3878,7 +3934,7 @@ pub unsafe fn tr_peerMgrGetNextRequests(torrent: *mut tr_torrent, peer: *const d
     TR_ASSERT!(!torrent_is_done);
 //|     tr_swarm const& swarm = *torrent->swarm;
     // SAFETY: torrent->swarm is the live swarm of a live torrent, as upstream requires
-    let swarm: *mut tr_swarm = unsafe { (*torrent).swarm };
+    let swarm: *mut tr_swarm = unsafe { (*torrent).swarm_ptr() };
 //|     TR_ASSERT(swarm.wishlist);
     // SAFETY: swarm is live, as above
     let has_wishlist: bool = unsafe { (*swarm).wishlist.is_some() };
@@ -3894,7 +3950,7 @@ pub unsafe fn tr_peerMgrGetNextRequests(torrent: *mut tr_torrent, peer: *const d
 //|     return swarm.wishlist->next(numwant, [peer](tr_piece_index_t p) { return peer->has_piece(p); });
     // SAFETY: swarm is live and its wishlist is set, as checked above
     return unsafe {
-        (*swarm).wishlist.as_mut().unwrap().next(&(*swarm).wishlist_mediator, numwant, &mut |p: tr_piece_index_t| -> bool {
+        (*swarm).wishlist.as_mut().unwrap().next(&tr_swarm__WishlistMediator::new(&*swarm), numwant, &mut |p: tr_piece_index_t| -> bool {
             // SAFETY: peer is a live peer for the duration of the call, as upstream requires
             unsafe { (*peer).has_piece(p) }
         })
@@ -3919,10 +3975,10 @@ pub fn create_bit_torrent_peer(tor: &mut tr_torrent,
 //|     TR_ASSERT(peer_info);
 io: shim::SharedPtr<tr_peerIo>, peer_info: PeerInfoPtr, peer_id: tr_peer_id_t) {
 //|     TR_ASSERT(tor.swarm != nullptr);
-    TR_ASSERT!(!tor.swarm.is_null());
+    TR_ASSERT!(!tor.swarm_ptr().is_null());
 //|
 //|     tr_swarm* swarm = tor.swarm;
-    let swarm: *mut tr_swarm = tor.swarm;
+    let swarm: *mut tr_swarm = tor.swarm_ptr();
 //|
 //|     auto const
 //|         msgs = tr_peerMsgs::create(tor, std::move(peer_info), std::move(io), peer_id, &tr_swarm::peer_callback_bt, swarm);
@@ -4199,7 +4255,7 @@ pub unsafe fn tr_peerMgrAddPex(tor: *mut tr_torrent, from: tr_peer_from, pex: &[
     let mut n_used: usize = 0;
 //|     tr_swarm* s = tor->swarm;
     // SAFETY: tor is a live torrent with a live swarm, and no other reference to the swarm is live, as upstream requires
-    let s: &mut tr_swarm = unsafe { &mut *(*tor).swarm };
+    let s: &mut tr_swarm = unsafe { &mut *(*tor).swarm_ptr() };
     let manager: *mut tr_peerMgr = s.manager;
 //|     auto const lock = s->manager->unique_lock();
     // SAFETY: the swarm's manager is live, as upstream requires; only a raw pointer to it is kept, as ensure_info_exists may re-enter it
@@ -4497,7 +4553,7 @@ TR_ASSERT!(address_type == TR_AF_INET.0 || address_type == TR_AF_INET6.0);
 TR_ASSERT!(list_mode == TR_PEERS_CONNECTED || list_mode == TR_PEERS_INTERESTING);
 //|
 //|     tr_swarm const* s = tor->swarm;
-let s: *const tr_swarm = (*tor).swarm;
+let s: *const tr_swarm = (*tor).swarm_ptr();
 //|
 //|     // build a list of peer info objects
 //|
@@ -4601,7 +4657,8 @@ return pex;
 impl tr_swarm {
 /// Runs `f` on the wishlist and a copy of its mediator when the swarm has a wishlist (running, not done).
 fn wishlist_notify(&mut self, f: impl FnOnce(&mut Wishlist, &tr_swarm__WishlistMediator)) {
-    let med = self.wishlist_mediator;
+    // RW-15a: the mediator borrows the swarm's peers and webseeds and the torrent, disjoint from the wishlist
+    let med = tr_swarm__WishlistMediator { tor_: self.tor_ref(), peers_: &self.peers, webseeds_: &self.webseeds };
     if let Some(w) = self.wishlist.as_mut() {
         f(w, &med);
     }
@@ -4618,7 +4675,7 @@ self.is_running = true;
 // SAFETY: manager is the peer manager that owns this swarm, and it outlives the swarm, as upstream requires
 unsafe { (*self.manager).rechokeSoon() };
 //|     wishlist = std::make_unique<Wishlist>(wishlist_mediator);
-self.wishlist = Some(Box::new(Wishlist::new(&self.wishlist_mediator)));
+self.wishlist = Some(Box::new(Wishlist::new(&tr_swarm__WishlistMediator::new(self))));
 //| }
 }
 }
@@ -4647,10 +4704,10 @@ TR_ASSERT!(tr_isTorrent_ptr(tor));
 // [deviation: peer_mgr.601]
 let lock = tr_torrent::unique_lock(tor);
 //|     TR_ASSERT(tor->swarm == nullptr);
-TR_ASSERT!((*tor).swarm.is_null());
+TR_ASSERT!((*tor).swarm_ptr().is_null());
 //|
 //|     tor->swarm = new tr_swarm{ manager, tor };
-(*tor).swarm = tr_swarm::new(manager, tor);
+(*manager).add_swarm((*tor).id(), tr_swarm::new(manager, tor));
 //| }
 }
 }
@@ -4679,7 +4736,7 @@ return -1;
 }
 //|
 //|     auto const& peers = tor->swarm->peers;
-let peers = &(*(*tor).swarm).peers;
+let peers = &(*(*tor).swarm_ptr()).peers;
 //|     return std::count_if(std::begin(peers), std::end(peers), [piece](auto const& peer) { return peer->has_piece(piece); });
 return peers.iter().filter(|peer| (*(peer.get_unsized() as *mut dyn tr_peer__virtual)).has_piece(piece)).count().min(i8::MAX as usize) as i8;
 //| }
@@ -4778,7 +4835,7 @@ return 0;
 }
 //|
 //|     tr_swarm const* const swarm = tor->swarm;
-let swarm: *const tr_swarm = (*tor).swarm;
+let swarm: *const tr_swarm = (*tor).swarm_ptr();
 //|     if (swarm == nullptr || std::empty(swarm->peers))
 //|     {
 if swarm.is_null() || (*swarm).peers.is_empty() {
@@ -4840,15 +4897,15 @@ unsafe {
 //|     TR_ASSERT(tr_isTorrent(tor));
 TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|     TR_ASSERT(tor->swarm != nullptr);
-TR_ASSERT!(!(*tor).swarm.is_null());
+TR_ASSERT!(!(*tor).swarm_ptr().is_null());
 //|     size_t const n = std::size(tor->swarm->webseeds);
-let n = (*(*tor).swarm).webseeds.len();
+let n = (*(*tor).swarm_ptr()).webseeds.len();
 //|     TR_ASSERT(i < n);
 TR_ASSERT!(i < n);
 //|
 //|     return i >= n ? tr_webseed_view{} : tor->swarm->webseeds[i]->get_view();
 // [deviation: peer_mgr.503]
-return if i >= n { tr_webseed_view::default() } else { (&(*(*tor).swarm).webseeds)[i].as_ref().unwrap().get_view() };
+return if i >= n { tr_webseed_view::default() } else { (&(*(*tor).swarm_ptr()).webseeds)[i].as_ref().unwrap().get_view() };
 //| }
 }
 }
@@ -5063,12 +5120,12 @@ unsafe {
 //|     TR_ASSERT(tr_isTorrent(tor));
 TR_ASSERT!(tr_isTorrent_ptr(tor));
 //|     TR_ASSERT(tor->swarm->manager != nullptr);
-TR_ASSERT!(!(*(*tor).swarm).manager.is_null());
+TR_ASSERT!(!(*(*tor).swarm_ptr()).manager.is_null());
 //|
 //|     auto const peers = tor->swarm->peers;
 // [deviation: peer_mgr.662] the lock is taken before the peer snapshot (BUG-02); the //| lines below keep upstream order
 let lock = tr_torrent::unique_lock(tor);
-let peers = (*(*tor).swarm).peers.clone();
+let peers = (*(*tor).swarm_ptr()).peers.clone();
 //|     auto const n = std::size(peers);
 let n = peers.len();
 //|     auto* const ret = new tr_peer_stat[n];
@@ -5581,7 +5638,7 @@ impl tr_peerMgr {
 //|             if (auto* const swarm = tor->swarm; swarm->stats.peer_count > 0)
 //|             {
                 // SAFETY: tor is a live torrent of the session's list, as upstream.
-{ let swarm: *mut tr_swarm = unsafe { (*tor).swarm };
+{ let swarm: *mut tr_swarm = unsafe { (*tor).swarm_ptr() };
                 // SAFETY: swarm is live for this pulse, and its stats cell is only borrowed here, as upstream.
                 if unsafe { (*swarm).stats.borrow().peer_count } > 0 {
 //|                 rechokeUploads(swarm, now);
@@ -5893,7 +5950,7 @@ const ComparePeerByLeastActive: fn(&shim::SharedPtr<dyn tr_peerMsgs__virtual>, &
 //|         peers.insert(std::end(peers), std::begin(tor->swarm->peers), std::end(tor->swarm->peers));
             // [gap: stl insert]
             // SAFETY: tor and its swarm are live, as upstream requires
-            peers.extend(unsafe { (*(*tor).swarm).peers.iter().cloned() });
+            peers.extend(unsafe { (*(*tor).swarm_ptr()).peers.iter().cloned() });
 //|     }
         }
 //|
@@ -5950,7 +6007,7 @@ impl tr_peerMgr {
         for tor in unsafe { (*(*this).torrents_).iter().copied() } {
 //|         auto* const swarm = tor->swarm;
             // SAFETY: tor is a live torrent of the list, as upstream.
-            let swarm: *mut tr_swarm = unsafe { (*tor).swarm };
+            let swarm: *mut tr_swarm = unsafe { (*tor).swarm_ptr() };
 //|
 //|         if (!swarm->is_running)
 //|         {
@@ -5982,7 +6039,7 @@ impl tr_peerMgr {
             if unsafe { (*tor).is_running() } {
 //|             enforceSwarmPeerLimit(tor->swarm, tor->peer_limit());
                 // SAFETY: tor is a live torrent of the list, as upstream.
-                disconnect_helpers::enforceSwarmPeerLimit(unsafe { (*tor).swarm }, unsafe { (*tor).peer_limit() } as usize);
+                disconnect_helpers::enforceSwarmPeerLimit(unsafe { (*tor).swarm_ptr() }, unsafe { (*tor).peer_limit() } as usize);
 //|         }
             }
 //|     }
@@ -6086,7 +6143,7 @@ let lock = (*this).unique_lock();
 for tor in unsafe { (*(*this).torrents_).iter().copied() } {
 //|         auto& pool = tor->swarm->connectable_pool;
 // SAFETY: tor is a live torrent of the list and its swarm is live, as upstream.
-let pool = unsafe { &mut (*(*tor).swarm).connectable_pool };
+let pool = unsafe { &mut (*(*tor).swarm_ptr()).connectable_pool };
 //|         auto const max = get_max_peer_info_count(*tor);
 // SAFETY: tor is a live torrent of the list, as upstream.
 let max = peer_info_pulse_helpers::get_max_peer_info_count(unsafe { &*tor });
@@ -6169,10 +6226,10 @@ unsafe {
         let from = info.borrow().from_first().0 as usize;
         counts[from] = counts[from].saturating_add(1);
     }
-    (*(*tor).swarm).stats.borrow_mut().known_peer_from_count = counts;
+    (*(*tor).swarm_ptr()).stats.borrow_mut().known_peer_from_count = counts;
 }
 // SAFETY: tor is live for this pulse, as upstream.
-let tor_swarm: *mut tr_swarm = unsafe { (*tor).swarm };
+let tor_swarm: *mut tr_swarm = unsafe { (*tor).swarm_ptr() };
 tr_logAddTraceSwarm!(tor_swarm, bformat!("max peer info count is {}... pruned from {} to {}", max, pool_size, pool.len()));
 //|     }
 }
@@ -6207,7 +6264,7 @@ let mut peers: Vec<*mut dyn tr_peerMsgs__virtual> = Vec::new();
 //|             std::back_inserter(peers),
 //|             [](auto const& p) { return p.get(); });
             // SAFETY: tor and its swarm are live, as upstream.
-            peers.extend(unsafe { (*(*tor).swarm).peers.iter().map(|p| p.get_unsized()) });
+            peers.extend(unsafe { (*(*tor).swarm_ptr()).peers.iter().map(|p| p.get_unsized()) });
 //|     }
         }
 //|
@@ -6514,7 +6571,7 @@ struct peer_candidate {
     for tor in torrents.iter().copied() {
 //|         auto* const swarm = tor->swarm;
         // SAFETY: tor is a live torrent of the list, as upstream.
-        let swarm: *mut tr_swarm = unsafe { (*tor).swarm };
+        let swarm: *mut tr_swarm = unsafe { (*tor).swarm_ptr() };
 //|
 //|         if (!swarm->is_running)
 //|         {
@@ -6720,9 +6777,9 @@ impl tr_peerMgr {
 //|             {
                 // SAFETY: the torrent and its swarm are live for this lookup, as upstream.
 //|                 initiate_connection(this, tor->swarm, *peer_info);
-{ let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(&sock_addr) }; if let Some(peer_info) = peer_info {
+{ let peer_info = unsafe { (*(*tor).swarm_ptr()).get_existing_peer_info(&sock_addr) }; if let Some(peer_info) = peer_info {
                 // SAFETY: the swarm is live while the connection is initiated, as upstream; peer_info is a pool entry held by this clone.
-                unsafe { connect_helpers::initiate_connection(this, (*tor).swarm, &peer_info) };
+                unsafe { connect_helpers::initiate_connection(this, (*tor).swarm_ptr(), &peer_info) };
 //|             }
 } }
 //|         }
@@ -6747,7 +6804,7 @@ impl HandshakeMediator {
 //|         {
 // SAFETY: the torrent and its swarm are live for this lookup, as upstream.
 //|             peer_info->set_utp_supported(false);
-{ let peer_info = unsafe { (*(*tor).swarm).get_existing_peer_info(socket_address) }; if let Some(peer_info) = peer_info {
+{ let peer_info = unsafe { (*(*tor).swarm_ptr()).get_existing_peer_info(socket_address) }; if let Some(peer_info) = peer_info {
 peer_info.borrow_mut().set_utp_supported(false);
 //|         }
 } }

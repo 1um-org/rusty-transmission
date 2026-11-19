@@ -381,7 +381,6 @@ impl tr_torrent {
             bytes_uploaded_: tr_torrent__CumulativeCount::new(),
             session: std::ptr::null_mut(),
             torrent_announcer: std::ptr::null_mut(),
-            swarm: std::ptr::null_mut(),
             lpdAnnounceAt: 0,
             stats_: Default::default(), // [gap: value-init of tr_stat: no Default impl yet]
             error_: Default::default(), // [gap: value-init of Error: no Default impl yet]
@@ -490,7 +489,7 @@ impl tr_torrent {
 impl tr_torrent {
     // UNS-07: `tr_peerMgrAddPex` for a torrent reached through `&mut`
     pub fn add_pex(&mut self, from: tr_peer_from, pex: &[tr_pex]) -> usize {
-        TR_ASSERT!(!self.swarm.is_null());
+        TR_ASSERT!(!self.swarm_ptr().is_null());
         // SAFETY: self is a live torrent with a non-null swarm (and its peer manager), reached through the only live reference; the caller holds the session thread
         unsafe { tr_peerMgrAddPex(self as *mut tr_torrent, from, pex) }
     }
@@ -2922,7 +2921,7 @@ pub struct tr_torrent {
     pub bytes_uploaded_: tr_torrent__CumulativeCount,
     pub session: *mut tr_session,
     pub torrent_announcer: *mut tr_torrent_announcer,
-    pub swarm: *mut tr_swarm,
+    // RW-15a: the swarm is owned by the peer manager and found by torrent id (`swarm_ptr`)
     pub lpdAnnounceAt: i64,
     pub stats_: tr_stat,
     pub error_: tr_torrent__Error,
@@ -4122,15 +4121,20 @@ let session = unsafe { (*tor).session };
 //|
 // [deviation: torrent.559] the swarm is taken before the emit and freed only after it returns (BUG-01)
 // SAFETY: tor is a live torrent, as upstream
-let swarm = unsafe { (*tor).swarm };
+let tor_id = unsafe { (*tor).id() };
 //|     tor->doomed_.emit(tor);
 // [deviation: torrent.552] D-111(a): the signal receiver is reached through the raw `tor` pointer (no `&mut tr_torrent` is used for the call), as at the other emit sites.
 // SAFETY: tor is a live torrent, as upstream; the `&mut` to `doomed_` stays live while the observers run, and an observer that re-enters the torrent through `tor` and touches `doomed_` aliases it (Phase 4 Miri list, D-106(a), D-111(a)).
 unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
 // [deviation: torrent.559] the swarm's observer only stops and unlinks it; free it now, outside the emit
-if !swarm.is_null() {
-    // SAFETY: swarm came from Box::into_raw in tr_swarm::new, was unlinked from tor by on_torrent_doomed, and is freed exactly once, here
-    drop(unsafe { Box::from_raw(swarm) });
+// RW-15a: the swarm is owned by the peer manager, which unlinked it from its lookup in on_torrent_doomed; remove_swarm frees it (a no-op when the session has no manager any more)
+{
+    // SAFETY: session is live, as upstream; its peer manager pointer is null or the live manager
+    let mgr = unsafe { (*session).peer_mgr_.ptr_ };
+    if !mgr.is_null() {
+        // SAFETY: mgr is non-null, hence the live peer manager of the session
+        unsafe { (*mgr).remove_swarm(tor_id) };
+    }
 }
 //|
 //|     session->announcer_->removeTorrent(tor);
@@ -5477,7 +5481,7 @@ let now_sec = tr_time();
 //|
 //|     auto const swarm_stats = this->swarm != nullptr ? tr_swarmGetStats(this->swarm) : tr_swarm_stats{};
 // SAFETY: the swarm of a live torrent, checked non-null here (BUG-55b).
-let swarm_stats = if !self.swarm.is_null() { unsafe { tr_swarmGetStats(self.swarm as *const tr_swarm) } } else { tr_swarm_stats::default() };
+let swarm_stats = if !self.swarm_ptr().is_null() { unsafe { tr_swarmGetStats(self.swarm_ptr() as *const tr_swarm) } } else { tr_swarm_stats::default() };
 //|     auto const activity = this->activity();
 let activity = self.activity();
 //|     auto const idle_seconds = this->idle_seconds(now_sec);
@@ -8095,7 +8099,7 @@ mod bug01_doomed_swarm_tests {
     TEST_F!(SessionTest, bug01_swarm_alive_during_doomed_emit, |this| {
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
         // SAFETY: tor is a live torrent from zeroTorrentInit
-        ASSERT_TRUE!(!unsafe { (*tor).swarm }.is_null());
+        ASSERT_TRUE!(!unsafe { (*tor).swarm_ptr() }.is_null());
 
         // Probe observer, registered after the swarm's own doomed_ observer: it runs after
         // on_torrent_doomed. The swarm must not have been freed yet (BUG-01).
