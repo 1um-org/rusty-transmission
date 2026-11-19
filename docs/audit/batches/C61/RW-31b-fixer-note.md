@@ -41,7 +41,7 @@ Crate choice: mio 1.2.5 (default features off; os-poll, os-ext), because std has
 - No growth left against 2574; no PD-8 exception needed.
 
 ## DEFERRED / RIPPLES
-- DEFERRED: utils_ev.rs (EvOwned stays; the evbase/evhttp/event owners move with RW-31f); session_thread.rs evthread registration (init_evthreads_once, the lock/condition callbacks: RW-31d, when libevent's own locking is no longer needed); tr_utp.rs call sites and any remaining libevent event users (RW-31c/f). None of these is touched by the bridge.
+- DEFERRED (docs/audit/PLAN-units-rewrites.md): utils_ev.rs (EvOwned stays; the evbase/evhttp/event owners) and the session_thread.rs evthread registration (init_evthreads_once, the lock/condition callbacks) belong to RW-31f (flip the driver); tr_utp.rs, peer_io/listener sockets and watchdir to RW-31c; rpc_server evhttp to RW-31d; daemon signals to RW-31e. None of these is touched by the bridge.
 - RIPPLES: session.rs lines for `tr_session__tr_udp_core.udp4_event_` / `udp6_event_` field types (`Option<crate::timer_ev::FdWatch>`), session.rs:915-916 (the only edit in a track A/B file, forced by the type change).
 - Suggested rows: DEV timer_ev.001/.002/.003, tr_lpd.017, tr_udp.116 locators need their new line numbers (anchors present, devcheck 0); new DEV row "timer_ev.004: timers run on a bridge deadline queue, ties in start order (libevent: heap order)" and "tr_udp/tr_lpd sockets watched through mio FdWatch". LEDGER: RW-31b done pending go/no-go.
 
@@ -51,3 +51,7 @@ Crate choice: mio 1.2.5 (default features off; os-poll, os-ext), because std has
 - LOW: `Bridge::release_base(base)` (called by EventBaseDeleter just before event_base_free, utils_ev.rs) forgets the base's registry entry (no stale reuse of the address) and event_free's both events while the base is alive; Bridge::drop then finds null pointers and `ev_ctl` is a no-op on them. Other event_base_free callers (daemon.rs:2076/2275, rpc_server.rs:2854, tests) are not edited: they do not own timers made through a bridge Arc that outlives the base in production; DEFERRED: call `Bridge::release_base` there if that ever changes. Suggested DEV row timer_ev.005 (the paperwork worker adds the anchor in utils_ev.rs EventBaseDeleter with the row): "the base deleter releases the timer bridge before freeing the base".
 - Tests (timer_test.rs): RW31_dropLastArmedTimerWhileLoopRunsCallback, RW31_dropLastFdWatchWhileLoopRunsCallback (loop on its own thread, test thread is the watchdog, 10 s, process exit on deadlock). Before (2e708dc6): both fail with the watchdog message: ci-logs/gr-C61-RW-31b-fixup2-before.log (timer) and -before-fd.log; after: gr-C61-RW-31b-fixup2-after.log (14 RW31 tests ok).
 - Unsafe: unchanged, TOTAL 2572. The `extern` block carries no `unsafe` keyword (edition 2021); the Drop event-free block moved into `free_events` (one site, used by Drop and release_base): moved, not removed. Real removed 0 / moved 1.
+
+## Review lows fix-up (RW-31b: review lows)
+- free_events swaps both event pointers to null under `state` and frees them after dropping the lock; ev_ctl (always called with `state` held) therefore never adds/deletes a freed event.
+- event_del_noblock is now in tr-libevent-sys' allow-list (build.rs); the local extern block in timer_ev.rs is gone (RULEBOOK 6.1).

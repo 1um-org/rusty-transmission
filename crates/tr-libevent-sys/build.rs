@@ -15,6 +15,7 @@ const FUNCTIONS: &[&str] = &[
     "event_base_new",
     "event_base_once",
     "event_del",
+    "event_del_noblock",
     "event_free",
     "event_get_events",
     "event_new",
