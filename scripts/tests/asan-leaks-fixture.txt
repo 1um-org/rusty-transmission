@@ -91,3 +91,243 @@ Direct leak of 211 byte(s) in 1 object(s) allocated from:
     #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
     #2 0x3ea in ? /w/target/x/lt-abc
     #3 0x3eb in libtransmission::tests::foo_test::body /w/crates/libtransmission/src/tests/foo_test.rs:80:9
+
+# fixture case (HK-19e): review-2 form: trait default method, test Self type, production file -> rust-project
+Direct leak of 301 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in <libtransmission::tests::bug40_regress::M as libtransmission::web::tr_web__Mediator>::notify /w/crates/libtransmission/src/web.rs:120:9
+    #3 0x3eb in libtransmission::tests::bug40_regress::run /w/crates/libtransmission/src/tests/bug40_regress.rs:12:5
+
+# fixture case (HK-19e): same, closure inside the default method -> rust-project
+Direct leak of 302 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in <libtransmission::tests::bug40_regress::M as libtransmission::web::tr_web__Mediator>::notify::{closure#0} /w/crates/libtransmission/src/web.rs:121:9
+
+# fixture case (HK-19e): blanket impl for &T with a test type -> rust-project
+Direct leak of 303 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in <&libtransmission::tests::x::T as libtransmission::Trait>::m /w/crates/libtransmission/src/trait_x.rs:10:9
+
+# fixture case (HK-19e): blanket impl for [T] with a test type -> rust-project
+Direct leak of 304 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in <[libtransmission::tests::x::T] as libtransmission::Trait>::m /w/crates/libtransmission/src/trait_x.rs:20:9
+
+# fixture case (HK-19e): review-2: `->` inside generic args (path form) -> rust-project
+Direct leak of 305 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::run::<fn() -> libtransmission::tests::x::Y> /w/crates/libtransmission/src/run.rs:10:9
+
+# fixture case (HK-19e): review-2: `->` inside generic args (trait-qualified form) -> rust-project
+Direct leak of 306 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in <libtransmission::Cache<fn() -> u8> as libtransmission::tests::x::T>::m /w/crates/libtransmission/src/run.rs:20:9
+
+# fixture case (HK-19e): review-2: legacy {{closure}} spelling of a production fn named run_tests -> rust-project
+Direct leak of 307 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::log::run_tests::{{closure}}::h0123456789abcdef /w/crates/libtransmission/src/log.rs:10:9
+
+# fixture case (HK-19e): review-2: `?? ??:0` frame ahead of a test-file frame -> other
+Direct leak of 308 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in ?? ??:0
+    #3 0x3eb in libtransmission::tests::foo_test::body /w/crates/libtransmission/src/tests/foo_test.rs:90:5
+
+# fixture case (HK-19e): inverse: production-looking names in a tests-dir file -> harness-test
+Direct leak of 309 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in <libtransmission::torrent::tr_torrent as libtransmission::Helper>::m /w/crates/libtransmission/src/tests/x_test.rs:10:9
+
+# fixture case (HK-19e): integration test file crates/daemon/tests -> harness-test
+Direct leak of 311 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in daemon_t::t /w/crates/daemon/tests/x.rs:10:5
+
+# fixture case (HK-19e): integration test file tools/y/tests -> harness-test
+Direct leak of 312 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in y_t::t /w/tools/y/tests/z.rs:10:5
+
+# fixture case (HK-19e): real ip_cache record shape: CountingAlloc (global_allocator in a cfg(test) mod) and __rust_alloc skipped -> rust-project at ip_cache.rs
+Direct leak of 313 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:80:5
+    #3 0x3eb in __rustc::__rust_alloc /w/crates/libtransmission/src/torrent.rs:95:5
+    #4 0x3ec in <libtransmission::ip_cache::tr_ip_cache>::new /w/crates/libtransmission/src/ip_cache.rs:49:9
+    #5 0x3ed in libtransmission::ip_cache::uns14_unrun_leak_tests::t /w/crates/libtransmission/src/ip_cache.rs:300:9
+
+# fixture case (HK-19e): fixture file src/tests/test_fixtures.rs -> harness
+Direct leak of 314 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::tests::test_fixtures::f /w/crates/libtransmission/src/tests/test_fixtures.rs:5:5
+
+# fixture case (HK-19e): fixture dir src/tests/fixtures/ -> harness
+Direct leak of 315 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::tests::fixtures::data::f /w/crates/libtransmission/src/tests/fixtures/data.rs:5:5
+
+# fixture case (HK-19e): fixture file src/tests/mod.rs -> harness
+Direct leak of 316 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::tests::f /w/crates/libtransmission/src/tests/mod.rs:5:5
+
+# fixture case (HK-19e): production line after string/char/raw-string/block-comment tokens containing braces and an attribute -> rust-project
+Direct leak of 317 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::lexy::prod_b /w/crates/libtransmission/src/lexy.rs:8:5
+
+# fixture case (HK-19e): line inside a cfg(test) mod whose body has brace-bearing literals -> harness-test
+Direct leak of 318 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::lexy::real_tests::u /w/crates/libtransmission/src/lexy.rs:15:5
+
+# fixture case (HK-19e): production line after that test mod closes -> rust-project
+Direct leak of 319 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::lexy::prod_c /w/crates/libtransmission/src/lexy.rs:17:5
+
+# fixture case (HK-19e): boundary: the #[cfg(test)] attribute line -> harness-test
+Direct leak of 320 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::bounds::x /w/crates/libtransmission/src/bounds.rs:10:1
+
+# fixture case (HK-19e): boundary: the `mod t {` line -> harness-test
+Direct leak of 321 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::bounds::t /w/crates/libtransmission/src/bounds.rs:11:1
+
+# fixture case (HK-19e): boundary: the closing brace line -> harness-test
+Direct leak of 322 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::bounds::t /w/crates/libtransmission/src/bounds.rs:13:1
+
+# fixture case (HK-19e): boundary: the line right after the closing brace -> rust-project
+Direct leak of 323 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::bounds::after /w/crates/libtransmission/src/bounds.rs:14:5
+
+# fixture case (HK-19e): #[cfg(not(test))] fn body -> rust-project
+Direct leak of 324 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::cfgs::only_prod /w/crates/libtransmission/src/cfgs.rs:6:5
+
+# fixture case (HK-19e): #[cfg(any(test, feature = "x"))] fn body -> rust-project
+Direct leak of 325 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::cfgs::maybe /w/crates/libtransmission/src/cfgs.rs:9:5
+
+# fixture case (HK-19e): #[cfg(all(test, target_os = "linux"))] mod body -> harness-test
+Direct leak of 326 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::cfgs::m::a /w/crates/libtransmission/src/cfgs.rs:13:5
+
+# fixture case (HK-19e): #[test] fn outside a cfg(test) mod -> harness-test
+Direct leak of 327 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::cfgs::t /w/crates/libtransmission/src/cfgs.rs:17:5
+
+# fixture case (HK-19e): #[cfg(test)] impl method body -> harness-test
+Direct leak of 328 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in <libtransmission::cfgs::X>::meth /w/crates/libtransmission/src/cfgs.rs:22:5
+
+# fixture case (HK-19e): statement-level #[cfg(test)] block inside a production fn -> rust-project (safe side)
+Direct leak of 329 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::cfgs::prod_with_stmt_cfg /w/crates/libtransmission/src/cfgs.rs:28:9
+
+# fixture case (HK-19e): attribute chain with doc comment and derive before a struct, then a production fn -> rust-project after it
+Direct leak of 330 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::cfgs::after_s /w/crates/libtransmission/src/cfgs.rs:36:5
+
+# fixture case (HK-19e): file declared by `#[cfg(test)] mod lt;` -> harness-test
+Direct leak of 331 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::lt::x /w/crates/libtransmission/src/lt.rs:5:5
+
+# fixture case (HK-19e): child `mod child;` of such a file -> harness-test
+Direct leak of 332 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::lt::child::x /w/crates/libtransmission/src/lt/child.rs:5:5
+
+# fixture case (HK-19e): `#[cfg(test)] #[path = "extra/helper.rs"] mod helper;` target -> harness-test
+Direct leak of 333 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::helper::x /w/crates/libtransmission/src/extra/helper.rs:5:5
+
+# fixture case (HK-19e): production `mod prodm;` file -> rust-project
+Direct leak of 334 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::prodm::x /w/crates/libtransmission/src/prodm.rs:5:5
+
+# fixture case (HK-19e): missing source file -> other
+Direct leak of 335 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::nofile::x /w/crates/libtransmission/src/nofile.rs:5:5
+
+# fixture case (HK-19e): line beyond end of file -> other
+Direct leak of 336 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::widget::x /w/crates/libtransmission/src/widget.rs:99999:5
+
+# fixture case (HK-19e): unparsable cfg(test ..) attribute above the line -> other (fail closed)
+Direct leak of 337 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::unparsed::after /w/crates/libtransmission/src/unparsed.rs:8:5
+
+# fixture case (HK-19e): named file-less project-binary frame ahead of a test frame -> other
+Direct leak of 338 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::foo::bar (/w/target/linux-asan/deps/libtransmission-abc+0x10)
+    #3 0x3eb in libtransmission::tests::foo_test::body /w/crates/libtransmission/src/tests/foo_test.rs:90:5
+
+# fixture case (HK-19e): helper program of a bin target under src/tests (not test code) -> rust-project
+Direct leak of 339 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::subprocess_test_program::main /w/crates/libtransmission/src/tests/subprocess_test_program.rs:5:5
+
+# fixture case (HK-19e): frame without a line number in a project file -> other
+Direct leak of 340 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x3ea in libtransmission::widget::x /w/crates/libtransmission/src/widget.rs

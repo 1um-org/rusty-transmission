@@ -1,0 +1,58 @@
+# old classifier b89f3987 (HK-19r) against the HK-19e fixture: must fail
+differences (< expected, > got):
+8a9,16
+> harness-test	301
+> harness-test	302
+> harness-test	303
+> harness-test	304
+> harness-test	305
+> harness-test	306
+> harness-test	307
+> harness-test	308
+13,21c21
+< harness-test	320
+< harness-test	321
+< harness-test	322
+< harness-test	326
+< harness-test	327
+< harness-test	328
+< harness-test	331
+< harness-test	332
+< harness-test	333
+---
+> harness-test	339
+24,27d23
+< other	308
+< other	335
+< other	336
+< other	337
+29d24
+< other	340
+37,43d31
+< rust-project	301
+< rust-project	302
+< rust-project	303
+< rust-project	304
+< rust-project	305
+< rust-project	306
+< rust-project	307
+46a35,37
+> rust-project	320
+> rust-project	321
+> rust-project	322
+49a41,43
+> rust-project	326
+> rust-project	327
+> rust-project	328
+51a46,48
+> rust-project	331
+> rust-project	332
+> rust-project	333
+53c50,53
+< rust-project	339
+---
+> rust-project	335
+> rust-project	336
+> rust-project	337
+> rust-project	340
+rc=1
