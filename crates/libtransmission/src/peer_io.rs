@@ -1611,7 +1611,8 @@ impl tr_peerIo {
             Self::can_read_wrapper(this, n_read);
             // [p6-fix: UB-peer_io-001] a bandwidth-pulse read of a uTP io consumed inbuf_; tell libutp, as utp_on_read does (otherwise the sender waits out its 15 s zero-window timer); is_utp() is re-checked because can_read_ may have closed the socket
             // SAFETY: utp_io holds, so keep_alive keeps the io alive; is_utp() holds, so handle.utp is the live UTP socket.
-            if let Some(utp) = (*this).socket_.handle.utp().filter(|_| utp_io) { Self::utp_read_drained_after_pulse(utp.as_ptr()); }
+            // [p6-fix: BUG-74] test `utp_io` BEFORE reading `*this`: on the TCP path the io may already be freed by can_read_ (the old `.utp().filter(|_| utp_io)` read the handle first: heap-use-after-free)
+            if utp_io { if let Some(utp) = (*this).socket_.handle.utp() { Self::utp_read_drained_after_pulse(utp.as_ptr()); } }
             // [p6-fix: UB-peer_io-001]
             drop(keep_alive);
 //|     }
