@@ -1,0 +1,9 @@
+# after
+== harness: 1 distinct sites, 96 bytes
+      3 obj       96 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:605
+== harness-test: 1 distinct sites, 4096 bytes
+      1 obj     4096 B  in  1 file(s)  libtransmission::tests::foo_test::leaky_body @ tests/foo_test.rs:42
+      test: libtransmission::tests::foo_test::leaky_body
+== rust-project: 1 distinct sites, 128 bytes
+      1 obj      128 B  in  1 file(s)  libtransmission::widget::Widget::new @ widget.rs:77
+asan-leaks selftest ok

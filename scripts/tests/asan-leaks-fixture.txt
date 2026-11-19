@@ -1,0 +1,21 @@
+==1==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 96 byte(s) in 3 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:605:13
+    #3 0x1003 in libtransmission::tests::foo_test::some_case /w/crates/libtransmission/src/tests/foo_test.rs:20:5
+
+Direct leak of 4096 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in libtransmission::tests::foo_test::leaky_body /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+    #3 0x1003 in core::ops::function::FnOnce::call_once /rustc/abc/library/core/src/ops/function.rs:250:5
+
+Direct leak of 128 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in libtransmission::widget::Widget::new /w/crates/libtransmission/src/widget.rs:77:9
+    #3 0x1003 in libtransmission::widget::uns99_leak_tests::calls_new /w/crates/libtransmission/src/widget.rs:300:9
+
+SUMMARY: AddressSanitizer: 4320 byte(s) leaked in 5 allocation(s).

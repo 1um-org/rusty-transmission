@@ -3,13 +3,19 @@
 Usage: python3 -I scripts/asan-leaks.py FILE...
 Prints, per classification, the distinct allocation sites (first project frame) with counts and bytes.
 Classes: harness (gtest shim/test fixture allocation), c-library (malloc inside libevent/OpenSSL/curl/
-other C code), intentional-static (process-lifetime Rust statics / thread locals), rust-project (first
-non-std frame in crates/libtransmission or crates/daemon outside the harness: candidate real leak)."""
+other C code), harness-test (the allocating, i.e. first, project frame is test code: a test body file or a function
+in a test module; never hidden, listed by test name and frame), intentional-static (process-lifetime Rust statics /
+thread locals), rust-project (first non-std frame in crates/libtransmission or crates/daemon outside the harness:
+candidate real leak). The class is decided by the FIRST project frame only (HK-19): production code that a test calls
+and that allocates stays rust-project and needs its asan-allow.txt row."""
 import re, sys, collections, subprocess, shutil
 
 REC = re.compile(r'^(Direct|Indirect) leak of (\d+) byte\(s\) in (\d+) object\(s\) allocated from:\n((?:\s+#\d+ .*\n)+)', re.M)
 # allocator-forwarding frames (a #[global_allocator] wrapper, the __rust_alloc shims, alloc::alloc): never the allocation site
 ALLOC_FWD = re.compile(r'(<.* as core::alloc::global::GlobalAlloc>::(alloc|alloc_zeroed|realloc|dealloc)\b|^(__rustc::)?__rust_(alloc|alloc_zeroed|realloc|dealloc)\w*|^__rdl_\w+|^__rg_\w+|^alloc::alloc::|^std::alloc::|^<std::alloc::)')
+# pure fixture / shim files: harness. Test bodies (other files under /tests/, or a function in a test module): harness-test.
+FIXTURE_FILE = re.compile(r'(shim/gtest\.rs|test_fixtures|/tests/fixtures/|/tests/mod\.rs)')
+TESTMOD_FUNC = re.compile(r'(^|::)([a-z0-9_]*_tests?|tests)::')
 STATIC_MARK = re.compile(r'(thread_local|OnceLock|LazyLock|get_or_init|static)')
 
 SYM = {}  # (module, offset) -> (func, file, line), filled by symbolize_all()
@@ -48,8 +54,10 @@ def classify(fr):
     path = ' '.join(f[1] for f in fr)
     proj = [f for f in fr if ('/w/crates/' in f[1] or '/w/tools/' in f[1]) and not ALLOC_FWD.search(f[0])]
     first = proj[0] if proj else None
-    if first and ('shim/gtest.rs' in first[1] or '/tests/' in first[1] or 'test_fixtures' in first[1]):
+    if first and FIXTURE_FILE.search(first[1]):
         return 'harness', first
+    if first and ('/tests/' in first[1] or TESTMOD_FUNC.search(first[0])):
+        return 'harness-test', first
     if first and any(STATIC_MARK.search(f[0]) for f in proj):
         return 'intentional-static', first
     c = [f for f in fr if re.search(r'(libevent|libcrypto|libssl|libcurl|libutp|libdht|libnatpmp|miniupnp|libpsl|libdeflate|/out/build/)', f[1])]
@@ -63,6 +71,7 @@ def classify(fr):
         return 'rust-project', first
     return 'other', fr[-1] if fr else ('', '', '')
 
+TESTS = collections.defaultdict(set)
 stats = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0, set()]))
 texts = {p: open(p, errors='replace').read() for p in sys.argv[1:]}
 symbolize_all(texts.values())
@@ -73,9 +82,15 @@ for path, txt in texts.items():
         cls, site = classify(fr)
         key = f'{site[0][:90]} @ {site[1].replace("/w/crates/libtransmission/src/", "")}:{site[2]}'
         s = stats[cls][key]
+        if cls == 'harness-test':  # test name: the outermost project frame that sits in test code (the test fn or its closure)
+            tf = [f for f in fr if ('/w/crates/' in f[1] or '/w/tools/' in f[1]) and ('/tests/' in f[1] or TESTMOD_FUNC.search(f[0]))]
+            tn = (tf[-1] if tf else site)[0][:120]
+            s[2].add(path.split('test-')[-1]); TESTS[key].add(tn)
         s[0] += nobj; s[1] += nbytes; s[2].add(path.split('test-')[-1])
 for cls in sorted(stats):
     tot = sum(v[1] for v in stats[cls].values())
     print(f'== {cls}: {len(stats[cls])} distinct sites, {tot} bytes')
     for key, (n, b, files) in sorted(stats[cls].items(), key=lambda kv: -kv[1][1])[:25]:
         print(f'  {n:5d} obj {b:8d} B  in {len(files):2d} file(s)  {key}')
+        if cls == 'harness-test':
+            for tn in sorted(TESTS[key]): print(f'      test: {tn}')
