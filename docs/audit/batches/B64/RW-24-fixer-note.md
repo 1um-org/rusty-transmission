@@ -74,3 +74,4 @@ New DEV rows: (a) TIMEOUT sent as TIMEOUT_MS (equivalent); (b) `Easy2::new` also
 
 ## PORT-01 rows done (remote.rs)
 POST, NETRC (+NETRC_FILE), HTTPAUTH, VERBOSE, SSL_VERIFYHOST/PEER, TIMEOUT (typed setters, `u64` seconds), USERPWD/URL/USERAGENT (byte-exact helper, a `char*` option, no int/long involved).
+- B64 RW-24 tags round: devcheck anchors remote.1624-1627 added, withdrawn remote.361 tag removed, libc::isdigit replaced by u8::is_ascii_digit (one unsafe fewer), Side comment reworded.

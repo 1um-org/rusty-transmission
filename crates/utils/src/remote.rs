@@ -347,7 +347,7 @@ fn enabled(b: bool) -> &'static [u8] {
     if b { b"Enabled" } else { b"Disabled" }
 }
 // --- RW-24: session-set / torrent-set options (one table instead of five match blocks) ---
-// Which map a set option writes to; `Torrent` and `Add` rows also exist as the same row for both when `side` is None.
+// Which map a set option writes to; a row with `side: None` applies to any side (both the torrent and the add map).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Side {
     Session,
@@ -666,8 +666,8 @@ fn add_id_arg<'a>(params: &mut tr_variant__Map, mut id_str: &'a [u8], fallback: 
         let is_list = shim::sv_find_first_of(id_str, b",-") != usize::MAX;
         let mut is_num = true;
         for &ch in id_str {
-            // SAFETY: isdigit has no precondition for a value in the unsigned char range; ch is a byte, passed as an int.
-            is_num = is_num && unsafe { libc::isdigit(ch as c_int) } != 0;
+            // ch is a u8: is_ascii_digit is false for bytes >= 0x80, as isdigit in the C locale.
+            is_num = is_num && ch.is_ascii_digit();
         }
         if is_num || is_list {
             params.insert_or_assign(TR_KEY_ids, rpc_parse_list_str(id_str));
@@ -911,6 +911,7 @@ impl Handler for Collector {
         true
     }
     // libcurl's own default trace (CURLOPT_VERBOSE without a debug function): text, header in and header out, no body data.
+    // [deviation: remote.1627] -V trace goes through Collector::debug (replaces the libcurl default trace).
     fn debug(&mut self, kind: InfoType, data: &[u8]) {
         use std::io::Write;
         let prefix: &[u8] = match kind {
@@ -2281,6 +2282,7 @@ mod flush_utils {
     // [deviation: remote.651] `RemoteConfig& config` is read-only here (the header callback keeps its own HeaderState), and `std::string* writebuf` is the handler's own buffer: the handle is a curl crate `Easy2<Collector>` that frees itself and its header list on drop (RW-24).
     pub fn tr_curl_easy_init(config: &RemoteConfig) -> Easy2<Collector> {
         let cfg = config;
+        // [deviation: remote.1626] the handle is created with Easy2::new (replaces curl_easy_init).
         let mut curl = Easy2::new(Collector { buf: Vec::new(), headers: HeaderState { session_id: cfg.session_id.clone(), network_style: cfg.network_style } });
         // [deviation: remote.350]
         set_bytes_opt(&curl, curl_sys::CURLOPT_USERAGENT, &bformat!("{}/{}", shim::B(MyName), shim::B(LONG_VERSION_STRING)));
@@ -2293,7 +2295,6 @@ mod flush_utils {
         // [upstream-bug: UB-remote-350]
         let _ = curl.netrc(NetRc::Optional);
         // [upstream-bug: UB-remote-350]
-        // [deviation: remote.361]
         let _ = curl.http_auth(Auth::new().auto(true));
         // [upstream-bug: UB-remote-350]
         let _ = curl.verbose(cfg.debug);
@@ -2320,6 +2321,7 @@ mod flush_utils {
             // [deviation: remote.351]
             let h = bformat!("{}: {}", shim::B(TR_RPC_SESSION_ID_HEADER), shim::B(str));
             let mut custom_headers = List::new();
+            // [deviation: remote.1624] the session-id header is added through List::append, which copies the string.
             let _ = custom_headers.append(&String::from_utf8_lossy(&h));
             let _ = curl.http_headers(custom_headers);
             // [no-equivalent: the curl crate owns the header list and frees it with the handle]
@@ -2380,6 +2382,7 @@ fn flush_once(rpcurl: &[u8], var: &mut tr_variant, config: &mut RemoteConfig) ->
     set_bytes_opt(&easy, curl_sys::CURLOPT_URL, &rpcurl_http);
     // [deviation: remote.362] post_fields_copy hands libcurl its own copy of the payload (with the size set), so no buffer has to outlive curl_easy_perform.
     let _ = easy.post_fields_copy(&payload);
+    // [deviation: remote.1625] the request timeout (TIMEOUT_MS) is set through Easy2::timeout with a Duration.
     let _ = easy.timeout(std::time::Duration::from_secs(flush_utils::get_timeout_secs(&payload)));
     if config.debug {
         // [deviation: remote.353]
