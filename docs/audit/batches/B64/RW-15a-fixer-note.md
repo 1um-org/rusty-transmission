@@ -26,3 +26,11 @@ Net non-test: 2116 -> 2111 (-5). Really removed: the `*mut tr_torrent`/`*mut tr_
 
 ## Behaviour changes needing a DEV row
 None observable. Deviation tag peer_mgr.602 text updated in its code comment (mediator now a borrowed view); no `[deviation: x.N]` tag removed.
+
+## Fix round (review)
+- torrent.rs unsafe 171 -> 170 (back to baseline): `freeTorrent` reads `tor.id()` while the `Box<tr_torrent>` is still owned (safe), before `Box::into_raw`; the unsafe `(*tor).id()` read after the release is really removed (1 site removed, not moved). The two unsafe derefs for `remove_swarm` (session, manager) stay: no safe path exists until RW-15c/RW-19 (session still hands the manager out as a raw pointer). torrent.rs net vs original: 170 -> 170 (Box::from_raw -1, session/manager +2, tor_id -1).
+- `tor_ref<'a>` (safe pub fn, unbounded lifetime) replaced by private `tr_swarm::tor_of(&*mut tr_torrent) -> &tr_torrent` (lifetime tied to the borrow of the field, disjoint from `wishlist`); used in `tr_swarm__WishlistMediator::new` and `wishlist_notify`.
+- Aliasing: `tr_peerMgrGetNextRequests` and `on_torrent_started` build the mediator view from disjoint field borrows (peers, webseeds, tor) instead of a shared borrow of the whole swarm while `&mut` into `wishlist` is live.
+- 8 stale `// SAFETY:` comments above now-safe mediator code deleted; SAFETY now directly above the unsafe at `on_torrent_doomed` (names tor and manager) and `get_existing_swarm`. `swarm_ptr()` hoisted once in `tr_peerMgrGetWebseedView`-style site (:4899); other doubled calls left.
+- Unsafe (scripts/count-unsafe.sh, `ci-logs/unsafe-B64-RW15A-fix.log`): peer_mgr.rs 209 (unchanged, 0 moved by this round), torrent.rs 170; TOTAL 2119 incl. 9 in the new test file (non-test 2110).
+- Tests: container run `ci-logs/test-B64-RW15A-fix.log`: 156 passed, 0 failed (same filters as above); check/clippy -D warnings/fmt clean. Line-check on `//|`/`//@` empty.

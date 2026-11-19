@@ -1,0 +1,19 @@
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+    Checking line-check v0.1.0 (/w/tools/line-check)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 46.24s
+FMTOK
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test tests::announcer_test::SessionTest_rw20_announce_done_error_events_and_rotation ... ok
+test result: ok. 156 passed; 0 failed; 0 ignored; 0 measured; 1065 filtered out; finished in 79.62s

@@ -1,0 +1,30 @@
+    Checking simd-adler32 v0.3.10
+    Checking adler2 v2.0.1
+   Compiling paste v1.0.15
+   Compiling openssl v0.10.82
+   Compiling curl v0.4.51
+    Checking foreign-types-shared v0.1.1
+    Checking foreign-types v0.3.2
+    Checking miniz_oxide v0.9.1
+    Checking socket2 v0.6.5
+   Compiling openssl-macros v0.1.1
+    Checking flate2 v1.1.11
+    Checking base64 v0.22.1
+    Checking line-check v0.1.0 (/w/tools/line-check)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-curl-sys v0.1.0 (/w/crates/tr-curl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 44.99s

@@ -4105,6 +4105,8 @@ return tr_sys_path_remove(filename, error);
 //| {
 pub fn freeTorrent(tor: Box<tr_torrent>) {
 // [deviation: torrent.591] BUG-13: the torrent is owned here. The doomed_ observers re-enter it by id through the session, so no `Box`/`&mut` may be live during the emit: the Box is released to a raw pointer now and rebuilt for the final drop.
+// RW-15a: the id is read while the Box is still owned (safe), which removes the unsafe read of it after the release
+let tor_id = tor.id();
 let tor: *mut tr_torrent = Box::into_raw(tor);
 //|     auto const lock = tor->unique_lock();
 // SAFETY: tor is a live torrent, as upstream
@@ -4120,8 +4122,6 @@ TR_ASSERT!(!running);
 let session = unsafe { (*tor).session };
 //|
 // [deviation: torrent.559] the swarm is taken before the emit and freed only after it returns (BUG-01)
-// SAFETY: tor is a live torrent, as upstream
-let tor_id = unsafe { (*tor).id() };
 //|     tor->doomed_.emit(tor);
 // [deviation: torrent.552] D-111(a): the signal receiver is reached through the raw `tor` pointer (no `&mut tr_torrent` is used for the call), as at the other emit sites.
 // SAFETY: tor is a live torrent, as upstream; the `&mut` to `doomed_` stays live while the observers run, and an observer that re-enters the torrent through `tor` and touches `doomed_` aliases it (Phase 4 Miri list, D-106(a), D-111(a)).
