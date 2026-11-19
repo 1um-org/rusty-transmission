@@ -64,16 +64,25 @@ pub unsafe fn format_to_n<P: BytePtr>(
     }
 }
 
+/// fmt's text for NaN (`nan` / `-nan`, by sign bit) and infinity (`inf` / `-inf`); `None` for finite values.
+fn nan_or_inf(x: f64) -> Option<String> {
+    let sign = if x.is_sign_negative() { "-" } else { "" };
+    if x.is_nan() {
+        Some(format!("{sign}nan"))
+    } else if x.is_infinite() {
+        Some(format!("{sign}inf"))
+    } else {
+        None
+    }
+}
+
 /// `{}` on a float or double, as fmt prints it: shortest round-trip digits, exponent form
 /// (`1e+16`, `1.5e-05`) when the decimal exponent is below -4 or at least 16.
 pub fn fmt_float(x: f64) -> String {
-    if x.is_nan() {
-        return if x.is_sign_negative() { "-nan" } else { "nan" }.to_string();
+    if let Some(s) = nan_or_inf(x) {
+        return s;
     }
     let sign = if x.is_sign_negative() { "-" } else { "" };
-    if x.is_infinite() {
-        return format!("{sign}inf");
-    }
     if x == 0.0 {
         return format!("{sign}0");
     }
@@ -202,11 +211,8 @@ pub fn fmt_locale_int<T: CInt>(x: T) -> String {
 /// `{:.<prec>f}` on a double, as fmt prints it: fixed notation with `.`; NaN is `nan` / `-nan` (sign bit)
 /// and infinity `inf` / `-inf` (Rust's `{:.*}` prints `NaN` and loses the NaN sign).
 pub fn fmt_fixed(x: f64, prec: usize) -> String {
-    if x.is_nan() {
-        return if x.is_sign_negative() { "-nan" } else { "nan" }.to_string();
-    }
-    if x.is_infinite() {
-        return if x.is_sign_negative() { "-inf" } else { "inf" }.to_string();
+    if let Some(s) = nan_or_inf(x) {
+        return s;
     }
     format!("{:.*}", prec, x)
 }
@@ -215,11 +221,8 @@ pub fn fmt_fixed(x: f64, prec: usize) -> String {
 pub fn fmt_locale_float(x: f64, prec: usize) -> String {
     // fmt prints NaN as `nan` / `-nan` (sign bit) and infinity as `inf` / `-inf`, never grouped
     // and never with a decimal point; Rust's `{:.*}` prints `NaN` and loses the NaN sign.
-    if x.is_nan() {
-        return if x.is_sign_negative() { "-nan" } else { "nan" }.to_string();
-    }
-    if x.is_infinite() {
-        return if x.is_sign_negative() { "-inf" } else { "inf" }.to_string();
+    if let Some(s) = nan_or_inf(x) {
+        return s;
     }
     let loc = current_locale();
     let s = format!("{:.*}", prec, x.abs());
@@ -286,16 +289,7 @@ pub fn fmt_strftime(fmt: &str, t: i64) -> Vec<u8> {
 
 /// `localtime_r` checked: `None` when the conversion fails (the libc result is NULL).
 pub fn fmt_strftime_checked(fmt: &str, t: i64) -> Option<Vec<u8>> {
-    // SAFETY: localtime_r writes only into `tm` and reports failure through its return value.
-    let tm = unsafe {
-        let tt = t as libc::time_t;
-        let mut tm: libc::tm = std::mem::zeroed();
-        if libc::localtime_r(&tt, &mut tm).is_null() {
-            return None;
-        }
-        tm
-    };
-    Some(strftime_c(fmt, &tm))
+    strftime_checked(fmt, t, libc::localtime_r)
 }
 
 /// Same as [`fmt_strftime`] with `gmtime` (`fmt::gmtime`); same failure fallback (SHIM-B8).
@@ -305,11 +299,20 @@ pub fn fmt_strftime_gmt(fmt: &str, t: i64) -> Vec<u8> {
 
 /// `gmtime_r` checked: `None` when the conversion fails.
 pub fn fmt_strftime_gmt_checked(fmt: &str, t: i64) -> Option<Vec<u8>> {
-    // SAFETY: gmtime_r writes only into `tm` and reports failure through its return value.
+    strftime_checked(fmt, t, libc::gmtime_r)
+}
+
+/// Converts `t` with `convert` (`localtime_r` or `gmtime_r`) and formats it; `None` on a conversion failure.
+fn strftime_checked(
+    fmt: &str,
+    t: i64,
+    convert: unsafe extern "C" fn(*const libc::time_t, *mut libc::tm) -> *mut libc::tm,
+) -> Option<Vec<u8>> {
+    // SAFETY: `convert` writes only into `tm` and reports failure through its return value.
     let tm = unsafe {
         let tt = t as libc::time_t;
         let mut tm: libc::tm = std::mem::zeroed();
-        if libc::gmtime_r(&tt, &mut tm).is_null() {
+        if convert(&tt, &mut tm).is_null() {
             return None;
         }
         tm
@@ -324,6 +327,15 @@ struct Spec {
     precision: Option<usize>,
 }
 
+/// Consumes the leading ASCII digits of `it` and returns them.
+fn take_digits(it: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+    let mut digits = String::new();
+    while let Some(c) = it.next_if(char::is_ascii_digit) {
+        digits.push(c);
+    }
+    digits
+}
+
 fn parse_spec(spec: &str) -> Spec {
     let mut s = Spec {
         fill: ' ',
@@ -331,39 +343,31 @@ fn parse_spec(spec: &str) -> Spec {
         width: 0,
         precision: None,
     };
-    let chars: Vec<char> = spec.chars().collect();
-    let mut i = 0;
-    if chars.len() >= 2 && matches!(chars[1], '<' | '>' | '^') {
-        s.fill = chars[0];
-        s.align = Some(chars[1]);
-        i = 2;
-    } else if !chars.is_empty() && matches!(chars[0], '<' | '>' | '^') {
-        s.align = Some(chars[0]);
-        i = 1;
+    let is_align = |c: char| matches!(c, '<' | '>' | '^');
+    let mut it = spec.chars().peekable();
+    let mut head = spec.chars();
+    match (head.next(), head.next()) {
+        (Some(fill), Some(align)) if is_align(align) => {
+            s.fill = fill;
+            s.align = Some(align);
+            it.next();
+            it.next();
+        }
+        _ => s.align = it.next_if(|&c| is_align(c)),
     }
-    if i < chars.len() && chars[i] == '0' {
+    if it.next_if_eq(&'0').is_some() {
         s.fill = '0';
         s.align.get_or_insert('>');
-        i += 1;
     }
-    let mut w = String::new();
-    while i < chars.len() && chars[i].is_ascii_digit() {
-        w.push(chars[i]);
-        i += 1;
-    }
+    let w = take_digits(&mut it);
     if !w.is_empty() {
         // SHIM-B9: an overflowing width is a format error (fmt throws `format_error`).
         s.width = w
             .parse()
             .unwrap_or_else(|_| panic!("fmt_runtime: width is too big"));
     }
-    if i < chars.len() && chars[i] == '.' {
-        i += 1;
-        let mut p = String::new();
-        while i < chars.len() && chars[i].is_ascii_digit() {
-            p.push(chars[i]);
-            i += 1;
-        }
+    if it.next_if_eq(&'.').is_some() {
+        let p = take_digits(&mut it);
         if !p.is_empty() {
             s.precision = Some(
                 p.parse()

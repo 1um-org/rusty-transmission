@@ -28,26 +28,22 @@ impl std_mt19937 {
     pub fn new(value: u32) -> Self {
         let mut mt = [0u32; 624];
         mt[0] = value;
-        let mut i: usize = 1;
-        while i < 624 {
+        for i in 1..624 {
             mt[i] = 1812433253u32
                 .wrapping_mul(mt[i - 1] ^ (mt[i - 1] >> 30))
                 .wrapping_add(i as u32);
-            i += 1;
         }
         std_mt19937 { mt, index: 624 }
     }
     pub fn operator_call(&mut self) -> u32 {
         if self.index >= 624 {
-            let mut k: usize = 0;
-            while k < 624 {
+            for k in 0..624 {
                 let y: u32 = (self.mt[k] & 0x80000000) | (self.mt[(k + 1) % 624] & 0x7fffffff);
                 let mut v: u32 = self.mt[(k + 397) % 624] ^ (y >> 1);
                 if (y & 1) != 0 {
                     v ^= 0x9908b0df;
                 }
                 self.mt[k] = v;
-                k += 1;
             }
             self.index = 0;
         }

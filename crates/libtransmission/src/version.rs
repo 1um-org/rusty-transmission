@@ -1,4 +1,3 @@
-use crate::*;
 //@ upstream: libtransmission/version.h.in
 //| #pragma once
 // [no-equivalent: include guard]

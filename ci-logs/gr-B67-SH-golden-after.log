@@ -1,0 +1,19 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.87s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 10 tests
+test tests::b67_sh_golden::b67_sh_equal_range_comparator_trace ... ok
+test tests::b67_sh_golden::b67_sh_fast_float_from_chars ... ok
+test tests::b67_sh_golden::b67_sh_fmt_float_fixed_locale ... ok
+test tests::b67_sh_golden::b67_sh_fmt_runtime_specs ... ok
+test tests::b67_sh_golden::b67_sh_fmt_strftime ... ok
+test tests::b67_sh_golden::b67_sh_from_chars_int ... ok
+test tests::b67_sh_golden::b67_sh_mt19937_and_sys_time ... ok
+test tests::b67_sh_golden::b67_sh_rapidjson_parse_numbers ... ok
+test tests::b67_sh_golden::b67_sh_rapidjson_write_doubles ... ok
+test tests::b67_sh_golden::b67_sh_sv_find ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1238 filtered out; finished in 0.12s
+
+rc=0

@@ -1,10 +1,12 @@
 //! Hand-written support code for translated code (RULEBOOK section 11). Not translated, no
-//! line format. All names are re-exported flat (`shim::BytePtr`), except `gtest` (`shim::gtest`).
+//! line format. All names are re-exported flat (`shim::BytePtr`), except `gtest` (`shim::gtest`,
+//! test builds only) and the `rapidjson` and `wide` modules, which are reached by path.
 
 pub mod cint;
 pub mod conc;
 pub mod fast_float;
 pub mod fmt;
+#[cfg(test)]
 pub mod gtest;
 pub mod iter;
 pub mod locale;
@@ -18,13 +20,6 @@ pub mod sys;
 pub mod time;
 pub mod utf8;
 pub mod wide;
-
-// The "Libraries" group is added later by another worker and declared here:
-//   pub mod rapidjson;   // shim/rapidjson.rs
-//   pub mod fast_float;  // shim/fast_float.rs  (from_chars_f64)
-//   pub mod utf8;        // shim/utf8.rs        (utf8_replace_invalid)
-//   pub mod wide;        // shim/wide.rs        (UintWide, powm)
-// (plus the matching `pub use` lines below)
 
 pub use cint::CInt;
 pub use conc::{

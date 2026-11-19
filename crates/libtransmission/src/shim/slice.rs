@@ -33,45 +33,24 @@ pub unsafe fn slice_from_raw_parts_mut<'a, T>(ptr: *mut T, len: usize) -> &'a mu
     std::slice::from_raw_parts_mut(ptr, len)
 }
 
-/// libstdc++ `std::__lower_bound` (bits/stl_algobase.h) on `slice[first..last]`.
-fn lower_bound_range<T, K: ?Sized>(
+/// libstdc++ `std::__lower_bound` (bits/stl_algobase.h) and `std::__upper_bound` (bits/stl_algo.h) on
+/// `slice[first..last]`: both are this loop, with `before(element)` true for the elements that stay left
+/// of the result (`comp(element, key)` for the lower bound, `!comp(key, element)` for the upper bound).
+fn partition_range<T>(
     slice: &[T],
     mut first: usize,
     last: usize,
-    key: &K,
-    comp_it_val: &impl Fn(&T, &K) -> bool,
+    before: impl Fn(&T) -> bool,
 ) -> usize {
     let mut len = last - first;
     while len > 0 {
         let half = len >> 1;
         let middle = first + half;
-        if comp_it_val(&slice[middle], key) {
+        if before(&slice[middle]) {
             first = middle + 1;
             len = len - half - 1;
         } else {
             len = half;
-        }
-    }
-    first
-}
-
-/// libstdc++ `std::__upper_bound` (bits/stl_algo.h) on `slice[first..last]`.
-fn upper_bound_range<T, K: ?Sized>(
-    slice: &[T],
-    mut first: usize,
-    last: usize,
-    key: &K,
-    comp_val_it: &impl Fn(&K, &T) -> bool,
-) -> usize {
-    let mut len = last - first;
-    while len > 0 {
-        let half = len >> 1;
-        let middle = first + half;
-        if comp_val_it(key, &slice[middle]) {
-            len = half;
-        } else {
-            first = middle + 1;
-            len = len - half - 1;
         }
     }
     first
@@ -100,9 +79,9 @@ pub fn equal_range<T, K: ?Sized>(
         } else if comp_val_it(key, &slice[middle]) {
             len = half;
         } else {
-            let left = lower_bound_range(slice, first, middle, key, &comp_it_val);
+            let left = partition_range(slice, first, middle, |e| comp_it_val(e, key));
             first += len;
-            let right = upper_bound_range(slice, middle + 1, first, key, &comp_val_it);
+            let right = partition_range(slice, middle + 1, first, |e| !comp_val_it(key, e));
             return (left, right);
         }
     }

@@ -28,7 +28,7 @@ pub trait ChronoDuration: Copy {
         if n <= 0 {
             std::time::Duration::ZERO
         } else {
-            std::time::Duration::from_nanos(n.min(u64::MAX as i128) as u64)
+            std::time::Duration::from_nanos(u64::try_from(n).unwrap_or(u64::MAX))
         }
     }
 }

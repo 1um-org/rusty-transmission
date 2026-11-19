@@ -14,10 +14,10 @@ fn errno_location() -> *mut i32 {
     unsafe { libc::__error() }
 }
 
-/// The calling thread's `errno`.
 /// libevent `evutil_socket_t` (`typedef int` on POSIX; not emitted by the libevent bindings). D-039.
 pub type evutil_socket_t = std::ffi::c_int;
 
+/// The calling thread's `errno`.
 pub fn errno() -> i32 {
     std::io::Error::last_os_error().raw_os_error().unwrap_or(0)
 }
@@ -64,16 +64,20 @@ pub const _PATH_MOUNTED: *const c_char = c"/etc/mtab".as_ptr();
 /// `QIF_DQBLKSIZE_BITS` from glibc `sys/quota.h` (D-039).
 pub const QIF_DQBLKSIZE_BITS: i32 = 10;
 
+fn file_type_is(mode: libc::mode_t, kind: libc::mode_t) -> bool {
+    (mode & libc::S_IFMT) == kind
+}
+
 /// `S_ISREG(mode)` from POSIX `sys/stat.h` (function-like macro, D-039).
 #[allow(non_snake_case)]
 pub fn S_ISREG(mode: libc::mode_t) -> bool {
-    (mode & libc::S_IFMT) == libc::S_IFREG
+    file_type_is(mode, libc::S_IFREG)
 }
 
 /// `S_ISDIR(mode)` from POSIX `sys/stat.h` (function-like macro, D-039).
 #[allow(non_snake_case)]
 pub fn S_ISDIR(mode: libc::mode_t) -> bool {
-    (mode & libc::S_IFMT) == libc::S_IFDIR
+    file_type_is(mode, libc::S_IFDIR)
 }
 
 /// `INET_ADDRSTRLEN` from glibc `netinet/in.h` (D-039).

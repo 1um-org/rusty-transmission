@@ -355,7 +355,7 @@ impl<T: SvNeedle + ?Sized> SvNeedle for &T {
 
 /// `sv.find(x)`: the position, or `usize::MAX` (`npos`).
 pub fn sv_find<N: SvNeedle + ?Sized>(sv: &[u8], needle: &N) -> usize {
-    needle.find_in(sv).unwrap_or(usize::MAX)
+    needle.find_in(sv).unwrap_or(SV_NPOS)
 }
 
 pub fn sv_starts_with<N: SvNeedle + ?Sized>(sv: &[u8], needle: &N) -> bool {
