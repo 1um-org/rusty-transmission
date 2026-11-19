@@ -1733,7 +1733,7 @@ return src.iter().any(|s| {
 //|
 //| bool isIPAddressWithOptionalPort(char const* host)
 //| {
-fn isIPAddressWithOptionalPort(host: &[u8]) -> bool {
+pub(crate) fn isIPAddressWithOptionalPort(host: &[u8]) -> bool {
 let host = shim::c_str(host);
 //|     auto address = sockaddr_storage{};
 // SAFETY: sockaddr_storage is a plain C struct of integers and byte arrays; the all-zero bit pattern is a valid value

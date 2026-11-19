@@ -2287,6 +2287,48 @@ TEST!(NetTest, rw08_interface_index, {
     EXPECT_TRUE!(lo.is_some_and(|n| n > 0));
     EXPECT_EQ!(None, tr_address::from_string(b"192.0.2.1").unwrap().to_interface_index());
 });
+// RW-31a golden tests: the evutil helpers (nonblocking, reuseaddr, close) and isIPAddressWithOptionalPort (evutil_parse_sockaddr_port)
+TEST!(NetTest, rw31a_evutil_socket_helpers, {
+    use crate::sys_net::*;
+    let fd = sys_socket_type(libc::AF_INET, libc::SOCK_DGRAM);
+    EXPECT_TRUE!(fd >= 0);
+    // reuseaddr: off by default, on after the helper (returns 0), still on after a second call
+    let mut v = -1i32;
+    let mut len = std::mem::size_of::<i32>() as libc::socklen_t;
+    EXPECT_EQ!(0, sys_getsockopt_int(fd, libc::SOL_SOCKET, libc::SO_REUSEADDR, &mut v, &mut len));
+    EXPECT_EQ!(0, v);
+    EXPECT_EQ!(0, sys_make_listen_socket_reuseable(fd));
+    EXPECT_EQ!(0, sys_make_listen_socket_reuseable(fd));
+    len = std::mem::size_of::<i32>() as libc::socklen_t;
+    EXPECT_EQ!(0, sys_getsockopt_int(fd, libc::SOL_SOCKET, libc::SO_REUSEADDR, &mut v, &mut len));
+    EXPECT_TRUE!(v != 0);
+    // nonblocking: bind to loopback, then a read with no data returns -1/EAGAIN at once (a blocking socket would hang the test)
+    let (ss, sslen) = tr_socket_address::to_sockaddr(&tr_address::from_string(b"127.0.0.1").unwrap(), tr_port::from_host(0));
+    EXPECT_EQ!(0, sys_bind(fd, &ss, sslen));
+    EXPECT_EQ!(0, sys_make_socket_nonblocking(fd));
+    EXPECT_EQ!(0, sys_make_socket_nonblocking(fd));
+    let mut buf = [0u8; 16];
+    let mut from: libc::sockaddr_storage = <libc::sockaddr_storage as CPlain>::zeroed();
+    let mut fromlen = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
+    EXPECT_EQ!(-1, sys_recvfrom(fd, &mut buf, &mut from, &mut fromlen));
+    EXPECT_EQ!(libc::EAGAIN, crate::shim::sys::errno());
+    // close: the descriptor is gone afterwards
+    sys_close(fd);
+    len = std::mem::size_of::<i32>() as libc::socklen_t;
+    EXPECT_EQ!(-1, sys_getsockopt_int(fd, libc::SOL_SOCKET, libc::SO_TYPE, &mut v, &mut len));
+    EXPECT_EQ!(libc::EBADF, crate::shim::sys::errno());
+    // an invalid descriptor fails with -1
+    EXPECT_EQ!(-1, sys_make_socket_nonblocking(-1));
+    EXPECT_EQ!(-1, sys_make_listen_socket_reuseable(-1));
+});
+
+TEST!(NetTest, rw31a_is_ip_address_with_optional_port_table, {
+    // expected values captured from the evutil_parse_sockaddr_port based code (base 7d005f20), one 0/1 per rw08_from_string_inputs() row
+    let got: String = rw08_from_string_inputs().iter().map(|i| if crate::rpc_server::isIPAddressWithOptionalPort(i) { '1' } else { '0' }).collect();
+    EXPECT_EQ!(RW31A_IS_IP_EXPECTED, got);
+});
+
+const RW31A_IS_IP_EXPECTED: &str = "11100011010000000111110111111111110010000000011011011101110111000110111111011000111110100000000000110011110000";
 const RW08_FROM_STRING_EXPECTED: &str = "\
 1.2.3.4 1.2.3.4:0\n\
 0.0.0.0 0.0.0.0:0\n\
