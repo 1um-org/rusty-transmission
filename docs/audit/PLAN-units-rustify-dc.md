@@ -90,6 +90,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Low · as above · see Deps · n · sonnet · S (non-curl rows, about 40 lines; the curl rows are in RW-09 and RW-24)
 - Status (A52, D-5802): free rows done: file_posix.rs (posix_fallocate64, off64_t), file_capacity.rs (statvfs64), torrent_files.rs (u64 mime sums), makemeta.rs (TorrentFile::new takes u64); unsafe unchanged; new tests port01_primary_mime_type_sums_above_4gib and port01_builder_keeps_5gib_file_size. 32-bit check waived (D-672). Open: web.rs and crates/utils/src/remote.rs curl setopt rows (RW-09, RW-24: do not edit before), blocklist.rs:1023,1091 (after UNS-14), shim/fmt.rs:291,310 (after BUG-50b rest and UNS-03).
 - Status (B60, D-6601): web.rs curl rows done (typed setters); open: remote.rs (RW-24), blocklist.rs, shim/fmt.rs.
+- Status (B64, D-7010): the remote.rs curl rows are done in RW-24 (typed setters; URL, USERAGENT, USERPWD and NETRC_FILE through a byte-exact `set_bytes_opt`; CURLOPT_TIMEOUT_MS from a `Duration`, `get_timeout_secs` returns u64); open: blocklist.rs, shim/fmt.rs.
 
 ### PORT-02 32-bit check lane (only if the OWNER declares 32-bit in scope)
 - What: a 32-bit target in the dev image (for example `i686-unknown-linux-gnu` with multilib gcc, or an armv7 cross toolchain) with the sysroot that bindgen and the vendored C libraries need, and one check wrapper under `scripts/`. Production image and docker-ci platforms unchanged. Fallback if the sysroot is too costly: `cargo check` of the pure-Rust library parts for the 32-bit target (not tried).
