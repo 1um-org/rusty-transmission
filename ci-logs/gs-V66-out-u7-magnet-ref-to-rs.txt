@@ -1,0 +1,1 @@
+11:05:31 RESULT scenario=u7-magnet-ref-to-rs status=PASS rounds=4 passed=4 duration=60.5s

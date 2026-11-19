@@ -1,0 +1,2 @@
+10:36  up 78 days, 21:22, 4 users, load averages: 51.28 36.76 42.18
+10:43  up 78 days, 21:29, 4 users, load averages: 46.60 49.21 47.20

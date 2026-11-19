@@ -1,0 +1,631 @@
+# swarm scenario u8-queue  2026-11-19T13:16:52Z  profile=release  log-level=info  udp-route=0
+# git 26b3f20b  rs binary: 3883216 Nov 19 10:16
+# reference image sha256:1c38d3cb4e96  dev image sha256:578fa2a735e7
+ Network swv_swarm Creating 
+ Network swv_swarm Created 
+ Volume swv_ref1-cfg Creating 
+ Volume swv_ref1-cfg Created 
+ Volume swv_ref1-dl Creating 
+ Volume swv_ref1-dl Created 
+ Volume swv_rs1-cfg Creating 
+ Volume swv_rs1-cfg Created 
+ Volume swv_rs1-dl Creating 
+ Volume swv_rs1-dl Created 
+ Volume swv_rs2-cfg Creating 
+ Volume swv_rs2-cfg Created 
+ Volume swv_rs2-dl Creating 
+ Volume swv_rs2-dl Created 
+ Volume swv_ref2-cfg Creating 
+ Volume swv_ref2-cfg Created 
+ Volume swv_ref2-dl Creating 
+ Volume swv_ref2-dl Created 
+ Container swv-rs1-1 Creating 
+ Container swv-tracker-1 Creating 
+ Container swv-rs2-1 Creating 
+ Container swv-ref1-1 Creating 
+ Container swv-ref2-1 Creating 
+ Container swv-rs1-1 Created 
+ Container swv-tracker-1 Created 
+ Container swv-ref2-1 Created 
+ Container swv-rs2-1 Created 
+ Container swv-ref1-1 Created 
+ Container swv-ref1-1 Starting 
+ Container swv-rs1-1 Starting 
+ Container swv-rs2-1 Starting 
+ Container swv-ref2-1 Starting 
+ Container swv-tracker-1 Starting 
+ Container swv-rs1-1 Started 
+ Container swv-ref1-1 Started 
+ Container swv-tracker-1 Started 
+ Container swv-ref2-1 Started 
+ Container swv-rs2-1 Started 
+# network swv_swarm internal=true
+# ---- driver
+ Volume swv_work Creating 
+ Volume swv_work Created 
+ Container swv-ref1-1 Running 
+ Container swv-webseed-1 Creating 
+ Container swv-dhtlab-1 Creating 
+ Container swv-tracker-1 Running 
+ Container swv-rs2-1 Running 
+ Container swv-rs1-1 Running 
+ Container swv-ref2-1 Running 
+ Container swv-dhtlab-1 Created 
+ Container swv-webseed-1 Created 
+ Container swv-webseed-1 Starting 
+ Container swv-dhtlab-1 Starting 
+ Container swv-dhtlab-1 Started 
+ Container swv-webseed-1 Started 
+ Container swv-driver-run-5c3920408ada Creating 
+ Container swv-driver-run-5c3920408ada Created 
+13:16:54 daemons ready: {"ref1": "4.1.4 (0)", "ref2": "4.1.4 (0)", "rs1": "4.1.4 (0)", "rs2": "4.1.4 (0)"}
+13:16:54 === scenario u8-queue: download-queue-size 1 with 3 torrents, queue-move-*, start-now, seed queue, Rust vs reference (U8)
+13:16:54 [rs1] === u8-queue
+13:16:54 payload u8q1: generating 1 file(s), 6291456 bytes
+13:16:54 payload u8q2: generating 1 file(s), 6291456 bytes
+13:16:54 payload u8q3: generating 1 file(s), 6291456 bytes
+13:16:54 [rs1] A: download-queue-size 1
+13:16:56 [rs1] obs A.positions_initial = [0, 1, 2]
+13:16:56 [rs1] obs A.statuses_initial = ["download", "download_wait", "download_wait"]
+13:17:41 [rs1] obs A.completion_order = ["Q1", "Q2", "Q3"]
+13:17:41 [rs1] obs A.max_downloading_at_once = 1
+13:17:41 [rs1] B: queue-move-top/up/down/bottom, then start
+13:17:43 [rs1] obs B.pos0 = [0, 1, 2]
+13:17:43 [rs1] obs B.pos_after_1_queue_move_down_Q1 = [1, 0, 2]
+13:17:43 [rs1] obs B.pos_after_2_queue_move_bottom_Q2 = [0, 2, 1]
+13:17:43 [rs1] obs B.pos_after_3_queue_move_up_Q2 = [0, 1, 2]
+13:17:43 [rs1] obs B.pos_after_4_queue_move_top_Q3 = [1, 2, 0]
+13:17:43 [rs1] obs B.pos_after_5_queue_move_up_Q3 = [1, 2, 0]
+13:17:43 [rs1] obs B.pos_after_6_queue_move_down_Q3 = [0, 2, 1]
+13:17:44 [rs1] obs B.statuses_after_start = ["download", "download_wait", "download_wait"]
+13:18:28 [rs1] obs B.completion_order = ["Q1", "Q3", "Q2"]
+13:18:28 [rs1] obs B.max_downloading_at_once = 1
+13:18:28 [rs1] C: queue-move-top while the first downloads
+13:18:30 [rs1] obs C.positions = [1, 2, 0]
+13:18:30 [rs1] obs C.statuses = ["download", "download_wait", "download_wait"]
+13:19:15 [rs1] obs C.completion_order = ["Q1", "Q3", "Q2"]
+13:19:15 [rs1] obs C.max_downloading_at_once = 1
+13:19:15 [rs1] D: torrent-start-now
+13:19:18 [rs1] obs D.statuses_before = ["download", "download_wait"]
+13:19:18 [rs1] obs D.both_downloading_after_start_now = true
+13:19:36 [rs1] obs D.max_downloading_at_once = 2
+13:19:37 [rs1] E: seed-queue-size 1
+13:19:39 [rs1] obs E.positions = [0, 1, 2]
+13:19:39 [rs1] obs E.statuses = ["seed", "seed_wait", "seed_wait"]
+13:19:51 [rs1] obs E.running_seed_served_peer = true
+13:19:59 [rs1] obs E.queued_seed_served_bytes = 0
+13:20:01 [rs1] obs E.statuses_after_stop_first = ["stopped", "seed", "seed_wait"]
+13:20:03 [rs1] obs E.statuses_after_movetop_third_stop_second = ["stopped", "stopped", "seed"]
+13:20:03 [rs1] obs E.positions_end = [1, 2, 0]
+13:20:03 [ref1] === u8-queue
+13:20:04 [ref1] A: download-queue-size 1
+13:20:05 [ref1] obs A.positions_initial = [0, 1, 2]
+13:20:05 [ref1] obs A.statuses_initial = ["download", "download_wait", "download_wait"]
+13:20:52 [ref1] obs A.completion_order = ["Q1", "Q2", "Q3"]
+13:20:52 [ref1] obs A.max_downloading_at_once = 1
+13:20:52 [ref1] B: queue-move-top/up/down/bottom, then start
+13:20:54 [ref1] obs B.pos0 = [0, 1, 2]
+13:20:54 [ref1] obs B.pos_after_1_queue_move_down_Q1 = [1, 0, 2]
+13:20:54 [ref1] obs B.pos_after_2_queue_move_bottom_Q2 = [0, 2, 1]
+13:20:54 [ref1] obs B.pos_after_3_queue_move_up_Q2 = [0, 1, 2]
+13:20:54 [ref1] obs B.pos_after_4_queue_move_top_Q3 = [1, 2, 0]
+13:20:54 [ref1] obs B.pos_after_5_queue_move_up_Q3 = [1, 2, 0]
+13:20:54 [ref1] obs B.pos_after_6_queue_move_down_Q3 = [0, 2, 1]
+13:20:55 [ref1] obs B.statuses_after_start = ["download", "download_wait", "download_wait"]
+13:21:40 [ref1] obs B.completion_order = ["Q1", "Q3", "Q2"]
+13:21:40 [ref1] obs B.max_downloading_at_once = 1
+13:21:40 [ref1] C: queue-move-top while the first downloads
+13:21:42 [ref1] obs C.positions = [1, 2, 0]
+13:21:42 [ref1] obs C.statuses = ["download", "download_wait", "download_wait"]
+13:22:28 [ref1] obs C.completion_order = ["Q1", "Q3", "Q2"]
+13:22:28 [ref1] obs C.max_downloading_at_once = 1
+13:22:28 [ref1] D: torrent-start-now
+13:22:31 [ref1] obs D.statuses_before = ["download", "download_wait"]
+13:22:31 [ref1] obs D.both_downloading_after_start_now = true
+13:22:49 [ref1] obs D.max_downloading_at_once = 2
+13:22:50 [ref1] E: seed-queue-size 1
+13:22:52 [ref1] obs E.positions = [0, 1, 2]
+13:22:52 [ref1] obs E.statuses = ["seed", "seed_wait", "seed_wait"]
+13:23:04 [ref1] obs E.running_seed_served_peer = true
+13:23:12 [ref1] obs E.queued_seed_served_bytes = 0
+13:23:14 [ref1] obs E.statuses_after_stop_first = ["stopped", "seed", "seed_wait"]
+13:23:16 [ref1] obs E.statuses_after_movetop_third_stop_second = ["stopped", "stopped", "seed"]
+13:23:16 [ref1] obs E.positions_end = [1, 2, 0]
+13:23:16 RESULT scenario=u8-queue status=PASS rounds=3 passed=3 duration=382.6s
+# ---- container states (service status exit-code oom-killed restart-count finished-at)
+tracker running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+# ---- logs tracker
+13:16:53.542 tracker listening on tcp+udp 6969 config={"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+13:16:55.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:16:55.562 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:16:56.062 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:16:56.542 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:17:00.161 SCRAPE proto=http torrents=3 024f8736b29a:s1/c0/l0 23e34b12a5ff:s1/c0/l0 d3e3fbb2d687:s1/c0/l1
+13:17:00.543 SCRAPE proto=http torrents=3 024f8736b29a:s1/c0/l0 23e34b12a5ff:s1/c0/l0 d3e3fbb2d687:s1/c0/l1
+13:17:11.043 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:17:11.941 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:17:15.160 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:17:15.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:17:16.063 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:17:27.053 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:17:27.053 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:17:31.545 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:17:35.162 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:17:35.163 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:17:36.163 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:17:41.551 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:17:41.551 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:17:41.552 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:17:41.676 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:17:41.676 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:17:41.677 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:17:42.059 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:17:42.562 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:17:43.059 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:17:43.548 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:17:50.169 SCRAPE proto=http torrents=3 024f8736b29a:s1/c0/l0 23e34b12a5ff:s1/c1/l0 d3e3fbb2d687:s1/c1/l1
+13:17:50.549 SCRAPE proto=http torrents=3 024f8736b29a:s1/c0/l0 23e34b12a5ff:s1/c1/l0 d3e3fbb2d687:s1/c1/l1
+13:17:58.045 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:17:58.943 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:18:02.172 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:18:02.174 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:18:03.065 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:18:14.046 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:18:14.048 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:18:18.543 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:18:22.162 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:18:22.164 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:18:23.161 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:18:28.571 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:18:28.672 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:18:28.675 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:18:28.690 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:18:28.692 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:18:28.694 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:18:29.061 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:18:29.664 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:18:30.162 SCRAPE proto=http torrents=3 024f8736b29a:s0/c1/l0 23e34b12a5ff:s1/c1/l0 d3e3fbb2d687:s1/c2/l0
+13:18:30.163 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:18:30.546 SCRAPE proto=http torrents=3 024f8736b29a:s1/c1/l0 23e34b12a5ff:s1/c1/l0 d3e3fbb2d687:s1/c2/l0
+13:18:30.548 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:18:45.650 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:18:45.942 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:18:49.268 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:18:49.268 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:18:50.060 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:00.650 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:19:00.942 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:05.645 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:19:09.261 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:09.264 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:19:10.060 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:19:15.552 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:19:15.554 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:19:15.557 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:19:15.659 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:19:15.662 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:19:15.666 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:19:16.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:19:16.661 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:19:17.061 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:19:17.542 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:18.443 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:20.270 SCRAPE proto=http torrents=3 024f8736b29a:s1/c2/l0 23e34b12a5ff:s1/c1/l1 d3e3fbb2d687:s1/c3/l1
+13:19:20.541 SCRAPE proto=http torrents=2 23e34b12a5ff:s1/c1/l1 d3e3fbb2d687:s1/c3/l1
+13:19:36.186 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=5606472 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:36.188 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=5774704 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:37.061 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:19:37.062 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+13:19:37.063 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+13:19:37.068 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:19:37.069 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:19:37.443 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:19:39.488 ADMIN config {"interval": 5, "min_interval": 5, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+13:19:39.678 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:39.683 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:19:40.064 SCRAPE proto=http torrents=2 23e34b12a5ff:s0/c1/l1 d3e3fbb2d687:s1/c3/l1
+13:19:40.544 SCRAPE proto=http torrents=3 024f8736b29a:s0/c2/l0 23e34b12a5ff:s0/c1/l1 d3e3fbb2d687:s1/c3/l1
+13:19:44.166 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:19:44.167 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:49.159 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:19:49.265 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:19:52.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:19:54.162 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:19:57.261 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:19:57.543 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:19:59.161 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:20:00.142 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:20:00.144 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:20:01.644 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+13:20:01.943 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:02.164 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:03.164 ADMIN config {"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+13:20:03.542 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:20:03.760 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=6291456 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:20:03.761 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:20:04.561 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:05.062 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:05.665 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:06.117 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:20:10.160 SCRAPE proto=http torrents=3 024f8736b29a:s1/c2/l0 23e34b12a5ff:s1/c1/l0 d3e3fbb2d687:s1/c4/l1
+13:20:10.611 SCRAPE proto=http torrents=3 024f8736b29a:s1/c2/l0 23e34b12a5ff:s1/c1/l0 d3e3fbb2d687:s1/c4/l1
+13:20:20.624 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:20:21.618 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:20:24.160 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:20:25.060 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:25.062 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:20:36.612 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:20:38.114 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:20:40.611 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:20:44.234 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:20:45.062 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:20:45.063 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:20:52.615 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:20:52.616 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:20:52.616 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:20:52.665 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:20:52.665 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:20:52.666 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:20:53.068 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:53.560 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:54.059 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:20:54.617 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:21:00.161 SCRAPE proto=http torrents=3 024f8736b29a:s1/c2/l0 23e34b12a5ff:s1/c2/l0 d3e3fbb2d687:s1/c5/l1
+13:21:00.617 SCRAPE proto=http torrents=3 024f8736b29a:s1/c2/l0 23e34b12a5ff:s1/c2/l0 d3e3fbb2d687:s1/c5/l1
+13:21:09.618 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:21:09.619 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:21:13.159 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:21:13.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:21:14.063 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:21:24.615 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:21:25.513 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:21:29.612 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:21:33.161 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:21:33.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:21:34.060 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:21:40.621 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:21:40.621 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:21:40.622 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:21:40.703 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:21:40.705 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:21:40.706 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:21:41.064 SCRAPE proto=http torrents=1 d3e3fbb2d687:s0/c6/l0
+13:21:41.066 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:21:41.564 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:21:42.162 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:21:42.610 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:21:50.159 SCRAPE proto=http torrents=2 024f8736b29a:s1/c3/l0 23e34b12a5ff:s1/c2/l0
+13:21:50.615 SCRAPE proto=http torrents=3 024f8736b29a:s1/c3/l0 23e34b12a5ff:s1/c2/l0 d3e3fbb2d687:s1/c6/l1
+13:21:57.133 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:21:57.615 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:01.197 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:22:01.200 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:22:02.060 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:13.115 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:22:13.511 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:17.613 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:22:21.164 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:21.164 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:22:22.059 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:22:28.662 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:22:28.662 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:22:28.662 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:22:28.693 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:22:28.693 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:22:28.694 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:22:29.063 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:22:29.561 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:22:30.061 SCRAPE proto=http torrents=3 024f8736b29a:s0/c4/l0 23e34b12a5ff:s1/c2/l0 d3e3fbb2d687:s1/c7/l0
+13:22:30.061 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:22:30.713 SCRAPE proto=http torrents=2 23e34b12a5ff:s1/c2/l0 d3e3fbb2d687:s1/c7/l0
+13:22:30.713 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:31.512 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:49.165 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=5774704 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:49.166 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=5606472 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:50.061 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:22:50.062 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+13:22:50.066 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+13:22:50.114 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:22:50.220 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:22:50.516 SCRAPE proto=http torrents=3 024f8736b29a:s0/c4/l0 23e34b12a5ff:s0/c2/l0 d3e3fbb2d687:s0/c7/l0
+13:22:50.519 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:22:52.462 ADMIN config {"interval": 5, "min_interval": 5, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+13:22:52.662 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:22:52.664 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=started left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:22:57.160 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:22:57.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:23:00.161 SCRAPE proto=http torrents=2 23e34b12a5ff:s0/c2/l1 d3e3fbb2d687:s1/c7/l1
+13:23:02.160 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:23:02.163 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:23:04.661 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=6291456 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:23:07.263 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:23:09.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:23:10.710 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=none left=0 up=6296448 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+13:23:12.164 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=none left=6291456 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+13:23:13.110 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=6296448 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+13:23:13.509 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+13:23:14.161 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=none left=0 up=0 down=6291456 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:23:15.210 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+13:23:15.510 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+13:23:16.334 ADMIN config {"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+13:23:16.509 ANNOUNCE proto=http ih=024f8736b29a peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:23:16.660 ANNOUNCE proto=http ih=23e34b12a5ff peer=192.168.148.5:51413 id=-TR4140- event=stopped left=6291456 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+13:23:16.661 ANNOUNCE proto=http ih=d3e3fbb2d687 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=6291456 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+# ---- logs ref1
+[2026-11-19T13:16:53.509+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:16:53.509+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-19T13:16:53.509+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-19T13:16:53.509+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-19T13:16:53.509+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-19T13:16:53.509+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-19T13:16:53.509+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-19T13:16:53.509+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-19T13:16:53.509+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-19T13:16:53.509+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-19T13:16:53.509+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-19T13:16:53.509+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-19T13:16:53.509+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-19T13:16:54.273+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-19T13:16:54.273+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-19T13:17:23.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:17:23.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:17:53.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:17:53.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:18:23.509+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:18:23.509+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:18:53.511+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:18:53.511+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:19:23.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:19:23.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:19:53.525+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:19:53.526+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:20:23.507+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:20:23.507+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:20:52.298+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:20:52.298+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:20:52.300+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:20:52.300+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:20:52.303+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:20:52.303+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:20:53.510+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:20:53.510+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:21:23.509+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:21:23.509+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:21:40.445+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:21:40.445+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:21:40.446+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:21:40.446+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:21:40.448+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:21:40.448+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:21:53.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:21:53.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:22:23.511+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:22:23.511+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:22:28.348+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:28.348+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:28.349+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:28.349+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:28.350+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:28.350+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:49.889+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:49.889+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:49.893+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:49.893+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:53.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:22:53.508+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:23:12.507+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:23:14.510+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:23:16.336+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:23:16.336+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:23:16.338+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:23:16.338+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:23:16.339+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:23:16.339+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+# ---- logs ref2
+[2026-11-19T13:16:53.558+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:16:53.558+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-19T13:16:53.558+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-19T13:16:53.558+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-19T13:16:53.558+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-19T13:16:53.558+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-19T13:16:53.558+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-19T13:16:53.558+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-19T13:16:53.558+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-19T13:16:53.558+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-19T13:16:53.558+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-19T13:16:53.558+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-19T13:16:53.559+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-19T13:16:54.273+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-19T13:16:54.273+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-19T13:17:23.562+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:17:23.562+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:17:41.286+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:17:41.286+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:17:41.287+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:17:41.287+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:17:41.288+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:17:41.288+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:17:53.563+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:17:53.563+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:18:23.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:18:23.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:18:28.449+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:18:28.449+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:18:28.457+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:18:28.457+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:18:28.458+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:18:28.458+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:18:53.558+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:18:53.558+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:19:15.414+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:19:15.414+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:19:15.420+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:19:15.420+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:19:15.429+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:19:15.429+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:19:23.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:19:23.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:19:36.878+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:19:36.878+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:19:36.880+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:19:36.880+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:19:36.882+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:19:36.882+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:19:53.569+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:19:53.569+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:20:03.181+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:20:03.181+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:20:03.182+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:20:03.182+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:20:23.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:20:23.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:20:52.305+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:20:52.305+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:20:52.306+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:20:52.306+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:20:52.307+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:20:52.307+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:20:53.560+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:20:53.560+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:21:23.561+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:21:23.561+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:21:40.452+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:21:40.452+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:21:40.454+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:21:40.454+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:21:40.455+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:21:40.455+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:21:53.564+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:21:53.564+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:22:23.558+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:22:23.558+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:22:28.352+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:28.352+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:28.353+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:28.353+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:28.354+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:28.354+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:49.897+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:49.897+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:49.899+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:49.899+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:49.901+0000] inf u8q3.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:22:49.901+0000] inf u8q3.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:22:53.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:22:53.559+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-19T13:23:16.341+0000] inf u8q1.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:23:16.341+0000] inf u8q1.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T13:23:16.341+0000] inf u8q2.bin Removing torrent (torrent.cc:800)
+[2026-11-19T13:23:16.341+0000] inf u8q2.bin Pausing torrent (torrent.cc:712)
+# ---- logs rs1
+[2026-11-19T13:16:53.442+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:16:53.442+0000] inf session.rs:4505 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4505)
+[2026-11-19T13:16:53.442+0000] inf session.rs:4505 Listening to incoming peer connections on [::]:51413 (session.rs:4505)
+[2026-11-19T13:16:53.442+0000] inf tr_udp.rs:377 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:377)
+[2026-11-19T13:16:53.442+0000] inf tr_udp.rs:466 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:466)
+[2026-11-19T13:16:53.442+0000] inf rpc_server.rs:2219 Added '127.0.0.1' to host whitelist (rpc_server.rs:2219)
+[2026-11-19T13:16:53.442+0000] inf rpc_server.rs:2219 Added '::1' to host whitelist (rpc_server.rs:2219)
+[2026-11-19T13:16:53.442+0000] inf rpc_server.rs:2496 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2496)
+[2026-11-19T13:16:53.444+0000] inf rpc_server.rs:2125 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2125)
+[2026-11-19T13:16:53.446+0000] WRN rpc_server.rs:2523 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2523)
+[2026-11-19T13:16:53.446+0000] inf daemon.rs:1766 Loading settings from '/cfg' (daemon.rs:1766)
+[2026-11-19T13:16:53.446+0000] ERR utils.rs:679 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:679)
+[2026-11-19T13:16:54.274+0000] inf tr_udp.rs:377 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:377)
+[2026-11-19T13:16:54.274+0000] inf tr_udp.rs:466 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:466)
+[2026-11-19T13:17:23.447+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:17:23.447+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:17:41.283+0000] inf u8q1.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:17:41.283+0000] inf u8q1.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:17:41.284+0000] inf u8q2.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:17:41.284+0000] inf u8q2.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:17:41.285+0000] inf u8q3.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:17:41.285+0000] inf u8q3.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:17:53.442+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:17:53.442+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:18:23.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:18:23.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:18:28.436+0000] inf u8q1.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:18:28.436+0000] inf u8q1.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:18:28.438+0000] inf u8q2.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:18:28.438+0000] inf u8q2.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:18:28.439+0000] inf u8q3.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:18:28.439+0000] inf u8q3.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:18:53.442+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:18:53.442+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:15.392+0000] inf u8q1.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:19:15.392+0000] inf u8q1.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:19:15.395+0000] inf u8q2.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:19:15.395+0000] inf u8q2.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:19:15.396+0000] inf u8q3.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:19:15.396+0000] inf u8q3.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:19:23.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:23.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:36.871+0000] inf u8q1.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:19:36.871+0000] inf u8q1.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:19:36.873+0000] inf u8q2.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:19:36.873+0000] inf u8q2.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:19:53.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:53.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:59.442+0000] inf u8q1.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:20:01.440+0000] inf u8q2.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:20:03.171+0000] inf u8q1.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:20:03.171+0000] inf u8q1.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:20:03.174+0000] inf u8q2.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:20:03.174+0000] inf u8q2.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:20:03.179+0000] inf u8q3.bin Removing torrent (torrent.rs:4464)
+[2026-11-19T13:20:03.179+0000] inf u8q3.bin Pausing torrent (torrent.rs:4286)
+[2026-11-19T13:20:23.444+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:20:23.444+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:20:53.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:20:53.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:21:23.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:21:23.442+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:21:53.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:21:53.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:22:23.440+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:22:23.440+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:22:53.441+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:22:53.446+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+# ---- logs rs2
+[2026-11-19T13:16:53.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:16:53.579+0000] inf session.rs:4505 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4505)
+[2026-11-19T13:16:53.579+0000] inf session.rs:4505 Listening to incoming peer connections on [::]:51413 (session.rs:4505)
+[2026-11-19T13:16:53.579+0000] inf tr_udp.rs:377 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:377)
+[2026-11-19T13:16:53.579+0000] inf tr_udp.rs:466 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:466)
+[2026-11-19T13:16:53.579+0000] inf rpc_server.rs:2219 Added '127.0.0.1' to host whitelist (rpc_server.rs:2219)
+[2026-11-19T13:16:53.579+0000] inf rpc_server.rs:2219 Added '::1' to host whitelist (rpc_server.rs:2219)
+[2026-11-19T13:16:53.579+0000] inf rpc_server.rs:2496 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2496)
+[2026-11-19T13:16:53.579+0000] inf rpc_server.rs:2125 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2125)
+[2026-11-19T13:16:53.579+0000] WRN rpc_server.rs:2523 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2523)
+[2026-11-19T13:16:53.579+0000] inf daemon.rs:1766 Loading settings from '/cfg' (daemon.rs:1766)
+[2026-11-19T13:16:53.579+0000] ERR utils.rs:679 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:679)
+[2026-11-19T13:16:54.275+0000] inf tr_udp.rs:377 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:377)
+[2026-11-19T13:16:54.275+0000] inf tr_udp.rs:466 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:466)
+[2026-11-19T13:17:23.581+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:17:23.581+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:17:53.578+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:17:53.578+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:18:23.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:18:23.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:18:53.577+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:18:53.577+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:23.580+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:23.580+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:53.583+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:19:53.583+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:20:23.578+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:20:23.578+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:20:53.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:20:53.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:21:23.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:21:23.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:21:53.578+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:21:53.578+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:22:23.578+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:22:23.578+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:22:53.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)
+[2026-11-19T13:22:53.579+0000] ERR ip_cache.rs:799 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:799)

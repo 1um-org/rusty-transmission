@@ -1,0 +1,1 @@
+11:19:29 RESULT scenario=u7-transport-mixed status=PASS rounds=18 passed=18 duration=209.1s

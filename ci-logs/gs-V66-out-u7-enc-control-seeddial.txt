@@ -1,0 +1,1 @@
+10:50:59 RESULT scenario=u7-enc-control-seeddial status=PASS rounds=18 passed=18 duration=277.7s
