@@ -978,3 +978,273 @@ TEST_F!(HandshakeTest, padLenFromBufferSizeNoWrap, |this| {
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// RW-12 golden tests: pin the exact wire bytes, the error paths and the on_done count of the handshake before and after the state-machine rewrite.
+type Rw12Results = std::sync::Arc<std::sync::Mutex<Vec<tr_handshake__Result>>>;
+
+/// Starts a handshake whose on_done pushes every result it gets (so tests can assert it fires exactly once).
+fn rw12_start(mediator: &mut HandshakeTest__MediatorMock, io: &shim::SharedPtr<tr_peerIo>, mode: tr_encryption_mode) -> (Box<tr_handshake>, Rw12Results) {
+    let results: Rw12Results = Default::default();
+    let sink = std::sync::Arc::clone(&results);
+    let hs = tr_handshake::new(mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, io.clone(), mode, Box::new(move |r: &tr_handshake__Result| {
+        sink.lock().unwrap().push(r.clone());
+        true
+    }));
+    (hs, results)
+}
+
+fn rw12_wait_done(results: &Rw12Results) -> tr_handshake__Result {
+    assert!(waitFor__2(&mut || !results.lock().unwrap().is_empty(), MaxWaitMsec));
+    let all = results.lock().unwrap();
+    assert_eq!(all.len(), 1, "on_done must fire exactly once");
+    all[0].clone()
+}
+
+/// One nonblocking recv on the test side of the socket pair (the single unsafe of these tests).
+fn rw12_recv(sock: evutil_socket_t, buf: &mut [u8]) -> isize {
+    // SAFETY: buf is a live mutable slice of buf.len() bytes and sock is the open test end of the socket pair.
+    unsafe { libc::recv(sock, buf.as_mut_ptr() as *mut c_void, buf.len(), 0) }
+}
+
+fn rw12_recv_exact(sock: evutil_socket_t, n: usize) -> Vec<u8> {
+    let mut got: Vec<u8> = Vec::new();
+    assert!(waitFor__2(&mut || {
+        let mut chunk = [0u8; 256];
+        let want = (n - got.len()).min(chunk.len());
+        let ret = rw12_recv(sock, &mut chunk[..want]);
+        if ret > 0 {
+            got.extend_from_slice(&chunk[..ret as usize]);
+        }
+        got.len() >= n
+    }, MaxWaitMsec));
+    got
+}
+
+/// True when nothing more is waiting on the test end of the socket.
+fn rw12_nothing_pending(sock: evutil_socket_t) -> bool {
+    let mut b = [0u8; 1];
+    rw12_recv(sock, &mut b) <= 0
+}
+
+fn rw12_plain_handshake(hash: &tr_sha1_digest_t, peer_id: &tr_peer_id_t, flags: [u8; 8]) -> Vec<u8> {
+    let mut v = tr_handshake::HandshakeName.to_vec();
+    v.extend_from_slice(&flags);
+    v.extend_from_slice(hash);
+    v.extend_from_slice(peer_id);
+    v
+}
+
+/// Our flags: LTEP (bit 43) and FEXT (bit 61), no DHT (the mock refuses it).
+const RW12_OUR_FLAGS: [u8; 8] = [0, 0, 0, 0, 0, 0x10, 0, 0x04];
+
+fn rw12_xor_hash(hash: &tr_sha1_digest_t, secret: &DH__key_bigend_t) -> [u8; 20] {
+    let req2 = tr_sha1::digest((sv!("req2"), *hash));
+    let req3 = tr_sha1::digest((sv!("req3"), secret));
+    let mut x = [0u8; 20];
+    for i in 0..20 {
+        x[i] = req2[i] ^ req3[i];
+    }
+    x
+}
+
+TEST_F!(HandshakeTest, rw12_plaintext_incoming_reply_bytes, |this| {
+    let peer_id = HandshakeTest::makeRandomPeerId();
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding);
+    let (io, sock) = this.createIncomingIo(this.base.session_);
+    this.sendToClient(sock, &rw12_plain_handshake(&this.TorrentWeAreSeeding.info_hash, &peer_id, [0; 8]));
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_CLEAR_PREFERRED);
+    let res = rw12_wait_done(&results);
+    EXPECT_TRUE!(res.is_connected);
+    EXPECT_TRUE!(res.read_anything_from_peer);
+    EXPECT_EQ!(Some(peer_id), res.peer_id);
+    // exactly one 68-byte handshake in reply, nothing else
+    let want = rw12_plain_handshake(&this.TorrentWeAreSeeding.info_hash, &this.TorrentWeAreSeeding.client_peer_id, RW12_OUR_FLAGS);
+    EXPECT_EQ!(want, rw12_recv_exact(sock, 68));
+    EXPECT_TRUE!(rw12_nothing_pending(sock));
+    tr_net_close_socket(sock);
+});
+
+TEST_F!(HandshakeTest, rw12_plaintext_outgoing_first_bytes, |this| {
+    let peer_id = HandshakeTest::makeRandomPeerId();
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.UbuntuTorrent);
+    let (io, sock) = this.createOutgoingIo(this.base.session_, &{ this.UbuntuTorrent.info_hash });
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_CLEAR_PREFERRED);
+    // we speak first: our handshake is on the wire before the peer sends anything
+    let want = rw12_plain_handshake(&this.UbuntuTorrent.info_hash, &this.UbuntuTorrent.client_peer_id, RW12_OUR_FLAGS);
+    EXPECT_EQ!(want, rw12_recv_exact(sock, 68));
+    EXPECT_TRUE!(results.lock().unwrap().is_empty());
+    this.sendToClient(sock, &rw12_plain_handshake(&this.UbuntuTorrent.info_hash, &peer_id, [0; 8]));
+    let res = rw12_wait_done(&results);
+    EXPECT_TRUE!(res.is_connected);
+    EXPECT_EQ!(Some(peer_id), res.peer_id);
+    // the reply was already sent: no second handshake
+    EXPECT_TRUE!(rw12_nothing_pending(sock));
+    tr_net_close_socket(sock);
+});
+
+TEST_F!(HandshakeTest, rw12_mse_outgoing_wire_bytes, |this| {
+    let peer_id = HandshakeTest::makeRandomPeerId();
+    let hash = this.UbuntuTorrent.info_hash;
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(hash, this.UbuntuTorrent);
+    let (io, sock) = this.createOutgoingIo(this.base.session_, &hash);
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_ENCRYPTION_PREFERRED);
+    // Ya: our 96-byte public key then the mock's 10 bytes of pad
+    let ya = rw12_recv_exact(sock, 96 + 10);
+    EXPECT_EQ!(vec![b' '; 10], ya[96..].to_vec());
+    let mut dh = DH::new(&DH::randomPrivateKey());
+    let mut our_pub: DH__key_bigend_t = [0; DH::KeySize];
+    our_pub.copy_from_slice(&ya[..96]);
+    dh.setPeerPublicKey(&our_pub);
+    let mut yb = dh.publicKey().to_vec();
+    yb.extend_from_slice(&[b' '; 10]);
+    this.sendToClient(sock, &yb);
+    // then HASH('req1', S), HASH('req2', SKEY) xor HASH('req3', S), and ENCRYPT(VC, crypto_provide, len(PadC)=0, len(IA)=68, IA)
+    let wire = rw12_recv_exact(sock, 20 + 20 + 8 + 4 + 2 + 2 + 68);
+    EXPECT_EQ!(tr_sha1::digest((sv!("req1"), dh.secret())).to_vec(), wire[..20].to_vec());
+    EXPECT_EQ!(rw12_xor_hash(&hash, dh.secret()).to_vec(), wire[20..40].to_vec());
+    let mut filter = Filter::new();
+    filter.decrypt_init(true, &dh, &hash);
+    let mut plain = wire[40..].to_vec();
+    filter.decrypt_in_place(&mut plain);
+    let mut want = vec![0u8; 8];
+    want.extend_from_slice(&2u32.to_be_bytes());
+    want.extend_from_slice(&0u16.to_be_bytes());
+    want.extend_from_slice(&68u16.to_be_bytes());
+    want.extend_from_slice(&rw12_plain_handshake(&hash, &this.UbuntuTorrent.client_peer_id, RW12_OUR_FLAGS));
+    EXPECT_EQ!(want, plain);
+    // finish: ENCRYPT(VC, crypto_select=RC4, len(PadD)=0, peer handshake)
+    let mut enc = Filter::new();
+    enc.encrypt_init(true, &dh, &hash);
+    let mut reply = vec![0u8; 8];
+    reply.extend_from_slice(&2u32.to_be_bytes());
+    reply.extend_from_slice(&0u16.to_be_bytes());
+    reply.extend_from_slice(&rw12_plain_handshake(&hash, &peer_id, [0; 8]));
+    enc.encrypt_in_place(&mut reply);
+    this.sendToClient(sock, &reply);
+    let res = rw12_wait_done(&results);
+    EXPECT_TRUE!(res.is_connected);
+    EXPECT_TRUE!(res.read_anything_from_peer);
+    EXPECT_EQ!(Some(peer_id), res.peer_id);
+    tr_net_close_socket(sock);
+});
+
+TEST_F!(HandshakeTest, rw12_mse_incoming_wire_bytes, |this| {
+    let peer_id = HandshakeTest::makeRandomPeerId();
+    let hash = this.UbuntuTorrent.info_hash;
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(hash, this.UbuntuTorrent);
+    let (io, sock) = this.createIncomingIo(this.base.session_);
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_ENCRYPTION_PREFERRED);
+    let mut dh = DH::new(&DH::randomPrivateKey());
+    let mut ya = dh.publicKey().to_vec();
+    ya.extend_from_slice(&[b' '; 10]);
+    this.sendToClient(sock, &ya);
+    // Yb: our public key, then 10 bytes of pad
+    let yb = rw12_recv_exact(sock, 96 + 10);
+    EXPECT_EQ!(vec![b' '; 10], yb[96..].to_vec());
+    let mut our_pub: DH__key_bigend_t = [0; DH::KeySize];
+    our_pub.copy_from_slice(&yb[..96]);
+    dh.setPeerPublicKey(&our_pub);
+    // the initiator's second message
+    let mut msg = tr_sha1::digest((sv!("req1"), dh.secret())).to_vec();
+    msg.extend_from_slice(&rw12_xor_hash(&hash, dh.secret()));
+    let mut enc = Filter::new();
+    enc.encrypt_init(false, &dh, &hash);
+    let mut tail = vec![0u8; 8];
+    tail.extend_from_slice(&2u32.to_be_bytes());
+    tail.extend_from_slice(&0u16.to_be_bytes());
+    tail.extend_from_slice(&68u16.to_be_bytes());
+    tail.extend_from_slice(&rw12_plain_handshake(&hash, &peer_id, [0; 8]));
+    enc.encrypt_in_place(&mut tail);
+    msg.extend_from_slice(&tail);
+    this.sendToClient(sock, &msg);
+    let res = rw12_wait_done(&results);
+    EXPECT_TRUE!(res.is_connected);
+    EXPECT_TRUE!(res.read_anything_from_peer);
+    EXPECT_EQ!(Some(peer_id), res.peer_id);
+    EXPECT_EQ!(hash, io_torrent_hash(&io));
+    // our answer: ENCRYPT(VC, crypto_select=RC4, len(PadD)=0), then our handshake, all on one keystream
+    let wire = rw12_recv_exact(sock, 8 + 4 + 2 + 68);
+    let mut filter = Filter::new();
+    filter.decrypt_init(false, &dh, &hash);
+    let mut plain = wire.clone();
+    filter.decrypt_in_place(&mut plain);
+    let mut want = vec![0u8; 8];
+    want.extend_from_slice(&2u32.to_be_bytes());
+    want.extend_from_slice(&0u16.to_be_bytes());
+    want.extend_from_slice(&rw12_plain_handshake(&hash, &this.UbuntuTorrent.client_peer_id, RW12_OUR_FLAGS));
+    EXPECT_EQ!(want, plain);
+    tr_net_close_socket(sock);
+});
+
+TEST_F!(HandshakeTest, rw12_bad_protocol_prefix_fails_once, |this| {
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.UbuntuTorrent);
+    let (io, sock) = this.createOutgoingIo(this.base.session_, &{ this.UbuntuTorrent.info_hash });
+    let mut bad = rw12_plain_handshake(&this.UbuntuTorrent.info_hash, &HandshakeTest::makeRandomPeerId(), [0; 8]);
+    bad[1] = b'X';
+    this.sendToClient(sock, &bad);
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_CLEAR_PREFERRED);
+    let res = rw12_wait_done(&results);
+    EXPECT_FALSE!(res.is_connected);
+    EXPECT_TRUE!(res.read_anything_from_peer);
+    EXPECT_FALSE!(res.peer_id.is_some());
+    // only our own opening handshake was written
+    EXPECT_EQ!(68, rw12_recv_exact(sock, 68).len());
+    EXPECT_TRUE!(rw12_nothing_pending(sock));
+    tr_net_close_socket(sock);
+});
+
+TEST_F!(HandshakeTest, rw12_encryption_required_rejects_plaintext, |this| {
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding);
+    let (io, sock) = this.createIncomingIo(this.base.session_);
+    this.sendToClient(sock, &rw12_plain_handshake(&this.TorrentWeAreSeeding.info_hash, &HandshakeTest::makeRandomPeerId(), [0; 8]));
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_ENCRYPTION_REQUIRED);
+    let res = rw12_wait_done(&results);
+    EXPECT_FALSE!(res.is_connected);
+    EXPECT_FALSE!(res.peer_id.is_some());
+    EXPECT_TRUE!(rw12_nothing_pending(sock));
+    tr_net_close_socket(sock);
+});
+
+TEST_F!(HandshakeTest, rw12_wrong_info_hash_outgoing_fails_once, |this| {
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.UbuntuTorrent);
+    mediator.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding);
+    let (io, sock) = this.createOutgoingIo(this.base.session_, &{ this.UbuntuTorrent.info_hash });
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_CLEAR_PREFERRED);
+    this.sendToClient(sock, &rw12_plain_handshake(&this.TorrentWeAreSeeding.info_hash, &HandshakeTest::makeRandomPeerId(), [0; 8]));
+    let res = rw12_wait_done(&results);
+    EXPECT_FALSE!(res.is_connected);
+    EXPECT_FALSE!(res.peer_id.is_some());
+    tr_net_close_socket(sock);
+});
+
+TEST_F!(HandshakeTest, rw12_connected_to_self_is_not_connected, |this| {
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(this.UbuntuTorrent.info_hash, this.UbuntuTorrent);
+    let (io, sock) = this.createOutgoingIo(this.base.session_, &{ this.UbuntuTorrent.info_hash });
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_CLEAR_PREFERRED);
+    this.sendToClient(sock, &rw12_plain_handshake(&this.UbuntuTorrent.info_hash, &this.UbuntuTorrent.client_peer_id, [0; 8]));
+    let res = rw12_wait_done(&results);
+    EXPECT_FALSE!(res.is_connected);
+    EXPECT_TRUE!(res.read_anything_from_peer);
+    EXPECT_EQ!(Some(this.UbuntuTorrent.client_peer_id), res.peer_id);
+    tr_net_close_socket(sock);
+});
+
+TEST_F!(HandshakeTest, rw12_peer_hangup_fires_on_error_once, |this| {
+    let mut mediator = HandshakeTest__MediatorMock::new(this.base.session_);
+    mediator.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding);
+    let (io, sock) = this.createIncomingIo(this.base.session_);
+    let (_hs, results) = rw12_start(&mut mediator, &io, TR_CLEAR_PREFERRED);
+    tr_net_close_socket(sock);
+    let res = rw12_wait_done(&results);
+    EXPECT_FALSE!(res.is_connected);
+    EXPECT_FALSE!(res.read_anything_from_peer);
+    EXPECT_FALSE!(res.peer_id.is_some());
+});
