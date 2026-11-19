@@ -47,8 +47,7 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
     let peer_fd = std::os::fd::IntoRawFd::into_raw_fd(peer_end);
     let session = this.session_;
     // the torrent is re-resolved by id on the session thread (run_for_torrent); the session is an inert SessionPtr
-    // SAFETY: tor is the live torrent of this test
-    let tor_id = unsafe { (*tor).id() };
+    let tor_id = torr_mut(tor).id();
     let session_ptr = crate::session::SessionPtr::new(session);
     let (tx, rx) = mpsc::channel::<()>();
     let fd = peer_fd;
@@ -212,6 +211,7 @@ fn bug04_cb(_peer: *mut (dyn tr_peerMsgs__virtual + 'static), ev: &tr_peer_event
 }
 
 struct Bug04Out {
+    out: Vec<u8>,
     events: Vec<(u8, i32, u32)>,
     have_count: usize,
     active_left: bool,
@@ -232,6 +232,30 @@ fn bug04_msg(id: u8, words: &[u32], tail: &[u8]) -> Vec<u8> {
 /// Builds a peer over a socket pair, optionally marks `active` as an outstanding request, writes `wire` to the other
 /// end and returns what the dispatcher published and the resulting state.
 fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: Option<u32>, wire: &[u8]) -> Bug04Out {
+    bug04_feed_with(this, tor, fext, false, active, Rw13aAct::None, wire, Rw13aAct::None)
+}
+
+/// A step the RW-13a golden tests run on the peer, on the session thread: before the wire is fed (`pre`, right after the
+/// peer is built) or after the dispatcher has consumed it (`post`).
+#[derive(Clone, Copy)]
+enum Rw13aAct {
+    None,
+    Call(fn(&mut tr_peerMsgsImpl)),
+    Pex,
+}
+
+fn rw13a_act(act: Rw13aAct, imp: &mut tr_peerMsgsImpl) {
+    match act {
+        Rw13aAct::None => {}
+        Rw13aAct::Call(f) => f(imp),
+        // SAFETY: imp is the live peer on the session thread; send_ut_pex takes the raw receiver and no reference to it is used across the call.
+        Rw13aAct::Pex => unsafe { tr_peerMsgsImpl::send_ut_pex(imp as *mut tr_peerMsgsImpl) },
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, ltep: bool, active: Option<u32>, pre: Rw13aAct, wire: &[u8], post: Rw13aAct) -> Bug04Out {
+    use std::io::Read;
     use std::io::Write;
     use std::os::unix::io::IntoRawFd;
     // non-blocking, else the enabled peer io would block the session thread on an empty socket
@@ -242,8 +266,7 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
     let session = this.session_;
     let (tx, rx) = mpsc::channel::<()>();
     // the torrent is re-resolved by id on the session thread; everything touching libevent objects runs there
-    // SAFETY: tor is the live torrent of this test
-    let tor_id = unsafe { (*tor).id() };
+    let tor_id = torr_mut(tor).id();
     let session_ptr = crate::session::SessionPtr::new(session);
     run_for_torrent(session, tor_id, move |tor| {
                 let session = session_ptr.get();
@@ -254,7 +277,9 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
                     let socket = tr_peer_socket::new__2(&*session, &addr, fd);
                     let io = tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
                     (*io.get()).set_supports_fext(fext);
+                    (*io.get()).set_supports_ltep(ltep);
                     let m = <dyn tr_peerMsgs__virtual>::create(&mut *tor, info, io.clone(), [0u8; 20], Some(bug04_cb), id as *mut std::ffi::c_void);
+                    rw13a_act(pre, &mut *(m.get_unsized() as *mut tr_peerMsgsImpl));
                     (*io.get()).set_enabled(TR_UP, true);
                     (*io.get()).set_enabled(TR_DOWN, true);
                     if let Some(b) = active {
@@ -268,6 +293,21 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
     rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs created on the session thread");
     (&ours).write_all(wire).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(900));
+    if !matches!(post, Rw13aAct::None) {
+        // the post step runs on the session thread; its bytes are flushed by the event loop before the peer is dropped
+        let (ptx, prx) = mpsc::channel::<()>();
+        run_for_torrent(session, tor_id, move |_tor| {
+            HELD_MSGS.with(|h| {
+                let h = h.borrow();
+                let msgs = h.get(&id).expect("peer msgs parked on the session thread");
+                // SAFETY: msgs is the tr_peerMsgsImpl created above, alive until the drop below, used on the session thread.
+                rw13a_act(post, unsafe { &mut *(msgs.get_unsized() as *mut tr_peerMsgsImpl) });
+            });
+            ptx.send(()).unwrap();
+        });
+        prx.recv_timeout(std::time::Duration::from_secs(10)).expect("post step ran");
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
 
     let (otx, orx) = mpsc::channel::<(usize, bool, bool)>();
     // SAFETY: session is live for the whole test; msgs is parked on, read on and dropped on the session thread only.
@@ -287,7 +327,11 @@ fn bug04_feed(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, active: 
     }
     let (have_count, active_left, ut_pex_sendable) = orx.recv_timeout(std::time::Duration::from_secs(10)).expect("probe ran");
     let events = BUG04_SEEN.get_or_init(Default::default).lock().unwrap().remove(&id).unwrap_or_default();
-    Bug04Out { events, have_count, active_left, ut_pex_sendable }
+    // everything the peer wrote (the socket pair holds it after the drop; our end is non-blocking for the drain)
+    ours.set_nonblocking(true).unwrap();
+    let mut out = Vec::new();
+    let _ = (&ours).read_to_end(&mut out);
+    Bug04Out { out, events, have_count, active_left, ut_pex_sendable }
 }
 
 const BUG04_ERR: u8 = tr_peer_event__Type::Error.0;
@@ -379,8 +423,7 @@ TEST!(PeerMsgs, boundsBlockRangeInPiece, {
 TEST_F!(SessionTest, bug38_entry_bitfield_payload_slice_path, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     ASSERT_TRUE!(!tor.is_null());
-    // SAFETY: tor is non-null (asserted above) and live for the whole test; piece_count only reads metainfo.
-    let piece_count = unsafe { (*tor).piece_count() } as usize;
+    let piece_count = torr_mut(tor).piece_count() as usize;
     let mut bits = vec![0u8; piece_count.div_ceil(8)];
     bits[0] = 0b1010_0000;
     let out = bug04_feed(this, tor, false, None, &bug04_msg(5, &[], &bits));
@@ -400,5 +443,240 @@ TEST_F!(SessionTest, bug38_entry_piece_payload_slice_path, |this| {
     wire.extend_from_slice(&bug04_msg(7, &[1, 8192], &half));
     let out = bug04_feed(this, tor, false, None, &wire);
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// ---- RW-13a golden tests (wire bytes of every message kind sent, and what the dispatcher does with every id), written
+// against the code before the typed writer so they pin the bytes the rewrite must keep.
+use crate::peer_msgs::peer_request;
+
+fn rw13a_msg(id: u8, body: &[u8]) -> Vec<u8> {
+    let mut v = ((1 + body.len()) as u32).to_be_bytes().to_vec();
+    v.push(id);
+    v.extend_from_slice(body);
+    v
+}
+
+/// Splits a byte stream into its length-prefixed messages (keepalives are empty vectors).
+fn rw13a_split(mut b: &[u8]) -> Vec<Vec<u8>> {
+    let mut v = Vec::new();
+    while b.len() >= 4 {
+        let n = 4 + u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize;
+        assert!(b.len() >= n, "truncated message in the output stream");
+        v.push(b[..n].to_vec());
+        b = &b[n..];
+    }
+    assert!(b.is_empty());
+    v
+}
+
+fn rw13a_cat(msgs: &[Vec<u8>]) -> Vec<u8> {
+    msgs.concat()
+}
+
+/// The LTEP handshake of the zero torrent (844 byte info dict, session port 51413, peer address 127.0.0.1).
+fn rw13a_ltep_handshake(upload_only: u8) -> Vec<u8> {
+    let mut body = vec![0u8];
+    body.extend_from_slice(b"d1:ei1e1:md11:ut_metadatai3e6:ut_pexi1ee13:metadata_sizei844e1:pi51413e4:reqqi2000e11:upload_onlyi");
+    body.extend_from_slice(upload_only.to_string().as_bytes());
+    body.extend_from_slice(b"e1:v18:Transmission 4.1.46:yourip4:\x7f\x00\x00\x01e");
+    rw13a_msg(20, &body)
+}
+
+const RW13A_REQ: [u8; 12] = [0, 0, 0, 3, 0, 0, 0x40, 0, 0, 0, 0x40, 0];
+
+// every plain message the peer can send, in one run (fext on: the constructor sends HaveNone first, the last step again)
+TEST_F!(SessionTest, rw13a_send_plain_messages_bytes, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let o = bug04_feed_with(
+        this,
+        tor,
+        true,
+        false,
+        None,
+        Rw13aAct::Call(|p| {
+            let r = peer_request { index: 3, offset: 16384, length: 16384 };
+            p.protocol_send_have(7);
+            p.protocol_send_choke(true);
+            p.protocol_send_choke(false);
+            p.protocol_send_interest(true);
+            p.protocol_send_interest(false);
+            p.protocol_send_keepalive();
+            p.protocol_send_dht_port(tr_port::from_host(51413));
+            p.protocol_send_request(&r);
+            p.protocol_send_cancel(&r);
+            p.protocol_send_reject(&r);
+            p.protocol_send_bitfield();
+        }),
+        &[],
+        Rw13aAct::None,
+    );
+    let expected = rw13a_cat(&[
+        rw13a_msg(15, &[]),
+        rw13a_msg(4, &[0, 0, 0, 7]),
+        rw13a_msg(0, &[]),
+        rw13a_msg(1, &[]),
+        rw13a_msg(2, &[]),
+        rw13a_msg(3, &[]),
+        vec![0, 0, 0, 0],
+        rw13a_msg(9, &[0xC8, 0xD5]),
+        rw13a_msg(6, &RW13A_REQ),
+        rw13a_msg(8, &RW13A_REQ),
+        rw13a_msg(16, &RW13A_REQ),
+        rw13a_msg(15, &[]),
+    ]);
+    EXPECT_EQ!(expected, o.out);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// a complete torrent: HaveAll with fext, a bitfield (33 pieces = 5 bytes, high bit first) without
+TEST_F!(SessionTest, rw13a_send_have_all_and_bitfield_bytes, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    ASSERT_TRUE!(!tor.is_null());
+    let o = bug04_feed_with(this, tor, true, false, None, Rw13aAct::Call(|p| p.protocol_send_bitfield()), &[], Rw13aAct::None);
+    EXPECT_EQ!(rw13a_cat(&[rw13a_msg(14, &[]), rw13a_msg(14, &[])]), o.out);
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::Call(|p| p.protocol_send_bitfield()), &[], Rw13aAct::None);
+    let bits = rw13a_msg(5, &[0xFF, 0xFF, 0xFF, 0xFF, 0x80]);
+    EXPECT_EQ!(rw13a_cat(&[bits.clone(), bits]), o.out);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// the LTEP handshake is the constructor's first message when the io supports LTEP
+TEST_F!(SessionTest, rw13a_send_ltep_handshake_bytes, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    ASSERT_TRUE!(!tor.is_null());
+    let o = bug04_feed_with(this, tor, false, true, None, Rw13aAct::None, &[], Rw13aAct::None);
+    EXPECT_EQ!(rw13a_cat(&[rw13a_ltep_handshake(1), rw13a_msg(5, &[0xFF, 0xFF, 0xFF, 0xFF, 0x80])]), o.out);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// a Request from an unchoked peer is answered with a Piece (id 7, index, offset, block) after the Unchoke
+TEST_F!(SessionTest, rw13a_send_piece_bytes, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    ASSERT_TRUE!(!tor.is_null());
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::Call(|p| p.set_choke(false)), &rw13a_msg(6, &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x40, 0]), Rw13aAct::None);
+    let mut piece_body = vec![0u8; 8];
+    piece_body.extend_from_slice(&[0u8; 16384]);
+    let expected = rw13a_cat(&[rw13a_msg(5, &[0xFF, 0xFF, 0xFF, 0xFF, 0x80]), rw13a_msg(1, &[]), rw13a_msg(7, &piece_body)]);
+    EXPECT_EQ!(expected.len(), o.out.len());
+    EXPECT_EQ!(expected, o.out);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// ut_pex after an LTEP handshake naming ut_pex = 7: a message to LTEP id 7 with an empty dictionary body; a peer-made
+// handshake with p = 70000 is answered with our own handshake first
+TEST_F!(SessionTest, rw13a_send_ut_pex_bytes, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let theirs = rw13a_msg(20, b"\x00d1:md6:ut_pexi7eee");
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &theirs, Rw13aAct::Pex);
+    let sent = rw13a_split(&o.out);
+    EXPECT_EQ!(rw13a_ltep_handshake(0), sent[0]);
+    EXPECT_EQ!(3, sent.len());
+    // the message after the handshake is the one sent on receipt; the one after the post step is ut_pex proper
+    EXPECT_EQ!(rw13a_msg(20, b"\x07de"), sent[2]);
+    EXPECT_TRUE!(o.ut_pex_sendable);
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// ut_metadata: a Data message (msg_type 1, piece, total_size, then the piece bytes) and a Reject (msg_type 2)
+TEST_F!(SessionTest, rw13a_send_ut_metadata_data_and_reject_bytes, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    ASSERT_TRUE!(!tor.is_null());
+    let theirs = |piece: &str| [rw13a_msg(20, b"\x00d1:md11:ut_metadatai5eee"), rw13a_msg(20, &[&b"\x03d8:msg_typei0e5:piecei"[..], piece.as_bytes(), &b"ee"[..]].concat())].concat();
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &theirs("0"), Rw13aAct::Call(|p| { p.add_next_metadata_piece(); }));
+    let sent = rw13a_split(&o.out);
+    // bitfield, our handshake, the data message
+    EXPECT_EQ!(3, sent.len());
+    let data = &sent[2];
+    let head = b"\x14\x05d8:msg_typei1e5:piecei0e10:total_sizei844ee";
+    EXPECT_EQ!(((head.len() + 844) as u32).to_be_bytes().to_vec(), data[..4].to_vec());
+    EXPECT_EQ!(head.to_vec(), data[4..4 + head.len()].to_vec());
+    // the payload is the info dictionary itself
+    EXPECT_EQ!(844, data.len() - 4 - head.len());
+    EXPECT_EQ!(b"d5:filesld6:length".to_vec(), data[4 + head.len()..4 + head.len() + 18].to_vec());
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &theirs("999"), Rw13aAct::Call(|p| { p.add_next_metadata_piece(); }));
+    let sent = rw13a_split(&o.out);
+    EXPECT_EQ!(rw13a_msg(20, b"\x05d8:msg_typei2e5:piecei999ee"), *sent.last().unwrap());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// ut_metadata on a magnet: our Request (msg_type 0) for piece 0, and the Reject we send for a peer's request
+TEST_F!(SessionTest, rw13a_send_ut_metadata_request_and_reject_bytes, |this| {
+    let tor = this.zeroTorrentMagnetInit();
+    ASSERT_TRUE!(!tor.is_null());
+    let hs = rw13a_msg(20, b"\x00d1:md11:ut_metadatai5ee13:metadata_sizei100ee");
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &hs, Rw13aAct::Call(|p| p.maybe_send_metadata_requests(1_000_000)));
+    EXPECT_EQ!(rw13a_msg(20, b"\x05d8:msg_typei0e5:piecei0ee"), *rw13a_split(&o.out).last().unwrap());
+    let wire = [hs, rw13a_msg(20, b"\x03d8:msg_typei0e5:piecei0ee")].concat();
+    let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &wire, Rw13aAct::None);
+    EXPECT_EQ!(rw13a_msg(20, b"\x05d8:msg_typei2e5:piecei0ee"), *rw13a_split(&o.out).last().unwrap());
+    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+});
+
+// every message id through the dispatcher: events published, pieces recorded and bytes answered, with right and wrong
+// lengths, with and without the fast extension, and unknown ids (event 14 is Error: 90 = EMSGSIZE, 34 = ERANGE)
+TEST_F!(SessionTest, rw13a_parse_every_id, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    let msgsize = (14u8, libc::EMSGSIZE, 0u32);
+    let req = [0u8, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0x40, 0];
+    let reject = rw13a_msg(16, &req);
+    // (name, fext, wire, events, pieces had afterwards, bytes sent in answer)
+    let cases: Vec<(&str, bool, Vec<u8>, Vec<(u8, i32, u32)>, usize, Vec<u8>)> = vec![
+        ("choke", false, rw13a_msg(0, &[]), vec![(1, 0, 0)], 0, vec![]),
+        ("choke-fext", true, rw13a_msg(0, &[]), vec![], 0, vec![]),
+        ("choke-bad", false, rw13a_msg(0, &[0]), vec![msgsize], 0, vec![]),
+        ("unchoke", false, rw13a_msg(1, &[]), vec![], 0, vec![]),
+        ("unchoke-bad", false, rw13a_msg(1, &[0, 0]), vec![msgsize], 0, vec![]),
+        ("interested", false, rw13a_msg(2, &[]), vec![], 0, vec![]),
+        ("not-interested", false, rw13a_msg(3, &[]), vec![], 0, vec![]),
+        ("interested-bad", false, rw13a_msg(2, &[1]), vec![msgsize], 0, vec![]),
+        ("have", false, rw13a_msg(4, &[0, 0, 0, 2]), vec![(8, 0, 2)], 1, vec![]),
+        ("have-3-bytes", false, rw13a_msg(4, &[0, 0, 0]), vec![msgsize], 0, vec![]),
+        ("have-5-bytes", false, rw13a_msg(4, &[0, 0, 0, 2, 0]), vec![msgsize], 0, vec![]),
+        ("have-out-of-range", false, rw13a_msg(4, &[0, 0, 0, 200]), vec![(14, libc::ERANGE, 0)], 0, vec![]),
+        ("bitfield-wrong-size", false, rw13a_msg(5, &[0xFF]), vec![msgsize], 0, vec![]),
+        ("bitfield-empty", false, rw13a_msg(5, &[]), vec![msgsize], 0, vec![]),
+        ("request-choked", false, rw13a_msg(6, &req), vec![], 0, vec![]),
+        ("request-short", false, rw13a_msg(6, &req[..11]), vec![msgsize], 0, vec![]),
+        ("request-choked-fext", true, rw13a_msg(6, &req), vec![], 0, reject.clone()),
+        ("cancel", false, rw13a_msg(8, &req), vec![], 0, vec![]),
+        ("cancel-short", false, rw13a_msg(8, &req[..4]), vec![msgsize], 0, vec![]),
+        ("cancel-unknown-fext", true, rw13a_msg(8, &req), vec![], 0, vec![]),
+        ("port", false, rw13a_msg(9, &[0xC8, 0xD5]), vec![], 0, vec![]),
+        ("port-short", false, rw13a_msg(9, &[0xC8]), vec![msgsize], 0, vec![]),
+        ("suggest-fext", true, rw13a_msg(13, &[0, 0, 0, 1]), vec![(4, 0, 1)], 0, vec![]),
+        ("suggest-no-fext", false, rw13a_msg(13, &[0, 0, 0, 1]), vec![msgsize], 0, vec![]),
+        ("have-all-fext", true, rw13a_msg(14, &[]), vec![(9, 0, 0)], 33, vec![]),
+        ("have-all-no-fext", false, rw13a_msg(14, &[]), vec![msgsize], 0, vec![]),
+        ("have-all-payload", true, rw13a_msg(14, &[0]), vec![msgsize], 0, vec![]),
+        ("have-none-fext", true, rw13a_msg(15, &[]), vec![(10, 0, 0)], 0, vec![]),
+        ("have-none-no-fext", false, rw13a_msg(15, &[]), vec![msgsize], 0, vec![]),
+        ("reject-fext", true, rw13a_msg(16, &req), vec![], 0, vec![]),
+        ("reject-no-fext", false, rw13a_msg(16, &req), vec![msgsize], 0, vec![]),
+        ("allowed-fast-fext", true, rw13a_msg(17, &[0, 0, 0, 1]), vec![(3, 0, 1)], 0, vec![]),
+        ("allowed-fast-no-fext", false, rw13a_msg(17, &[0, 0, 0, 1]), vec![msgsize], 0, vec![]),
+        ("ltep-without-ext-id", false, rw13a_msg(20, &[]), vec![msgsize], 0, vec![]),
+        ("ltep-unknown-ext-id", false, rw13a_msg(20, &[77, b'd', b'e']), vec![], 0, vec![]),
+        ("ltep-ut-pex-id-ours", false, rw13a_msg(20, &[1, b'd', b'e']), vec![], 0, vec![]),
+        ("ltep-ut-metadata-id-ours", false, rw13a_msg(20, &[3, b'd', b'e']), vec![], 0, vec![]),
+        ("unknown-id-99", false, rw13a_msg(99, &[0]), vec![msgsize], 0, vec![]),
+        ("unknown-id-12", false, rw13a_msg(12, &[]), vec![msgsize], 0, vec![]),
+        ("unknown-id-18-fext", true, rw13a_msg(18, &[]), vec![msgsize], 0, vec![]),
+        ("piece-short", false, rw13a_msg(7, &[0, 0, 0, 0]), vec![msgsize], 0, vec![]),
+        ("piece-over-block-size", false, rw13a_msg(7, &[vec![0u8; 8], vec![0u8; 16385]].concat()), vec![msgsize], 0, vec![]),
+        ("keepalive", false, vec![0, 0, 0, 0], vec![], 0, vec![]),
+    ];
+    for (name, fext, wire, events, have, answer) in cases {
+        eprintln!("rw13a case {name}");
+        let o = bug04_feed_with(this, tor, fext, false, None, Rw13aAct::None, &wire, Rw13aAct::None);
+        // with fext on, the constructor's HaveNone comes first
+        let ctor = if fext { rw13a_msg(15, &[]) } else { vec![] };
+        EXPECT_EQ!(events, o.events);
+        EXPECT_EQ!(have, o.have_count);
+        EXPECT_EQ!([ctor, answer].concat(), o.out);
+    }
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });

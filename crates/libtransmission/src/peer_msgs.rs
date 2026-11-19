@@ -724,6 +724,90 @@ pub const Reject: i32 = 2;
 //|
 //| } // namespace MetadataMsgType
 }
+// Typed ids (RW-13a): the id spaces above as #[repr(u8)] enums; TryFrom<u8> gives the unknown id back as the error.
+// BtPeerMsgs, LtepMessages, LtepMessageIds and MetadataMsgType keep the C++ names and values for the 1:1 text.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum BtMsg {
+    Choke = BtPeerMsgs::Choke,
+    Unchoke = BtPeerMsgs::Unchoke,
+    Interested = BtPeerMsgs::Interested,
+    NotInterested = BtPeerMsgs::NotInterested,
+    Have = BtPeerMsgs::Have,
+    Bitfield = BtPeerMsgs::Bitfield,
+    Request = BtPeerMsgs::Request,
+    Piece = BtPeerMsgs::Piece,
+    Cancel = BtPeerMsgs::Cancel,
+    DhtPort = BtPeerMsgs::DhtPort,
+    FextSuggest = BtPeerMsgs::FextSuggest,
+    FextHaveAll = BtPeerMsgs::FextHaveAll,
+    FextHaveNone = BtPeerMsgs::FextHaveNone,
+    FextReject = BtPeerMsgs::FextReject,
+    FextAllowedFast = BtPeerMsgs::FextAllowedFast,
+    Ltep = BtPeerMsgs::Ltep,
+}
+impl TryFrom<u8> for BtMsg {
+    type Error = u8;
+    fn try_from(id: u8) -> Result<Self, u8> {
+        Ok(match id {
+            BtPeerMsgs::Choke => BtMsg::Choke,
+            BtPeerMsgs::Unchoke => BtMsg::Unchoke,
+            BtPeerMsgs::Interested => BtMsg::Interested,
+            BtPeerMsgs::NotInterested => BtMsg::NotInterested,
+            BtPeerMsgs::Have => BtMsg::Have,
+            BtPeerMsgs::Bitfield => BtMsg::Bitfield,
+            BtPeerMsgs::Request => BtMsg::Request,
+            BtPeerMsgs::Piece => BtMsg::Piece,
+            BtPeerMsgs::Cancel => BtMsg::Cancel,
+            BtPeerMsgs::DhtPort => BtMsg::DhtPort,
+            BtPeerMsgs::FextSuggest => BtMsg::FextSuggest,
+            BtPeerMsgs::FextHaveAll => BtMsg::FextHaveAll,
+            BtPeerMsgs::FextHaveNone => BtMsg::FextHaveNone,
+            BtPeerMsgs::FextReject => BtMsg::FextReject,
+            BtPeerMsgs::FextAllowedFast => BtMsg::FextAllowedFast,
+            BtPeerMsgs::Ltep => BtMsg::Ltep,
+            other => return Err(other),
+        })
+    }
+}
+/// The extended message ids of BEP 10: 0 is the handshake, the others are the ids we advertise in it.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LtepMsg {
+    Handshake = LtepMessages::Handshake,
+    UtPex = UT_PEX_ID.0,
+    UtMetadata = UT_METADATA_ID.0,
+}
+impl TryFrom<u8> for LtepMsg {
+    type Error = u8;
+    fn try_from(id: u8) -> Result<Self, u8> {
+        match id {
+            x if x == LtepMsg::Handshake as u8 => Ok(LtepMsg::Handshake),
+            x if x == LtepMsg::UtPex as u8 => Ok(LtepMsg::UtPex),
+            x if x == LtepMsg::UtMetadata as u8 => Ok(LtepMsg::UtMetadata),
+            other => Err(other),
+        }
+    }
+}
+/// The `msg_type` of a ut_metadata message (BEP 9). The wire carries it as a bencoded integer, so the error is an i64.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MetadataMsg {
+    Request = MetadataMsgType::Request as u8,
+    Data = MetadataMsgType::Data as u8,
+    Reject = MetadataMsgType::Reject as u8,
+}
+impl TryFrom<i64> for MetadataMsg {
+    type Error = i64;
+    fn try_from(v: i64) -> Result<Self, i64> {
+        match v {
+            0 => Ok(MetadataMsg::Request),
+            1 => Ok(MetadataMsg::Data),
+            2 => Ok(MetadataMsg::Reject),
+            other => Err(other),
+        }
+    }
+}
 //|
 //| auto constexpr MinChokePeriodSec = time_t{ 10 };
 const MinChokePeriodSec: i64 = 10;
@@ -800,10 +884,19 @@ impl peer_request {
 //| };
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
-struct peer_request {
-    index: u32,
-    offset: u32,
-    length: u32,
+pub(crate) struct peer_request {
+    pub(crate) index: u32,
+    pub(crate) offset: u32,
+    pub(crate) length: u32,
+}
+impl peer_request {
+    /// <index><begin><length>, the body of Request, Cancel and FextReject.
+    pub(crate) fn from_wire(payload: &mut MessageReader) -> Self {
+        let index = payload.to_uint32();
+        let offset = payload.to_uint32();
+        let length = payload.to_uint32();
+        peer_request { index, offset, length }
+    }
 }
 impl peer_request {
     pub fn new() -> Self {
@@ -1127,8 +1220,7 @@ impl Drop for tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn get_piece_speed(&self, now: u64, dir: tr_direction) -> tr_peer__Speed {
 //|         return io_->get_piece_speed(now, dir);
-        // SAFETY: io_ is the live peer io owned by this object
-        return unsafe { (*self.io_.get()).get_piece_speed(now, dir) };
+        return self.io_ref().get_piece_speed(now, dir);
 //|     }
     }
 }
@@ -1170,8 +1262,7 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn socket_address(&self) -> tr_socket_address {
 //|         return io_->socket_address();
-        // SAFETY: io_ is the live peer io owned by this object
-        return unsafe { (*self.io_.get()).socket_address().clone() };
+        return self.io_ref().socket_address().clone();
 //|     }
     }
 }
@@ -1236,8 +1327,7 @@ impl tr_peerMsgsImpl {
         // SAFETY: tor_ outlives this object, as upstream
         Self::publish(this, &tr_peer_event::SentCancel(unsafe { (*(*this).tor_).block_info() }, block));
 //|         protocol_send_cancel(peer_request::from_block(tor_, block));
-        // SAFETY: tor_ outlives this object, as upstream
-        (*this).protocol_send_cancel(&peer_request::from_block(unsafe { &*(*this).tor_ }, block));
+        (*this).protocol_send_cancel(&peer_request::from_block((*this).tor_ref(), block));
 //|     }
     }
 }
@@ -1452,8 +1542,7 @@ impl tr_peerMsgsImpl {
 //|     {
 impl tr_peerMsgsImpl {
     pub fn calculate_active(&self, direction: tr_direction) -> bool {
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        let tor = unsafe { &*self.tor_ };
+        let tor = self.tor_ref();
 //|         if (direction == TR_CLIENT_TO_PEER)
 //|         {
         if direction == TR_CLIENT_TO_PEER {
@@ -1512,8 +1601,7 @@ impl tr_peerMsgsImpl {
 //|
 //|         if (auto const must_send_rej = io_->supports_fext(); must_send_rej)
 //|         {
-        // SAFETY: self.io_ is a live peer-io owned by this object for its whole life.
-        { let must_send_rej = unsafe { (*self.io_.get()).supports_fext() }; if must_send_rej {
+        { let must_send_rej = self.io_ref().supports_fext(); if must_send_rej {
 //|             std::for_each(std::begin(queue), std::end(queue), [this](peer_request const& req) { protocol_send_reject(req); });
                 // protocol_send_reject takes &self and does not touch peer_requested_: both borrows are shared.
                 for req in self.peer_requested_.iter() {
@@ -1546,8 +1634,7 @@ impl tr_peerMsgsImpl {
 //|         }
 //|         else if (io_->supports_fext())
 //|         {
-        // SAFETY: io_ is this peer's connection, owned for the peer's whole life.
-        } else if unsafe { (*self.io_.get()).supports_fext() } {
+        } else if self.io_ref().supports_fext() {
 //|             protocol_send_reject(req);
             self.protocol_send_reject(req);
 //|         }
@@ -1581,8 +1668,7 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn client_reqq(&self) -> usize {
 //|         return session->reqq();
-        // SAFETY: session outlives the peer, as upstream assumes.
-        return unsafe { (*self.base.base.session).reqq() };
+        return self.session_ref().reqq();
 //|     }
     }
 }
@@ -1593,8 +1679,7 @@ impl tr_peerMsgsImpl {
 //|     {
 impl tr_peerMsgsImpl {
     pub fn can_xfer_metadata(&self) -> bool {
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        let tor = unsafe { &*self.tor_ };
+        let tor = self.tor_ref();
 //|         return tor_.is_public() && ut_metadata_id_ != 0U;
         return tor.is_public() && self.ut_metadata_id_ != 0;
 //|     }
@@ -1665,8 +1750,7 @@ impl tr_peerMsgsImpl {
 //|     {
 impl tr_peerMsgsImpl {
     pub fn can_send_ut_pex(&self) -> bool {
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        let tor = unsafe { &*self.tor_ };
+        let tor = self.tor_ref();
 //|         // only send pex if both the torrent and peer support it
 //|         return tor_.allows_pex() && ut_pex_id_ != 0U;
         return tor.allows_pex() && self.ut_pex_id_ != 0;
@@ -1697,12 +1781,11 @@ impl tr_peerMsgsImpl {
 //|     {
 impl tr_peerMsgsImpl {
     pub fn protocol_send_reject(&self, req: &peer_request) -> usize {
-        // SAFETY: io_ is the peer's connection and is alive while the peer is.
-        let io = unsafe { &*self.io_.get() };
+        let io = self.io_ref();
 //|         TR_ASSERT(io_->supports_fext());
         TR_ASSERT!(io.supports_fext());
 //|         return protocol_send_message(BtPeerMsgs::FextReject, req.index, req.offset, req.length);
-        return self.protocol_send_message(BtPeerMsgs::FextReject, (req.index, req.offset, req.length));
+        return self.protocol_send_message(MsgWriter::new(BtMsg::FextReject).request(req));
 //|     }
     }
 }
@@ -1712,7 +1795,7 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn protocol_send_cancel(&self, req: &peer_request) -> usize {
 //|         return protocol_send_message(BtPeerMsgs::Cancel, req.index, req.offset, req.length);
-        return self.protocol_send_message(BtPeerMsgs::Cancel, (req.index, req.offset, req.length));
+        return self.protocol_send_message(MsgWriter::new(BtMsg::Cancel).request(req));
 //|     }
     }
 }
@@ -1724,7 +1807,7 @@ impl tr_peerMsgsImpl {
 //|         TR_ASSERT(is_valid_request(req));
         TR_ASSERT!(self.is_valid_request(req));
 //|         return protocol_send_message(BtPeerMsgs::Request, req.index, req.offset, req.length);
-        return self.protocol_send_message(BtPeerMsgs::Request, (req.index, req.offset, req.length));
+        return self.protocol_send_message(MsgWriter::new(BtMsg::Request).request(req));
 //|     }
     }
 }
@@ -1734,7 +1817,7 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn protocol_send_dht_port(&self, port: tr_port) -> usize {
 //|         return protocol_send_message(BtPeerMsgs::DhtPort, port.host());
-        return self.protocol_send_message(BtPeerMsgs::DhtPort, (port.host(),));
+        return self.protocol_send_message(MsgWriter::new(BtMsg::DhtPort).u16(port.host()));
 //|     }
     }
 }
@@ -1746,7 +1829,7 @@ impl tr_peerMsgsImpl {
 //|         static_assert(sizeof(tr_piece_index_t) == sizeof(uint32_t));
         const _: () = assert!(std::mem::size_of::<tr_piece_index_t>() == std::mem::size_of::<u32>());
 //|         return protocol_send_message(BtPeerMsgs::Have, index);
-        return self.protocol_send_message(BtPeerMsgs::Have, (index,));
+        return self.protocol_send_message(MsgWriter::new(BtMsg::Have).u32(index));
 //|     }
     }
 }
@@ -1756,7 +1839,7 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn protocol_send_choke(&self, choke: bool) -> usize {
 //|         return protocol_send_message(choke ? BtPeerMsgs::Choke : BtPeerMsgs::Unchoke);
-        return self.protocol_send_message(if choke { BtPeerMsgs::Choke } else { BtPeerMsgs::Unchoke }, ());
+        return self.protocol_send_message(MsgWriter::new(if choke { BtMsg::Choke } else { BtMsg::Unchoke }));
 //|     }
     }
 }
@@ -1766,7 +1849,7 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn protocol_send_interest(&self, b: bool) {
 //|         protocol_send_message(b ? BtPeerMsgs::Interested : BtPeerMsgs::NotInterested);
-        self.protocol_send_message(if b { BtPeerMsgs::Interested } else { BtPeerMsgs::NotInterested }, ());
+        self.protocol_send_message(MsgWriter::new(if b { BtMsg::Interested } else { BtMsg::NotInterested }));
 //|     }
     }
 }
@@ -2066,129 +2149,124 @@ fn is_message_length_correct(tor: &tr_torrent, id: u8, mut len: u32) -> bool {
 //| }
 }
 //|
-// [no-equivalent: Rust-only glue trait for the variadic protocol_send_message, R4.6]
-// Element glue for the variadic protocol_send_message (R4.6): the overloads of the helpers
-// below are methods of tr_peerMsgsImpl__Arg. The tuple glue is tr_peerMsgsImpl__Args, after the namespace.
-pub trait tr_peerMsgsImpl__Arg {
-    fn get_param_length(&self) -> usize;
-    fn add_param(&self, buffer: &mut MessageWriter);
-    fn log_param(&self) -> Vec<u8>;
-}
+// [no-equivalent: Rust-only typed writer replacing the variadic protocol_send_message, RW-13a]
+// The overloads of get_param_length, add_param and log_param below are the methods of MsgWriter (defined after the
+// namespace): u8 / u16 / u32 append big-endian and log " {n}", a byte container appends as is and logs " []".
 //| namespace protocol_send_message_helpers
 //| {
 pub mod protocol_send_message_helpers {
     use super::*;
 //| [[nodiscard]] constexpr auto get_param_length(uint8_t param) noexcept
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     return sizeof(param);
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| [[nodiscard]] constexpr auto get_param_length(uint16_t param) noexcept
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     return sizeof(param);
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| [[nodiscard]] constexpr auto get_param_length(uint32_t param) noexcept
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     return sizeof(param);
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| template<typename T>
 //| [[nodiscard]] TR_CONSTEXPR20 auto get_param_length(T const& param) noexcept
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     return std::size(param);
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| // ---
 //|
 //| void add_param(MessageWriter& buffer, uint8_t param) noexcept
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     buffer.add_uint8(param);
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| void add_param(MessageWriter& buffer, uint16_t param) noexcept
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     buffer.add_uint16(param);
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| void add_param(MessageWriter& buffer, uint32_t param) noexcept
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     buffer.add_uint32(param);
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| template<typename T>
 //| void add_param(MessageWriter& buffer, T const& param) noexcept
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     buffer.add(param);
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| // ---
 //|
 //| [[nodiscard]] std::string log_param(uint8_t param)
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     return fmt::format(" {:d}", static_cast<int>(param));
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| [[nodiscard]] std::string log_param(uint16_t param)
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     return fmt::format(" {:d}", static_cast<int>(param));
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| [[nodiscard]] std::string log_param(uint32_t param)
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     return fmt::format(" {:d}", static_cast<int>(param));
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| template<typename T>
 //| [[nodiscard]] std::string log_param(T const& /*unused*/)
 //| {
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|     return " []";
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //| }
-// [no-equivalent: trait member; body in trait tr_peerMsgsImpl__Arg at class end]
+// [no-equivalent: member of MsgWriter; body at the end of the namespace]
 //|
 //| template<typename... Args>
 //| [[nodiscard]] std::string build_log_message(uint8_t type, Args const&... args)
 //| {
-    pub fn build_log_message<Args: tr_peerMsgsImpl__Args>(r#type: u8, args: &Args) -> Vec<u8> {
+    pub fn build_log_message(w: &MsgWriter) -> Vec<u8> {
 //|     auto text = fmt::format("sending '{:s}'", BtPeerMsgs::debug_name(type));
-        let mut text = bformat!("sending '{}'", shim::B(BtPeerMsgs::debug_name(r#type)));
+        let mut text = bformat!("sending '{}'", shim::B(BtPeerMsgs::debug_name(w.id as u8)));
 //|     (text.append(log_param(args)), ...);
-        args.log_params(&mut text);
+        text.extend_from_slice(&w.log);
 //|     return text;
         return text;
 //| }
@@ -2197,17 +2275,16 @@ pub mod protocol_send_message_helpers {
 //| template<typename... Args>
 //| size_t build_peer_message(MessageWriter& out, uint8_t type, Args const&... args)
 //| {
-    pub fn build_peer_message<Args: tr_peerMsgsImpl__Args>(out: &mut MessageWriter, r#type: u8, args: &Args) -> usize {
+    pub fn build_peer_message(out: &mut MessageWriter, w: &MsgWriter) -> usize {
 //|     auto msg_len = sizeof(type);
-        let mut msg_len: usize = std::mem::size_of::<u8>();
 //|     ((msg_len += get_param_length(args)), ...);
-        msg_len += args.get_param_lengths();
+        let msg_len = w.body.len() + std::mem::size_of::<u8>();
 //|     out.add_uint32(msg_len);
         out.add_uint32(msg_len as u32);
 //|     out.add_uint8(type);
-        out.add_uint8(r#type);
+        out.add_uint8(w.id as u8);
 //|     (add_param(out, args), ...);
-        args.add_params(out);
+        out.add_slice(&w.body);
 //|
 //|     return msg_len;
         return msg_len;
@@ -2217,90 +2294,64 @@ pub mod protocol_send_message_helpers {
 }
 //|
 
-// Tuple glue (R4.6): protocol_send_message takes its variadic arguments as one tuple.
-pub trait tr_peerMsgsImpl__Args {
-    fn get_param_lengths(&self) -> usize;
-    fn add_params(&self, buffer: &mut MessageWriter);
-    fn log_params(&self, text: &mut Vec<u8>);
-}
-macro_rules! tr_peerMsgsImpl__Args_impl {
-    ($($T:ident $idx:tt),*) => {
-        impl<$($T: tr_peerMsgsImpl__Arg),*> tr_peerMsgsImpl__Args for ($($T,)*) {
-            fn get_param_lengths(&self) -> usize {
-                0 $(+ self.$idx.get_param_length())*
-            }
-            fn add_params(&self, buffer: &mut MessageWriter) {
-                $(self.$idx.add_param(buffer);)*
-            }
-            fn log_params(&self, text: &mut Vec<u8>) {
-                $(text.extend(self.$idx.log_param());)*
-            }
-        }
-    };
-}
-tr_peerMsgsImpl__Args_impl!();
-tr_peerMsgsImpl__Args_impl!(A 0);
-tr_peerMsgsImpl__Args_impl!(A 0, B 1);
-tr_peerMsgsImpl__Args_impl!(A 0, B 1, C 2);
-tr_peerMsgsImpl__Args_impl!(A 0, B 1, C 2, D 3);
-
-// Element glue impls: the overloads of get_param_length, add_param and log_param.
-impl tr_peerMsgsImpl__Arg for u8 {
-    fn get_param_length(&self) -> usize {
-        std::mem::size_of::<u8>()
+// Shared views of what a peer points at (RW-13a): one unsafe each instead of one at every use. tor_ is the torrent that
+// owns this peer, io_ its connection and session the session; all three outlive the peer, as upstream assumes.
+impl tr_peerMsgsImpl {
+    fn tor_ref(&self) -> &tr_torrent {
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it.
+        unsafe { &*self.tor_ }
     }
-    fn add_param(&self, buffer: &mut MessageWriter) {
-        buffer.add_uint8(*self);
+    fn io_ref(&self) -> &tr_peerIo {
+        // SAFETY: io_ is this peer's connection, owned for the peer's whole life.
+        unsafe { &*self.io_.get() }
     }
-    fn log_param(&self) -> Vec<u8> {
-        bformat!(" {}", *self as i32)
-    }
-}
-impl tr_peerMsgsImpl__Arg for u16 {
-    fn get_param_length(&self) -> usize {
-        std::mem::size_of::<u16>()
-    }
-    fn add_param(&self, buffer: &mut MessageWriter) {
-        buffer.add_uint16(*self);
-    }
-    fn log_param(&self) -> Vec<u8> {
-        bformat!(" {}", *self as i32)
-    }
-}
-impl tr_peerMsgsImpl__Arg for u32 {
-    fn get_param_length(&self) -> usize {
-        std::mem::size_of::<u32>()
-    }
-    fn add_param(&self, buffer: &mut MessageWriter) {
-        buffer.add_uint32(*self);
-    }
-    fn log_param(&self) -> Vec<u8> {
-        bformat!(" {}", *self as i32)
-    }
-}
-// Container overload (T const&): byte containers such as a bitfield or a bencoded payload.
-// [deviation: peer_msgs.406]
-impl tr_peerMsgsImpl__Arg for &[u8] {
-    fn get_param_length(&self) -> usize {
-        self.len()
-    }
-    fn add_param(&self, buffer: &mut MessageWriter) {
-        buffer.add_slice(self);
-    }
-    fn log_param(&self) -> Vec<u8> {
-        b" []".to_vec()
+    fn session_ref(&self) -> &tr_session {
+        // SAFETY: the session outlives every peer it owns.
+        unsafe { &*self.base.base.session }
     }
 }
 
-impl tr_peerMsgsImpl__Arg for Vec<u8> {
-    fn get_param_length(&self) -> usize {
-        self.len()
+// Typed message writer (RW-13a): one message built as bytes. `id` is the message id (BtMsg), `body` follows it on the
+// wire after the 4-byte length; `log` is the trace text of the arguments. The 4-byte length prefix and the id are added
+// by protocol_send_message_helpers::build_peer_message.
+pub struct MsgWriter {
+    pub id: BtMsg,
+    pub body: Vec<u8>,
+    pub log: Vec<u8>,
+}
+impl MsgWriter {
+    pub fn new(id: BtMsg) -> Self {
+        MsgWriter { id, body: Vec::new(), log: Vec::new() }
     }
-    fn add_param(&self, buffer: &mut MessageWriter) {
-        buffer.add_slice(self);
+    pub fn u8(mut self, v: u8) -> Self {
+        self.body.push(v);
+        self.log.extend(bformat!(" {}", v as i32));
+        self
     }
-    fn log_param(&self) -> Vec<u8> {
-        b" []".to_vec()
+    pub fn u16(mut self, v: u16) -> Self {
+        self.body.extend_from_slice(&v.to_be_bytes());
+        self.log.extend(bformat!(" {}", v as i32));
+        self
+    }
+    pub fn u32(mut self, v: u32) -> Self {
+        self.body.extend_from_slice(&v.to_be_bytes());
+        self.log.extend(bformat!(" {}", v as i32));
+        self
+    }
+    // Container overload (T const&): byte containers such as a bitfield or a bencoded payload.
+    // [deviation: peer_msgs.406]
+    pub fn bytes(mut self, v: &[u8]) -> Self {
+        self.body.extend_from_slice(v);
+        self.log.extend_from_slice(b" []");
+        self
+    }
+    /// index, offset, length: the body of Request, Cancel and FextReject.
+    pub fn request(self, req: &peer_request) -> Self {
+        self.u32(req.index).u32(req.offset).u32(req.length)
+    }
+    /// An LTEP message: extended id, then the bencoded dictionary (ut_metadata Data appends its piece with `bytes`).
+    pub fn ltep(ext_id: u8, dict: &[u8]) -> Self {
+        MsgWriter::new(BtMsg::Ltep).u8(ext_id).bytes(dict)
     }
 }
 
@@ -2308,25 +2359,24 @@ impl tr_peerMsgsImpl__Arg for Vec<u8> {
 //| size_t tr_peerMsgsImpl::protocol_send_message(uint8_t type, Args const&... args) const
 //| {
 impl tr_peerMsgsImpl {
-    pub fn protocol_send_message<Args: tr_peerMsgsImpl__Args>(&self, r#type: u8, args: Args) -> usize {
+    pub fn protocol_send_message(&self, w: MsgWriter) -> usize {
 //|     using namespace protocol_send_message_helpers;
 // [no-equivalent: using-directive]
 //|
 //|     logtrace(this, build_log_message(type, args...));
-        logtrace!(self, protocol_send_message_helpers::build_log_message(r#type, &args));
+        logtrace!(self, protocol_send_message_helpers::build_log_message(&w));
 //|
 //|     auto out = MessageBuffer{};
         let mut out = MessageBuffer::default();
 //|     [[maybe_unused]] auto const msg_len = build_peer_message(out, type, args...);
-        let msg_len = protocol_send_message_helpers::build_peer_message(&mut out, r#type, &args);
+        let msg_len = protocol_send_message_helpers::build_peer_message(&mut out, &w);
 //|     TR_ASSERT(is_message_length_correct(tor_, type, msg_len));
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it.
-        TR_ASSERT!(is_message_length_correct(unsafe { &*self.tor_ }, r#type, msg_len as u32));
+        TR_ASSERT!(is_message_length_correct(self.tor_ref(), w.id as u8, msg_len as u32));
 //|     auto const n_bytes_added = std::size(out);
         let n_bytes_added = out.size();
 //|     io_->write(out, type == BtPeerMsgs::Piece);
         // SAFETY: io_ is this peer's connection, owned for the peer's whole life.
-        unsafe { &mut *self.io_.get() }.write(&mut out, r#type == BtPeerMsgs::Piece);
+        unsafe { &mut *self.io_.get() }.write(&mut out, w.id == BtMsg::Piece);
 //|     return n_bytes_added;
         return n_bytes_added;
 //| }
@@ -2338,22 +2388,20 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     pub fn protocol_send_bitfield(&self) {
 //|     bool const fext = io_->supports_fext();
-        // SAFETY: io_ is this peer's connection, owned for the peer's whole life.
-        let fext = unsafe { &*self.io_.get() }.supports_fext();
+        let fext = self.io_ref().supports_fext();
 //|
 //|     if (fext && tor_.has_all())
 //|     {
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it.
-        let tor = unsafe { &*self.tor_ };
+        let tor = self.tor_ref();
         if fext && tor.has_all() {
 //|         protocol_send_message(BtPeerMsgs::FextHaveAll);
-            self.protocol_send_message(BtPeerMsgs::FextHaveAll, ());
+            self.protocol_send_message(MsgWriter::new(BtMsg::FextHaveAll));
 //|     }
 //|     else if (fext && tor_.has_none())
 //|     {
         } else if fext && tor.has_none() {
 //|         protocol_send_message(BtPeerMsgs::FextHaveNone);
-            self.protocol_send_message(BtPeerMsgs::FextHaveNone, ());
+            self.protocol_send_message(MsgWriter::new(BtMsg::FextHaveNone));
 //|     }
 //|     else if (!tor_.has_none())
 //|     {
@@ -2361,7 +2409,7 @@ impl tr_peerMsgsImpl {
 //|         // https://www.bittorrent.org/beps/bep_0003.html#peer-messages
 //|         // Downloaders which don't have anything yet may skip the 'bitfield' message.
 //|         protocol_send_message(BtPeerMsgs::Bitfield, tor_.create_piece_bitfield());
-            self.protocol_send_message(BtPeerMsgs::Bitfield, (tor.create_piece_bitfield(),));
+            self.protocol_send_message(MsgWriter::new(BtMsg::Bitfield).bytes(&tor.create_piece_bitfield()));
 //|     }
         }
 //| }
@@ -2403,10 +2451,11 @@ impl tr_peerMsgsImpl {
 //|
 //|     auto const ltep_msgid = payload.to_uint8();
         let ltep_msgid = (*payload).to_uint8();
+        let ltep_msg = LtepMsg::try_from(ltep_msgid);
 //|
 //|     if (ltep_msgid == LtepMessages::Handshake)
 //|     {
-        if ltep_msgid == LtepMessages::Handshake {
+        if ltep_msg == Ok(LtepMsg::Handshake) {
 //|         parse_ltep_handshake(payload);
             Self::parse_ltep_handshake(this, payload);
 //|
@@ -2435,13 +2484,13 @@ impl tr_peerMsgsImpl {
 //|     }
 //|     else if (ltep_msgid == UT_PEX_ID)
 //|     {
-        } else if ltep_msgid == UT_PEX_ID.0 {
+        } else if ltep_msg == Ok(LtepMsg::UtPex) {
 //|         parse_ut_pex(payload);
             Self::parse_ut_pex(this, payload);
 //|     }
 //|     else if (ltep_msgid == UT_METADATA_ID)
 //|     {
-        } else if ltep_msgid == UT_METADATA_ID.0 {
+        } else if ltep_msg == Ok(LtepMsg::UtMetadata) {
 //|         parse_ut_metadata(payload);
             Self::parse_ut_metadata(this, payload);
 //|     }
@@ -2463,12 +2512,10 @@ impl tr_peerMsgsImpl {
     pub unsafe fn parse_ut_pex(this: *mut Self, payload: *mut MessageReader) {
 //|     if (!tor_.allows_pex())
 //|     {
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it.
-        if !unsafe { &*(*this).tor_ }.allows_pex() {
+        if !(*this).tor_ref().allows_pex() {
 //|         if (tor_.is_private())
 //|         {
-            // SAFETY: tor_ is the torrent that owns this peer and outlives it.
-            if unsafe { &*(*this).tor_ }.is_private() {
+            if (*this).tor_ref().is_private() {
 //|             logwarn(this, "got ut pex in private torrent, rejecting");
                 logwarn!((*this), b"got ut pex in private torrent, rejecting".to_vec());
 //|         }
@@ -2708,7 +2755,7 @@ impl tr_peerMsgsImpl {
             i += 1; } }
 //|
 //|     protocol_send_message(BtPeerMsgs::Ltep, ut_pex_id_, tr_variant_serde::benc().to_string(tr_variant{ std::move(map) }));
-        (*this).protocol_send_message(BtPeerMsgs::Ltep, ((*this).ut_pex_id_, tr_variant_serde::benc().to_string(&tr_variant::new__2(map))));
+        (*this).protocol_send_message(MsgWriter::ltep((*this).ut_pex_id_, &tr_variant_serde::benc().to_string(&tr_variant::new__2(map))));
 //| }
     }
 }
@@ -2732,12 +2779,9 @@ impl tr_peerMsgsImpl {
 //|
 //|     /* decide if we want to advertise metadata xfer support (BEP 9) */
 //|     bool const allow_metadata_xfer = tor_.is_public();
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        let tor = unsafe { &*self.tor_ };
-        // SAFETY: io_ is this peer's connection, owned for the peer's whole life.
-        let io = unsafe { &*self.io_.get() };
-        // SAFETY: the session outlives every peer it owns.
-        let session = unsafe { &*self.base.base.session };
+        let tor = self.tor_ref();
+        let io = self.io_ref();
+        let session = self.session_ref();
         let allow_metadata_xfer = tor.is_public();
 //|
 //|     /* decide if we want to advertise pex support */
@@ -2887,10 +2931,7 @@ impl tr_peerMsgsImpl {
         }
 //|
 //|     protocol_send_message(BtPeerMsgs::Ltep, LtepMessages::Handshake, tr_variant_serde::benc().to_string(val));
-        self.protocol_send_message(
-            BtPeerMsgs::Ltep,
-            (LtepMessages::Handshake, tr_variant_serde::benc().to_string(&val)),
-        );
+        self.protocol_send_message(MsgWriter::ltep(LtepMsg::Handshake as u8, &tr_variant_serde::benc().to_string(&val)));
 //| }
     }
 }
@@ -3228,7 +3269,7 @@ impl tr_peerMsgsImpl {
 //|
 //|     if (msg_type == MetadataMsgType::Reject)
 //|     {
-        if msg_type == MetadataMsgType::Reject as i64 {
+        if msg_type == MetadataMsg::Reject as i64 {
 //|         // no-op
             // no-op
 //|     }
@@ -3242,7 +3283,7 @@ impl tr_peerMsgsImpl {
             let consumed = serde.end() as usize - tmp.as_ptr() as usize;
             let piece_len = tmp.len() - consumed;
             // [deviation: peer_msgs.466] overflow-free bounds check on the peer-supplied piece index (PW-B5)
-            if msg_type == MetadataMsgType::Data as i64 && metadata_piece_fits(piece, piece_len, total_size) {
+            if msg_type == MetadataMsg::Data as i64 && metadata_piece_fits(piece, piece_len, total_size) {
 //|         tor_.set_metadata_piece(piece, serde.end(), piece_len);
                 // SAFETY: tor_ is the torrent that owns this peer and outlives it.
                 unsafe { &mut *(*this).tor_ }.set_metadata_piece(piece, tmp.as_ptr().wrapping_add(consumed).cast(), piece_len);
@@ -3252,12 +3293,11 @@ impl tr_peerMsgsImpl {
 //|
 //|     if (msg_type == MetadataMsgType::Request)
 //|     {
-        if msg_type == MetadataMsgType::Request as i64 {
+        if msg_type == MetadataMsg::Request as i64 {
 //|         auto& reqs = peer_requested_metadata_pieces_;
 //|         if (piece >= 0 && tor_.has_metainfo() && can_xfer_metadata() && std::size(reqs) < MetadataReqQ)
 //|         {
-            // SAFETY: tor_ is the torrent that owns this peer and outlives it.
-            if piece >= 0 && unsafe { &*(*this).tor_ }.has_metainfo() && (*this).can_xfer_metadata() && (*this).peer_requested_metadata_pieces_.len() < MetadataReqQ {
+            if piece >= 0 && (*this).tor_ref().has_metainfo() && (*this).can_xfer_metadata() && (*this).peer_requested_metadata_pieces_.len() < MetadataReqQ {
 //|             reqs.push(piece);
                 (*this).peer_requested_metadata_pieces_.push_back(piece);
 //|         }
@@ -3272,11 +3312,11 @@ impl tr_peerMsgsImpl {
 //|             tr_variantInitDict(&v, 2);
                 tr_variantInitDict(&mut v, 2);
 //|             tr_variantDictAddInt(&v, TR_KEY_msg_type, MetadataMsgType::Reject);
-                tr_variantDictAddInt(Some(&mut v), TR_KEY_msg_type, MetadataMsgType::Reject as i64);
+                tr_variantDictAddInt(Some(&mut v), TR_KEY_msg_type, MetadataMsg::Reject as i64);
 //|             tr_variantDictAddInt(&v, TR_KEY_piece, piece);
                 tr_variantDictAddInt(Some(&mut v), TR_KEY_piece, piece);
 //|             protocol_send_message(BtPeerMsgs::Ltep, ut_metadata_id_, serde.to_string(v));
-                (*this).protocol_send_message(BtPeerMsgs::Ltep, ((*this).ut_metadata_id_, serde.to_string(&v)));
+                (*this).protocol_send_message(MsgWriter::ltep((*this).ut_metadata_id_, &serde.to_string(&v)));
 //|         }
             }
 //|     }
@@ -3293,16 +3333,13 @@ impl tr_peerMsgsImpl {
 impl tr_peerMsgsImpl {
     // SAFETY: `this` is the live tr_peerMsgsImpl; it stays raw so no `&mut self` is live across a call that can re-enter this object (D-088, D-075(e)).
     pub unsafe fn process_peer_message(this: *mut Self, id: u8, payload: *mut MessageReader) -> ReadResult {
-        // SAFETY: io_ is this peer's connection and is alive while the peer is.
-        let fext = unsafe { &*(*this).io_.get() }.supports_fext();
+        let fext = (*this).io_ref().supports_fext();
         // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
         let tor: *const tr_torrent = (*this).tor_;
 
 //|
 //|     auto ui32 = uint32_t{};
 //|
-        let mut ui32: u32 = 0;
-
 //|     logtrace(
 //|         this,
 //|         fmt::format(
@@ -3350,7 +3387,7 @@ impl tr_peerMsgsImpl {
 //|
 //|     switch (id)
 //|     {
-        match id {
+        match BtMsg::try_from(id) {
 //|     case BtPeerMsgs::Choke:
 //|         logtrace(this, "got Choke");
 //|         set_client_choked(true);
@@ -3364,17 +3401,8 @@ impl tr_peerMsgsImpl {
 //|
 //|         update_active(TR_PEER_TO_CLIENT);
 //|         break;
-            BtPeerMsgs::Choke => {
-                logtrace!((*this), "got Choke");
-                (*this).base.set_client_choked(true);
-
-                if !fext {
-                    Self::publish(this, &tr_peer_event::GotChoke());
-                    (*this).base.base.active_requests.set_has_none();
-                    (*this).request_timeouts_.clear();
-                }
-
-                (*this).update_active__2(TR_PEER_TO_CLIENT);
+            Ok(BtMsg::Choke) => {
+                return Self::on_choke(this, fext);
             }
 
 //|
@@ -3384,11 +3412,8 @@ impl tr_peerMsgsImpl {
 //|         update_active(TR_PEER_TO_CLIENT);
 //|         update_desired_request_count();
 //|         break;
-            BtPeerMsgs::Unchoke => {
-                logtrace!((*this), "got Unchoke");
-                (*this).base.set_client_choked(false);
-                (*this).update_active__2(TR_PEER_TO_CLIENT);
-                (*this).update_desired_request_count();
+            Ok(BtMsg::Unchoke) => {
+                return Self::on_unchoke(this);
             }
 
 //|
@@ -3397,10 +3422,8 @@ impl tr_peerMsgsImpl {
 //|         set_peer_interested(true);
 //|         update_active(TR_CLIENT_TO_PEER);
 //|         break;
-            BtPeerMsgs::Interested => {
-                logtrace!((*this), "got Interested");
-                (*this).base.set_peer_interested(true);
-                (*this).update_active__2(TR_CLIENT_TO_PEER);
+            Ok(BtMsg::Interested) => {
+                return Self::on_interested(this, true);
             }
 
 //|
@@ -3409,10 +3432,8 @@ impl tr_peerMsgsImpl {
 //|         set_peer_interested(false);
 //|         update_active(TR_CLIENT_TO_PEER);
 //|         break;
-            BtPeerMsgs::NotInterested => {
-                logtrace!((*this), "got Not Interested");
-                (*this).base.set_peer_interested(false);
-                (*this).update_active__2(TR_CLIENT_TO_PEER);
+            Ok(BtMsg::NotInterested) => {
+                return Self::on_interested(this, false);
             }
 
 //|
@@ -3435,24 +3456,8 @@ impl tr_peerMsgsImpl {
 //|         }
 //|
 //|         break;
-            BtPeerMsgs::Have => {
-                ui32 = (*payload).to_uint32();
-                logtrace!((*this), bformat!("got Have: {}", ui32));
-
-                let metainfo_pieces = if (*tor).has_metainfo() { Some((*tor).piece_count()) } else { None };
-                // [deviation: peer_msgs.464] without metainfo, a Have above the cap is ignored instead of growing have_ (PW-B1)
-                if !have_index_accepted(ui32, metainfo_pieces) {
-                    if metainfo_pieces.is_some() {
-                        Self::publish(this, &tr_peer_event::GotError(libc::ERANGE));
-                        return (ReadState::Err, 0);
-                    }
-                } else if !(*this).have_.test(ui32 as usize) {
-                    (*this).have_.set(ui32 as usize, true);
-                    let seed = (*this).has().has_all();
-                    // SAFETY: peer_info is held by this peer and alive while it is.
-                    (*this).base.peer_info.borrow_mut().set_seed(seed);
-                    Self::publish(this, &tr_peer_event::GotHave(ui32));
-                }
+            Ok(BtMsg::Have) => {
+                return Self::on_have(this, payload);
             }
 
 //|
@@ -3463,23 +3468,8 @@ impl tr_peerMsgsImpl {
 //|         peer_info->set_seed(is_seed());
 //|         publish(tr_peer_event::GotBitfield(&have_));
 //|         break;
-            BtPeerMsgs::Bitfield => {
-                logtrace!((*this), "got a bitfield");
-                (*this).have_ = tr_bitfield::new(if (*tor).has_metainfo() {
-                    (*tor).piece_count() as usize
-                } else {
-                    (*payload).size() * 8
-                });
-                {
-                    let bytes = (*payload).as_slice();
-                    (*this).have_.set_raw_slice(bytes);
-                }
-                let seed = (*this).has().has_all();
-                // SAFETY: peer_info is held by this peer and alive while it is.
-                (*this).base.peer_info.borrow_mut().set_seed(seed);
-                // [deviation: peer_msgs.414]
-                let have_ptr = std::ptr::addr_of_mut!((*this).have_);
-                Self::publish(this, &tr_peer_event::GotBitfield(have_ptr));
+            Ok(BtMsg::Bitfield) => {
+                return Self::on_bitfield(this, payload);
             }
 
 //|
@@ -3493,13 +3483,8 @@ impl tr_peerMsgsImpl {
 //|             on_peer_made_request(r);
 //|             break;
 //|         }
-            BtPeerMsgs::Request => {
-                let mut r = peer_request { index: 0, offset: 0, length: 0 };
-                r.index = (*payload).to_uint32();
-                r.offset = (*payload).to_uint32();
-                r.length = (*payload).to_uint32();
-                logtrace!((*this), bformat!("got Request: {}:{}->{}", r.index, r.offset, r.length));
-                (*this).on_peer_made_request(&r);
+            Ok(BtMsg::Request) => {
+                return Self::on_request(this, payload);
             }
 
 //|
@@ -3527,28 +3512,14 @@ impl tr_peerMsgsImpl {
 //|             }
 //|             break;
 //|         }
-            BtPeerMsgs::Cancel => {
-                let mut r = peer_request { index: 0, offset: 0, length: 0 };
-                r.index = (*payload).to_uint32();
-                r.offset = (*payload).to_uint32();
-                r.length = (*payload).to_uint32();
-                (*this).base.base.cancels_sent_to_client.add(tr_time(), 1);
-                logtrace!((*this), bformat!("got a Cancel {}:{}->{}", r.index, r.offset, r.length));
-
-                let requests = &mut (*this).peer_requested_;
-                if let Some(iter) = requests.iter().position(|x| x.operator_eq(&r)) {
-                    requests.remove(iter);
-
-                    if fext {
-                        (*this).protocol_send_reject(&r);
-                    }
-                }
+            Ok(BtMsg::Cancel) => {
+                return Self::on_cancel(this, fext, payload);
             }
 
 //|
 //|     case BtPeerMsgs::Piece:
 //|         return read_piece_data(payload);
-            BtPeerMsgs::Piece => return Self::read_piece_data(this, payload),
+            Ok(BtMsg::Piece) => return Self::read_piece_data(this, payload),
 
 //|
 //|     case BtPeerMsgs::DhtPort:
@@ -3569,19 +3540,8 @@ impl tr_peerMsgsImpl {
 //|             }
 //|         }
 //|         break;
-            BtPeerMsgs::DhtPort => {
-                logtrace!((*this), "Got a BtPeerMsgs::DhtPort");
-
-                let hport = (*payload).to_uint16();
-                let dht_port = tr_port::from_host(hport);
-                if !dht_port.empty() {
-                    (*this).dht_port_ = dht_port;
-                    // SAFETY: the session outlives every peer it owns.
-                    let session = unsafe { &mut *(*this).base.base.session };
-                    // SAFETY: io_ is this peer's connection and is alive while the peer is.
-                    let io = unsafe { &*(*this).io_.get() };
-                    session.maybe_add_dht_node(io.address(), (*this).dht_port_);
-                }
+            Ok(BtMsg::DhtPort) => {
+                return Self::on_dht_port(this, payload);
             }
 
 //|
@@ -3600,16 +3560,8 @@ impl tr_peerMsgsImpl {
 //|         }
 //|
 //|         break;
-            BtPeerMsgs::FextSuggest => {
-                logtrace!((*this), "Got a BtPeerMsgs::FextSuggest");
-
-                if fext {
-                    let piece = (*payload).to_uint32();
-                    Self::publish(this, &tr_peer_event::GotSuggest(piece));
-                } else {
-                    Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
-                    return (ReadState::Err, 0);
-                }
+            Ok(BtMsg::FextSuggest) => {
+                return Self::on_fext_suggest(this, fext, payload);
             }
 
 //|
@@ -3628,16 +3580,8 @@ impl tr_peerMsgsImpl {
 //|         }
 //|
 //|         break;
-            BtPeerMsgs::FextAllowedFast => {
-                logtrace!((*this), "Got a BtPeerMsgs::FextAllowedFast");
-
-                if fext {
-                    let piece = (*payload).to_uint32();
-                    Self::publish(this, &tr_peer_event::GotAllowedFast(piece));
-                } else {
-                    Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
-                    return (ReadState::Err, 0);
-                }
+            Ok(BtMsg::FextAllowedFast) => {
+                return Self::on_fext_allowed_fast(this, fext, payload);
             }
 
 //|
@@ -3657,18 +3601,8 @@ impl tr_peerMsgsImpl {
 //|         }
 //|
 //|         break;
-            BtPeerMsgs::FextHaveAll => {
-                logtrace!((*this), "Got a BtPeerMsgs::FextHaveAll");
-
-                if fext {
-                    (*this).have_.set_has_all();
-                    // SAFETY: peer_info is held by this peer and alive while it is.
-                    (*this).base.peer_info.borrow_mut().set_seed(true);
-                    Self::publish(this, &tr_peer_event::GotHaveAll());
-                } else {
-                    Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
-                    return (ReadState::Err, 0);
-                }
+            Ok(BtMsg::FextHaveAll) => {
+                return Self::on_fext_have_all(this, fext);
             }
 
 //|
@@ -3688,18 +3622,8 @@ impl tr_peerMsgsImpl {
 //|         }
 //|
 //|         break;
-            BtPeerMsgs::FextHaveNone => {
-                logtrace!((*this), "Got a BtPeerMsgs::FextHaveNone");
-
-                if fext {
-                    (*this).have_.set_has_none();
-                    // SAFETY: peer_info is held by this peer and alive while it is.
-                    (*this).base.peer_info.borrow_mut().set_seed(false);
-                    Self::publish(this, &tr_peer_event::GotHaveNone());
-                } else {
-                    Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
-                    return (ReadState::Err, 0);
-                }
+            Ok(BtMsg::FextHaveNone) => {
+                return Self::on_fext_have_none(this, fext);
             }
 
 //|
@@ -3726,26 +3650,8 @@ impl tr_peerMsgsImpl {
 //|
 //|             break;
 //|         }
-            BtPeerMsgs::FextReject => {
-                let mut r = peer_request { index: 0, offset: 0, length: 0 };
-                r.index = (*payload).to_uint32();
-                r.offset = (*payload).to_uint32();
-                r.length = (*payload).to_uint32();
-
-                if fext {
-                    // [deviation: peer_msgs.471] an index past the last piece is ignored, so it cannot alias a real block (PW-B8)
-                    // [deviation: peer_msgs.473] the offset and length must also lie inside that piece, so a large offset cannot alias a block of a later piece (PW-B8)
-                    if piece_index_in_range(r.index, (*tor).piece_count()) && block_range_in_piece(r.offset, u64::from(r.length), (*tor).piece_size__2(r.index)) {
-                        let block = (*tor).piece_loc(r.index, r.offset, 0).block;
-                        if (*this).base.base.active_requests.test(block as usize) {
-                            (*this).base.base.active_requests.unset(block as usize);
-                            Self::publish(this, &tr_peer_event::GotRejected((*tor).block_info(), block));
-                        }
-                    }
-                } else {
-                    Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
-                    return (ReadState::Err, 0);
-                }
+            Ok(BtMsg::FextReject) => {
+                return Self::on_fext_reject(this, fext, payload);
             }
 
 //|
@@ -3753,7 +3659,7 @@ impl tr_peerMsgsImpl {
 //|         logtrace(this, "Got a BtPeerMsgs::Ltep");
 //|         parse_ltep(payload);
 //|         break;
-            BtPeerMsgs::Ltep => {
+            Ok(BtMsg::Ltep) => {
                 logtrace!((*this), "Got a BtPeerMsgs::Ltep");
                 Self::parse_ltep(this, payload);
             }
@@ -3766,12 +3672,199 @@ impl tr_peerMsgsImpl {
 //|
 //|     return { ReadState::Now, {} };
 //| }
-            _ => {
+            Err(_) => {
                 logtrace!((*this), bformat!("peer sent us an UNKNOWN: {}", id));
             }
         }
 
         (ReadState::Now, 0)
+    }
+}
+
+// Per-id handlers of process_peer_message (RW-13a). Each takes the raw receiver (the publish callback re-enters this
+// object, D-088) and returns what process_peer_message returns for that id; the C++ `switch` text stays in the dispatcher.
+impl tr_peerMsgsImpl {
+    // SAFETY: `this` is the live tr_peerMsgsImpl; raw receiver as process_peer_message.
+    unsafe fn on_choke(this: *mut Self, fext: bool) -> ReadResult {
+        logtrace!((*this), "got Choke");
+        (*this).base.set_client_choked(true);
+
+        if !fext {
+            Self::publish(this, &tr_peer_event::GotChoke());
+            (*this).base.base.active_requests.set_has_none();
+            (*this).request_timeouts_.clear();
+        }
+
+        (*this).update_active__2(TR_PEER_TO_CLIENT);
+        (ReadState::Now, 0)
+    }
+
+    // SAFETY: as on_choke.
+    unsafe fn on_unchoke(this: *mut Self) -> ReadResult {
+        logtrace!((*this), "got Unchoke");
+        (*this).base.set_client_choked(false);
+        (*this).update_active__2(TR_PEER_TO_CLIENT);
+        (*this).update_desired_request_count();
+        (ReadState::Now, 0)
+    }
+
+    // SAFETY: as on_choke.
+    unsafe fn on_interested(this: *mut Self, interested: bool) -> ReadResult {
+        logtrace!((*this), if interested { "got Interested" } else { "got Not Interested" });
+        (*this).base.set_peer_interested(interested);
+        (*this).update_active__2(TR_CLIENT_TO_PEER);
+        (ReadState::Now, 0)
+    }
+
+    // SAFETY: as on_choke; payload is the live reader of this message.
+    unsafe fn on_have(this: *mut Self, payload: *mut MessageReader) -> ReadResult {
+        let tor: *const tr_torrent = (*this).tor_;
+        let ui32 = (*payload).to_uint32();
+        logtrace!((*this), bformat!("got Have: {}", ui32));
+
+        let metainfo_pieces = if (*tor).has_metainfo() { Some((*tor).piece_count()) } else { None };
+        // [deviation: peer_msgs.464] without metainfo, a Have above the cap is ignored instead of growing have_ (PW-B1)
+        if !have_index_accepted(ui32, metainfo_pieces) {
+            if metainfo_pieces.is_some() {
+                Self::publish(this, &tr_peer_event::GotError(libc::ERANGE));
+                return (ReadState::Err, 0);
+            }
+        } else if !(*this).have_.test(ui32 as usize) {
+            (*this).have_.set(ui32 as usize, true);
+            let seed = (*this).has().has_all();
+            (*this).base.peer_info.borrow_mut().set_seed(seed);
+            Self::publish(this, &tr_peer_event::GotHave(ui32));
+        }
+        (ReadState::Now, 0)
+    }
+
+    // SAFETY: as on_have.
+    unsafe fn on_bitfield(this: *mut Self, payload: *mut MessageReader) -> ReadResult {
+        let tor: *const tr_torrent = (*this).tor_;
+        logtrace!((*this), "got a bitfield");
+        (*this).have_ = tr_bitfield::new(if (*tor).has_metainfo() {
+            (*tor).piece_count() as usize
+        } else {
+            (*payload).size() * 8
+        });
+        {
+            let bytes = (*payload).as_slice();
+            (*this).have_.set_raw_slice(bytes);
+        }
+        let seed = (*this).has().has_all();
+        (*this).base.peer_info.borrow_mut().set_seed(seed);
+        // [deviation: peer_msgs.414]
+        let have_ptr = std::ptr::addr_of_mut!((*this).have_);
+        Self::publish(this, &tr_peer_event::GotBitfield(have_ptr));
+        (ReadState::Now, 0)
+    }
+
+    // SAFETY: as on_have.
+    unsafe fn on_request(this: *mut Self, payload: *mut MessageReader) -> ReadResult {
+        let r = peer_request::from_wire(&mut *payload);
+        logtrace!((*this), bformat!("got Request: {}:{}->{}", r.index, r.offset, r.length));
+        (*this).on_peer_made_request(&r);
+        (ReadState::Now, 0)
+    }
+
+    // SAFETY: as on_have.
+    unsafe fn on_cancel(this: *mut Self, fext: bool, payload: *mut MessageReader) -> ReadResult {
+        let r = peer_request::from_wire(&mut *payload);
+        (*this).base.base.cancels_sent_to_client.add(tr_time(), 1);
+        logtrace!((*this), bformat!("got a Cancel {}:{}->{}", r.index, r.offset, r.length));
+
+        let requests = &mut (*this).peer_requested_;
+        if let Some(iter) = requests.iter().position(|x| x.operator_eq(&r)) {
+            requests.remove(iter);
+
+            if fext {
+                (*this).protocol_send_reject(&r);
+            }
+        }
+        (ReadState::Now, 0)
+    }
+
+    // SAFETY: as on_have.
+    unsafe fn on_dht_port(this: *mut Self, payload: *mut MessageReader) -> ReadResult {
+        logtrace!((*this), "Got a BtPeerMsgs::DhtPort");
+
+        let hport = (*payload).to_uint16();
+        let dht_port = tr_port::from_host(hport);
+        if !dht_port.empty() {
+            (*this).dht_port_ = dht_port;
+            // SAFETY: the session outlives every peer it owns.
+            let session = unsafe { &mut *(*this).base.base.session };
+            let io = (*this).io_ref();
+            session.maybe_add_dht_node(io.address(), (*this).dht_port_);
+        }
+        (ReadState::Now, 0)
+    }
+
+    /// The fast-extension ids are an error on a connection that did not negotiate the extension: EMSGSIZE and a read error.
+    // SAFETY: as on_choke.
+    unsafe fn fext_only(this: *mut Self, fext: bool, f: impl FnOnce()) -> ReadResult {
+        if fext {
+            f();
+            (ReadState::Now, 0)
+        } else {
+            Self::publish(this, &tr_peer_event::GotError(libc::EMSGSIZE));
+            (ReadState::Err, 0)
+        }
+    }
+
+    // SAFETY: as on_have.
+    unsafe fn on_fext_suggest(this: *mut Self, fext: bool, payload: *mut MessageReader) -> ReadResult {
+        logtrace!((*this), "Got a BtPeerMsgs::FextSuggest");
+        Self::fext_only(this, fext, || {
+            let piece = (*payload).to_uint32();
+            Self::publish(this, &tr_peer_event::GotSuggest(piece));
+        })
+    }
+
+    // SAFETY: as on_have.
+    unsafe fn on_fext_allowed_fast(this: *mut Self, fext: bool, payload: *mut MessageReader) -> ReadResult {
+        logtrace!((*this), "Got a BtPeerMsgs::FextAllowedFast");
+        Self::fext_only(this, fext, || {
+            let piece = (*payload).to_uint32();
+            Self::publish(this, &tr_peer_event::GotAllowedFast(piece));
+        })
+    }
+
+    // SAFETY: as on_choke.
+    unsafe fn on_fext_have_all(this: *mut Self, fext: bool) -> ReadResult {
+        logtrace!((*this), "Got a BtPeerMsgs::FextHaveAll");
+        Self::fext_only(this, fext, || {
+            (*this).have_.set_has_all();
+            (*this).base.peer_info.borrow_mut().set_seed(true);
+            Self::publish(this, &tr_peer_event::GotHaveAll());
+        })
+    }
+
+    // SAFETY: as on_choke.
+    unsafe fn on_fext_have_none(this: *mut Self, fext: bool) -> ReadResult {
+        logtrace!((*this), "Got a BtPeerMsgs::FextHaveNone");
+        Self::fext_only(this, fext, || {
+            (*this).have_.set_has_none();
+            (*this).base.peer_info.borrow_mut().set_seed(false);
+            Self::publish(this, &tr_peer_event::GotHaveNone());
+        })
+    }
+
+    // SAFETY: as on_have.
+    unsafe fn on_fext_reject(this: *mut Self, fext: bool, payload: *mut MessageReader) -> ReadResult {
+        let tor: *const tr_torrent = (*this).tor_;
+        let r = peer_request::from_wire(&mut *payload);
+        Self::fext_only(this, fext, || {
+            // [deviation: peer_msgs.471] an index past the last piece is ignored, so it cannot alias a real block (PW-B8)
+            // [deviation: peer_msgs.473] the offset and length must also lie inside that piece, so a large offset cannot alias a block of a later piece (PW-B8)
+            if piece_index_in_range(r.index, (*tor).piece_count()) && block_range_in_piece(r.offset, u64::from(r.length), (*tor).piece_size__2(r.index)) {
+                let block = (*tor).piece_loc(r.index, r.offset, 0).block;
+                if (*this).base.base.active_requests.test(block as usize) {
+                    (*this).base.base.active_requests.unset(block as usize);
+                    Self::publish(this, &tr_peer_event::GotRejected((*tor).block_info(), block));
+                }
+            }
+        })
     }
 }
 
@@ -4220,11 +4313,11 @@ impl tr_peerMsgsImpl {
 //|         tr_variantInitDict(&tmp, 3);
             tr_variantInitDict(&mut tmp, 3);
 //|         tr_variantDictAddInt(&tmp, TR_KEY_msg_type, MetadataMsgType::Request);
-            tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsgType::Request as i64);
+            tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsg::Request as i64);
 //|         tr_variantDictAddInt(&tmp, TR_KEY_piece, *piece);
             tr_variantDictAddInt(Some(&mut tmp), TR_KEY_piece, piece.unwrap());
 //|         protocol_send_message(BtPeerMsgs::Ltep, ut_metadata_id_, tr_variant_serde::benc().to_string(tmp));
-            self.protocol_send_message(BtPeerMsgs::Ltep, (self.ut_metadata_id_, tr_variant_serde::benc().to_string(&tmp)));
+            self.protocol_send_message(MsgWriter::ltep(self.ut_metadata_id_, &tr_variant_serde::benc().to_string(&tmp)));
 //|     }
         }
         }
@@ -4410,8 +4503,7 @@ impl tr_peerMsgsImpl {
         }
 //|
 //|     auto data = tor_.get_metadata_piece(*piece);
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        let data = unsafe { (*self.tor_).get_metadata_piece(piece.unwrap()) };
+        let data = self.tor_ref().get_metadata_piece(piece.unwrap());
 //|     if (!data)
         if data.is_none() {
 //|     {
@@ -4421,11 +4513,11 @@ impl tr_peerMsgsImpl {
 //|         tr_variantInitDict(&tmp, 2);
             tr_variantInitDict(&mut tmp, 2);
 //|         tr_variantDictAddInt(&tmp, TR_KEY_msg_type, MetadataMsgType::Reject);
-            tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsgType::Reject as i64);
+            tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsg::Reject as i64);
 //|         tr_variantDictAddInt(&tmp, TR_KEY_piece, *piece);
             tr_variantDictAddInt(Some(&mut tmp), TR_KEY_piece, piece.unwrap());
 //|         return protocol_send_message(BtPeerMsgs::Ltep, ut_metadata_id_, tr_variant_serde::benc().to_string(tmp));
-            return self.protocol_send_message(BtPeerMsgs::Ltep, (self.ut_metadata_id_, tr_variant_serde::benc().to_string(&tmp)));
+            return self.protocol_send_message(MsgWriter::ltep(self.ut_metadata_id_, &tr_variant_serde::benc().to_string(&tmp)));
 //|     }
         }
 //|
@@ -4435,14 +4527,13 @@ impl tr_peerMsgsImpl {
 //|     tr_variantInitDict(&tmp, 3);
         tr_variantInitDict(&mut tmp, 3);
 //|     tr_variantDictAddInt(&tmp, TR_KEY_msg_type, MetadataMsgType::Data);
-        tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsgType::Data as i64);
+        tr_variantDictAddInt(Some(&mut tmp), TR_KEY_msg_type, MetadataMsg::Data as i64);
 //|     tr_variantDictAddInt(&tmp, TR_KEY_piece, *piece);
         tr_variantDictAddInt(Some(&mut tmp), TR_KEY_piece, piece.unwrap());
 //|     tr_variantDictAddInt(&tmp, TR_KEY_total_size, tor_.info_dict_size());
-        // SAFETY: as above.
-        tr_variantDictAddInt(Some(&mut tmp), TR_KEY_total_size, unsafe { (*self.tor_).info_dict_size() } as i64);
+        tr_variantDictAddInt(Some(&mut tmp), TR_KEY_total_size, self.tor_ref().info_dict_size() as i64);
 //|     return protocol_send_message(BtPeerMsgs::Ltep, ut_metadata_id_, tr_variant_serde::benc().to_string(tmp), *data);
-        return self.protocol_send_message(BtPeerMsgs::Ltep, (self.ut_metadata_id_, tr_variant_serde::benc().to_string(&tmp), data.as_ref().unwrap().as_slice()));
+        return self.protocol_send_message(MsgWriter::ltep(self.ut_metadata_id_, &tr_variant_serde::benc().to_string(&tmp)).bytes(data.as_ref().unwrap().as_slice()));
 //| }
     }
 }
@@ -4453,8 +4544,7 @@ impl tr_peerMsgsImpl {
     pub fn add_next_block(&mut self, now_sec: i64, now_msec: u64) -> usize {
         let tor: *mut tr_torrent = self.tor_;
 //|     if (std::empty(peer_requested_) || io_->get_write_buffer_space(now_msec) == 0U)
-        // SAFETY: io_ is this peer's connection, owned for the peer's whole life.
-        if self.peer_requested_.is_empty() || unsafe { (*self.io_.get()).get_write_buffer_space(now_msec) } == 0 {
+        if self.peer_requested_.is_empty() || self.io_ref().get_write_buffer_space(now_msec) == 0 {
 //|     {
 //|         return {};
             return 0;
@@ -4516,13 +4606,12 @@ impl tr_peerMsgsImpl {
 //|         auto const piece_data = std::string_view{ reinterpret_cast<char const*>(std::data(buf)), req.length };
             let piece_data: &[u8] = &buf[..req.length as usize];
 //|         return protocol_send_message(BtPeerMsgs::Piece, req.index, req.offset, piece_data);
-            return self.protocol_send_message(BtPeerMsgs::Piece, (req.index, req.offset, piece_data));
+            return self.protocol_send_message(MsgWriter::new(BtMsg::Piece).u32(req.index).u32(req.offset).bytes(piece_data));
 //|     }
         }
 //|
 //|     if (io_->supports_fext())
-        // SAFETY: io_ is this peer's connection, owned for the peer's whole life.
-        if unsafe { (*self.io_.get()).supports_fext() } {
+        if self.io_ref().supports_fext() {
 //|     {
 //|         return protocol_send_reject(req);
             return self.protocol_send_reject(&req);
@@ -4541,8 +4630,7 @@ impl tr_peerMsgsImpl {
 //| {
 impl tr_peerMsgsImpl {
     pub fn is_valid_request(&self, req: &peer_request) -> bool {
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        let tor: &tr_torrent = unsafe { &*self.tor_ };
+        let tor: &tr_torrent = self.tor_ref();
 //|     int err = 0;
         let mut err: i32 = 0;
 //|
@@ -4633,8 +4721,7 @@ impl tr_peerMsgsImpl {
         }
 //|
 //|     if (!tor_.has_piece(req.index))
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        if !unsafe { (*self.tor_).has_piece(req.index) } {
+        if !self.tor_ref().has_piece(req.index) {
 //|     {
 //|         logtrace(this, "rejecting request for a piece we don't have.");
             logtrace!(self, b"rejecting request for a piece we don't have.".to_vec());
@@ -4653,8 +4740,7 @@ impl tr_peerMsgsImpl {
 //| {
 impl tr_peerMsgsImpl {
     pub fn max_available_reqs(&self) -> usize {
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        let tor: &tr_torrent = unsafe { &*self.tor_ };
+        let tor: &tr_torrent = self.tor_ref();
 //|     if (tor_.is_done() || !tor_.has_metainfo() || client_is_choked() || !client_is_interested())
         if tor.is_done() || !tor.has_metainfo() || self.base.client_is_choked() || !self.base.client_is_interested() {
 //|     {
@@ -4685,8 +4771,7 @@ impl tr_peerMsgsImpl {
 //|         if (auto const limit = session->active_speed_limit(TR_PEER_TO_CLIENT))
             // SAFETY: the session outlives every torrent and peer, as upstream assumes.
             {
-            // SAFETY: the session outlives every peer it owns.
-            let limit = unsafe { (*self.base.base.session).active_speed_limit(TR_PEER_TO_CLIENT) };
+            let limit = self.session_ref().active_speed_limit(TR_PEER_TO_CLIENT);
             if limit.is_some() {
 //|         {
 //|             rate = std::min(rate, *limit);
