@@ -100,23 +100,14 @@ fn repo_file(rel: &str) -> std::path::PathBuf {
 #[test]
 fn remote_361_curlopt_httpauth_equals_curlauth_any() {
     let src = std::fs::read_to_string(repo_file("crates/utils/src/remote.rs")).unwrap();
+    // RW-24: the curl crate's `Auth::auto(true)` sets CURLAUTH_ANY (curl-rust easy/handle.rs), so the call itself is the pinned expression.
     let line = src
         .lines()
-        .find(|l| {
-            l.contains("curl_easy_setopt(curl, CURLOPT_HTTPAUTH, ")
-                && !l.trim_start().starts_with("//")
-        })
-        .expect("the CURLOPT_HTTPAUTH call in remote.rs");
-    let expr = line
-        .split("CURLOPT_HTTPAUTH, ")
-        .nth(1)
-        .unwrap()
-        .split(") }")
-        .next()
-        .unwrap();
-    assert_eq!(
-        expr, "!(1i64 << 4)",
-        "the CURLAUTH_ANY expression in remote.rs changed; re-check it against curl.h"
+        .find(|l| l.contains("curl.http_auth(") && !l.trim_start().starts_with("//"))
+        .expect("the http_auth call in remote.rs");
+    assert!(
+        line.contains("curl.http_auth(Auth::new().auto(true))"),
+        "the HTTP auth set in remote.rs is no longer Auth::auto(true) (CURLAUTH_ANY): {line}"
     );
     let rust_value = !(1i64 << 4);
     // The value of the macros in the libcurl headers of this image (skipped, with a note, when the header is absent).
