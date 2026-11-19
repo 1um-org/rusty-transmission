@@ -4,6 +4,8 @@
 
 #![recursion_limit = "1024"]
 
+#[path = "../src/common.rs"]
+mod common;
 #[path = "../src/lib_dht.rs"]
 mod dht;
 

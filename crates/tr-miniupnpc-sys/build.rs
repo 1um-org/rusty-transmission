@@ -56,12 +56,16 @@ fn main() {
         "addr_is_reserved.c",
     ];
 
+    // each define is written once: cc gets the macro, bindgen the matching -D flag
+    let defines = ["MINIUPNP_STATICLIB"];
     let mut build = cc::Build::new();
     build
         .include(root.join("include"))
         .include(&out)
-        .define("MINIUPNP_STATICLIB", None)
         .warnings(false);
+    for d in defines {
+        build.define(d, None);
+    }
     if windows {
         build.define("_WIN32_WINNT", "0x0501");
         build.define("_CRT_SECURE_NO_WARNINGS", None);
@@ -97,8 +101,10 @@ fn main() {
     let mut b = bindgen::Builder::default()
         .header_contents("wrapper.h", &wrapper)
         .clang_arg(format!("-I{}", root.join("include").display()))
-        .clang_arg(format!("-I{}", out.display()))
-        .clang_arg("-DMINIUPNP_STATICLIB");
+        .clang_arg(format!("-I{}", out.display()));
+    for d in defines {
+        b = b.clang_arg(format!("-D{d}"));
+    }
     for f in [
         "upnpDiscover",
         "freeUPNPDevlist",

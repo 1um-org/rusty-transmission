@@ -1,6 +1,6 @@
 //! Command-line front end for the line checker. See `lib.rs` and D-005.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use line_check::{check_source, scaffold};
@@ -22,7 +22,15 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: &[String]) -> Result<ExitCode, String> {
+/// What the command line asks for.
+struct Options<'a> {
+    scaffold_mode: bool,
+    upstream: PathBuf,
+    files: Vec<&'a str>,
+}
+
+/// Parses the arguments; `Ok(None)` means `--help` was given (usage already printed).
+fn parse_args(args: &[String]) -> Result<Option<Options<'_>>, String> {
     let (scaffold_mode, rest) = match args.first().map(String::as_str) {
         Some("scaffold") => (true, &args[1..]),
         _ => (false, args),
@@ -39,12 +47,28 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             }
             "-h" | "--help" => {
                 println!("{USAGE}");
-                return Ok(ExitCode::SUCCESS);
+                return Ok(None);
             }
             option if option.starts_with('-') => return Err(format!("unknown option {option}")),
-            _ => files.push(arg.clone()),
+            _ => files.push(arg.as_str()),
         }
     }
+    Ok(Some(Options {
+        scaffold_mode,
+        upstream,
+        files,
+    }))
+}
+
+fn run(args: &[String]) -> Result<ExitCode, String> {
+    let Some(Options {
+        scaffold_mode,
+        upstream,
+        files,
+    }) = parse_args(args)?
+    else {
+        return Ok(ExitCode::SUCCESS);
+    };
 
     if scaffold_mode {
         if files.is_empty() {
@@ -65,9 +89,13 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
     if files.is_empty() {
         return Err("no input files".to_owned());
     }
+    Ok(check_files(&upstream, &files))
+}
 
+/// Checks each file and prints its report; the exit code is 1 if any file failed.
+fn check_files(upstream: &Path, files: &[&str]) -> ExitCode {
     let mut all_passed = true;
-    for file in &files {
+    for file in files {
         let source = match std::fs::read_to_string(file) {
             Ok(source) => source,
             Err(err) => {
@@ -76,7 +104,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 continue;
             }
         };
-        let report = check_source(file, &source, &upstream);
+        let report = check_source(file, &source, upstream);
         if report.passed() {
             println!(
                 "OK {file} ({} sections, {} lines)",
@@ -90,9 +118,9 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
     }
 
-    Ok(if all_passed {
+    if all_passed {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
-    })
+    }
 }

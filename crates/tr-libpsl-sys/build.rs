@@ -61,13 +61,15 @@ fn main() {
         .replace("@LIBPSL_VERSION@", &version);
     fs::write(out.join("libpsl.h"), header).unwrap();
 
+    // written once: cc gets the macro, bindgen the matching -D flag
+    let (psl_static, psl_static_value) = ("PSL_STATIC", "1");
     let mut build = cc::Build::new();
     build
         .std("c11")
         .include(&out)
         .define("PACKAGE_VERSION", format!("\"{version}\"").as_str())
         .define("BUILDING_PSL", "1")
-        .define("PSL_STATIC", "1")
+        .define(psl_static, psl_static_value)
         .define("ENABLE_BUILTIN", "1")
         .warnings(false);
     for s in ["src/lookup_string_in_fixed_set.c", "src/psl.c"] {
@@ -79,7 +81,7 @@ fn main() {
     bindgen::Builder::default()
         .header(out.join("libpsl.h").to_str().unwrap())
         .clang_arg(format!("-I{}", out.display()))
-        .clang_arg("-DPSL_STATIC=1")
+        .clang_arg(format!("-D{psl_static}={psl_static_value}"))
         // web-utils.cc
         .allowlist_function("psl_builtin")
         .allowlist_function("psl_get_version")

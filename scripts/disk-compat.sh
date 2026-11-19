@@ -68,6 +68,19 @@ run_daemon() {
   echo "[$label] $impl $kind: $(cat "$out/exit.txt")"; tail -n 3 "$out/scenario.txt"
 }
 
+# edit_json <src> <dst> [key=<json value>]...: dst is src's JSON with those keys set, written with indent 4
+edit_json() {
+  python3 -I - "$@" <<'PY'
+import json, sys
+src, dst, *edits = sys.argv[1:]
+s = json.load(open(src))
+for e in edits:
+    k, v = e.split("=", 1)
+    s[k] = json.loads(v)
+json.dump(s, open(dst, "w"), indent=4)
+PY
+}
+
 do_prep() {
   if [ ! -f "$W/data/torrents/rust-created.torrent" ]; then
     rm -rf "$W/data"; mkdir -p "$W/data"
@@ -82,12 +95,7 @@ do_prep() {
   mkdir -p "$W/init/dl/incomplete/web"; head -c 20000 "$W/data/content/web/w.bin" >"$W/init/dl/incomplete/web/w.bin"
   mkdir -p "$W/init/data"; cp -R "$W/data/torrents" "$W/init/data/torrents"
   # initial settings.json: the keys no RPC can set, plus a plaintext rpc-password (hashed on save)
-  python3 -I - "$T/settings-initial.json" "$W/init/cfg/settings.json" <<'PY'
-import json, sys
-s = json.load(open(sys.argv[1]))
-s["rpc-password"] = "secret"
-json.dump(s, open(sys.argv[2], "w"), indent=4)
-PY
+  edit_json "$T/settings-initial.json" "$W/init/cfg/settings.json" 'rpc-password="secret"'
   # a local blocklist (P2P plaintext format); the daemon converts it to blocklists/rd-list.bin
   printf 'Test range one:1.2.3.4-1.2.3.10\nTest range two:10.9.0.0-10.9.0.255\nv6 range:2001:db8::1-2001:db8::ff\n' >"$W/init/cfg/blocklists/rd-list"
   echo "prep done: $W/init"
@@ -128,23 +136,12 @@ do_cold() {
     for impl in ref rust; do run_daemon "cold1-$src-by-$impl" "$impl" "$W/cold1-$src" views; done
   done
   # cold2: variant of the reference's settings.json: schedule on, random port on start, alt speeds off
-  mk_state cold2; python3 -I - "$W/A-ref/cfg/settings.json" "$W/cold2/cfg/settings.json" <<'PY'
-import json, sys
-s = json.load(open(sys.argv[1]))
-s["alt-speed-time-enabled"] = True
-s["alt-speed-enabled"] = False
-s["peer-port-random-on-start"] = True
-json.dump(s, open(sys.argv[2], "w"), indent=4)
-PY
+  mk_state cold2; edit_json "$W/A-ref/cfg/settings.json" "$W/cold2/cfg/settings.json" \
+    alt-speed-time-enabled=true alt-speed-enabled=false peer-port-random-on-start=true
   for impl in ref rust; do run_daemon "cold2-by-$impl" "$impl" "$W/cold2" views; done
   # cold3: torrents/ only (.torrent, .magnet, garbage), no resume, no queue file; a minimal settings.json
   mk_state cold3; mkdir -p "$W/cold3/cfg/torrents"
-  python3 -I - "$T/settings-initial.json" "$W/cold3/cfg/settings.json" <<'PY'
-import json, sys
-s = json.load(open(sys.argv[1]))
-s["rpc-whitelist-enabled"] = False
-json.dump(s, open(sys.argv[2], "w"), indent=4)
-PY
+  edit_json "$T/settings-initial.json" "$W/cold3/cfg/settings.json" rpc-whitelist-enabled=false
   cp "$W/data/torrents/multi.torrent" "$W/cold3/cfg/torrents/multi.torrent"
   cp "$W/data/torrents/single.torrent" "$W/cold3/cfg/torrents/single.torrent"
   cp "$W/data/torrents/uni.torrent" "$W/cold3/cfg/torrents/zz-uni.torrent"

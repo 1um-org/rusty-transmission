@@ -311,7 +311,7 @@ impl Default for DhtTest__MockStateFile {
 //|         int get_nodes(struct sockaddr_in* /*sin*/, int* /*max*/, struct sockaddr_in6* /*sin6*/, int* /*max6*/) override
 //|         {
 impl DhtTest__MockDht {
-    pub fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, max: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, max6: *mut i32) -> i32 {
+    pub fn get_nodes(&mut self, sin: &mut [tr_dht_sys::sockaddr_in], max: &mut i32, sin6: &mut [tr_dht_sys::sockaddr_in6], max6: &mut i32) -> i32 {
 //|             return 0;
 return 0;
 //|         }
@@ -375,11 +375,11 @@ return 0;
 //|         int ping_node(struct sockaddr const* sa, int /*salen*/) override
 //|         {
 impl DhtTest__MockDht {
-    pub fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
+    pub fn ping_node(&mut self, sa: tr_dht__PingAddr, salen: i32) -> i32 {
 //|             auto addrport = tr_socket_address::from_sockaddr(sa);
 // [deviation: dht_test.002]
-// SAFETY: sa is the sockaddr the DHT library passes for this call.
-let addrport = unsafe { tr_socket_address::from_sockaddr(sa as *const libc::sockaddr) };
+// SAFETY: sa is the sockaddr the DHT passes for this call, a pointer to a live sockaddr_in or sockaddr_in6.
+let addrport = unsafe { tr_socket_address::from_sockaddr(sa.as_raw().0 as *const libc::sockaddr) };
 //|             assert(addrport);
 debug_assert!(addrport.is_some());
 //|             pinged_.push_back(Pinged{ *addrport, tr_time() });
@@ -411,7 +411,7 @@ return 0;
 //|         int init(int dht_socket, int dht_socket6, unsigned char const* id, unsigned char const* /*v*/) override
 //|         {
 impl DhtTest__MockDht {
-    pub fn init(&mut self, dht_socket: i32, dht_socket6: i32, id: *const u8, _v: *const u8) -> i32 {
+    pub fn init(&mut self, dht_socket: i32, dht_socket6: i32, id: &[u8; 20], _v: Option<&[u8; 4]>) -> i32 {
 //|             inited_ = true;
 self.inited_ = true;
 //|             dht_socket_ = dht_socket;
@@ -419,9 +419,7 @@ self.dht_socket_ = dht_socket;
 //|             dht_socket6_ = dht_socket6;
 self.dht_socket6_ = dht_socket6;
 //|             std::copy_n(id, std::size(id_), std::begin(id_));
-let n_ = self.id_.len();
-// SAFETY: id points to IdLength bytes, the node id the DHT library passes.
-unsafe { shim::copy_n(shim::slice_from_raw_parts(id, n_), n_, self.id_.as_mut_ptr()) };
+self.id_.copy_from_slice(id);
 //|             return 0;
 return 0;
 //|         }
@@ -575,9 +573,8 @@ impl Default for DhtTest__MockDht {
 }
 // [deviation: dht_test.013] BUG-43a (DHT-UDP-B3): the mediator is owned by the DHT object, so the mock state is shared through this handle
 impl tr_dht__API for DhtTest__SharedDht {
-    // [deviation: dht_test.001] [deviation: tr_dht.026] the trait methods carry a safety contract now (BUG-43b)
-    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock only forwards the pointers unchanged
-    unsafe fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, max: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, max6: *mut i32) -> i32 {
+    // [deviation: dht_test.001] [deviation: tr_dht.026] only periodic and search carry a safety contract now (BUG-43b); the other trait methods take references and are safe
+    fn get_nodes(&mut self, sin: &mut [tr_dht_sys::sockaddr_in], max: &mut i32, sin6: &mut [tr_dht_sys::sockaddr_in6], max6: &mut i32) -> i32 {
         DhtTest__MockDht::get_nodes(&mut *self.0.borrow_mut(), sin, max, sin6, max6)
     }
     fn nodes(&mut self, af: i32) -> tr_dht__NodeCounts {
@@ -587,20 +584,17 @@ impl tr_dht__API for DhtTest__SharedDht {
     unsafe fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         DhtTest__MockDht::periodic(&mut *self.0.borrow_mut(), buf, buflen, from, fromlen, tosleep, callback, closure)
     }
-    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock only forwards the pointers unchanged
-    unsafe fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
-        DhtTest__MockDht::ping_node(&mut *self.0.borrow_mut(), sa, salen)
+    fn ping_node(&mut self, sa: tr_dht__PingAddr) -> i32 {
+        DhtTest__MockDht::ping_node(&mut *self.0.borrow_mut(), sa, sa.as_raw().1)
     }
     // SAFETY: the caller upholds the trait's `# Safety` contract; the mock only forwards the pointers unchanged
     unsafe fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         DhtTest__MockDht::search(&mut *self.0.borrow_mut(), id, port, af, callback, closure)
     }
-    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock only forwards the pointers unchanged
-    unsafe fn init(&mut self, s: i32, s6: i32, id: *const u8, v: *const u8) -> i32 {
+    fn init(&mut self, s: i32, s6: i32, id: &[u8; 20], v: Option<&[u8; 4]>) -> i32 {
         DhtTest__MockDht::init(&mut *self.0.borrow_mut(), s, s6, id, v)
     }
-    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock only forwards the pointers unchanged
-    unsafe fn uninit(&mut self) -> i32 {
+    fn uninit(&mut self) -> i32 {
         DhtTest__MockDht::uninit(&mut *self.0.borrow_mut())
     }
 }

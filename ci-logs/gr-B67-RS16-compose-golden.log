@@ -1,0 +1,69 @@
+# compose golden (B67 RS-16 round 2): docker compose config, no containers started; before = e4353bef files in the same directory, after = working tree
+swarm compose.yml (item anchors for settings, entry, addroute, rs bin): config output IDENTICAL (     349 lines)
+u11 compose.yml (item anchors for logs, u11 dir, settings, route, rs bin; merge key for the leecher environment): config output IDENTICAL (     459 lines)
+
+swarm compose.yml + compose.u8.yml (U8_RESTART unset): diff before -> after, exactly the intended mount/entry fold:
+97,112d96
+<       - type: volume
+<         source: ref1-cfg
+<         target: /cfg/ref1
+<         volume: {}
+<       - type: volume
+<         source: ref2-cfg
+<         target: /cfg/ref2
+<         volume: {}
+<       - type: volume
+<         source: rs1-cfg
+<         target: /cfg/rs1
+<         volume: {}
+<       - type: volume
+<         source: rs2-cfg
+<         target: /cfg/rs2
+<         volume: {}
+119c103
+<       - /swarm/daemon-entry-u8.sh
+---
+>       - /swarm/daemon-entry.sh
+153,157d136
+<       - type: bind
+<         source: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B67-TS/docker/swarm/daemon-entry.u8.sh
+<         target: /swarm/daemon-entry-u8.sh
+<         read_only: true
+<         bind: {}
+163c142
+<       - /swarm/daemon-entry-u8.sh
+---
+>       - /swarm/daemon-entry.sh
+197,201d175
+<       - type: bind
+<         source: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B67-TS/docker/swarm/daemon-entry.u8.sh
+<         target: /swarm/daemon-entry-u8.sh
+<         read_only: true
+<         bind: {}
+207c181
+<       - /swarm/daemon-entry-u8.sh
+---
+>       - /swarm/daemon-entry.sh
+247,251d220
+<       - type: bind
+<         source: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B67-TS/docker/swarm/daemon-entry.u8.sh
+<         target: /swarm/daemon-entry-u8.sh
+<         read_only: true
+<         bind: {}
+257c226
+<       - /swarm/daemon-entry-u8.sh
+---
+>       - /swarm/daemon-entry.sh
+297,301d265
+<       - type: bind
+<         source: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B67-TS/docker/swarm/daemon-entry.u8.sh
+<         target: /swarm/daemon-entry-u8.sh
+<         read_only: true
+<         bind: {}
+391,393d354
+<   entrypoint:
+<     - /bin/sh
+<     - /swarm/daemon-entry-u8.sh
+
+with U8_RESTART=always: diff line count       61 (same hunks; restart: always unchanged)
+Record for GS u8: the daemons now start through /swarm/daemon-entry.sh (the u8 branch for /cfg/u8-overrides.json is inside it); the driver reaches each daemon's config volume at /cfgs/<daemon> (scen_u8.py CFG_ROOT); the duplicate /cfg/<daemon> driver mounts are gone.

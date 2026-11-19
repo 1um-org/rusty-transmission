@@ -30,8 +30,7 @@
 # copied to ci-logs/docker-smoke-p5-<tag>.work/. Helpers (python3, tracker, reference daemon) come from REF_IMAGE
 # (rusty-transmission/reference:4.1.4). SKIP_SELFTEST=1 skips step 7 (debugging only; the run is then a FAIL).
 set -uo pipefail
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$root"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 IMAGE="${1:-${IMAGE:-rusty-transmission/transmission:latest}}"
 PLATFORM="${PLATFORM:-}"
@@ -108,6 +107,13 @@ wait_healthy() {   # wait_healthy <container> -> 0 when healthy within 120 s
   done
   say "$c not healthy after 120 s (health=$st)"; return 1
 }
+# start_healthy <container> <start-error> <ok-msg|""> <unhealthy-msg> <fail|die> <img_run args...>: start the container
+# detached (die if it cannot start), then wait for healthy; when it is not, print its log and call <fail|die> <unhealthy-msg>
+start_healthy() {
+  local c="$1" startmsg="$2" okmsg="$3" badmsg="$4" onbad="$5"; shift 5
+  img_run -d --name "$c" "$@" >/dev/null || die "$startmsg"
+  if wait_healthy "$c"; then [ -z "$okmsg" ] || okay "$okmsg"; else logs_tail "$c"; "$onbad" "$badmsg"; fi
+}
 rpc() {      # rpc <container> <method> [smoke_http.py rpc options...]   (against http://<container>:9091)
   local c="$1" m="$2"; shift 2
   helper 60 rpc "http://$c:9091" "$m" "$@"
@@ -162,9 +168,8 @@ if printf '%s' "$sbom" | jq -e '[.components[]["bom-ref"]] | (length > 0) and (l
 say "STEP 2 fresh run with /config /downloads /watch becomes healthy"
 C1="$P-main"
 for v in cfg dl watch; do vol "$P-$v"; done
-img_run -d --name "$C1" --network "$NET" -v "$P-cfg:/config" -v "$P-dl:/downloads" -v "$P-watch:/watch" "$IMAGE" >/dev/null \
-  || die "step 2: container did not start"
-if wait_healthy "$C1"; then okay "step 2: healthy"; else logs_tail "$C1"; die "step 2: $C1 did not become healthy"; fi
+start_healthy "$C1" "step 2: container did not start" "step 2: healthy" "step 2: $C1 did not become healthy" die \
+  --network "$NET" -v "$P-cfg:/config" -v "$P-dl:/downloads" -v "$P-watch:/watch" "$IMAGE"
 if [ "$(docker exec "$C1" id -u)" = 1000 ]; then okay "running container: id -u = 1000"; else fail "step 1: container user is not uid 1000"; fi
 if [ "$(docker exec "$C1" sh -c 'stat -c %u /proc/1')" = 1000 ]; then okay "PID 1 (entrypoint/daemon) owned by uid 1000"; else fail "step 1: PID 1 is not owned by uid 1000"; fi
 if docker exec "$C1" sh -c 'test -s /config/settings.json && test -d /downloads && test -d /watch'; then okay "settings.json written to /config"; else fail "step 2: settings.json missing in /config"; fi
@@ -189,10 +194,10 @@ if [ $rc = 0 ] && grep -q 'Daemon version' <<<"$out"; then okay "second containe
 say "STEP 5 environment: TR_SETTING_*, TRANSMISSION_RPC_USERNAME/PASSWORD"
 C2="$P-env"; PW="s3cret-$RUN"
 for v in cfg2 dl2 watch2; do vol "$P-$v"; done
-img_run -d --name "$C2" --network "$NET" -v "$P-cfg2:/config" -v "$P-dl2:/downloads" -v "$P-watch2:/watch" \
+start_healthy "$C2" "step 5: env container did not start" "step 5: env container healthy (authentication on)" "step 5: env container not healthy" fail \
+  --network "$NET" -v "$P-cfg2:/config" -v "$P-dl2:/downloads" -v "$P-watch2:/watch" \
   -e TR_SETTING_SPEED_LIMIT_DOWN=123 -e TR_SETTING_PEER_LIMIT_GLOBAL=77 -e TR_SETTING_DHT_ENABLED=false \
-  -e TRANSMISSION_RPC_USERNAME=smoke -e "TRANSMISSION_RPC_PASSWORD=$PW" "$IMAGE" >/dev/null || die "step 5: env container did not start"
-if wait_healthy "$C2"; then okay "step 5: env container healthy (authentication on)"; else logs_tail "$C2"; fail "step 5: env container not healthy"; fi
+  -e TRANSMISSION_RPC_USERNAME=smoke -e "TRANSMISSION_RPC_PASSWORD=$PW" "$IMAGE"
 out=$(rpc "$C2" session-get --expect-status 401 2>&1); rc=$?; echo "$out"
 if [ $rc = 0 ]; then okay "unauthenticated RPC -> 401"; else fail "step 5: unauthenticated RPC did not answer 401 ($out)"; fi
 out=$(rpc "$C2" session-get --user smoke --pw wrong --expect-status 401 2>&1); rc=$?; echo "$out"
@@ -228,7 +233,6 @@ docker rm -f -v "$C2" >/dev/null 2>&1
 
 # ---------------------------------------------------------------- 5b more image cases
 say "STEP 5b wrong-typed env value, mounted settings.json, --user override"
-bounded() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 for e in "TR_SETTING_DHT_ENABLED=no|TR_SETTING_DHT_ENABLED: expects a boolean" "TR_SETTING_PEER_LIMIT_GLOBAL=abc|TR_SETTING_PEER_LIMIT_GLOBAL: expects a number"; do
   out=$(bounded 60 docker run ${PLAT[@]+"${PLAT[@]}"} --label "$LBL" --rm -e "${e%%|*}" "$IMAGE" 2>&1); rc=$?
   if [ $rc = 1 ] && grep -q "${e#*|}" <<<"$out"; then okay "${e%%|*}: container refuses to start (exit 1, message names the variable)"
@@ -240,9 +244,8 @@ img_run --rm --user 0:0 -v "$P-cfg3:/config" -v "$P-dl3:/downloads" -v "$P-watch
   'printf "%s" "{\"rpc-authentication-required\":true,\"rpc-username\":\"mnt\",\"rpc-password\":\"mntpw\",\"rpc-whitelist-enabled\":false,\"rpc-bind-address\":\"0.0.0.0\",\"speed-limit-down\":11,\"speed-limit-down-enabled\":true}" > /config/settings.json && chown -R 1000:1000 /config /downloads /watch' \
   || die "step 5b: cannot prepare the mounted-settings volume"
 C3="$P-mounted"
-img_run -d --name "$C3" --network "$NET" -v "$P-cfg3:/config" -v "$P-dl3:/downloads" -v "$P-watch3:/watch" -e TR_SETTING_SPEED_LIMIT_DOWN=55 "$IMAGE" >/dev/null \
-  || die "step 5b: mounted-settings container did not start"
-if wait_healthy "$C3"; then okay "mounted settings.json with authentication in the file: healthy (401 counts as alive)"; else logs_tail "$C3"; fail "step 5b: mounted-settings container not healthy"; fi
+start_healthy "$C3" "step 5b: mounted-settings container did not start" "mounted settings.json with authentication in the file: healthy (401 counts as alive)" "step 5b: mounted-settings container not healthy" fail \
+  --network "$NET" -v "$P-cfg3:/config" -v "$P-dl3:/downloads" -v "$P-watch3:/watch" -e TR_SETTING_SPEED_LIMIT_DOWN=55 "$IMAGE"
 out=$(rpc "$C3" session-get --expect-status 401 2>&1); rc=$?
 if [ $rc = 0 ]; then okay "mounted settings.json: unauthenticated RPC -> 401"; else fail "step 5b: mounted settings.json authentication not in force ($out)"; fi
 out=$(rpc "$C3" session-get --user mnt --pw mntpw --key speed-limit-down 2>&1 | sed -n 2p)
@@ -254,9 +257,8 @@ img_run --rm --user 0:0 -v "$P-cfg4:/config" -v "$P-dl4:/downloads" -v "$P-watch
   -c 'touch /config/.k /downloads/.k /watch/.k && chown -R 4242:4242 /config /downloads /watch' \
   || die "step 5b: cannot prepare the --user volumes"
 C4="$P-user"
-img_run -d --name "$C4" --user 4242:4242 --network "$NET" -v "$P-cfg4:/config" -v "$P-dl4:/downloads" -v "$P-watch4:/watch" "$IMAGE" >/dev/null \
-  || die "step 5b: --user container did not start"
-if wait_healthy "$C4"; then okay "--user 4242:4242 with volumes owned by 4242: healthy"; else logs_tail "$C4"; fail "step 5b: --user container not healthy"; fi
+start_healthy "$C4" "step 5b: --user container did not start" "--user 4242:4242 with volumes owned by 4242: healthy" "step 5b: --user container not healthy" fail \
+  --user 4242:4242 --network "$NET" -v "$P-cfg4:/config" -v "$P-dl4:/downloads" -v "$P-watch4:/watch" "$IMAGE"
 if [ "$(docker exec "$C4" id -u)" = 4242 ] && docker exec "$C4" sh -c 'test -s /config/settings.json'; then okay "--user: runs as 4242, settings.json written"; else fail "step 5b: --user container is not uid 4242 or has no settings.json"; fi
 docker rm -f -v "$C4" >/dev/null 2>&1
 
@@ -267,18 +269,16 @@ if [ $rc = 1 ] && grep -q 'PUID/PGID' <<<"$out" && grep -q -e '--user' <<<"$out"
 else fail "step 5c: PUID=4242/PGID=4242 was not refused with a --user message (rc $rc: $(head -c 300 <<<"$out"))"; fi
 for v in cfg5 dl5 watch5; do vol "$P-$v"; done
 C5="$P-puid"
-img_run -d --name "$C5" --network "$NET" -v "$P-cfg5:/config" -v "$P-dl5:/downloads" -v "$P-watch5:/watch" -e PUID=1000 -e PGID=1000 "$IMAGE" >/dev/null \
-  || die "step 5c: PUID=1000 container did not start"
-if wait_healthy "$C5"; then okay "PUID=1000 PGID=1000 (equal to the image user): healthy"; else logs_tail "$C5"; fail "step 5c: PUID=1000/PGID=1000 container not healthy"; fi
+start_healthy "$C5" "step 5c: PUID=1000 container did not start" "PUID=1000 PGID=1000 (equal to the image user): healthy" "step 5c: PUID=1000/PGID=1000 container not healthy" fail \
+  --network "$NET" -v "$P-cfg5:/config" -v "$P-dl5:/downloads" -v "$P-watch5:/watch" -e PUID=1000 -e PGID=1000 "$IMAGE"
 docker rm -f -v "$C5" >/dev/null 2>&1
 for v in cfg6 dl6 watch6; do vol "$P-$v"; done
 img_run --rm --user 0:0 -v "$P-cfg6:/config" -v "$P-dl6:/downloads" -v "$P-watch6:/watch" --entrypoint sh "$IMAGE" \
   -c 'touch /config/.k /downloads/.k /watch/.k && chown -R 4242:4242 /config /downloads /watch' \
   || die "step 5c: cannot prepare the --user volumes"
 C6="$P-puid-user"
-img_run -d --name "$C6" --user 4242:4242 --network "$NET" -v "$P-cfg6:/config" -v "$P-dl6:/downloads" -v "$P-watch6:/watch" -e PUID=4242 -e PGID=4242 "$IMAGE" >/dev/null \
-  || die "step 5c: --user 4242 + PUID=4242 container did not start"
-if wait_healthy "$C6"; then okay "--user 4242:4242 with PUID=4242 PGID=4242: healthy"; else logs_tail "$C6"; fail "step 5c: --user 4242 + PUID/PGID container not healthy"; fi
+start_healthy "$C6" "step 5c: --user 4242 + PUID=4242 container did not start" "--user 4242:4242 with PUID=4242 PGID=4242: healthy" "step 5c: --user 4242 + PUID/PGID container not healthy" fail \
+  --user 4242:4242 --network "$NET" -v "$P-cfg6:/config" -v "$P-dl6:/downloads" -v "$P-watch6:/watch" -e PUID=4242 -e PGID=4242 "$IMAGE"
 docker rm -f -v "$C6" >/dev/null 2>&1
 
 # ---------------------------------------------------------------- 6 clean stop, persistence, restart
@@ -334,10 +334,10 @@ drv wait 90 wait "http://$TR:6969/stats" || die "step 8: tracker not answering"
 img_run --rm -v "$P-sdl:/downloads" -v "$PAY:/payload:ro" --entrypoint sh "$IMAGE" \
   -c 'mkdir -p /downloads/complete && cp -R /payload/ua-selftest /downloads/complete/' \
   || die "step 8: cannot place the payload in the image's /downloads volume"
-img_run -d --name "$SEED" --network "$NET" -v "$P-scfg:/config" -v "$P-sdl:/downloads" -v "$P-swatch:/watch" \
+start_healthy "$SEED" "step 8: image seeder did not start" "" "step 8: image seeder not healthy" die \
+  --network "$NET" -v "$P-scfg:/config" -v "$P-sdl:/downloads" -v "$P-swatch:/watch" \
   -e TR_SETTING_DHT_ENABLED=false -e TR_SETTING_PEX_ENABLED=false -e TR_SETTING_LPD_ENABLED=false \
-  -e TR_SETTING_UTP_ENABLED=false -e TR_SETTING_PORT_FORWARDING_ENABLED=false "$IMAGE" >/dev/null || die "step 8: image seeder did not start"
-wait_healthy "$SEED" || { logs_tail "$SEED"; die "step 8: image seeder not healthy"; }
+  -e TR_SETTING_UTP_ENABLED=false -e TR_SETTING_PORT_FORWARDING_ENABLED=false "$IMAGE"
 drv seed 200 seed --host "$SEED" --torrent "$TORRENT" --tracker "$TR:6969" --download-dir /downloads/complete \
   || { logs_tail "$SEED"; die "step 8: the image daemon did not become a seeder listed by the tracker"; }
 okay "step 8: image daemon seeds the payload, tracker lists it"
@@ -367,9 +367,8 @@ else fail "step 8: the image daemon's uploadedEver does not cover the payload ($
 say "STEP 9 image leecher (own entrypoint, default settings, no overrides) downloads from the image seeder"
 IL="$P-imgleech"
 for v in icfg idl iwatch; do vol "$P-$v"; done
-img_run -d --name "$IL" --network "$NET" -v "$P-icfg:/config" -v "$P-idl:/downloads" -v "$P-iwatch:/watch" "$IMAGE" >/dev/null \
-  || die "step 9: image leecher did not start"
-wait_healthy "$IL" || { logs_tail "$IL"; die "step 9: image leecher not healthy"; }
+start_healthy "$IL" "step 9: image leecher did not start" "" "step 9: image leecher not healthy" die \
+  --network "$NET" -v "$P-icfg:/config" -v "$P-idl:/downloads" -v "$P-iwatch:/watch" "$IMAGE"
 DRV_ARGS=(-v "$P-idl:/dl:ro")
 iout="$WORK/imgleech.out"
 drv imgleech 600 run --host "$IL" --label image-leecher --torrent "$TORRENT" --out /work/result-imgleech.json --deadline 300 \

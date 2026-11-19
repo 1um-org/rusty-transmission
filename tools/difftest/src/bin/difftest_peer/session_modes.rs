@@ -563,12 +563,10 @@ impl tr_handshake__Mediator for MediatorMock {
         &self,
         obfuscated: &tr_sha1_digest_t,
     ) -> Option<tr_handshake__Mediator__TorrentInfo> {
-        for info in self.torrents.values() {
-            if *obfuscated == tr_sha1::digest((b"req2".as_slice(), info.info_hash)) {
-                return Some(*info);
-            }
-        }
-        None
+        self.torrents
+            .values()
+            .find(|info| *obfuscated == tr_sha1::digest((b"req2".as_slice(), info.info_hash)))
+            .copied()
     }
     fn timer_maker(&mut self) -> &mut dyn TimerMaker {
         // SAFETY: session is live for the whole run.
@@ -672,7 +670,9 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
     let hs_cell: SessionCell<Option<Box<tr_handshake>>> = SessionCell::new(None);
     let sess = s.session as usize;
     let med_p = &mut *mediator as *mut MediatorMock as usize;
-    let mode = modes[usize::from(flags & 3)];
+    // the low two flag bits pick the encryption mode (the C++ driver's Modes[] index)
+    let mode_idx = flags & 3;
+    let mode = modes[usize::from(mode_idx)];
     let (r2, i2, h2, fd0) = (result.clone(), io_cell.clone(), hs_cell.clone(), sp[0]);
     on_session(s, move || {
         // SAFETY: session is live; this runs on its thread.
@@ -730,7 +730,7 @@ pub fn do_handshake(s: &mut Session, d: &[u8], rec: &mut String) {
     } else {
         // known replies in an encrypted exchange: our Ya (96 bytes) when we connect out; our Yb (96 bytes) when
         // a peer connects in; our HASH('req1') etc. after the peer's Yb when we connect out
-        let enc = (flags & 3) == 1 || (flags & 3) == 2;
+        let enc = mode_idx == 1 || mode_idx == 2;
         if outgoing {
             settle(
                 s,

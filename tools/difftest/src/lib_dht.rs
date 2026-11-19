@@ -2,12 +2,15 @@
 //! (tools/difftest/tests/lib_regress.rs): runs the real `tr_dht` against a mock libdht and mock timers and returns
 //! the nodes it pinged, in order, as "n=<count> [<ip:port>,...]".
 
+use crate::common::esc;
 use libtransmission::net::{tr_port, tr_socket_address};
 use libtransmission::peer_mgr::tr_pex;
 use libtransmission::shim::milliseconds;
 use libtransmission::timer::{Timer, TimerMaker};
 use libtransmission::timer_ev::EvTimerMaker;
-use libtransmission::tr_dht::{tr_dht, tr_dht__API, tr_dht__Mediator, tr_dht__Mediator__virtual};
+use libtransmission::tr_dht::{
+    tr_dht, tr_dht__API, tr_dht__Mediator, tr_dht__Mediator__virtual, tr_dht__PingAddr,
+};
 use libtransmission::tr_macros::tr_sha1_digest_t;
 use libtransmission::transmission::tr_torrent_id_t;
 use std::cell::RefCell;
@@ -18,12 +21,12 @@ pub struct MockDht {
     pub pinged: Rc<RefCell<Vec<String>>>,
 }
 impl tr_dht__API for MockDht {
-    unsafe fn get_nodes(
+    fn get_nodes(
         &mut self,
-        _: *mut tr_dht_sys::sockaddr_in,
-        _: *mut i32,
-        _: *mut tr_dht_sys::sockaddr_in6,
-        _: *mut i32,
+        _: &mut [tr_dht_sys::sockaddr_in],
+        _: &mut i32,
+        _: &mut [tr_dht_sys::sockaddr_in6],
+        _: &mut i32,
     ) -> i32 {
         0
     }
@@ -42,9 +45,11 @@ impl tr_dht__API for MockDht {
     ) -> i32 {
         0
     }
-    unsafe fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, _: i32) -> i32 {
-        // SAFETY: sa is the address passed by the DHT.
-        if let Some(a) = unsafe { tr_socket_address::from_sockaddr(sa as *const libc::sockaddr) } {
+    fn ping_node(&mut self, sa: tr_dht__PingAddr) -> i32 {
+        // SAFETY: sa is the address passed by the DHT, a pointer to a live sockaddr_in or sockaddr_in6.
+        if let Some(a) =
+            unsafe { tr_socket_address::from_sockaddr(sa.as_raw().0 as *const libc::sockaddr) }
+        {
             self.pinged.borrow_mut().push(esc(&a.display_name__2()));
         }
         0
@@ -59,43 +64,45 @@ impl tr_dht__API for MockDht {
     ) -> i32 {
         0
     }
-    unsafe fn init(&mut self, _: i32, _: i32, _: *const u8, _: *const u8) -> i32 {
+    fn init(&mut self, _: i32, _: i32, _: &[u8; 20], _: Option<&[u8; 4]>) -> i32 {
         0
     }
-    unsafe fn uninit(&mut self) -> i32 {
+    fn uninit(&mut self) -> i32 {
         0
     }
 }
 
-pub struct MockTimer(pub Option<Box<dyn Timer>>);
+pub struct MockTimer(pub Box<dyn Timer>);
 impl Timer for MockTimer {
     fn stop(&mut self) {
-        self.0.as_mut().unwrap().stop();
+        self.0.stop();
     }
     fn set_callback(&mut self, cb: Box<dyn FnMut()>) {
-        self.0.as_mut().unwrap().set_callback(cb);
+        self.0.set_callback(cb);
     }
     fn set_repeating(&mut self, r: bool) {
-        self.0.as_mut().unwrap().set_repeating(r);
+        self.0.set_repeating(r);
     }
     fn set_interval(&mut self, _: milliseconds) {
-        self.0.as_mut().unwrap().set_interval(milliseconds(5));
+        self.0.set_interval(milliseconds(5));
     }
     fn start(&mut self) {
-        self.0.as_mut().unwrap().start();
+        self.0.start();
     }
     fn interval(&self) -> milliseconds {
-        self.0.as_ref().unwrap().interval()
+        self.0.interval()
     }
     fn is_repeating(&self) -> bool {
-        self.0.as_ref().unwrap().is_repeating()
+        self.0.is_repeating()
     }
 }
 
 pub struct MockTimerMaker(pub EvTimerMaker);
 impl TimerMaker for MockTimerMaker {
     fn create(&mut self) -> Option<Box<dyn Timer>> {
-        Some(Box::new(MockTimer(self.0.create())))
+        self.0
+            .create()
+            .map(|t| Box::new(MockTimer(t)) as Box<dyn Timer>)
     }
 }
 
@@ -173,18 +180,4 @@ pub fn run(content: &[u8], lineno: usize) -> String {
         ret += &format!("{s},");
     }
     ret + "]"
-}
-
-fn esc(b: &[u8]) -> String {
-    let mut s = String::new();
-    for &c in b {
-        if c == b'\\' {
-            s.push_str("\\\\");
-        } else if (0x20..0x7f).contains(&c) {
-            s.push(c as char);
-        } else {
-            s.push_str(&format!("\\x{c:02x}"));
-        }
-    }
-    s
 }

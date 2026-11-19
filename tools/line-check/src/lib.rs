@@ -124,34 +124,32 @@ pub fn compare(section: &Section, upstream: &str) -> Option<SectionMismatch> {
     let found = &section.originals;
     let mut first: Option<(usize, String)> = None;
     let mut differing = 0;
+    // records the first mismatch only; the message is built only for that one
+    fn note(first: &mut Option<(usize, String)>, line: usize, message: impl FnOnce() -> String) {
+        first.get_or_insert_with(|| (line, message()));
+    }
 
     for (index, original) in found.iter().enumerate() {
         match expected.get(index) {
             Some(want) if want.trim_end() == original.text.trim_end() => {}
             Some(want) => {
                 differing += 1;
-                first.get_or_insert_with(|| {
-                    (
-                        original.line,
-                        format!(
-                            "upstream line {} differs: expected {:?}, found {:?}",
-                            index + 1,
-                            want,
-                            original.text
-                        ),
+                note(&mut first, original.line, || {
+                    format!(
+                        "upstream line {} differs: expected {:?}, found {:?}",
+                        index + 1,
+                        want,
+                        original.text
                     )
                 });
             }
             None => {
                 differing += 1;
-                first.get_or_insert_with(|| {
-                    (
-                        original.line,
-                        format!(
-                            "extra line {:?}: upstream has only {} lines",
-                            original.text,
-                            expected.len()
-                        ),
+                note(&mut first, original.line, || {
+                    format!(
+                        "extra line {:?}: upstream has only {} lines",
+                        original.text,
+                        expected.len()
                     )
                 });
             }
@@ -161,14 +159,11 @@ pub fn compare(section: &Section, upstream: &str) -> Option<SectionMismatch> {
     if expected.len() > found.len() {
         differing += expected.len() - found.len();
         let index = found.len();
-        first.get_or_insert_with(|| {
-            (
-                section.line,
-                format!(
-                    "missing lines at end of section: first missing upstream line {} is {:?}",
-                    index + 1,
-                    expected[index]
-                ),
+        note(&mut first, section.line, || {
+            format!(
+                "missing lines at end of section: first missing upstream line {} is {:?}",
+                index + 1,
+                expected[index]
             )
         });
     }
@@ -249,9 +244,10 @@ pub fn check_source(file: &str, source: &str, upstream_dir: &Path) -> Report {
 
 /// Builds a skeleton `.rs` file: for each upstream path, a `//@ upstream:`
 /// marker followed by every upstream line as a `//|` line.
-pub fn scaffold(upstream_dir: &Path, paths: &[String]) -> Result<String, String> {
+pub fn scaffold<P: AsRef<str>>(upstream_dir: &Path, paths: &[P]) -> Result<String, String> {
     let mut out = String::new();
     for (index, path) in paths.iter().enumerate() {
+        let path = path.as_ref();
         let full = upstream_dir.join(path);
         let text = std::fs::read_to_string(&full)
             .map_err(|err| format!("cannot read {}: {err}", full.display()))?;
@@ -272,6 +268,10 @@ pub fn scaffold(upstream_dir: &Path, paths: &[String]) -> Result<String, String>
 }
 
 #[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -289,9 +289,7 @@ mod tests {
         }
     }
 
-    fn upstream_dir() -> &'static Path {
-        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../upstream"))
-    }
+    use super::support::upstream_dir;
 
     #[test]
     fn parse_collects_original_lines_and_ignores_rust() {
@@ -400,7 +398,7 @@ mod tests {
     #[test]
     fn check_source_reports_missing_upstream_file() {
         let src = "//@ upstream: does/not/exist.h\n//| x\n";
-        let report = check_source("f.rs", src, upstream_dir());
+        let report = check_source("f.rs", src, &upstream_dir());
         assert_eq!(report.errors.len(), 1);
         assert!(report.errors[0]
             .starts_with("f.rs:1: section does/not/exist.h: upstream file not found"));
@@ -410,7 +408,7 @@ mod tests {
     fn check_source_rejects_duplicate_upstream() {
         let src =
             "//@ upstream: libtransmission/error.cc\n//@ upstream: libtransmission/error.cc\n";
-        let report = check_source("f.rs", src, upstream_dir());
+        let report = check_source("f.rs", src, &upstream_dir());
         assert!(report
             .errors
             .iter()
@@ -419,7 +417,7 @@ mod tests {
 
     #[test]
     fn check_source_rejects_file_without_sections() {
-        let report = check_source("f.rs", "fn main() {}\n", upstream_dir());
+        let report = check_source("f.rs", "fn main() {}\n", &upstream_dir());
         assert_eq!(report.errors.len(), 1);
         assert!(report.errors[0].contains("no `//@ upstream:` sections found"));
         assert!(!report.passed());
@@ -431,8 +429,8 @@ mod tests {
             "libtransmission/error.h".to_owned(),
             "libtransmission/error.cc".to_owned(),
         ];
-        let text = scaffold(upstream_dir(), &paths).expect("scaffold");
-        let report = check_source("scaffold.rs", &text, upstream_dir());
+        let text = scaffold(&upstream_dir(), &paths).expect("scaffold");
+        let report = check_source("scaffold.rs", &text, &upstream_dir());
         assert!(report.passed(), "{:?}", report.errors);
         assert_eq!(report.sections, 2);
         assert_eq!(report.lines, 90);
@@ -441,6 +439,6 @@ mod tests {
     #[test]
     fn scaffold_rejects_missing_path() {
         let paths = vec!["libtransmission/no-such-file.h".to_owned()];
-        assert!(scaffold(upstream_dir(), &paths).is_err());
+        assert!(scaffold(&upstream_dir(), &paths).is_err());
     }
 }

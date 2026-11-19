@@ -51,35 +51,35 @@ services:
     volumes:
       - ref1-cfg:/cfg
       - ref1-dl:/dl
-      - ./settings.json:/swarm/settings.json:ro
-      - ./daemon-entry.sh:/swarm/daemon-entry.sh:ro
-      - ../../tools/swarm/addroute.py:/swarm/addroute.py:ro
+      - &settings ./settings.json:/swarm/settings.json:ro
+      - &entry ./daemon-entry.sh:/swarm/daemon-entry.sh:ro
+      - &addroute ../../tools/swarm/addroute.py:/swarm/addroute.py:ro
   ref2:
     <<: *ref
     volumes:
       - ref2-cfg:/cfg
       - ref2-dl:/dl
-      - ./settings.json:/swarm/settings.json:ro
-      - ./daemon-entry.sh:/swarm/daemon-entry.sh:ro
-      - ../../tools/swarm/addroute.py:/swarm/addroute.py:ro
+      - *settings
+      - *entry
+      - *addroute
   rs1:
     <<: *rs
     volumes:
       - rs1-cfg:/cfg
       - rs1-dl:/dl
-      - ${RS_BIN:-../../target/linux/release}:/rt:ro
-      - ./settings.json:/swarm/settings.json:ro
-      - ./daemon-entry.sh:/swarm/daemon-entry.sh:ro
-      - ../../tools/swarm/addroute.py:/swarm/addroute.py:ro
+      - &rsbin ${RS_BIN:-../../target/linux/release}:/rt:ro
+      - *settings
+      - *entry
+      - *addroute
   rs2:
     <<: *rs
     volumes:
       - rs2-cfg:/cfg
       - rs2-dl:/dl
-      - ${RS_BIN:-../../target/linux/release}:/rt:ro
-      - ./settings.json:/swarm/settings.json:ro
-      - ./daemon-entry.sh:/swarm/daemon-entry.sh:ro
-      - ../../tools/swarm/addroute.py:/swarm/addroute.py:ro
+      - *rsbin
+      - *settings
+      - *entry
+      - *addroute
 
   # U7: HTTP file server for BEP 19 web seeds (tools/swarm/webseed.py): serves the driver's payload directory
   # (/work/payloads, named volume `work`, read-only) with Range support; counts bytes per client (GET /_stats).

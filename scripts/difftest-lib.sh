@@ -5,19 +5,15 @@
 # Usage: scripts/difftest-lib.sh [--count N] [--seed S] [--no-build]
 # Output: ci-logs/difftest-lib-p4.log; work files under target/difftest-lib/ (not committed).
 set -euo pipefail
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$root"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 count=3000
 seed=20261115
 build=1
 while [ $# -gt 0 ]; do
-  case "$1" in
-    --count) count="$2"; shift 2 ;;
-    --seed) seed="$2"; shift 2 ;;
-    --no-build) build=0; shift ;;
-    *) echo "unknown arg $1" >&2; exit 2 ;;
-  esac
+  difftest_opt "$@"
+  [ "$DT_SHIFT" -gt 0 ] || { echo "unknown arg $1" >&2; exit 2; }
+  shift "$DT_SHIFT"
 done
 
 ref=rusty-transmission/reference:4.1.4

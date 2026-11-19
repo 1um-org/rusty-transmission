@@ -494,7 +494,7 @@ def write_csv(csv_path, recs):
                 ])
 
 
-def main():
+def parse_args():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--to", required=True, help="upstream ref to compare against (tag, branch, or hash)")
     ap.add_argument("--from", dest="frm", default="4.1.4", help="base ref (default: 4.1.4)")
@@ -504,18 +504,42 @@ def main():
     args = ap.parse_args()
     if args.generated_on is not None and not DATE_RE.fullmatch(args.generated_on):
         fail(f"--generated-on must be YYYY-MM-DD, got '{args.generated_on}'")
-    gen_date = args.generated_on or datetime.date.today().isoformat()
+    return args
 
-    frm_full = resolve(args.frm)
-    to_full = resolve(args.to)
-    to_date = git_out("log", "-1", "--format=%cs", to_full).strip()
 
+def output_paths(args):
+    """(Markdown path, CSV path) of the work list."""
     if args.out:
         md_path = os.path.abspath(args.out)
     else:
         name = "worklist-" + args.to.replace("/", "_") + ".md"
         md_path = os.path.join(REPO, "docs", "upstream-watch", name)
-    csv_path = os.path.splitext(md_path)[0] + ".csv"
+    return md_path, os.path.splitext(md_path)[0] + ".csv"
+
+
+def shown(p):
+    rel = os.path.relpath(p, REPO)
+    return p if rel.startswith("..") else rel
+
+
+def summary_line(args, frm_full, to_full, recs, counts, n_hunks, unmapped, md_path, csv_path):
+    return (
+        f"upstream-watch {args.frm}({frm_full[:12]}) -> {args.to}({to_full[:12]}): {len(recs)} files "
+        f"(applies {counts[APPLIES]}, defer {counts[DEFER]}, new {counts[NEW]}, "
+        f"out-of-scope {counts[OUT]}, not-ported-at-baseline {counts[BASE_OUT]}, "
+        f"build {counts[BUILD]}, assets {counts[ASSETS]}); "
+        f"{n_hunks} hunks, {unmapped} unmapped; wrote {shown(md_path)} and {shown(csv_path)}"
+    )
+
+
+def main():
+    args = parse_args()
+    gen_date = args.generated_on or datetime.date.today().isoformat()
+
+    frm_full = resolve(args.frm)
+    to_full = resolve(args.to)
+    to_date = git_out("log", "-1", "--format=%cs", to_full).strip()
+    md_path, csv_path = output_paths(args)
 
     ledger = load_ledger()
     recs = build_records(args.frm, frm_full, to_full, ledger)
@@ -530,18 +554,7 @@ def main():
     write_md(md_path, args.frm, frm_full, args.to, to_full, to_date, gen_date,
              recs, counts, all_hunks, unmapped)
     write_csv(csv_path, recs)
-
-    def shown(p):
-        rel = os.path.relpath(p, REPO)
-        return p if rel.startswith("..") else rel
-
-    print(
-        f"upstream-watch {args.frm}({frm_full[:12]}) -> {args.to}({to_full[:12]}): {len(recs)} files "
-        f"(applies {counts[APPLIES]}, defer {counts[DEFER]}, new {counts[NEW]}, "
-        f"out-of-scope {counts[OUT]}, not-ported-at-baseline {counts[BASE_OUT]}, "
-        f"build {counts[BUILD]}, assets {counts[ASSETS]}); "
-        f"{len(all_hunks)} hunks, {unmapped} unmapped; wrote {shown(md_path)} and {shown(csv_path)}"
-    )
+    print(summary_line(args, frm_full, to_full, recs, counts, len(all_hunks), unmapped, md_path, csv_path))
     return 0
 
 

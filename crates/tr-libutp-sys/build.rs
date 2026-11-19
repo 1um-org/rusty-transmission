@@ -21,6 +21,8 @@ fn main() {
         sources.push("libutp_inet_ntop.cpp");
     }
 
+    // the platform define is written once: cc gets the macro, bindgen the matching -D flag
+    let platform = if windows { "WIN32" } else { "POSIX" };
     let mut build = cc::Build::new();
     build
         .cpp(true)
@@ -28,11 +30,9 @@ fn main() {
         .include(root.join("include/libutp"))
         .include(root.join("include"))
         .warnings(false);
+    build.define(platform, None);
     if windows {
-        build.define("WIN32", None);
         build.define("_WINSOCK_DEPRECATED_NO_WARNINGS", None);
-    } else {
-        build.define("POSIX", None);
     }
     for s in &sources {
         build.file(root.join(s));
@@ -48,7 +48,7 @@ fn main() {
         .header_contents("wrapper.h", &format!("#include \"{}\"\n", header.display()))
         .clang_arg(format!("-I{}", root.join("include").display()))
         .clang_arg(format!("-I{}", root.join("include/libutp").display()))
-        .clang_arg(if windows { "-DWIN32" } else { "-DPOSIX" });
+        .clang_arg(format!("-D{platform}"));
     for f in [
         "utp_init",
         "utp_destroy",

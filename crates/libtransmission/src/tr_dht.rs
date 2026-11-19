@@ -128,14 +128,28 @@ pub struct tr_dht__NodeCounts {
     pub cached: i32,
     pub incoming: i32,
 }
+// the socket address ping_node is given: a reference to the real sockaddr_in or sockaddr_in6, so the size passed to the library is the size of the referent
+#[derive(Clone, Copy)]
+pub enum tr_dht__PingAddr<'a> {
+    V4(&'a tr_dht_sys::sockaddr_in),
+    V6(&'a tr_dht_sys::sockaddr_in6),
+}
+impl tr_dht__PingAddr<'_> {
+    // the address as the C API takes it: a pointer to the referent and its size
+    pub fn as_raw(&self) -> (*const tr_dht_sys::sockaddr, i32) {
+        match *self {
+            Self::V4(sin) => (sin as *const tr_dht_sys::sockaddr_in as *const tr_dht_sys::sockaddr, std::mem::size_of_val(sin) as i32),
+            Self::V6(sin6) => (sin6 as *const tr_dht_sys::sockaddr_in6 as *const tr_dht_sys::sockaddr, std::mem::size_of_val(sin6) as i32),
+        }
+    }
+}
 pub trait tr_dht__API {
-    // [deviation: tr_dht.007] [deviation: tr_dht.026] BUG-43b (DHT-UDP-B4): the methods take raw pointers, so they carry a safety contract
-    /// # Safety
-    /// The pointers must be valid for the dht library, as the C API requires.
-    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
-    unsafe fn get_nodes(&mut self, sin: *mut tr_dht_sys::sockaddr_in, num: *mut i32, sin6: *mut tr_dht_sys::sockaddr_in6, num6: *mut i32) -> i32 {
-        // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
-        dht_get_nodes(sin, num, sin6, num6)
+    // [deviation: tr_dht.007] [deviation: tr_dht.026] BUG-43b (DHT-UDP-B4): the methods whose arguments are all references are safe (get_nodes takes the node arrays as slices and caps the counts at their lengths, ping_node an address reference, init array references); periodic and search take a C callback and its context pointer, so they carry a safety contract
+    fn get_nodes(&mut self, sin: &mut [tr_dht_sys::sockaddr_in], num: &mut i32, sin6: &mut [tr_dht_sys::sockaddr_in6], num6: &mut i32) -> i32 {
+        *num = (*num).min(sin.len() as i32);
+        *num6 = (*num6).min(sin6.len() as i32);
+        // SAFETY: the arrays are live exclusive slices and the counts, capped just above, do not exceed their lengths; num and num6 are live exclusive references
+        unsafe { dht_get_nodes(sin.as_mut_ptr(), num, sin6.as_mut_ptr(), num6) }
     }
     // [deviation: tr_dht.030] the four node counts come back in one struct instead of four out-pointers (the cached count is always asked for; upstream passes nullptr for it)
     fn nodes(&mut self, af: i32) -> tr_dht__NodeCounts {
@@ -151,12 +165,10 @@ pub trait tr_dht__API {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
         dht_periodic(buf, buflen, from, fromlen, tosleep, callback, closure)
     }
-    /// # Safety
-    /// The pointers must be valid for the dht library, as the C API requires.
-    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
-    unsafe fn ping_node(&mut self, sa: *const tr_dht_sys::sockaddr, salen: i32) -> i32 {
-        // SAFETY: sa is the caller's socket address valid for salen bytes
-        dht_ping_node(sa, salen)
+    fn ping_node(&mut self, sa: tr_dht__PingAddr) -> i32 {
+        let (sa, salen) = sa.as_raw();
+        // SAFETY: sa points to the referent of the address passed and salen is its size
+        unsafe { dht_ping_node(sa, salen) }
     }
     /// # Safety
     /// The pointers must be valid for the dht library, as the C API requires.
@@ -165,19 +177,13 @@ pub trait tr_dht__API {
         // SAFETY: id points to the 20-byte info hash, as upstream
         dht_search(id, port, af, callback, closure)
     }
-    /// # Safety
-    /// The pointers must be valid for the dht library, as the C API requires.
-    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
-    unsafe fn init(&mut self, s: i32, s6: i32, id: *const u8, v: *const u8) -> i32 {
-        // SAFETY: id and v are the caller's buffers, as upstream
-        dht_init(s, s6, id, v)
+    fn init(&mut self, s: i32, s6: i32, id: &[u8; 20], v: Option<&[u8; 4]>) -> i32 {
+        // SAFETY: id is a live 20-byte node id and v, when given, a live 4-byte version string, the sizes the library reads
+        unsafe { dht_init(s, s6, id.as_ptr(), v.map_or(std::ptr::null(), |v| v.as_ptr())) }
     }
-    /// # Safety
-    /// The pointers must be valid for the dht library, as the C API requires.
-    // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
-    unsafe fn uninit(&mut self) -> i32 {
-        // SAFETY: the dht library is initialised by this session, as upstream
-        dht_uninit()
+    fn uninit(&mut self) -> i32 {
+        // SAFETY: no arguments; the library state is its own and uninit on an uninitialised library only returns an error, as upstream
+        unsafe { dht_uninit() }
     }
 }
 //|
@@ -548,7 +554,7 @@ impl tr_dht_impl {
         (*this_ptr).bootstrap_timer_.as_mut().unwrap().start_single_shot(milliseconds(100));
 //|
 //|         mediator_.api().init(udp4_socket_, udp6_socket_, std::data(id_), nullptr);
-        (*(*this_ptr).mediator_).api().init((*this_ptr).udp4_socket_, (*this_ptr).udp6_socket_, (*this_ptr).id_.as_ptr(), std::ptr::null());
+        (*(*this_ptr).mediator_).api().init((*this_ptr).udp4_socket_, (*this_ptr).udp6_socket_, &(*this_ptr).id_, None);
 //|
 //|         on_announce_timer();
         (*this_ptr).on_announce_timer();
@@ -621,8 +627,8 @@ impl tr_dht_impl {
 //|             sin.sin_port = port.network();
             sin.sin_port = port.network();
 //|             mediator_.api().ping_node(reinterpret_cast<sockaddr*>(&sin), sizeof(sin));
-            // SAFETY: sin is a live local socket address of the size passed
-            unsafe { (*self.mediator_).api().ping_node(&sin as *const tr_dht_sys::sockaddr_in as *const tr_dht_sys::sockaddr, std::mem::size_of_val(&sin) as i32) };
+            // SAFETY: the mediator outlives the DHT object
+            unsafe { (*self.mediator_).api().ping_node(tr_dht__PingAddr::V4(&sin)) };
 //|         }
         }
 //|         else if (addr.is_ipv6())
@@ -638,8 +644,8 @@ impl tr_dht_impl {
 //|             sin6.sin6_port = port.network();
             sin6.sin6_port = port.network();
 //|             mediator_.api().ping_node(reinterpret_cast<sockaddr*>(&sin6), sizeof(sin6));
-            // SAFETY: sin6 is a live local socket address of the size passed
-            unsafe { (*self.mediator_).api().ping_node(&sin6 as *const tr_dht_sys::sockaddr_in6 as *const tr_dht_sys::sockaddr, std::mem::size_of_val(&sin6) as i32) };
+            // SAFETY: the mediator outlives the DHT object
+            unsafe { (*self.mediator_).api().ping_node(tr_dht__PingAddr::V6(&sin6)) };
 //|         }
         }
 //|     }
@@ -1073,8 +1079,8 @@ impl tr_dht_impl {
 //|         auto num6 = int{ MaxNodes };
         let mut num6: i32 = MaxNodes as i32;
 //|         auto const n = mediator_.api().get_nodes(std::data(sins4), &num4, std::data(sins6), &num6);
-        // SAFETY: the mediator outlives the DHT object; the arrays and counts are live locals of MaxNodes entries
-        let n = unsafe { (*self.mediator_).api().get_nodes(sins4.as_mut_ptr(), &mut num4, sins6.as_mut_ptr(), &mut num6) };
+        // SAFETY: the mediator outlives the DHT object
+        let n = unsafe { (*self.mediator_).api().get_nodes(&mut sins4, &mut num4, &mut sins6, &mut num6) };
 //|         tr_logAddTrace(fmt::format("Saving {} ({} + {}) nodes", n, num4, num6));
         // [deviation: tr_dht.002]
         tr_logAddTrace!(bformat!("Saving {} ({} + {}) nodes", n, num4, num6));

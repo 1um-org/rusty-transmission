@@ -12,7 +12,7 @@ use libtransmission::bitfield::tr_bitfield;
 use libtransmission::clients::tr_clientForId_buf;
 use libtransmission::net::{tr_address, tr_port, tr_socket_address};
 use libtransmission::peer_mgr::tr_pex;
-use libtransmission::peer_mse::{Filter, DH};
+use libtransmission::peer_mse::Filter;
 use libtransmission::tr_macros::tr_sha1_digest_t;
 use libtransmission::transmission::{tr_peer_from, TR_PEER_FROM_N_TYPES};
 use std::fmt::Write as _;
@@ -21,19 +21,9 @@ use std::io::Write as _;
 #[path = "difftest_peer/session_modes.rs"]
 mod session_modes;
 
-pub fn esc(b: &[u8]) -> String {
-    let mut s = String::new();
-    for &c in b {
-        if c == b'\\' {
-            s.push_str("\\\\");
-        } else if (0x20..0x7f).contains(&c) {
-            s.push(c as char);
-        } else {
-            let _ = write!(s, "\\x{c:02x}");
-        }
-    }
-    s
-}
+#[path = "../common.rs"]
+mod common;
+pub use common::{die, esc, hex};
 
 /// hex of `b`, or length and FNV-1a if it is longer than 2048 bytes (a peer can make a bitfield 512 MiB long)
 pub fn hexcap(b: &[u8]) -> String {
@@ -45,10 +35,6 @@ pub fn hexcap(b: &[u8]) -> String {
         h = (h ^ u64::from(c)).wrapping_mul(1099511628211);
     }
     format!("big:{}:{:016x}", b.len(), h)
-}
-
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|c| format!("{c:02x}")).collect()
 }
 
 fn opt(v: Option<i64>) -> String {
@@ -189,12 +175,9 @@ impl Reader<'_> {
         (u16::from(hi) << 8) | u16::from(self.u8())
     }
     fn bytes(&mut self, n: usize) -> Vec<u8> {
-        let mut ret = Vec::new();
-        let mut i = 0;
-        while i < n && !self.eof() {
-            ret.push(self.u8());
-            i += 1;
-        }
+        let end = self.pos.saturating_add(n).min(self.d.len());
+        let ret = self.d[self.pos.min(end)..end].to_vec();
+        self.pos = self.pos.max(end);
         ret
     }
 }
@@ -313,11 +296,8 @@ fn do_bitfield(d: &[u8], rec: &mut String) {
 
 fn do_clientid(d: &[u8], rec: &mut String) {
     let mut id = [0u8; 20];
-    for (i, c) in id.iter_mut().enumerate() {
-        if i < d.len() {
-            *c = d[i];
-        }
-    }
+    let n = d.len().min(id.len());
+    id[..n].copy_from_slice(&d[..n]);
     let mut buf = [0u8; 128];
     tr_clientForId_buf(&mut buf, id);
     rec.push_str("STATUS OK\n");
@@ -341,10 +321,8 @@ fn do_mse(d_in: &[u8], rec: &mut String) {
     ih.copy_from_slice(&d[116..136]);
     let data = &d[136..];
     rec.push_str("STATUS OK\n");
-    let mut dh = DH::new(&privk);
-    let publ = dh.publicKey();
+    let (dh, publ) = common::dh_with_peer(&privk, &peer);
     let _ = writeln!(rec, "PUB {}", hex(&publ));
-    dh.setPeerPublicKey(&peer);
     let _ = writeln!(rec, "SECRET {}", hex(dh.secret()));
     for incoming in 0..2 {
         let mut f = Filter::new();
@@ -433,20 +411,8 @@ fn do_scrape(d: &[u8], rec: &mut String) {
     }
 }
 
-static PANIC_MSG: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-/// Harness error: the record stream would be wrong, so stop with exit 2 (same as the C++ drivers).
-fn die(msg: &str) -> ! {
-    eprintln!("difftest: {msg}");
-    std::process::exit(2)
-}
-
 fn main() {
-    std::panic::set_hook(Box::new(|info| {
-        if let Ok(mut m) = PANIC_MSG.lock() {
-            *m = format!("{info}").replace('\n', " | ");
-        }
-    }));
+    common::install_panic_hook();
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!(
@@ -455,22 +421,8 @@ fn main() {
         std::process::exit(2);
     }
     let mode = args[1].as_str();
-    // Rust's runtime re-opens a closed fd 1 as /dev/null before main, so a closed stdout would
-    // silently drop every record (exit 0). Refuse that case (HK12-BUG-61 follow-up, A11-FU).
-    if std::fs::read_link("/proc/self/fd/1").is_ok_and(|p| p == std::path::Path::new("/dev/null")) {
-        die("stdout is /dev/null or was closed: records would be lost; redirect stdout to a file or pipe");
-    }
-    // libtransmission logs to stdout; keep records on a private copy of fd 1 and send the rest to stderr
-    use std::os::fd::AsFd as _;
-    let rec_fd = std::io::stdout()
-        .as_fd()
-        .try_clone_to_owned()
-        .unwrap_or_else(|e| die(&format!("cannot duplicate stdout: {e}")));
-    // SAFETY: plain fd call at start-up, before any other thread touches the descriptors.
-    if unsafe { libc::dup2(2, 1) } == -1 {
-        die("cannot redirect stdout to stderr");
-    }
-    let mut out = std::fs::File::from(rec_fd);
+    common::refuse_closed_stdout();
+    let mut out = common::split_stdout();
     *session_modes::REC_FILE
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = out.try_clone().ok();
@@ -501,8 +453,7 @@ fn main() {
             _ => rec.push_str("STATUS BADMODE\n"),
         }));
         if r.is_err() {
-            let msg = PANIC_MSG.lock().map(|m| m.clone()).unwrap_or_default();
-            rec = format!("STATUS PANIC\nPANICMSG {}\n", esc(msg.as_bytes()));
+            rec = format!("STATUS PANIC\nPANICMSG {}\n", common::panic_text());
         }
         let _ = out.write_all(rec.as_bytes());
         let _ = writeln!(out, "END");

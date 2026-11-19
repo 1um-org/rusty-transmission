@@ -1,0 +1,4 @@
+# line-check golden: scratchpad golden-lc.sh, before = e4353bef binary, after = working tree binary; 149 OK lines over the repo's 152 files with sections, the six samples, usage/help/bad option, scaffold (md5 of output), missing paths
+cmp lc-before.txt lc-after.txt: IDENTICAL (     210 lines)
+OK lines: 149
+unit and CLI tests after: 15 + 10 passed (gr-B67-RS16-line-check-tests-after.log)

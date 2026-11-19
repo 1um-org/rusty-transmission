@@ -7,7 +7,7 @@ identical for both implementations (file listings, states, error messages, queue
 "<scenario>[compare]" checks them key by key. `info` holds numbers that are only reported (rates, timings).
 
 Needs docker/swarm/compose.u8.yml (scripts/swarm.sh loads it for u8-* scenarios): the daemons' /cfg is mounted in the driver
-at /cfg/<daemon>, and u8-watch* restarts a daemon through the RPC session_close (restart: always).
+at /cfgs/<daemon>, and u8-watch* restarts a daemon through the RPC session_close (restart: always).
 """
 import http.server
 import json
@@ -22,7 +22,7 @@ from swarm import (CHECK, CHECK_WAIT, DL_WAIT, DOWNLOAD, MIB, SEED, SEED_WAIT, S
 
 SNAME = {STOPPED: "stopped", CHECK_WAIT: "check_wait", CHECK: "check", DL_WAIT: "download_wait", DOWNLOAD: "download",
          SEED_WAIT: "seed_wait", SEED: "seed"}
-CFG_ROOT = "/cfg"
+CFG_ROOT = "/cfgs"
 
 PAYLOADS = {
     # directory torrent, 4 files (nested dirs, non-ASCII name), 256 KiB pieces, about 15 MiB
@@ -857,7 +857,7 @@ def session_identity(d):
 
 
 def restart_daemon(c, d, overrides):
-    """Write /cfg/<d>/u8-overrides.json, stop the daemon through session_close; compose restarts the container.
+    """Write /cfgs/<d>/u8-overrides.json, stop the daemon through session_close; compose restarts the container.
     Success = the RPC session id changes (new process). RPC silence is recorded only as information: with restart:
     always the container can be back before a poll sees it down."""
     cfgd = os.path.join(CFG_ROOT, d.name)

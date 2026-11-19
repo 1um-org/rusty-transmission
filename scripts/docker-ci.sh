@@ -12,8 +12,7 @@
 # Also asserts image label commit == HEAD and image source hash == host hash (else FAIL: stale image). NO_CACHE=1 passes --no-cache.
 # Env: IMAGE_REPO (default rusty-transmission/transmission), BUILD_TIMEOUT (secs, default 3000), SMOKE_TIMEOUT (default 2400).
 set -uo pipefail
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$root"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 PLATFORMS="${PLATFORMS:-linux/arm64 linux/amd64}"
 REPO="${IMAGE_REPO:-rusty-transmission/transmission}"
@@ -24,7 +23,6 @@ mkdir -p "$root/ci-logs"; : >"$LOG"
 exec > >(tee -a "$LOG") 2>&1
 
 say() { echo "$(date -u +%H:%M:%S) $*"; }
-bounded() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 
 verdict() {   # verdict <failed-list...>: print the final line once the tee has drained, then exit
   sleep 1

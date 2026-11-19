@@ -5,12 +5,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+mod support;
+use support::upstream_dir;
+
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-}
-
-fn upstream_dir() -> PathBuf {
-    fs::canonicalize(crate_dir().join("../../upstream")).expect("upstream/ checkout is present")
 }
 
 fn line_check(cwd: &Path, args: &[&str]) -> Output {

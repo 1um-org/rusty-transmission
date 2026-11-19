@@ -18,10 +18,9 @@ fn main() {
 
     let header = tp.join("madler-crcany/crc32iscsi.h");
     println!("cargo:rerun-if-changed={}", header.display());
-    let wrapper = format!("#include \"{}\"\n", header.display());
 
     bindgen::Builder::default()
-        .header_contents("wrapper.h", &wrapper)
+        .header(header.to_str().expect("utf-8 path"))
         .clang_arg(format!("-I{}", include.display()))
         .clang_arg("-std=c11")
         .allowlist_function("crc32iscsi_byte")

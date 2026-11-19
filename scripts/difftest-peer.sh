@@ -8,8 +8,7 @@
 # Usage: scripts/difftest-peer.sh [--count N] [--session-count M] [--seed S] [--no-build] [--debug] [--debug-only] [--modes a,b]
 # Output: ci-logs/difftest-peer-p4.log (summary + first examples of each difference class)
 set -euo pipefail
-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$root"
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 count=3000
 scount=1500
@@ -20,14 +19,11 @@ only_debug=0
 modes=compact,bitfield,clientid,mse,announce,scrape,msgs,handshake
 while [ $# -gt 0 ]; do
   case "$1" in
-    --count) count="$2"; shift 2 ;;
     --session-count) scount="$2"; shift 2 ;;
-    --seed) seed="$2"; shift 2 ;;
-    --no-build) build=0; shift ;;
     --debug) debug=1; shift ;;
     --debug-only) debug=1; only_debug=1; shift ;;
     --modes) modes="$2"; shift 2 ;;
-    *) echo "unknown arg $1" >&2; exit 2 ;;
+    *) difftest_opt "$@"; [ "$DT_SHIFT" -gt 0 ] || { echo "unknown arg $1" >&2; exit 2; }; shift "$DT_SHIFT" ;;
   esac
 done
 

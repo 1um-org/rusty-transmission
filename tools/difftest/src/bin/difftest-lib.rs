@@ -12,7 +12,6 @@ use libtransmission::clients::tr_clientForId_buf;
 use libtransmission::file_piece_map::tr_file_piece_map;
 use libtransmission::net::{tr_address, tr_socket_address};
 use libtransmission::observable::SimpleObservable;
-use libtransmission::peer_mse::DH;
 use libtransmission::quark::TR_KEY_preferred_transports;
 use libtransmission::session::tr_session__Settings;
 use libtransmission::torrent_files::tr_torrent_files;
@@ -26,25 +25,16 @@ use libtransmission::values::{
 use libtransmission::variant::{tr_variant, tr_variant__Map, tr_variant_serde};
 use std::io::Write as _;
 
-fn esc(b: &[u8]) -> String {
-    let mut s = String::new();
-    for &c in b {
-        if c == b'\\' {
-            s.push_str("\\\\");
-        } else if (0x20..0x7f).contains(&c) {
-            s.push(c as char);
-        } else {
-            s.push_str(&format!("\\x{c:02x}"));
-        }
-    }
-    s
-}
+#[path = "../common.rs"]
+mod common;
+use common::{die, esc};
 
+/// hex of `b`, or "-" for an empty field (the case-file format)
 fn hex(b: &[u8]) -> String {
     if b.is_empty() {
         return "-".to_string();
     }
-    b.iter().map(|c| format!("{c:02x}")).collect()
+    common::hex(b)
 }
 
 fn unhex(h: &str) -> Vec<u8> {
@@ -116,16 +106,20 @@ fn value_record<U: Values__UnitsEnum>(
     ret
 }
 
+fn mem_sto_spd(m: &Memory, s: &Storage, p: &Speed, buflen: usize) -> String {
+    format!(
+        "mem{{{}}} sto{{{}}} spd{{{}}}",
+        value_record(m, MemoryUnits::from_u8, buflen),
+        value_record(s, StorageUnits::from_u8, buflen),
+        value_record(p, SpeedUnits::from_u8, buflen)
+    )
+}
+
 fn values_all<N: Value__Number>(n: N, unit: u8, buflen: usize) -> String {
     let m = Memory::new__3(n, MemoryUnits::from_u8(unit));
     let s = Storage::new__3(n, StorageUnits::from_u8(unit));
     let p = Speed::new__3(n, SpeedUnits::from_u8(unit));
-    format!(
-        "mem{{{}}} sto{{{}}} spd{{{}}}",
-        value_record(&m, MemoryUnits::from_u8, buflen),
-        value_record(&s, StorageUnits::from_u8, buflen),
-        value_record(&p, SpeedUnits::from_u8, buflen)
-    )
+    mem_sto_spd(&m, &s, &p, buflen)
 }
 
 fn do_values(a: &[&str]) -> String {
@@ -137,12 +131,7 @@ fn do_values(a: &[&str]) -> String {
             let m = Memory::new__2(q, MemoryUnits::from_u8(unit));
             let s = Storage::new__2(q, StorageUnits::from_u8(unit));
             let p = Speed::new__2(q, SpeedUnits::from_u8(unit));
-            format!(
-                "mem{{{}}} sto{{{}}} spd{{{}}}",
-                value_record(&m, MemoryUnits::from_u8, buflen),
-                value_record(&s, StorageUnits::from_u8, buflen),
-                value_record(&p, SpeedUnits::from_u8, buflen)
-            )
+            mem_sto_spd(&m, &s, &p, buflen)
         }
         "n" => values_all(a[1].parse::<i64>().unwrap(), unit, buflen),
         _ => values_all(bitsd(a[1]), unit, buflen),
@@ -264,17 +253,7 @@ fn do_utf8(a: &[&str]) -> String {
 }
 
 fn do_dh(a: &[&str]) -> String {
-    let priv_ = unhex(a[0]);
-    let peer = unhex(a[1]);
-    let mut pk = [0u8; DH::PrivateKeySize];
-    let n = priv_.len().min(pk.len());
-    pk[..n].copy_from_slice(&priv_[..n]);
-    let mut peer_key = [0u8; DH::KeySize];
-    let n = peer.len().min(peer_key.len());
-    peer_key[..n].copy_from_slice(&peer[..n]);
-    let mut dh = DH::new(&pk);
-    let public = dh.publicKey();
-    dh.setPeerPublicKey(&peer_key);
+    let (dh, public) = common::dh_with_peer(&unhex(a[0]), &unhex(a[1]));
     format!("pub={} secret={}", hex(&public), hex(dh.secret()))
 }
 
@@ -388,20 +367,8 @@ fn do_dht(a: &[&str], lineno: usize) -> String {
     dht::run(&unhex(a[0]), lineno)
 }
 
-static PANIC_MSG: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-/// Harness error: the record stream would be wrong, so stop with exit 2 (same as the C++ drivers).
-fn die(msg: &str) -> ! {
-    eprintln!("difftest: {msg}");
-    std::process::exit(2)
-}
-
 fn main() {
-    std::panic::set_hook(Box::new(|info| {
-        if let Ok(mut m) = PANIC_MSG.lock() {
-            *m = format!("{info}").replace('\n', " | ");
-        }
-    }));
+    common::install_panic_hook();
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("consts") {
         // session.455: the interval constants, in the format of cpp/consts_session.cc
@@ -417,22 +384,8 @@ fn main() {
         std::process::exit(2);
     }
     let mode = args[1].as_str();
-    // Rust's runtime re-opens a closed fd 1 as /dev/null before main, so a closed stdout would
-    // silently drop every record (exit 0). Refuse that case (HK12-BUG-61 follow-up, A11-FU).
-    if std::fs::read_link("/proc/self/fd/1").is_ok_and(|p| p == std::path::Path::new("/dev/null")) {
-        die("stdout is /dev/null or was closed: records would be lost; redirect stdout to a file or pipe");
-    }
-    // libtransmission logs to stdout; keep records on a private copy of fd 1 and send the rest to stderr
-    use std::os::fd::AsFd as _;
-    let rec_fd = std::io::stdout()
-        .as_fd()
-        .try_clone_to_owned()
-        .unwrap_or_else(|e| die(&format!("cannot duplicate stdout: {e}")));
-    // SAFETY: plain fd call at start-up, before any other thread touches the descriptors.
-    if unsafe { libc::dup2(2, 1) } == -1 {
-        die("cannot redirect stdout to stderr");
-    }
-    let mut out = std::fs::File::from(rec_fd);
+    common::refuse_closed_stdout();
+    let mut out = common::split_stdout();
     if mode == "dht" {
         <dyn libtransmission::session_thread::tr_session_thread>::tr_evthread_init();
     }
@@ -461,8 +414,7 @@ fn main() {
         let rec = match r {
             Ok(s) => s,
             Err(_) => {
-                let msg = PANIC_MSG.lock().map(|m| m.clone()).unwrap_or_default();
-                format!("PANIC {}", esc(msg.as_bytes()))
+                format!("PANIC {}", common::panic_text())
             }
         };
         let _ = writeln!(out, "{n}\t{rec}");

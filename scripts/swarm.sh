@@ -29,8 +29,8 @@ route_mode="${SWARM_ROUTE:-auto}"
 PROJ="${PROJ:-swarmp4}"      # compose project name (default swarmp4); a unit running in parallel sets its own, e.g. PROJ=u8
 C0=(docker compose -p "$PROJ" -f "$root/docker/swarm/compose.yml")
 C=("${C0[@]}")
-# Scenarios named u8-* (U8) also load docker/swarm/compose.u8.yml: the daemons' /cfg is mounted in the driver at /cfg/<daemon>,
-# settings can be injected through /cfg/u8-overrides.json (docker/swarm/daemon-entry.u8.sh), and, for u8-watch*, the daemons run
+# Scenarios named u8-* (U8) also load docker/swarm/compose.u8.yml: the daemons' /cfg is mounted in the driver at /cfgs/<daemon>,
+# settings can be injected through /cfg/u8-overrides.json (docker/swarm/daemon-entry.sh), and, for u8-watch*, the daemons run
 # with restart: always so that the driver can restart one (RPC session_close, watch-dir is only read at daemon start).
 set_compose() {
   C=("${C0[@]}")

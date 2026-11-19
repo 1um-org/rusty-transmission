@@ -25,29 +25,29 @@ services:
     <<: *daemon
     image: rusty-transmission/reference:4.1.4
     environment: {NAME: ref1, DAEMON_BIN: /usr/local/bin/transmission-daemon, LOG_LEVEL: info}
-    volumes: ["ref1-cfg:/cfg", "ref1-dl:/dl", "${LOGS}:/logs", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+    volumes: ["ref1-cfg:/cfg", "ref1-dl:/dl", &logs "${LOGS}:/logs", &u11dir "../../docker/u11:/u11:ro", &u11settings "../../docker/soak/settings.json:/u11s/settings.json:ro", &u11route "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
   rs1:
     <<: *daemon
     image: rusty-transmission/dev:latest
     environment: {NAME: rs1, DAEMON_BIN: /rt/transmission-daemon, LOG_LEVEL: info, RUST_BACKTRACE: "1"}
-    volumes: ["rs1-cfg:/cfg", "rs1-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+    volumes: ["rs1-cfg:/cfg", "rs1-dl:/dl", *logs, &rsbin "${RS_BIN}:/rt:ro", *u11dir, *u11settings, *u11route]
   rsl1: &leech
     <<: *daemon
     image: ${LEECH_IMAGE:-rusty-transmission/dev:latest}
-    environment: {NAME: rsl1, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
-    volumes: ["rsl1-cfg:/cfg", "rsl1-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+    environment: &leechenv {NAME: rsl1, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
+    volumes: ["rsl1-cfg:/cfg", "rsl1-dl:/dl", *logs, *rsbin, *u11dir, *u11settings, *u11route]
   rsl2:
     <<: *leech
-    environment: {NAME: rsl2, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
-    volumes: ["rsl2-cfg:/cfg", "rsl2-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+    environment: {<<: *leechenv, NAME: rsl2}
+    volumes: ["rsl2-cfg:/cfg", "rsl2-dl:/dl", *logs, *rsbin, *u11dir, *u11settings, *u11route]
   rsl3:
     <<: *leech
-    environment: {NAME: rsl3, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
-    volumes: ["rsl3-cfg:/cfg", "rsl3-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+    environment: {<<: *leechenv, NAME: rsl3}
+    volumes: ["rsl3-cfg:/cfg", "rsl3-dl:/dl", *logs, *rsbin, *u11dir, *u11settings, *u11route]
   rsl4:
     <<: *leech
-    environment: {NAME: rsl4, DAEMON_BIN: "${LEECH_BIN:-/rt/transmission-daemon}", LOG_LEVEL: "${LEECH_LOG_LEVEL:-debug}", RUST_BACKTRACE: "1"}
-    volumes: ["rsl4-cfg:/cfg", "rsl4-dl:/dl", "${LOGS}:/logs", "${RS_BIN}:/rt:ro", "../../docker/u11:/u11:ro", "../../docker/soak/settings.json:/u11s/settings.json:ro", "../../tools/swarm/addroute.py:/u11s/addroute.py:ro"]
+    environment: {<<: *leechenv, NAME: rsl4}
+    volumes: ["rsl4-cfg:/cfg", "rsl4-dl:/dl", *logs, *rsbin, *u11dir, *u11settings, *u11route]
 
   driver:
     <<: *common

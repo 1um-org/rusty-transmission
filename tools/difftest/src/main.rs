@@ -11,23 +11,9 @@ use libtransmission::variant::{tr_variant, tr_variant__Map, tr_variant__Vector, 
 use std::fmt::Write as _;
 use std::io::Write as _;
 
-fn esc(b: &[u8]) -> String {
-    let mut s = String::new();
-    for &c in b {
-        if c == b'\\' {
-            s.push_str("\\\\");
-        } else if (0x20..0x7f).contains(&c) {
-            s.push(c as char);
-        } else {
-            let _ = write!(s, "\\x{c:02x}");
-        }
-    }
-    s
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|c| format!("{c:02x}")).collect()
-}
+#[path = "common.rs"]
+mod common;
+use common::{die, esc, hex, status_err};
 
 fn dump(v: &tr_variant, out: &mut String) {
     match v.index() {
@@ -105,12 +91,7 @@ fn do_variant(json: bool, data: &[u8], o: &mut String) {
     );
     match v {
         None => {
-            let _ = writeln!(
-                o,
-                "STATUS ERR\nERRCODE {}\nERRMSG {}",
-                serde.error_.code(),
-                esc(serde.error_.message())
-            );
+            status_err(o, &serde.error_);
         }
         Some(v) => {
             let mut d = String::new();
@@ -173,12 +154,7 @@ fn do_magnet(data: &[u8], o: &mut String) {
         o.push_str("STATUS OK\n");
         magnet_common(&m, o);
     } else {
-        let _ = writeln!(
-            o,
-            "STATUS ERR\nERRCODE {}\nERRMSG {}",
-            err.code(),
-            esc(err.message())
-        );
+        status_err(o, &err);
     }
 }
 
@@ -186,12 +162,7 @@ fn do_metainfo(data: &[u8], o: &mut String) {
     let mut tm = tr_torrent_metainfo::new();
     let mut err = tr_error::new();
     if !tm.parse_benc(data, Some(&mut err)) {
-        let _ = writeln!(
-            o,
-            "STATUS ERR\nERRCODE {}\nERRMSG {}",
-            err.code(),
-            esc(err.message())
-        );
+        status_err(o, &err);
         return;
     }
     o.push_str("STATUS OK\n");
@@ -234,37 +205,15 @@ fn do_metainfo(data: &[u8], o: &mut String) {
     let _ = writeln!(o, "PRIVATE {}", u8::from(tm.is_private()));
 }
 
-static PANIC_MSG: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
-
-/// Harness error: the record stream would be wrong, so stop with exit 2 (same as the C++ drivers).
-fn die(msg: &str) -> ! {
-    eprintln!("difftest: {msg}");
-    std::process::exit(2)
-}
-
 fn main() {
-    std::panic::set_hook(Box::new(|info| {
-        if let Ok(mut m) = PANIC_MSG.lock() {
-            *m = format!("{info}").replace('\n', " | ");
-        }
-    }));
+    common::install_panic_hook();
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 2 {
         eprintln!("usage: difftest <benc|json|metainfo|magnet> <file>...");
         std::process::exit(2);
     }
     let mode = args[1].as_str();
-    // libtransmission logs to stdout; keep records on a private copy of fd 1 and send the rest to stderr
-    use std::os::fd::AsFd as _;
-    let rec_fd = std::io::stdout()
-        .as_fd()
-        .try_clone_to_owned()
-        .unwrap_or_else(|e| die(&format!("cannot duplicate stdout: {e}")));
-    // SAFETY: plain fd call at start-up, before any other thread touches the descriptors.
-    if unsafe { libc::dup2(2, 1) } == -1 {
-        die("cannot redirect stdout to stderr");
-    }
-    let mut out = std::fs::File::from(rec_fd);
+    let mut out = common::split_stdout();
     for path in &args[2..] {
         let name = std::path::Path::new(path)
             .file_name()
@@ -282,8 +231,7 @@ fn main() {
             _ => rec.push_str("STATUS BADMODE\n"),
         }));
         if r.is_err() {
-            let msg = PANIC_MSG.lock().map(|m| m.clone()).unwrap_or_default();
-            rec = format!("STATUS PANIC\nPANICMSG {}\n", esc(msg.as_bytes()));
+            rec = format!("STATUS PANIC\nPANICMSG {}\n", common::panic_text());
         }
         let _ = out.write_all(rec.as_bytes());
         let _ = writeln!(out, "END");
