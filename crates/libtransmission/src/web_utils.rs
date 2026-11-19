@@ -79,7 +79,6 @@ fn view<'a>(p: *const [u8]) -> &'a [u8] {
 }
 
 // [gap: stored string_view; the fields are views into the caller's url buffer, kept as raw slice pointers]
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_url_parsed_t {
     pub scheme: *const [u8],
@@ -590,7 +589,7 @@ fn tr_isValidTrackerScheme(scheme: &[u8]) -> bool {
 //|     auto constexpr Schemes = std::array<std::string_view, 3>{ "http"sv, "https"sv, "udp"sv };
     let Schemes: [&[u8]; 3] = [sv!("http"), sv!("https"), sv!("udp")];
 //|     return std::find(std::begin(Schemes), std::end(Schemes), scheme) != std::end(Schemes);
-    return Schemes.iter().position(|e| *e == scheme).unwrap_or(Schemes.len()) != Schemes.len();
+    return Schemes.contains(&scheme);
 //| }
 }
 //|
@@ -1099,7 +1098,7 @@ pub fn tr_urlParseTracker(url: &[u8]) -> Option<tr_url_parsed_t> {
 //|     auto const parsed = tr_urlParse(url);
     let parsed = tr_urlParse(url);
 //|     return parsed && tr_isValidTrackerScheme(parsed->scheme) ? parsed : std::nullopt;
-    return if parsed.is_some() && tr_isValidTrackerScheme(view(parsed.as_ref().unwrap().scheme)) { parsed } else { None };
+    return if parsed.as_ref().is_some_and(|p| tr_isValidTrackerScheme(view(p.scheme))) { parsed } else { None };
 //| }
 }
 //|
@@ -1119,7 +1118,7 @@ pub fn tr_urlIsValid(url: &[u8]) -> bool {
 //|     auto const parsed = tr_urlParse(url);
     let parsed = tr_urlParse(url);
 //|     return parsed && std::find(std::begin(Schemes), std::end(Schemes), parsed->scheme) != std::end(Schemes);
-    return parsed.is_some() && Schemes.iter().position(|e| *e == view(parsed.as_ref().unwrap().scheme)).unwrap_or(Schemes.len()) != Schemes.len();
+    return parsed.as_ref().is_some_and(|p| Schemes.contains(&view(p.scheme)));
 //| }
 }
 //|

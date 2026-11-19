@@ -23,7 +23,6 @@ use crate::*;
 //|     std::string_view mime_type;
 // [no-equivalent: field; see struct mime_type_suffix below]
 //| };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct mime_type_suffix {
     pub suffix: &'static [u8],

@@ -189,7 +189,7 @@ impl Blocklists__Blocklist {
 //|         [[nodiscard]] constexpr auto const& binFile() const noexcept
 //|         {
 impl Blocklists__Blocklist {
-    pub fn binFile(&self) -> &Vec<u8> {
+    pub fn binFile(&self) -> &[u8] {
 //|             return bin_file_;
         return &self.bin_file_;
 //|         }
@@ -209,7 +209,6 @@ impl Blocklists__Blocklist {
 //|         bool is_enabled_ = false;
 // [no-equivalent: field; see struct Blocklists__Blocklist below]
 //|     };
-#[repr(C)]
 #[derive(Clone)]
 pub struct Blocklists__Blocklist {
     // [deviation: blocklist.018]
@@ -233,7 +232,6 @@ pub struct Blocklists__Blocklist {
 //|     [[nodiscard]] static std::vector<Blocklist> load_folder(std::string_view folder, bool is_enabled);
 // [no-equivalent: declaration; definition in source section]
 //| };
-#[repr(C)]
 pub struct Blocklists {
     blocklists_: Vec<Blocklists__Blocklist>,
     folder_: Vec<u8>,
@@ -383,14 +381,7 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
 //|                 fmt::arg("error", tr_strerror(errno)),
 //|                 fmt::arg("error_code", errno)));
         // [deviation: blocklist.001]
-        tr_logAddWarn!(shim::fmt_runtime(
-            __!(b"Couldn't read '{path}': {error} ({error_code})"),
-            &[
-                ("path", &shim::B(filename)),
-                ("error", &shim::B(&tr_strerror(shim::errno()))),
-                ("error_code", &shim::errno()),
-            ]
-        ));
+        warn_io(true, filename, &tr_strerror(shim::errno()), shim::errno());
 //|         return;
         return;
 //|     }
@@ -417,14 +408,7 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
 //|                 fmt::arg("error", tr_strerror(errno)),
 //|                 fmt::arg("error_code", errno)));
         // [deviation: blocklist.002]
-        tr_logAddWarn!(shim::fmt_runtime(
-            __!(b"Couldn't save '{path}': {error} ({error_code})"),
-            &[
-                ("path", &shim::B(filename)),
-                ("error", &shim::B(&tr_strerror(shim::errno()))),
-                ("error_code", &shim::errno()),
-            ]
-        ));
+        warn_io(false, filename, &tr_strerror(shim::errno()), shim::errno());
 //|     }
     } else {
 //|     else
@@ -741,14 +725,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
 //|                 fmt::arg("error", tr_strerror(errno)),
 //|                 fmt::arg("error_code", errno)));
         // [deviation: blocklist.004]
-        tr_logAddWarn!(shim::fmt_runtime(
-            __!(b"Couldn't read '{path}': {error} ({error_code})"),
-            &[
-                ("path", &shim::B(filename)),
-                ("error", &shim::B(&tr_strerror(shim::errno()))),
-                ("error_code", &shim::errno()),
-            ]
-        ));
+        warn_io(true, filename, &tr_strerror(shim::errno()), shim::errno());
 //|         return ranges;
         return ranges;
 //|     }
@@ -880,15 +857,10 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
     }
 //|     for (size_t i = 1, n = std::size(ranges); i < n; ++i)
 //|     {
-    {
-        let n = ranges.len();
-        let mut i: usize = 1;
-        while i < n {
+    for w in ranges.windows(2) {
 //|         TR_ASSERT(ranges[i - 1].second < ranges[i].first);
-            TR_ASSERT!(ranges[i.wrapping_sub(1)].1 < ranges[i].0);
+        TR_ASSERT!(w[0].1 < w[1].0);
 //|     }
-            i = i.wrapping_add(1);
-        }
     }
 }
 //| #endif
@@ -961,14 +933,7 @@ impl Blocklists__Blocklist {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
             // [deviation: blocklist.006]
-            tr_logAddWarn!(shim::fmt_runtime(
-                __!(b"Couldn't read '{path}': {error} ({error_code})"),
-                &[
-                    ("path", &shim::B(&self.bin_file_)),
-                    ("error", &shim::B(error.message())),
-                    ("error_code", &error.code()),
-                ]
-            ));
+            warn_io(true, &self.bin_file_, error.message(), error.code());
 //|     }
         }
 //|     if (!file_info)
@@ -994,14 +959,7 @@ impl Blocklists__Blocklist {
 //|                 fmt::arg("error", tr_strerror(errno)),
 //|                 fmt::arg("error_code", errno)));
             // [deviation: blocklist.007]
-            tr_logAddWarn!(shim::fmt_runtime(
-                __!(b"Couldn't read '{path}': {error} ({error_code})"),
-                &[
-                    ("path", &shim::B(&self.bin_file_)),
-                    ("error", &shim::B(&tr_strerror(shim::errno()))),
-                    ("error_code", &shim::errno()),
-                ]
-            ));
+            warn_io(true, &self.bin_file_, &tr_strerror(shim::errno()), shim::errno());
 //|         return;
             return;
 //|     }
@@ -1249,14 +1207,7 @@ impl Blocklists__Blocklist {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
             // [deviation: blocklist.009]
-            tr_logAddWarn!(shim::fmt_runtime(
-                __!(b"Couldn't save '{path}': {error} ({error_code})"),
-                &[
-                    ("path", &shim::B(&src_file)),
-                    ("error", &shim::B(error.message())),
-                    ("error_code", &error.code()),
-                ]
-            ));
+            warn_io(false, &src_file, error.message(), error.code());
 //|     }
         }
 //|     if (!copied)
@@ -1415,7 +1366,7 @@ impl Blocklists {
 //|         iter != std::end(blocklists_))
 //|     {
         {
-            let iter = self.blocklists_.iter().position(|candidate| bin_file.sv() == candidate.binFile().as_slice());
+            let iter = self.blocklists_.iter().position(|candidate| bin_file.sv() == candidate.binFile());
             if iter.is_some() {
 //|         *iter = std::move(*added);
                 self.blocklists_[iter.unwrap()] = added;
@@ -1441,6 +1392,12 @@ impl Blocklists {
 //|
 //| } // namespace libtransmission
 // [no-equivalent: namespace flattened]
+
+/// The "Couldn't read/save '{path}': {error} ({error_code})" warning shared by every blocklist file error.
+fn warn_io(read: bool, path: &[u8], error: &[u8], error_code: i32) {
+    let fmt = if read { __!(b"Couldn't read '{path}': {error} ({error_code})") } else { __!(b"Couldn't save '{path}': {error} ({error_code})") };
+    tr_logAddWarn!(shim::fmt_runtime(fmt, &[("path", &shim::B(path)), ("error", &shim::B(error)), ("error_code", &error_code)]));
+}
 
 // RW-08 golden tests: the .bin record bytes (upstream's std::pair<tr_address, tr_address> layout) and the decoder.
 // [no-equivalent: Rust-only regression tests]
