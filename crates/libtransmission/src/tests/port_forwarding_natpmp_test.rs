@@ -147,9 +147,21 @@ fn new_natpmp() -> tr_natpmp {
     n
 }
 
-fn scenario<F: FnOnce(&mut Vec<String>)>(out: &mut Vec<String>, name: &str, f: F) {
+fn scenario<F: FnMut(&mut Vec<String>)>(out: &mut Vec<String>, name: &str, mut f: F) {
     out.push(format!("== {}", name));
-    f(out);
+    // [BUG-78] tr_time() is a process-wide cached clock that any running session's timer advances, and `renew_in` is read against
+    // it. Run the scenario again (fresh mock and tr_natpmp each time) until the clock did not tick during it; the scenarios keep no
+    // state outside their own closure, and the tick is at most once per second.
+    let start = out.len();
+    for _ in 0..200 {
+        out.truncate(start);
+        let before = tr_time();
+        f(out);
+        if tr_time() == before {
+            return;
+        }
+    }
+    panic!("the cached clock ticked during every one of 200 runs of scenario {name}");
 }
 
 fn transcript() -> String {

@@ -1,0 +1,32 @@
+exe=/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f args=--skip tests::quark_test --skip bug01_swarm_alive_during_doomed_emit
+run 1 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 140.34s t=141s
+run 2 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 151.65s t=151s
+run 3 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 144.29s t=145s
+run 4 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 123.93s t=124s
+run 5 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 123.19s t=123s
+run 6 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 124.30s t=124s
+run 7 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 123.67s t=124s
+run 8 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 136.87s t=137s
+run 9 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 141.35s t=142s
+run 10 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 153.84s t=154s
+run 11 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 150.58s t=150s
+run 12 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 129.35s t=130s
+run 13 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 123.51s t=124s
+run 14 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 130.04s t=130s
+run 15 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 135.95s t=136s
+run 16 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 129.71s t=130s
+run 17 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 127.60s t=127s
+run 18 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 126.60s t=127s
+run 19 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 135.20s t=135s
+run 20 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 127.85s t=128s
+run 21 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 127.13s t=128s
+run 22 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 122.77s t=122s
+run 23 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 119.93s t=120s
+run 24 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 117.59s t=118s
+run 25 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 114.74s t=115s
+run 26 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 118.98s t=119s
+run 27 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 123.60s t=124s
+run 28 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 117.49s t=117s
+run 29 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 116.80s t=117s
+run 30 rc=0 natpmp_ok=1 bug21_ok=1 test result: ok. 1217 passed; 0 failed; 12 ignored; 0 measured; 11 filtered out; finished in 120.19s t=120s
+DONE

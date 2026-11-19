@@ -666,6 +666,8 @@ impl SessionTest {
         self.applyQuietDefaults(unsafe { &mut *settings_map });
 //|
 //|         return tr_sessionInit(sandboxDir(), !verbose_, settings);
+        // [BUG-78] tr_sessionInit writes the process-global log level/queue: serialize it with the log-state tests (scoped, so a test body holding the lock never nests)
+        let _g = crate::shim::gtest::global_state_lock();
         return tr_sessionInit(&self.base.sandboxDir(), !self.base.verbose_, settings);
 //|     }
     }

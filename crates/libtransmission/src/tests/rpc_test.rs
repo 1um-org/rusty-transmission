@@ -2082,6 +2082,7 @@ TEST_F!(RpcTest, Rw23PortChangeRestartsTheListener, |this| {
 
 // the server is dropped (session close) with a request in flight: no crash, the connection ends
 TEST_F!(RpcTest, Rw23SessionCloseWithRequestInFlight, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-78] tr_sessionInit writes the process-global log level/queue
     use std::io::{Read, Write};
     let mut settings = tr_sessionGetDefaultSettings();
     let port = rw23_free_port();

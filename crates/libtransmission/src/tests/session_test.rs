@@ -631,6 +631,7 @@ TEST_F!(SessionTest, getDefaultSettingsIncludesSubmodules, |_this| {
 //| TEST_F(SessionTest, honorsSettings)
 //| {
 TEST_F!(SessionTest, honorsSettings, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-78] tr_sessionInit writes the process-global log level/queue
 //|     // Baseline: confirm that these settings are disabled by default
 //|     EXPECT_FALSE(session_->isPortRandom());
     // SAFETY: session_ is the live session created in SetUp().
@@ -786,6 +787,7 @@ TEST_F!(SessionTest, loadTorrentsThenMagnets, |this| {
 //| [[nodiscard]] bool configDirIsContended(std::string_view const config_dir, tr_variant const& settings)
 //| {
 fn configDirIsContended(config_dir: &[u8], settings: &tr_variant) -> bool {
+let _g = crate::shim::gtest::global_state_lock(); // [BUG-78] tr_sessionInit writes the process-global log level/queue
 //|     auto* const session = tr_sessionInit(config_dir, false, settings);
 let session = tr_sessionInit(config_dir, false, settings);
 //|     auto const is_contended = tr_sessionConfigDirIsContended(session);
@@ -854,6 +856,7 @@ TEST_F!(SessionTest, doesNotOwnAConfigDirAnotherSessionHolds, |this| {
 //| TEST_F(SessionTest, doesNotWriteToAConfigDirAnotherSessionHolds)
 //| {
 TEST_F!(SessionTest, doesNotWriteToAConfigDirAnotherSessionHolds, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-78] tr_sessionInit writes the process-global log level/queue
 //|     auto before = std::map<std::string, std::string>{};
     let mut before = std::collections::BTreeMap::<Vec<u8>, Vec<u8>>::new();
 //|     snapshotDir(sandboxDir(), before);
@@ -935,6 +938,7 @@ TEST_F!(SessionTest, claimsAConfigDirItHadToCreate, |this| {
 //| TEST_F(SessionTest, startsOnAConfigDirItCannotLock)
 //| {
 TEST_F!(SessionTest, startsOnAConfigDirItCannotLock, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-78] tr_sessionInit writes the process-global log level/queue
 //|     // A lock that is a directory can never be opened as a file.
 //|     // Every real "could not be locked at all" behaves the same way.
 //|     auto const dir = sandboxDir() + "/unlockable";
@@ -968,6 +972,7 @@ use crate::values::*;
 // [p6-fix: UB-session-552] Phase 6 regression test (not translated from upstream): bandwidth group limits are
 // saved as doubles and used to be read back as 0 after a restart (read with the int64 accessor only).
 TEST_F!(SessionTest, p6BandwidthGroupLimitsSurviveRestart, |this| {
+    let _g = crate::shim::gtest::global_state_lock(); // [BUG-78] tr_sessionInit writes the process-global log level/queue
     let dir: Vec<u8> = [this.base.sandboxDir(), b"/p6-bandwidth-groups".to_vec()].concat();
     let settings = this.quietSettings();
     let session = tr_sessionInit(&dir, false, &settings);
@@ -1092,6 +1097,7 @@ mod rw17 {
     });
 
     TEST_F!(SessionTest, rw17_initReturnsAfterSettingsApplied, |this| {
+        let _g = crate::shim::gtest::global_state_lock(); // [BUG-78] tr_sessionInit writes the process-global log level/queue
         let dir: Vec<u8> = [this.base.sandboxDir(), b"/rw17-init".to_vec()].concat();
         let dl: Vec<u8> = [dir.clone(), b"/dl".to_vec()].concat();
         let mut settings = this.quietSettings();
