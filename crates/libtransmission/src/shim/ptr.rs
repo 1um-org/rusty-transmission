@@ -17,6 +17,16 @@ enum WeakSlot<T: ?Sized> {
     Boxed(Weak<UnsafeCell<Box<T>>>),
 }
 
+/// Applies `$e` to the `Arc` or `Weak` inside either variant of `$slot` (the arms differ only in the type of `$a`).
+macro_rules! on_slot {
+    ($slot:expr, $ty:ident, $a:ident => $e:expr) => {
+        match $slot {
+            $ty::Direct($a) => $e,
+            $ty::Boxed($a) => $e,
+        }
+    };
+}
+
 impl<T: ?Sized> Slot<T> {
     fn ptr(&self) -> *mut T {
         match self {
@@ -26,10 +36,7 @@ impl<T: ?Sized> Slot<T> {
         }
     }
     fn strong(&self) -> usize {
-        match self {
-            Slot::Direct(a) => Arc::strong_count(a),
-            Slot::Boxed(a) => Arc::strong_count(a),
-        }
+        on_slot!(self, Slot, a => Arc::strong_count(a))
     }
     fn same(&self, other: &Self) -> bool {
         match (self, other) {
@@ -63,10 +70,7 @@ impl<T: ?Sized> WeakSlot<T> {
         }
     }
     fn strong(&self) -> usize {
-        match self {
-            WeakSlot::Direct(w) => w.strong_count(),
-            WeakSlot::Boxed(w) => w.strong_count(),
-        }
+        on_slot!(self, WeakSlot, w => w.strong_count())
     }
 }
 
@@ -77,6 +81,11 @@ impl<T: ?Sized> Clone for WeakSlot<T> {
             WeakSlot::Boxed(w) => WeakSlot::Boxed(w.clone()),
         }
     }
+}
+
+/// The use count of a pointer: that of its deleter guard when it has one, else of its slot.
+fn count_of(guard: Option<usize>, slot: impl FnOnce() -> usize) -> usize {
+    guard.unwrap_or_else(slot)
 }
 
 /// `std::shared_ptr<T>`: `Arc`-backed, nullable, with unsynchronised mutable access via `get()`.
@@ -177,10 +186,9 @@ impl<T: ?Sized> SharedPtr<T> {
         self.inner.is_some()
     }
     pub fn use_count(&self) -> usize {
-        match &self.guard {
-            Some(g) => Arc::strong_count(g),
-            None => self.inner.as_ref().map_or(0, Slot::strong),
-        }
+        count_of(self.guard.as_ref().map(Arc::strong_count), || {
+            self.inner.as_ref().map_or(0, Slot::strong)
+        })
     }
     pub fn reset(&mut self) {
         self.inner = None;
@@ -305,10 +313,12 @@ impl<T: ?Sized> WeakPtr<T> {
     pub fn lock(&self) -> SharedPtr<T> {
         let inner = self.inner.as_ref().and_then(WeakSlot::upgrade);
         let guard = match &self.guard {
-            Some(g) => match g.upgrade() {
-                Some(g) => Some(g),
-                None => return SharedPtr::null(),
-            },
+            Some(g) => {
+                let Some(g) = g.upgrade() else {
+                    return SharedPtr::null();
+                };
+                Some(g)
+            }
             None => None,
         };
         if inner.is_none() {
@@ -320,10 +330,9 @@ impl<T: ?Sized> WeakPtr<T> {
         self.inner.as_ref().is_none_or(|w| w.strong() == 0)
     }
     pub fn use_count(&self) -> usize {
-        match &self.guard {
-            Some(g) => g.strong_count(),
-            None => self.inner.as_ref().map_or(0, WeakSlot::strong),
-        }
+        count_of(self.guard.as_ref().map(Weak::strong_count), || {
+            self.inner.as_ref().map_or(0, WeakSlot::strong)
+        })
     }
 }
 

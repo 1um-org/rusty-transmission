@@ -12,7 +12,6 @@ pub const REPLACEMENT_MARKER: u32 = 0xFFFD;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum UtfError {
-    Ok,
     NotEnoughRoom,
     InvalidLead,
     IncompleteSequence,
@@ -50,28 +49,16 @@ fn is_overlong_sequence(cp: u32, length: usize) -> bool {
     }
 }
 
-/// `validate_next`: on `Ok` returns the index one past the sequence.
-fn validate_next(s: &[u8], start: usize) -> (UtfError, usize) {
-    let end = s.len();
-    if start == end {
-        return (UtfError::NotEnoughRoom, start);
-    }
-    let length = sequence_length(s[start]);
-    if length == 0 {
-        return (UtfError::InvalidLead, start);
-    }
-    let mut it = start;
-    let mut cp = s[it] as u32;
-    // get_sequence_x: advance over the trail bytes
+/// `get_sequence_x`: the code point of the `length`-byte sequence at `start`, whose trail bytes must all be
+/// present and be trail bytes.
+fn decode_sequence(s: &[u8], start: usize, length: usize) -> Result<u32, UtfError> {
+    let mut cp = s[start] as u32;
     for n in 1..length {
-        it += 1;
-        if it == end {
-            return (UtfError::NotEnoughRoom, start);
+        let b = *s.get(start + n).ok_or(UtfError::NotEnoughRoom)?;
+        if !is_trail(b) {
+            return Err(UtfError::IncompleteSequence);
         }
-        if !is_trail(s[it]) {
-            return (UtfError::IncompleteSequence, start);
-        }
-        let b = s[it] as u32;
+        let b = b as u32;
         cp = match (length, n) {
             (2, 1) => ((cp << 6) & 0x7ff) + (b & 0x3f),
             (3, 1) => ((cp << 12) & 0xffff) + ((b << 6) & 0xfff),
@@ -82,14 +69,27 @@ fn validate_next(s: &[u8], start: usize) -> (UtfError, usize) {
             _ => unreachable!(),
         };
     }
+    Ok(cp)
+}
+
+/// `validate_next`: on success the index one past the sequence.
+fn validate_next(s: &[u8], start: usize) -> Result<usize, UtfError> {
+    if start == s.len() {
+        return Err(UtfError::NotEnoughRoom);
+    }
+    let length = sequence_length(s[start]);
+    if length == 0 {
+        return Err(UtfError::InvalidLead);
+    }
+    let cp = decode_sequence(s, start, length)?;
     let surrogate = (0xd800..=0xdfff).contains(&cp);
     if cp > 0x10ffff || surrogate {
-        return (UtfError::InvalidCodePoint, start);
+        return Err(UtfError::InvalidCodePoint);
     }
     if is_overlong_sequence(cp, length) {
-        return (UtfError::OverlongSequence, start);
+        return Err(UtfError::OverlongSequence);
     }
-    (UtfError::Ok, it + 1)
+    Ok(start + length)
 }
 
 fn append(out: &mut Vec<u8>, cp: u32) {
@@ -117,23 +117,24 @@ pub fn utf8_replace_invalid(sv: &[u8], replacement: u32) -> Vec<u8> {
     let mut start = 0usize;
     while start != end {
         let sequence_start = start;
-        let (err, next) = validate_next(sv, start);
-        match err {
-            UtfError::Ok => {
+        match validate_next(sv, start) {
+            Ok(next) => {
                 start = next;
                 out.extend_from_slice(&sv[sequence_start..start]);
             }
-            UtfError::NotEnoughRoom => {
+            Err(UtfError::NotEnoughRoom) => {
                 append(&mut out, replacement);
                 start = end;
             }
-            UtfError::InvalidLead => {
+            Err(UtfError::InvalidLead) => {
                 append(&mut out, replacement);
                 start += 1;
             }
-            UtfError::IncompleteSequence
-            | UtfError::OverlongSequence
-            | UtfError::InvalidCodePoint => {
+            Err(
+                UtfError::IncompleteSequence
+                | UtfError::OverlongSequence
+                | UtfError::InvalidCodePoint,
+            ) => {
                 append(&mut out, replacement);
                 start += 1;
                 // just one replacement mark for the sequence

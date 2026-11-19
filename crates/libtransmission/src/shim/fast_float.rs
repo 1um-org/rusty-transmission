@@ -40,12 +40,9 @@ fn starts_with_ignore_case(s: &[u8], lit: &[u8]) -> bool {
     s.len() >= lit.len() && s[..lit.len()].eq_ignore_ascii_case(lit)
 }
 
-fn parse_infnan(input: &[u8]) -> FromCharsResult {
-    let mut res = FromCharsResult {
-        ptr: 0,
-        ec: Errc::Ok,
-        value: 0.0,
-    };
+/// `nan`, `nan(chars)`, `inf`, `infinity`, each with an optional `-`: the value and the offset of the first unparsed
+/// byte. `input` is not empty.
+fn parse_infnan(input: &[u8]) -> Result<(f64, usize), Errc> {
     let mut first = 0usize;
     let mut minus = false;
     if input[first] == b'-' {
@@ -56,14 +53,14 @@ fn parse_infnan(input: &[u8]) -> FromCharsResult {
     if rest.len() >= 3 {
         if starts_with_ignore_case(rest, b"nan") {
             first += 3;
-            res.ptr = first;
-            res.value = if minus { -f64::NAN } else { f64::NAN };
+            let mut ptr = first;
+            let value = if minus { -f64::NAN } else { f64::NAN };
             if first != input.len() && input[first] == b'(' {
                 let mut p = first + 1;
                 while p != input.len() {
                     let c = input[p];
                     if c == b')' {
-                        res.ptr = p + 1;
+                        ptr = p + 1;
                         break;
                     } else if !(c.is_ascii_alphanumeric() || c == b'_') {
                         break;
@@ -71,60 +68,52 @@ fn parse_infnan(input: &[u8]) -> FromCharsResult {
                     p += 1;
                 }
             }
-            return res;
+            return Ok((value, ptr));
         }
         if starts_with_ignore_case(rest, b"inf") {
-            res.ptr = if rest.len() >= 8 && starts_with_ignore_case(&rest[3..], b"inity") {
+            let ptr = if rest.len() >= 8 && starts_with_ignore_case(&rest[3..], b"inity") {
                 first + 8
             } else {
                 first + 3
             };
-            res.value = if minus {
+            let value = if minus {
                 f64::NEG_INFINITY
             } else {
                 f64::INFINITY
             };
-            return res;
+            return Ok((value, ptr));
         }
     }
-    res.ec = Errc::InvalidArgument;
-    res.ptr = 0;
-    res
+    Err(Errc::InvalidArgument)
 }
 
-/// `fast_float::from_chars(begin, end, val)` for `double`.
-pub fn from_chars_f64(input: &[u8]) -> FromCharsResult {
-    if input.is_empty() {
-        return FromCharsResult {
-            ptr: 0,
-            ec: Errc::InvalidArgument,
-            value: 0.0,
-        };
-    }
+/// The digits of `input[from..]` as far as they go; the offset one past them.
+fn skip_digits(input: &[u8], from: usize) -> usize {
+    from + input[from..].iter().take_while(|c| is_digit(**c)).count()
+}
+
+/// Scans `-? digits [. digits] [e [+-] digits]` (a malformed exponent is left unparsed): the offset where the
+/// digits start and the offset one past the match. `Err` when there is no digit (the `nan`/`inf` forms follow).
+fn scan_decimal(input: &[u8]) -> Result<(usize, usize), Errc> {
     let end = input.len();
     let mut p = 0usize;
-    let negative = input[0] == b'-';
-    if negative {
+    if input[0] == b'-' {
         p += 1;
         if p == end || !(is_digit(input[p]) || input[p] == b'.') {
-            return parse_infnan(input);
+            return Err(Errc::InvalidArgument);
         }
     }
     let start_digits = p;
-    while p != end && is_digit(input[p]) {
-        p += 1;
-    }
+    p = skip_digits(input, p);
     let mut digit_count = p - start_digits;
     if p != end && input[p] == b'.' {
         p += 1;
         let before = p;
-        while p != end && is_digit(input[p]) {
-            p += 1;
-        }
+        p = skip_digits(input, p);
         digit_count += p - before;
     }
     if digit_count == 0 {
-        return parse_infnan(input);
+        return Err(Errc::InvalidArgument);
     }
     if p != end && (input[p] == b'e' || input[p] == b'E') {
         let location_of_e = p;
@@ -135,11 +124,15 @@ pub fn from_chars_f64(input: &[u8]) -> FromCharsResult {
         if p == end || !is_digit(input[p]) {
             p = location_of_e; // the exponent is ignored
         } else {
-            while p != end && is_digit(input[p]) {
-                p += 1;
-            }
+            p = skip_digits(input, p);
         }
     }
+    Ok((start_digits, p))
+}
+
+/// The value of the matched text `input[..p]` and the range check: infinity, or a non-zero significand that
+/// underflowed to zero, is `ResultOutOfRange`.
+fn convert_decimal(input: &[u8], start_digits: usize, p: usize) -> FromCharsResult {
     let text = std::str::from_utf8(&input[..p]).expect("matched text is ASCII");
     let value: f64 = text.parse().expect("matched text is a valid float literal");
     let nonzero_significand = input[start_digits..p]
@@ -152,6 +145,29 @@ pub fn from_chars_f64(input: &[u8]) -> FromCharsResult {
         Errc::Ok
     };
     FromCharsResult { ptr: p, ec, value }
+}
+
+/// `fast_float::from_chars(begin, end, val)` for `double`.
+pub fn from_chars_f64(input: &[u8]) -> FromCharsResult {
+    let invalid = FromCharsResult {
+        ptr: 0,
+        ec: Errc::InvalidArgument,
+        value: 0.0,
+    };
+    if input.is_empty() {
+        return invalid;
+    }
+    match scan_decimal(input) {
+        Ok((start_digits, p)) => convert_decimal(input, start_digits, p),
+        Err(_) => match parse_infnan(input) {
+            Ok((value, ptr)) => FromCharsResult {
+                ptr,
+                ec: Errc::Ok,
+                value,
+            },
+            Err(_) => invalid,
+        },
+    }
 }
 
 #[cfg(test)]

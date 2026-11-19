@@ -95,6 +95,54 @@ pub struct FromCharsIntResult<T> {
     pub value: T,
 }
 
+/// The digit value of `c` (`0-9`, `a-z`, `A-Z`) when it is below `base`.
+fn digit_value(c: u8, base: i32) -> Option<i32> {
+    let d = match c {
+        b'0'..=b'9' => (c - b'0') as i32,
+        b'a'..=b'z' => (c - b'a') as i32 + 10,
+        b'A'..=b'Z' => (c - b'A') as i32 + 10,
+        _ => return None,
+    };
+    (d < base).then_some(d)
+}
+
+/// The digits of `s` from `start` in `base`: their value as far as it fits the widest range any type needs
+/// (`overflow` once it passes `limit + 1`) and the offset one past them.
+fn scan_digits(s: &[u8], start: usize, base: i32, limit: i128) -> (i128, bool, usize) {
+    let mut i = start;
+    let mut acc: i128 = 0;
+    let mut overflow = false;
+    while let Some(d) = s.get(i).and_then(|&c| digit_value(c, base)) {
+        if !overflow {
+            // accumulate as a negative number for signed types is unnecessary: i128 holds 64 bits + margin
+            acc = acc * base as i128 + d as i128;
+            if acc > limit + 1 {
+                overflow = true;
+            }
+        }
+        i += 1;
+    }
+    (acc, overflow, i)
+}
+
+/// `std::from_chars` core: the value and the offset one past the digits, or the error with the offset it reports
+/// (0 for `InvalidArgument`, past the digits for `ResultOutOfRange`).
+fn parse_int<T: CInt>(s: &[u8], base: i32) -> Result<(T, usize), (Errc, usize)> {
+    assert!((2..=36).contains(&base));
+    let neg = T::IS_SIGNED && s.first() == Some(&b'-');
+    let start = neg as usize;
+    let (lo, hi) = (T::MIN.to_wide(), T::MAX.to_wide());
+    let (acc, overflow, i) = scan_digits(s, start, base, hi.max(-lo));
+    if i == start {
+        return Err((Errc::InvalidArgument, 0));
+    }
+    let val = if neg { -acc } else { acc };
+    if overflow || val < lo || val > hi {
+        return Err((Errc::ResultOutOfRange, i));
+    }
+    Ok((T::from_wide(val), i))
+}
+
 /// `std::from_chars(s.begin(), s.end(), value, base)`; `value` of the result is the caller's
 /// prior value only in the sense that it is `T::default`-free: pass it back via `from_chars_int_into`.
 /// Here the untouched value on error is 0 (use `from_chars_int_into` to keep a previous value).
@@ -110,44 +158,13 @@ pub fn from_chars_int<T: CInt>(s: &[u8], base: i32) -> FromCharsIntResult<T> {
 
 /// As `from_chars_int` but writes into `value`, leaving it untouched on error.
 pub fn from_chars_int_into<T: CInt>(s: &[u8], base: i32, value: &mut T) -> (usize, Errc) {
-    assert!((2..=36).contains(&base));
-    let mut i = 0;
-    let neg = T::IS_SIGNED && s.first() == Some(&b'-');
-    if neg {
-        i = 1;
-    }
-    let start = i;
-    let mut acc: i128 = 0;
-    let mut overflow = false;
-    let (lo, hi) = (T::MIN.to_wide(), T::MAX.to_wide());
-    while i < s.len() {
-        let d = match s[i] {
-            c @ b'0'..=b'9' => (c - b'0') as i32,
-            c @ b'a'..=b'z' => (c - b'a') as i32 + 10,
-            c @ b'A'..=b'Z' => (c - b'A') as i32 + 10,
-            _ => break,
-        };
-        if d >= base {
-            break;
+    match parse_int::<T>(s, base) {
+        Ok((v, i)) => {
+            *value = v;
+            (i, Errc::Ok)
         }
-        if !overflow {
-            // accumulate as a negative number for signed types is unnecessary: i128 holds 64 bits + margin
-            acc = acc * base as i128 + d as i128;
-            if acc > hi.max(-lo) + 1 {
-                overflow = true;
-            }
-        }
-        i += 1;
+        Err((ec, i)) => (i, ec),
     }
-    if i == start {
-        return (0, Errc::InvalidArgument);
-    }
-    let val = if neg { -acc } else { acc };
-    if overflow || val < lo || val > hi {
-        return (i, Errc::ResultOutOfRange);
-    }
-    *value = T::from_wide(val);
-    (i, Errc::Ok)
 }
 
 /// `std::nullptr_t`

@@ -16,7 +16,6 @@ use std::ffi::{c_char, c_void};
 //| // --- Basic Types
 //|
 //| #include <stddef.h> // size_t
-use libc;
 use crate::session::tr_session;
 use crate::torrent::tr_torrent;
 //| #include <stdint.h> // uintN_t

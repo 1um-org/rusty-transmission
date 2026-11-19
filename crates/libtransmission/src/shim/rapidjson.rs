@@ -133,16 +133,9 @@ impl<'a> MemoryStream<'a> {
         self.src
     }
     fn Peek4(&self) -> Option<[u8; 4]> {
-        if self.src + 4 <= self.data.len() {
-            Some([
-                self.data[self.src],
-                self.data[self.src + 1],
-                self.data[self.src + 2],
-                self.data[self.src + 3],
-            ])
-        } else {
-            None
-        }
+        self.data
+            .get(self.src..self.src + 4)
+            .and_then(|b| b.try_into().ok())
     }
 }
 
@@ -242,30 +235,10 @@ impl<'a> AutoUTFInputStream<'a> {
         let is = &mut self.is;
         match self.type_ {
             UTFType::kUTF8 => is.Take() as u32,
-            UTFType::kUTF16LE => {
-                let a = is.Take() as u32;
-                let b = is.Take() as u32;
-                a | (b << 8)
-            }
-            UTFType::kUTF16BE => {
-                let a = is.Take() as u32;
-                let b = is.Take() as u32;
-                (a << 8) | b
-            }
-            UTFType::kUTF32LE => {
-                let mut c = 0u32;
-                for i in 0..4 {
-                    c |= (is.Take() as u32) << (8 * i);
-                }
-                c
-            }
-            UTFType::kUTF32BE => {
-                let mut c = 0u32;
-                for i in 0..4 {
-                    c |= (is.Take() as u32) << (8 * (3 - i));
-                }
-                c
-            }
+            UTFType::kUTF16LE => u16::from_le_bytes([is.Take(), is.Take()]) as u32,
+            UTFType::kUTF16BE => u16::from_be_bytes([is.Take(), is.Take()]) as u32,
+            UTFType::kUTF32LE => u32::from_le_bytes([is.Take(), is.Take(), is.Take(), is.Take()]),
+            UTFType::kUTF32BE => u32::from_be_bytes([is.Take(), is.Take(), is.Take(), is.Take()]),
         }
     }
 
@@ -548,7 +521,14 @@ impl Default for Reader {
     }
 }
 
-type Res = Result<(), ()>;
+/// A parse failure: the error code and the offset it is reported at.
+#[derive(Clone, Copy, Debug)]
+struct ParseError {
+    code: ParseErrorCode,
+    offset: usize,
+}
+
+type Res<T = ()> = Result<T, ParseError>;
 
 impl Reader {
     pub fn new() -> Self {
@@ -592,7 +572,10 @@ impl Reader {
         self.code = kParseErrorNone;
         self.offset = 0;
         self.depth = 0;
-        let _ = self.parse_inner(is, handler, flags);
+        if let Err(e) = self.parse_inner(is, handler, flags) {
+            self.code = e.code;
+            self.offset = e.offset;
+        }
         !self.HasParseError()
     }
 
@@ -613,23 +596,20 @@ impl Reader {
     ) -> Res {
         Self::skip_ws(is);
         if is.Peek() == 0 {
-            return self.error(kParseErrorDocumentEmpty, is.Tell());
+            return Self::error(kParseErrorDocumentEmpty, is.Tell());
         }
         self.parse_value(is, handler)?;
         if flags.0 & ParseFlags::StopWhenDone.0 == 0 {
             Self::skip_ws(is);
             if is.Peek() != 0 {
-                return self.error(kParseErrorDocumentRootNotSingular, is.Tell());
+                return Self::error(kParseErrorDocumentRootNotSingular, is.Tell());
             }
         }
         Ok(())
     }
 
-    fn error(&mut self, code: ParseErrorCode, offset: usize) -> Res {
-        debug_assert!(!self.HasParseError());
-        self.code = code;
-        self.offset = offset;
-        Err(())
+    fn error<T>(code: ParseErrorCode, offset: usize) -> Res<T> {
+        Err(ParseError { code, offset })
     }
 
     fn skip_ws(is: &mut AutoUTFInputStream<'_>) {
@@ -667,7 +647,7 @@ impl Reader {
             0x22 => self.parse_string(is, handler, false),
             0x7B => self.parse_container(is, handler, true),
             0x5B => self.parse_container(is, handler, false),
-            _ => self.parse_number(is, handler),
+            _ => Self::parse_number(is, handler),
         }
     }
 
@@ -682,11 +662,11 @@ impl Reader {
         is.Take(); // the first letter
         for &ch in rest {
             if !Self::consume(is, ch) {
-                return self.error(err, is.Tell());
+                return Self::error(err, is.Tell());
             }
         }
         if !call(handler) {
-            return self.error(kParseErrorTermination, is.Tell());
+            return Self::error(kParseErrorTermination, is.Tell());
         }
         Ok(())
     }
@@ -700,7 +680,7 @@ impl Reader {
     ) -> Res {
         is.Take(); // '{' or '['
         if self.depth + 1 >= self.max_depth {
-            return self.error(kParseErrorTermination, is.Tell());
+            return Self::error(kParseErrorTermination, is.Tell());
         }
         self.depth += 1;
         let r = if is_object {
@@ -718,24 +698,24 @@ impl Reader {
         handler: &mut H,
     ) -> Res {
         if !handler.StartObject() {
-            return self.error(kParseErrorTermination, is.Tell());
+            return Self::error(kParseErrorTermination, is.Tell());
         }
         Self::skip_ws(is);
         if Self::consume(is, b'}') {
             if !handler.EndObject(0) {
-                return self.error(kParseErrorTermination, is.Tell());
+                return Self::error(kParseErrorTermination, is.Tell());
             }
             return Ok(());
         }
         let mut member_count: SizeType = 0;
         loop {
             if is.Peek() != b'"' as u32 {
-                return self.error(kParseErrorObjectMissName, is.Tell());
+                return Self::error(kParseErrorObjectMissName, is.Tell());
             }
             self.parse_string(is, handler, true)?;
             Self::skip_ws(is);
             if !Self::consume(is, b':') {
-                return self.error(kParseErrorObjectMissColon, is.Tell());
+                return Self::error(kParseErrorObjectMissColon, is.Tell());
             }
             Self::skip_ws(is);
             self.parse_value(is, handler)?;
@@ -749,23 +729,23 @@ impl Reader {
                 0x7D => {
                     is.Take();
                     if !handler.EndObject(member_count) {
-                        return self.error(kParseErrorTermination, is.Tell());
+                        return Self::error(kParseErrorTermination, is.Tell());
                     }
                     return Ok(());
                 }
-                _ => return self.error(kParseErrorObjectMissCommaOrCurlyBracket, is.Tell()),
+                _ => return Self::error(kParseErrorObjectMissCommaOrCurlyBracket, is.Tell()),
             }
         }
     }
 
     fn parse_array<H: Handler>(&mut self, is: &mut AutoUTFInputStream<'_>, handler: &mut H) -> Res {
         if !handler.StartArray() {
-            return self.error(kParseErrorTermination, is.Tell());
+            return Self::error(kParseErrorTermination, is.Tell());
         }
         Self::skip_ws(is);
         if Self::consume(is, b']') {
             if !handler.EndArray(0) {
-                return self.error(kParseErrorTermination, is.Tell());
+                return Self::error(kParseErrorTermination, is.Tell());
             }
             return Ok(());
         }
@@ -778,20 +758,16 @@ impl Reader {
                 Self::skip_ws(is);
             } else if Self::consume(is, b']') {
                 if !handler.EndArray(element_count) {
-                    return self.error(kParseErrorTermination, is.Tell());
+                    return Self::error(kParseErrorTermination, is.Tell());
                 }
                 return Ok(());
             } else {
-                return self.error(kParseErrorArrayMissCommaOrSquareBracket, is.Tell());
+                return Self::error(kParseErrorArrayMissCommaOrSquareBracket, is.Tell());
             }
         }
     }
 
-    fn parse_hex4(
-        &mut self,
-        is: &mut AutoUTFInputStream<'_>,
-        escape_offset: usize,
-    ) -> Result<u32, ()> {
+    fn parse_hex4(is: &mut AutoUTFInputStream<'_>, escape_offset: usize) -> Res<u32> {
         let mut cp = 0u32;
         for _ in 0..4 {
             let c = is.Peek();
@@ -804,7 +780,7 @@ impl Reader {
             } else if (0x61..=0x66).contains(&c) {
                 cp = cp.wrapping_sub(0x61 - 10);
             } else {
-                self.error(kParseErrorStringUnicodeEscapeInvalidHex, escape_offset)?;
+                return Self::error(kParseErrorStringUnicodeEscapeInvalidHex, escape_offset);
             }
             is.Take();
         }
@@ -841,45 +817,47 @@ impl Reader {
                     os.push(ch);
                 } else if e == 0x75 {
                     is.Take();
-                    let mut cp = self.parse_hex4(is, escape_offset)?;
+                    let mut cp = Self::parse_hex4(is, escape_offset)?;
                     if (0xD800..=0xDFFF).contains(&cp) {
                         if cp <= 0xDBFF {
                             if !Self::consume(is, b'\\') || !Self::consume(is, b'u') {
-                                return self.error(
+                                return Self::error(
                                     kParseErrorStringUnicodeSurrogateInvalid,
                                     escape_offset,
                                 );
                             }
-                            let cp2 = self.parse_hex4(is, escape_offset)?;
+                            let cp2 = Self::parse_hex4(is, escape_offset)?;
                             if !(0xDC00..=0xDFFF).contains(&cp2) {
-                                return self.error(
+                                return Self::error(
                                     kParseErrorStringUnicodeSurrogateInvalid,
                                     escape_offset,
                                 );
                             }
                             cp = (((cp - 0xD800) << 10) | (cp2 - 0xDC00)) + 0x10000;
                         } else {
-                            return self
-                                .error(kParseErrorStringUnicodeSurrogateInvalid, escape_offset);
+                            return Self::error(
+                                kParseErrorStringUnicodeSurrogateInvalid,
+                                escape_offset,
+                            );
                         }
                     }
                     utf8_encode(&mut os, cp);
                 } else {
-                    return self.error(kParseErrorStringEscapeInvalid, escape_offset);
+                    return Self::error(kParseErrorStringEscapeInvalid, escape_offset);
                 }
             } else if c == 0x22 {
                 is.Take();
                 break;
             } else if c < 0x20 {
                 if c == 0 {
-                    return self.error(kParseErrorStringMissQuotationMark, is.Tell());
+                    return Self::error(kParseErrorStringMissQuotationMark, is.Tell());
                 }
-                return self.error(kParseErrorStringInvalidEncoding, is.Tell());
+                return Self::error(kParseErrorStringInvalidEncoding, is.Tell());
             } else {
                 let offset = is.Tell();
                 let (ok, cp) = is.decode();
                 if !ok {
-                    return self.error(kParseErrorStringInvalidEncoding, offset);
+                    return Self::error(kParseErrorStringInvalidEncoding, offset);
                 }
                 utf8_encode(&mut os, cp);
             }
@@ -890,192 +868,205 @@ impl Reader {
             handler.String(&os, true)
         };
         if !ok {
-            return self.error(kParseErrorTermination, is.Tell());
+            return Self::error(kParseErrorTermination, is.Tell());
         }
         Ok(())
     }
 
-    fn parse_number<H: Handler>(
-        &mut self,
-        is: &mut AutoUTFInputStream<'_>,
-        handler: &mut H,
-    ) -> Res {
-        fn isdig(c: u32) -> bool {
-            (0x30..=0x39).contains(&c)
-        }
+    fn parse_number<H: Handler>(is: &mut AutoUTFInputStream<'_>, handler: &mut H) -> Res {
         let start_offset = is.Tell();
-        let mut d = 0.0f64;
         let minus = Self::consume(is, b'-');
-        let mut i: u32;
-        let mut i64v: u64 = 0;
-        let mut use64bit = false;
-        let mut significand_digit = 0i32;
+        let mut n = Self::parse_int_part(is, minus)?;
+        let exp_frac = Self::parse_fraction(is, &mut n)?;
+        let exp = Self::parse_exponent(is, &mut n, exp_frac, start_offset)?;
+        n.emit(handler, exp + exp_frac, start_offset)
+    }
+
+    /// The integer part: accumulated as `u32`, then `u64`, then `f64`, as soon as the next digit would not fit
+    /// (the limits differ for a negative number).
+    fn parse_int_part(is: &mut AutoUTFInputStream<'_>, minus: bool) -> Res<Number> {
+        let mut n = Number {
+            minus,
+            i: 0,
+            i64v: 0,
+            use64bit: false,
+            use_double: false,
+            d: 0.0,
+            significand_digit: 0,
+        };
+        // (u32 limit, its last digit, u64 limit, its last digit)
+        let (lim32, last32, lim64, last64): (u32, u32, u64, u32) = if minus {
+            (214748364, 0x38, 0x0CCC_CCCC_CCCC_CCCC, 0x38)
+        } else {
+            (429496729, 0x35, 0x1999_9999_9999_9999, 0x35)
+        };
         if is.Peek() == 0x30 {
-            i = 0;
             is.Take();
         } else if (0x31..=0x39).contains(&is.Peek()) {
-            i = is.Take() - 0x30;
-            if minus {
-                while isdig(is.Peek()) {
-                    if i >= 214748364 && (i != 214748364 || is.Peek() > 0x38) {
-                        i64v = i as u64;
-                        use64bit = true;
-                        break;
-                    }
-                    i = i * 10 + (is.Take() - 0x30);
-                    significand_digit += 1;
+            n.i = is.Take() - 0x30;
+            while is_digit(is.Peek()) {
+                if n.i >= lim32 && (n.i != lim32 || is.Peek() > last32) {
+                    n.i64v = n.i as u64;
+                    n.use64bit = true;
+                    break;
                 }
-            } else {
-                while isdig(is.Peek()) {
-                    if i >= 429496729 && (i != 429496729 || is.Peek() > 0x35) {
-                        i64v = i as u64;
-                        use64bit = true;
-                        break;
-                    }
-                    i = i * 10 + (is.Take() - 0x30);
-                    significand_digit += 1;
-                }
+                n.i = n.i * 10 + (is.Take() - 0x30);
+                n.significand_digit += 1;
             }
         } else {
-            return self.error(kParseErrorValueInvalid, is.Tell());
+            return Self::error(kParseErrorValueInvalid, is.Tell());
         }
-
-        let mut use_double = false;
-        if use64bit {
-            if minus {
-                while isdig(is.Peek()) {
-                    if i64v >= 0x0CCCCCCCCCCCCCCC
-                        && (i64v != 0x0CCCCCCCCCCCCCCC || is.Peek() > 0x38)
-                    {
-                        d = i64v as f64;
-                        use_double = true;
-                        break;
-                    }
-                    i64v = i64v
-                        .wrapping_mul(10)
-                        .wrapping_add((is.Take() - 0x30) as u64);
-                    significand_digit += 1;
+        if n.use64bit {
+            while is_digit(is.Peek()) {
+                if n.i64v >= lim64 && (n.i64v != lim64 || is.Peek() > last64) {
+                    n.d = n.i64v as f64;
+                    n.use_double = true;
+                    break;
                 }
-            } else {
-                while isdig(is.Peek()) {
-                    if i64v >= 0x1999999999999999
-                        && (i64v != 0x1999999999999999 || is.Peek() > 0x35)
-                    {
-                        d = i64v as f64;
-                        use_double = true;
-                        break;
-                    }
-                    i64v = i64v
-                        .wrapping_mul(10)
-                        .wrapping_add((is.Take() - 0x30) as u64);
-                    significand_digit += 1;
-                }
+                n.i64v = n
+                    .i64v
+                    .wrapping_mul(10)
+                    .wrapping_add((is.Take() - 0x30) as u64);
+                n.significand_digit += 1;
             }
         }
-        if use_double {
-            while isdig(is.Peek()) {
-                d = d * 10.0 + (is.Take() - 0x30) as f64;
+        if n.use_double {
+            while is_digit(is.Peek()) {
+                n.d = n.d * 10.0 + (is.Take() - 0x30) as f64;
             }
         }
+        Ok(n)
+    }
 
+    /// The fraction, if any: switches `n` to a double; returns the decimal exponent it adds.
+    fn parse_fraction(is: &mut AutoUTFInputStream<'_>, n: &mut Number) -> Res<i32> {
         let mut exp_frac: i32 = 0;
         if Self::consume(is, b'.') {
-            if !isdig(is.Peek()) {
-                return self.error(kParseErrorNumberMissFraction, is.Tell());
+            if !is_digit(is.Peek()) {
+                return Self::error(kParseErrorNumberMissFraction, is.Tell());
             }
-            if !use_double {
-                if !use64bit {
-                    i64v = i as u64;
+            if !n.use_double {
+                if !n.use64bit {
+                    n.i64v = n.i as u64;
                 }
-                while isdig(is.Peek()) {
-                    if i64v > 0x1FFFFFFFFFFFFF {
+                while is_digit(is.Peek()) {
+                    if n.i64v > 0x1FFFFFFFFFFFFF {
                         break;
                     }
-                    i64v = i64v * 10 + (is.Take() - 0x30) as u64;
+                    n.i64v = n.i64v * 10 + (is.Take() - 0x30) as u64;
                     exp_frac -= 1;
-                    if i64v != 0 {
-                        significand_digit += 1;
+                    if n.i64v != 0 {
+                        n.significand_digit += 1;
                     }
                 }
-                d = i64v as f64;
-                use_double = true;
+                n.d = n.i64v as f64;
+                n.use_double = true;
             }
-            while isdig(is.Peek()) {
-                if significand_digit < 17 {
-                    d = d * 10.0 + (is.Take() - 0x30) as f64;
+            while is_digit(is.Peek()) {
+                if n.significand_digit < 17 {
+                    n.d = n.d * 10.0 + (is.Take() - 0x30) as f64;
                     exp_frac -= 1;
-                    if d > 0.0 {
-                        significand_digit += 1;
+                    if n.d > 0.0 {
+                        n.significand_digit += 1;
                     }
                 } else {
                     is.Take();
                 }
             }
         }
+        Ok(exp_frac)
+    }
 
-        let mut exp: i32 = 0;
-        if Self::consume(is, b'e') || Self::consume(is, b'E') {
-            if !use_double {
-                d = if use64bit { i64v as f64 } else { i as f64 };
-                use_double = true;
-            }
-            let mut exp_minus = false;
-            if Self::consume(is, b'+') {
-            } else if Self::consume(is, b'-') {
-                exp_minus = true;
-            }
-            if isdig(is.Peek()) {
-                exp = (is.Take() - 0x30) as i32;
-                if exp_minus {
-                    let max_exp = (exp_frac + 2147483639) / 10;
-                    while isdig(is.Peek()) {
-                        exp = exp.wrapping_mul(10).wrapping_add((is.Take() - 0x30) as i32);
-                        if exp > max_exp {
-                            while isdig(is.Peek()) {
-                                is.Take();
-                            }
-                        }
-                    }
-                } else {
-                    let max_exp = 308 - exp_frac;
-                    while isdig(is.Peek()) {
-                        exp = exp.wrapping_mul(10).wrapping_add((is.Take() - 0x30) as i32);
-                        if exp > max_exp {
-                            return self.error(kParseErrorNumberTooBig, start_offset);
-                        }
+    /// The exponent, if any: switches `n` to a double; returns its value (negated for `e-`).
+    fn parse_exponent(
+        is: &mut AutoUTFInputStream<'_>,
+        n: &mut Number,
+        exp_frac: i32,
+        start_offset: usize,
+    ) -> Res<i32> {
+        if !(Self::consume(is, b'e') || Self::consume(is, b'E')) {
+            return Ok(0);
+        }
+        if !n.use_double {
+            n.d = if n.use64bit {
+                n.i64v as f64
+            } else {
+                n.i as f64
+            };
+            n.use_double = true;
+        }
+        let mut exp_minus = false;
+        if Self::consume(is, b'+') {
+        } else if Self::consume(is, b'-') {
+            exp_minus = true;
+        }
+        if !is_digit(is.Peek()) {
+            return Self::error(kParseErrorNumberMissExponent, is.Tell());
+        }
+        let mut exp = (is.Take() - 0x30) as i32;
+        if exp_minus {
+            let max_exp = (exp_frac + 2147483639) / 10;
+            while is_digit(is.Peek()) {
+                exp = exp.wrapping_mul(10).wrapping_add((is.Take() - 0x30) as i32);
+                if exp > max_exp {
+                    while is_digit(is.Peek()) {
+                        is.Take();
                     }
                 }
-            } else {
-                return self.error(kParseErrorNumberMissExponent, is.Tell());
             }
-            if exp_minus {
-                exp = -exp;
+        } else {
+            let max_exp = 308 - exp_frac;
+            while is_digit(is.Peek()) {
+                exp = exp.wrapping_mul(10).wrapping_add((is.Take() - 0x30) as i32);
+                if exp > max_exp {
+                    return Self::error(kParseErrorNumberTooBig, start_offset);
+                }
             }
         }
+        Ok(if exp_minus { -exp } else { exp })
+    }
+}
 
+fn is_digit(c: u32) -> bool {
+    (0x30..=0x39).contains(&c)
+}
+
+/// What `parse_number` has read: the sign and the value in the narrowest form that holds it (`i`, `i64v`, `d`).
+struct Number {
+    minus: bool,
+    i: u32,
+    i64v: u64,
+    use64bit: bool,
+    use_double: bool,
+    d: f64,
+    significand_digit: i32,
+}
+
+impl Number {
+    /// Hands the number to `handler` as `Double` (scaled by `10^p`), `Int64`/`Uint64` or `Int`/`Uint`.
+    fn emit<H: Handler>(mut self, handler: &mut H, p: i32, start_offset: usize) -> Res {
         let cont;
-        if use_double {
-            let p = exp + exp_frac;
-            d = strtod_normal_precision(d, p);
-            if d > f64::MAX {
-                return self.error(kParseErrorNumberTooBig, start_offset);
+        if self.use_double {
+            self.d = strtod_normal_precision(self.d, p);
+            if self.d > f64::MAX {
+                return Reader::error(kParseErrorNumberTooBig, start_offset);
             }
-            cont = handler.Double(if minus { -d } else { d });
-        } else if use64bit {
-            cont = if minus {
-                handler.Int64((!i64v).wrapping_add(1) as i64)
+            cont = handler.Double(if self.minus { -self.d } else { self.d });
+        } else if self.use64bit {
+            cont = if self.minus {
+                handler.Int64((!self.i64v).wrapping_add(1) as i64)
             } else {
-                handler.Uint64(i64v)
+                handler.Uint64(self.i64v)
             };
         } else {
-            cont = if minus {
-                handler.Int((!i).wrapping_add(1) as i32)
+            cont = if self.minus {
+                handler.Int((!self.i).wrapping_add(1) as i32)
             } else {
-                handler.Uint(i)
+                handler.Uint(self.i)
             };
         }
         if !cont {
-            return self.error(kParseErrorTermination, start_offset);
+            return Reader::error(kParseErrorTermination, start_offset);
         }
         Ok(())
     }
@@ -1351,98 +1342,99 @@ const POW10_U64: [u64; 20] = [
     10000000000000000000,
 ];
 
-fn digit_gen(w: DiyFp, mp: DiyFp, mut delta: u64, buffer: &mut [u8], len: &mut usize, k: &mut i32) {
+/// The digits written by `digit_gen` so far (`buffer[..*len]`), the decimal exponent it adjusts (`k`) and what the
+/// rounding step needs (`one`, `wp_w`).
+struct DigitGen<'a> {
+    buffer: &'a mut [u8],
+    len: &'a mut usize,
+    k: &'a mut i32,
+    one: DiyFp,
+    wp_w: u64,
+}
+
+impl DigitGen<'_> {
+    /// Appends `d` unless it is a leading zero.
+    fn push(&mut self, d: u8) {
+        if d != 0 || *self.len != 0 {
+            self.buffer[*self.len] = b'0' + d;
+            *self.len += 1;
+        }
+    }
+
+    /// The digits of the integral part `p1`; true when the digits are final (the remainder is within `delta`).
+    fn integral(&mut self, mut p1: u32, p2: u64, delta: u64) -> bool {
+        let mut kappa = count_decimal_digit32(p1);
+        while kappa > 0 {
+            let div = POW10_U64[kappa as usize - 1] as u32;
+            let d = p1 / div;
+            p1 %= div;
+            self.push(d as u8);
+            kappa -= 1;
+            let tmp = ((p1 as u64) << (-self.one.e)) + p2;
+            if tmp <= delta {
+                *self.k += kappa;
+                grisu_round(
+                    self.buffer,
+                    *self.len,
+                    delta,
+                    tmp,
+                    POW10_U64[kappa as usize] << (-self.one.e),
+                    self.wp_w,
+                );
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The digits of the fractional part `p2`, until the remainder is below `delta`.
+    fn fractional(&mut self, mut p2: u64, mut delta: u64) {
+        let mut kappa = 0i32;
+        loop {
+            p2 = p2.wrapping_mul(10);
+            delta = delta.wrapping_mul(10);
+            self.push((p2 >> (-self.one.e)) as u8);
+            p2 &= self.one.f - 1;
+            kappa -= 1;
+            if p2 < delta {
+                *self.k += kappa;
+                let index = -kappa;
+                let scale = if index < 20 {
+                    POW10_U64[index as usize]
+                } else {
+                    0
+                };
+                grisu_round(
+                    self.buffer,
+                    *self.len,
+                    delta,
+                    p2,
+                    self.one.f,
+                    self.wp_w.wrapping_mul(scale),
+                );
+                return;
+            }
+        }
+    }
+}
+
+fn digit_gen(w: DiyFp, mp: DiyFp, delta: u64, buffer: &mut [u8], len: &mut usize, k: &mut i32) {
     let one = DiyFp {
         f: 1u64 << (-mp.e),
         e: mp.e,
     };
-    let wp_w = mp.sub(w);
-    let mut p1 = (mp.f >> (-one.e)) as u32;
-    let mut p2 = mp.f & (one.f - 1);
-    let mut kappa = count_decimal_digit32(p1);
+    let p1 = (mp.f >> (-one.e)) as u32;
+    let p2 = mp.f & (one.f - 1);
     *len = 0;
-
-    while kappa > 0 {
-        let d: u32;
-        match kappa {
-            9 => {
-                d = p1 / 100000000;
-                p1 %= 100000000;
-            }
-            8 => {
-                d = p1 / 10000000;
-                p1 %= 10000000;
-            }
-            7 => {
-                d = p1 / 1000000;
-                p1 %= 1000000;
-            }
-            6 => {
-                d = p1 / 100000;
-                p1 %= 100000;
-            }
-            5 => {
-                d = p1 / 10000;
-                p1 %= 10000;
-            }
-            4 => {
-                d = p1 / 1000;
-                p1 %= 1000;
-            }
-            3 => {
-                d = p1 / 100;
-                p1 %= 100;
-            }
-            2 => {
-                d = p1 / 10;
-                p1 %= 10;
-            }
-            _ => {
-                d = p1;
-                p1 = 0;
-            }
-        }
-        if d != 0 || *len != 0 {
-            buffer[*len] = b'0' + d as u8;
-            *len += 1;
-        }
-        kappa -= 1;
-        let tmp = ((p1 as u64) << (-one.e)) + p2;
-        if tmp <= delta {
-            *k += kappa;
-            grisu_round(
-                buffer,
-                *len,
-                delta,
-                tmp,
-                POW10_U64[kappa as usize] << (-one.e),
-                wp_w.f,
-            );
-            return;
-        }
-    }
-
-    loop {
-        p2 = p2.wrapping_mul(10);
-        delta = delta.wrapping_mul(10);
-        let d = (p2 >> (-one.e)) as u8;
-        if d != 0 || *len != 0 {
-            buffer[*len] = b'0' + d;
-            *len += 1;
-        }
-        p2 &= one.f - 1;
-        kappa -= 1;
-        if p2 < delta {
-            *k += kappa;
-            let index = -kappa;
-            let scale = if index < 20 {
-                POW10_U64[index as usize]
-            } else {
-                0
-            };
-            grisu_round(buffer, *len, delta, p2, one.f, wp_w.f.wrapping_mul(scale));
-            return;
-        }
+    let mut gen = DigitGen {
+        buffer,
+        len,
+        k,
+        one,
+        wp_w: mp.sub(w).f,
+    };
+    if !gen.integral(p1, p2, delta) {
+        gen.fractional(p2, delta);
     }
 }
 
@@ -1477,6 +1469,67 @@ fn write_exponent(mut k: i32, out: &mut Vec<u8>) {
     }
 }
 
+/// The end of `buffer` once the zeros after position `floor` that `max_decimal_places` leaves are dropped: scans
+/// down from `from` and keeps the first non-zero digit; `floor + 1` when there is none.
+fn trim_zeros(buffer: &[u8], from: i32, floor: i32) -> usize {
+    let mut i = from;
+    while i > floor {
+        if buffer[i as usize] != b'0' {
+            return i as usize + 1;
+        }
+        i -= 1;
+    }
+    floor as usize + 1
+}
+
+/// `0 <= k && kk <= 21`: `1234e2` -> `123400.0`; the end of the text in `buffer`.
+fn prettify_integer(buffer: &mut [u8], length: i32, kk: i32) -> usize {
+    for i in length..kk {
+        buffer[i as usize] = b'0';
+    }
+    buffer[kk as usize] = b'.';
+    buffer[kk as usize + 1] = b'0';
+    kk as usize + 2
+}
+
+/// `0 < kk && kk <= 21`: `1234e-2` -> `12.34`.
+fn prettify_point_inside(
+    buffer: &mut [u8],
+    length: i32,
+    k: i32,
+    kk: i32,
+    max_decimal_places: i32,
+) -> usize {
+    buffer.copy_within(kk as usize..length as usize, kk as usize + 1);
+    buffer[kk as usize] = b'.';
+    if 0 > k + max_decimal_places {
+        trim_zeros(buffer, kk + max_decimal_places, kk + 1)
+    } else {
+        length as usize + 1
+    }
+}
+
+/// `-6 < kk && kk <= 0`: `1234e-6` -> `0.001234`.
+fn prettify_leading_zeros(
+    buffer: &mut [u8],
+    length: i32,
+    kk: i32,
+    max_decimal_places: i32,
+) -> usize {
+    let offset = 2 - kk;
+    buffer.copy_within(0..length as usize, offset as usize);
+    buffer[0] = b'0';
+    buffer[1] = b'.';
+    for i in 2..offset {
+        buffer[i as usize] = b'0';
+    }
+    if length - kk > max_decimal_places {
+        trim_zeros(buffer, max_decimal_places + 1, 2)
+    } else {
+        (length + offset) as usize
+    }
+}
+
 /// `internal::Prettify`; `digits` are the significant digits, result appended to `out`.
 fn prettify(digits: &[u8], k: i32, max_decimal_places: i32, out: &mut Vec<u8>) {
     let length = digits.len() as i32;
@@ -1484,69 +1537,25 @@ fn prettify(digits: &[u8], k: i32, max_decimal_places: i32, out: &mut Vec<u8>) {
                          // Work on a scratch buffer like rapidjson (25 bytes in C++; here grown as needed).
     let mut buffer = [0u8; 64];
     buffer[..digits.len()].copy_from_slice(digits);
-    let end: usize;
-    if 0 <= k && kk <= 21 {
-        for i in length..kk {
-            buffer[i as usize] = b'0';
-        }
-        buffer[kk as usize] = b'.';
-        buffer[kk as usize + 1] = b'0';
-        end = kk as usize + 2;
+    let end = if 0 <= k && kk <= 21 {
+        prettify_integer(&mut buffer, length, kk)
     } else if 0 < kk && kk <= 21 {
-        buffer.copy_within(kk as usize..length as usize, kk as usize + 1);
-        buffer[kk as usize] = b'.';
-        if 0 > k + max_decimal_places {
-            let mut r = None;
-            let mut i = kk + max_decimal_places;
-            while i > kk + 1 {
-                if buffer[i as usize] != b'0' {
-                    r = Some(i as usize + 1);
-                    break;
-                }
-                i -= 1;
-            }
-            end = r.unwrap_or(kk as usize + 2);
-        } else {
-            end = length as usize + 1;
-        }
+        prettify_point_inside(&mut buffer, length, k, kk, max_decimal_places)
     } else if -6 < kk && kk <= 0 {
-        let offset = 2 - kk;
-        buffer.copy_within(0..length as usize, offset as usize);
-        buffer[0] = b'0';
-        buffer[1] = b'.';
-        for i in 2..offset {
-            buffer[i as usize] = b'0';
-        }
-        if length - kk > max_decimal_places {
-            let mut r = None;
-            let mut i = max_decimal_places + 1;
-            while i > 2 {
-                if buffer[i as usize] != b'0' {
-                    r = Some(i as usize + 1);
-                    break;
-                }
-                i -= 1;
-            }
-            end = r.unwrap_or(3);
-        } else {
-            end = (length + offset) as usize;
-        }
+        prettify_leading_zeros(&mut buffer, length, kk, max_decimal_places)
     } else if kk < -max_decimal_places {
         out.extend_from_slice(b"0.0");
         return;
-    } else if length == 1 {
-        out.push(buffer[0]);
-        out.push(b'e');
-        write_exponent(kk - 1, out);
-        return;
     } else {
         out.push(buffer[0]);
-        out.push(b'.');
-        out.extend_from_slice(&buffer[1..length as usize]);
+        if length > 1 {
+            out.push(b'.');
+            out.extend_from_slice(&buffer[1..length as usize]);
+        }
         out.push(b'e');
         write_exponent(kk - 1, out);
         return;
-    }
+    };
     out.extend_from_slice(&buffer[..end]);
 }
 

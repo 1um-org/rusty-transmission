@@ -1,12 +1,65 @@
 //! Concurrency (RULEBOOK R4.19, section 11). Poisoning is ignored throughout.
 
 use super::time::ChronoDuration;
+use std::ops::Deref;
 use std::sync::{self, PoisonError};
 use std::thread::{self, ThreadId};
 use std::time::{Duration, Instant};
 
 fn unpoison<T>(r: Result<T, PoisonError<T>>) -> T {
     r.unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The acquire/release pair behind a guard; implemented by the two mutexes with a guard type.
+#[doc(hidden)]
+pub trait RawLock {
+    fn acquire(&self);
+    fn release(&self);
+}
+
+/// The guard of `Mutex` (`std::unique_lock<std::mutex>` / `lock_guard`), of `RecursiveMutex`
+/// (`std::unique_lock<std::recursive_mutex>`) and of an `Arc<RecursiveMutex>`; may be unlocked and
+/// relocked. `R` is whatever reaches the mutex: a borrow, or an `Arc` that keeps it alive.
+pub struct Guard<R: Deref>
+where
+    R::Target: RawLock,
+{
+    m: R,
+    held: bool,
+}
+
+impl<R: Deref> Guard<R>
+where
+    R::Target: RawLock,
+{
+    /// A guard over `m`, which the caller has just locked.
+    fn locked(m: R) -> Self {
+        Guard { m, held: true }
+    }
+    pub fn owns_lock(&self) -> bool {
+        self.held
+    }
+    pub fn unlock(&mut self) {
+        if self.held {
+            self.m.release();
+            self.held = false;
+        }
+    }
+    pub fn relock(&mut self) {
+        if !self.held {
+            self.m.acquire();
+            self.held = true;
+        }
+    }
+}
+
+impl<R: Deref> Drop for Guard<R>
+where
+    R::Target: RawLock,
+{
+    fn drop(&mut self) {
+        self.unlock();
+    }
 }
 
 /// `std::mutex`. The state is a flag under a std mutex, so the lock can also be taken and
@@ -17,11 +70,8 @@ pub struct Mutex {
     cv: sync::Condvar,
 }
 
-/// The guard (`std::unique_lock<std::mutex>` / `lock_guard`); may be unlocked and relocked.
-pub struct MutexGuard<'a> {
-    m: &'a Mutex,
-    held: bool,
-}
+/// The guard (`std::unique_lock<std::mutex>` / `lock_guard`).
+pub type MutexGuard<'a> = Guard<&'a Mutex>;
 
 impl Mutex {
     pub const fn new() -> Self {
@@ -33,13 +83,6 @@ impl Mutex {
     fn state(&self) -> sync::MutexGuard<'_, bool> {
         unpoison(self.locked.lock())
     }
-    fn acquire(&self) {
-        let mut l = self.state();
-        while *l {
-            l = unpoison(self.cv.wait(l));
-        }
-        *l = true;
-    }
     fn try_acquire(&self) -> bool {
         let mut l = self.state();
         if *l {
@@ -49,22 +92,12 @@ impl Mutex {
             true
         }
     }
-    fn release(&self) {
-        *self.state() = false;
-        self.cv.notify_one();
-    }
     pub fn lock(&self) -> MutexGuard<'_> {
         self.acquire();
-        MutexGuard {
-            m: self,
-            held: true,
-        }
+        Guard::locked(self)
     }
     pub fn try_lock(&self) -> Option<MutexGuard<'_>> {
-        self.try_acquire().then(|| MutexGuard {
-            m: self,
-            held: true,
-        })
+        self.try_acquire().then(|| Guard::locked(self))
     }
     /// `m.lock()` without a guard, for a lock taken in one C callback and released in another.
     ///
@@ -91,27 +124,17 @@ impl Mutex {
     }
 }
 
-impl MutexGuard<'_> {
-    pub fn owns_lock(&self) -> bool {
-        self.held
-    }
-    pub fn unlock(&mut self) {
-        if self.held {
-            self.m.release();
-            self.held = false;
+impl RawLock for Mutex {
+    fn acquire(&self) {
+        let mut l = self.state();
+        while *l {
+            l = unpoison(self.cv.wait(l));
         }
+        *l = true;
     }
-    pub fn relock(&mut self) {
-        if !self.held {
-            self.m.acquire();
-            self.held = true;
-        }
-    }
-}
-
-impl Drop for MutexGuard<'_> {
-    fn drop(&mut self) {
-        self.unlock();
+    fn release(&self) {
+        *self.state() = false;
+        self.cv.notify_one();
     }
 }
 
@@ -133,25 +156,22 @@ impl Condvar {
             cv: sync::Condvar::new(),
         }
     }
-    /// Reads the generation under the held lock, then releases the lock.
-    fn park_begin(&self, lock: &mut MutexGuard<'_>) -> u64 {
+    /// Reads the generation, runs `release` (which drops the caller's lock), then blocks until a notify
+    /// moves the generation past what was read, or until `timeout` passes. True when notified.
+    fn park(&self, timeout: Option<Duration>, release: impl FnOnce()) -> bool {
         let seen = *unpoison(self.generation.lock());
-        lock.unlock();
-        seen
-    }
-    /// Blocks until a notify moves the generation past `seen` (or the timeout passes).
-    fn park_end(&self, seen: u64, timeout: Option<Duration>) {
+        release();
         let g = unpoison(self.generation.lock());
         match timeout {
             None => drop(unpoison(self.cv.wait_while(g, |v| *v == seen))),
             Some(t) => drop(unpoison(self.cv.wait_timeout_while(g, t, |v| *v == seen))),
         }
+        *unpoison(self.generation.lock()) != seen
     }
     /// Waits until `pred()` is true.
     pub fn wait(&self, lock: &mut MutexGuard<'_>, mut pred: impl FnMut() -> bool) {
         while !pred() {
-            let seen = self.park_begin(lock);
-            self.park_end(seen, None);
+            self.park(None, || lock.unlock());
             lock.relock();
         }
     }
@@ -177,10 +197,21 @@ impl Condvar {
                     Some(left)
                 }
             };
-            let seen = self.park_begin(lock);
-            self.park_end(seen, timeout);
+            self.park(timeout, || lock.unlock());
             lock.relock();
         }
+    }
+    // [deviation: shim.conc.001]
+    /// `std::condition_variable_any::wait` on a recursive mutex: releases it, waits for a notify, takes it back.
+    pub fn wait_any(&self, lock: &RecursiveMutex) {
+        self.park(None, || lock.release());
+        lock.acquire();
+    }
+    /// As `wait_any` with a timeout; returns `true` when notified, `false` when the duration passed.
+    pub fn wait_any_for(&self, lock: &RecursiveMutex, d: impl ChronoDuration) -> bool {
+        let notified = self.park(Some(d.to_std()), || lock.release());
+        lock.acquire();
+        notified
     }
     pub fn notify_one(&self) {
         self.notify_all();
@@ -191,139 +222,111 @@ impl Condvar {
     }
 }
 
+/// Owner of a `RecursiveMutex`: the locking thread (if any) and its recursion depth.
+#[derive(Debug, Default)]
+struct Owner {
+    thread: Option<ThreadId>,
+    depth: usize,
+}
+
 /// `std::recursive_mutex`.
 #[derive(Debug, Default)]
 pub struct RecursiveMutex {
-    st: sync::Mutex<(Option<ThreadId>, usize)>,
+    st: sync::Mutex<Owner>,
     cv: sync::Condvar,
 }
 
 /// `std::unique_lock<std::recursive_mutex>`.
-pub struct RecursiveGuard<'a> {
-    m: &'a RecursiveMutex,
-    held: bool,
-}
+pub type RecursiveGuard<'a> = Guard<&'a RecursiveMutex>;
+
+/// `std::unique_lock<std::recursive_mutex>` that owns a clone of the mutex's `Arc` instead of a borrow (UNS-02, D-080):
+/// a session-wide guard must not keep a shared borrow of the object that owns the mutex alive, because that object is
+/// also reached through `&mut` receivers while the guard lives; the `Arc` keeps the mutex alive for the guard's life.
+pub type RecursiveRawGuard = Guard<sync::Arc<RecursiveMutex>>;
 
 impl RecursiveMutex {
     pub const fn new() -> Self {
         RecursiveMutex {
-            st: sync::Mutex::new((None, 0)),
+            st: sync::Mutex::new(Owner {
+                thread: None,
+                depth: 0,
+            }),
             cv: sync::Condvar::new(),
         }
     }
+    fn try_acquire(&self) -> bool {
+        let me = thread::current().id();
+        let mut st = unpoison(self.st.lock());
+        match st.thread {
+            None => {
+                *st = Owner {
+                    thread: Some(me),
+                    depth: 1,
+                };
+                true
+            }
+            Some(o) if o == me => {
+                st.depth += 1;
+                true
+            }
+            _ => false,
+        }
+    }
+    pub fn lock(&self) -> RecursiveGuard<'_> {
+        self.acquire();
+        Guard::locked(self)
+    }
+    pub fn try_lock(&self) -> Option<RecursiveGuard<'_>> {
+        self.try_acquire().then(|| Guard::locked(self))
+    }
+    /// Raw lock for the libevent lock callbacks (`lock_lock`), as `Mutex::lock_raw`.
+    pub unsafe fn lock_raw(&self) {
+        self.acquire();
+    }
+    pub unsafe fn unlock_raw(&self) {
+        self.release();
+    }
+    pub unsafe fn try_lock_raw(&self) -> bool {
+        self.try_acquire()
+    }
+}
+
+impl RawLock for RecursiveMutex {
     fn acquire(&self) {
         let me = thread::current().id();
         let mut st = unpoison(self.st.lock());
         loop {
-            match st.0 {
+            match st.thread {
                 None => {
-                    *st = (Some(me), 1);
+                    *st = Owner {
+                        thread: Some(me),
+                        depth: 1,
+                    };
                     return;
                 }
                 Some(o) if o == me => {
-                    st.1 += 1;
+                    st.depth += 1;
                     return;
                 }
                 _ => st = unpoison(self.cv.wait(st)),
             }
         }
     }
-    fn try_acquire(&self) -> bool {
-        let me = thread::current().id();
-        let mut st = unpoison(self.st.lock());
-        match st.0 {
-            None => {
-                *st = (Some(me), 1);
-                true
-            }
-            Some(o) if o == me => {
-                st.1 += 1;
-                true
-            }
-            _ => false,
-        }
-    }
     fn release(&self) {
         let mut st = unpoison(self.st.lock());
-        st.1 -= 1;
-        if st.1 == 0 {
-            st.0 = None;
+        st.depth -= 1;
+        if st.depth == 0 {
+            st.thread = None;
             self.cv.notify_one();
         }
     }
-    pub fn lock(&self) -> RecursiveGuard<'_> {
-        self.acquire();
-        RecursiveGuard {
-            m: self,
-            held: true,
-        }
-    }
-    pub fn try_lock(&self) -> Option<RecursiveGuard<'_>> {
-        self.try_acquire().then(|| RecursiveGuard {
-            m: self,
-            held: true,
-        })
-    }
 }
 
-impl RecursiveGuard<'_> {
-    pub fn owns_lock(&self) -> bool {
-        self.held
-    }
-    pub fn unlock(&mut self) {
-        if self.held {
-            self.m.release();
-            self.held = false;
-        }
-    }
-    pub fn relock(&mut self) {
-        if !self.held {
-            self.m.acquire();
-            self.held = true;
-        }
-    }
-}
-
-impl Drop for RecursiveGuard<'_> {
-    fn drop(&mut self) {
-        self.unlock();
-    }
-}
-
-/// `std::unique_lock<std::recursive_mutex>` that owns a clone of the mutex's `Arc` instead of a borrow (UNS-02, D-080):
-/// a session-wide guard must not keep a shared borrow of the object that owns the mutex alive, because that object is
-/// also reached through `&mut` receivers while the guard lives; the `Arc` keeps the mutex alive for the guard's life.
-pub struct RecursiveRawGuard {
-    m: sync::Arc<RecursiveMutex>,
-    held: bool,
-}
-
-impl RecursiveRawGuard {
+impl Guard<sync::Arc<RecursiveMutex>> {
     /// Locks `m` and returns the guard.
     pub fn new(m: sync::Arc<RecursiveMutex>) -> Self {
         m.acquire();
-        RecursiveRawGuard { m, held: true }
-    }
-    pub fn owns_lock(&self) -> bool {
-        self.held
-    }
-    pub fn unlock(&mut self) {
-        if self.held {
-            self.m.release();
-            self.held = false;
-        }
-    }
-    pub fn relock(&mut self) {
-        if !self.held {
-            self.m.acquire();
-            self.held = true;
-        }
-    }
-}
-
-impl Drop for RecursiveRawGuard {
-    fn drop(&mut self) {
-        self.unlock();
+        Guard::locked(m)
     }
 }
 
@@ -408,10 +411,18 @@ pub fn lock_all<'a, A: Lockable, B: Lockable>(a: &'a A, b: &'a B) -> (A::Guard<'
     }
 }
 
-struct PState<T> {
-    value: Option<T>,
-    done: bool,
-    broken: bool,
+/// The state of a promise/future pair: `Taken` is a value that `Future::get` has moved out.
+enum PState<T> {
+    Pending,
+    Ready(T),
+    Taken,
+    Broken,
+}
+
+impl<T> PState<T> {
+    fn is_done(&self) -> bool {
+        !matches!(self, PState::Pending)
+    }
 }
 type Shared<T> = sync::Arc<(sync::Mutex<PState<T>>, sync::Condvar)>;
 
@@ -435,14 +446,7 @@ impl<T> Default for Promise<T> {
 impl<T> Promise<T> {
     pub fn new() -> Self {
         Promise {
-            sh: sync::Arc::new((
-                sync::Mutex::new(PState {
-                    value: None,
-                    done: false,
-                    broken: false,
-                }),
-                sync::Condvar::new(),
-            )),
+            sh: sync::Arc::new((sync::Mutex::new(PState::Pending), sync::Condvar::new())),
             future_taken: false,
         }
     }
@@ -455,9 +459,8 @@ impl<T> Promise<T> {
     }
     pub fn set_value(&mut self, v: T) {
         let mut st = unpoison(self.sh.0.lock());
-        assert!(!st.done, "promise already satisfied");
-        st.value = Some(v);
-        st.done = true;
+        assert!(!st.is_done(), "promise already satisfied");
+        *st = PState::Ready(v);
         self.sh.1.notify_all();
     }
 }
@@ -465,9 +468,8 @@ impl<T> Promise<T> {
 impl<T> Drop for Promise<T> {
     fn drop(&mut self) {
         let mut st = unpoison(self.sh.0.lock());
-        if !st.done {
-            st.done = true;
-            st.broken = true;
+        if !st.is_done() {
+            *st = PState::Broken;
             self.sh.1.notify_all();
         }
     }
@@ -478,18 +480,25 @@ impl<T> Future<T> {
     pub fn get(self) -> T {
         self.wait();
         let mut st = unpoison(self.sh.0.lock());
-        assert!(!st.broken, "broken promise");
-        st.value.take().expect("value already taken")
+        assert!(!matches!(*st, PState::Broken), "broken promise");
+        match std::mem::replace(&mut *st, PState::Taken) {
+            PState::Ready(v) => v,
+            _ => panic!("value already taken"),
+        }
     }
     pub fn wait(&self) {
         let st = unpoison(self.sh.0.lock());
-        drop(unpoison(self.sh.1.wait_while(st, |s| !s.done)));
+        drop(unpoison(self.sh.1.wait_while(st, |s| !s.is_done())));
     }
     /// True when ready within `d`.
     pub fn wait_for(&self, d: impl ChronoDuration) -> bool {
         let st = unpoison(self.sh.0.lock());
-        let (st, _) = unpoison(self.sh.1.wait_timeout_while(st, d.to_std(), |s| !s.done));
-        st.done
+        let (st, _) = unpoison(
+            self.sh
+                .1
+                .wait_timeout_while(st, d.to_std(), |s| !s.is_done()),
+        );
+        st.is_done()
     }
 }
 
@@ -798,38 +807,5 @@ mod tests {
     #[test]
     fn async_drop_ignores_task_panic() {
         drop(async_launch(|| -> i32 { panic!("task") }));
-    }
-}
-
-impl Condvar {
-    // [deviation: shim.conc.001]
-    /// `std::condition_variable_any::wait` on a recursive mutex: releases it, waits for a notify, takes it back.
-    pub fn wait_any(&self, lock: &RecursiveMutex) {
-        let seen = *unpoison(self.generation.lock());
-        lock.release();
-        self.park_end(seen, None);
-        lock.acquire();
-    }
-    /// As `wait_any` with a timeout; returns `true` when notified, `false` when the duration passed.
-    pub fn wait_any_for(&self, lock: &RecursiveMutex, d: impl ChronoDuration) -> bool {
-        let seen = *unpoison(self.generation.lock());
-        lock.release();
-        self.park_end(seen, Some(d.to_std()));
-        let notified = *unpoison(self.generation.lock()) != seen;
-        lock.acquire();
-        notified
-    }
-}
-
-impl RecursiveMutex {
-    /// Raw lock for the libevent lock callbacks (`lock_lock`), as `Mutex::lock_raw`.
-    pub unsafe fn lock_raw(&self) {
-        self.acquire();
-    }
-    pub unsafe fn unlock_raw(&self) {
-        self.release();
-    }
-    pub unsafe fn try_lock_raw(&self) -> bool {
-        self.try_acquire()
     }
 }

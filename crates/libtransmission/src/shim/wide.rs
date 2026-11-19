@@ -31,10 +31,7 @@ impl<const BITS: usize> UintWide<BITS> {
     const LIMBS: usize = BITS.div_ceil(64);
 
     pub fn from_u64(v: u64) -> Self {
-        let mut s = Self::default();
-        s.limbs[0] = v;
-        s.mask_top();
-        s
+        Self::from(v)
     }
 
     /// Parses `0x...` (or bare) hexadecimal; digits beyond `BITS` bits are dropped.
@@ -106,14 +103,17 @@ impl<const BITS: usize> Default for UintWide<BITS> {
 
 impl<const BITS: usize> From<u64> for UintWide<BITS> {
     fn from(v: u64) -> Self {
-        Self::from_u64(v)
+        let mut s = Self::default();
+        s.limbs[0] = v;
+        s.mask_top();
+        s
     }
 }
 
 impl<const BITS: usize> ShlAssign<usize> for UintWide<BITS> {
     fn shl_assign(&mut self, n: usize) {
         if n >= BITS {
-            self.limbs.iter_mut().for_each(|l| *l = 0);
+            self.limbs.fill(0);
             return;
         }
         let (words, bits) = (n / 64, n % 64);
@@ -137,7 +137,7 @@ impl<const BITS: usize> ShlAssign<usize> for UintWide<BITS> {
 impl<const BITS: usize> ShrAssign<usize> for UintWide<BITS> {
     fn shr_assign(&mut self, n: usize) {
         if n >= BITS {
-            self.limbs.iter_mut().for_each(|l| *l = 0);
+            self.limbs.fill(0);
             return;
         }
         let (words, bits) = (n / 64, n % 64);
@@ -207,7 +207,7 @@ fn trim(v: &mut Vec<u64>) {
 /// `out = a * b` (schoolbook); `out.len() >= a.len() + b.len()`, every limb of `out` is
 /// overwritten.
 fn mul_into(a: &[u64], b: &[u64], out: &mut [u64]) {
-    out.iter_mut().for_each(|l| *l = 0);
+    out.fill(0);
     for (i, &x) in a.iter().enumerate() {
         let mut carry = 0u128;
         for (j, &y) in b.iter().enumerate() {
@@ -304,7 +304,7 @@ fn rem_in_place(u: &mut [u64], m: &[u64], v: &mut [u64]) {
             u[i] = (u[i] >> s) | (u[i + 1] << (64 - s));
         }
     }
-    u[n..].iter_mut().for_each(|l| *l = 0);
+    u[n..].fill(0);
 }
 
 /// `math::wide_integer::powm(b, p, m)`: `(b ^ p) mod m`.

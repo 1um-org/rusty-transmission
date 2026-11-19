@@ -474,37 +474,50 @@ macro_rules! EXPECT_STREQ { ($a:expr, $b:expr $(; $($m:expr),+ $(,)?)?) => { $cr
 #[macro_export]
 macro_rules! ASSERT_STREQ { ($a:expr, $b:expr $(; $($m:expr),+ $(,)?)?) => { $crate::__gt_streq!(true, $a, $b, [$($($m),+)?], { return; }) }; }
 
-fn biased64(x: f64) -> u64 {
-    let b = x.to_bits();
-    if b & (1 << 63) != 0 {
-        (!b).wrapping_add(1)
-    } else {
-        (1 << 63) | b
-    }
-}
-fn biased32(x: f32) -> u32 {
-    let b = x.to_bits();
-    if b & (1 << 31) != 0 {
-        (!b).wrapping_add(1)
-    } else {
-        (1 << 31) | b
-    }
+/// A float as an unsigned integer that orders like the float (gtest's sign-and-magnitude to biased form).
+trait Biased: Copy {
+    type Bits: Copy;
+    fn is_nan_(self) -> bool;
+    fn biased(self) -> Self::Bits;
+    fn ulps_apart(a: Self::Bits, b: Self::Bits) -> u64;
 }
 
+macro_rules! impl_biased {
+    ($f:ty, $u:ty, $sign:expr) => {
+        impl Biased for $f {
+            type Bits = $u;
+            fn is_nan_(self) -> bool {
+                self.is_nan()
+            }
+            fn biased(self) -> $u {
+                let b = self.to_bits();
+                if b & $sign != 0 {
+                    (!b).wrapping_add(1)
+                } else {
+                    $sign | b
+                }
+            }
+            fn ulps_apart(a: $u, b: $u) -> u64 {
+                a.abs_diff(b) as u64
+            }
+        }
+    };
+}
+impl_biased!(f64, u64, 1u64 << 63);
+impl_biased!(f32, u32, 1u32 << 31);
+
 /// gtest `AlmostEquals`: within 4 ULPs, NaN never equal.
-pub fn double_almost_eq(a: f64, b: f64) -> bool {
-    if a.is_nan() || b.is_nan() {
+fn almost_eq<F: Biased>(a: F, b: F) -> bool {
+    if a.is_nan_() || b.is_nan_() {
         return false;
     }
-    let (x, y) = (biased64(a), biased64(b));
-    x.abs_diff(y) <= 4
+    F::ulps_apart(a.biased(), b.biased()) <= 4
+}
+pub fn double_almost_eq(a: f64, b: f64) -> bool {
+    almost_eq(a, b)
 }
 pub fn float_almost_eq(a: f32, b: f32) -> bool {
-    if a.is_nan() || b.is_nan() {
-        return false;
-    }
-    let (x, y) = (biased32(a), biased32(b));
-    x.abs_diff(y) <= 4
+    almost_eq(a, b)
 }
 
 #[macro_export]

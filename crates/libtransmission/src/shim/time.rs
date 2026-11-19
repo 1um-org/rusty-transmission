@@ -14,6 +14,16 @@ pub(crate) const fn sat(ns: i128) -> i64 {
     }
 }
 
+/// A `std::time::Duration` as saturated nanoseconds.
+fn sat_duration(d: std::time::Duration) -> i64 {
+    sat(d.as_nanos() as i128)
+}
+
+/// A chrono duration as saturated nanoseconds.
+fn sat_nanos(d: impl ChronoDuration) -> i64 {
+    sat(d.as_nanos_i128())
+}
+
 /// Integer-period duration types.
 pub trait ChronoDuration: Copy {
     const NANOS_PER_TICK: i128;
@@ -45,8 +55,8 @@ macro_rules! durations {
         }
         impl ChronoDuration for $name {
             const NANOS_PER_TICK: i128 = $nanos;
-            fn count_i64(self) -> i64 { self.0 }
-            fn from_count(c: i64) -> Self { $name(c) }
+            fn count_i64(self) -> i64 { self.count() }
+            fn from_count(c: i64) -> Self { Self(c) }
         }
         // SHIM-B13: every operator saturates (debug and release agree; no panic, no wrap).
         impl Add for $name { type Output = Self; fn add(self, r: Self) -> Self { $name(self.0.saturating_add(r.0)) } }
@@ -123,13 +133,13 @@ const STEADY_BASE_NS: i64 = 86_400 * 1_000_000_000;
 
 fn steady_nanos() -> i64 {
     let origin = *STEADY_ORIGIN.get_or_init(std::time::Instant::now);
-    STEADY_BASE_NS.saturating_add(sat(origin.elapsed().as_nanos() as i128))
+    STEADY_BASE_NS.saturating_add(sat_duration(origin.elapsed()))
 }
 
 fn system_nanos() -> i64 {
     match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-        Ok(d) => sat(d.as_nanos() as i128),
-        Err(e) => -sat(e.duration().as_nanos() as i128),
+        Ok(d) => sat_duration(d),
+        Err(e) => -sat_duration(e.duration()),
     }
 }
 
@@ -191,7 +201,7 @@ impl<C> time_point<C> {
     /// `time_point{duration}`.
     pub fn new(d: impl ChronoDuration) -> Self {
         time_point {
-            ns: sat(d.as_nanos_i128()),
+            ns: sat_nanos(d),
             _c: PhantomData,
         }
     }
@@ -204,7 +214,7 @@ impl<C, D: ChronoDuration> Add<D> for time_point<C> {
     type Output = Self;
     fn add(self, d: D) -> Self {
         time_point {
-            ns: self.ns.saturating_add(sat(d.as_nanos_i128())),
+            ns: self.ns.saturating_add(sat_nanos(d)),
             _c: PhantomData,
         }
     }
@@ -213,7 +223,7 @@ impl<C, D: ChronoDuration> Sub<D> for time_point<C> {
     type Output = Self;
     fn sub(self, d: D) -> Self {
         time_point {
-            ns: self.ns.saturating_sub(sat(d.as_nanos_i128())),
+            ns: self.ns.saturating_sub(sat_nanos(d)),
             _c: PhantomData,
         }
     }
@@ -226,12 +236,12 @@ impl<C> Sub<time_point<C>> for time_point<C> {
 }
 impl<C, D: ChronoDuration> AddAssign<D> for time_point<C> {
     fn add_assign(&mut self, d: D) {
-        self.ns = self.ns.saturating_add(sat(d.as_nanos_i128()));
+        self.ns = self.ns.saturating_add(sat_nanos(d));
     }
 }
 impl<C, D: ChronoDuration> SubAssign<D> for time_point<C> {
     fn sub_assign(&mut self, d: D) {
-        self.ns = self.ns.saturating_sub(sat(d.as_nanos_i128()));
+        self.ns = self.ns.saturating_sub(sat_nanos(d));
     }
 }
 

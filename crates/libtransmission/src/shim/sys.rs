@@ -86,32 +86,36 @@ pub const INET_ADDRSTRLEN: i32 = 16;
 /// `INET6_ADDRSTRLEN` from glibc `netinet/in.h` (D-039).
 pub const INET6_ADDRSTRLEN: i32 = 46;
 
+fn ipv6(a: &libc::in6_addr) -> std::net::Ipv6Addr {
+    std::net::Ipv6Addr::from(a.s6_addr)
+}
+
 /// `IN6_IS_ADDR_UNSPECIFIED(a)` from glibc `netinet/in.h` (function-like macro, D-039).
 #[allow(non_snake_case)]
 pub fn IN6_IS_ADDR_UNSPECIFIED(a: &libc::in6_addr) -> bool {
-    a.s6_addr == [0u8; 16]
+    ipv6(a).is_unspecified()
 }
 
 /// `IN6_IS_ADDR_LOOPBACK(a)` from glibc `netinet/in.h` (function-like macro, D-039).
 #[allow(non_snake_case)]
 pub fn IN6_IS_ADDR_LOOPBACK(a: &libc::in6_addr) -> bool {
-    a.s6_addr[..15] == [0u8; 15] && a.s6_addr[15] == 1
+    ipv6(a).is_loopback()
 }
 
 /// `IN6_IS_ADDR_MULTICAST(a)` from glibc `netinet/in.h` (function-like macro, D-039).
 #[allow(non_snake_case)]
 pub fn IN6_IS_ADDR_MULTICAST(a: &libc::in6_addr) -> bool {
-    a.s6_addr[0] == 0xff
+    ipv6(a).is_multicast()
 }
 
 /// `IN6_IS_ADDR_LINKLOCAL(a)` from glibc `netinet/in.h` (function-like macro, D-039).
 #[allow(non_snake_case)]
 pub fn IN6_IS_ADDR_LINKLOCAL(a: &libc::in6_addr) -> bool {
-    a.s6_addr[0] == 0xfe && (a.s6_addr[1] & 0xc0) == 0x80
+    ipv6(a).is_unicast_link_local()
 }
 
 /// `IN6_IS_ADDR_V4MAPPED(a)` from glibc `netinet/in.h` (function-like macro, D-039).
 #[allow(non_snake_case)]
 pub fn IN6_IS_ADDR_V4MAPPED(a: &libc::in6_addr) -> bool {
-    a.s6_addr[..10] == [0u8; 10] && a.s6_addr[10] == 0xff && a.s6_addr[11] == 0xff
+    ipv6(a).to_ipv4_mapped().is_some()
 }

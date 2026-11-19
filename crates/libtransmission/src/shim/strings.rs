@@ -317,28 +317,27 @@ impl SvNeedle for [u8] {
     }
 }
 
+/// `SvNeedle` for a type that is a byte string through `self[..]`.
+macro_rules! needle_via_slice {
+    () => {
+        fn find_in(&self, hay: &[u8]) -> Option<usize> {
+            self[..].find_in(hay)
+        }
+        fn is_prefix_of(&self, hay: &[u8]) -> bool {
+            hay.starts_with(self)
+        }
+        fn is_suffix_of(&self, hay: &[u8]) -> bool {
+            hay.ends_with(self)
+        }
+    };
+}
+
 impl<const N: usize> SvNeedle for [u8; N] {
-    fn find_in(&self, hay: &[u8]) -> Option<usize> {
-        self[..].find_in(hay)
-    }
-    fn is_prefix_of(&self, hay: &[u8]) -> bool {
-        hay.starts_with(self)
-    }
-    fn is_suffix_of(&self, hay: &[u8]) -> bool {
-        hay.ends_with(self)
-    }
+    needle_via_slice!();
 }
 
 impl SvNeedle for Vec<u8> {
-    fn find_in(&self, hay: &[u8]) -> Option<usize> {
-        self[..].find_in(hay)
-    }
-    fn is_prefix_of(&self, hay: &[u8]) -> bool {
-        hay.starts_with(self)
-    }
-    fn is_suffix_of(&self, hay: &[u8]) -> bool {
-        hay.ends_with(self)
-    }
+    needle_via_slice!();
 }
 
 impl<T: SvNeedle + ?Sized> SvNeedle for &T {
@@ -369,30 +368,36 @@ pub fn sv_ends_with<N: SvNeedle + ?Sized>(sv: &[u8], needle: &N) -> bool {
 /// `std::string_view::npos`.
 pub const SV_NPOS: usize = usize::MAX;
 
+/// The shared scan of the four `find_*_of` functions: the first or last byte of `sv` that is (`in_set`) or is not
+/// in `chars`, or `npos`.
+fn find_in_set(sv: &[u8], chars: &[u8], in_set: bool, last: bool) -> usize {
+    let hit = |b: &u8| chars.contains(b) == in_set;
+    let at = if last {
+        sv.iter().rposition(hit)
+    } else {
+        sv.iter().position(hit)
+    };
+    at.unwrap_or(SV_NPOS)
+}
+
 /// `sv.find_first_of(chars)`: index of the first byte of `sv` that is in `chars`, or `npos`.
 pub fn sv_find_first_of(sv: &[u8], chars: &[u8]) -> usize {
-    sv.iter().position(|b| chars.contains(b)).unwrap_or(SV_NPOS)
+    find_in_set(sv, chars, true, false)
 }
 
 /// `sv.find_first_not_of(chars)`: index of the first byte of `sv` that is not in `chars`, or `npos`.
 pub fn sv_find_first_not_of(sv: &[u8], chars: &[u8]) -> usize {
-    sv.iter()
-        .position(|b| !chars.contains(b))
-        .unwrap_or(SV_NPOS)
+    find_in_set(sv, chars, false, false)
 }
 
 /// `sv.find_last_of(chars)`: index of the last byte of `sv` that is in `chars`, or `npos`.
 pub fn sv_find_last_of(sv: &[u8], chars: &[u8]) -> usize {
-    sv.iter()
-        .rposition(|b| chars.contains(b))
-        .unwrap_or(SV_NPOS)
+    find_in_set(sv, chars, true, true)
 }
 
 /// `sv.find_last_not_of(chars)`: index of the last byte of `sv` that is not in `chars`, or `npos`.
 pub fn sv_find_last_not_of(sv: &[u8], chars: &[u8]) -> usize {
-    sv.iter()
-        .rposition(|b| !chars.contains(b))
-        .unwrap_or(SV_NPOS)
+    find_in_set(sv, chars, false, true)
 }
 
 extern "C" {
