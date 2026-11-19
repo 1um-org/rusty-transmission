@@ -1412,8 +1412,8 @@ pub fn torrent_ptr(&self) -> *mut tr_torrent {
 }
 // [gap: Rust-only] RW-20 step 2: the tier's torrent as a shared reference (one unsafe instead of one per read); callers must not hold it across a call that writes the torrent
 pub fn torrent(&self) -> &tr_torrent {
-    // SAFETY: the tier is dropped before its torrent leaves the session, so the lookup finds the live torrent, as upstream requires
-    unsafe { &*self.torrent_ptr() }
+    // SAFETY: the tier is dropped before its torrent leaves the session, so the lookup finds the live torrent, as upstream requires; a failed lookup panics instead of dereferencing null
+    unsafe { self.torrent_ptr().as_ref() }.expect("torrent of tier")
 }
 pub fn buildLogName(&self) -> Vec<u8> {
 //|         auto const* const tracker = currentTracker();
@@ -1806,11 +1806,6 @@ impl tr_announcer_impl {
 fn torrent_announcer_of(tor: &tr_torrent) -> Option<&tr_torrent_announcer> {
     // SAFETY: the session and its announcer are live while the torrent is; announcer state is touched on the session thread only, and the entry is a Box that stays put until removeTorrent/resetTorrent
     unsafe { announcer_impl_of(tor.session).and_then(|imp| (*imp).torrents_.get(&tor.id()).map(|b| &**b)) }
-}
-// [gap: Rust-only] RW-20 rest: as above, the exclusive view for the torrent-facing functions (they hold no other reference into the announcer)
-fn torrent_announcer_mut_of(tor: &tr_torrent) -> Option<&mut tr_torrent_announcer> {
-    // SAFETY: as torrent_announcer_of; the caller uses the returned reference without re-entering the announcer
-    torrent_announcer_ptr(tor).map(|p| unsafe { &mut *p })
 }
 // [gap: Rust-only] RW-20 rest: the same entry as a raw pointer, for the callback dispatch, which holds `&mut tr_torrent` at the same time
 fn torrent_announcer_ptr(tor: &tr_torrent) -> Option<*mut tr_torrent_announcer> {
@@ -2357,7 +2352,9 @@ return ta.unwrap().getTier(tier_id);
 // [gap: Rust-only] RW-20 step 2: the one place that turns a live torrent's announcer into `&mut` tiers for the torrent-facing functions, so they take `&tr_torrent`
 fn for_each_tier_mut(tor: &tr_torrent, mut f: impl FnMut(&mut tr_tier)) {
     // announcer state is touched on the session thread only and `f` holds no other reference to the tiers
-    for tier in torrent_announcer_mut_of(tor).expect("torrent_announcer is set while the torrent is live").tiers.iter_mut() {
+    let ta = torrent_announcer_ptr(tor).expect("torrent_announcer is set while the torrent is live");
+    // SAFETY: ta is the entry's Box, live until removeTorrent/resetTorrent, which `f` does not call; the exclusive borrow lasts for this walk only
+    for tier in unsafe { &mut *ta }.tiers.iter_mut() {
         f(tier);
     }
 }
@@ -3344,7 +3341,7 @@ return val;
 //|     // the tiers are effectively equal priority, but add an arbitrary
 //|     // differentiation because ptrArray sorted mode hates equal items.
 //|     return tr_compare_3way(a, b);
-// RW-20 rest: the tiers' addresses, as upstream compares its pointers (this compared the addresses of the two parameters, a constant order)
+// RW-20 rest: the tiers' addresses, as upstream compares its pointers; no behaviour change (the old `*const tr_tier` parameters compared the same addresses), the cast now goes through `&tr_tier`
 return tr_compare_3way(&(a as *const tr_tier), &(b as *const tr_tier));
 //| }
 }

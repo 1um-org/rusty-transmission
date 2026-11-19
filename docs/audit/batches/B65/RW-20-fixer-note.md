@@ -12,7 +12,7 @@ Tests: bug23 helpers look the announcer up by id; `rw20_stop_flush_at_shutdown` 
 announce/scrape/flushCloseMessages/upkeep/startShutdown/onAnnounceDone/onScrapeDone keep the raw `*mut tr_announcer_impl` receiver. The UDP transport can answer synchronously (`tau_tracker::upkeep` timeouts and failures call the stored response callbacks, which call onAnnounceDone/onScrapeDone), and onAnnounceDone/onScrapeDone dispatch torrent callbacks that re-enter the announcer (manual announce, removeTorrent). An `&mut self` receiver would be a live protected `&mut` across those re-entries. Safe `&mut self` there needs the deferred transport-callback redesign (transport completion queued and drained after the call returns); that changes timing, so left. Home: later unit (RW-21 UDP / announcer R2 tick design).
 
 ## Behaviour
-- compareAnnounceTiers tie-break (all four keys equal): it compared the addresses of the two *parameters* (a constant order, `sort_unstable_by` then saw an inconsistent order). Now the tier addresses, as upstream compares its pointers. Only hits exact ties among tiers; needs a DEV row.
+- compareAnnounceTiers tie-break (all four keys equal): no behaviour change, no DEV row. `tr_compare_3way<T: PartialOrd>(&T,&T)` on the old `*const tr_tier` parameters already compared the tier addresses; the new code compares the same `Box<tr_tier>` addresses, the cast now goes through `&tr_tier`. (Review 1 item 1 corrected the earlier claim.)
 - tierAnnounce/onScrapeDone: a tier or torrent entry that disappeared before use is skipped (was a dangling pointer use).
 - `tr_announcerNextManualAnnounce`/CanManualAnnounce/TrackerCount/Tracker still `expect` an announcer for the torrent (as before; now also panics after removeTorrent instead of null-deref).
 
@@ -23,3 +23,10 @@ announcer.rs 102 -> 82 (-20); torrent.rs 170 -> 170; session.rs 460 -> 460; test
 - before (unchanged code + scrape seam): `ci-logs/gr-B65-RW20-before.log` rw20b 3 passed; after: `ci-logs/gr-B65-RW20-after.log` 3 passed.
 - `cargo test -p libtransmission --lib announce`: 89 passed, 1 ignored; `announcer` 46 passed; `bug40` 6; `phase6_announcer` 6; `--doc announcer` 10; (`ci-logs/test-B65-RW20.log`, `test-B65-RW20-announcer.log`).
 - `cargo check --workspace --all-targets`, `clippy -D warnings`, `fmt --check` clean (`ci-logs/*-B65-RW20.log`). Not run: Miri, devcheck, GS/GRPC (COORD gates).
+
+## Review round 1 (fix1)
+- Item 1: comment and Behaviour text above corrected (no behaviour change).
+- Item 2: `torrent_announcer_mut_of` (safe fn, `&mut` from `&`) removed; `for_each_tier_mut` (its only caller) takes `torrent_announcer_ptr` and has one `unsafe { &mut *ta }` with a SAFETY comment. Unsafe sites in announcer.rs: 82 before, 82 after (one fn body unsafe moved from helper into the walk).
+- Item a: `tier.torrent()` now `.as_ref().expect("torrent of tier")` on `torrent_ptr()`, a failed lookup panics instead of UB.
+- Item b: tests/rw20b_regress.rs re-fetches `rw20b_announcer(tor)` after each `tr_announcerNextManualAnnounce` call; the manual-announce line asserts `tr_announcerCanManualAnnounce` directly (`can`) (strengthening only).
+- Leave (not done): item 3 raw receivers (sound reason in "Not done" above; possible later step: `startShutdown`/`flushCloseMessages` `&mut self` if UDP announce only queues); item d, tierAnnounce key reused after a resetTorrent between collect and use (rare; was UB, now an assert at worst).

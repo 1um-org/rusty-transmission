@@ -193,16 +193,21 @@ TEST_F!(SessionTest, rw20b_torrent_facing_lookups, |this| {
     let session = rw20b_ref(tor).session;
     {
         let _lock = rw20b_ref(session).session_lock();
-        let ta = rw20b_announcer(tor);
-        for tier in ta.tiers.iter_mut() {
+        for tier in rw20b_announcer(tor).tiers.iter_mut() {
             tier.isRunning = false;
         }
         EXPECT_EQ!(-1, tr_announcerNextManualAnnounce(torr(tor)));
-        ta.tiers[1].isRunning = true;
-        ta.tiers[1].manualAnnounceAllowedAt = 4242;
+        {
+            let ta = rw20b_announcer(tor);
+            ta.tiers[1].isRunning = true;
+            ta.tiers[1].manualAnnounceAllowedAt = 4242;
+        }
         EXPECT_EQ!(4242, tr_announcerNextManualAnnounce(torr(tor)));
-        EXPECT_FALSE!(tr_announcerCanManualAnnounce(torr(tor)) && !torr(tor).is_running());
-        ta.tiers[1].isRunning = false;
+        let can = tr_announcerCanManualAnnounce(torr(tor));
+        if !torr(tor).is_running() {
+            EXPECT_FALSE!(can);
+        }
+        rw20b_announcer(tor).tiers[1].isRunning = false;
     }
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
