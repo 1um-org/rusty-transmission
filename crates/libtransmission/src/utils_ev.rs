@@ -178,6 +178,8 @@ pub mod evhelpers__2 {
 //|     {
     if let Some(evbase) = evbase {
 //|         event_base_free(evbase);
+    // RW-31b: the timer bridge of this base frees its events and is forgotten before the base goes
+    crate::timer_ev::Bridge::release_base(evbase as *mut event_base);
     // SAFETY: evbase is a live event_base owned by the guard that calls this deleter; libevent contract.
     unsafe { event_base_free(evbase as *mut event_base) };
 //|     }

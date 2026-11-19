@@ -997,3 +997,96 @@ TEST_F!(TimerTest, RW31_staleQueueEntriesAreCompacted, |this| {
         EXPECT_TRUE!(bridge.queued_for_test() <= 6); // two live timers: at most four stale entries
     }
 });
+
+// RW-31b second review: a non-loop thread that removes the last armed timer / the last socket watch while the loop thread is inside a
+// bridge callback must not deadlock (libevent's event_del waits for a running callback; the bridge must not hold its state lock then).
+// The loop runs on its own thread and the test thread is the watchdog: a deadlock fails the test (process exit) instead of hanging the suite.
+fn rw31_watchdog(rx: &std::sync::mpsc::Receiver<()>, what: &str) {
+    if rx.recv_timeout(std::time::Duration::from_secs(10)).is_err() {
+        eprintln!("RW31 watchdog: {what} deadlocked");
+        std::process::exit(1);
+    }
+}
+fn rw31_loop_thread(base: usize, finished: std::sync::Arc<std::sync::atomic::AtomicBool>) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        waitFor__3(base as *mut event_base, &mut || finished.load(std::sync::atomic::Ordering::SeqCst), milliseconds(30_000));
+    })
+}
+
+TEST_F!(TimerTest, RW31_dropLastArmedTimerWhileLoopRunsCallback, |this| {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let base = this.evbase_.get() as usize;
+    let in_callback = Arc::new(AtomicBool::new(false));
+    let finished = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = std::sync::mpsc::channel();
+    let in2 = in_callback.clone();
+    let dropper = std::thread::spawn(move || {
+        let mut maker = EvTimerMaker::new(base as *mut event_base);
+        let mut t1 = maker.create().unwrap();
+        let in3 = in2.clone();
+        t1.set_callback(Box::new(move || {
+            in3.store(true, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }));
+        let mut t2 = maker.create().unwrap();
+        t2.set_callback(Box::new(|| {}));
+        t2.start_single_shot(milliseconds(60_000)); // the last armed timer once t1 has fired
+        t1.start_single_shot(milliseconds(10));
+        while !in2.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        drop(t2); // the loop thread is inside on_timeout
+        drop(t1);
+        let _ = tx.send(());
+    });
+    let looper = rw31_loop_thread(base, finished.clone());
+    rw31_watchdog(&rx, "dropping the last armed timer");
+    finished.store(true, Ordering::SeqCst);
+    looper.join().unwrap();
+    dropper.join().unwrap();
+});
+
+TEST_F!(TimerTest, RW31_dropLastFdWatchWhileLoopRunsCallback, |this| {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    let base = this.evbase_.get() as usize;
+    let a = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let b = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    let fd_a = std::os::fd::AsRawFd::as_raw_fd(&a);
+    let fd_b = std::os::fd::AsRawFd::as_raw_fd(&b);
+    let in_callback = Arc::new(AtomicBool::new(false));
+    let finished = Arc::new(AtomicBool::new(false));
+    // the callback of `a` drops its own watch (on the loop thread: no wait), then runs long; `b` is then the last watch
+    let slot: Arc<Mutex<Option<FdWatch>>> = Arc::new(Mutex::new(None));
+    let (slot2, in2) = (slot.clone(), in_callback.clone());
+    let watch_a = FdWatch::new(
+        base as *mut event_base,
+        fd_a,
+        Box::new(move |_| {
+            let mine = slot2.lock().unwrap().take();
+            drop(mine);
+            in2.store(true, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(400));
+        }),
+    );
+    EXPECT_TRUE!(watch_a.is_some());
+    *slot.lock().unwrap() = watch_a;
+    let watch_b = FdWatch::new(base as *mut event_base, fd_b, Box::new(|_| {})).unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let in3 = in_callback.clone();
+    let dropper = std::thread::spawn(move || {
+        while !in3.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        drop(watch_b); // the loop thread is inside on_poll
+        let _ = tx.send(());
+    });
+    let looper = rw31_loop_thread(base, finished.clone());
+    let sender = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    sender.send_to(b"x", a.local_addr().unwrap()).unwrap();
+    rw31_watchdog(&rx, "dropping the last fd watch");
+    finished.store(true, Ordering::SeqCst);
+    looper.join().unwrap();
+    dropper.join().unwrap();
+});

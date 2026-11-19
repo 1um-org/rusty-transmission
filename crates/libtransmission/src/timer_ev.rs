@@ -457,7 +457,7 @@ impl EvTimerMaker {
 // - ONE persistent libevent EV_READ event on the mio Poll's epoll fd (added only while sockets are registered). When it fires the Bridge
 //   polls with a zero timeout and calls each ready socket's closure. mio is edge-triggered, so after each callback the socket is
 //   re-registered, which makes epoll report it again while it is still readable: the level-triggered behaviour of EV_READ|EV_PERSIST.
-// - ONE libevent timer event, re-armed (under the state lock, through libevent's own thread-safe event_add) to the earliest deadline of a
+// - ONE libevent timer event, re-armed (under the state lock: event_add never waits, and the delete is event_del_noblock) to the earliest deadline of a
 //   BinaryHeap queue. When it fires, every timer whose deadline has passed runs in (deadline, arming order) order, on the loop thread.
 //   A timer armed inside a callback waits for the next round, as in libevent.
 // - Like libevent's event_del, disarm (stop, drop) and remove_source from a thread other than the one running that very callback wait
@@ -469,15 +469,24 @@ use std::thread::ThreadId;
 fn lk<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
-// event_add (Some: with an optional timeout) or event_del (None) on an event the bridge owns; returns the event_add result
+// libevent's non-blocking event_del (event.h): like event_del but never waits for a running callback of the event. Plain event_del on a
+// lock-enabled base waits for the loop thread to finish the event's callback, and that callback needs the bridge state lock the caller holds.
+extern "C" {
+    fn event_del_noblock(ev: *mut event) -> std::ffi::c_int;
+}
+// event_add (Some: with an optional timeout) or event_del_noblock (None) on an event the bridge owns; returns the event_add result.
+// A no-op once the events are gone (Bridge::release_base).
 fn ev_ctl(ev: &AtomicPtr<event>, add: Option<Option<libc::timeval>>) -> i32 {
     let p = ev.load(Ordering::Acquire);
-    // SAFETY: p is a live event owned by the bridge (freed only in Bridge::drop) and the timeout (when given) outlives the call; libevent contract. Deleting a non-pending event is a no-op.
+    if p.is_null() {
+        return -1;
+    }
+    // SAFETY: p is a live event owned by the bridge (freed only by free_events, with the base alive) and the timeout (when given) outlives the call; libevent contract. Deleting a non-pending event is a no-op; the noblock delete is what makes it safe to call under the state lock (the Condvar in disarm/remove_source does the waiting for a running callback, with the lock released).
     unsafe {
         match add {
             Some(tv) => event_add(p, tv.as_ref().map_or(std::ptr::null(), |t| t as *const libc::timeval as *const _)),
             None => {
-                event_del(p);
+                event_del_noblock(p);
                 0
             }
         }
@@ -756,13 +765,33 @@ impl Bridge {
         lk(&self.state).heap.len()
     }
 }
+impl Bridge {
+    // event_del + event_free of both events, once (the pointers are swapped out); the base must still be alive
+    fn free_events(&self) {
+        for ev in [&self.poll_ev, &self.timer_ev] {
+            // SAFETY: the event is owned by this bridge alone (made in for_base, never shared) and freed at most once, because the swap hands the pointer to one caller only; the handle's deleter does event_del + event_free, and the caller guarantees the base is still alive.
+            drop(unsafe { evhelpers::event_unique_ptr::new(ev.swap(std::ptr::null_mut(), Ordering::AcqRel)) });
+        }
+    }
+    // to be called just BEFORE event_base_free(base): forgets the bridge of that base (a later base at the same address gets a fresh one)
+    // and frees its events while the base is alive, so a timer or watch that still holds the Arc does not touch the freed base in Drop
+    pub(crate) fn release_base(base: *mut event_base) {
+        let key = base as usize;
+        let found = {
+            let mut all = lk(&BRIDGES);
+            let found = all.iter().find(|(k, _)| *k == key).and_then(|(_, w)| w.upgrade());
+            all.retain(|(k, _)| *k != key);
+            found
+        };
+        if let Some(bridge) = found {
+            bridge.free_events();
+        }
+    }
+}
 impl Drop for Bridge {
     fn drop(&mut self) {
         lk(&BRIDGES).retain(|(k, w)| *k != self.key || w.strong_count() > 0);
-        for ev in [&self.poll_ev, &self.timer_ev] {
-            // SAFETY: the event is owned by this bridge alone (made in for_base, never shared) and freed exactly once, here; the handle's deleter does event_del + event_free.
-            drop(unsafe { evhelpers::event_unique_ptr::new(ev.swap(std::ptr::null_mut(), Ordering::AcqRel)) });
-        }
+        self.free_events();
     }
 }
 // the owner side of a watched socket: dropping it stops the callbacks (the socket itself stays the caller's to close)

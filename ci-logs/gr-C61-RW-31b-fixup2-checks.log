@@ -1,0 +1,15 @@
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.96s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s
+OK crates/libtransmission/src/timer_ev.rs (2 sections, 207 lines)
+OK crates/libtransmission/src/utils_ev.rs (2 sections, 81 lines)
+checked 1787 DEV rows, 196 WITHDRAWN, active 1591, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
