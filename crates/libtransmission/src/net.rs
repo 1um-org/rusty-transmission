@@ -1428,6 +1428,8 @@ use crate::tr_strbuf::*;
 use crate::tr_strbuf::tr_strbuf;
 //| #include "libtransmission/utils.h"
 use crate::utils::*;
+// RW-08: the socket and interface calls go through the sys_net wrappers
+use crate::sys_net::{sys_accept, sys_bind, sys_close, sys_connect, sys_getifaddrs, sys_getsockopt_int, sys_if_nametoindex, sys_listen, sys_make_listen_socket_reuseable, sys_make_socket_nonblocking, sys_setsockopt, sys_setsockopt_bytes, sys_socket_type, CPlain};
 //|
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
@@ -1548,8 +1550,7 @@ pub fn tr_make_listen_socket_ipv6only(sock: tr_socket_t) -> i32 {
 //|     int optval = 1;
 let mut optval: i32 = 1;
 //|     return setsockopt(sock, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<char const*>(&optval), sizeof(optval));
-// SAFETY: optval is a live local of the size passed, and sock is the caller's socket descriptor.
-return unsafe { libc::setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_V6ONLY, &optval as *const i32 as *const c_void, std::mem::size_of_val(&optval) as libc::socklen_t) };
+return sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_V6ONLY, &optval);
 //| #else
 // [no-equivalent-block: inactive configuration (IPV6_V6ONLY)]
 //|     return 0;
@@ -1634,8 +1635,7 @@ if r#type == TR_AF_INET {
 //|
 //|         if (setsockopt(s, IPPROTO_IP, IP_TOS, (void const*)&tos, sizeof(tos)) == -1)
 //|         {
-// SAFETY: tos is a live i32 and s is the caller's socket descriptor.
-if unsafe { libc::setsockopt(s, libc::IPPROTO_IP, libc::IP_TOS, &tos as *const i32 as *const c_void, std::mem::size_of_val(&tos) as libc::socklen_t) } == -1 {
+if sys_setsockopt(s, libc::IPPROTO_IP, libc::IP_TOS, &tos) == -1 {
 //|             tr_logAddDebug(fmt::format("Can't set TOS '{}': {}", tos, tr_net_strerror(sockerrno)));
 // [deviation: net.001]
 tr_logAddDebug!(bformat!("Can't set TOS '{}': {}", tos, B(&tr_net_strerror(sockerrno!()))));
@@ -1652,8 +1652,7 @@ else if r#type == TR_AF_INET6 {
 // [no-equivalent: preprocessor directive]
 //|         if (setsockopt(s, IPPROTO_IPV6, IPV6_TCLASS, (void const*)&tos, sizeof(tos)) == -1)
 //|         {
-// SAFETY: tos is a live i32 and s is the caller's socket descriptor.
-if unsafe { libc::setsockopt(s, libc::IPPROTO_IPV6, libc::IPV6_TCLASS, &tos as *const i32 as *const c_void, std::mem::size_of_val(&tos) as libc::socklen_t) } == -1 {
+if sys_setsockopt(s, libc::IPPROTO_IPV6, libc::IPV6_TCLASS, &tos) == -1 {
 //|             tr_logAddDebug(fmt::format("Can't set IPv6 QoS '{}': {}", tos, tr_net_strerror(sockerrno)));
 // [deviation: net.002]
 tr_logAddDebug!(bformat!("Can't set IPv6 QoS '{}': {}", tos, B(&tr_net_strerror(sockerrno!()))));
@@ -1683,8 +1682,7 @@ pub fn tr_netSetCongestionControl(s: tr_socket_t, algorithm: &std::ffi::CStr) {
 //|
 //|     if (setsockopt(s, IPPROTO_TCP, TCP_CONGESTION, (void const*)algorithm, strlen(algorithm) + 1) == -1)
 //|     {
-// SAFETY: algorithm is a NUL-terminated string, and its length plus the terminator is passed.
-if unsafe { libc::setsockopt(s, libc::IPPROTO_TCP, libc::TCP_CONGESTION, algorithm.as_ptr() as *const c_void, algorithm.to_bytes_with_nul().len() as libc::socklen_t) } == -1 {
+if sys_setsockopt_bytes(s, libc::IPPROTO_TCP, libc::TCP_CONGESTION, algorithm.to_bytes_with_nul()) == -1 {
 //|         tr_logAddDebug(fmt::format("Can't set congestion control algorithm '{}': {}", algorithm, tr_net_strerror(sockerrno)));
 // [deviation: net.003]
 tr_logAddDebug!(bformat!("Can't set congestion control algorithm '{}': {}", B(algorithm.to_bytes()), B(&tr_net_strerror(sockerrno!()))));
@@ -1703,8 +1701,7 @@ tr_logAddDebug!(bformat!("Can't set congestion control algorithm '{}': {}", B(al
 //| {
 fn createSocket(domain: i32, r#type: i32) -> tr_socket_t {
 //|     auto const sockfd = socket(domain, type, 0);
-// SAFETY: socket() takes two plain integers and has no memory preconditions.
-let sockfd = unsafe { libc::socket(domain, r#type, 0) };
+let sockfd = sys_socket_type(domain, r#type);
 //|     if (!is_valid_socket(sockfd))
 //|     {
 if !is_valid_socket(sockfd) {
@@ -1728,8 +1725,7 @@ return TR_BAD_SOCKET;
 //|
 //|     if (evutil_make_socket_nonblocking(sockfd) == -1)
 //|     {
-// SAFETY: sockfd is the descriptor socket() just returned, and it is open.
-if unsafe { evutil_make_socket_nonblocking(sockfd) } == -1 {
+if sys_make_socket_nonblocking(sockfd) == -1 {
 //|         tr_net_close_socket(sockfd);
 tr_net_close_socket(sockfd);
 //|         return TR_BAD_SOCKET;
@@ -1749,8 +1745,7 @@ let mut size: libc::socklen_t = std::mem::size_of_val(&i) as libc::socklen_t;
 //|
 //|         if (getsockopt(sockfd, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<char*>(&i), &size) != -1)
 //|         {
-// SAFETY: sockfd is open, and i and size are live locals of the sizes passed.
-if unsafe { libc::getsockopt(sockfd, libc::SOL_SOCKET, libc::SO_SNDBUF, &mut i as *mut i32 as *mut c_void, &mut size) } != -1 {
+if sys_getsockopt_int(sockfd, libc::SOL_SOCKET, libc::SO_SNDBUF, &mut i, &mut size) != -1 {
 //|             tr_logAddTrace(fmt::format("SO_SNDBUF size is {}", i));
 // [deviation: net.005]
 tr_logAddTrace!(bformat!("SO_SNDBUF size is {}", i));
@@ -1764,8 +1759,7 @@ size = std::mem::size_of_val(&i) as libc::socklen_t;
 //|
 //|         if (getsockopt(sockfd, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<char*>(&i), &size) != -1)
 //|         {
-// SAFETY: sockfd is open, and i and size are live locals of the sizes passed.
-if unsafe { libc::getsockopt(sockfd, libc::SOL_SOCKET, libc::SO_RCVBUF, &mut i as *mut i32 as *mut c_void, &mut size) } != -1 {
+if sys_getsockopt_int(sockfd, libc::SOL_SOCKET, libc::SO_RCVBUF, &mut i, &mut size) != -1 {
 //|             tr_logAddTrace(fmt::format("SO_RCVBUF size is {}", i));
 // [deviation: net.006]
 tr_logAddTrace!(bformat!("SO_RCVBUF size is {}", i));
@@ -1820,8 +1814,7 @@ let mut n: i32 = 8192;
 //|
 //|         if (setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<char const*>(&n), sizeof(n)) == -1)
 //|         {
-// SAFETY: s is an open socket and n is a live local of the size passed.
-if unsafe { libc::setsockopt(s, libc::SOL_SOCKET, libc::SO_RCVBUF, &n as *const i32 as *const c_void, std::mem::size_of_val(&n) as libc::socklen_t) } == -1 {
+if sys_setsockopt(s, libc::SOL_SOCKET, libc::SO_RCVBUF, &n) == -1 {
 //|             tr_logAddDebug(fmt::format("Unable to set SO_RCVBUF on socket {}: {}", s, tr_net_strerror(sockerrno)));
 // [deviation: net.007]
 tr_logAddDebug!(bformat!("Unable to set SO_RCVBUF on socket {}: {}", s, B(&tr_net_strerror(sockerrno!()))));
@@ -1841,8 +1834,7 @@ let (source_sock, sourcelen) = tr_socket_address::to_sockaddr(&source_addr, tr_p
 //|
 //|     if (bind(s, reinterpret_cast<sockaddr const*>(&source_sock), sourcelen) == -1)
 //|     {
-// SAFETY: s is an open socket; source_sock holds sourcelen bytes of a valid sockaddr.
-if unsafe { libc::bind(s, &source_sock as *const libc::sockaddr_storage as *const libc::sockaddr, sourcelen) } == -1 {
+if sys_bind(s, &source_sock, sourcelen) == -1 {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't set source address {address} on {socket}: {error} ({error_code})")),
@@ -1867,8 +1859,7 @@ return TR_BAD_SOCKET;
 // [no-equivalent: preprocessor directive]
 //|         sockerrno != EINPROGRESS)
 //|     {
-// SAFETY: s is an open socket; sock holds addrlen bytes of a valid sockaddr.
-if unsafe { libc::connect(s, &sock as *const libc::sockaddr_storage as *const libc::sockaddr, addrlen) } == -1 && sockerrno!() != libc::EINPROGRESS {
+if sys_connect(s, &sock, addrlen) == -1 && sockerrno!() != libc::EINPROGRESS {
 //|         if (auto const tmperrno = sockerrno;
 //|             (tmperrno != ECONNREFUSED && tmperrno != ENETUNREACH && tmperrno != EHOSTUNREACH) || addr.is_ipv4())
 //|         {
@@ -1912,8 +1903,7 @@ fn tr_netBindTCPImpl(addr: &tr_address, port: tr_port, suppress_msgs: bool, err_
 TR_ASSERT!(addr.is_valid__2());
 //|
 //|     auto const fd = socket(tr_ip_protocol_to_af(addr.type), SOCK_STREAM, 0);
-// SAFETY: socket() takes plain integers and has no memory preconditions.
-let fd = unsafe { libc::socket(tr_ip_protocol_to_af(addr.r#type), libc::SOCK_STREAM, 0) };
+let fd = sys_socket_type(tr_ip_protocol_to_af(addr.r#type), libc::SOCK_STREAM);
 //|     if (!is_valid_socket(fd))
 //|     {
 if !is_valid_socket(fd) {
@@ -1926,8 +1916,7 @@ return TR_BAD_SOCKET;
 //|
 //|     if (evutil_make_socket_nonblocking(fd) == -1)
 //|     {
-// SAFETY: fd is the descriptor socket() just returned, and it is open.
-if unsafe { evutil_make_socket_nonblocking(fd) } == -1 {
+if sys_make_socket_nonblocking(fd) == -1 {
 //|         *err_out = sockerrno;
 *err_out = sockerrno!();
 //|         tr_net_close_socket(fd);
@@ -1940,11 +1929,9 @@ return TR_BAD_SOCKET;
 //|     int optval = 1;
 let mut optval: i32 = 1;
 //|     (void)setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, reinterpret_cast<char const*>(&optval), sizeof(optval));
-// SAFETY: fd is open, and optval is a live local of the size passed.
-let _ = unsafe { libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_KEEPALIVE, &optval as *const i32 as *const c_void, std::mem::size_of_val(&optval) as libc::socklen_t) };
+let _ = sys_setsockopt(fd, libc::SOL_SOCKET, libc::SO_KEEPALIVE, &optval);
 //|     (void)evutil_make_listen_socket_reuseable(fd);
-// SAFETY: fd is an open socket.
-let _ = unsafe { evutil_make_listen_socket_reuseable(fd) };
+let _ = sys_make_listen_socket_reuseable(fd);
 //|
 //|     if (addr.is_ipv6() && tr_make_listen_socket_ipv6only(fd) == -1 &&
 //|         sockerrno != ENOPROTOOPT) // if the kernel doesn't support it, ignore it
@@ -1964,8 +1951,7 @@ let (sock, addrlen) = tr_socket_address::to_sockaddr(addr, port);
 //|
 //|     if (bind(fd, reinterpret_cast<sockaddr const*>(&sock), addrlen) == -1)
 //|     {
-// SAFETY: fd is an open socket; sock holds addrlen bytes of a valid sockaddr.
-if unsafe { libc::bind(fd, &sock as *const libc::sockaddr_storage as *const libc::sockaddr, addrlen) } == -1 {
+if sys_bind(fd, &sock, addrlen) == -1 {
 //|         int const err = sockerrno;
 let err: i32 = sockerrno!();
 //|
@@ -2018,8 +2004,7 @@ tr_logAddDebug!(bformat!("Bound socket {} to port {} on {}", fd, port.host(), B(
 //|     optval = 5;
 optval = 5;
 //|     (void)setsockopt(fd, SOL_TCP, TCP_FASTOPEN, reinterpret_cast<char const*>(&optval), sizeof(optval));
-// SAFETY: fd is open, and optval is a live local of the size passed.
-let _ = unsafe { libc::setsockopt(fd, libc::SOL_TCP, libc::TCP_FASTOPEN, &optval as *const i32 as *const c_void, std::mem::size_of_val(&optval) as libc::socklen_t) };
+let _ = sys_setsockopt(fd, libc::SOL_TCP, libc::TCP_FASTOPEN, &optval);
 //|
 //| #endif
 // [no-equivalent: preprocessor directive]
@@ -2035,8 +2020,7 @@ let _ = unsafe { libc::setsockopt(fd, libc::SOL_TCP, libc::TCP_FASTOPEN, &optval
 // [no-equivalent: preprocessor directive]
 //|     {
 // [deviation: net.022]
-// SAFETY: fd is an open socket.
-if unsafe { libc::listen(fd, libc::c_int::MAX) } == -1 {
+if sys_listen(fd, libc::c_int::MAX) == -1 {
 //|         *err_out = sockerrno;
 *err_out = sockerrno!();
 //|         tr_net_close_socket(fd);
@@ -2071,13 +2055,11 @@ TR_ASSERT!((session as *const tr_session) != std::ptr::null());
 //|
 //|     // accept the incoming connection
 //|     auto sock = sockaddr_storage{};
-// SAFETY: sockaddr_storage is plain data, and all-zero is a valid value of it.
-let mut sock: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
+let mut sock: libc::sockaddr_storage = CPlain::zeroed();
 //|     socklen_t len = sizeof(struct sockaddr_storage);
 let mut len: libc::socklen_t = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
 //|     auto const sockfd = accept(listening_sockfd, reinterpret_cast<sockaddr*>(&sock), &len);
-// SAFETY: sock and len are live locals of the sizes passed; listening_sockfd is the caller's socket.
-let sockfd = unsafe { libc::accept(listening_sockfd, &mut sock as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut len) };
+let sockfd = sys_accept(listening_sockfd, &mut sock, &mut len);
 //|     if (!is_valid_socket(sockfd))
 //|     {
 if !is_valid_socket(sockfd) {
@@ -2091,12 +2073,10 @@ return None;
 //|     // and confirm we don't have too many peers
 //|     auto const addrport = tr_socket_address::from_sockaddr(reinterpret_cast<struct sockaddr*>(&sock));
 // [deviation: net.024]
-// SAFETY: sock is a live local sockaddr_storage, so it is a valid sockaddr for the call.
-let addrport = unsafe { tr_socket_address::from_sockaddr(&sock as *const libc::sockaddr_storage as *const libc::sockaddr) };
+let addrport = tr_socket_address::from_storage(&sock);
 //|     if (!addrport || evutil_make_socket_nonblocking(sockfd) == -1 || tr_peer_socket::limit_reached(session))
 //|     {
-// SAFETY: sockfd is the descriptor accept() just returned, and it is open.
-if addrport.is_none() || unsafe { evutil_make_socket_nonblocking(sockfd) } == -1 || tr_peer_socket::limit_reached(session) {
+if addrport.is_none() || sys_make_socket_nonblocking(sockfd) == -1 || tr_peer_socket::limit_reached(session) {
 //|         tr_net_close_socket(sockfd);
 tr_net_close_socket(sockfd);
 //|         return {};
@@ -2113,8 +2093,7 @@ return Some((addrport.unwrap(), sockfd));
 //| {
 pub fn tr_net_close_socket(sockfd: tr_socket_t) {
 //|     evutil_closesocket(sockfd);
-// SAFETY: sockfd is a descriptor handed to us by the caller; evutil_closesocket closes it once.
-unsafe { evutil_closesocket(sockfd); }
+sys_close(sockfd);
 //| }
 }
 //|
@@ -2372,13 +2351,12 @@ tr_logAddDebug!(bformat!("Find interface index for {}", B(&self.display_name__2(
 //| #else
 // [no-equivalent: preprocessor directive]
 //|     struct ifaddrs* ifa = nullptr;
-let mut ifa: *mut libc::ifaddrs = std::ptr::null_mut();
+// [deviation: net.024] sys_getifaddrs copies the list into a Vec and frees it before returning (RW-08)
 //|     if (getifaddrs(&ifa) != 0)
 //|     {
-// SAFETY: ifa is a local out-pointer that getifaddrs() fills in.
-if unsafe { libc::getifaddrs(&mut ifa) } != 0 {
+let ifa_list = sys_getifaddrs();
+if let Err(err) = ifa_list {
 //|         auto err = errno;
-let err: i32 = errno();
 //|         tr_logAddDebug(fmt::format("Failed to retrieve interface list: {} ({})", err, tr_strerror(err)));
 // [deviation: net.014]
 tr_logAddDebug!(bformat!("Failed to retrieve interface list: {} ({})", err, B(&tr_strerror(err))));
@@ -2387,35 +2365,24 @@ return None;
 //|     }
 }
 //|     auto const ifa_uniq = std::unique_ptr<ifaddrs, void (*)(struct ifaddrs*)>{ ifa, freeifaddrs };
-struct ifaddrs_unique_ptr(*mut libc::ifaddrs);
-impl Drop for ifaddrs_unique_ptr {
-fn drop(&mut self) {
-// SAFETY: self.0 is the list getifaddrs() allocated, and only this guard frees it.
-unsafe { libc::freeifaddrs(self.0) };
-}
-}
-let ifa_uniq = ifaddrs_unique_ptr(ifa);
+let ifa_uniq = ifa_list.unwrap_or_default();
 //|
 //|     for (; ifa != nullptr; ifa = ifa->ifa_next)
 //|     {
-{ while ifa != std::ptr::null_mut() { 'cont: {
+for ifa in &ifa_uniq {
 //|         if (ifa->ifa_addr == nullptr || (ifa->ifa_flags & IFF_UP) == 0U)
 //|         {
-// SAFETY: ifa is a live node of the getifaddrs list.
-if unsafe { (*ifa).ifa_addr.is_null() || ((*ifa).ifa_flags & libc::IFF_UP as u32) == 0 } {
+if ifa.addr.is_none() || (ifa.flags & libc::IFF_UP as u32) == 0 {
 //|             continue;
-break 'cont;
+continue;
 //|         }
 }
 //|
 //|         if (auto if_addr = tr_socket_address::from_sockaddr(ifa->ifa_addr); if_addr && if_addr->address() == *this)
 //|         {
-// [deviation: net.024]
-// SAFETY: ifa is a live node of the getifaddrs list, and its address is a sockaddr.
-{ let if_addr = unsafe { tr_socket_address::from_sockaddr((*ifa).ifa_addr) }; if if_addr.is_some() && if_addr.as_ref().unwrap().address().operator_eq(self) {
+{ let if_addr = ifa.addr.as_ref().and_then(tr_socket_address::from_storage); if if_addr.is_some() && if_addr.as_ref().unwrap().address().operator_eq(self) {
 //|             auto const ret = if_nametoindex(ifa->ifa_name);
-// SAFETY: ifa is a live node of the getifaddrs list, and ifa_name is NUL-terminated.
-let ret = unsafe { libc::if_nametoindex((*ifa).ifa_name) };
+let ret = sys_if_nametoindex(&ifa.name);
 //|             tr_logAddDebug(fmt::format("Found interface index for {}: {}", display_name(), ret));
 // [deviation: net.015]
 tr_logAddDebug!(bformat!("Found interface index for {}: {}", B(&self.display_name__2()), ret));
@@ -2425,9 +2392,6 @@ return interface_index_from_nametoindex(ret);
 } }
 //|     }
 }
-// SAFETY: ifa is a live node of the getifaddrs list.
-ifa = unsafe { (*ifa).ifa_next };
-} }
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|
