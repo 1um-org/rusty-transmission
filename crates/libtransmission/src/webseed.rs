@@ -428,7 +428,7 @@ impl tr_webseed_impl {
         tr_webseed_impl__RequestLimit { max_spans: n_slots, max_blocks: n_slots.wrapping_mul(PreferredBlocksPerTask) }
     }
 
-    /// New tasks for the spans: each gets its first fetch, then the span is marked requested and `SentRequest` goes out.
+    /// New tasks for the spans: each span is marked requested and `SentRequest` is published first, then its first fetch is queued.
     fn request_spans(&mut self, block_spans: &[tr_block_span_t]) -> Steps {
         let mut steps = Steps::new();
         let tor = self.tor();
@@ -442,7 +442,9 @@ impl tr_webseed_impl {
                 tasks.insert(|id| Task::new(id, tor, *span))
             };
             self.core.shared.lock().unwrap_or_else(|e| e.into_inner()).live.insert(key.id);
-            // SentRequest goes out before the first fetch: a fetch that fails inline must not publish its rejection first
+            // Upstream order: this matches upstream's observable order (upstream webseed.cc:281-284 calls request_next_chunk
+            // before set_span/publish, but upstream web.cc fetch always queues, so the result always arrives after SentRequest).
+            // Here a bad URL completes inline, so the publish must come first.
             self.base.base.active_requests.set_span(span.begin as usize, span.end as usize, true);
             steps.push(Step::Publish(tr_peer_event::SentRequest(self.tor().block_info(), *span)));
             self.request_next_chunk(key, &mut steps);
