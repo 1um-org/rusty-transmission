@@ -1,6 +1,6 @@
 # RW-25 fixer note (D-6730), cell C61
 
-Status: done. Modules `crates/daemon/src/daemon.rs` (daemon.h + daemon.cc) and `daemon_posix.rs` declared rewritten (PLAN §4): `//@ rewritten-from:` markers, `//|` lines dropped. `last-1to1:7d005f20` for both files (`git show 7d005f20:crates/daemon/src/daemon.rs`).
+Status: done. Modules `crates/daemon/src/daemon.rs` (daemon.h + daemon.cc) and `daemon_posix.rs` declared rewritten (PLAN §4): `//@ rewritten-from:` markers, `//|` lines dropped. `last-1to1:f9bdbbf2` for both files (`git show f9bdbbf2:crates/daemon/src/daemon.rs`).
 
 ## Changes
 - `DaemonRt` replaces `tr_daemon`: Box-stable, Cell/RefCell fields (`ev_base`, `session`, `seen_hup`, `log_stream`), settings/config dir immutable once running. One trampoline per C callback (`periodic_update_cb`, `handle_signals_cb`, `on_rpc_callback`), each a shared `&DaemonRt`; no `*mut tr_daemon` receivers, no `unsafe fn` receivers.
