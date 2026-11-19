@@ -525,27 +525,27 @@ impl Worker {
             let _ = e.proxy_ssl_verify_host(false);
             let _ = e.proxy_ssl_verify_peer(false);
         } else if !cfg.curl_ca_bundle.is_empty() {
-            let _ = e.proxy_cainfo(&as_str(&cfg.curl_ca_bundle));
+            set_bytes_opt(e, curl_sys::CURLOPT_PROXY_CAINFO, &cfg.curl_ca_bundle);
         }
         if !cfg.user_agent.is_empty() {
-            let _ = e.useragent(&as_str(&cfg.user_agent));
+            set_bytes_opt(e, curl_sys::CURLOPT_USERAGENT, &cfg.user_agent);
         }
         // [deviation: web.605]
         let _ = e.timeout(Duration::from_secs(u64::try_from(task.timeout_secs.count()).unwrap_or(0)));
-        let _ = e.url(&as_str(&task.url));
+        set_bytes_opt(e, curl_sys::CURLOPT_URL, &task.url);
         let _ = e.verbose(cfg.curl_verbose);
         if let Some(addr) = task.bind_address() {
-            let _ = e.interface(&as_str(addr));
+            set_bytes_opt(e, curl_sys::CURLOPT_INTERFACE, addr);
         }
         if let Some(cookies) = &task.cookies {
-            let _ = e.cookie(&as_str(cookies));
+            set_bytes_opt(e, curl_sys::CURLOPT_COOKIE, cookies);
         }
         if !cfg.cookie_file.is_empty() {
             let _ = e.cookie_file(as_path(&cfg.cookie_file));
         }
         // a null proxy (none from the mediator) lets libcurl use its own defaults: what a new or reset handle does
         if let Some(proxy_url) = &task.proxy_url {
-            let _ = e.proxy(&as_str(proxy_url));
+            set_bytes_opt(e, curl_sys::CURLOPT_PROXY, proxy_url);
         }
         if let Some((first, last)) = task.range {
             // don't bother asking the server to compress webseed fragments
@@ -676,9 +676,16 @@ impl Worker {
     }
 }
 
-// [deviation: web.602]
-fn as_str(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
-    String::from_utf8_lossy(bytes)
+// the bytes up to the first NUL, as a C string: what C++ `std::string::c_str()` hands libcurl
+fn url_cstring(url: &[u8]) -> std::ffi::CString {
+    let end = url.iter().position(|&b| b == 0).unwrap_or(url.len());
+    std::ffi::CString::new(&url[..end]).unwrap_or_default()
+}
+// A string option byte-exact: the crate's setters take a `&str`, which would turn a non-UTF-8 byte into U+FFFD
+fn set_bytes_opt<H>(e: &Easy2<H>, opt: curl_sys::CURLoption, value: &[u8]) {
+    let c = url_cstring(value);
+    // SAFETY: e.raw() is a live easy handle; `opt` is a string option (URL, USERAGENT, COOKIE, PROXY, INTERFACE, PROXY_CAINFO) that takes a NUL-terminated string, which libcurl copies before returning.
+    unsafe { curl_sys::curl_easy_setopt(e.raw(), opt, c.as_ptr()) };
 }
 fn as_path(bytes: &[u8]) -> &std::path::Path {
     std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(bytes))
@@ -800,7 +807,8 @@ impl Drop for tr_web {
     fn drop(&mut self) {
         self.startShutdown(milliseconds(0));
         if let Some(thread) = self.curl_thread.take() {
-            thread.join().unwrap();
+            // a curl thread that panicked has nothing left to clean up here, and a panic in drop would abort
+            let _ = thread.join();
         }
     }
 }
@@ -808,6 +816,13 @@ impl Drop for tr_web {
 #[cfg(test)]
 mod rw09_head_line_tests {
     use super::status_of_head_line;
+
+    #[test]
+    fn url_bytes_are_kept_up_to_the_first_nul() {
+        assert_eq!(super::url_cstring(b"http://h/a\xffb").as_bytes(), b"http://h/a\xffb");
+        assert_eq!(super::url_cstring(b"http://h/\0x").as_bytes(), b"http://h/");
+        assert_eq!(super::url_cstring(b"").as_bytes(), b"");
+    }
 
     #[test]
     fn status_lines_give_their_code_and_other_header_lines_none() {

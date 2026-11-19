@@ -22,7 +22,7 @@ web.rs (rewrite); Cargo.toml of libtransmission (deps `curl`, `curl-sys`, `socke
 Trap `links = "curl"`: cargo allows one per graph. Smallest fix: dropped the `links` key from `crates/tr-curl-sys/Cargo.toml` (build.rs still emits the pkg-config link flags; both crates link the same system libcurl; `DEP_CURL_*` is read by nobody). remote.rs is untouched (RW-24 moves it).
 
 ## Unsafe (scripts/count-unsafe.sh, MISSING none)
-web.rs 170 -> 10; rpcimpl.rs 35 -> 34 (the deleted `onBlocklistFetched` block); total 2627 -> 2466 (-161). show.rs 4 -> 4, tests unchanged.
+web.rs 170 -> 11 (review fix-up added `set_bytes_opt`, one block, replacing the lossy setters); rpcimpl.rs 35 -> 34 (the deleted `onBlocklistFetched` block); total 2627 -> 2467 (-160). show.rs 4 -> 4, tests unchanged.
 - Removed outright, no helper or macro behind them: about 151 (the raw libcurl multi/easy/getinfo calls and callbacks now inside the crate, `setsockopt` through socket2, every `(*this)` Impl-pointer deref).
 - Concentrated (still unsafe, fewer blocks): raw share-handle FFI 8 call-site blocks -> 3 in `Share` (init + the five `curl_share_setopt` in one block, `attach`, cleanup; the crate has no share API); mediator deref/transmute about 8 sites -> 4 in `MediatorRef` (lifetime-erasing transmute, one deref, `Send`, `Sync`).
 - New: 3 (the `parsed.host` view deref in `fetch`, `LeakUnrun: Send`, `CurlThreadCallback: Send`).
@@ -34,22 +34,22 @@ After: `cargo test -p libtransmission --lib` filters, `--test-threads=1`: web_te
 
 ## Behaviour notes (each is a proposed DEV row below)
 - web.601: `Multi::new` / `Easy2::new` assert non-null; the BUG-40 "curl_multi_init failed" log-and-fail path of web.027 is gone (out-of-memory only).
-- web.602: URL, UA, cookie, proxy, interface via `String::from_utf8_lossy` (non-UTF-8 bytes become U+FFFD).
+- web.602: withdrawn before it was filed (review fix-up): URL, UA, cookie, proxy, interface and proxy CA path are set byte-exact through `set_bytes_opt` (one `curl_easy_setopt` block on `Easy2::raw()`, CString up to the first NUL as C++ `c_str()` does). The URL is always ASCII anyway (`tr_urlParse` admits only ASCII characters). Test `rw09_non_utf8_option_bytes_reach_curl_unchanged` (raw cookie and User-Agent bytes on the wire) and unit test `url_bytes_are_kept_up_to_the_first_nul`.
 - web.603: SOCKOPTFUNCTION replaced by the crate's open_socket hook (socket2).
 - web.604: partial-content check reads the status of the latest header line instead of `CURLINFO_RESPONSE_CODE`.
 - web.605: CURLOPT_TIMEOUT -> TIMEOUT_MS via `timeout(Duration)`; verbose output formatted by the crate's debug callback.
 - web.607: libcurl refusing `curl_multi_add_handle` ends the task at once.
 - CAINFO/CAPATH/PROXY null setopts are not issued: a new or reset handle already has them unset (the `ssl` feature, which would probe CA paths, is off).
 - Removed `[deviation:]` tags: web.001-web.028 except web.012 (already withdrawn), all in web.rs; show.186 in show.rs.
-- Tags added: web.601-605, 607 (web.606 not used).
+- Tags added: web.601, 603, 604, 605, 607 (web.602 and web.606 not used).
 
 ## Records not written (a permission prompt refused the edit of DEVIATIONS.md; no record file is in this commit)
 For the COORD / paperwork worker (append to DEVIATIONS.md, devcheck in a copy root):
-- `WITHDRAWN web.NNN | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601-web.607 for the behaviour differences); tag removed from the code` for NNN = 001-011 and 013-028; `WITHDRAWN show.186 | RW-09 (B60): tr_web::create returns the owned Box, so show.rs has no unwrap; tag removed from the code`.
+- `WITHDRAWN web.NNN | superseded by RW-09 (B60): web.rs is rewritten on the curl crate (DEV web.601, 603-605, 607 for the behaviour differences); tag removed from the code` for NNN = 001-011 and 013-028; `WITHDRAWN show.186 | RW-09 (B60): tr_web::create returns the owned Box, so show.rs has no unwrap; tag removed from the code`.
 - `CORRECTION show.185 | RW-09 (B60): the fetch options are built with tr_web__FetchOptions::with_closure (the 4-arg compat new and the user data slot are gone)`; `CORRECTION announcer_http.117 | RW-09 (B60): the curl version is read through tr_web::curl_version_num() (tr_web__Impl is gone); same value`.
-- `DEV web.601 | crates/libtransmission/src/web.rs | <line> | p6-refactor | libtransmission/web.cc:729 | ...` (text as the web.601 note above), `web.602 | compile | web.cc:627`, `web.603 | replaced-library | web.cc:584`, `web.604 | replaced-library | web.cc:515`, `web.605 | replaced-library | web.cc:626`, `web.607 | p6-fix | web.cc:772`; tags are at `// [deviation: web.60N]` lines in web.rs. web.027 text: the null-multi part is withdrawn by web.601 (CORRECTION).
+- `DEV web.601 | crates/libtransmission/src/web.rs | <line> | p6-refactor | libtransmission/web.cc:729 | ...` (text as the web.601 note above), `web.603 | replaced-library | web.cc:584`, `web.604 | replaced-library | web.cc:515`, `web.605 | replaced-library | web.cc:626`, `web.607 | p6-fix | web.cc:772`; tags are at `// [deviation: web.60N]` lines in web.rs. web.027 text: the null-multi part is withdrawn by web.601 (CORRECTION).
 - LEDGER: `libtransmission/web.cc` and `libtransmission/web.h` rows: `line_checked` = `n/a (rewritten)`, notes `1:1 mapping dropped (RW-09), last-1to1:cc24c5dd`.
-- DECISIONS (D-6601): `RW-09 (B60): web.rs rewritten on the curl crate (curl 0.4.51, curl-sys 0.4.91, default-features off, system libcurl by pkg-config; libz-sys 1.1.33, socket2 0.6.5, Windows-only schannel and windows-sys vendored; cargo-deny advisories ok): replaces ~150 raw libcurl and Impl-pointer unsafe sites, 170 -> 10 in web.rs; links key dropped from tr-curl-sys (curl-sys owns links = "curl"); create returns Box, 4-arg new / user_data / tr_web__Impl gone; DEV web.601-607.` (std cannot do HTTP; the curl crate is the established wrapper, step 2 of the PD-2 order.)
+- DECISIONS (D-6601): `RW-09 (B60): web.rs rewritten on the curl crate (curl 0.4.51, curl-sys 0.4.91, default-features off, system libcurl by pkg-config; libz-sys 1.1.33, socket2 0.6.5, Windows-only schannel and windows-sys vendored; cargo-deny advisories ok): replaces ~150 raw libcurl and Impl-pointer unsafe sites, 170 -> 10 in web.rs; links key dropped from tr-curl-sys (curl-sys owns links = "curl"); create returns Box, 4-arg new / user_data / tr_web__Impl gone; DEV web.601, 603-605, 607.` (std cannot do HTTP; the curl crate is the established wrapper, step 2 of the PD-2 order.)
 
 ## Open items
 - Docker images (GDC) build the new crates from vendor/ with system libz/libcurl dev packages: not run here (no docker-ci); tr-curl-sys keeps `use tr_curl_sys::*` in utils.rs and announcer_http.rs (the latter import may be unused).
@@ -57,3 +57,6 @@ For the COORD / paperwork worker (append to DEVIATIONS.md, devcheck in a copy ro
 - RW-10: webseed's `on_data_received` should become a `Send` closure (drops `CurlThreadCallback`).
 - C55 UNS-14 may change `tr_url_parsed_t` (`parsed.host` deref in `fetch`).
 - Worktree build dir kept for RW-10: `target/wt/B60-RW09/target`.
+
+## Review fix-ups (commit "B60 RW-09: review fix-ups")
+- String options byte-exact (see web.602 above). `tr_web` drop: `let _ = thread.join()` (a panicked curl thread no longer panics the drop).

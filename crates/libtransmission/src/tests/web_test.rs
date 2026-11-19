@@ -528,6 +528,42 @@ mod rw09_golden {
     }
 
     #[test]
+    fn rw09_non_utf8_option_bytes_reach_curl_unchanged() {
+        // tr_urlParse only admits ASCII URL characters, so the bytes that can be non-UTF-8 are the cookie, user agent, proxy and interface strings;
+        // own listener: the request head is checked as raw bytes
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = mpsc::channel::<Vec<u8>>();
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = Vec::new();
+            let mut tmp = [0u8; 4096];
+            while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                match s.read(&mut tmp) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => buf.extend_from_slice(&tmp[..n]),
+                }
+            }
+            let _ = tx.send(buf);
+            let _ = s.write_all(&resp("200 OK", &[], b"x"));
+        });
+        let mut med = Med { ua: Some(b"ua-\xfe/1".to_vec()), ..Default::default() };
+        let mut web = rw09_create(&mut med);
+        let url = format!("http://127.0.0.1:{port}/a").into_bytes();
+        let (dtx, drx) = mpsc::channel::<i64>();
+        let mut o = tr_web__FetchOptions::with_closure(&url, move |r: &tr_web__FetchResponse| { let _ = dtx.send(r.status); }, seconds(30));
+        o.cookies = Some(b"a=\xffb".to_vec());
+        web.fetch(o);
+        assert_eq!(drx.recv_timeout(Duration::from_secs(30)).expect("done function not called"), 200);
+        let head = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let has = |needle: &[u8]| head.windows(needle.len()).any(|w| w == needle);
+        assert!(has(b"\r\nCookie: a=\xffb\r\n"), "{:?}", String::from_utf8_lossy(&head));
+        assert!(has(b"\r\nUser-Agent: ua-\xfe/1\r\n"), "{:?}", String::from_utf8_lossy(&head));
+        assert!(!has(&[0xEF, 0xBF, 0xBD]));
+        drop(web);
+    }
+
+    #[test]
     fn rw09_proxy_url_from_the_mediator_is_used() {
         let srv = serve(|_, _| Some(resp("200 OK", &[], b"via proxy")));
         let mut med = Med { proxy: Some(format!("http://127.0.0.1:{}", srv.port).into_bytes()), ..Default::default() };
