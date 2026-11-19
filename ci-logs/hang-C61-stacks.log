@@ -1,0 +1,19 @@
+--- /proc/50721/task/50721 libtransmission wchan=futex_wait syscall=98 0xaaaaffd79cd8 0x89 0xffffffff 0x0 0x0 0xffffffff 0xffffd5eafa40 0xffff9ddebde8
+cat: /proc/50721/task/50721/stack: Permission denied
+--- /proc/50721/task/55282 tests::rw10_web wchan=inet_csk_accept syscall=242 0x12 0xffff87bd6438 0xffff87bd64bc 0x80000 0x0 0x0 0xffff87bd63a0 0xffff9dd8f22c
+cat: /proc/50721/task/55282/stack: Permission denied
+--- /proc/50721/task/55291 tests::rw10_web wchan=inet_csk_accept syscall=242 0x13 0xffff9cabf438 0xffff9cabf4bc 0x80000 0x0 0x0 0xffff9cabf3a0 0xffff9dd8f22c
+cat: /proc/50721/task/55291/stack: Permission denied
+--- /proc/50721/task/55302 tests::rw10_web wchan=inet_csk_accept syscall=242 0x15 0xffff9cd97438 0xffff9cd974bc 0x80000 0x0 0x0 0xffff9cd973a0 0xffff9dd8f22c
+cat: /proc/50721/task/55302/stack: Permission denied
+--- /proc/50721/task/55309 tests::rw10_web wchan=inet_csk_accept syscall=242 0x11 0xffff9c8af438 0xffff9c8af4bc 0x80000 0x0 0x0 0xffff9c8af3a0 0xffff9dd8f22c
+cat: /proc/50721/task/55309/stack: Permission denied
+--- /proc/50721/task/55312 tests::rw10_web wchan=futex_wait syscall=98 0xffff86d97370 0x109 0xd811 0x0 0x0 0xffffffff 0xffff87ff54f0 0xffff9dd8f22c
+cat: /proc/50721/task/55312/stack: Permission denied
+--- /proc/50721/task/55313 tests::rw10_web wchan=futex_wait syscall=98 0xffff8c01ffe8 0x89 0x4 0x0 0x0 0xffffffff 0xffff86d96400 0xffff9ddebde8
+cat: /proc/50721/task/55313/stack: Permission denied
+voluntary_ctxt_switches:	1098
+nonvoluntary_ctxt_switches:	21
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... 
