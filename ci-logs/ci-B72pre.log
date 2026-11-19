@@ -1,0 +1,2669 @@
+HEAD 7a74f9ff
+
+
+==> [a] cargo fmt --all --check
+
+==> [b] cargo build --workspace --all-targets
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling prettyplease v0.2.37
+   Compiling libc v0.2.191
+   Compiling bindgen v0.72.1
+   Compiling libz-sys v1.1.33
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling openssl-sys v0.9.118
+   Compiling curl v0.4.51
+   Compiling paste v1.0.15
+   Compiling openssl v0.10.82
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+   Compiling syn v2.0.119
+   Compiling clang-sys v1.9.1
+   Compiling socket2 v0.6.5
+   Compiling openssl-macros v0.1.1
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 43.24s
+
+==> [c] cargo clippy --workspace --all-targets -- -D warnings
+   Compiling cfg-if v1.0.5
+   Compiling bitflags v2.13.2
+    Checking libc v0.2.191
+   Compiling libloading v0.8.9
+    Checking foreign-types-shared v0.1.1
+    Checking simd-adler32 v0.3.10
+   Compiling clang-sys v1.9.1
+    Checking adler2 v2.0.1
+    Checking foreign-types v0.3.2
+    Checking crc32fast v1.5.5
+    Checking miniz_oxide v0.9.1
+    Checking base64 v0.22.1
+    Checking libz-sys v1.1.33
+    Checking openssl-sys v0.9.118
+    Checking curl-sys v0.4.91+curl-8.22.0
+    Checking socket2 v0.6.5
+    Checking flate2 v1.1.11
+    Checking curl v0.4.51
+    Checking openssl v0.10.82
+    Checking line-check v0.1.0 (/w/tools/line-check)
+   Compiling bindgen v0.72.1
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 34.09s
+
+==> [d] cargo test --workspace
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (target/linux/debug/build/daemon/6d2a539deb89f80e/out/daemon-6d2a539deb89f80e)
+
+running 4 tests
+test daemon::pidfile_tests::write_pidfile_reports_full_device ... ok
+test daemon::sigfd_tests::sigfd_is_closed_once ... ok
+test daemon_posix::error_tests::redirect_stdio_reports_missing_path ... ok
+test daemon_posix::error_tests::set_system_error_closes_parenthesis ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/transmission-daemon.rs (target/linux/debug/build/daemon/3815b8cbfc025c60/out/transmission_daemon-3815b8cbfc025c60)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bug50b_writers.rs (target/linux/debug/build/daemon/f845ccf3f2ab0940/out/bug50b_writers-f845ccf3f2ab0940)
+
+running 2 tests
+test dump_settings_to_full_device_fails ... ok
+test help_to_full_device_fails ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/uns19_daemon.rs (target/linux/debug/build/daemon/a2e3ed90128d68fe/out/uns19_daemon-a2e3ed90128d68fe)
+
+running 2 tests
+test uns19_daemon_dump_settings_reflects_options ... ok
+test uns19_daemon_unknown_option_exits_1 ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/main.rs (target/linux/debug/build/difftest/c6253b63a12eac79/out/difftest-c6253b63a12eac79)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/difftest-lib.rs (target/linux/debug/build/difftest/d9b5c50823d9decb/out/difftest_lib-d9b5c50823d9decb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/difftest-peer.rs (target/linux/debug/build/difftest/b6639563e53b84fd/out/difftest_peer-b6639563e53b84fd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lib_regress.rs (target/linux/debug/build/difftest/8ced368cb8710789/out/lib_regress-8ced368cb8710789)
+
+running 6 tests
+test client_for_id_finds_bitlet_and_mainline ... ok
+test ping_addr_with_mismatched_family_is_not_parsed ... ok
+test remote_361_curlopt_httpauth_equals_curlauth_any ... ok
+test session_455_intervals_equal_upstream ... ok
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test tr_strpercent_nan_prints_like_fmt ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.53s
+
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 1275 tests
+test announce_list::bug24_tests::bug24_set_takes_slices_and_stops_at_the_shorter_one ... ok
+test announce_list::rs07_golden::add_validates_and_dedups ... ok
+test announce_list::rs07_golden::announce_to_scrape_table ... ok
+test announce_list::rs07_golden::parse_lines_tiers_and_failure ... ok
+test announce_list::rs07_golden::replace_and_remove ... ok
+test announce_list::rs07_golden::siblings_share_a_tier_others_get_the_given_one ... ok
+test announce_list::rs07_golden::to_string_separates_tiers ... ok
+test announcer_common::rs07_golden::compare_failed_orders_by_reach ... ok
+test announcer_common::rs07_golden::defaults_are_zeroed ... ok
+test announcer_http::rs07_golden::scrape_response_rows_and_announce_response ... ok
+test announcer_http::rs07_golden::scrape_url_new_table ... ok
+test announcer_udp::bug24_tests::bug24_dns_lookup_runs_on_the_resolver_not_the_mediator ... ok
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... ok
+test announcer_udp::bug43b_tests::bug43b_tracker_sendto_takes_a_slice ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_connect_error_text_comes_from_the_tracker ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_connect_timeout_fails_that_family_with_the_connection_failed_text ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_expired_requests_fail_in_order_and_leave_the_queue ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_wire_bytes_of_connect_announce_and_scrape_requests ... ok
+test bandwidth::p6_bandwidth_tests::child_clamp_follows_parent_limit_and_consumption_propagates ... ok
+test bandwidth::p6_bandwidth_tests::dropping_a_child_deparents_it_and_set_parent_moves_it ... ok
+test bandwidth::p6_bandwidth_tests::shared_forms_keep_the_parent_link_and_limit ... ok
+test blocklist::rw08_tests::rw08_bin_decode_keeps_raw_bytes ... ok
+test blocklist::rw08_tests::rw08_bin_record_bytes ... ok
+test completion::p6_completion_cells_tests::cache_concurrent_reader_writer ... ok
+test completion::p6_completion_state_tests::concurrent_bulk_mutators_and_stale_cache_store ... ok
+test completion::p6_completion_state_tests::concurrent_mutation_keeps_blocks_and_size_now_consistent ... ok
+test crypto_utils::bug49_slice_tests::crc32c_slice_matches_the_raw_form ... ok
+test crypto_utils::bug49_slice_tests::rand_buffer_slices_fill_exactly_the_slice ... ok
+test crypto_utils::bug49_slice_tests::sha_add_slice_matches_add ... ok
+test error::bug49_tests::set_cstr_matches_set_raw ... ok
+test file_capacity::bug37_mount_quota_tests::get_capacity_eight_threads_match_single_thread ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_exact_dir_with_unescaped_space ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_picks_longest_ancestor ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_probes_root_mount ... ok
+test file_capacity::bug37_mount_quota_tests::mount_for_unescapes_tab_and_backslash ... ok
+test file_capacity::bug37_mount_quota_tests::quota_capacity_saturates ... ok
+test file_capacity::p6_u16_tests::get_capacity_nonexistent_path_is_enoent ... ok
+test file_capacity::p6_u16_tests::get_capacity_ok_on_existing_directory ... ok
+test file_capacity::p6_u16_tests::get_capacity_regular_file_is_enotdir ... ok
+test file_posix::p6_uc_tests::uc_copy_fallback_errno_predicate ... ok
+test file_posix::p6_uc_tests::uc_copy_fallback_success_leaves_no_error ... ok
+test inout::p6_uc_tests::P6UcInoutTest_truncated_file_read_reports_error ... ok
+test ip_cache::uns14_unrun_leak_tests::unrun_done_closure_dropped_off_thread_leaves_counts ... ok
+test log::log_state_lock_guard_tests::every_log_state_test_holds_the_global_state_lock ... ok
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+test magnet_metainfo::u4c_signedness_tests::base32_to_sha1_skips_bytes_with_high_bit_on_signed_char ... ok
+test magnet_metainfo::u4c_signedness_tests::base32_to_sha1_skips_out_of_table_bytes ... ok
+test observable::tests::observable_first_removes_second_during_emit ... ok
+test observable::tests::observable_move_then_drop_tag ... ok
+test observable::tests::observable_self_drop_during_emit ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read ... ok
+test peer_socket::handle_tests::default_is_none ... ok
+test peer_socket::handle_tests::drop_closes_the_descriptor ... ok
+test peer_socket::handle_tests::move_leaves_none_and_closes_once ... ok
+test peer_socket::handle_tests::socket_close_resets_to_none_and_try_read_write_are_ok_zero_when_closed ... ok
+test port_forwarding::tests_bug43b::bug43b_object_owns_its_mediator ... ok
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test port_forwarding_upnp::tests_rw28_seam::close_with_second_discovery_in_flight_does_not_deadlock ... ok
+test port_forwarding_upnp::tests_rw28_seam::transcript_all_states ... ok
+test rpc_server::bug21_tests::bind_unix_socket_rejects_an_over_long_path ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test rpc_server::bug21_tests::simple_response_body_escapes_the_text ... ok
+test rpc_server::bug21_tests::socket_mode_text_matches_alt_form_octal ... ok
+test rpc_server::rw23_tests::construction_starts_nothing ... ok
+test rpc_server::rw23_tests::ev_buf_owns_and_frees_its_buffer ... ok
+test rpc_server::rw23_tests::ev_request_rejects_a_null_request ... ok
+test rpc_server::rw23_tests::handle_drop_without_a_session_does_nothing ... ok
+test rpc_server::rw23_tests::reply_token_dies_when_the_server_is_stopped_or_restarted ... ok
+test rpc_server::rw23_tests::reply_token_dies_with_the_server ... ok
+test rpc_server::rw23_tests::reply_token_does_not_keep_the_server_alive ... ok
+test rpc_server::rw23_tests::the_trampoline_ignores_a_null_request ... ok
+test rpc_server::rw23_tests::with_retry_timer_is_a_no_op_without_a_timer ... ok
+test rpcimpl::uns01_tests::handler_tables_keep_keys_and_side_effect_flags ... ok
+test rpcimpl::uns01_tests::tables_are_shared_across_threads ... ok
+test serializer::b51_gl_tests::b51_gl_builtin_converters_work_before_lib_init ... ok
+test serializer::b51_gl_tests::b51_gl_three_entry_transport_list_fails_and_keeps_old_value ... ok
+test session::bug14_tests::corrupt_settings_json_is_logged_and_kept_as_bad ... ok
+test session::bug14_tests::dir_create_failure_is_logged ... ok
+test session::bug14_tests::invalid_default_trackers_keeps_old_string_and_warns ... ok
+test session::bug14_tests::rebind_same_port_drops_old_listener_first ... ok
+test session_thread::p6_session_thread_tests::dropping_with_work_pending_runs_or_discards_it_without_hanging ... ok
+test session_thread::p6_session_thread_tests::queued_work_runs_in_order_on_the_session_thread ... ok
+test session_thread::p6_session_thread_tests::run_from_another_thread_queues_and_run_from_session_thread_is_inline ... ok
+test shim::cint::tests::casts_truncate_and_extend ... ok
+test shim::cint::tests::consts_and_unsigned ... ok
+test shim::cint::tests::wrapping_generic ... ok
+test shim::conc::tests::async_drop_ignores_task_panic ... ok
+test shim::conc::tests::async_drop_joins_unjoined_task ... ok
+test shim::conc::tests::async_get_rethrows_task_panic - should panic ... ok
+test shim::conc::tests::async_get_returns_value ... ok
+test shim::conc::tests::async_get_waits_for_task ... ok
+test shim::conc::tests::broken_promise - should panic ... ok
+test shim::conc::tests::condvar_any_with_shim_mutex ... ok
+test shim::conc::tests::condvar_wait_and_wait_for ... ok
+test shim::conc::tests::future_get_rethrows_task_panic_payload ... ok
+test shim::conc::tests::lock_all_no_deadlock ... ok
+test shim::conc::tests::mutex_excludes_and_unlocks ... ok
+test shim::conc::tests::packaged_task_delivers_value ... ok
+test shim::conc::tests::packaged_task_panic_breaks_promise - should panic ... ok
+test shim::conc::tests::poison_is_ignored ... ok
+test shim::conc::tests::promise_future ... ok
+test shim::conc::tests::raw_lock_unlock_across_calls ... ok
+test shim::conc::tests::recursive_mutex ... ok
+test shim::conc::tests::shared_mutex ... ok
+test shim::conc::tests::sleep_for_sleeps ... ok
+test shim::fast_float::tests::infnan ... ok
+test shim::fast_float::tests::invalid ... ok
+test shim::fast_float::tests::malformed_exponent_is_left_unparsed ... ok
+test shim::fast_float::tests::plain_numbers ... ok
+test shim::fast_float::tests::range ... ok
+test shim::fmt::tests::alt_octal ... ok
+test shim::fmt::tests::b10_runtime_plane16_text_is_kept ... ok
+test shim::fmt::tests::b7_locale_separator_keeps_raw_bytes ... ok
+test shim::fmt::tests::b9_default_alignment_by_kind ... ok
+test shim::fmt::tests::b9_overflowing_precision_panics - should panic ... ok
+test shim::fmt::tests::b9_overflowing_width_panics - should panic ... ok
+test shim::fmt::tests::float_forms ... ok
+test shim::fmt::tests::format_to_n_truncates_without_nul ... ok
+test shim::fmt::tests::grouping_logic ... ok
+test shim::fmt::tests::locale_c_has_no_grouping ... ok
+test shim::fmt::tests::runtime_missing_arg_panics - should panic ... ok
+test shim::fmt::tests::runtime_named ... ok
+test shim::fmt::tests::strftime_c_locale ... ok
+test shim::fmt::tests::strftime_conversion_failure_is_detected ... ok
+test shim::gtest::helper_attribution_tests::helper_failure_is_reported_by_its_own_test_only ... ok
+test shim::gtest::tests::Shim_ParamFixture_DISABLED_never_runs_0 ... ignored
+test shim::gtest::tests::Shim_ParamFixture_DISABLED_never_runs_1 ... ignored
+test shim::gtest::tests::Shim_ParamFixture_doubles_0 ... ok
+test shim::gtest::tests::Shim_ParamFixture_doubles_1 ... ok
+test shim::gtest::tests::assert_returns ... ok
+test shim::gtest::tests::current_info_and_tempdir ... ok
+test shim::gtest::tests::expect_is_soft ... ok
+test shim::gtest::tests::failure_outside_test_panics ... ok
+test shim::gtest::tests::fixture_lifecycle_once_per_type_and_teardown_after_panic ... ok
+test shim::gtest::tests::helper_failures_do_not_cross_concurrent_tests ... ok
+test shim::gtest::tests::helper_thread_failure_fails_the_test ... ok
+test shim::gtest::tests::helper_thread_pass_is_silent ... ok
+test shim::gtest::tests::numeric_and_string_matchers_fail ... ok
+test shim::gtest::tests::panic_in_body_propagates_original ... ok
+test shim::gtest::tests::passing_run_does_not_panic ... ok
+test shim::gtest::tests::scoped_trace_and_add_failure ... ok
+test shim::gtest::tests::skip_returns_and_passes ... ok
+test shim::gtest::tests::value_and_message_display ... ok
+test shim::iter::tests::copy_appends_all_to_vec ... ok
+test shim::iter::tests::copy_into_raw_pointer_advances ... ok
+test shim::iter::tests::copy_into_tr_strbuf_grows_past_inline_capacity ... ok
+test shim::iter::tests::copy_n_appends_prefix_to_vec ... ok
+test shim::iter::tests::copy_n_into_raw_pointer_writes_prefix ... ok
+test shim::iter::tests::copy_n_past_end_of_src_panics - should panic ... ok
+test shim::iter::tests::transform_maps_into_vec ... ok
+test shim::locale::tests::locale ... ok
+test shim::locale::tests::locale_switch_is_thread_scoped ... ok
+test shim::ptr::tests::assert_send_crosses_threads ... ok
+test shim::ptr::tests::box_cyclic_keeps_address_and_weak_expired_inside ... ok
+test shim::ptr::tests::deleter_runs_once_after_last_owner ... ok
+test shim::ptr::tests::dyn_pointee ... ok
+test shim::ptr::tests::enable_shared_from_this ... ok
+test shim::ptr::tests::from_box_dyn_pointee ... ok
+test shim::ptr::tests::from_box_keeps_address ... ok
+test shim::ptr::tests::from_box_owns_value ... ok
+test shim::ptr::tests::into_arc_rejects_box - should panic ... ok
+test shim::ptr::tests::into_arc_rejects_deleter - should panic ... ok
+test shim::ptr::tests::shared_and_weak ... ok
+test shim::random::tests::matches_libstdcxx ... ok
+test shim::rapidjson::tests::bom_and_utf16 ... ok
+test shim::rapidjson::tests::double_formatting ... ok
+test shim::rapidjson::tests::double_roundtrip ... ok
+test shim::rapidjson::tests::error_messages ... ok
+test shim::rapidjson::tests::errors_and_offsets ... ok
+test shim::rapidjson::tests::integer_writes ... ok
+test shim::rapidjson::tests::json_test_elements_output ... ok
+test shim::rapidjson::tests::nonfinite_emits_separator_only ... ok
+test shim::rapidjson::tests::number_classification ... ok
+test shim::rapidjson::tests::parses_events_in_order ... ok
+test shim::rapidjson::tests::pow10_table_equals_parsed_strings ... ok
+test shim::rapidjson::tests::reader_max_depth_terminates ... ok
+test shim::rapidjson::tests::serde_end_positions ... ok
+test shim::rapidjson::tests::stop_when_done_leaves_trailing_data ... ok
+test shim::rapidjson::tests::strings_utf8_validation ... ok
+test shim::rapidjson::tests::termination ... ok
+test shim::rapidjson::tests::writer_compact ... ok
+test shim::rapidjson::tests::writer_pretty ... ok
+test shim::slice::tests::equal_range_matches_partition_point_on_partitioned_input ... ok
+test shim::slice::tests::ints ... ok
+test shim::slice::tests::nullptr_and_typemap ... ok
+test shim::slice::tests::slices ... ok
+test shim::slice::tests::type_map_two_threads_same_type ... ok
+test shim::small::tests::map_keeps_insertion_order ... ok
+test shim::small::tests::set_keeps_insertion_order ... ok
+test shim::strings::bformat_tests::b10_plain_arguments_unchanged ... ok
+test shim::strings::bformat_tests::b10_plane16_text_is_kept ... ok
+test shim::strings::bformat_tests::invalid_and_private_use ... ok
+test shim::strings::bformat_tests::roundtrip_random ... ok
+test shim::strings::bformat_tests::spec_and_mixed ... ok
+test shim::strings::tests::b_display_lossy_and_padding ... ok
+test shim::strings::tests::c_strings ... ok
+test shim::strings::tests::find_starts_ends ... ok
+test shim::strings::tests::sv_find_of_and_not_of ... ok
+test shim::strings::tests::sv_ge_matches_slice_ord ... ok
+test shim::strings::tests::sv_macro_is_static_bytes ... ok
+test shim::strings::write_tests::b11_child ... ok
+test shim::strings::write_tests::full_device_write_is_an_error ... 
+running 1 test
+test shim::strings::write_tests::b11_child ... ok
+test shim::strings::write_tests::writes_to_a_regular_file_succeed ... 
+running 1 test
+test shim::strings::write_tests::b11_child ... ok
+test shim::sys::tests::errno_roundtrip_and_thread_local ... ok
+test shim::time::tests::arithmetic_saturates ... ok
+test shim::time::tests::cast_truncates_toward_zero ... ok
+test shim::time::tests::clocks ... ok
+test shim::time::tests::counts_and_const ... ok
+test shim::time::tests::cross_type_compare ... ok
+test shim::time::tests::to_time_t_truncates_toward_zero ... ok
+test shim::utf8::tests::invalid_sequences ... ok
+test shim::utf8::tests::matches_std_lossy_on_wellformed_prefix_cases ... ok
+test shim::utf8::tests::valid_is_unchanged ... ok
+test shim::wide::tests::dh_known_answers ... ok
+test shim::wide::tests::hex_constructor ... ok
+test shim::wide::tests::import_export_roundtrip_and_shifts ... ok
+test shim::wide::tests::powm_small_cases ... ok
+test stats::bug14_tests::backwards_clock_gives_zero_seconds_active ... ok
+test stats::bug14_tests::corrupt_stats_file_warns_and_gives_zeros ... ok
+test tests::a44_char_regress::clients_high_bytes_match_cpp_unsigned_char_on_every_target ... ok
+test tests::a44_ub_regress::a44_ub_announce_list_001_concurrent_lists_get_unique_tracker_ids ... ok
+test tests::a44_ub_regress::a44_ub_crypto_utils_openssl_001_concurrent_first_use_is_correct ... ok
+test tests::announce_list_test::AnnounceListTest_SingleAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceListWithMultiTier ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceListWithSingleTracker ... ok
+test tests::announce_list_test::AnnounceListTest_addAnnounceWithSingleTier ... ok
+test tests::announce_list_test::AnnounceListTest_announceToScrape ... ok
+test tests::announce_list_test::AnnounceListTest_canAdd ... ok
+test tests::announce_list_test::AnnounceListTest_canAddUdp ... ok
+test tests::announce_list_test::AnnounceListTest_canAddWithoutScrape ... ok
+test tests::announce_list_test::AnnounceListTest_canNotAddDuplicateAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canNotAddInvalidUrl ... ok
+test tests::announce_list_test::AnnounceListTest_canNotRemoveByInvalidAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canNotRemoveByInvalidId ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceInvalidId ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceWithDuplicate ... ok
+test tests::announce_list_test::AnnounceListTest_canNotReplaceWithInvalidAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canRemoveByAnnounce ... ok
+test tests::announce_list_test::AnnounceListTest_canRemoveById ... ok
+test tests::announce_list_test::AnnounceListTest_canReplace ... ok
+test tests::announce_list_test::AnnounceListTest_canReplaceWithDiffQuery ... ok
+test tests::announce_list_test::AnnounceListTest_canSet ... ok
+test tests::announce_list_test::AnnounceListTest_canSetExceptDuplicate ... ok
+test tests::announce_list_test::AnnounceListTest_canSetExceptInvalid ... ok
+test tests::announce_list_test::AnnounceListTest_canSetUnsortedWithBackupsInTiers ... ok
+test tests::announce_list_test::AnnounceListTest_groupsSiblingsIntoSameTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseDuplicateUrl ... ok
+test tests::announce_list_test::AnnounceListTest_parseInvalidUrl ... ok
+test tests::announce_list_test::AnnounceListTest_parseMultiTrackerInTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTier ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierCrLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithExcessLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithTrailingLf ... ok
+test tests::announce_list_test::AnnounceListTest_parseThreeTierWithWhitespace ... ok
+test tests::announce_list_test::AnnounceListTest_save ... ok
+test tests::announce_list_test::bug69_concurrent_add_keeps_announce_urls ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseFailureReason ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseNoPeers ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexCompact ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexList ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMulti ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithMissing ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithUnexpected ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts ... ok
+test tests::announcer_test::SessionTest_rw20_announce_done_error_events_and_rotation ... ok
+test tests::announcer_test::SessionTest_rw20_announce_done_event_order ... ok
+test tests::announcer_test::SessionTest_rw20_event_order_with_reentrant_callback ... ok
+test tests::announcer_test::SessionTest_rw20_scrape_done_fields_and_events ... ok
+test tests::announcer_test::SessionTest_rw20_stop_flush_at_shutdown ... ok
+test tests::announcer_test::SessionTest_rw20_tracker_view_fields_for_rpc ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::announcer_udp_test::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short ... ok
+test tests::announcer_udp_test::bug69_announcer_udp_fixture_holds_the_global_state_lock ... ok
+test tests::announcer_udp_test::rw21_dns_failure_message_format_is_pinned ... ok
+test tests::announcer_udp_test::rw21_dns_lookup_failure_logs_the_cxx_text_shape ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertJsonDataFiles ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertRpc ... ok
+test tests::b67_sh_golden::b67_sh_equal_range_comparator_trace ... ok
+test tests::b67_sh_golden::b67_sh_fast_float_from_chars ... ok
+test tests::b67_sh_golden::b67_sh_fmt_float_fixed_locale ... ok
+test tests::b67_sh_golden::b67_sh_fmt_runtime_specs ... ok
+test tests::b67_sh_golden::b67_sh_fmt_strftime ... ok
+test tests::b67_sh_golden::b67_sh_from_chars_int ... ok
+test tests::b67_sh_golden::b67_sh_gtest_float_near_macros ... ok
+test tests::b67_sh_golden::b67_sh_mt19937_and_sys_time ... ok
+test tests::b67_sh_golden::b67_sh_rapidjson_parse_numbers ... ok
+test tests::b67_sh_golden::b67_sh_rapidjson_stop_at ... ok
+test tests::b67_sh_golden::b67_sh_rapidjson_utf32be ... ok
+test tests::b67_sh_golden::b67_sh_rapidjson_write_doubles ... ok
+test tests::b67_sh_golden::b67_sh_small_map_insert_paths ... ok
+test tests::b67_sh_golden::b67_sh_sv_find ... ok
+test tests::b67_sh_golden::conc_golden::b67_sh_conc_trace ... ok
+test tests::b67_sh_golden::round2_golden::b67_sh_ptr_trace ... ok
+test tests::b67_sh_golden::round2_golden::b67_sh_rapidjson_parse_errors ... ok
+test tests::b67_sh_golden::round2_golden::b67_sh_rapidjson_writers_structures ... ok
+test tests::b67_sh_golden::round2_golden::b67_sh_strings_needles_and_cstr ... ok
+test tests::b67_sh_golden::round2_golden::b67_sh_sys_in6_and_helpers ... ok
+test tests::b67_sh_golden::round2_golden::b67_sh_time_and_wide_and_ulp ... ok
+test tests::b67_sh_golden::round2_golden::b67_sh_utf8_replace_invalid ... ok
+test tests::b67_ut_golden::b67_arc4_stream_and_process ... ok
+test tests::b67_ut_golden::b67_bitfield_count_range_and_span ... ok
+test tests::b67_ut_golden::b67_bitfield_or_and_intersects ... ok
+test tests::b67_ut_golden::b67_bitfield_set_span_raw_bytes ... ok
+test tests::b67_ut_golden::b67_clients_formatters ... ok
+test tests::b67_ut_golden::b67_compare_3way_values ... ok
+test tests::b67_ut_golden::b67_compare_callers_values ... ok
+test tests::b67_ut_golden::b67_compare_failed_values ... ok
+test tests::b67_ut_golden::b67_error_default_and_prefix ... ok
+test tests::b67_ut_golden::b67_history_add_count ... ok
+test tests::b67_ut_golden::b67_num_parse_range ... ok
+test tests::b67_ut_golden::b67_platform_config_dir_env ... ok
+test tests::b67_ut_golden::b67_platform_web_client_dir_env ... ok
+test tests::b67_ut_golden::b67_wishlist_candidate_compare_values ... ok
+test tests::benc_test::BencTest_ContextTokenIsCorrect ... ok
+test tests::benc_test::BencTest_MalformedBenc ... ok
+test tests::benc_test::rw03_parse_api::BencParse_cancel_keeps_handler_error_and_sets_ecanceled ... ok
+test tests::benc_test::rw03_parse_api::BencParse_context_offsets ... ok
+test tests::benc_test::rw03_parse_api::BencParse_errors_message_errno_offset ... ok
+test tests::benc_test::rw03_parse_api::BencParse_ok_returns_end_offset ... ok
+test tests::bitfield_test::Bitfield_bitfields ... ok
+test tests::bitfield_test::Bitfield_bitwiseAnd ... ok
+test tests::bitfield_test::Bitfield_bitwiseOr ... ok
+test tests::bitfield_test::Bitfield_count ... ok
+test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
+test tests::bitfield_test::Bitfield_hasAllNone ... ok
+test tests::bitfield_test::Bitfield_intersects ... ok
+test tests::bitfield_test::Bitfield_invariantsBug05 ... ok
+test tests::bitfield_test::Bitfield_percent ... ok
+test tests::bitfield_test::Bitfield_setRaw ... ok
+test tests::bitfield_test::Bitfield_sliceApiBug49 ... ok
+test tests::block_info_test::BlockInfoTest_blockLastLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockLoc ... ok
+test tests::block_info_test::BlockInfoTest_blockSize ... ok
+test tests::block_info_test::BlockInfoTest_blockSpanForPiece ... ok
+test tests::block_info_test::BlockInfoTest_byteLoc ... ok
+test tests::block_info_test::BlockInfoTest_fieldsAreSet ... ok
+test tests::block_info_test::BlockInfoTest_handlesOddSize ... ok
+test tests::block_info_test::BlockInfoTest_pieceLoc ... ok
+test tests::block_info_test::BlockInfoTest_pieceSize ... ok
+test tests::blocklist_test::BlocklistTest_bug41BinFileIsLoadedOnce ... ok
+test tests::blocklist_test::BlocklistTest_bug41ReadErrorIsNotEndOfFile ... ok
+test tests::blocklist_test::BlocklistTest_bug41SaveNewRejectsBinFileWithoutSuffix ... ok
+test tests::blocklist_test::BlocklistTest_p6CidrPrefix32IsASingleAddress ... ok
+test tests::blocklist_test::BlocklistTest_parsing ... ok
+test tests::blocklist_test::BlocklistTest_updating ... ok
+test tests::buffer_test::BufferTest_Numbers ... ok
+test tests::buffer_test::BufferTest_startsWithInMultiSegment ... ok
+test tests::buffer_test::BufferTest_startsWithInSingleSegment ... ok
+test tests::bug07_regress::Bug07Regress_set_parent_refuses_a_cycle_deeper_than_one_level ... ok
+test tests::bug07_regress::Bug07Regress_speed_window_with_small_now_counts_recent_bytes ... ok
+test tests::bug07_regress::Bug07Regress_tree_is_usable_through_shared_refs_on_scoped_threads ... ok
+test tests::bug07b_regress::Bug07bRegress_child_outliving_its_parent_is_unparented_not_dangling ... ok
+test tests::bug07b_regress::Bug07bRegress_moving_the_parent_handle_keeps_the_links ... ok
+test tests::bug08_regress::bug08_arc4_process_slices_match_vector ... ok
+test tests::bug08_regress::bug08_arc4_rejects_empty_key ... ok
+test tests::bug08_regress::bug08_arc4_rfc6229_keystream ... ok
+test tests::bug08_regress::bug08_filter_encrypt_init_keys_rc4_known_answer ... ok
+test tests::bug08_regress::bug08_filter_in_place_equals_out_of_place ... ok
+test tests::bug08_regress::bug08_filter_inactive_copies_and_in_place_is_noop ... ok
+test tests::bug08_regress::bug08_filter_skip_advances_keystream ... ok
+test tests::bug09_regress::bug09_fast_limit_adds_at_most_a_second_and_is_capped ... ok
+test tests::bug09_regress::bug09_limit_scales_timeout_with_queue_drain_time ... ok
+test tests::bug09_regress::bug09_no_limit_keeps_base_timeout ... ok
+test tests::bug15a_regress::SessionTest_bug15aGetterOffThreadTakesSessionLock ... ok
+test tests::bug15a_regress::SessionTest_bug15aPollingGetterVersusToggler ... ok
+test tests::bug15a_regress::SessionTest_bug15aRestGettersTakeSessionLock ... ok
+test tests::bug15a_regress::SessionTest_bug15aSetterOffThreadIsAppliedOnSessionThread ... ok
+test tests::bug36_regress::Bug36OpenFilesTest_exclusive_create_decides_already_existed ... ok
+test tests::bug36_regress::bug36_copy_of_source_shorter_than_stat_terminates_with_error ... ok
+test tests::bug36_regress::bug36_dir_get_files_reports_error ... ok
+test tests::bug36_regress::bug36_invalid_lock_operation_is_einval ... ok
+test tests::bug36_regress::bug36_read_at_eof_sets_error ... ok
+test tests::bug36_regress::bug38f_dir_functions_take_slices_and_borrow ... ok
+test tests::bug36_regress::bug38f_file_io_is_bounded_by_the_slice ... ok
+test tests::bug36_regress::uns13a_dir_read_name_still_lists_dot_entries ... ok
+test tests::bug36_regress::uns13a_errors_keep_the_c_messages ... ok
+test tests::bug36_regress::uns13a_temp_templates_follow_mkstemp_rules ... ok
+test tests::bug38_regress::bug38_short_name_read_message_uses_expected_length ... ok
+test tests::bug38_regress::bug38_stackbuffer_compaction_keeps_content ... ok
+test tests::bug38_regress::bug38_stackbuffer_slice_api_roundtrip ... ok
+test tests::bug38b_regress::bug38b_read_at_slice_is_bounded_by_the_subslice ... ok
+test tests::bug38b_regress::bug38b_slice_buffer_round_trip_matches_the_raw_paths ... ok
+test tests::bug38c_regress::Bug38cTest_io_read_write_are_bounded_by_the_slice ... ok
+test tests::bug40_regress::bug40_unparsable_url_completes_at_once_with_status_0 ... ok
+test tests::bug40_regress::uns06_done_closure_owns_its_state_and_drops_it_once_after_completion ... ok
+test tests::bug40_regress::uns06_done_closure_state_is_dropped_once_when_web_is_destroyed_with_a_pending_request ... ok
+test tests::bug40_regress::uns06_leak_unrun_never_drops_unrun_state ... ok
+test tests::bug40_regress::uns06_unrun_announce_state_is_leaked_and_run_state_dropped_once ... ok
+test tests::bug40_regress::uns06_with_closure_requires_send ... ok
+test tests::bug54_regress::SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker ... ok
+test tests::bug54_regress::bug54_web_deadline_releases_is_idle_with_a_silent_tracker ... ok
+test tests::bug67_regress::Bug67Regress_grandchildren_and_siblings_survive_root_drop ... ok
+test tests::bug67_regress::Bug67Regress_orphan_can_be_reparented_and_dropped_in_any_order ... ok
+test tests::bug67_regress::Bug67Regress_parent_dropped_before_child_orphans_child ... ok
+test tests::bug72_regress::SessionTest_bug72WebseedDropWaitsForACallbackThatIsPublishing ... ok
+test tests::c30_ses_regress::SessionTest_bug16bDhtMediatorAndRawReceivers ... ok
+test tests::c30_ses_regress::SessionTest_bug16bEarlyLogLevelAcceptsAllLevels ... ok
+test tests::c30_ses_regress::SessionTest_bug16bInitWithMessageLevel5 ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug10VerifyStateIsWrittenOnSessionThread ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12AmountFinishedNegativeTabsWritesNothing ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12CreateEmptyFilesLogsFailure ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12InvalidModesAreRejectedWithoutAbort ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12LimitsAboveU16AreClamped ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12QueuedRenameAfterRemoveIsDropped ... ok
+test tests::c30_tor_regress::SessionTest_c30Bug12TrackersStringHasNoTrailingComma ... ok
+test tests::c30_tor_regress::c30Bug12AmountDoneBinsCoverAllBlocks ... ok
+test tests::c30_tor_regress::c30Bug12VerifyRateSurvivesClockStepBack ... ok
+test tests::c37_regress::SessionTest_c37_files_wanted_signal_after_mutation ... ok
+test tests::c37_regress::SessionTest_c37_signal_order_trace ... ok
+test tests::c40_regress::SessionTest_c40_bug55b_add_pex_slice_adds_the_peers ... ok
+test tests::c40_regress::SessionTest_c40_bug55b_availability_slice_empty_and_zero ... ok
+test tests::c40_regress::SessionTest_c40_bug55b_availability_slice_matches_per_piece ... ok
+test tests::c40_regress::SessionTest_c40_lookups_of_a_real_torrent_find_it ... ok
+test tests::c40_regress::SessionTest_c40_lookups_of_unknown_torrents_are_none ... ok
+test tests::c40_regress::SessionTest_c40_reference_api_behaves_like_the_pointer_api ... ok
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheReadSpanningBlocks ... ok
+test tests::cache_test::SessionTest_cacheReadUnalignedWithinBlock ... ok
+test tests::cache_test::SessionTest_cacheRewriteMatchesOldImplementation ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test tests::clients_test::Client_bug45_blizzard_is_unsigned ... ok
+test tests::clients_test::Client_bug45_longest_prefix_wins ... ok
+test tests::clients_test::Client_clientForId ... ok
+test tests::clients_test::Client_clientForIdFuzz ... ok
+test tests::clients_test::Client_clientForIdFuzzRegressions ... ok
+test tests::clients_test::Client_phase4_clientForId_equal_range_prefix_pairs ... ok
+test tests::clients_test::Client_phase6_clientForId_truncates_inside_buffer ... ok
+test tests::clients_test::client_for_id_buf_stays_inside_the_slice ... ok
+test tests::completion_test::CompletionTest_MagnetLink ... ok
+test tests::completion_test::CompletionTest_amountDone ... ok
+test tests::completion_test::CompletionTest_amountDoneMoreTabsThanBlocksBug05 ... ok
+test tests::completion_test::CompletionTest_countHasBytesInSpan ... ok
+test tests::completion_test::CompletionTest_countMissingBytesInPiece ... ok
+test tests::completion_test::CompletionTest_createPieceBitfield ... ok
+test tests::completion_test::CompletionTest_hasBlock ... ok
+test tests::completion_test::CompletionTest_hasBlocks ... ok
+test tests::completion_test::CompletionTest_hasNone ... ok
+test tests::completion_test::CompletionTest_hasPiece ... ok
+test tests::completion_test::CompletionTest_hasTotalAndValid ... ok
+test tests::completion_test::CompletionTest_leftUntilDone ... ok
+test tests::completion_test::CompletionTest_percentCompleteAndDone ... ok
+test tests::completion_test::CompletionTest_setBlocks ... ok
+test tests::completion_test::CompletionTest_setHasPiece ... ok
+test tests::completion_test::CompletionTest_sizeWhenDone ... ok
+test tests::completion_test::CompletionTest_wantNone ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_doesNotLockAConfigDirAnotherLockHolds ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_doesNotLockAConfigDirItCannotOpen ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_locksAConfigDirNoOneElseIsUsing ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_oneLockedConfigDirDoesNotLockAnother ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_probingDoesNotKeepTheDir ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_releasesTheLockWhenDestroyed ... ok
+test tests::config_dir_lock_test::ConfigDirLockTest_reportsWhetherAnotherProcessHoldsTheDir ... ok
+test tests::copy_test::CopyTest_copy ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_0 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_1 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_2 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_3 ... ok
+test tests::crypto_test::Crypto_DH ... ok
+test tests::crypto_test::Crypto_base64 ... ok
+test tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero ... ok
+test tests::crypto_test::Crypto_bug45_ssha1_matches_equal_and_unequal ... ok
+test tests::crypto_test::Crypto_encryptDecrypt ... ok
+test tests::crypto_test::Crypto_random ... ok
+test tests::crypto_test::Crypto_sha1 ... ok
+test tests::crypto_test::Crypto_sha1FromString ... ok
+test tests::crypto_test::Crypto_sha256FromString ... ok
+test tests::crypto_test::Crypto_ssha1 ... ok
+test tests::dht_test::DhtTest_BUG43a_objectOwnsItsMediator ... ok
+test tests::dht_test::DhtTest_BUG43a_timersFireAfterOwnerMutCall ... ok
+test tests::dht_test::DhtTest_BUG43b_handleMessageTakesASlice ... ok
+test tests::dht_test::DhtTest_announcesTorrents ... ok
+test tests::dht_test::DhtTest_callsPeriodicPeriodically ... ok
+test tests::dht_test::DhtTest_callsUninitOnDestruct ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateIfSwarmIsBad ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateToAConfigDirAnotherSessionHolds ... ok
+test tests::dht_test::DhtTest_initsWithCorrectSockets ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileOverflowingIdTimestamp ... ok
+test tests::dht_test::DhtTest_pingsAddedNodes ... ok
+test tests::dht_test::DhtTest_savesStateIfSwarmIsGood ... ok
+test tests::dht_test::DhtTest_skipsBadBootstrapPorts ... ok
+test tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough ... ok
+test tests::dht_test::DhtTest_usesBootstrapFile ... ok
+test tests::error_test::Error_errorSet ... ok
+test tests::file_piece_map_test::FilePieceMapTest_fileOffset ... ok
+test tests::file_piece_map_test::FilePieceMapTest_pieceSpan ... ok
+test tests::file_piece_map_test::FilePieceMapTest_priorities ... ok
+test tests::file_piece_map_test::FilePieceMapTest_priorityBounds ... ok
+test tests::file_piece_map_test::FilePieceMapTest_wanted ... ok
+test tests::file_piece_map_test::bug30_file_offset_past_end_does_not_panic ... ok
+test tests::file_test::FileTest_dirCreate ... ok
+test tests::file_test::FileTest_dirCreateTemp ... ok
+test tests::file_test::FileTest_dirOpen ... ok
+test tests::file_test::FileTest_dirRead ... ok
+test tests::file_test::FileTest_fileCopy ... ok
+test tests::file_test::FileTest_fileOpen ... ok
+test tests::file_test::FileTest_filePreallocate ... ok
+test tests::file_test::FileTest_fileTruncate ... ok
+test tests::file_test::FileTest_getInfo ... ok
+test tests::file_test::FileTest_pathBasename ... ok
+test tests::file_test::FileTest_pathDirname ... ok
+test tests::file_test::FileTest_pathExists ... ok
+test tests::file_test::FileTest_pathIsRelative ... ok
+test tests::file_test::FileTest_pathIsSame ... ok
+test tests::file_test::FileTest_pathNativeSeparators ... ok
+test tests::file_test::FileTest_pathRemove ... ok
+test tests::file_test::FileTest_pathRename ... ok
+test tests::file_test::FileTest_pathResolve ... ok
+test tests::file_test::FileTest_readFile ... ok
+test tests::getopt_test::GetoptTest_longNoarg ... ok
+test tests::getopt_test::GetoptTest_longWithOptionalArg ... ok
+test tests::getopt_test::GetoptTest_longWithOptionalArgAfterEq ... ok
+test tests::getopt_test::GetoptTest_longWithRequiredArg ... ok
+test tests::getopt_test::GetoptTest_longWithRequiredArgAfterEq ... ok
+test tests::getopt_test::GetoptTest_longWithoutOptionalArgEnd ... ok
+test tests::getopt_test::GetoptTest_longWithoutOptionalArgMiddle ... ok
+test tests::getopt_test::GetoptTest_lotsOfOptions ... ok
+test tests::getopt_test::GetoptTest_matchLongerKey ... ok
+test tests::getopt_test::GetoptTest_missingArgEnd ... ok
+test tests::getopt_test::GetoptTest_missingArgMiddle ... ok
+test tests::getopt_test::GetoptTest_noOptions ... ok
+test tests::getopt_test::GetoptTest_shortNoarg ... ok
+test tests::getopt_test::GetoptTest_shortWithOptionalArg ... ok
+test tests::getopt_test::GetoptTest_shortWithOptionalArgAfterEq ... ok
+test tests::getopt_test::GetoptTest_shortWithRequiredArg ... ok
+test tests::getopt_test::GetoptTest_shortWithRequiredArgAfterEq ... ok
+test tests::getopt_test::GetoptTest_shortWithoutOptionalArgEnd ... ok
+test tests::getopt_test::GetoptTest_shortWithoutOptionalArgMiddle ... ok
+test tests::getopt_test::GetoptTest_unknownOption ... ok
+test tests::getopt_test::bug69_concurrent_getopt_runs_do_not_share_optind ... ok
+test tests::handshake_test::HandshakeTest_incomingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_incomingEncryptedUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintextUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_outgoingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_outgoingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_padLenFromBufferSizeNoWrap ... ok
+test tests::handshake_test::HandshakeTest_rw12_bad_protocol_prefix_fails_once ... ok
+test tests::handshake_test::HandshakeTest_rw12_connected_to_self_is_not_connected ... ok
+test tests::handshake_test::HandshakeTest_rw12_encryption_required_rejects_plaintext ... ok
+test tests::handshake_test::HandshakeTest_rw12_mse_incoming_wire_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_mse_outgoing_wire_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_peer_hangup_fires_on_error_once ... ok
+test tests::handshake_test::HandshakeTest_rw12_plaintext_incoming_reply_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_plaintext_outgoing_first_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_timeout_fires_on_done_once_with_failure ... ok
+test tests::handshake_test::HandshakeTest_rw12_wrong_info_hash_outgoing_fails_once ... ok
+test tests::history_test::History_recentHistory ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+test tests::ip_cache_test::uns14_done_handle::run_done_closure_releases_weak_handle ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_0 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_1 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_2 ... ok
+test tests::json_test::JSON_JSONTest_parseJsonFuzz_3 ... ok
+test tests::json_test::JSON_JSONTest_test1_0 ... ok
+test tests::json_test::JSON_JSONTest_test1_1 ... ok
+test tests::json_test::JSON_JSONTest_test1_2 ... ok
+test tests::json_test::JSON_JSONTest_test1_3 ... ok
+test tests::json_test::JSON_JSONTest_test2_0 ... ok
+test tests::json_test::JSON_JSONTest_test2_1 ... ok
+test tests::json_test::JSON_JSONTest_test2_2 ... ok
+test tests::json_test::JSON_JSONTest_test2_3 ... ok
+test tests::json_test::JSON_JSONTest_test3_0 ... ok
+test tests::json_test::JSON_JSONTest_test3_1 ... ok
+test tests::json_test::JSON_JSONTest_test3_2 ... ok
+test tests::json_test::JSON_JSONTest_test3_3 ... ok
+test tests::json_test::JSON_JSONTest_testElements_0 ... ok
+test tests::json_test::JSON_JSONTest_testElements_1 ... ok
+test tests::json_test::JSON_JSONTest_testElements_2 ... ok
+test tests::json_test::JSON_JSONTest_testElements_3 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_0 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_1 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_2 ... ok
+test tests::json_test::JSON_JSONTest_testUtf8_3 ... ok
+test tests::json_test::JSON_JSONTest_unescape_0 ... ok
+test tests::json_test::JSON_JSONTest_unescape_1 ... ok
+test tests::json_test::JSON_JSONTest_unescape_2 ... ok
+test tests::json_test::JSON_JSONTest_unescape_3 ... ok
+test tests::lpd_test::LpdTest_DISABLED_CanAnnounceAndRead ... ignored
+test tests::lpd_test::LpdTest_DISABLED_DoesNotReannounceTooSoon ... ignored
+test tests::lpd_test::LpdTest_DISABLED_canMultiAnnounce ... ignored
+test tests::lpd_test::LpdTest_HelloWorld ... ok
+test tests::lru_cache_test::lru_clear_empties_and_new_adds_are_defaulted ... ok
+test tests::lru_cache_test::lru_contains_does_not_refresh ... ok
+test tests::lru_cache_test::lru_erase_frees_slot_without_evicting ... ok
+test tests::lru_cache_test::lru_erase_if_removes_only_matches ... ok
+test tests::lru_cache_test::lru_evicts_oldest_added_first ... ok
+test tests::lru_cache_test::lru_get_refreshes_recency ... ok
+test tests::lru_cache_test::lru_get_value_is_mutable_in_place ... ok
+test tests::magnet_metainfo_test::MagnetMetainfoTest_magnetParse ... ok
+test tests::magnet_metainfo_test::MagnetMetainfoTest_parseMagnetFuzz ... ok
+test tests::magnet_metainfo_test::MagnetMetainfoTest_parseMagnetFuzzRegressions ... ok
+test tests::magnet_metainfo_test::hybrid_magnet_sets_info_hash2_string ... ok
+test tests::magnet_metainfo_test::uns11_base32_btih_matches_hex_and_magnet_round_trips ... ok
+test tests::makemeta_test::MakemetaTest_announceMultiTracker ... ok
+test tests::makemeta_test::MakemetaTest_announceSingleTracker ... ok
+test tests::makemeta_test::MakemetaTest_anonymizeFalse ... ok
+test tests::makemeta_test::MakemetaTest_anonymizeTrue ... ok
+test tests::makemeta_test::MakemetaTest_cancelMidHashIsObserved ... ok
+test tests::makemeta_test::MakemetaTest_comment ... ok
+test tests::makemeta_test::MakemetaTest_isPrivate ... ok
+test tests::makemeta_test::MakemetaTest_nameIsRootMultifile ... ok
+test tests::makemeta_test::MakemetaTest_nameIsRootSingleFile ... ok
+test tests::makemeta_test::MakemetaTest_pieceSize ... ok
+test tests::makemeta_test::MakemetaTest_privateAndSourceHasDifferentInfoHash ... ok
+test tests::makemeta_test::MakemetaTest_saveRefusesEmptyBenc ... ok
+test tests::makemeta_test::MakemetaTest_singleFile ... ok
+test tests::makemeta_test::MakemetaTest_source ... ok
+test tests::makemeta_test::MakemetaTest_webseeds ... ok
+test tests::makemeta_test::port01_builder_keeps_5gib_file_size ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_0 ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_1 ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_2 ... ok
+test tests::move_test::MoveTest_setLocation ... ok
+test tests::net_test::NetTest_IPv4MappedAddress ... ok
+test tests::net_test::NetTest_bug41_display_name_writes_into_out ... ok
+test tests::net_test::NetTest_bug41_from_compact_short_input_is_none ... ok
+test tests::net_test::NetTest_bug41_nametoindex_zero_is_none ... ok
+test tests::net_test::NetTest_compact4 ... ok
+test tests::net_test::NetTest_compact6 ... ok
+test tests::net_test::NetTest_conversionsIPv4 ... ok
+test tests::net_test::NetTest_ipCompare ... ok
+test tests::net_test::NetTest_isGlobalUnicastAddress ... ok
+test tests::net_test::NetTest_isIPv4And10Private ... ok
+test tests::net_test::NetTest_isIPv4And172Private ... ok
+test tests::net_test::NetTest_isIPv4And192Private ... ok
+test tests::net_test::NetTest_isIPv4And6to4Relay ... ok
+test tests::net_test::NetTest_isIPv4Benchmark ... ok
+test tests::net_test::NetTest_isIPv4CarrierGradeNAT ... ok
+test tests::net_test::NetTest_isIPv4CurrentNetwork ... ok
+test tests::net_test::NetTest_isIPv4IetfProtocolAssignment ... ok
+test tests::net_test::NetTest_isIPv4LimitedBroadcast ... ok
+test tests::net_test::NetTest_isIPv4LinkLocal ... ok
+test tests::net_test::NetTest_isIPv4Loopback ... ok
+test tests::net_test::NetTest_isIPv4McastTestNet ... ok
+test tests::net_test::NetTest_isIPv4Multicast ... ok
+test tests::net_test::NetTest_isIPv4ReservedClassE ... ok
+test tests::net_test::NetTest_isIPv4TestNet1 ... ok
+test tests::net_test::NetTest_isIPv4TestNet2 ... ok
+test tests::net_test::NetTest_isIPv4TestNet3 ... ok
+test tests::net_test::NetTest_isIPv6And6to4 ... ok
+test tests::net_test::NetTest_isIPv6IPv4Mapped ... ok
+test tests::net_test::NetTest_isIPv6LinkLocal ... ok
+test tests::net_test::NetTest_isIPv6Loopback ... ok
+test tests::net_test::NetTest_isIPv6Multicast ... ok
+test tests::net_test::NetTest_isIPv6Teredo ... ok
+test tests::net_test::NetTest_isIPv6Unspecified ... ok
+test tests::net_test::NetTest_rw08_compact_and_hash ... ok
+test tests::net_test::NetTest_rw08_display_name_buffer_rules ... ok
+test tests::net_test::NetTest_rw08_display_name_matches_evutil ... ok
+test tests::net_test::NetTest_rw08_from_string_table ... ok
+test tests::net_test::NetTest_rw08_interface_index ... ok
+test tests::net_test::NetTest_rw08_sockaddr_roundtrip ... ok
+test tests::net_test::NetTest_trAddress ... ok
+test tests::open_files_test::OpenFilesTest_closeFileClosesTheFile ... ok
+test tests::open_files_test::OpenFilesTest_closeTorrentClosesTheTorrentFiles ... ok
+test tests::open_files_test::OpenFilesTest_closesLeastRecentlyUsedFile ... ok
+test tests::open_files_test::OpenFilesTest_createsMissingFileIfWriteRequested ... ok
+test tests::open_files_test::OpenFilesTest_getCacheSucceedsIfCached ... ok
+test tests::open_files_test::OpenFilesTest_getCachedFailsIfNotCached ... ok
+test tests::open_files_test::OpenFilesTest_getCachedFailsIfWrongPermissions ... ok
+test tests::open_files_test::OpenFilesTest_getCachedReturnsTheSameFd ... ok
+test tests::open_files_test::OpenFilesTest_getOpensIfNotCached ... ok
+test tests::open_files_test::OpenFilesTest_opensInReadOnlyUnlessWritableIsRequested ... ok
+test tests::p6_u16_regress::crc32c_empty_and_null ... ok
+test tests::p6_u16_regress::crc32c_matches_c_random_1mib ... ok
+test tests::p6_u16_regress::crc32c_matches_c_short_and_unaligned ... ok
+test tests::p6_u16_regress::crc32c_rfc3720_vectors ... ok
+test tests::p6_ue_regress::makemeta_checksums_of_truncated_file_report_error_instead_of_hanging ... ok
+test tests::p6_ue_regress::makemeta_keeps_files_whose_names_differ_only_by_case ... ok
+test tests::p6_ue_regress::web_utils_sitename_of_mixed_case_hosts_matches_lowercase_host ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestBlockAfterBlockCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPieceAfterPieceCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPiecesThatAreNotWanted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPiecesThatClientHas ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestSameBlockTwice ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestTooManyBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBadPieceResetsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBitfieldIncrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBlockResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotChokeResetsRequestedBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveAllDoesNotAffectOrder ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveIncrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResetsBlock ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_onlyRequestBlocksThePeerHas ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_peerDisconnectDecrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersHighPriorityPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersNearlyCompletePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersRarerPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentCancelResetsBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentRequestsResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownload ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPieceResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAdd ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAddHad ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListRemove ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingPriorityResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingSequentialDownloadResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrent ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselected2ConsecutivePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselectedPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGot2ConsectutiveBadPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPieceSurroundingCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyCompletedPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyWanted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPreviouslyCompletedPieceCorrupted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelected2ConsecutivePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelectedPiece ... ok
+test tests::peer_mgr_wishlist_test::SessionTest_a11_bug02_known_peer_from_count_after_prune ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsBlockRangeInPiece ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsHaveIndexCapWithoutMetainfo ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsLtepPortAndExtId ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMessageLenCapped ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMetadataPieceNoOverflow ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsPieceIndexInRange ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsRequestEndNoWrap ... ok
+test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_fext_reject_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_have_huge_without_metainfo ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ltep_port_and_ids_out_of_range ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_message_length_cap ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_piece_index_and_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ut_metadata_piece_overflow ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_bitfield_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_piece_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_parse_every_id ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_have_all_and_bitfield_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ltep_handshake_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_piece_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_plain_messages_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_metadata_data_and_reject_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_metadata_request_and_reject_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_pex_bytes ... ok
+test tests::phase4_regress::Phase4Regress_bandwidth_cross_thread_raw_speed_read_does_not_panic ... ok
+test tests::phase4_regress::wide_regress::wide_divmod_edge_pairs ... ok
+test tests::phase4_regress::wide_regress::wide_divmod_property_fixed_seed ... ok
+test tests::phase4_regress::wide_regress::wide_powm_160_160_known_answers ... ok
+test tests::phase4_regress::wide_regress::wide_powm_256_768_known_answers ... ok
+test tests::phase4_regress::wide_regress::wide_powm_768_160_known_answers ... ok
+test tests::phase4_regress::wide_regress::wide_powm_addback_vectors ... ok
+test tests::phase5_regress::Phase5Regress_clients_bitspirit_char_signedness ... ok
+test tests::phase5_regress::Phase5Regress_clients_blizzard_formatter_char_signedness ... ok
+test tests::phase5_regress::Phase5Regress_clients_transmission_formatter_char_signedness ... ok
+test tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request ... ok
+test tests::phase6_regress::p6_alt_speed_time_end_1440_keeps_last_minute_of_day ... ok
+test tests::phase6_regress::p6_alt_speed_time_end_out_of_range_does_not_hang ... ok
+test tests::phase6_regress::p6_json_non_finite_double_is_valid_json ... ok
+test tests::platform_test::PlatformTest_defaultConfigDirEnv ... ok
+test tests::platform_test::PlatformTest_defaultConfigDirXdgConfig ... ok
+test tests::platform_test::PlatformTest_defaultConfigDirXdgConfigHome ... ok
+test tests::platform_test::PlatformTest_defaultDownloadDir ... ok
+test tests::platform_test::PlatformTest_defaultDownloadDirXdg ... ok
+test tests::platform_test::PlatformTest_webClientDirEnvClutch ... ok
+test tests::platform_test::PlatformTest_webClientDirEnvTr ... ok
+test tests::platform_test::PlatformTest_webClientDirXdgDataHome ... ok
+test tests::port_forwarding_natpmp_test::natpmp_client_matches_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test tests::quark_test::QuarkTest_allPredefinedKeysCanBeLookedUp ... ok
+test tests::quark_test::QuarkTest_newQuarkByStringView ... ok
+test tests::quark_test::bug34_concurrent_new_quark_is_consistent ... ok
+test tests::quark_test::bug34_info_hash_comes_from_raw_info_bytes_with_unknown_key ... ok
+test tests::quark_test::bug34_interned_c_str_is_nul_terminated ... ok
+test tests::quark_test::bug34_late_interned_key_matches_parsed_entry ... ok
+test tests::quark_test::bug34_nul_in_key_is_not_truncated_and_interned_once ... ok
+test tests::quark_test::bug34_parsed_dict_keys_do_not_grow_table_unboundedly ... ok
+test tests::quark_test::bug34_unknown_key_kept_and_round_trips ... ok
+test tests::quark_test::bug70_concurrent_overlapping_interning_maps_back ... ok
+test tests::remove_test::RemoveTest_LeavesNonJunkAlone ... ok
+test tests::remove_test::RemoveTest_LeavesSiblingsAlone ... ok
+test tests::remove_test::RemoveTest_PreservesDirectoryHierarchyIfPossible ... ok
+test tests::remove_test::RemoveTest_RemovesLeftoverJunk ... ok
+test tests::remove_test::RemoveTest_RemovesSingleFile ... ok
+test tests::remove_test::RemoveTest_RemovesSubtree ... ok
+test tests::rename_test::RenameTest_multifileTorrent ... ok
+test tests::rename_test::RenameTest_partialFile ... ok
+test tests::rename_test::RenameTest_singleFilenameTorrent ... ok
+test tests::resume_test::ResumeTest_legacyTimeCheckedBaseOverflowUnchecked ... ok
+test tests::resume_test::ResumeTest_legacyTimeCheckedShortListUnchecked ... ok
+test tests::resume_test::ResumeTest_outOfRangeNarrowingFieldsSkipped ... ok
+test tests::resume_test::ResumeTest_oversizedBlocksBlobNeedsVerify ... ok
+test tests::resume_test::ResumeTest_p6TimeCheckedEmptyListLoads ... ok
+test tests::resume_test::ResumeTest_resumeHelperSafePathRoundTrip ... ok
+test tests::resume_test::ResumeTest_rw16LoadBadEntriesInLists ... ok
+test tests::resume_test::ResumeTest_rw16LoadDuplicateAndProgress ... ok
+test tests::resume_test::ResumeTest_rw16LoadEmptyAndMissingKeys ... ok
+test tests::resume_test::ResumeTest_rw16LoadFullFile ... ok
+test tests::resume_test::ResumeTest_rw16LoadMisalignedLists ... ok
+test tests::resume_test::ResumeTest_rw16LoadNotADict ... ok
+test tests::resume_test::ResumeTest_rw16LoadOutOfRange ... ok
+test tests::resume_test::ResumeTest_rw16LoadProgressBadBlocks ... ok
+test tests::resume_test::ResumeTest_rw16LoadProgressBitfieldKey ... ok
+test tests::resume_test::ResumeTest_rw16LoadUnusableLists ... ok
+test tests::resume_test::ResumeTest_rw16SaveBytes ... ok
+test tests::resume_test::ResumeTest_savedDndAndPrioritiesFullLengthLists ... ok
+test tests::resume_test::ResumeTest_savedDndAndPrioritiesListsOfUnusableLength ... ok
+test tests::resume_test::ResumeTest_savedDndAndPrioritiesListsWrittenWithoutZeroLengthFiles ... ok
+test tests::resume_test::ResumeTest_savedDndAndPrioritiesShortListsWithoutZeroLengthFiles ... ok
+test tests::resume_test::ResumeTest_savedFilenamesEntryCollidingWithUnlistedFile ... ok
+test tests::resume_test::ResumeTest_savedFilenamesFullLengthList ... ok
+test tests::resume_test::ResumeTest_savedFilenamesFullLengthListWithDuplicate ... ok
+test tests::resume_test::ResumeTest_savedFilenamesListLongerThanFileCount ... ok
+test tests::resume_test::ResumeTest_savedFilenamesListOfUnusableLength ... ok
+test tests::resume_test::ResumeTest_savedFilenamesListWrittenWithoutZeroLengthFiles ... ok
+test tests::resume_test::ResumeTest_savedFilenamesShortListWithoutZeroLengthFiles ... ok
+test tests::resume_test::ResumeTest_savedFilenamesUnusableEntry ... ok
+test tests::resume_test::ResumeTest_savedMtimesListWrittenWithoutZeroLengthFiles ... ok
+test tests::rpc_test::RpcTest_BlocklistGzipBombRejected ... ok
+test tests::rpc_test::RpcTest_Bug19NoneCallbackDoesNotPanic ... ok
+test tests::rpc_test::RpcTest_Bug19SessionSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentAddNumericRange ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentIdIsNotNarrowed ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetKeepsFirstError ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TrackerAndFileIdsAreNotNarrowed ... ok
+test tests::rpc_test::RpcTest_EmptyRequest ... ok
+test tests::rpc_test::RpcTest_JsonRpcWrongVersion ... ok
+test tests::rpc_test::RpcTest_NotArrayOrObject ... ok
+test tests::rpc_test::RpcTest_NotificationAsync ... ok
+test tests::rpc_test::RpcTest_NotificationSync ... ok
+test tests::rpc_test::RpcTest_Rw23DisableStopsTheListenerAndEnableRestarts ... ok
+test tests::rpc_test::RpcTest_Rw23HttpHandshakeAndReply ... ok
+test tests::rpc_test::RpcTest_Rw23PortChangeRestartsTheListener ... ok
+test tests::rpc_test::RpcTest_Rw23SessionCloseWithRequestInFlight ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenBatch ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenSessionSetGet ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenTorrentSetGet ... ok
+test tests::rpc_test::RpcTest_batch ... ok
+test tests::rpc_test::RpcTest_idAsync ... ok
+test tests::rpc_test::RpcTest_idSync ... ok
+test tests::rpc_test::RpcTest_idWrongType ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::rpc_test::RpcTest_tagAsyncLegacy ... ok
+test tests::rpc_test::RpcTest_tagNoHandler ... ok
+test tests::rpc_test::RpcTest_tagNoHandlerLegacy ... ok
+test tests::rpc_test::RpcTest_tagSyncLegacy ... ok
+test tests::rpc_test::RpcTest_torrentGet ... ok
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceError ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceErrorLegacy ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+test tests::rw15a_regress::SessionTest_rw15a_new_torrent_has_empty_swarm ... ok
+test tests::rw15a_regress::SessionTest_rw15a_swarm_after_removal_starts_empty ... ok
+test tests::rw15a_regress::SessionTest_rw15a_two_swarms_independent_and_doomed_removal ... ok
+test tests::rw15a_regress::SessionTest_rw15a_wishlist_mediator_answers ... ok
+test tests::rw20b_regress::SessionTest_rw20b_torrent_facing_lookups ... ok
+test tests::rw20b_regress::SessionTest_rw20b_upkeep_announce_cap_orders_by_priority ... ok
+test tests::rw20b_regress::SessionTest_rw20b_upkeep_walk_announces_and_scrapes_tiers ... ok
+test tests::rw27_regress::InternedStringStatic_sv_static_matches_sv ... ok
+test tests::rw27_regress::PexRoundTrip_to_variant_from_variant_and_compact ... ok
+test tests::rw27_regress::SessionTest_rw27_init_outcomes ... ok
+test tests::rw27_regress::SessionTest_rw27_magnet_to_metainfo_trace ... ok
+test tests::rw27_regress::SessionTest_rw27_queue_positions ... ok
+test tests::rw27_regress::SessionTest_rw27_rename_path_outcomes ... ok
+test tests::rw27_regress::SessionTest_rw27_seed_ratio_limit_trace ... ok
+test tests::rw27_regress::SessionTest_rw27_start_stop_verify_trace ... ok
+test tests::rw27_regress::SessionTest_rw27_verify_done_callback_order ... ok
+test tests::rw27_regress::SessionTest_rw27_verify_done_callback_restored_or_replaced ... ok
+test tests::serializer_tests::SerializerTest_Bug19IntegerConvertersRejectOutOfRange ... ok
+test tests::serializer_tests::SerializerTest_fieldLoadIgnoresMissingKeys ... ok
+test tests::serializer_tests::SerializerTest_fieldLoadIgnoresNonMap ... ok
+test tests::serializer_tests::SerializerTest_fieldSaveLoad ... ok
+test tests::serializer_tests::SerializerTest_optionalRejectsWrongType ... ok
+test tests::serializer_tests::SerializerTest_usesBuiltins ... ok
+test tests::serializer_tests::SerializerTest_usesCustomTypes ... ok
+test tests::serializer_tests::SerializerTest_usesLists ... ok
+test tests::serializer_tests::SerializerTest_usesNestedVectors ... ok
+test tests::serializer_tests::SerializerTest_usesNullOptional ... ok
+test tests::serializer_tests::SerializerTest_usesOptional ... ok
+test tests::serializer_tests::SerializerTest_usesOptionalOfCustom ... ok
+test tests::serializer_tests::SerializerTest_usesVectors ... ok
+test tests::serializer_tests::SerializerTest_usesVectorsOfCustom ... ok
+test tests::serializer_tests::SerializerTest_vectorIsNondestructiveOnPartialFailure ... ok
+test tests::serializer_tests::SerializerTest_vectorRejectsWrongType ... ok
+test tests::serializer_tests::bug15b_converters_8_threads ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_add_on_builtin_type ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_container_converters ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_custom_converter_registry ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_enum_and_scalar_converter_tables ... ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Unreg'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Unreg'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No serializer registered for type 'u8'
+ok
+test tests::serializer_tests::rw06_golden::rw06_golden_field_tuple_load_save ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_rpc_and_alt_speed_settings_roundtrip ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_session_settings_roundtrip ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canActivate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canInstantiate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canSchedule ... ok
+test tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false ... ok
+test tests::session_alt_speeds_test::scheduler_change_is_pure_decision ... ok
+test tests::session_alt_speeds_test::scheduler_window_wraps_past_midnight ... ok
+test tests::session_test::SessionTest_bug19TailRejectsNonPositiveNarrowing ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... [2026-11-19T18:48:31.189+0000] utils.rs:680: Couldn't read '/this/path/does/not/exist': No such file or directory (2)
+[2026-11-19T18:49:16.548+0000] session.rs:5255: Transmission version 4.1.4 (0) starting
+[2026-11-19T18:49:16.548+0000] cache.rs:191: Maximum cache size set to 4 MiB (256 blocks)
+[2026-11-19T18:49:16.548+0000] ip_cache.rs:952: Cached IPv4 source address 192.168.215.3
+[2026-11-19T18:49:16.549+0000] ip_cache.rs:786: Successfully updated source IPv4 address to 192.168.215.3
+[2026-11-19T18:49:16.549+0000] ip_cache.rs:799: Couldn't obtain source IPv6 address: Network is unreachable (101)
+[2026-11-19T18:49:16.549+0000] net.rs:1965: Couldn't bind port 51413 on 0.0.0.0: Address already in use (98) -- Is another copy of Transmission already running?
+[2026-11-19T18:49:16.549+0000] net.rs:1965: Couldn't bind port 51413 on ::: Address already in use (98) -- Is another copy of Transmission already running?
+[2026-11-19T18:49:16.549+0000] port_forwarding_natpmp.rs:250: initnatpmp succeeded (0)
+[2026-11-19T18:49:16.550+0000] port_forwarding_natpmp.rs:250: sendpublicaddressrequest succeeded (2)
+[2026-11-19T18:49:16.550+0000] port_forwarding.rs:511: State changed from 'Not forwarded' to 'Starting'
+[2026-11-19T18:49:16.550+0000] tr_udp.rs:413: Bound UDP IPv4 address 0.0.0.0:51413
+[2026-11-19T18:49:16.550+0000] tr_udp.rs:492: Bound UDP IPv6 address [::]:51413
+[2026-11-19T18:49:16.550+0000] tr_lpd.rs:732: Initialising IPv4 Local Peer Discovery
+[2026-11-19T18:49:16.550+0000] tr_lpd.rs:903: IPv4 Local Peer Discovery initialised
+[2026-11-19T18:49:16.550+0000] tr_lpd.rs:732: Initialising IPv6 Local Peer Discovery
+[2026-11-19T18:49:16.550+0000] net.rs:2288: Find interface index for ::
+[2026-11-19T18:49:16.550+0000] net.rs:2581: Unsupported address family 17
+[2026-11-19T18:49:16.551+0000] net.rs:2581: Unsupported address family 17
+[2026-11-19T18:49:16.551+0000] net.rs:2393: Could not find interface index for ::
+[2026-11-19T18:49:16.551+0000] tr_lpd.rs:696: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-19T18:49:16.551+0000] tr_dht.rs:554: Starting DHT on port 51413
+[2026-11-19T18:49:16.560+0000] rpc_server.rs:2586: setting password-enabled to 'false'
+[2026-11-19T18:49:16.560+0000] rpc_server.rs:2442: Added '127.0.0.1' to host whitelist
+[2026-11-19T18:49:16.560+0000] rpc_server.rs:2442: Added '::1' to host whitelist
+[2026-11-19T18:49:16.560+0000] rpc_server.rs:2554: setting our username to ''
+[2026-11-19T18:49:16.560+0000] rpc_server.rs:2573: setting our salted password
+[2026-11-19T18:49:16.560+0000] session.rs:6899: Transmission version 4.1.4 (0) shutting down
+[2026-11-19T18:49:17.481+0000] ip_cache.rs:650: Cached IPv4 global address 201.92.135.216
+[2026-11-19T18:49:17.481+0000] ip_cache.rs:876: Successfully updated global IPv4 address to 201.92.135.216 using https://ip4.transmissionbt.com/
+[2026-11-19T18:49:17.507+0000] ip_cache.rs:650: Cached IPv4 global address 201.92.135.216
+[2026-11-19T18:49:17.507+0000] ip_cache.rs:876: Successfully updated global IPv4 address to 201.92.135.216 using https://ip4.transmissionbt.com/
+[2026-11-19T18:55:02.003+0000] session.rs:5255: Transmission version 4.1.4 (0) starting
+[2026-11-19T18:55:02.004+0000] ip_cache.rs:952: Cached IPv4 source address 192.168.215.3
+[2026-11-19T18:55:02.005+0000] session.rs:4578: Listening to incoming peer connections on 0.0.0.0:59596
+[2026-11-19T18:55:02.005+0000] session.rs:4578: Listening to incoming peer connections on [::]:59596
+[2026-11-19T18:55:02.005+0000] port_forwarding.rs:511: State changed from 'Not forwarded' to 'Starting'
+[2026-11-19T18:55:02.006+0000] tr_udp.rs:413: Bound UDP IPv4 address 0.0.0.0:59596
+[2026-11-19T18:55:02.006+0000] tr_udp.rs:492: Bound UDP IPv6 address [::]:59596
+[2026-11-19T18:55:02.006+0000] tr_lpd.rs:696: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-19T18:55:02.015+0000] session_alt_speeds.rs:636: Time to turn off turtle mode
+[2026-11-19T18:55:02.015+0000] rpc_server.rs:2442: Added '127.0.0.1' to host whitelist
+[2026-11-19T18:55:02.015+0000] rpc_server.rs:2442: Added '::1' to host whitelist
+[2026-11-19T18:55:0ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_sessionIdValueSurvivesExpiry ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test tests::session_test::session_id_alphabet_is_unbiased ... ok
+test tests::settings_test::SettingsTest_canInstantiate ... ok
+test tests::settings_test::SettingsTest_canLoadBools ... ok
+test tests::settings_test::SettingsTest_canLoadDiffServ ... ok
+test tests::settings_test::SettingsTest_canLoadDoubles ... ok
+test tests::settings_test::SettingsTest_canLoadEncryptionMode ... ok
+test tests::settings_test::SettingsTest_canLoadLogLevel ... ok
+test tests::settings_test::SettingsTest_canLoadMode ... ok
+test tests::settings_test::SettingsTest_canLoadNullableString ... ok
+test tests::settings_test::SettingsTest_canLoadPort ... ok
+test tests::settings_test::SettingsTest_canLoadPreallocation ... ok
+test tests::settings_test::SettingsTest_canLoadPreferredTransport ... ok
+test tests::settings_test::SettingsTest_canLoadSizeT ... ok
+test tests::settings_test::SettingsTest_canLoadSleepPerSecondsDuringVerify ... ok
+test tests::settings_test::SettingsTest_canLoadString ... ok
+test tests::settings_test::SettingsTest_canLoadVerify ... ok
+test tests::settings_test::SettingsTest_canSaveBools ... ok
+test tests::settings_test::SettingsTest_canSaveDiffServ ... ok
+test tests::settings_test::SettingsTest_canSaveDoubles ... ok
+test tests::settings_test::SettingsTest_canSaveEncryptionMode ... ok
+test tests::settings_test::SettingsTest_canSaveLogLevel ... ok
+test tests::settings_test::SettingsTest_canSaveMode ... ok
+test tests::settings_test::SettingsTest_canSaveNullableString ... ok
+test tests::settings_test::SettingsTest_canSavePort ... ok
+test tests::settings_test::SettingsTest_canSavePreallocation ... ok
+test tests::settings_test::SettingsTest_canSavePreferredTransport ... ok
+test tests::settings_test::SettingsTest_canSaveSizeT ... ok
+test tests::settings_test::SettingsTest_canSaveSleepPerSecondsDuringVerify ... ok
+test tests::settings_test::SettingsTest_canSaveString ... ok
+test tests::settings_test::SettingsTest_canSaveVerify ... ok
+test tests::settings_test::SettingsTest_fixupFromPreferredTransports ... ok
+test tests::settings_test::SettingsTest_fixupToPreferredTransports ... ok
+test tests::shim_demo::DemoFixture_second_test_same_suite_setup ... ok
+test tests::shim_demo::DemoFixture_sees_setup ... ok
+test tests::shim_demo::ShimDemo_DISABLED_ignored_is_generated ... ignored
+test tests::shim_demo::ShimDemo_assert_returns_early ... ok
+test tests::shim_demo::ShimDemo_macro_from_later_module_is_visible ... ok
+test tests::shim_demo::ShimDemo_plain ... ok
+test tests::shim_demo::ShimDemo_soft_failure_detected_and_run_continues - should panic ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_0 ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_1 ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_2 ... ok
+test tests::shim_demo::Sizes_ParamFixture_doubles_3 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_0 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_1 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_2 ... ok
+test tests::shim_demo::Sizes_ParamFixture_nonzero_or_zero_3 ... ok
+test tests::strbuf_test::StrBuf_phase6_moved_from_nul_slot_no_panic ... ok
+test tests::strbuf_test::StrBuf_phase6_nul_slot_at_size ... ok
+test tests::strbuf_test::StrbufTest_append ... ok
+test tests::strbuf_test::StrbufTest_assign ... ok
+test tests::strbuf_test::StrbufTest_cStr ... ok
+test tests::strbuf_test::StrbufTest_clear ... ok
+test tests::strbuf_test::StrbufTest_constructorAssign ... ok
+test tests::strbuf_test::StrbufTest_constructorDefault ... ok
+test tests::strbuf_test::StrbufTest_endsWith ... ok
+test tests::strbuf_test::StrbufTest_heap ... ok
+test tests::strbuf_test::StrbufTest_indexOperator ... ok
+test tests::strbuf_test::StrbufTest_iterators ... ok
+test tests::strbuf_test::StrbufTest_move ... ok
+test tests::strbuf_test::StrbufTest_movedFromStaysNulTerminated ... ok
+test tests::strbuf_test::StrbufTest_startsWith ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdMissing_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncMissingExec_0 ... ok
+test tests::subprocess_test::spawn_async_does_not_reap_foreign_child ... ok
+test tests::tb17_regress::SessionTest_tb17Bug10PieceCheckedIsAppliedOnSessionThread ... ok
+test tests::tb17_regress::SessionTest_tb17Bug10RecheckWhileStatIsPolled ... ok
+test tests::tb17_regress::SessionTest_tb17Bug11aTorrentStatsThroughSharedRef ... ok
+test tests::tb17_regress::SessionTest_tb17Bug64VerifyAbortedByMoveRestartsTorrent ... ok
+test tests::tb17_regress::tb17Bug11aQueueMediatorIsPassedPerCall ... ok
+test tests::tb17_regress::tb17Bug11bCompletionHoldsNoBackPointer ... ok
+test tests::tb17_regress::tb17Bug11bFilesWantedAndPrioritiesTakeMapPerCall ... ok
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_BUG43a_fireAfterOwnerMutCall ... ok
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+test tests::torrent_files_test::TorrentFilesTest_add ... ok
+test tests::torrent_files_test::TorrentFilesTest_clear ... ok
+test tests::torrent_files_test::TorrentFilesTest_find ... ok
+test tests::torrent_files_test::TorrentFilesTest_hasAnyLocalData ... ok
+test tests::torrent_files_test::TorrentFilesTest_isSubpathPortable ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeType ... ok
+test tests::torrent_files_test::TorrentFilesTest_mimeTypeVideoMp4 ... ok
+test tests::torrent_files_test::TorrentFilesTest_setPath ... ok
+test tests::torrent_files_test::bug30_move_trace_names_destination ... ok
+test tests::torrent_files_test::bug30_sanitize_subpath_empty_path_keeps_append_me ... ok
+test tests::torrent_files_test::port01_primary_mime_type_sums_above_4gib ... ok
+test tests::torrent_files_test::uns11_move_carries_data_over ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_getMetadataPiece ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_p6NoWebseedsNoUrlList ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_p6WebseedsAreSavedAsUrlList ... ok
+test tests::torrent_magnet_test::TorrentMagnetTest_setMetadataPiece ... ok
+test tests::torrent_magnet_test::is_valid_metadata_size_rejects_sizes_above_the_cap ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_AndroidTorrent ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedList ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_GetRightStyleWebseedString ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_HoffmanStyleWebseeds ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_bucket ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_ctorSaveContents ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_magnetInfoHash ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_magnetLink ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_migrateFileReturnsFalseWhenRenameFails ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_p6PieceLengthOutOfRangeIsRejected ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseAcceptsFileMd5sumKey ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzz ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseBencFuzzRegressions ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsFileSizeOverflow ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsMoreBlocksThanU32 ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsNegativeFileLength ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_parseRejectsPieceLengthBelowBlockSize ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_pathKeyTest ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_piecesKeyTest ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_rw07_infohash_golden ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_rw07_preset_error_kept ... ok
+test tests::torrent_metainfo_test::TorrentMetainfoTest_utf8Test ... ok
+test tests::torrent_queue_test::TorrentQueueTest_addRemoveToFromQueue ... ok
+test tests::torrent_queue_test::TorrentQueueTest_setQueuePos ... ok
+test tests::torrent_queue_test::TorrentQueueTest_toFromFile ... ok
+test tests::torrent_test::TorrentTest_queueMoveBottom ... ok
+test tests::torrent_test::TorrentTest_queueMoveDown ... ok
+test tests::torrent_test::TorrentTest_queueMoveTop ... ok
+test tests::torrent_test::TorrentTest_queueMoveUp ... ok
+test tests::torrent_test::TorrentTest_useSessionLimitsAffectsBothDirections ... ok
+test tests::torrents_test::TorrentsPieceSpanTest_exposesFilePieceSpan ... ok
+test tests::torrents_test::TorrentsTest_invalidArgsAreLogged ... ok
+test tests::torrents_test::TorrentsTest_rangedLoop ... ok
+test tests::torrents_test::TorrentsTest_removedSince ... ok
+test tests::torrents_test::TorrentsTest_simpleTests ... ok
+test tests::tr_peer_info_test::PeerInfoTest_mergeConnectable ... ok
+test tests::tr_peer_info_test::PeerInfoTest_updateCanonicalPriority ... ok
+test tests::uns21_base64_oracle::base64_decode_matches_libb64_exhaustive_short ... ok
+test tests::uns21_base64_oracle::base64_decode_matches_libb64_random ... ok
+test tests::uns21_base64_oracle::base64_encode_matches_libb64 ... ok
+test tests::uns21_base64_oracle::base64_roundtrip_and_known_forms_match_libb64 ... ok
+test tests::uns22_wildmat_oracle::wildmat_exhaustive_short_matches_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_known_forms_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_random_patterns_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_random_with_nuls_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_texts_derived_from_patterns_match_c ... ok
+test tests::uns23_gzip_parity::gzip_cap_matches_libdeflate ... ok
+test tests::uns23_gzip_parity::gzip_random_corruptions_match_libdeflate ... ok
+test tests::uns23_gzip_parity::gzip_valid_trailing_multimember_badcrc_truncated_match_libdeflate ... ok
+test tests::uns23_gzip_parity::rpc_gzip_round_trips_through_libdeflate_and_back ... ok
+test tests::uns24_psl_oracle::psl_every_rule_prefix_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_every_rule_wildcard_exception_and_punycode_form_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_every_short_tld_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_known_forms_match_libpsl ... ok
+test tests::uns24_psl_oracle::psl_lowercase_matches_psl_str_to_utf8lower ... ok
+test tests::uns24_psl_oracle::psl_random_hosts_match_libpsl ... ok
+test tests::uns25_openssl_oracle::rand_buffer_crypto_lengths_and_entropy ... ok
+test tests::uns25_openssl_oracle::rand_matches_libcrypto_shape ... ok
+test tests::uns25_openssl_oracle::sha_finish_resets_context_like_upstream ... ok
+test tests::uns25_openssl_oracle::sha_known_and_empty_match_libcrypto ... ok
+test tests::uns25_openssl_oracle::sha_random_multi_update_matches_libcrypto ... ok
+test tests::utils_test::UtilsTest_env ... ok
+test tests::utils_test::UtilsTest_mimeTypes ... ok
+test tests::utils_test::UtilsTest_ratioToString ... ok
+test tests::utils_test::UtilsTest_saveFile ... ok
+test tests::utils_test::UtilsTest_strvConvertUtf8Fuzz ... ok
+test tests::utils_test::UtilsTest_strvReplaceInvalid ... ok
+test tests::utils_test::UtilsTest_trParseNumberRange ... ok
+test tests::utils_test::UtilsTest_trStrlower ... ok
+test tests::utils_test::UtilsTest_trStrvContains ... ok
+test tests::utils_test::UtilsTest_trStrvEndsWith ... ok
+test tests::utils_test::UtilsTest_trStrvSep ... ok
+test tests::utils_test::UtilsTest_trStrvStartsWith ... ok
+test tests::utils_test::UtilsTest_trStrvStrip ... ok
+test tests::utils_test::UtilsTest_truncd ... ok
+test tests::utils_test::Utils_bug41_every_mime_suffix_maps_to_its_type ... ok
+test tests::utils_test::Utils_bug41_mime_table_is_sorted_bytewise ... ok
+test tests::utils_test::Utils_bug44_file_read_ignores_stale_error ... ok
+test tests::utils_test::Utils_bug44_file_save_mode_follows_umask ... ok
+test tests::utils_test::Utils_bug44_file_save_removes_temp_file_on_failure ... ok
+test tests::utils_test::Utils_bug44_num_parse_range_caps_expansion ... ok
+test tests::utils_test::Utils_bug44_num_parse_range_rejects_malformed_fragment ... ok
+test tests::utils_test::Utils_bug44_strerror_owned_and_thread_safe ... ok
+test tests::utils_test::Utils_bug44_strratio_exact_sentinels ... ok
+test tests::utils_test::Utils_bug44_truncd_huge_value_and_negative_places ... ok
+test tests::utils_test::Utils_phase4_strpercent_nan_and_inf_print_like_fmt ... ok
+test tests::utils_test::Utils_phase4_truncd_keeps_nan_sign ... ok
+test tests::utils_test::bug49_env_guard_restores_and_cstr_form_agrees ... ok
+test tests::utils_test::bug49_strv_to_buf_slice_never_leaves_the_buffer ... ok
+test tests::values_test::ValuesTest_baseQuantity ... ok
+test tests::values_test::ValuesTest_count ... ok
+test tests::values_test::ValuesTest_isZero ... ok
+test tests::values_test::ValuesTest_phase6_to_string_small_buffers ... ok
+test tests::values_test::ValuesTest_rw02_distinct_bases ... ok
+test tests::values_test::ValuesTest_rw02_ops_and_ord ... ok
+test tests::values_test::ValuesTest_rw02_precision_table ... ok
+test tests::values_test::ValuesTest_toString ... ok
+test tests::variant_test::VariantTest_bencMalformedIncompleteString ... ok
+test tests::variant_test::VariantTest_bencMalformedNoEnding ... ok
+test tests::variant_test::VariantTest_bencMalformedTooManyEndings ... ok
+test tests::variant_test::VariantTest_bencParseAndReencode ... ok
+test tests::variant_test::VariantTest_bencSortWhenSerializing ... ok
+test tests::variant_test::VariantTest_bencToJson ... ok
+test tests::variant_test::VariantTest_dictFindType ... ok
+test tests::variant_test::VariantTest_getType ... ok
+test tests::variant_test::VariantTest_mapContains ... ok
+test tests::variant_test::VariantTest_mergeMapsCreatesCombinedMap ... ok
+test tests::variant_test::VariantTest_mergeMapsOverwritesSrcMapEntries ... ok
+test tests::variant_test::VariantTest_mergeOverwritesDifferingTypes ... ok
+test tests::variant_test::VariantTest_mergeStringsTakesOwnership ... ok
+test tests::variant_test::VariantTest_parse ... ok
+test tests::variant_test::VariantTest_parseInt ... ok
+test tests::variant_test::VariantTest_parseIntEmptyBuffer ... ok
+test tests::variant_test::VariantTest_parseIntWithBadDigits ... ok
+test tests::variant_test::VariantTest_parseIntWithLeadingZero ... ok
+test tests::variant_test::VariantTest_parseIntWithMissingEnd ... ok
+test tests::variant_test::VariantTest_parseIntZero ... ok
+test tests::variant_test::VariantTest_parseNegativeInt ... ok
+test tests::variant_test::VariantTest_parseNegativeWithLeadingZero ... ok
+test tests::variant_test::VariantTest_serdeEnd ... ok
+test tests::variant_test::VariantTest_stackSmashBenc ... ok
+test tests::variant_test::VariantTest_stackSmashJson ... ok
+test tests::variant_test::VariantTest_str ... ok
+test tests::variant_test::VariantTest_valueIfCanReadBoolsAndIntsInterchangeably ... ok
+test tests::variant_test::VariantTest_variantAssingmentOperator ... ok
+test tests::variant_test::VariantTest_variantConstructor ... ok
+test tests::variant_test::VariantTest_variantFromBufFuzz ... ok
+test tests::variant_test::VariantTest_visitConstVariant ... ok
+test tests::variant_test::VariantTest_visitsNodesDepthFirst ... ok
+test tests::variant_test::bug31_add_raw_takes_slices ... ok
+test tests::variant_test::bug31_benc_inplace_strings_outlive_input ... ok
+test tests::variant_test::bug31_list_and_dict_reserve_are_total_capacity ... ok
+test tests::variant_test::bug31_map_reserve_is_total_capacity ... ok
+test tests::variant_test::bug31_merge_does_not_overallocate ... ok
+test tests::variant_test::bug32_benc_empty_and_truncated_input_set_error ... ok
+test tests::variant_test::bug32_benc_write_huge_and_nonfinite_doubles ... ok
+test tests::variant_test::bug32_json_duplicate_and_empty_keys_do_not_assert ... ok
+test tests::variant_test::bug32_json_u64_above_i64_max_is_positive_double ... ok
+test tests::variant_test::bug32_val_u64_saturates ... ok
+test tests::variant_test::rw05_golden_accessors_per_type ... ok
+test tests::variant_test::rw05_golden_c_style_api ... ok
+test tests::variant_test::rw05_golden_map_find_visit_merge ... ok
+test tests::variant_test::rw05_golden_serialized_bytes ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_DISABLED_retry_0 ... ignored
+test tests::watchdir_test::WatchDir_WatchDirTest_DISABLED_retry_1 ... ignored
+test tests::watchdir_test::WatchDir_WatchDirTest_construct_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_construct_1 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_initialScan_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_initialScan_1 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_watch_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_watch_1 ... ok
+test tests::web_test::WebTest_destroyWhileIdleDoesNotHang ... ok
+test tests::web_test::WebTest_destroyWithTaskInFlightDoesNotHang ... ok
+test tests::web_test::WebTest_startShutdownThenDestroyDoesNotHang ... ok
+test tests::web_test::rw09_golden::rw09_bandwidth_pause_delays_the_transfer_and_resumes_it ... ok
+test tests::web_test::rw09_golden::rw09_compressed_answers_are_decoded_but_not_for_range_requests ... ok
+test tests::web_test::rw09_golden::rw09_connections_to_one_host_are_reused ... ok
+test tests::web_test::rw09_golden::rw09_fetch_after_start_of_shutdown_is_dropped_without_a_done_call ... ok
+test tests::web_test::rw09_golden::rw09_get_reports_status_body_ip_and_sends_options ... ok
+test tests::web_test::rw09_golden::rw09_ip_protocol_selects_the_address_family ... ok
+test tests::web_test::rw09_golden::rw09_non_utf8_option_bytes_reach_curl_unchanged ... ok
+test tests::web_test::rw09_golden::rw09_proxy_url_from_the_mediator_is_used ... ok
+test tests::web_test::rw09_golden::rw09_range_request_answered_with_200_is_aborted_without_body ... ok
+test tests::web_test::rw09_golden::rw09_range_request_gets_206_body_and_reports_data_received ... ok
+test tests::web_test::rw09_golden::rw09_redirects_are_followed_with_referer_and_capped_at_ten ... ok
+test tests::web_test::rw09_golden::rw09_refused_connection_reports_zero_status_without_connect_or_timeout ... ok
+test tests::web_test::rw09_golden::rw09_shutdown_deadline_kills_pending_requests_with_408 ... ok
+test tests::web_test::rw09_golden::rw09_socket_buffer_options_do_not_stop_the_transfer ... ok
+test tests::web_test::rw09_golden::rw09_timeout_reports_zero_status_did_connect_and_did_timeout ... ok
+test tests::web_utils_test::WebUtilsTest_urlIsValid ... ok
+test tests::web_utils_test::WebUtilsTest_urlParse ... ok
+test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
+test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
+test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
+test torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit ... ok
+test torrent_ctor::p6_ctor_tests::files_wanted_and_priorities_copy_the_slice ... ok
+test torrent_ctor::p6_ctor_tests::null_c_strings_read_as_empty_and_fallbacks_come_from_the_session ... ok
+test torrent_files::uns11_toupper_tests::toupper_and_reserved_names_are_ascii_case_insensitive ... ok
+test torrent_metainfo::basename_format_tests::make_filename_per_format ... ok
+test torrent_metainfo::basename_format_tests::migrate_and_remove_files ... ok
+test tr_lpd::p6_u13_tests::announce_message_round_trips_through_borrowed_parse ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_lpd::p6_u13_tests::copy_sockaddr_copies_the_address_and_port ... ok
+test tr_lpd::p6_u13_tests::parse_rejects_truncated_and_accepts_empty_cookie ... ok
+test tr_lpd::p6_u13_tests::strerror_sv_names_the_errno ... ok
+test tr_lpd::p6_u13_tests::sys_event_add_ignores_a_null_event ... ok
+test tr_lpd::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_lpd::p6_u13_tests::sys_sendto_delivers_a_datagram_to_a_sockaddr_in ... ok
+test tr_lpd::p6_u13_tests::sys_setsockopt_and_bind_work_on_a_fresh_socket ... ok
+test tr_udp::p6_u13_tests::bug43b_event_add_failure_closes_and_resets_the_socket ... ok
+test tr_udp::p6_u13_tests::bug43b_sendto_failed_message_names_the_given_errno ... ok
+test tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_udp::p6_u13_tests::socket_options_and_bind_wrappers_work_and_buffers_read_back ... ok
+test tr_udp::p6_u13_tests::sys_event_add_ignores_a_null_event_and_strerror_sv_names_the_errno ... ok
+test tr_udp::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_udp::p6_u13_tests::sys_sendto_delivers_a_datagram_to_the_given_sockaddr_bytes ... ok
+test utils::p6_ud_tests::num_parse_range_int_max_terminates ... ok
+test variant_json::rw04_golden_tests::golden_escapes_and_utf8 ... ok
+test variant_json::rw04_golden_tests::golden_max_depth_error ... ok
+test variant_json::rw04_golden_tests::golden_nan_and_inf_become_null ... ok
+test variant_json::rw04_golden_tests::golden_nested_containers ... ok
+test verify::p6_worker_tests::dropping_the_worker_waits_for_the_running_verify ... ok
+test verify::p6_worker_tests::remove_of_an_unknown_hash_is_a_no_op_and_sleep_setting_round_trips ... ok
+test verify::p6_worker_tests::worker_runs_a_queued_torrent_then_the_destructor_returns ... ok
+test verify::p6_worker_tests::worker_runs_two_torrents_in_turn ... ok
+test web::rw09_head_line_tests::status_lines_give_their_code_and_other_header_lines_none ... ok
+test web::rw09_head_line_tests::url_bytes_are_kept_up_to_the_first_nul ... ok
+test webseed::rw10_slab_tests::a_reused_slot_does_not_answer_to_the_key_of_the_task_before_it ... ok
+test webseed::rw10_slab_tests::clear_drops_every_task_and_old_keys_stay_dead ... ok
+test webseed::rw10_slab_tests::data_received_races_with_task_insert_and_remove_on_the_session_thread ... ok
+test webseed::rw10_slab_tests::the_limiter_pauses_after_four_failures_and_a_success_resets_it ... ok
+
+test result: ok. 1263 passed; 0 failed; 12 ignored; 0 measured; 0 filtered out; finished in 496.21s
+
+2.015+0000] rpc_server.rs:2723: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-19T18:55:02.015+0000] rpc_server.rs:2731: Whitelist enabled
+[2026-11-19T18:55:02.016+0000] rpc_server.rs:2334: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-19T18:55:02.016+0000] session.rs:6899: Transmission version 4.1.4 (0) shutting down
+[2026-11-19T18:55:02.016+0000] rpc_server.rs:2400: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-19T18:55:02.932+0000] ip_cache.rs:650: Cached IPv4 global address 201.92.135.216
+[2026-11-19T18:55:02.932+0000] ip_cache.rs:650: Cached IPv4 global address 201.92.135.216
+[2026-11-19T18:55:02.969+0000] session.rs:6899: Transmission version 4.1.4 (0) shutting down
+[2026-11-19T18:55:03.881+0000] utils.rs:680: Couldn't read '/tmp/transmission-test-peILcl/p6-bandwidth-groups/settings.json': No such file or directory (2)
+[2026-11-19T18:56:27.595+0000] web.rs:326: Couldn't fetch 'http://127.0.0.1:38443/z': expected HTTP response code 206, got 200
+[2026-11-19T18:56:27.702+0000] web.rs:326: Couldn't fetch 'http://127.0.0.1:38171/f': expected HTTP response code 206, got 200
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/cb517585105a73fc/out/subprocess_test-cb517585105a73fc)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/37f174a912e87617/out/log_queue-37f174a912e87617)
+
+running 1 test
+test queue_keeps_order_is_capped_and_can_be_freed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running unittests src/lib.rs (target/linux/debug/build/line-check/c88647e29ca8e098/out/line_check-c88647e29ca8e098)
+
+running 15 tests
+test tests::check_source_rejects_duplicate_upstream ... ok
+test tests::check_source_rejects_file_without_sections ... ok
+test tests::check_source_reports_missing_upstream_file ... ok
+test tests::compare_final_newline_adds_no_line ... ok
+test tests::compare_identical_passes ... ok
+test tests::compare_ignores_trailing_whitespace_only ... ok
+test tests::compare_reports_extra_lines ... ok
+test tests::compare_reports_first_mismatch_and_count ... ok
+test tests::compare_reports_missing_at_end ... ok
+test tests::parse_collects_original_lines_and_ignores_rust ... ok
+test tests::parse_keeps_text_after_one_space_verbatim ... ok
+test tests::parse_reports_malformed_markers ... ok
+test tests::parse_reports_original_before_section ... ok
+test tests::scaffold_output_passes_checker ... ok
+test tests::scaffold_rejects_missing_path ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/main.rs (target/linux/debug/build/line-check/63b19fa4b660e9f0/out/line_check-63b19fa4b660e9f0)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/cli.rs (target/linux/debug/build/line-check/0c579dbb98b9c7d7/out/cli-0c579dbb98b9c7d7)
+
+running 10 tests
+test all_files_are_checked_and_any_failure_fails_the_run ... ok
+test altered_line_is_a_mismatch ... ok
+test deleted_line_is_a_mismatch_at_its_position ... ok
+test file_without_sections_fails ... ok
+test good_sample_passes ... ok
+test invented_line_is_an_extra_line ... ok
+test missing_upstream_directory_fails ... ok
+test scaffold_output_passes_the_checker ... ok
+test swapped_lines_are_a_mismatch ... ok
+test usage_error_exits_with_two ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-crcany-sys/3e19d15a660e9157/out/tr_crcany_sys-3e19d15a660e9157)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-crcany-sys/f14f3cfc8949f808/out/link-f14f3cfc8949f808)
+
+running 1 test
+test crc32c_check_value ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-dht-sys/316866093c9c9e7f/out/tr_dht_sys-316866093c9c9e7f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-dht-sys/6f260576df48d533/out/link-6f260576df48d533)
+
+running 1 test
+test init_and_uninit_on_loopback_socket ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libb64-sys/ba4c55e92325f7da/out/tr_libb64_sys-ba4c55e92325f7da)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libb64-sys/d96060557326ca8e/out/link-d96060557326ca8e)
+
+running 1 test
+test encode_decode_roundtrip ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libdeflate-sys/731a120cd62b2714/out/tr_libdeflate_sys-731a120cd62b2714)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libdeflate-sys/f1784eb13c6a0454/out/link-f1784eb13c6a0454)
+
+running 3 tests
+test crc32_check_value ... ok
+test gzip_round_trip_compressible ... ok
+test gzip_round_trip_incompressible ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libevent-sys/d1112caf78155f0d/out/tr_libevent_sys-d1112caf78155f0d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libevent-sys/80ebda08e6c2bf92/out/link-80ebda08e6c2bf92)
+
+running 3 tests
+test evbuffer_round_trip ... ok
+test evhttp_new_succeeds ... ok
+test zero_timeout_timer_fires_once ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libnatpmp-sys/8d25b5159ae924c8/out/tr_libnatpmp_sys-8d25b5159ae924c8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libnatpmp-sys/951ff7fce4b5333e/out/link-951ff7fce4b5333e)
+
+running 3 tests
+test error_strings ... ok
+test init_null_is_invalid_args ... ok
+test init_with_explicit_gateway_and_close ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libpsl-sys/4922163e7f2ad6a6/out/tr_libpsl_sys-4922163e7f2ad6a6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libpsl-sys/8dc289b4d72547f9/out/link-8dc289b4d72547f9)
+
+running 3 tests
+test builtin_list_lookups ... ok
+test utf8lower ... ok
+test version_string ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-libutp-sys/0f0b994ac697a808/out/tr_libutp_sys-0f0b994ac697a808)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-libutp-sys/2b5c8ce7a8896b76/out/link-2b5c8ce7a8896b76)
+
+running 2 tests
+test error_code_names ... ok
+test init_set_callback_userdata_destroy ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-miniupnpc-sys/6bf660f56cb1ea2b/out/tr_miniupnpc_sys-6bf660f56cb1ea2b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-miniupnpc-sys/3a4fd7fa1ec5ae21/out/link-3a4fd7fa1ec5ae21)
+
+running 2 tests
+test discover_short_timeout_does_not_crash ... ok
+test error_string_known_codes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-openssl-sys/acbc12aeb4b33b38/out/tr_openssl_sys-acbc12aeb4b33b38)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-openssl-sys/691f01f95c8313b3/out/link-691f01f95c8313b3)
+
+running 5 tests
+test d2i_x509_garbage_returns_null ... ok
+test rand_bytes_succeeds ... ok
+test sha1_of_abc ... ok
+test version_is_openssl3 ... ok
+test x509_free_null_is_noop ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/tr-wildmat-sys/f7bed42cf1ff6efa/out/tr_wildmat_sys-f7bed42cf1ff6efa)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/link.rs (target/linux/debug/build/tr-wildmat-sys/e9bfcd3f07f21172/out/link-e9bfcd3f07f21172)
+
+running 1 test
+test matches ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/linux/debug/build/utils/67f5c36a48c51b54/out/utils-67f5c36a48c51b54)
+
+running 10 tests
+test create::uns19_tests::strtoul_dec_matches_libc ... ok
+test remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64 ... ok
+test remote::tests::file_list_tolerates_short_priority_and_wanted_arrays ... ok
+test remote::tests::flush_conflict_retries_at_most_once ... The server rejected the session id twice; giving up
+ok
+test remote::tests::host_and_port_parsing_handles_brackets_and_bad_ports ... Invalid port: abc
+ok
+test remote::tests::missing_tr_auth_exits_with_failure ... 
+running 1 test
+test remote::tests::missing_tr_auth_exits_with_failure ... The TR_AUTH environment variable is not set
+ok
+test remote::tests::ratio_filter_parses_or_rejects ... ok
+test remote::tests::server_integers_do_not_overflow_or_go_negative ... ok
+test remote::tests::ssl_verify_opt_out_only_for_exact_one ... ok
+test remote::tests::unknown_option_code_fails ... invalid option
+t (2 files):
+  #   Done Priority Get      Size  Name
+  0: 0.00% High     Yes 4 B        a
+transmission-remote 4.1.4 (0)
+A fast and easy BitTorrent client
+https://transmissionbt.com/
+
+Usage: transmission-remote [host] [options]
+       transmission-remote [port] [options]
+       transmission-remote [host:port] [options]
+       transmission-remote [http(s?)://host:port/transmission/] [options]
+
+See the man page for detailed explanations and many examples.
+
+Options:
+ -h    --help                                              Display this help
+                                                           page and exit
+ -a    --add                                               Add torrent files by
+                                                           filename or URL
+ -as   --alt-speed                                         Use the alternate
+                                                           Limits
+ -AS   --no-alt-speed                                      Don't use the
+                                                           alternate Limits
+ -asd  --alt-speed-downlimit            <speed>            max alternate
+                                                           download speed (in
+                                                           kB/s)
+ -asu  --alt-speed-uplimit              <speed>            max alternate upload
+                                                           speed (in kB/s)
+ -asc  --alt-speed-scheduler                               Use the scheduled
+                                                           on/off times
+ -ASC  --no-alt-speed-scheduler                            Don't use the
+                                                           scheduled on/off
+                                                           times
+       --alt-speed-time-begin           <time>             Time to start using
+                                                           the alt speed limits
+                                                           (in hhmm)
+       --alt-speed-time-end             <time>             Time to stop using
+                                                           the alt speed limits
+                                                           (in hhmm)
+       --alt-speed-days                 <days>             Numbers for any/all
+                                                           days of the week -
+                                                           eg. "1-7"
+       --blocklist-update                                  Blocklist update
+ -c    --incomplete-dir                 <dir>              Where to store new
+                                                           torrents until
+                                                           they're complete
+ -C    --no-incomplete-dir                                 Don't store
+                                                           incomplete torrents
+                                                           in a different
+                                                           location
+ -b    --debug                                             Print debugging
+                                                           information
+ -bwg  --bandwidth-group                <group>            Set the current
+                                                           torrents' bandwidth
+                                                           group
+ -nwg  --no-bandwidth-group                                Reset the current
+                                                           torrents' bandwidth
+                                                           group
+ -lg   --list-groups                                       Show bandwidth
+                                                           groups with their
+                                                           parameters
+ -d    --downlimit                      <speed>            Set the max download
+                                                           speed in kB/s for
+                                                           the current
+                                                           torrent(s) or
+                                                           globally
+ -D    --no-downlimit                                      Disable max download
+                                                           speed for the
+                                                           current torrent(s)
+                                                           or globally
+ -e    --cache                          <size>             Set the maximum size
+                                                           of the session's
+                                                           memory cache (in MiB)
+ -er   --encryption-required                               Encrypt all peer
+                                                           connections
+ -ep   --encryption-preferred                              Prefer encrypted
+                                                           peer connections
+ -et   --encryption-tolerated                              Prefer unencrypted
+                                                           peer connections
+       --exit                                              Tell the
+                                                           transmission session
+                                                           to shut down
+ -f    --files                                             List the current
+                                                           torrent(s)' files
+ -F    --filter                         criterion          Filter the current
+                                                           torrent(s)
+ -g    --get                            <files>            Mark files for
+                                                           download
+ -G    --no-get                         <files>            Mark files for not
+                                                           downloading
+ -i    --info                                              Show the current
+                                                           torrent(s)' details
+ -ids  --print-ids                                         Print the current
+                                                           torrent(s)' ids
+ -if   --info-files                                        List the current
+                                                           torrent(s)' files
+ -ip   --info-peers                                        List the current
+                                                           torrent(s)' peers
+ -ic   --info-pieces                                       List the current
+                                                           torrent(s)' pieces
+ -it   --info-trackers                                     List the current
+                                                           torrent(s)' trackers
+ -j    --json                                              Return RPC response
+                                                           as a JSON string if
+                                                           the request was not
+                                                           a notification
+ -si   --session-info                                      Show the session's
+                                                           details
+ -st   --session-stats                                     Show the session's
+                                                           statistics
+ -l    --list                                              List all torrents
+ -L    --labels                         <label[,label...]> Set the current
+                                                           torrents' labels
+       --move                           <path>             Move current
+                                                           torrent's data to a
+                                                           new folder
+       --unix-socket                    <path>             Use a Unix domain
+                                                           socket
+       --find                           <path>             Tell Transmission
+                                                           where to find a
+                                                           torrent's data
+       --rename                         <name>             Rename torrents root
+                                                           folder or a file
+       --path                           <path>             Provide path for
+                                                           rename functions
+ -m    --portmap                                           Enable portmapping
+                                                           via NAT-PMP or UPnP
+ -M    --no-portmap                                        Disable portmapping
+ -n    --auth                           <user:pw>          Set username and
+                                                           password
+ -ne   --authenv                                           Set authentication
+                                                           info from the
+                                                           TR_AUTH environment
+                                                           variable (user:pw)
+ -N    --netrc                          <file>             Set authentication
+                                                           info from a .netrc
+                                                           file
+       --ssl                                               Use SSL when talking
+                                                           to daemon
+ -o    --dht                                               Enable distributed
+                                                           hash tables (DHT)
+ -O    --no-dht                                            Disable distributed
+                                                           hash tables (DHT)
+ -p    --port                           <port>             Port for incoming
+                                                           peers (Default:
+                                                           51413)
+ -pt   --port-test                                         Port testing
+ -P    --random-port                                       Random port for
+                                                           incoming peers
+ -ph   --priority-high                  <files>            Try to download
+                                                           these file(s) first
+ -pn   --priority-normal                <files>            Try to download
+                                                           these file(s)
+                                                           normally
+ -pl   --priority-low                   <files>            Try to download
+                                                           these file(s) last
+ -Bh   --bandwidth-high                                    Give this torrent
+                                                           first chance at
+                                                           available bandwidth
+ -Bn   --bandwidth-normal                                  Give this torrent
+                                                           bandwidth left over
+                                                           by high priority
+                                                           torrents
+ -Bl   --bandwidth-low                                     Give this torrent
+                                                           bandwidth left over
+                                                           by high and normal
+                                                           priority torrents
+       --reannounce                                        Reannounce the
+                                                           current torrent(s)
+ -r    --remove                                            Remove the current
+                                                           torrent(s)
+ -pr   --peers                          <max>              Set the maximum
+                                                           number of peers for
+                                                           the current
+                                                           torrent(s) or
+                                                           globally
+ -rad  --remove-and-delete                                 Remove the current
+                                                           torrent(s) and
+                                                           delete local data
+       --torrent-done-script            <file>             A script to run when
+                                                           a torrent finishes
+                                                           downloading
+       --no-torrent-done-script                            Don't run the
+                                                           done-downloading
+                                                           script
+       --torrent-done-seeding-script    <file>             A script to run when
+                                                           a torrent finishes
+                                                           seeding
+       --no-torrent-done-seeding-script                    Don't run the
+                                                           done-seeding script
+ -sr   --seedratio                      ratio              Let the current
+                                                           torrent(s) seed
+                                                           until a specific
+                                                           ratio
+ -srd  --seedratio-default                                 Let the current
+                                                           torrent(s) use the
+                                                           global seedratio
+                                                           settings
+ -SR   --no-seedratio                                      Let the current
+                                                           torrent(s) seed
+                                                           regardless of ratio
+ -gsr  --global-seedratio               ratio              All torrents, unless
+                                                           overridden by a
+                                                           per-torrent setting,
+                                                           should seed until a
+                                                           specific ratio
+ -GSR  --no-global-seedratio                               All torrents, unless
+                                                           overridden by a
+                                                           per-torrent setting,
+                                                           should seed
+                                                           regardless of ratio
+ -isl  --idle-seeding-limit             <minutes>          Let the current
+                                                           torrent(s) seed
+                                                           until a specific
+                                                           amount idle time
+ -isld --default-idle-seeding-limit                        Let the current
+                                                           torrent(s) use the
+                                                           default idle seeding
+                                                           settings
+ -ISL  --no-idle-seeding-limit                             Let the current
+                                                           torrent(s) seed
+                                                           regardless of idle
+                                                           time
+ -gisl --global-idle-seeding-limit      <minutes>          All torrents, unless
+                                                           overridden by a
+                                                           per-torrent setting,
+                                                           should seed until a
+                                                           specific amount of
+                                                           idle time
+ -GISL --no-global-idle-seeding-limit                      All torrents, unless
+                                                           overridden by a
+                                                           per-torrent setting,
+                                                           should seed
+                                                           regardless of idle
+                                                           time
+ -td   --tracker-add                    <tracker>          Add a tracker to a
+                                                           torrent
+ -tr   --tracker-remove                 <trackerId>        Remove a tracker
+                                                           from a torrent
+ -s    --start                                             Start the current
+                                                           torrent(s)
+ -S    --stop                                              Stop the current
+                                                           torrent(s)
+ -t    --torrent                        <torrent>          Set the current
+                                                           torrent(s)
+       --start-paused                                      Start added torrents
+                                                           paused
+       --no-start-paused                                   Start added torrents
+                                                           unpaused
+       --trash-torrent                                     Delete torrents
+                                                           after adding
+       --no-trash-torrent                                  Do not delete
+                                                           torrents after adding
+ -seq  --sequential-download            [<piece>]          Download the torrent
+                                                           sequentially,
+                                                           starting from
+                                                           <piece> or 0
+ -SEQ  --no-sequential-download                            Download the torrent
+                                                           normally
+ -hl   --honor-session                                     Make the current
+                                                           torrent(s) honor the
+                                                           session limits
+ -HL   --no-honor-session                                  Make the current
+                                                           torrent(s) not honor
+                                                           the session limits
+ -u    --uplimit                        <speed>            Set the max upload
+                                                           speed in kB/s for
+                                                           the current
+                                                           torrent(s) or
+                                                           globally
+ -U    --no-uplimit                                        Disable max upload
+                                                           speed for the
+                                                           current torrent(s)
+                                                           or globally
+       --preferred-transports           <protocol(s)>      Comma-separated list
+                                                           specifying
+                                                           preference of
+                                                           transport protocols
+       --utp                                               *DEPRECATED* Enable
+                                                           µTP for peer
+                                                           connections
+       --no-utp                                            *ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+DEPRECATED* Disable
+                                                           µTP for peer
+                                                           connections
+ -v    --verify                                            Verify the current
+                                                           torrent(s)
+ -V    --version                                           Show version number
+                                                           and exit
+ -w    --download-dir                   <path>             When used in
+                                                           conjunction with
+                                                           --add, set the new
+                                                           torrent's download
+                                                           folder. Otherwise,
+                                                           set the default
+                                                           download folder
+ -x    --pex                                               Enable peer exchange
+                                                           (PEX)
+ -X    --no-pex                                            Disable peer
+                                                           exchange (PEX)
+ -y    --lpd                                               Enable local peer
+                                                           discovery (LPD)
+ -Y    --no-lpd                                            Disable local peer
+                                                           discovery (LPD)
+ -pi   --peer-info                                         List the current
+                                                           torrent(s)' peers
+     Running unittests src/bin/transmission-create.rs (target/linux/debug/build/utils/8ca068a6e754bb2b/out/transmission_create-8ca068a6e754bb2b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/transmission-edit.rs (target/linux/debug/build/utils/98f121d05eba3343/out/transmission_edit-98f121d05eba3343)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/transmission-remote.rs (target/linux/debug/build/utils/c6e373d66079f572/out/transmission_remote-c6e373d66079f572)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/bin/transmission-show.rs (target/linux/debug/build/utils/13527ec181814836/out/transmission_show-13527ec181814836)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/bug50b_writers.rs (target/linux/debug/build/utils/18244302d6c2031a/out/bug50b_writers-18244302d6c2031a)
+
+running 1 test
+test help_to_full_device_fails ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/bug51a.rs (target/linux/debug/build/utils/251a99dd9f4021e8/out/bug51a-251a99dd9f4021e8)
+
+running 7 tests
+test bug51a_create_piece_size_2m_still_works ... ok
+test bug51a_create_piece_size_not_power_of_two_is_rejected ... ok
+test bug51a_create_piece_size_overflow_is_rejected ... ok
+test bug51a_edit_empty_needle_is_rejected ... ok
+test bug51a_scrape_bad_body_prints_error_without_panic ... ok
+test bug51a_scrape_valid_body_with_nul_hash_prints_counts ... ok
+test bug51a_show_bytes_sort_with_ties_is_deterministic ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.94s
+
+     Running src/tests/p6_u18_utils.rs (target/linux/debug/build/utils/1d4172ff910eff2e/out/p6_u18_utils-1d4172ff910eff2e)
+
+running 13 tests
+test create_piece_size_in_kib_and_mib ... ok
+test create_piece_size_without_digits_is_auto ... ok
+test create_records_comment_source_private_tracker_and_webseed ... ok
+test create_without_input_file_fails ... ok
+test edit_add_present_tracker_changes_nothing ... ok
+test edit_add_tracker_to_announce_only_torrent_moves_announce_into_list ... ok
+test edit_add_tracker_to_empty_torrent_sets_announce ... ok
+test edit_add_tracker_to_torrent_with_only_announce_list_adds_it ... ok
+test edit_delete_tracker_removes_empty_tier_and_keeps_others ... ok
+test edit_replace_substring_in_announce_and_list ... ok
+test edit_replace_with_one_argument_fails ... ok
+test edit_set_source_adds_then_updates ... ok
+test edit_without_options_or_files_fails ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+
+     Running src/tests/p6_ud_edit.rs (target/linux/debug/build/utils/4a6f4e7305324036/out/p6_ud_edit-4a6f4e7305324036)
+
+running 15 tests
+test edit_remove_last_tracker_does_not_read_erased_announce_list ... ok
+test edit_remove_then_noop_add_still_saves ... ok
+test edit_remove_then_noop_source_still_saves ... ok
+test rw26_golden_add_appends_new_tier ... ok
+test rw26_golden_add_url_in_any_tier_is_a_noop ... ok
+test rw26_golden_combined_delete_replace_add ... ok
+test rw26_golden_delete_absent_url_changes_nothing ... ok
+test rw26_golden_delete_announce_promotes_next_tracker ... ok
+test rw26_golden_delete_every_tracker_removes_announce_list ... ok
+test rw26_golden_delete_last_node_removes_tier ... ok
+test rw26_golden_delete_node_from_middle_tier ... ok
+test rw26_golden_delete_url_in_several_tiers_renumbers_after_tier_removal ... ok
+test rw26_golden_replace_across_tiers ... ok
+test rw26_golden_replace_no_match_changes_nothing ... ok
+test rw26_golden_replace_one_node_and_longer_value ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.21s
+
+     Running src/tests/run_transmission_show.rs (target/linux/debug/build/utils/b6ebb9bd8d08c652/out/run_transmission_show-b6ebb9bd8d08c652)
+
+running 6 tests
+test transmission_show_bitcomet_path_utf8 ... ok
+test transmission_show_bittorrent_v2_hybrid_test ... ok
+test transmission_show_inner_sanctum ... ok
+test transmission_show_thor ... ok
+test transmission_show_ubuntu ... ok
+test transmission_show_ubuntu_hybrid ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+
+     Running tests/rw24_curl_link.rs (target/linux/debug/build/utils/f01a1656cc0f2785/out/rw24_curl_link-f01a1656cc0f2785)
+
+running 1 test
+test global_init_easy_init_and_version ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/rw24_remote_golden.rs (target/linux/debug/build/utils/6e84929ba485bdb6/out/rw24_remote_golden-6e84929ba485bdb6)
+
+running 36 tests
+test golden_add_magnet_set ... ok
+test golden_auth_missing_is_401 ... ok
+test golden_auth_password_with_colon ... ok
+test golden_auth_user_only ... ok
+test golden_blocklist_update ... ok
+test golden_connection_refused ... ok
+test golden_exit_session ... ok
+test golden_list ... ok
+test golden_list_groups ... ok
+test golden_list_json ... ok
+test golden_port_test ... ok
+test golden_session_info ... ok
+test golden_session_limits_off ... ok
+test golden_session_limits_on ... ok
+test golden_session_set_and_auth ... ok
+test golden_session_set_errors ... ok
+test golden_session_set_off ... ok
+test golden_session_set_on ... ok
+test golden_session_set_values ... ok
+test golden_session_stats ... ok
+test golden_torrent_find ... ok
+test golden_torrent_info ... ok
+test golden_torrent_info_files_peers_trackers ... ok
+test golden_torrent_move ... ok
+test golden_torrent_reannounce ... ok
+test golden_torrent_remove ... ok
+test golden_torrent_remove_delete ... ok
+test golden_torrent_rename ... ok
+test golden_torrent_set_errors ... ok
+test golden_torrent_set_normal ... ok
+test golden_torrent_set_off ... ok
+test golden_torrent_set_on ... ok
+test golden_torrent_set_unlimited ... ok
+test golden_torrent_start ... ok
+test golden_torrent_stop ... ok
+test golden_torrent_verify ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+
+     Running tests/uns19_create.rs (target/linux/debug/build/utils/8f394c81045e14c9/out/uns19_create-8f394c81045e14c9)
+
+running 2 tests
+test uns19_create_options_reach_the_metainfo ... ok
+test uns19_create_unknown_option_exits_1 ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/uns19_rest.rs (target/linux/debug/build/utils/6d9c8c00d8c9de10/out/uns19_rest-6d9c8c00d8c9de10)
+
+running 5 tests
+test uns19_edit_options_edit_the_torrent ... ok
+test uns19_edit_unknown_option_and_missing_args_exit_1 ... ok
+test uns19_remote_options_and_unknown_option ... ok
+test uns19_show_errors_exit_1 ... ok
+test uns19_show_filename_reaches_the_output ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+   Doc-tests daemon
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests libtransmission
+
+running 47 tests
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 3948) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 3957) ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcerAddBytes (line 2757) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcerTrackerCount (line 3759) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp::handle_message (line 345) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp::handle_message (line 352) ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp__Mediator::sendto (line 292) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp__Mediator::sendto (line 299) ... ok
+test crates/libtransmission/src/announcer_udp.rs - announcer_udp::BUG55C_ANNOUNCER_UDP_API_DOC (line 2271) - compile fail ... ok
+test crates/libtransmission/src/announcer_udp.rs - announcer_udp::BUG55C_ANNOUNCER_UDP_API_DOC (line 2280) ... ok
+test crates/libtransmission/src/benc.rs - benc::benc::BasicHandler<'a,MaxDepth>::key (line 119) - compile fail ... ok
+test crates/libtransmission/src/cache.rs - cache::Cache::write_block_in (line 259) - compile fail ... ok
+test crates/libtransmission/src/cache.rs - cache::Cache::write_block_in (line 263) - compile fail ... ok
+test crates/libtransmission/src/cache.rs - cache::Cache::write_block_in (line 268) ... ok
+test crates/libtransmission/src/file_piece_map.rs - file_piece_map::BUG55C_FILE_PIECE_MAP_API_DOC (line 702) - compile fail ... ok
+test crates/libtransmission/src/file_piece_map.rs - file_piece_map::BUG55C_FILE_PIECE_MAP_API_DOC (line 709) - compile fail ... ok
+test crates/libtransmission/src/file_piece_map.rs - file_piece_map::BUG55C_FILE_PIECE_MAP_API_DOC (line 718) ... ok
+test crates/libtransmission/src/file_posix.rs - file_posix::tr_sys_file_read_at_slice (line 1247) - compile fail ... ok
+test crates/libtransmission/src/file_posix.rs - file_posix::tr_sys_file_read_at_slice (line 1251) ... ok
+test crates/libtransmission/src/resume.rs - resume::BUG55C_RESUME_API_DOC (line 712) - compile fail ... ok
+test crates/libtransmission/src/resume.rs - resume::BUG55C_RESUME_API_DOC (line 719) - compile fail ... ok
+test crates/libtransmission/src/resume.rs - resume::BUG55C_RESUME_API_DOC (line 728) - compile ... ok
+test crates/libtransmission/src/serializer.rs - serializer::Field (line 126) - compile fail ... ok
+test crates/libtransmission/src/serializer.rs - serializer::Field (line 147) ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionGetAllTorrents (line 7145) - compile ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionGetPeerLimit (line 6562) - compile fail ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionGetPeerLimit (line 6568) - compile ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionSetPeerLimit (line 6530) - compile fail ... ok
+test crates/libtransmission/src/session.rs - session::tr_sessionSetPeerLimit (line 6538) - compile ... ok
+test crates/libtransmission/src/session_thread.rs - session_thread::tr_session_thread::queue (line 85) - compile fail ... ok
+test crates/libtransmission/src/session_thread.rs - session_thread::tr_session_thread::queue (line 95) ... ok
+test crates/libtransmission/src/shim/ptr.rs - shim::ptr::AssertSend (line 397) - compile fail ... ok
+test crates/libtransmission/src/shim/ptr.rs - shim::ptr::SharedPtr (line 100) - compile fail ... ok
+test crates/libtransmission/src/shim/ptr.rs - shim::ptr::SharedPtr (line 95) - compile fail ... ok
+test crates/libtransmission/src/shim/ptr.rs - shim::ptr::WeakPtr (line 291) - compile fail ... ok
+test crates/libtransmission/src/shim/slice.rs - shim::slice::TypeMap (line 179) - compile fail ... ok
+test crates/libtransmission/src/torrent_files.rs - torrent_files::BUG55C_TORRENT_FILES_API_DOC (line 1221) - compile fail ... ok
+test crates/libtransmission/src/torrent_files.rs - torrent_files::BUG55C_TORRENT_FILES_API_DOC (line 1228) - compile fail ... ok
+test crates/libtransmission/src/torrent_files.rs - torrent_files::BUG55C_TORRENT_FILES_API_DOC (line 1237) ... ok
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 466) - compile fail ... ok
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 472) - compile fail ... ok
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 478) - compile fail ... ok
+test crates/libtransmission/src/tr_buffer.rs - tr_buffer::BufferWriter (line 484) ... ok
+test crates/libtransmission/src/utils_ev.rs - utils_ev::evhelpers::EvOwned (line 95) - compile fail ... ok
+test crates/libtransmission/src/utils_ev.rs - utils_ev::evhelpers::EvOwned (line 99) ... ok
+test crates/libtransmission/src/variant.rs - variant::tr_variant::unmanaged_string (line 633) - compile fail ... ok
+test crates/libtransmission/src/variant.rs - variant::tr_variant::value_if__2 (line 906) - compile fail ... ok
+
+test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.27s
+
+   Doc-tests line_check
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_crcany_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_dht_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libb64_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libdeflate_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libevent_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libnatpmp_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libpsl_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_libutp_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_miniupnpc_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_openssl_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests tr_wildmat_sys
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests utils
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+
+==> [e] line-check (D-005, D-015)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+line-check: 147 translated file(s)
+OK crates/daemon/src/daemon.rs (2 sections, 1206 lines)
+OK crates/daemon/src/daemon_posix.rs (1 sections, 195 lines)
+OK crates/libtransmission/src/announce_list.rs (2 sections, 508 lines)
+OK crates/libtransmission/src/announcer.rs (2 sections, 2000 lines)
+OK crates/libtransmission/src/announcer_common.rs (1 sections, 241 lines)
+OK crates/libtransmission/src/announcer_http.rs (1 sections, 680 lines)
+OK crates/libtransmission/src/api_compat.rs (2 sections, 1059 lines)
+OK crates/libtransmission/src/bandwidth.rs (2 sections, 622 lines)
+OK crates/libtransmission/src/bitfield.rs (2 sections, 666 lines)
+OK crates/libtransmission/src/block_info.rs (2 sections, 186 lines)
+OK crates/libtransmission/src/blocklist.rs (2 sections, 713 lines)
+OK crates/libtransmission/src/clients.rs (2 sections, 719 lines)
+OK crates/libtransmission/src/completion.rs (2 sections, 431 lines)
+OK crates/libtransmission/src/config_dir_lock.rs (2 sections, 81 lines)
+OK crates/libtransmission/src/crypto_utils.rs (2 sections, 541 lines)
+OK crates/libtransmission/src/crypto_utils_fallback.rs (1 sections, 33 lines)
+OK crates/libtransmission/src/crypto_utils_openssl.rs (1 sections, 222 lines)
+OK crates/libtransmission/src/error.rs (2 sections, 90 lines)
+OK crates/libtransmission/src/error_types.rs (1 sections, 45 lines)
+OK crates/libtransmission/src/file.rs (2 sections, 604 lines)
+OK crates/libtransmission/src/file_piece_map.rs (2 sections, 374 lines)
+OK crates/libtransmission/src/file_posix.rs (1 sections, 1188 lines)
+OK crates/libtransmission/src/history.rs (1 sections, 69 lines)
+OK crates/libtransmission/src/inout.rs (2 sections, 318 lines)
+OK crates/libtransmission/src/interned_string.rs (1 sections, 179 lines)
+OK crates/libtransmission/src/ip_cache.rs (2 sections, 558 lines)
+OK crates/libtransmission/src/lock_file.rs (2 sections, 112 lines)
+OK crates/libtransmission/src/log.rs (2 sections, 459 lines)
+OK crates/libtransmission/src/lru_cache.rs (1 sections, 126 lines)
+OK crates/libtransmission/src/magnet_metainfo.rs (2 sections, 366 lines)
+OK crates/libtransmission/src/makemeta.rs (2 sections, 601 lines)
+OK crates/libtransmission/src/mime_types.rs (1 sections, 1264 lines)
+OK crates/libtransmission/src/net.rs (2 sections, 1486 lines)
+OK crates/libtransmission/src/observable.rs (1 sections, 110 lines)
+OK crates/libtransmission/src/open_files.rs (2 sections, 359 lines)
+OK crates/libtransmission/src/peer_common.rs (1 sections, 295 lines)
+OK crates/libtransmission/src/peer_io.rs (2 sections, 1206 lines)
+OK crates/libtransmission/src/peer_mgr.rs (2 sections, 3579 lines)
+OK crates/libtransmission/src/peer_mse.rs (2 sections, 278 lines)
+OK crates/libtransmission/src/peer_msgs.rs (2 sections, 2417 lines)
+OK crates/libtransmission/src/peer_socket.rs (2 sections, 253 lines)
+OK crates/libtransmission/src/platform.rs (2 sections, 373 lines)
+OK crates/libtransmission/src/port_forwarding.rs (2 sections, 289 lines)
+OK crates/libtransmission/src/port_forwarding_natpmp.rs (2 sections, 292 lines)
+OK crates/libtransmission/src/quark.rs (2 sections, 1566 lines)
+OK crates/libtransmission/src/rpc_server.rs (2 sections, 1257 lines)
+OK crates/libtransmission/src/rpcimpl.rs (2 sections, 3041 lines)
+OK crates/libtransmission/src/session.rs (2 sections, 3830 lines)
+OK crates/libtransmission/src/session_alt_speeds.rs (2 sections, 297 lines)
+OK crates/libtransmission/src/session_id.rs (2 sections, 234 lines)
+OK crates/libtransmission/src/session_thread.rs (2 sections, 361 lines)
+OK crates/libtransmission/src/stats.rs (2 sections, 200 lines)
+OK crates/libtransmission/src/subprocess.rs (1 sections, 17 lines)
+OK crates/libtransmission/src/tests/announce_list_test.rs (1 sections, 716 lines)
+OK crates/libtransmission/src/tests/announcer_test.rs (1 sections, 309 lines)
+OK crates/libtransmission/src/tests/announcer_udp_test.rs (1 sections, 1253 lines)
+OK crates/libtransmission/src/tests/api_compat_test.rs (1 sections, 1364 lines)
+OK crates/libtransmission/src/tests/benc_test.rs (1 sections, 100 lines)
+OK crates/libtransmission/src/tests/bitfield_test.rs (1 sections, 496 lines)
+OK crates/libtransmission/src/tests/block_info_test.rs (1 sections, 280 lines)
+OK crates/libtransmission/src/tests/blocklist_test.rs (1 sections, 124 lines)
+OK crates/libtransmission/src/tests/buffer_test.rs (1 sections, 100 lines)
+OK crates/libtransmission/src/tests/clients_test.rs (1 sections, 113 lines)
+OK crates/libtransmission/src/tests/completion_test.rs (1 sections, 508 lines)
+OK crates/libtransmission/src/tests/config_dir_lock_test.rs (1 sections, 84 lines)
+OK crates/libtransmission/src/tests/copy_test.rs (1 sections, 90 lines)
+OK crates/libtransmission/src/tests/crypto_test.rs (1 sections, 311 lines)
+OK crates/libtransmission/src/tests/dht_test.rs (1 sections, 702 lines)
+OK crates/libtransmission/src/tests/error_test.rs (1 sections, 37 lines)
+OK crates/libtransmission/src/tests/file_piece_map_test.rs (1 sections, 445 lines)
+OK crates/libtransmission/src/tests/file_test.rs (1 sections, 1394 lines)
+OK crates/libtransmission/src/tests/getopt_test.rs (1 sections, 242 lines)
+OK crates/libtransmission/src/tests/handshake_test.rs (1 sections, 523 lines)
+OK crates/libtransmission/src/tests/history_test.rs (1 sections, 25 lines)
+OK crates/libtransmission/src/tests/ip_cache_test.rs (1 sections, 271 lines)
+OK crates/libtransmission/src/tests/json_test.rs (1 sections, 308 lines)
+OK crates/libtransmission/src/tests/lpd_test.rs (1 sections, 221 lines)
+OK crates/libtransmission/src/tests/magnet_metainfo_test.rs (1 sections, 119 lines)
+OK crates/libtransmission/src/tests/makemeta_test.rs (1 sections, 294 lines)
+OK crates/libtransmission/src/tests/move_test.rs (1 sections, 196 lines)
+OK crates/libtransmission/src/tests/net_test.rs (1 sections, 977 lines)
+OK crates/libtransmission/src/tests/open_files_test.rs (1 sections, 207 lines)
+OK crates/libtransmission/src/tests/peer_msgs_test.rs (1 sections, 10 lines)
+OK crates/libtransmission/src/tests/platform_test.rs (1 sections, 128 lines)
+OK crates/libtransmission/src/tests/quark_test.rs (1 sections, 34 lines)
+OK crates/libtransmission/src/tests/remove_test.rs (1 sections, 343 lines)
+OK crates/libtransmission/src/tests/rename_test.rs (1 sections, 497 lines)
+OK crates/libtransmission/src/tests/resume_test.rs (1 sections, 472 lines)
+OK crates/libtransmission/src/tests/rpc_test.rs (1 sections, 941 lines)
+OK crates/libtransmission/src/tests/serializer_tests.rs (1 sections, 362 lines)
+OK crates/libtransmission/src/tests/session_alt_speeds_test.rs (1 sections, 151 lines)
+OK crates/libtransmission/src/tests/session_test.rs (1 sections, 484 lines)
+OK crates/libtransmission/src/tests/settings_test.rs (1 sections, 611 lines)
+OK crates/libtransmission/src/tests/strbuf_test.rs (1 sections, 194 lines)
+OK crates/libtransmission/src/tests/subprocess_test.rs (1 sections, 297 lines)
+OK crates/libtransmission/src/tests/subprocess_test_program.rs (1 sections, 67 lines)
+OK crates/libtransmission/src/tests/test_fixtures.rs (1 sections, 559 lines)
+OK crates/libtransmission/src/tests/timer_test.rs (1 sections, 369 lines)
+OK crates/libtransmission/src/tests/torrent_files_test.rs (1 sections, 203 lines)
+OK crates/libtransmission/src/tests/torrent_magnet_test.rs (1 sections, 92 lines)
+OK crates/libtransmission/src/tests/torrent_metainfo_test.rs (1 sections, 271 lines)
+OK crates/libtransmission/src/tests/torrent_queue_test.rs (1 sections, 181 lines)
+OK crates/libtransmission/src/tests/torrent_test.rs (1 sections, 150 lines)
+OK crates/libtransmission/src/tests/torrents_test.rs (1 sections, 319 lines)
+OK crates/libtransmission/src/tests/tr_peer_info_test.rs (1 sections, 161 lines)
+OK crates/libtransmission/src/tests/utils_test.rs (1 sections, 320 lines)
+OK crates/libtransmission/src/tests/values_test.rs (1 sections, 59 lines)
+OK crates/libtransmission/src/tests/variant_test.rs (1 sections, 836 lines)
+OK crates/libtransmission/src/tests/watchdir_test.rs (1 sections, 262 lines)
+OK crates/libtransmission/src/tests/web_test.rs (1 sections, 111 lines)
+OK crates/libtransmission/src/tests/web_utils_test.rs (1 sections, 269 lines)
+OK crates/libtransmission/src/timer.rs (1 sections, 82 lines)
+OK crates/libtransmission/src/timer_ev.rs (2 sections, 207 lines)
+OK crates/libtransmission/src/torrent.rs (2 sections, 4171 lines)
+OK crates/libtransmission/src/torrent_ctor.rs (2 sections, 477 lines)
+OK crates/libtransmission/src/torrent_files.rs (2 sections, 704 lines)
+OK crates/libtransmission/src/torrent_magnet.rs (2 sections, 467 lines)
+OK crates/libtransmission/src/torrent_metainfo.rs (1 sections, 240 lines)
+OK crates/libtransmission/src/torrent_queue.rs (2 sections, 224 lines)
+OK crates/libtransmission/src/torrents.rs (2 sections, 249 lines)
+OK crates/libtransmission/src/tr_arc4.rs (1 sections, 87 lines)
+OK crates/libtransmission/src/tr_assert.rs (2 sections, 47 lines)
+OK crates/libtransmission/src/tr_buffer.rs (1 sections, 322 lines)
+OK crates/libtransmission/src/tr_dht.rs (2 sections, 756 lines)
+OK crates/libtransmission/src/tr_getopt.rs (2 sections, 312 lines)
+OK crates/libtransmission/src/tr_lpd.rs (2 sections, 750 lines)
+OK crates/libtransmission/src/tr_macros.rs (1 sections, 70 lines)
+OK crates/libtransmission/src/tr_popcount.rs (1 sections, 101 lines)
+OK crates/libtransmission/src/tr_strbuf.rs (1 sections, 338 lines)
+OK crates/libtransmission/src/tr_udp.rs (1 sections, 324 lines)
+OK crates/libtransmission/src/tr_utp.rs (2 sections, 261 lines)
+OK crates/libtransmission/src/transmission.rs (1 sections, 1649 lines)
+OK crates/libtransmission/src/utils.rs (2 sections, 1231 lines)
+OK crates/libtransmission/src/utils_ev.rs (2 sections, 81 lines)
+OK crates/libtransmission/src/variant.rs (2 sections, 1179 lines)
+OK crates/libtransmission/src/variant_benc.rs (1 sections, 385 lines)
+OK crates/libtransmission/src/variant_json.rs (1 sections, 394 lines)
+OK crates/libtransmission/src/verify.rs (2 sections, 344 lines)
+OK crates/libtransmission/src/version.rs (1 sections, 21 lines)
+OK crates/libtransmission/src/watchdir.rs (2 sections, 195 lines)
+OK crates/libtransmission/src/watchdir_base.rs (1 sections, 155 lines)
+OK crates/libtransmission/src/watchdir_generic.rs (1 sections, 64 lines)
+OK crates/libtransmission/src/watchdir_inotify.rs (1 sections, 212 lines)
+OK crates/libtransmission/src/web_utils.rs (2 sections, 590 lines)
+OK crates/utils/src/create.rs (1 sections, 303 lines)
+OK crates/utils/src/show.rs (1 sections, 479 lines)
+OK crates/utils/src/tests/run_transmission_show.rs (2 sections, 79 lines)
+OK tools/line-check/samples/good.rs (2 sections, 90 lines)
+line-check self-test: good.rs passes
+error: tools/line-check/samples/altered.rs:35: section libtransmission/error.h: upstream line 27 differs: expected "        return code_;", found "        return cade_;" (1 differing line)
+line-check self-test: altered.rs fails with exit 1 (expected)
+
+==> [f] count-unsafe (RULEBOOK §7: every unsafe has a SAFETY note; MISSING lines fail)
+    76 unsafe     75 SAFETY  crates/daemon/src/daemon.rs
+    28 unsafe     30 SAFETY  crates/daemon/src/daemon_posix.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/announce_list.rs
+    82 unsafe     83 SAFETY  crates/libtransmission/src/announcer.rs
+     9 unsafe      9 SAFETY  crates/libtransmission/src/announcer_http.rs
+    26 unsafe     26 SAFETY  crates/libtransmission/src/announcer_udp.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/bandwidth.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/bitfield.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/cache.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/crypto_utils.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/crypto_utils_openssl.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/error.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/file_capacity.rs
+    11 unsafe     11 SAFETY  crates/libtransmission/src/file_posix.rs
+     8 unsafe      8 SAFETY  crates/libtransmission/src/handshake.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/inout.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/interned_string.rs
+     6 unsafe      6 SAFETY  crates/libtransmission/src/ip_cache.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/log.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/magnet_metainfo.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/net.rs
+    45 unsafe     51 SAFETY  crates/libtransmission/src/peer_io.rs
+   209 unsafe    212 SAFETY  crates/libtransmission/src/peer_mgr.rs
+    60 unsafe     73 SAFETY  crates/libtransmission/src/peer_msgs.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/peer_socket.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/platform.rs
+     9 unsafe      9 SAFETY  crates/libtransmission/src/port_forwarding.rs
+    12 unsafe     12 SAFETY  crates/libtransmission/src/port_forwarding_upnp.rs
+    51 unsafe     51 SAFETY  crates/libtransmission/src/rpc_server.rs
+    34 unsafe     36 SAFETY  crates/libtransmission/src/rpcimpl.rs
+   460 unsafe    468 SAFETY  crates/libtransmission/src/session.rs
+     7 unsafe      7 SAFETY  crates/libtransmission/src/session_alt_speeds.rs
+     5 unsafe      5 SAFETY  crates/libtransmission/src/session_id.rs
+    21 unsafe     21 SAFETY  crates/libtransmission/src/session_thread.rs
+    26 unsafe     26 SAFETY  crates/libtransmission/src/sys_net.rs
+     5 unsafe      5 SAFETY  crates/libtransmission/src/tests/announcer_test.rs
+    18 unsafe     18 SAFETY  crates/libtransmission/src/tests/announcer_udp_test.rs
+    23 unsafe     23 SAFETY  crates/libtransmission/src/tests/blocklist_test.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/bug07_regress.rs
+    16 unsafe     16 SAFETY  crates/libtransmission/src/tests/bug15a_regress.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/bug36_regress.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/tests/bug38c_regress.rs
+     2 unsafe      4 SAFETY  crates/libtransmission/src/tests/bug54_regress.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/bug72_regress.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/c30_ses_regress.rs
+    16 unsafe     16 SAFETY  crates/libtransmission/src/tests/c30_tor_regress.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/c37_regress.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/tests/c40_regress.rs
+     7 unsafe      7 SAFETY  crates/libtransmission/src/tests/cache_session_thread_test.rs
+     9 unsafe      9 SAFETY  crates/libtransmission/src/tests/cache_test.rs
+    10 unsafe     10 SAFETY  crates/libtransmission/src/tests/completion_test.rs
+     8 unsafe      8 SAFETY  crates/libtransmission/src/tests/dht_test.rs
+    11 unsafe     11 SAFETY  crates/libtransmission/src/tests/file_test.rs
+    11 unsafe     11 SAFETY  crates/libtransmission/src/tests/handshake_test.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/lpd_test.rs
+    15 unsafe     22 SAFETY  crates/libtransmission/src/tests/move_test.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/net_test.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/tests/open_files_test.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/p6_u16_regress.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/p6_ue_regress.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/tests/peer_mgr_wishlist_test.rs
+     7 unsafe      7 SAFETY  crates/libtransmission/src/tests/peer_msgs_test.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/phase4_regress.rs
+     9 unsafe      9 SAFETY  crates/libtransmission/src/tests/port_forwarding_natpmp_test.rs
+     0 unsafe      2 SAFETY  crates/libtransmission/src/tests/remove_test.rs
+     4 unsafe     19 SAFETY  crates/libtransmission/src/tests/rename_test.rs
+     1 unsafe      2 SAFETY  crates/libtransmission/src/tests/resume_test.rs
+    10 unsafe     10 SAFETY  crates/libtransmission/src/tests/rpc_test.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/tests/rw10_webseed_golden.rs
+     9 unsafe      9 SAFETY  crates/libtransmission/src/tests/rw15a_regress.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/rw20b_regress.rs
+     5 unsafe      5 SAFETY  crates/libtransmission/src/tests/rw27_regress.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/session_alt_speeds_test.rs
+   116 unsafe    114 SAFETY  crates/libtransmission/src/tests/session_test.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/strbuf_test.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/tests/subprocess_test.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/tests/subprocess_test_program.rs
+    12 unsafe     12 SAFETY  crates/libtransmission/src/tests/tb17_regress.rs
+    41 unsafe     37 SAFETY  crates/libtransmission/src/tests/test_fixtures.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/timer_test.rs
+     6 unsafe     11 SAFETY  crates/libtransmission/src/tests/torrent_magnet_test.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/torrent_queue_test.rs
+    18 unsafe     18 SAFETY  crates/libtransmission/src/tests/torrent_test.rs
+    16 unsafe     11 SAFETY  crates/libtransmission/src/tests/torrents_test.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/tests/uns21_base64_oracle.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/tests/uns22_wildmat_oracle.rs
+     7 unsafe      7 SAFETY  crates/libtransmission/src/tests/uns23_gzip_parity.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/tests/uns24_psl_oracle.rs
+     2 unsafe      2 SAFETY  crates/libtransmission/src/tests/uns25_openssl_oracle.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/tests/watchdir_test.rs
+     9 unsafe      9 SAFETY  crates/libtransmission/src/timer_ev.rs
+   170 unsafe    164 SAFETY  crates/libtransmission/src/torrent.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/torrent_ctor.rs
+     5 unsafe      5 SAFETY  crates/libtransmission/src/torrent_magnet.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/torrents.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tr_buffer.rs
+    44 unsafe     55 SAFETY  crates/libtransmission/src/tr_dht.rs
+    12 unsafe     12 SAFETY  crates/libtransmission/src/tr_lpd.rs
+    13 unsafe     13 SAFETY  crates/libtransmission/src/tr_udp.rs
+     9 unsafe     10 SAFETY  crates/libtransmission/src/tr_utp.rs
+     5 unsafe      5 SAFETY  crates/libtransmission/src/utils.rs
+     7 unsafe      7 SAFETY  crates/libtransmission/src/utils_ev.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/variant.rs
+     5 unsafe      5 SAFETY  crates/libtransmission/src/verify.rs
+     1 unsafe      1 SAFETY  crates/libtransmission/src/watchdir_base.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/watchdir_generic.rs
+    15 unsafe     15 SAFETY  crates/libtransmission/src/watchdir_inotify.rs
+    10 unsafe     10 SAFETY  crates/libtransmission/src/web.rs
+     4 unsafe      4 SAFETY  crates/libtransmission/src/web_utils.rs
+    13 unsafe     13 SAFETY  crates/libtransmission/src/webseed.rs
+     1 unsafe      1 SAFETY  crates/utils/src/create.rs
+     1 unsafe      1 SAFETY  crates/utils/src/edit.rs
+     5 unsafe      6 SAFETY  crates/utils/src/remote.rs
+     4 unsafe      4 SAFETY  crates/utils/src/show.rs
+TOTAL unsafe=2042 SAFETY=2104
+
+==> [g] devcheck (DEVIATIONS.md rows vs. tags and upstream locators; any finding fails)
+checked 1803 DEV rows, 287 WITHDRAWN, active 1516, findings 6
+  a-id/dup/withdrawn: 0
+  b-category: 2
+  c-anchor: 2
+  d-orphan-tag: 0
+  e-locator: 2
+  f-reason: 0
+devcheck: findings (exit 1)
