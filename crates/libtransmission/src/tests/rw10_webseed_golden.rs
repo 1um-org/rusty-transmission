@@ -94,6 +94,28 @@ fn on_session<T: Send + 'static>(
         .expect("session thread did not run the closure")
 }
 
+// BUG-81: releases the parked webseed on the session thread when the test ends, also when an assert unwinds first.
+// A test creates it right after `start_webseed` (or the inline `WS` store), so it drops before the fixture closes the
+// session. It must not panic: it may run during an unwind.
+struct WsGuard(*mut tr_session);
+impl Drop for WsGuard {
+    fn drop(&mut self) {
+        let (tx, rx) = mpsc::channel::<()>();
+        // SAFETY: the session is the live session of the fixture, which outlives this guard; the call waits on rx below.
+        unsafe {
+            tr_session::run_in_session_thread(
+                self.0,
+                move || {
+                    WS.with(|w| *w.borrow_mut() = None);
+                    let _ = tx.send(());
+                },
+                (),
+            )
+        };
+        let _ = rx.recv_timeout(Duration::from_secs(20));
+    }
+}
+
 struct Srv {
     port: u16,
     ranges: Arc<Mutex<Vec<(String, String)>>>,
@@ -186,6 +208,7 @@ TEST_F!(
     |this| {
         let srv = serve(0);
         let (_tor, id) = start_webseed(this, &srv, 1001, vec![(0, 2)]);
+        let _ws_guard = WsGuard(this.session_);
         let ev = wait_for_events(id, |e| {
             e.iter().filter(|x| matches!(x, Ev::Block(_))).count() >= 2
         });
@@ -249,6 +272,7 @@ TEST_F!(
         let srv = serve(0);
         // blocks 63..65: the tail of file 0, then files 1 and 2, whose 4096 + 512 bytes make up the last block
         let (_tor, id) = start_webseed(this, &srv, 1002, vec![(63, 65)]);
+        let _ws_guard = WsGuard(this.session_);
         let ev = wait_for_events(id, |e| {
             e.iter().filter(|x| matches!(x, Ev::Block(_))).count() >= 2
         });
@@ -294,6 +318,7 @@ TEST_F!(
     |this| {
         let srv = serve(1);
         let (_tor, id) = start_webseed(this, &srv, 1003, vec![(0, 2)]);
+        let _ws_guard = WsGuard(this.session_);
         let ev = wait_for_events(id, |e| {
             e.iter().filter(|x| matches!(x, Ev::Rej(_))).count() >= 2
         });
@@ -325,6 +350,7 @@ TEST_F!(
     |this| {
         let srv = serve(2);
         let (_tor, id) = start_webseed(this, &srv, 1004, vec![(0, 2)]);
+        let _ws_guard = WsGuard(this.session_);
         let end = Instant::now() + Duration::from_secs(20);
         while srv.ranges.lock().unwrap().is_empty() && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(10));
@@ -352,6 +378,7 @@ TEST_F!(
 TEST_F!(SessionTest, rw10WebseedDropWhileATaskRunsIsQuiet, |this| {
     let srv = serve(2);
     let (_tor, id) = start_webseed(this, &srv, 1005, vec![(0, 2)]);
+    let _ws_guard = WsGuard(this.session_);
     let end = Instant::now() + Duration::from_secs(20);
     while srv.ranges.lock().unwrap().is_empty() && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(10));
@@ -383,6 +410,7 @@ TEST_F!(
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         let tor_addr = tor as usize;
         let session = this.session_;
+        let _ws_guard = WsGuard(session);
         let events_inside = on_session(session, move || {
             let tor = tor_addr as *mut tr_torrent;
             tr_torrentStart(torr_mut(tor));
