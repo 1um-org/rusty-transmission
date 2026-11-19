@@ -50,7 +50,7 @@ Pass = `docs/phase4/soak-long.md` criteria (all daemons exit 0; crash, restart, 
 
 ## 6. How the OWNER works
 - Decision line: take `target/port.lock` (`mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`; fails = wait and retry), append one line `- D-<n> (audit, <date>, OWNER): **<title>.** <text>` to `DECISIONS.md`, commit only that path (`git commit -m "D-<n> <short>" -- DECISIONS.md`), release with `rmdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`. No co-author, no signature, never push.
-- D- blocks: OWNER D-614..D-699, next free D-678. COORD n uses D-(600+100n)..D-(699+100n). Last COORD number used: 53 (docs; 49, 51, 52 are track COORDs); next COORD is 54 (D-6000..D-6099). Re-derive both with `grep '^- D-' DECISIONS.md | tail -20`.
+- D- blocks: OWNER D-614..D-699, next free OWNER D-687 (highest used D-686). COORD n uses D-(600+100n)..D-(699+100n). Last COORD number used: 62 (docs; 59, 60, 61 are track COORDs, in flight); next COORD is 63 (D-6900..D-6999). Re-derive both with `grep '^- D-' DECISIONS.md | tail -20`.
 - Tracks: A, B, C, max 3 track COORDs, each with heavy-job quota 2 (slot locks `target/heavy<track><k>.lock`, named in the prompt; avoid the stale ones in RULEBOOK-OPS "Gate locks"), `PROJ=swa|swb|swc`. A cleanup or docs COORD may run beside them (D-665).
 - Integration (D-642, RULEBOOK-OPS): docs-only movement of `port` needs no re-run; another track's code needs G0 (plus a differential gate whose inputs changed). Name integration priority in the prompt when two cells share files.
 - Checkpoint docker-ci (D-649, D-652): when a track is idle and at least three cells have landed since the last docker-ci, one run on `port` both platforms; it counts as the batch docker-ci for every batch complete at that commit.
@@ -66,6 +66,11 @@ Pass = `docs/phase4/soak-long.md` criteria (all daemons exit 0; crash, restart, 
   - D-675: the NO_CACHE docker-ci of the BUG category runs once, when B10 completes, and counts for B11.
   - D-676: GL `transports`: no blanket classifier; find the cause, then make both sides equal.
   - D-677: every checkpoint and final docker-ci is followed by `scripts/amd64-tests.sh`.
+  - D-681: co-author lines found on `port`; no history rewrite without the user (it goes on the list for the user); each COORD greps its branch for the trailer before integrating.
+  - D-682: DNS resolution stays on `getaddrinfo` unless std's failed-lookup text is byte-equal to the C++ text (a test pins it); otherwise its unsafe is counted as explained.
+  - D-683: test-only wrappers (BUG-49) wait for DC; they do not keep batch B10 open.
+  - D-685: unsafe moved into helper macros is not counted as removed (the final report gives the grep count and the macro-hidden sites side by side); Cargo: whoever integrates second regenerates Cargo.lock and vendor after its rebase.
+  - D-686: BUG category complete; PD-7 go/no-go note for RW-31c..f comes from RW-31b's cell (C61); the OWNER decides.
 
 ## 7. Resume after a compaction
 1. Read this file, `RULEBOOK-OPS.md`, `handover/schedule-3.md`.
