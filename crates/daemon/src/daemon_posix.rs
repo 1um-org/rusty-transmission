@@ -1,359 +1,163 @@
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use crate::*;
-use std::ffi::{c_char, c_int, c_short, c_void};
-//@ upstream: daemon/daemon-posix.cc
-//| // This file Copyright © Mnemosyne LLC.
-//| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
-//| // or any future license endorsed by Mnemosyne LLC.
-//| // License text can be found in the licenses/ folder.
-//|
-//| #include <cassert>
-// [no-equivalent: #include of C/C++ standard library]
-//| #include <cerrno>
-// [no-equivalent: #include of C/C++ standard library]
-//| #include <csignal>
-// [no-equivalent: #include of C/C++ standard library]
-use libc;
-//| #include <string_view>
-// [no-equivalent: #include of C++ standard library]
-//|
-//| #include <fcntl.h>
-// [no-equivalent: already imported]
-//| #include <unistd.h> /* fork(), setsid(), chdir(), dup2(), close(), pipe() */
-// [no-equivalent: already imported]
-//|
-//| #ifdef HAVE_SYS_SIGNALFD_H
-// [no-equivalent: preprocessor directive]
-//| #include <sys/signalfd.h>
-// [no-equivalent: already imported]
-//| #endif /* signalfd API */
-// [no-equivalent: preprocessor directive]
-//|
-//| #include <event2/event.h>
-use tr_libevent_sys::*;
-//|
-//| #include <fmt/format.h>
-// [no-equivalent: replaced library fmt]
-use libtransmission::shim::*;
-use libtransmission::shim;
-//|
-//| #include <libtransmission/error.h>
-use libtransmission::error::*;
-//| #include <libtransmission/utils.h>
-use libtransmission::utils::*;
-//|
-//| #include "daemon.h"
+//@ rewritten-from: daemon/daemon-posix.cc
+// RW-25: signal handling and daemonizing for the POSIX daemon. The signal fd is an `OwnedFd` inside `SigGuard`, which also
+// owns the libevent signal event; `spawn` returns a Result. Crate choice: std first (File, OpenOptions, OwnedFd); fork,
+// setsid and dup2 have no std equivalent and rustix is not adopted in this project (D-3000, D-6440), so each is one small
+// safe wrapper over the vendored libc.
 use crate::daemon::*;
-//|
-//| static void set_system_error(tr_error& error, int code, std::string_view message)
-//| {
+use libtransmission::error::*;
+use libtransmission::shim;
+use libtransmission::shim::*;
+use libtransmission::utils::*;
+use std::ffi::{c_int, c_short, c_void};
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use tr_libevent_sys::*;
+
 // [deviation: daemon_posix.004] format string closes its parenthesis (BUG-52, A14-B15)
 fn set_system_error(error: &mut tr_error, code: i32, message: &[u8]) {
-//|     error.set(code, fmt::format("{:s}: {:s} ({:d}", message, tr_strerror(code), code));
-// [deviation: daemon_posix.001] fmt::format replaced by bformat! with shim::B for the byte-string arguments; `{:s}` and `{:d}` become `{}` (libraries.md §5.1)
+    // [deviation: daemon_posix.001] fmt::format replaced by bformat! with shim::B for the byte-string arguments; `{:s}` and `{:d}` become `{}` (libraries.md §5.1)
     error.set(code, bformat!("{}: {} ({})", shim::B(message), shim::B(&tr_strerror(code)), code));
-//| }
 }
-//|
-//| #ifdef HAVE_SYS_SIGNALFD_H
-// [no-equivalent: preprocessor directive]
-//|
-//| static void handle_signals(evutil_socket_t fd, short /*what*/, void* arg)
-//| {
-// SAFETY: libevent passes fd and arg as given to event_new() in setup_signals, and arg is the live tr_daemon that outlives the event.
-unsafe extern "C" fn handle_signals(fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
-//|     struct signalfd_siginfo fdsi;
-    // SAFETY: signalfd_siginfo is a plain C struct for which the all-zero bit pattern is a valid value.
-    let mut fdsi: libc::signalfd_siginfo = unsafe { std::mem::zeroed() };
-//|     auto* const daemon = static_cast<tr_daemon*>(arg);
-    let daemon = arg as *mut tr_daemon;
-//|
-//|     if (read(fd, &fdsi, sizeof(fdsi)) != sizeof(fdsi))
-//|         assert("Error reading signal descriptor" && 0);
-    // SAFETY: fd is the signalfd descriptor and fdsi is a live buffer of exactly the size passed to read().
-    if (unsafe { libc::read(fd, &mut fdsi as *mut libc::signalfd_siginfo as *mut c_void, std::mem::size_of_val(&fdsi)) }) as usize != std::mem::size_of_val(&fdsi) {
-// [deviation: daemon_posix.002] `assert(msg && 0)` becomes `debug_assert!(false, msg)`: the string-literal conjunct is always false, so the assert always fires in debug builds
+
+/// Reads one signal from the signalfd; libevent calls this when the descriptor is readable. `arg` is the DaemonRt.
+// SAFETY: libevent passes fd and arg as given to event_new() in setup_signals; arg is the DaemonRt in its stable Box, which outlives the event.
+unsafe extern "C" fn handle_signals_cb(fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
+    let rt = &*(arg as *const DaemonRt);
+    // struct signalfd_siginfo is 128 bytes and starts with the u32 ssi_signo.
+    let mut buf = [0u8; 128];
+    // SAFETY: fd is the signalfd descriptor and buf is a live buffer of exactly the length passed to read().
+    let n = unsafe { libc::read(fd, buf.as_mut_ptr() as *mut c_void, buf.len()) };
+    if n as usize != buf.len() {
+        // [deviation: daemon_posix.002] `assert(msg && 0)` becomes `debug_assert!(false, msg)`: the string-literal conjunct is always false, so the assert always fires in debug builds
         debug_assert!(false, "Error reading signal descriptor");
-//|     else
-//|     {
     } else {
-//|         switch (fdsi.ssi_signo)
-//|         {
-        match fdsi.ssi_signo as c_int {
-//|         case SIGHUP:
-            libc::SIGHUP => {
-//|             daemon->reconfigure();
-                // SAFETY: daemon is the live tr_daemon passed to event_new() (the raw pointer setup_signals received); reconfigure takes the raw receiver, so no reference into the struct is live across the call.
-                unsafe { tr_daemon::reconfigure(daemon); }
-//|             break;
-// [no-equivalent: trailing break; the match arm ends the case]
-            }
-//|         case SIGINT:
-//|         case SIGTERM:
-            libc::SIGINT | libc::SIGTERM => {
-//|             daemon->stop();
-                // SAFETY: daemon is the live tr_daemon passed to event_new() (the raw pointer setup_signals received); stop takes the raw receiver, so no reference into the struct is live across the call.
-                unsafe { tr_daemon::stop(daemon); }
-//|             break;
-// [no-equivalent: trailing break; the match arm ends the case]
-            }
-//|         default:
+        match u32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]) as c_int {
+            libc::SIGHUP => rt.reconfigure(),
+            libc::SIGINT | libc::SIGTERM => rt.stop(),
             _ => {
-//|             assert("Unexpected signal" && 0);
-// [deviation: daemon_posix.003] `assert(msg && 0)` becomes `debug_assert!(false, msg)`, as daemon_posix.002
+                // [deviation: daemon_posix.003] `assert(msg && 0)` becomes `debug_assert!(false, msg)`, as daemon_posix.002
                 debug_assert!(false, "Unexpected signal");
             }
-//|         }
         }
-//|     }
-    }
-//| }
-}
-//|
-//| bool tr_daemon::setup_signals(struct event*& sig_ev)
-//| {
-impl tr_daemon {
-    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); the same raw pointer is stored as the signal event's callback argument, so it is never cast from a temporary `&mut`.
-    pub(crate) unsafe fn setup_signals(this: *mut tr_daemon, sig_ev: &mut *mut event) -> bool {
-//|     sigset_t mask = {};
-    // SAFETY: sigset_t is a plain C bit set for which the all-zero bit pattern is the empty set.
-    let mut mask: libc::sigset_t = unsafe { std::mem::zeroed() };
-//|     struct event_base* base = ev_base_;
-    // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
-    let base: *mut event_base = unsafe { (*this).ev_base_ };
-//|
-//|     sigemptyset(&mask);
-    // SAFETY: mask is a live sigset_t owned by this frame.
-    unsafe { libc::sigemptyset(&mut mask); }
-//|     sigaddset(&mask, SIGINT);
-    // SAFETY: mask is a live sigset_t owned by this frame.
-    unsafe { libc::sigaddset(&mut mask, libc::SIGINT); }
-//|     sigaddset(&mask, SIGTERM);
-    // SAFETY: mask is a live sigset_t owned by this frame.
-    unsafe { libc::sigaddset(&mut mask, libc::SIGTERM); }
-//|     sigaddset(&mask, SIGHUP);
-    // SAFETY: mask is a live sigset_t owned by this frame.
-    unsafe { libc::sigaddset(&mut mask, libc::SIGHUP); }
-//|
-//|     if (sigprocmask(SIG_BLOCK, &mask, nullptr) < 0)
-//|         return false;
-    // SAFETY: mask is a live sigset_t and a null old-mask pointer is allowed by sigprocmask().
-    if unsafe { libc::sigprocmask(libc::SIG_BLOCK, &mask, std::ptr::null_mut()) } < 0 {
-        return false;
-    }
-//|
-//|     sigfd_ = signalfd(-1, &mask, 0);
-    // SAFETY: mask is a live sigset_t; -1 asks signalfd() for a new descriptor.
-    let sigfd = unsafe { libc::signalfd(-1, &mask, 0) };
-//|     if (sigfd_ < 0)
-//|         return false;
-    if sigfd < 0 {
-        return false;
-    }
-    // SAFETY: sigfd is a fresh descriptor returned by signalfd above and is owned by nothing else; sigfd_ is its only owner from now on.
-    unsafe { (*this).sigfd_ = Some(OwnedFd::from_raw_fd(sigfd)) };
-//|
-//|     sig_ev = event_new(base, sigfd_, EV_READ | EV_PERSIST, handle_signals, this);
-    // SAFETY: base is the live event base created in start(), this is the live tr_daemon the caller passed (stored as the callback argument, which outlives the event), and sigfd_ is read as a short place expression.
-    *sig_ev = unsafe { event_new(base, (*this).sigfd_.as_ref().map_or(-1, |fd| fd.as_raw_fd()), (EV_READ | EV_PERSIST) as c_short, Some(handle_signals), this as *mut c_void) };
-//|
-//|     return sig_ev != nullptr && event_add(sig_ev, nullptr) >= 0;
-    // SAFETY: *sig_ev is the event created above, or null, and the timeout argument may be null.
-    return !(*sig_ev).is_null() && unsafe { event_add(*sig_ev, std::ptr::null()) } >= 0;
-//| }
-}
-}
-//|
-//| #else /* no signalfd API, use evsignal */
-// [no-equivalent-block: inactive configuration (HAVE_SYS_SIGNALFD_H)]
-//|
-//| namespace
-//| {
-//|
-//| static void reconfigureMarshall(evutil_socket_t /*fd*/, short /*events*/, void* arg)
-//| {
-//|     static_cast<tr_daemon*>(arg)->reconfigure();
-//| }
-//|
-//| static void stopMarshall(evutil_socket_t /*fd*/, short /*events*/, void* arg)
-//| {
-//|     static_cast<tr_daemon*>(arg)->stop();
-//| }
-//|
-//| static bool setup_signal(
-//|     struct event_base* base,
-//|     struct event*& sig_ev,
-//|     int sig,
-//|     void (*callback)(evutil_socket_t, short, void*),
-//|     void* arg)
-//| {
-//|     sig_ev = evsignal_new(base, sig, callback, arg);
-//|
-//|     return sig_ev != nullptr && evsignal_add(sig_ev, nullptr) >= 0;
-//| }
-//|
-//| } // anonymous namespace
-//|
-//| bool tr_daemon::setup_signals(struct event*& sig_ev)
-//| {
-//|     return setup_signal(ev_base_, sig_ev, SIGHUP, reconfigureMarshall, this) &&
-//|         setup_signal(ev_base_, sig_ev, SIGINT, stopMarshall, this) &&
-//|         setup_signal(ev_base_, sig_ev, SIGTERM, stopMarshall, this);
-//| }
-//|
-//| #endif /* HAVE_SYS_SIGNALFD_H */
-// [no-equivalent: preprocessor directive]
-//|
-//| void tr_daemon::cleanup_signals(struct event* sig_ev) const
-//| {
-impl tr_daemon {
-    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); cleanup_signals is called from start() while the event loop's callbacks hold raw pointers to the same object.
-    pub(crate) unsafe fn cleanup_signals(this: *mut tr_daemon, sig_ev: *mut event) {
-//|     if (sig_ev != nullptr)
-//|     {
-        if !sig_ev.is_null() {
-//|         event_del(sig_ev);
-            // SAFETY: sig_ev is a live event from event_new() in setup_signals, freed only here.
-            unsafe { event_del(sig_ev); }
-//|         event_free(sig_ev);
-            // SAFETY: sig_ev is a live event from event_new() in setup_signals, freed only here.
-            unsafe { event_free(sig_ev); }
-//|     }
-        }
-//|
-//| #ifdef HAVE_SYS_SIGNALFD_H
-// [no-equivalent: preprocessor directive]
-//|     if (sigfd_ >= 0)
-//|     {
-        // SAFETY: this is the live tr_daemon the caller passed; the read is a short place expression.
-        // SAFETY: this is the live tr_daemon the caller passed; taking sigfd_ drops the OwnedFd, which closes the descriptor exactly once.
-        drop(unsafe { (*this).sigfd_.take() });
-//|         close(sigfd_);
-//|     }
-//| #endif /* HAVE_SYS_SIGNALFD_H */
-// [no-equivalent: preprocessor directive]
-//| }
-    }
-}
-//|
-//| bool tr_daemon::spawn(bool foreground, int* exit_code, tr_error& error)
-//| {
-impl tr_daemon {
-    // SAFETY: the caller passes the live tr_daemon (raw receiver, D-070..D-072, D-081); spawn runs start(), whose event loop re-enters the daemon through raw pointers.
-    pub unsafe fn spawn(this: *mut tr_daemon, foreground: bool, exit_code: &mut i32, error: &mut tr_error) -> bool {
-//|     *exit_code = 1;
-        *exit_code = 1;
-//|
-//|     if (!foreground)
-//|     {
-        if !foreground {
-//| #if defined(HAVE_DAEMON) && !defined(__APPLE__) && !defined(__UCLIBC__)
-// [no-equivalent-block: inactive configuration (HAVE_DAEMON)]
-//|
-//|         if (daemon(true, false) == -1)
-//|         {
-//|             set_system_error(error, errno, "daemon() failed");
-//|             return false;
-//|         }
-//|
-//| #else
-// [no-equivalent: preprocessor directive]
-//|
-//|         /* this is loosely based off of glibc's daemon() implementation
-//|          * https://sourceware.org/git/?p=glibc.git;a=blob_plain;f=misc/daemon.c */
-//|
-//|         switch (fork())
-//|         {
-        // SAFETY: fork() takes no pointer arguments.
-        match unsafe { libc::fork() } {
-//|         case -1:
-            -1 => {
-//|             set_system_error(error, errno, "fork() failed");
-                set_system_error(error, shim::errno(), b"fork() failed");
-//|             return false;
-                return false;
-            }
-//|
-//|         case 0:
-            0 => {
-//|             break;
-// [no-equivalent: trailing break; the match arm ends the case]
-            }
-//|
-//|         default:
-            _ => {
-//|             *exit_code = 0;
-                *exit_code = 0;
-//|             return true;
-                return true;
-            }
-//|         }
-        }
-//|
-//|         if (setsid() == -1)
-//|         {
-        // SAFETY: setsid() takes no pointer arguments.
-        if unsafe { libc::setsid() } == -1 {
-//|             set_system_error(error, errno, "setsid() failed");
-            set_system_error(error, shim::errno(), b"setsid() failed");
-//|             return false;
-            return false;
-//|         }
-        }
-//|
-//|         /*
-//|         if (chdir("/") == -1)
-//|         {
-//|             set_system_error(error, errno, "chdir() failed");
-//|             return false;
-//|         }
-//|         */
-//|
-//|         {
-        {
-//|             int const fd = open("/dev/null", O_RDWR, 0);
-            // SAFETY: the byte string is a NUL-terminated path, and the flags and mode are plain integers.
-            if !redirect_stdio(c"/dev/null", error) {
-                return false;
-            }
-//|             dup2(fd, STDIN_FILENO);
-//|             dup2(fd, STDOUT_FILENO);
-//|             dup2(fd, STDERR_FILENO);
-//|             close(fd);
-//|         }
-        }
-//|
-//| #endif
-// [no-equivalent: preprocessor directive]
-//|     }
-        }
-//|
-//|     *exit_code = start(foreground);
-        // SAFETY: this is the live tr_daemon the caller passed; start takes the raw receiver.
-        *exit_code = unsafe { tr_daemon::start(this, foreground) };
-//|
-//|     return true;
-        return true;
-//| }
     }
 }
 
-/// Points stdin, stdout and stderr at `path` (BUG-52, A14-B16). Returns false and sets `error` when the file cannot be opened.
-// [deviation: daemon_posix.005] stdio redirection reports a failed open (BUG-52, A14-B16)
-fn redirect_stdio(path: &std::ffi::CStr, error: &mut tr_error) -> bool {
-    // SAFETY: path is NUL-terminated; the flags and mode are plain integers.
-    let fd: c_int = unsafe { libc::open(path.as_ptr(), libc::O_RDWR, 0) };
-    if fd < 0 {
-        set_system_error(error, libtransmission::shim::errno(), b"open(/dev/null) failed");
-        return false;
+const _: () = assert!(std::mem::size_of::<libc::signalfd_siginfo>() == 128);
+
+/// The signal descriptor and its libevent event. Dropping deletes and frees the event, then closes the descriptor once.
+pub(crate) struct SigGuard {
+    pub(crate) ev: *mut event,
+    pub(crate) fd: OwnedFd,
+}
+
+impl Drop for SigGuard {
+    fn drop(&mut self) {
+        if !self.ev.is_null() {
+            // SAFETY: ev is a live event from event_new() in setup_signals, deleted and freed only here.
+            unsafe {
+                event_del(self.ev);
+                event_free(self.ev);
+            }
+        }
     }
+}
+
+/// Blocks SIGINT, SIGTERM and SIGHUP and returns a descriptor that reads them.
+fn open_signal_fd() -> Option<OwnedFd> {
+    // SAFETY: mask is a live sigset_t owned by this frame (the all-zero bit pattern is a valid value, and sigemptyset initialises it); a null old-mask pointer is allowed by sigprocmask().
+    let mask = unsafe {
+        let mut mask: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut mask);
+        for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            libc::sigaddset(&mut mask, sig);
+        }
+        if libc::sigprocmask(libc::SIG_BLOCK, &mask, std::ptr::null_mut()) < 0 {
+            return None;
+        }
+        mask
+    };
+    // SAFETY: mask is a live sigset_t; -1 asks signalfd() for a new descriptor.
+    let sigfd = unsafe { libc::signalfd(-1, &mask, 0) };
+    if sigfd < 0 {
+        return None;
+    }
+    // SAFETY: sigfd is a fresh descriptor returned by signalfd above and is owned by nothing else.
+    Some(unsafe { OwnedFd::from_raw_fd(sigfd) })
+}
+
+/// Blocks the signals, opens the signal fd and registers its event on `base`. `rt` is the daemon in its stable Box.
+pub(crate) fn setup_signals(base: *mut event_base, rt: &DaemonRt) -> Option<SigGuard> {
+    let fd = open_signal_fd()?;
+    let mut guard = SigGuard { ev: std::ptr::null_mut(), fd };
+    // SAFETY: base is the live event base created in start(); rt is the DaemonRt in its stable Box (the callback argument), which outlives the event; the guard frees the event before the base.
+    guard.ev = unsafe { event_new(base, guard.fd.as_raw_fd(), (EV_READ | EV_PERSIST) as c_short, Some(handle_signals_cb), rt as *const DaemonRt as *mut c_void) };
+    // SAFETY: guard.ev is the event created above, or null, and the timeout argument may be null.
+    (!guard.ev.is_null() && unsafe { event_add(guard.ev, std::ptr::null()) } >= 0).then_some(guard)
+}
+
+enum Fork {
+    Child,
+    Parent,
+}
+
+fn fork() -> Result<Fork, i32> {
+    // SAFETY: fork() takes no pointer arguments.
+    match unsafe { libc::fork() } {
+        -1 => Err(shim::errno()),
+        0 => Ok(Fork::Child),
+        _ => Ok(Fork::Parent),
+    }
+}
+
+fn setsid() -> Result<(), i32> {
+    // SAFETY: setsid() takes no pointer arguments.
+    if unsafe { libc::setsid() } == -1 { Err(shim::errno()) } else { Ok(()) }
+}
+
+/// Makes stdin, stdout and stderr refer to `file`.
+fn dup2_stdio(file: &std::fs::File) {
     for target in [libc::STDIN_FILENO, libc::STDOUT_FILENO, libc::STDERR_FILENO] {
-        // SAFETY: fd is the descriptor opened above and is still open.
-        unsafe { libc::dup2(fd, target) };
+        // SAFETY: file owns an open descriptor for the duration of the call; the targets are the three standard descriptors.
+        unsafe { libc::dup2(file.as_raw_fd(), target) };
     }
-    // SAFETY: fd is the descriptor opened above and is closed only here.
-    unsafe { libc::close(fd) };
-    true
+}
+
+impl DaemonRt {
+    /// Daemonizes unless `foreground`, then runs `start`. Ok(exit code): the parent of the fork returns Ok(0) at once.
+    pub fn spawn(&self, foreground: bool) -> Result<i32, tr_error> {
+        if !foreground {
+            let mut error = tr_error::new();
+            match fork() {
+                Err(code) => {
+                    set_system_error(&mut error, code, b"fork() failed");
+                    return Err(error);
+                }
+                Ok(Fork::Parent) => return Ok(0),
+                Ok(Fork::Child) => {}
+            }
+            if let Err(code) = setsid() {
+                set_system_error(&mut error, code, b"setsid() failed");
+                return Err(error);
+            }
+            redirect_stdio(std::path::Path::new("/dev/null"))?;
+        }
+        Ok(if self.start().is_ok() { 0 } else { 1 })
+    }
+}
+
+/// Points stdin, stdout and stderr at `path` (BUG-52, A14-B16). Fails when the file cannot be opened.
+// [deviation: daemon_posix.005] stdio redirection reports a failed open (BUG-52, A14-B16)
+fn redirect_stdio(path: &std::path::Path) -> Result<(), tr_error> {
+    match std::fs::OpenOptions::new().read(true).write(true).open(path) {
+        Ok(file) => {
+            dup2_stdio(&file);
+            Ok(())
+        }
+        Err(e) => {
+            let mut error = tr_error::new();
+            set_system_error(&mut error, e.raw_os_error().unwrap_or(0), b"open(/dev/null) failed");
+            Err(error)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -371,8 +175,27 @@ mod error_tests {
     // BUG-52 (A14-B16): a missing /dev/null must be reported, not ignored.
     #[test]
     fn redirect_stdio_reports_missing_path() {
-        let mut error = tr_error::new();
-        assert!(!redirect_stdio(c"/nonexistent-bug52/none", &mut error));
+        let error = redirect_stdio(std::path::Path::new("/nonexistent-bug52/none")).expect_err("a missing path must fail");
         assert!(!error.message().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod sigfd_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    // BUG-52 (A14-B13): the descriptor must be closed exactly once; a second close hits a reused fd.
+    #[test]
+    fn sigfd_is_closed_once() {
+        let (sig_r, sig_w) = std::io::pipe().expect("pipe");
+        let guard = SigGuard { ev: std::ptr::null_mut(), fd: sig_r.into() };
+        drop(guard);
+        // A later open reuses the descriptor number that the guard closed.
+        let (mut later_r, mut later_w) = std::io::pipe().expect("pipe");
+        later_w.write_all(b"x").expect("write");
+        let mut byte = [0u8; 1];
+        later_r.read_exact(&mut byte).expect("fd of a later pipe was closed by a second close");
+        drop(sig_w);
     }
 }

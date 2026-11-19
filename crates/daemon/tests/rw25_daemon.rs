@@ -37,16 +37,43 @@ fn dump(cfg: &Path, extra: &[&str]) -> (i32, String, String) {
 fn rw25_toggle_table_maps_to_settings() {
     let cfg = tmp("toggles");
     let table: &[(&[&str], &[&str])] = &[
-        (&["-a", "10.0.0.*"], &["\"rpc_whitelist\": \"10.0.0.*\"", "\"rpc_whitelist_enabled\": true"]),
+        (
+            &["-a", "10.0.0.*"],
+            &[
+                "\"rpc_whitelist\": \"10.0.0.*\"",
+                "\"rpc_whitelist_enabled\": true",
+            ],
+        ),
         (&["-b"], &["\"blocklist_enabled\": true"]),
         (&["-B"], &["\"blocklist_enabled\": false"]),
-        (&["-c", "/w"], &["\"watch_dir\": \"/w\"", "\"watch_dir_enabled\": true"]),
+        (
+            &["-c", "/w"],
+            &["\"watch_dir\": \"/w\"", "\"watch_dir_enabled\": true"],
+        ),
         (&["-C"], &["\"watch_dir_enabled\": false"]),
-        (&["--incomplete-dir", "/inc"], &["\"incomplete_dir\": \"/inc\"", "\"incomplete_dir_enabled\": true"]),
-        (&["--no-incomplete-dir"], &["\"incomplete_dir_enabled\": false"]),
-        (&["--default-trackers", "udp://t/a"], &["\"default_trackers\": \"udp://t/a\""]),
-        (&["--sequential-download"], &["\"sequential_download\": true"]),
-        (&["--no-sequential-download"], &["\"sequential_download\": false"]),
+        (
+            &["--incomplete-dir", "/inc"],
+            &[
+                "\"incomplete_dir\": \"/inc\"",
+                "\"incomplete_dir_enabled\": true",
+            ],
+        ),
+        (
+            &["--no-incomplete-dir"],
+            &["\"incomplete_dir_enabled\": false"],
+        ),
+        (
+            &["--default-trackers", "udp://t/a"],
+            &["\"default_trackers\": \"udp://t/a\""],
+        ),
+        (
+            &["--sequential-download"],
+            &["\"sequential_download\": true"],
+        ),
+        (
+            &["--no-sequential-download"],
+            &["\"sequential_download\": false"],
+        ),
         (&["-p", "12345"], &["\"rpc_port\": 12345"]),
         (&["-P", "23456"], &["\"peer_port\": 23456"]),
         (&["-t"], &["\"rpc_authentication_required\": true"]),
@@ -68,15 +95,27 @@ fn rw25_toggle_table_maps_to_settings() {
         (&["--encryption-tolerated"], &["\"encryption\": 0"]),
         (&["-i", "1.2.3.4"], &["\"bind_address_ipv4\": \"1.2.3.4\""]),
         (&["-I", "::1"], &["\"bind_address_ipv6\": \"::1\""]),
-        (&["-r", "127.0.0.2"], &["\"rpc_bind_address\": \"127.0.0.2\""]),
-        (&["--global-seedratio", "2.5"], &["\"ratio_limit\": 2.5", "\"ratio_limit_enabled\": true"]),
-        (&["--no-global-seedratio"], &["\"ratio_limit_enabled\": false"]),
+        (
+            &["-r", "127.0.0.2"],
+            &["\"rpc_bind_address\": \"127.0.0.2\""],
+        ),
+        (
+            &["--global-seedratio", "2.5"],
+            &["\"ratio_limit\": 2.5", "\"ratio_limit_enabled\": true"],
+        ),
+        (
+            &["--no-global-seedratio"],
+            &["\"ratio_limit_enabled\": false"],
+        ),
         (&["-x", "/p.pid"], &["\"pidfile\": \"/p.pid\""]),
         (&["--log-level=trace"], &["\"message_level\": 6"]),
         (&["--log-error"], &["\"message_level\": 2"]),
         (&["--log-info"], &["\"message_level\": 4"]),
         (&["--log-debug"], &["\"message_level\": 5"]),
-        (&["--preferred-transports", "utp,tcp"], &["\"preferred_transports\": [", "\"utp\"", "\"tcp\""]),
+        (
+            &["--preferred-transports", "utp,tcp"],
+            &["\"preferred_transports\": [", "\"utp\"", "\"tcp\""],
+        ),
         (&["--utp"], &["\"utp_enabled\": true"]),
         (&["--no-utp"], &["\"utp_enabled\": false"]),
         (&["-L", "-5"], &["\"peer_limit_global\": 200"]),
@@ -96,7 +135,10 @@ fn rw25_toggle_table_maps_to_settings() {
 fn rw25_deprecation_and_bad_log_level_messages() {
     let cfg = tmp("msgs");
     let (_, _, err) = dump(&cfg, &["--log-error"]);
-    assert!(err.contains("WARN: --log-error is deprecated. Use --log-level=error\n"), "{err}");
+    assert!(
+        err.contains("WARN: --log-error is deprecated. Use --log-level=error\n"),
+        "{err}"
+    );
     let (_, _, err) = dump(&cfg, &["--log-level=bogus"]);
     assert!(err.contains("Couldn't parse log level 'bogus'\n"), "{err}");
     let out = bin().arg("-V").output().unwrap();
@@ -109,10 +151,23 @@ fn rw25_deprecation_and_bad_log_level_messages() {
 #[test]
 fn rw25_dump_settings_golden() {
     let cfg = tmp("golden");
-    let (code, out, err) = dump(&cfg, &["-p", "9999", "-u", "u", "-x", "/p.pid", "--paused", "--log-level=debug"]);
+    let (code, out, err) = dump(
+        &cfg,
+        &[
+            "-p",
+            "9999",
+            "-u",
+            "u",
+            "-x",
+            "/p.pid",
+            "--paused",
+            "--log-level=debug",
+        ],
+    );
     assert_eq!(code, 0, "{err}");
     let norm = out.replace(cfg.to_str().unwrap(), "<CFG>");
-    let golden_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/rw25_dump_settings.json");
+    let golden_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/rw25_dump_settings.json");
     if !golden_path.exists() {
         std::fs::write(&golden_path, &norm).unwrap();
     }
@@ -122,7 +177,11 @@ fn rw25_dump_settings_golden() {
 }
 
 fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 
 struct Daemon {
@@ -137,7 +196,12 @@ fn start(cfg: &Path, tag: &str, extra: &[&str]) -> Daemon {
     let child = bin()
         .env("HOME", cfg)
         .args(["-f", "-g", cfg.join("conf").to_str().unwrap()])
-        .args(["-p", &free_port().to_string(), "-P", &free_port().to_string()])
+        .args([
+            "-p",
+            &free_port().to_string(),
+            "-P",
+            &free_port().to_string(),
+        ])
         .args(["-O", "-Y", "-M", "-T", "--log-level=info"])
         .args(extra)
         .stdin(Stdio::null())
@@ -193,16 +257,34 @@ fn rw25_pidfile_and_shutdown_order() {
     let mut d = start(&cfg, "a", &["-x", pidfile.to_str().unwrap()]);
     wait_for(30, "pid file", || pidfile.exists());
     wait_for(30, "event loop", || d.stderr().contains("Saved pidfile"));
-    let pid: u32 = std::fs::read_to_string(&pidfile).unwrap().trim().parse().unwrap();
+    let pid: u32 = std::fs::read_to_string(&pidfile)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
     assert_eq!(pid, d.child.id());
-    assert!(d.stderr().contains("Loading settings from '"), "{}", d.stderr());
-    assert!(d.stderr().contains(&format!("Saved pidfile '{}'", pidfile.display())), "{}", d.stderr());
+    assert!(
+        d.stderr().contains("Loading settings from '"),
+        "{}",
+        d.stderr()
+    );
+    assert!(
+        d.stderr()
+            .contains(&format!("Saved pidfile '{}'", pidfile.display())),
+        "{}",
+        d.stderr()
+    );
     // the settings file is saved again at shutdown: remove it now and expect it back (save before close)
     wait_for(30, "settings saved", || settings.exists());
     std::fs::remove_file(&settings).unwrap();
     d.signal(libc::SIGTERM);
     assert_eq!(d.wait(30), Some(0), "{}", d.stderr());
-    assert!(d.stdout().contains("Closing transmission session... done.\n"), "{:?}", d.stdout());
+    assert!(
+        d.stdout()
+            .contains("Closing transmission session... done.\n"),
+        "{:?}",
+        d.stdout()
+    );
     assert!(settings.exists(), "settings.json not saved at shutdown");
     assert!(!pidfile.exists(), "pid file not removed");
     let _ = std::fs::remove_dir_all(&cfg);
@@ -212,11 +294,15 @@ fn rw25_pidfile_and_shutdown_order() {
 fn rw25_sigint_exits_zero() {
     let cfg = tmp("int");
     let mut d = start(&cfg, "a", &[]);
-    wait_for(30, "start", || d.stderr().contains("Loading settings from '"));
+    wait_for(30, "start", || {
+        d.stderr().contains("Loading settings from '")
+    });
     std::thread::sleep(Duration::from_millis(500));
     d.signal(libc::SIGINT);
     assert_eq!(d.wait(30), Some(0), "{}", d.stderr());
-    assert!(d.stdout().contains("Closing transmission session... done.\n"));
+    assert!(d
+        .stdout()
+        .contains("Closing transmission session... done.\n"));
     let _ = std::fs::remove_dir_all(&cfg);
 }
 
@@ -224,14 +310,23 @@ fn rw25_sigint_exits_zero() {
 fn rw25_sighup_reloads_settings() {
     let cfg = tmp("hup");
     let mut d = start(&cfg, "a", &[]);
-    wait_for(30, "start", || d.stderr().contains("Loading settings from '"));
+    wait_for(30, "start", || {
+        d.stderr().contains("Loading settings from '")
+    });
     std::thread::sleep(Duration::from_millis(500));
     d.signal(libc::SIGHUP);
-    wait_for(30, "reload message", || d.stderr().contains("Reloading settings from '"));
-    assert!(d.child.try_wait().unwrap().is_none(), "daemon exited on SIGHUP");
+    wait_for(30, "reload message", || {
+        d.stderr().contains("Reloading settings from '")
+    });
+    assert!(
+        d.child.try_wait().unwrap().is_none(),
+        "daemon exited on SIGHUP"
+    );
     d.signal(libc::SIGTERM);
     assert_eq!(d.wait(30), Some(0), "{}", d.stderr());
-    assert!(d.stdout().contains("Closing transmission session... done.\n"));
+    assert!(d
+        .stdout()
+        .contains("Closing transmission session... done.\n"));
     let _ = std::fs::remove_dir_all(&cfg);
 }
 
@@ -240,14 +335,22 @@ fn rw25_sighup_reloads_settings() {
 fn rw25_lock_contended_start_exits_1() {
     let cfg = tmp("lock");
     let mut a = start(&cfg, "a", &[]);
-    wait_for(30, "first daemon", || a.stderr().contains("Loading settings from '"));
+    wait_for(30, "first daemon", || {
+        a.stderr().contains("Loading settings from '")
+    });
     let mut b = start(&cfg, "b", &[]);
     let code = b.wait(60);
     let berr = b.stderr();
     a.signal(libc::SIGTERM);
     assert_eq!(a.wait(30), Some(0));
     assert_eq!(code, Some(1), "{berr}");
-    assert!(berr.contains("Waiting for another process to release '"), "{berr}");
-    assert!(berr.contains("Another process is already using '"), "{berr}");
+    assert!(
+        berr.contains("Waiting for another process to release '"),
+        "{berr}"
+    );
+    assert!(
+        berr.contains("Another process is already using '"),
+        "{berr}"
+    );
     let _ = std::fs::remove_dir_all(&cfg);
 }
