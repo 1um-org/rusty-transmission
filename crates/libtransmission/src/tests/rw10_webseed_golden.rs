@@ -429,7 +429,21 @@ TEST_F!(
         );
         let ev = wait_for_events(id, |e| {
             e.iter().filter(|x| matches!(x, Ev::Rej(_))).count() >= 2
+                && e.iter().any(|x| matches!(x, Ev::Sent { .. }))
         });
+        // upstream order: SentRequest is published in request_blocks, the failure comes after (BUG-82)
+        assert_eq!(
+            ev,
+            vec![
+                Ev::Sent {
+                    begin: 0,
+                    len: 32768
+                },
+                Ev::Rej(0),
+                Ev::Rej(1)
+            ],
+            "{ev:?}"
+        );
         assert_eq!(ev.iter().filter(|e| **e == Ev::Rej(0)).count(), 1, "{ev:?}");
         assert_eq!(ev.iter().filter(|e| **e == Ev::Rej(1)).count(), 1, "{ev:?}");
         assert!(

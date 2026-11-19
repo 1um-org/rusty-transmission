@@ -442,9 +442,10 @@ impl tr_webseed_impl {
                 tasks.insert(|id| Task::new(id, tor, *span))
             };
             self.core.shared.lock().unwrap_or_else(|e| e.into_inner()).live.insert(key.id);
-            self.request_next_chunk(key, &mut steps);
+            // SentRequest goes out before the first fetch: a fetch that fails inline must not publish its rejection first
             self.base.base.active_requests.set_span(span.begin as usize, span.end as usize, true);
             steps.push(Step::Publish(tr_peer_event::SentRequest(self.tor().block_info(), *span)));
+            self.request_next_chunk(key, &mut steps);
         }
         steps
     }
