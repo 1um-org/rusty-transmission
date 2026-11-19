@@ -565,6 +565,7 @@ impl tr_webseed_impl {
 
 impl Drop for tr_webseed_impl {
     fn drop(&mut self) {
+        // [deviation: webseed.013]
         // BUG-72: under the session lock, like the curl thread's data callback (`on_data_received`), so a callback that
         // passed the liveness check finishes its publish before the address is cleared and the object freed
         let _lock = RecursiveRawGuard::new(self.core.session_mutex.clone());
@@ -577,8 +578,12 @@ impl Drop for tr_webseed_impl {
 
 // the fetch callbacks: they hold `Core` and the task key only
 
-/// Done function of a task's fetch (session thread, or the curl thread with an inline mediator).
+/// Done function of a task's fetch. In production the session's web mediator runs it on the session thread; only a
+/// test mediator that keeps the default inline `run` calls it on the curl thread. It takes the session lock either
+/// way (recursive), so `with_peer` never forms its `&mut` against a concurrent `Drop` or callback.
 fn on_partial_data_fetched(core: &Arc<Core>, key: TaskKey, response: &tr_web__FetchResponse) {
+    // [deviation: webseed.013]
+    let _lock = RecursiveRawGuard::new(core.session_mutex.clone());
     let success = response.status == 206;
     if let Some(steps) = core.with_peer(|ws| ws.partial_data_fetched(key, success, &response.body)) {
         run_steps(core, steps);
