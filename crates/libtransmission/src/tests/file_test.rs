@@ -1978,6 +1978,18 @@ TEST_F!(FileTest, fileTruncate, |this| {
     EXPECT_TRUE!(error.operator_bool());
 //|     error = {};
     error = tr_error::new();
+    // added (HK-20b, D-7803): the baseline closed-descriptor case, race-free. A closed descriptor number can be reused by a
+    // concurrent test thread, so the descriptor is instead i32::MAX, above the kernel's maximum descriptor number on Linux
+    // (nr_open max 2147483584) and macOS (int dtable limit): it can never be open, so ftruncate must fail with EBADF.
+    // with_fd's File::from_raw_fd on a never-open number breaks only std's "must be open" precondition (ManuallyDrop, no
+    // alias possible), not language UB.
+    {
+        let beyond: i32 = i32::MAX;
+        EXPECT_FALSE!(tr_sys_file_truncate(beyond, 10, Some(&mut error)));
+        EXPECT_TRUE!(error.operator_bool());
+        EXPECT_EQ!(libc::EBADF, error.code());
+        error = tr_error::new();
+    }
 //|
 //|     tr_sys_path_remove(path);
     tr_sys_path_remove__2(&path, None);
