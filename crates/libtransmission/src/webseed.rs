@@ -565,6 +565,9 @@ impl tr_webseed_impl {
 
 impl Drop for tr_webseed_impl {
     fn drop(&mut self) {
+        // BUG-72: under the session lock, like the curl thread's data callback (`on_data_received`), so a callback that
+        // passed the liveness check finishes its publish before the address is cleared and the object freed
+        let _lock = RecursiveRawGuard::new(self.core.session_mutex.clone());
         self.stop();
         self.core.peer.store(std::ptr::null_mut(), Ordering::Release);
         // the bandwidth node goes with the webseed, as before
@@ -673,6 +676,18 @@ impl tr_webseed {
     pub fn create(torrent: *mut tr_torrent, url: &[u8], callback: tr_peer_callback_webseed, callback_data: *mut c_void) -> Option<Box<dyn tr_webseed__virtual>> {
         Some(tr_webseed_impl::new(torrent, url, callback, callback_data) as Box<dyn tr_webseed__virtual>)
     }
+}
+
+/// Test seam of the BUG-72 regression test: a webseed and the curl thread's data callback for one of its live tasks, as
+/// a closure to run on another thread.
+#[cfg(test)]
+pub(crate) fn bug72_create(tor: *mut tr_torrent, callback: tr_peer_callback_webseed) -> (Box<dyn tr_webseed__virtual>, Box<dyn FnOnce() + Send>) {
+    let ws = tr_webseed_impl::new(tor, b"http://127.0.0.1:1/", callback, std::ptr::null_mut());
+    let core = ws.core.clone();
+    let key = TaskKey { slot: 0, id: 777_777 };
+    core.limiter(|l| l.task_started());
+    core.shared.lock().unwrap().live.insert(key.id);
+    (ws as Box<dyn tr_webseed__virtual>, Box::new(move || on_data_received(&core, key, 1)))
 }
 
 #[cfg(test)]
