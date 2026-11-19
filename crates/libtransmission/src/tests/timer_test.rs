@@ -44,6 +44,8 @@ impl TimerTest {
 //|         ::testing::Test::SetUp();
         self.base.SetUp();
 //|         evbase_.reset(event_base_new());
+        // RW-31b: libevent locking on, as in the daemon (tr_session_thread::tr_evthread_init), so timers can be started and dropped from other threads
+        <dyn crate::session_thread::tr_session_thread>::tr_evthread_init();
         // SAFETY: event_base_new() takes no pointer arguments. The fresh event is owned by nothing else, so the handle may take it over (EvOwned contract).
         self.evbase_ = unsafe { evhelpers::evbase_unique_ptr::new(event_base_new()) }; // [gap: evbase_unique_ptr constructor name is set by the utils-ev translation]
 //|     }
@@ -859,39 +861,135 @@ TEST_F!(TimerTest, RW31_bridgeTiesFireInStartOrder, |this| {
 
 // RW-31b: readiness dispatch of a watched socket through the bridge: one callback per readable round while data is left (level-triggered),
 // and none after the watch is dropped
-struct Rw31Watch {
-    sock: std::net::UdpSocket,
-    calls: std::cell::Cell<usize>,
-}
-// SAFETY: called only by the bridge, with the arg that FdWatch::new was given.
-unsafe extern "C" fn rw31_watch_cb(fd: i32, what: std::ffi::c_short, arg: *mut std::ffi::c_void) {
-    // SAFETY: arg is the Rw31Watch the test passed to FdWatch::new, alive while the watch is.
-    let w = unsafe { &*(arg as *const Rw31Watch) };
-    assert_eq!(fd, std::os::fd::AsRawFd::as_raw_fd(&w.sock));
-    assert_eq!(what as u32, EV_READ);
-    let mut one = [0u8; 8];
-    w.sock.recv(&mut one).unwrap(); // reads ONE datagram per callback
-    w.calls.set(w.calls.get() + 1);
-}
 TEST_F!(TimerTest, RW31_fdWatchLevelTriggeredDispatchAndDrop, |this| {
-    let rx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let rx = std::sync::Arc::new(std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
     rx.set_nonblocking(true).unwrap();
     let to = rx.local_addr().unwrap();
-    let state = Box::new(Rw31Watch { sock: rx, calls: std::cell::Cell::new(0) });
-    let fd = std::os::fd::AsRawFd::as_raw_fd(&state.sock);
-    let watch = FdWatch::new(this.evbase_.get(), fd, rw31_watch_cb, &*state as *const Rw31Watch as *mut std::ffi::c_void);
+    let fd = std::os::fd::AsRawFd::as_raw_fd(&*rx);
+    let calls = std::sync::Arc::new(AtomicUsize::new(0));
+    let (rx2, calls2) = (rx.clone(), calls.clone());
+    let watch = FdWatch::new(
+        this.evbase_.get(),
+        fd,
+        Box::new(move |cb_fd| {
+            assert_eq!(cb_fd, fd);
+            let mut one = [0u8; 8];
+            rx2.recv(&mut one).unwrap(); // reads ONE datagram per callback
+            calls2.fetch_add(1, Ordering::SeqCst);
+        }),
+    );
     EXPECT_TRUE!(watch.is_some());
     let tx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     for _ in 0..3 {
         tx.send_to(b"x", to).unwrap();
     }
-    EXPECT_TRUE!(waitFor__3(this.evbase_.get(), &mut || state.calls.get() >= 3, milliseconds(5000)));
-    EXPECT_EQ!(3usize, state.calls.get());
+    EXPECT_TRUE!(waitFor__3(this.evbase_.get(), &mut || calls.load(Ordering::SeqCst) >= 3, milliseconds(5000)));
+    EXPECT_EQ!(3usize, calls.load(Ordering::SeqCst));
     drop(watch);
     tx.send_to(b"y", to).unwrap();
     this.sleepMsec(milliseconds(100));
-    EXPECT_EQ!(3usize, state.calls.get());
+    EXPECT_EQ!(3usize, calls.load(Ordering::SeqCst));
     // a null base or an fd mio refuses gives no watch
-    EXPECT_TRUE!(FdWatch::new(std::ptr::null_mut(), fd, rw31_watch_cb, std::ptr::null_mut()).is_none());
-    EXPECT_TRUE!(FdWatch::new(this.evbase_.get(), -1, rw31_watch_cb, std::ptr::null_mut()).is_none());
+    EXPECT_TRUE!(FdWatch::new(std::ptr::null_mut(), fd, Box::new(|_| {})).is_none());
+    EXPECT_TRUE!(FdWatch::new(this.evbase_.get(), -1, Box::new(|_| {})).is_none());
+});
+
+// RW-31b review fix-ups: the bridge is one per event_base for the whole process, whatever thread a timer is made on
+// a timer started on another thread runs its callback on the loop thread
+TEST_F!(TimerTest, RW31_timerStartedOnAnotherThreadFiresOnTheLoopThread, |this| {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    let base = this.evbase_.get() as usize;
+    let fired_on: Arc<Mutex<Option<std::thread::ThreadId>>> = Arc::new(Mutex::new(None));
+    let started = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
+    let (fired_on2, started2, stop2) = (fired_on.clone(), started.clone(), stop.clone());
+    let th = std::thread::spawn(move || {
+        let mut maker = EvTimerMaker::new(base as *mut event_base);
+        let mut t = maker.create().unwrap();
+        t.set_callback(Box::new(move || *fired_on2.lock().unwrap() = Some(std::thread::current().id())));
+        t.start_single_shot(milliseconds(30));
+        started2.store(true, Ordering::SeqCst);
+        while !stop2.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    });
+    EXPECT_TRUE!(waitFor__3(this.evbase_.get(), &mut || fired_on.lock().unwrap().is_some(), milliseconds(5000)));
+    stop.store(true, Ordering::SeqCst);
+    th.join().unwrap();
+    EXPECT_TRUE!(started.load(Ordering::SeqCst));
+    EXPECT_EQ!(Some(std::thread::current().id()), *fired_on.lock().unwrap());
+});
+
+// dropping a timer from another thread while its callback runs waits for the callback to return (as libevent's event_del did)
+TEST_F!(TimerTest, RW31_dropFromAnotherThreadWaitsForTheRunningCallback, |this| {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    let base = this.evbase_.get() as usize;
+    let in_callback = Arc::new(AtomicBool::new(false));
+    let callback_done = Arc::new(AtomicBool::new(false));
+    let done_when_drop_returned = Arc::new(AtomicBool::new(false));
+    let (in2, done2, ret2) = (in_callback.clone(), callback_done.clone(), done_when_drop_returned.clone());
+    let th = std::thread::spawn(move || {
+        let mut maker = EvTimerMaker::new(base as *mut event_base);
+        let mut t = maker.create().unwrap();
+        let (in3, done3) = (in2.clone(), done2.clone());
+        t.set_callback(Box::new(move || {
+            in3.store(true, Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            done3.store(true, Ordering::SeqCst);
+        }));
+        t.start_single_shot(milliseconds(10));
+        while !in2.load(Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        drop(t);
+        ret2.store(done2.load(Ordering::SeqCst), Ordering::SeqCst);
+    });
+    EXPECT_TRUE!(waitFor__3(this.evbase_.get(), &mut || done_when_drop_returned.load(Ordering::SeqCst) || callback_done.load(Ordering::SeqCst), milliseconds(5000)));
+    th.join().unwrap();
+    EXPECT_TRUE!(callback_done.load(Ordering::SeqCst));
+    EXPECT_TRUE!(done_when_drop_returned.load(Ordering::SeqCst));
+});
+
+// stop and restart from inside the timer's own callback (on the loop thread) never waits for itself
+TEST_F!(TimerTest, RW31_stopAndRestartFromInsideOwnCallback, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let t = std::rc::Rc::new(std::cell::RefCell::new(maker.create().unwrap()));
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    {
+        let (tw, calls) = (std::rc::Rc::downgrade(&t), calls.clone());
+        t.borrow_mut().set_callback(Box::new(move || {
+            calls.set(calls.get() + 1);
+            if calls.get() < 3 {
+                let t = tw.upgrade().unwrap();
+                t.borrow_mut().stop();
+                t.borrow_mut().start_single_shot(milliseconds(10));
+            }
+        }));
+    }
+    t.borrow_mut().start_single_shot(milliseconds(10));
+    EXPECT_TRUE!(waitFor__3(this.evbase_.get(), &mut || calls.get() >= 3, milliseconds(5000)));
+    this.sleepMsec(milliseconds(60));
+    EXPECT_EQ!(3usize, calls.get());
+});
+
+// stop/restart leaves stale entries in the deadline queue; they are compacted once they outnumber the live ones twice over
+TEST_F!(TimerTest, RW31_staleQueueEntriesAreCompacted, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let mut t = maker.create().unwrap();
+    t.set_callback(Box::new(|| {}));
+    let bridge = Bridge::for_base(this.evbase_.get());
+    for _ in 0..50 {
+        t.start_single_shot(milliseconds(60_000));
+        t.stop();
+        EXPECT_TRUE!(bridge.queued_for_test() <= 2);
+    }
+    t.start_single_shot(milliseconds(60_000));
+    for _ in 0..50 {
+        t.stop();
+        t.start_single_shot(milliseconds(60_000));
+        EXPECT_TRUE!(bridge.queued_for_test() <= 3);
+    }
 });

@@ -896,7 +896,9 @@ impl tr_lpd_impl {
 //|         event_add(events_[ip_protocol].get(), nullptr);
         // [deviation: tr_lpd.017]
         // RW-31b: the socket is watched through the mio bridge of event_base (FdWatch) instead of a libevent event; the callback receives this object as user data, which outlives the watch (the watch is dropped first in Drop). A failed registration leaves the socket unwatched, as an ignored event_add failure did.
-        self.events_[ip_protocol as usize] = FdWatch::new(event_base, self.mcast_sockets_[ip_protocol as usize], Self::event_callback::<ip_protocol>, self.self_ as *mut c_void);
+        let this_addr = self.self_ as usize;
+        // SAFETY: this_addr is this object, which outlives the watch (it is dropped first in Drop); event_callback only calls onCanRead on it.
+        self.events_[ip_protocol as usize] = FdWatch::new(event_base, self.mcast_sockets_[ip_protocol as usize], Box::new(move |fd| unsafe { Self::event_callback::<ip_protocol>(fd, EV_READ as c_short, this_addr as *mut c_void) }));
 //|
 //|         tr_logAddDebug(fmt::format("{} Local Peer Discovery initialised", tr_ip_protocol_to_sv(ip_protocol)));
         // [deviation: tr_lpd.007]

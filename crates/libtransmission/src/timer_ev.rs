@@ -1,11 +1,9 @@
 use crate::*;
 use crate::shim::sys::*;
 use crate::shim::time::*;
-use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::ffi::{c_char, c_short, c_void};
-use std::rc::{Rc, Weak};
 //@ upstream: libtransmission/timer-ev.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -210,7 +208,7 @@ impl EvTimer {
             return;
         };
         let repeat = if self.is_repeating_ { Some(std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64)) } else { None };
-        bridge.arm(self.id_, self.self_, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64), repeat);
+        bridge.arm(self.id_, self.self_ as usize, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64), repeat);
 //|
 //|         is_running_ = true;
         self.is_running_ = true;
@@ -383,7 +381,7 @@ pub struct EvTimer {
     callback_: Option<Box<dyn FnMut()>>,
     base_: *mut event_base,
     // RW-31b: replaces evtimer_; the bridge of base_ (None for a null base) and this timer's id in it
-    bridge_: Option<Rc<Bridge>>,
+    bridge_: Option<Arc<Bridge>>,
     id_: u64,
 }
 impl Drop for EvTimer {
@@ -453,46 +451,53 @@ impl EvTimerMaker {
 // ---------------------------------------------------------------------------------------------------------------------
 // RW-31b (PD-7): the libevent/mio bridge. [no-equivalent: Rust-only; the C++ code keeps one libevent event per timer and per socket]
 //
-// One Bridge per event_base (per thread) owns a mio::Poll and a std BinaryHeap deadline queue. libevent stays the outer driver:
-// - ONE persistent libevent EV_READ event on the Poll's epoll fd (added only while sockets are registered). When it fires the
-//   Bridge polls with a zero timeout and calls each ready socket's callback with the libevent callback shape (fd, EV_READ, arg).
-//   mio is edge-triggered, so after each callback the socket is re-registered, which makes epoll report it again while it is still
-//   readable: the same level-triggered behaviour libevent's EV_READ|EV_PERSIST gave.
-// - ONE libevent timer event, re-armed to the earliest deadline of the queue. When it fires, every timer whose deadline has passed
-//   runs in (deadline, arming order) order. A timer armed inside a callback waits for the next round, as libevent does.
-// event_add / event_del on an event the bridge owns (the only two libevent calls besides event_new)
-fn ev_add(ev: &evhelpers::event_unique_ptr, timeout: Option<&libc::timeval>) -> i32 {
-    // SAFETY: ev is a live event owned by the bridge and timeout (when given) outlives the call; libevent contract.
-    unsafe { event_add(ev.get(), timeout.map_or(std::ptr::null(), |tv| tv as *const libc::timeval as *const _)) }
+// ONE Bridge per event_base for the whole process (a registry of Weak handles keyed by the base pointer); every EvTimer and FdWatch holds an
+// Arc to it, from whatever thread it was made on. All state sits behind one Mutex and callbacks run with no lock held. libevent stays the
+// outer driver:
+// - ONE persistent libevent EV_READ event on the mio Poll's epoll fd (added only while sockets are registered). When it fires the Bridge
+//   polls with a zero timeout and calls each ready socket's closure. mio is edge-triggered, so after each callback the socket is
+//   re-registered, which makes epoll report it again while it is still readable: the level-triggered behaviour of EV_READ|EV_PERSIST.
+// - ONE libevent timer event, re-armed (under the state lock, through libevent's own thread-safe event_add) to the earliest deadline of a
+//   BinaryHeap queue. When it fires, every timer whose deadline has passed runs in (deadline, arming order) order, on the loop thread.
+//   A timer armed inside a callback waits for the next round, as in libevent.
+// - Like libevent's event_del, disarm (stop, drop) and remove_source from a thread other than the one running that very callback wait
+//   until the callback has returned; from inside the callback itself they do not wait.
+use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
+use std::thread::ThreadId;
+
+fn lk<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
-fn ev_del(ev: &evhelpers::event_unique_ptr) {
-    // SAFETY: ev is a live event owned by the bridge; deleting a non-pending event is a no-op.
-    unsafe { event_del(ev.get()) };
-}
-// the Rc<Bridge> a libevent callback was registered with; the extra strong count keeps it alive if a callback drops the last owner
-//
-// # Safety
-// arg is the pointer of a live `Rc<Bridge>` (the one passed to event_new in Bridge::for_base).
-// SAFETY: the contract is the `# Safety` note above; this is a declaration, the body only rebuilds the Rc.
-unsafe fn bridge_of(arg: *mut c_void) -> Rc<Bridge> {
-    // SAFETY: the contract of this fn.
+// event_add (Some: with an optional timeout) or event_del (None) on an event the bridge owns; returns the event_add result
+fn ev_ctl(ev: &AtomicPtr<event>, add: Option<Option<libc::timeval>>) -> i32 {
+    let p = ev.load(Ordering::Acquire);
+    // SAFETY: p is a live event owned by the bridge (freed only in Bridge::drop) and the timeout (when given) outlives the call; libevent contract. Deleting a non-pending event is a no-op.
     unsafe {
-        Rc::increment_strong_count(arg as *const Bridge);
-        Rc::from_raw(arg as *const Bridge)
+        match add {
+            Some(tv) => event_add(p, tv.as_ref().map_or(std::ptr::null(), |t| t as *const libc::timeval as *const _)),
+            None => {
+                event_del(p);
+                0
+            }
+        }
     }
 }
-// SAFETY: a callback is `unsafe` because arg is whatever the registering owner passed; the owner keeps it valid until its FdWatch is dropped.
-pub(crate) type FdCallback = unsafe extern "C" fn(evutil_socket_t, c_short, *mut c_void);
 
+type SourceCb = Arc<Mutex<Box<dyn FnMut(i32) + Send>>>;
 struct BridgeSource {
     fd: i32,
-    cb: FdCallback,
-    arg: *mut c_void,
+    cb: SourceCb,
 }
 struct Armed {
     gen: u64,
-    timer: *mut EvTimer,
+    timer: usize, // *mut EvTimer
     repeat: Option<std::time::Duration>,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Running {
+    Timer(u64),
+    Source(usize),
 }
 #[derive(Default)]
 struct BridgeState {
@@ -501,227 +506,278 @@ struct BridgeState {
     armed: HashMap<u64, Armed>,
     sources: HashMap<usize, BridgeSource>,
     seq: u64,
+    poll_ev_added: bool,
+    // the callback the loop thread is running now, and that thread
+    running: Option<(Running, ThreadId)>,
+}
+impl BridgeState {
+    fn arm_at(&mut self, id: u64, timer: usize, deadline: std::time::Instant, repeat: Option<std::time::Duration>) {
+        self.seq += 1;
+        let seq = self.seq;
+        self.armed.insert(id, Armed { gen: seq, timer, repeat });
+        self.heap.push(Reverse((deadline, seq, id, seq)));
+        self.compact();
+    }
+    // the heap holds exactly one live entry per armed timer: drop the rest once they outnumber the live ones twice over
+    fn compact(&mut self) {
+        let live = self.armed.len();
+        if self.heap.len() - live.min(self.heap.len()) > 2 * live {
+            let armed = &self.armed;
+            self.heap.retain(|Reverse((_, _, id, gen))| armed.get(id).is_some_and(|a| a.gen == *gen));
+        }
+    }
 }
 pub(crate) struct Bridge {
-    poll: RefCell<mio::Poll>,
-    events: RefCell<mio::Events>,
-    poll_ev_: RefCell<evhelpers::event_unique_ptr>,
-    timer_ev_: RefCell<evhelpers::event_unique_ptr>,
-    poll_ev_added: Cell<bool>,
-    state: RefCell<BridgeState>,
-    next_id_: Cell<u64>,
+    key: usize, // the event_base pointer: the user data of both libevent events
+    registry: mio::Registry,
+    poll: Mutex<(mio::Poll, mio::Events)>,
+    poll_ev: AtomicPtr<event>,
+    timer_ev: AtomicPtr<event>,
+    state: Mutex<BridgeState>,
+    idle: Condvar,
+    next_id: AtomicU64,
 }
-thread_local! {
-    static BRIDGES: RefCell<HashMap<usize, Weak<Bridge>>> = RefCell::new(HashMap::new());
-}
+static BRIDGES: Mutex<Vec<(usize, Weak<Bridge>)>> = Mutex::new(Vec::new());
 fn timeval_of(d: std::time::Duration) -> libc::timeval {
     libc::timeval { tv_sec: d.as_secs() as libc::time_t, tv_usec: d.subsec_micros() as libc::suseconds_t }
 }
+// clears `running` (and wakes the threads waiting on it) when the callback returns or panics
+struct RunGuard<'a>(&'a Bridge);
+impl Drop for RunGuard<'_> {
+    fn drop(&mut self) {
+        lk(&self.0.state).running = None;
+        self.0.idle.notify_all();
+    }
+}
 impl Bridge {
-    // the bridge of base on this thread, created on first use; it lives as long as a timer or socket watch holds it
-    pub(crate) fn for_base(base: *mut event_base) -> Rc<Bridge> {
+    // the bridge of base, created on first use; it lives as long as a timer or socket watch holds it
+    pub(crate) fn for_base(base: *mut event_base) -> Arc<Bridge> {
         let key = base as usize;
-        if let Some(b) = BRIDGES.with(|m| m.borrow().get(&key).and_then(Weak::upgrade)) {
+        let mut all = lk(&BRIDGES);
+        if let Some(b) = all.iter().find(|(k, _)| *k == key).and_then(|(_, w)| w.upgrade()) {
             return b;
         }
         let poll = mio::Poll::new().expect("mio::Poll::new");
         let poll_fd = std::os::fd::AsRawFd::as_raw_fd(&poll);
-        let bridge = Rc::new(Bridge {
-            poll: RefCell::new(poll),
-            events: RefCell::new(mio::Events::with_capacity(64)),
-            poll_ev_: RefCell::new(evhelpers::event_unique_ptr::default()),
-            timer_ev_: RefCell::new(evhelpers::event_unique_ptr::default()),
-            poll_ev_added: Cell::new(false),
-            state: RefCell::new(BridgeState::default()),
-            next_id_: Cell::new(1),
+        let bridge = Arc::new(Bridge {
+            key,
+            registry: poll.registry().try_clone().expect("mio registry clone"),
+            poll: Mutex::new((poll, mio::Events::with_capacity(64))),
+            poll_ev: AtomicPtr::new(std::ptr::null_mut()),
+            timer_ev: AtomicPtr::new(std::ptr::null_mut()),
+            state: Mutex::new(BridgeState::default()),
+            idle: Condvar::new(),
+            next_id: AtomicU64::new(1),
         });
-        let arg = Rc::as_ptr(&bridge) as *mut c_void;
-        // SAFETY: base is a live event_base supplied by the caller; the events are owned by the bridge, which frees them (event_del + event_free) before it is dropped, and arg stays valid for that long; the fresh events are owned by nothing else, so the handles may take them over (EvOwned contract).
+        // SAFETY: base is a live event_base supplied by the caller; the events are owned by the bridge, which frees them in Drop, and the callbacks only look the bridge up by key, so they never touch a freed one.
         unsafe {
-            let poll_ev = event_new(base, poll_fd, (EV_READ | EV_PERSIST) as i16, Some(Bridge::on_poll), arg);
-            let timer_ev = event_new(base, -1, EV_TIMEOUT as i16, Some(Bridge::on_timeout), arg);
-            if poll_ev.is_null() || timer_ev.is_null() {
-                std::alloc::handle_alloc_error(std::alloc::Layout::new::<[u8; 64]>());
-            }
-            *bridge.poll_ev_.borrow_mut() = evhelpers::event_unique_ptr::new(poll_ev);
-            *bridge.timer_ev_.borrow_mut() = evhelpers::event_unique_ptr::new(timer_ev);
+            bridge.poll_ev.store(event_new(base, poll_fd, (EV_READ | EV_PERSIST) as i16, Some(Bridge::on_poll), key as *mut c_void), Ordering::Release);
+            bridge.timer_ev.store(event_new(base, -1, EV_TIMEOUT as i16, Some(Bridge::on_timeout), key as *mut c_void), Ordering::Release);
         }
-        BRIDGES.with(|m| {
-            let mut m = m.borrow_mut();
-            m.retain(|_, w| w.strong_count() > 0);
-            m.insert(key, Rc::downgrade(&bridge));
-        });
+        if bridge.poll_ev.load(Ordering::Acquire).is_null() || bridge.timer_ev.load(Ordering::Acquire).is_null() {
+            std::alloc::handle_alloc_error(std::alloc::Layout::new::<[u8; 64]>());
+        }
+        all.retain(|(_, w)| w.strong_count() > 0);
+        all.push((key, Arc::downgrade(&bridge)));
         bridge
     }
+    // the live bridge a libevent callback was registered for
+    fn lookup(key: usize) -> Option<Arc<Bridge>> {
+        lk(&BRIDGES).iter().find(|(k, _)| *k == key).and_then(|(_, w)| w.upgrade())
+    }
     pub(crate) fn next_id(&self) -> u64 {
-        let id = self.next_id_.get();
-        self.next_id_.set(id + 1);
-        id
+        self.next_id.fetch_add(1, Ordering::Relaxed)
+    }
+    // wait (as libevent's event_del did) while another thread is running the callback `what`
+    fn wait_not_running<'a>(&'a self, mut st: MutexGuard<'a, BridgeState>, what: Running) -> MutexGuard<'a, BridgeState> {
+        let me = std::thread::current().id();
+        while st.running.is_some_and(|(r, t)| r == what && t != me) {
+            st = self.idle.wait(st).unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+        st
     }
     // ---- timers ----
     // arm timer `id` to fire `delay` from now, then every `repeat` (None: once); replaces an earlier arming of the same id
-    pub(crate) fn arm(&self, id: u64, timer: *mut EvTimer, delay: std::time::Duration, repeat: Option<std::time::Duration>) {
-        self.arm_at(id, timer, std::time::Instant::now() + delay, repeat);
-        self.rearm_timer_event();
+    pub(crate) fn arm(&self, id: u64, timer: usize, delay: std::time::Duration, repeat: Option<std::time::Duration>) {
+        let mut st = lk(&self.state);
+        st.arm_at(id, timer, std::time::Instant::now() + delay, repeat);
+        self.rearm_timer_event(&mut st);
     }
-    fn arm_at(&self, id: u64, timer: *mut EvTimer, deadline: std::time::Instant, repeat: Option<std::time::Duration>) {
-        let mut st = self.state.borrow_mut();
-        st.seq += 1;
-        let seq = st.seq;
-        st.armed.insert(id, Armed { gen: seq, timer, repeat });
-        st.heap.push(Reverse((deadline, seq, id, seq)));
-    }
+    // stop timer `id`; when another thread runs its callback right now, wait for it to return
     pub(crate) fn disarm(&self, id: u64) {
-        let removed = self.state.borrow_mut().armed.remove(&id).is_some();
+        let mut st = lk(&self.state);
+        let removed = st.armed.remove(&id).is_some();
         if removed {
-            self.rearm_timer_event();
+            st.compact();
+            self.rearm_timer_event(&mut st);
         }
+        drop(self.wait_not_running(st, Running::Timer(id)));
     }
     // point the single libevent timer at the earliest live deadline (or remove it when nothing is armed)
-    fn rearm_timer_event(&self) {
-        let next = {
-            let mut st = self.state.borrow_mut();
-            loop {
-                match st.heap.peek() {
-                    Some(&Reverse((deadline, _, id, gen))) => {
-                        if st.armed.get(&id).is_some_and(|a| a.gen == gen) {
-                            break Some(deadline);
-                        }
-                        st.heap.pop();
+    fn rearm_timer_event(&self, st: &mut BridgeState) {
+        let next = loop {
+            match st.heap.peek() {
+                Some(&Reverse((deadline, _, id, gen))) => {
+                    if st.armed.get(&id).is_some_and(|a| a.gen == gen) {
+                        break Some(deadline);
                     }
-                    None => break None,
+                    st.heap.pop();
                 }
+                None => break None,
             }
         };
-        let ev = self.timer_ev_.borrow();
-        match next {
-            Some(deadline) => {
-                ev_add(&ev, Some(&timeval_of(deadline.saturating_duration_since(std::time::Instant::now()))));
-            }
-            None => ev_del(&ev),
-        };
+        ev_ctl(&self.timer_ev, next.map(|deadline| Some(timeval_of(deadline.saturating_duration_since(std::time::Instant::now())))));
     }
     // run every timer whose deadline has passed, in (deadline, arming order) order
     fn fire(&self) {
         let now = std::time::Instant::now();
-        let batch_end = self.state.borrow().seq;
+        // libevent adds the delay to its cached loop time, the bridge measures from Instant::now(): a deadline within 1 ms counts as due, or the event could wake the loop and run nothing
+        let due_by = now + std::time::Duration::from_millis(1);
+        let batch_end = lk(&self.state).seq;
         loop {
-            let due = {
-                let mut st = self.state.borrow_mut();
-                match st.heap.peek() {
-                    Some(&Reverse((deadline, seq, id, gen))) => {
-                        if !st.armed.get(&id).is_some_and(|a| a.gen == gen) {
-                            st.heap.pop(); // stopped or re-armed since
-                            continue;
-                        }
-                        if deadline > now || seq > batch_end {
-                            break; // not yet due, or armed by a callback of this round: next round
-                        }
-                        st.heap.pop();
-                        let (timer, repeat) = {
-                            let a = &st.armed[&id];
-                            (a.timer, a.repeat)
-                        };
-                        Some((id, deadline, timer, repeat))
-                    }
-                    None => break,
+            let timer = {
+                let mut st = lk(&self.state);
+                let Some(&Reverse((deadline, seq, id, gen))) = st.heap.peek() else { break };
+                if !st.armed.get(&id).is_some_and(|a| a.gen == gen) {
+                    st.heap.pop(); // stopped or re-armed since
+                    continue;
                 }
+                if deadline > due_by || seq > batch_end {
+                    break; // not yet due, or armed by a callback of this round: next round
+                }
+                st.heap.pop();
+                let (timer, repeat) = {
+                    let a = &st.armed[&id];
+                    (a.timer, a.repeat)
+                };
+                match repeat {
+                    // libevent runs a persistent timer at an interval after the time it was scheduled for (not after now), and after now if it fell behind
+                    Some(every) => {
+                        let mut next = deadline + every;
+                        if next < now {
+                            next = now + every;
+                        }
+                        st.arm_at(id, timer, next, repeat);
+                    }
+                    None => {
+                        st.armed.remove(&id);
+                    }
+                }
+                // marked in the same critical section that took the timer, so a disarm either removes it first or waits for the callback
+                st.running = Some((Running::Timer(id), std::thread::current().id()));
+                timer
             };
-            let Some((id, deadline, timer, repeat)) = due else { break };
-            match repeat {
-                // libevent runs a persistent timer at an interval after the time it was scheduled for (not after now), and after now if it fell behind
-                Some(every) => {
-                    let mut next = deadline + every;
-                    if next < now {
-                        next = now + every;
-                    }
-                    self.arm_at(id, timer, next, repeat);
-                }
-                None => {
-                    self.state.borrow_mut().armed.remove(&id);
-                }
-            }
+            let _running = RunGuard(self);
             // [deviation: timer_ev.002] BUG-16a (DHT-UDP-B1): handleTimer works on the raw root pointer, so no `&mut EvTimer` is held across the callback
-            // SAFETY: timer is the live root pointer of an armed EvTimer (its Drop disarms it, so a dropped timer is never found here); no borrow of the bridge state is held while the callback runs, because the callback may arm, stop or drop timers and sockets.
-            unsafe { EvTimer::handleTimer(timer) };
+            // SAFETY: timer is the root pointer of an EvTimer that was armed when taken above; its Drop disarms and waits while this callback runs (from another thread), so it is live for the whole call; no lock is held while the callback runs, because it may arm, stop or drop timers and sockets.
+            unsafe { EvTimer::handleTimer(timer as *mut EvTimer) };
         }
-        self.rearm_timer_event();
+        let mut st = lk(&self.state);
+        self.rearm_timer_event(&mut st);
     }
-    // SAFETY: libevent calls this with the Bridge pointer passed to event_new(); the bridge frees its events before it is dropped.
-    unsafe extern "C" fn on_timeout(_: evutil_socket_t, _: c_short, arg: *mut c_void) {
-        // SAFETY: arg is the Bridge pointer registered with this event.
-        unsafe { bridge_of(arg) }.fire();
+    extern "C" fn on_timeout(_: evutil_socket_t, _: c_short, key: *mut c_void) {
+        if let Some(bridge) = Bridge::lookup(key as usize) {
+            bridge.fire();
+        }
     }
     // ---- sockets ----
-    // watch fd for readability: cb(fd, EV_READ, arg) runs on the event loop whenever it is readable. Err when mio refuses the fd.
-    pub(crate) fn add_source(&self, fd: i32, cb: FdCallback, arg: *mut c_void) -> std::io::Result<usize> {
+    // watch fd for readability: cb(fd) runs on the event loop whenever it is readable. Err when mio refuses the fd.
+    pub(crate) fn add_source(&self, fd: i32, cb: Box<dyn FnMut(i32) + Send>) -> std::io::Result<usize> {
         let token = {
-            let mut st = self.state.borrow_mut();
+            let mut st = lk(&self.state);
             st.seq += 1;
-            st.seq as usize
+            let token = st.seq as usize;
+            // inserted before registering: the first readiness may be polled at once and must find its source
+            st.sources.insert(token, BridgeSource { fd, cb: Arc::new(Mutex::new(cb)) });
+            token
         };
-        self.poll.borrow().registry().register(&mut mio::unix::SourceFd(&fd), mio::Token(token), mio::Interest::READABLE)?;
-        self.state.borrow_mut().sources.insert(token, BridgeSource { fd, cb, arg });
-        if !self.poll_ev_added.get() {
-            if ev_add(&self.poll_ev_.borrow(), None) != 0 {
-                self.remove_source(token);
+        if let Err(e) = self.registry.register(&mut mio::unix::SourceFd(&fd), mio::Token(token), mio::Interest::READABLE) {
+            lk(&self.state).sources.remove(&token);
+            return Err(e);
+        }
+        let mut st = lk(&self.state);
+        if !st.poll_ev_added {
+            if ev_ctl(&self.poll_ev, Some(None)) != 0 {
+                st.sources.remove(&token);
+                drop(st);
+                let _ = self.registry.deregister(&mut mio::unix::SourceFd(&fd));
                 return Err(std::io::Error::other("event_add of the bridge poll event failed"));
             }
-            self.poll_ev_added.set(true);
+            st.poll_ev_added = true;
         }
         Ok(token)
     }
+    // stop watching; when another thread runs its callback right now, wait for it to return
     pub(crate) fn remove_source(&self, token: usize) {
-        let (removed, empty) = {
-            let mut st = self.state.borrow_mut();
-            (st.sources.remove(&token), st.sources.is_empty())
-        };
-        if let Some(src) = removed {
+        let mut st = lk(&self.state);
+        if let Some(src) = st.sources.remove(&token) {
             // the descriptor may already be closed (then epoll dropped it itself): the error is of no interest
-            let _ = self.poll.borrow().registry().deregister(&mut mio::unix::SourceFd(&src.fd));
+            let _ = self.registry.deregister(&mut mio::unix::SourceFd(&src.fd));
         }
-        if empty && self.poll_ev_added.get() {
-            ev_del(&self.poll_ev_.borrow());
-            self.poll_ev_added.set(false);
+        if st.sources.is_empty() && st.poll_ev_added {
+            ev_ctl(&self.poll_ev, None);
+            st.poll_ev_added = false;
         }
+        drop(self.wait_not_running(st, Running::Source(token)));
     }
-    // SAFETY: libevent calls this with the Bridge pointer passed to event_new(); the bridge frees its events before it is dropped.
-    unsafe extern "C" fn on_poll(_: evutil_socket_t, _: c_short, arg: *mut c_void) {
-        // SAFETY: arg is the Bridge pointer registered with this event.
-        unsafe { bridge_of(arg) }.dispatch_ready();
+    extern "C" fn on_poll(_: evutil_socket_t, _: c_short, key: *mut c_void) {
+        if let Some(bridge) = Bridge::lookup(key as usize) {
+            bridge.dispatch_ready();
+        }
     }
     fn dispatch_ready(&self) {
         let ready: Vec<usize> = {
-            let mut events = self.events.borrow_mut();
-            if self.poll.borrow_mut().poll(&mut events, Some(std::time::Duration::ZERO)).is_err() {
+            let mut guard = lk(&self.poll);
+            let (poll, events) = &mut *guard;
+            if poll.poll(events, Some(std::time::Duration::ZERO)).is_err() {
                 return;
             }
             events.iter().map(|e| e.token().0).collect()
         };
         for token in ready {
-            let Some((fd, cb, arg)) = self.state.borrow().sources.get(&token).map(|s| (s.fd, s.cb, s.arg)) else { continue };
-            // SAFETY: cb and arg were registered together by the owner of the watch, which removes the source (FdWatch::drop) before arg is freed; no borrow of the bridge state is held, as the callback may add or remove sources.
-            unsafe { cb(fd, EV_READ as c_short, arg) };
-            // edge-triggered epoll: re-register so a socket that is still readable is reported again (level-triggered, as libevent)
-            if self.state.borrow().sources.contains_key(&token) {
-                let _ = self.poll.borrow().registry().reregister(&mut mio::unix::SourceFd(&fd), mio::Token(token), mio::Interest::READABLE);
+            let (fd, cb) = {
+                let mut st = lk(&self.state);
+                let Some((fd, cb)) = st.sources.get(&token).map(|s| (s.fd, s.cb.clone())) else { continue };
+                st.running = Some((Running::Source(token), std::thread::current().id()));
+                (fd, cb)
+            };
+            let _running = RunGuard(self);
+            // no lock of the bridge is held, as the callback may add or remove sources and timers
+            (lk(&cb))(fd);
+            // edge-triggered epoll: re-register so a socket that is still readable is reported again (level-triggered, as libevent); still marked running, so a remove_source from another thread waits and the fd cannot be closed under us
+            if lk(&self.state).sources.contains_key(&token) {
+                let _ = self.registry.reregister(&mut mio::unix::SourceFd(&fd), mio::Token(token), mio::Interest::READABLE);
             }
+        }
+    }
+    // test hook: entries in the deadline queue (live and stale)
+    #[cfg(test)]
+    pub(crate) fn queued_for_test(&self) -> usize {
+        lk(&self.state).heap.len()
+    }
+}
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        lk(&BRIDGES).retain(|(k, w)| *k != self.key || w.strong_count() > 0);
+        for ev in [&self.poll_ev, &self.timer_ev] {
+            // SAFETY: the event is owned by this bridge alone (made in for_base, never shared) and freed exactly once, here; the handle's deleter does event_del + event_free.
+            drop(unsafe { evhelpers::event_unique_ptr::new(ev.swap(std::ptr::null_mut(), Ordering::AcqRel)) });
         }
     }
 }
 // the owner side of a watched socket: dropping it stops the callbacks (the socket itself stays the caller's to close)
 pub(crate) struct FdWatch {
-    bridge: Rc<Bridge>,
+    bridge: Arc<Bridge>,
     token: usize,
 }
 impl FdWatch {
     // None when base is null or fd cannot be registered
-    pub(crate) fn new(base: *mut event_base, fd: i32, cb: FdCallback, arg: *mut c_void) -> Option<FdWatch> {
+    pub(crate) fn new(base: *mut event_base, fd: i32, cb: Box<dyn FnMut(i32) + Send>) -> Option<FdWatch> {
         if base.is_null() {
             return None;
         }
         let bridge = Bridge::for_base(base);
-        let token = bridge.add_source(fd, cb, arg).ok()?;
+        let token = bridge.add_source(fd, cb).ok()?;
         Some(FdWatch { bridge, token })
     }
 }

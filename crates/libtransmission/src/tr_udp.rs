@@ -60,6 +60,12 @@ fn sys_sendto(sock: tr_socket_t, buf: &[u8], to: *const libc::sockaddr, tolen: l
     // SAFETY: buf is a live slice and sendto only reads buf.len() bytes from it; to is never dereferenced by Rust, the kernel reads at most tolen bytes from it and fails with EFAULT or EINVAL for an address it cannot use.
     unsafe { libc::sendto(sock, buf.as_ptr() as *const c_void, buf.len(), 0, to, tolen) }
 }
+// RW-31b: the watch of a UDP socket on the session's event base; event_callback gets the session pointer, as upstream passes &session_
+fn watch_udp_socket(session: *mut tr_session, sock: tr_socket_t) -> Option<FdWatch> {
+    let session_addr = session as usize;
+    // SAFETY: the session, its event base and the callback's user data (the session itself) outlive the watch: it is dropped before the socket is closed, in Drop and in event_add_or_close, and before the session is freed.
+    unsafe { FdWatch::new((*session).event_base(), sock, Box::new(move |fd| event_callback(fd, EV_READ as c_short, session_addr as *mut c_void))) }
+}
 // [deviation: tr_udp.116] BUG-43b (DHT-UDP-B9): event_add failure (or a null event_new result) closes the socket so callers see "no socket" instead of a socket nobody polls
 fn event_add_or_close(ev: &mut Option<FdWatch>, sock: &mut tr_socket_t, protocol: &str) {
     if ev.is_some() {
@@ -420,8 +426,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
                 this.udp4_socket_ = sock;
 //|             udp4_event_.reset(event_new(session_.event_base(), udp4_socket_, EV_READ | EV_PERSIST, event_callback, &session_));
                 // RW-31b: the socket is watched through the mio bridge of the session's event base (FdWatch), not a libevent event of its own; the callback receives the session pointer, as upstream passes &session_.
-                // SAFETY: the session and its event base outlive this socket and the watch (the watch is dropped before the socket is closed, in Drop and in event_add_or_close).
-                this.udp4_event_ = FdWatch::new(unsafe { (*this.session_).event_base() }, this.udp4_socket_, event_callback, this.session_ as *mut c_void);
+                this.udp4_event_ = watch_udp_socket(this.session_, this.udp4_socket_);
 //|             event_add(udp4_event_.get(), nullptr);
                 event_add_or_close(&mut this.udp4_event_, &mut this.udp4_socket_, "IPv4");
 //|         }
@@ -500,8 +505,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
                 this.udp6_socket_ = sock;
 //|             udp6_event_.reset(event_new(session_.event_base(), udp6_socket_, EV_READ | EV_PERSIST, event_callback, &session_));
                 // RW-31b: the socket is watched through the mio bridge of the session's event base (FdWatch), not a libevent event of its own; the callback receives the session pointer, as upstream passes &session_.
-                // SAFETY: the session and its event base outlive this socket and the watch (the watch is dropped before the socket is closed, in Drop and in event_add_or_close).
-                this.udp6_event_ = FdWatch::new(unsafe { (*this.session_).event_base() }, this.udp6_socket_, event_callback, this.session_ as *mut c_void);
+                this.udp6_event_ = watch_udp_socket(this.session_, this.udp6_socket_);
 //|             event_add(udp6_event_.get(), nullptr);
                 event_add_or_close(&mut this.udp6_event_, &mut this.udp6_socket_, "IPv6");
 //|         }
