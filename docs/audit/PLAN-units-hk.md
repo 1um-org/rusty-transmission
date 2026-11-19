@@ -102,6 +102,16 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Low · full `scripts/asan.sh test` rc 0 with the same pass/fail groups as `ci-logs/asan-A68f-full.log`; leak report shows the harness/harness-test split · none · y · sonnet · S
 - Status: open (D-693).
 
+### HK-20 Baseline test audit, tag port-1to1-baseline vs port (D-698)
+- What: every test of tag `port-1to1-baseline` (31c323be) compared with `port` (17f79ca0); each changed assertion or expectation tied to a decision or deviation row, or listed as unexplained. Totals: 752 tests at BASE (U 458, C 234, A 58, R 2, X 2); findings 5 (c 1, d 2, X 2).
+- Where: `docs/audit/batches/T71/test-audit.md` (scope, counts, findings, removed tests, observations).
+- Status: audit done in T71 (D-7705); restores and fixes are code units (HK-20a..e below).
+- HK-20a shim/global.rs tests (2 X: `lazy_once_and_mutable`, `non_sync_payload_in_static`): the subject `UnsafeGlobal` was removed (bc9a760f); the successors are std types, so no restore. Proposed action: deviation rows (draft DEV-T71-g8a in test-audit.md), no code. Holder: free (record rows only).
+- HK-20b tests/file_test.rs `FileTest.fileTruncate` closed-descriptor scenario (d, D-7700): restore the closed-descriptor case without the fd-reuse race (DISKIO-B17), or a deviation row naming the dropped scenario. Holder: free (no holder line in handover/schedule-3.md).
+- HK-20c tests/peer_mgr_wishlist_test.rs `run_n` repeats 3 under `cfg(miri)` instead of 1000 (d, D-6530): keep with a deviation row naming it, or restore 1000 under Miri if time allows. Holder: free.
+- HK-20d tests/bitfield_test.rs `Bitfield.bitwiseAnd` stricter `EXPECT_NEAR` on b (c, D-7703, no row): a record row for the stricter assert, or revert to the baseline line. Holder: A63 (tests/bitfield_test.rs in its file list).
+- HK-20e (observation D-7704) tests/peer_mgr_wishlist_test.rs: RW-14 (75849437) removed the upstream `//|` C++ comment lines from the baseline file. The OWNER decides whether PORT-02 or a new HK item restores them. Holder: free; OWNER ruling first.
+
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
 - Low · G0 offline; GDC · HK-01 · y · sonnet · S
