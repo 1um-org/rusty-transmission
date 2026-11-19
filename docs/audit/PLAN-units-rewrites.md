@@ -207,6 +207,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `DaemonRt` (Cell fields, stable Box) with one trampoline per C callback; `start -> Result<(), StartError>` with guards `EventBase`, `SignalFd(OwnedFd)`, `Session` (Drop saves+closes), `PidFile`; `parse_args` table for ~20 toggles; `spawn/init -> Result`; rustix `setsid/umask/dup2`, keep `fork/_exit`.
 - Where: `crates/daemon/src/daemon.rs:839-2228`; `daemon_posix.rs`.
 - Medium (shutdown order: save, close, pidfile; SIGHUP/RPC close re-entrancy) · GDC smoke (start, SIGTERM exit 0, `Closing transmission session... done.`), GRPC, GS, new daemon tests (`--dump-settings` golden, pidfile, SIGHUP reload, lock-contended exit code) · BUG-52, UNS-19 · y · sonnet · M
+- Status (C61, D-6730): done; gates in the C61 cell gate. Deferred: residual cross-thread loopexit race on the event base at shutdown (daemon.257), not narrowed further.
 
 ### RW-26 transmission-edit announce walkers (utils-daemon R3)
 - Design: one `for_each_tracker(&mut metainfo, |tier, node| -> Action { Keep, Replace(Vec), Remove })`, typed getopt enum, empty-needle guard kept.

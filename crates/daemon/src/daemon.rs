@@ -708,6 +708,7 @@ impl DaemonRt {
 
     /// Ends the event loop (SIGINT, SIGTERM, RPC session-close).
     pub(crate) fn stop(&self) {
+        // [deviation: daemon.257] upstream-inherited use-after-free: a stop() after the base is freed (RPC session-close during shutdown) is a no-op
         let base = self.ev_base.load(Ordering::Acquire);
         if base.is_null() {
             return; // the base is already freed (shutdown in progress): nothing to stop
