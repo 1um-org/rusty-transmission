@@ -119,6 +119,12 @@ impl tr_interned_string {
 //|     [[nodiscard]] constexpr auto sv() const noexcept
 //|     {
 impl tr_interned_string {
+    // UNS-07: the same bytes as `sv()` with the `'static` lifetime of the quark table they live in (callers that keep the slice past the borrow of the string, e.g. buildSearchPathArray)
+    pub fn sv_static(&self) -> &'static [u8] {
+        return self.sz_.split_last().map_or(self.sz_, |(_, s)| s);
+    }
+}
+impl tr_interned_string {
     pub fn sv(&self) -> &[u8] {
 //|         return sv_;
         // sz_ is the NUL-inclusive slice (len + 1 bytes); sv() drops the terminator
@@ -311,15 +317,9 @@ impl tr_interned_string {
 }
 //|     [[nodiscard]] constexpr bool operator!=(char const* that) const noexcept
 //|     {
-impl tr_interned_string {
-    // Raw-pointer form kept for torrent.rs (track C, DEFERRED: torrent.rs:5235 tr_torrentSetDownloadDir); new code uses `operator_ne__4`.
-    pub fn operator_ne__3(&self, that: *const c_char) -> bool {
 //|         return *this != std::string_view{ that != nullptr ? that : "" };
-        // SAFETY: a non-null `that` is a NUL-terminated C string supplied by the caller, as in upstream.
-        return self.operator_ne__4(if that.is_null() { None } else { Some(unsafe { std::ffi::CStr::from_ptr(that) }) });
 //|     }
-    }
-}
+// [no-equivalent: the raw-pointer overload is `operator_ne__4` (`Option<&CStr>`); the last raw-pointer caller is gone (UNS-07)]
 impl tr_interned_string {
     pub fn operator_ne__4(&self, that: Option<&std::ffi::CStr>) -> bool {
         return self.operator_ne__2(that.map_or(&[][..], |c| c.to_bytes()));

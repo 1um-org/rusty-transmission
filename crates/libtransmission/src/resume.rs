@@ -182,8 +182,7 @@ fn save_peers(map: &mut tr_variant__Map, tor: &tr_torrent) {
 fn add_peers(tor: &mut tr_torrent, l: &tr_variant__Vector) -> usize {
     let n_pex = std::cmp::min(l.len(), MaxRememberedPeers as usize);
     let pex = tr_pex::from_variant(&l[..n_pex]);
-    // SAFETY: tor is the live torrent being loaded, and the slice is the whole of pex (BUG-55b).
-    return unsafe { tr_peerMgrAddPex(std::ptr::from_mut(tor), TR_PEER_FROM_RESUME, &pex) };
+    return tor.add_pex(TR_PEER_FROM_RESUME, &pex);
 }
 
 fn load_peers(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
@@ -511,8 +510,7 @@ fn load_from_file(helper: &mut tr_torrent__ResumeHelper, fields_to_load: fields_
     TR_ASSERT!(tr_isTorrent_ptr(helper.tor_mut()));
     {
         let t = helper.tor_mut();
-        // SAFETY: the session pointer of a live torrent is live (upstream: tor->session).
-        unsafe { tr_torrent_metainfo::migrate_file((*t.session).resumeDir(), t.name(), t.info_hash_string().operator_string_view(), sv!(".resume")) };
+        tr_torrent_metainfo::migrate_file(t.session_ref().resumeDir(), t.name(), t.info_hash_string().operator_string_view(), sv!(".resume"));
     }
     let filename = helper.tor_mut().resume_file();
     let mut benc: Vec<u8> = Vec::new();

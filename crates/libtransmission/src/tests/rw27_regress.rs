@@ -692,3 +692,15 @@ TEST!(PexRoundTrip, to_variant_from_variant_and_compact, {
     pexes[0].to_compact(&mut one);
     EXPECT_EQ!(&compact[..6], &one[..]);
 });
+
+// A59 UNS-07: `sv_static()` is the same bytes as `sv()` (and is empty for an empty string).
+TEST!(InternedStringStatic, sv_static_matches_sv, {
+    let s = crate::interned_string::tr_interned_string::new__3(b"/downloads/a59");
+    let st: &'static [u8] = {
+        let s = s;
+        s.sv_static()
+    };
+    EXPECT_EQ!(&b"/downloads/a59"[..], st);
+    let e = crate::interned_string::tr_interned_string::new();
+    EXPECT_TRUE!(e.sv_static().is_empty());
+});

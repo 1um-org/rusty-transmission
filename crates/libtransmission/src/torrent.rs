@@ -479,6 +479,23 @@ impl tr_torrent {
         unsafe { tr_session::unique_lock(self.session) }
     }
 }
+impl tr_torrent {
+    // UNS-07: the one place a torrent reads its session through a shared reference (upstream `session->...`); the session owns the torrent table and outlives every torrent in it
+    pub fn session_ref(&self) -> &tr_session {
+        // SAFETY: a torrent's session pointer is non-null and live for the torrent's life, as upstream
+        unsafe { &*self.session }
+    }
+}
+impl tr_torrent {
+    // UNS-07: `tr_peerMgrAddPex` for a torrent reached through `&mut`; a torrent that has no swarm yet adds nothing
+    pub fn add_pex(&mut self, from: tr_peer_from, pex: &[tr_pex]) -> usize {
+        if self.swarm.is_null() {
+            return 0;
+        }
+        // SAFETY: self is a live torrent with a non-null swarm (and its peer manager), reached through the only live reference; the caller holds the session thread
+        unsafe { tr_peerMgrAddPex(self as *mut tr_torrent, from, pex) }
+    }
+}
 //|
 //|     void save_resume_file();
 // [no-equivalent: declaration; definition in source section]
@@ -1200,8 +1217,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn torrent_file(&self) -> Vec<u8> {
 //|         return metainfo_.torrent_file(session->torrentDir());
-        // SAFETY: the torrent's session is live, as upstream
-        self.metainfo_.torrent_file(unsafe { (*self.session).torrentDir() })
+        self.metainfo_.torrent_file(self.session_ref().torrentDir())
 //|     }
     }
 }
@@ -1211,8 +1227,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn magnet_file(&self) -> Vec<u8> {
 //|         return metainfo_.magnet_file(session->torrentDir());
-        // SAFETY: the torrent's session is live, as upstream
-        self.metainfo_.magnet_file(unsafe { (*self.session).torrentDir() })
+        self.metainfo_.magnet_file(self.session_ref().torrentDir())
 //|     }
     }
 }
@@ -1232,8 +1247,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn resume_file(&self) -> Vec<u8> {
 //|         return metainfo_.resume_file(session->resumeDir());
-        // SAFETY: the torrent's session is live, as upstream
-        self.metainfo_.resume_file(unsafe { (*self.session).resumeDir() })
+        self.metainfo_.resume_file(self.session_ref().resumeDir())
 //|     }
     }
 }
@@ -1369,8 +1383,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn allows_pex(&self) -> bool {
 //|         return this->is_public() && this->session->allows_pex();
-        // SAFETY: the torrent's session is live, as upstream
-        self.is_public() && unsafe { (*self.session).allows_pex() }
+        self.is_public() && self.session_ref().allows_pex()
 //|     }
     }
 }
@@ -1380,8 +1393,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn allows_dht(&self) -> bool {
 //|         return this->is_public() && this->session->allowsDHT();
-        // SAFETY: the torrent's session is live, as upstream
-        self.is_public() && unsafe { (*self.session).allowsDHT() }
+        self.is_public() && self.session_ref().allowsDHT()
 //|     }
     }
 }
@@ -1391,8 +1403,7 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn allows_lpd(&self) -> bool {
 //|         return this->is_public() && this->session->allowsLPD();
-        // SAFETY: the torrent's session is live, as upstream
-        self.is_public() && unsafe { (*self.session).allowsLPD() }
+        self.is_public() && self.session_ref().allowsLPD()
 //|     }
     }
 }
@@ -1492,8 +1503,7 @@ impl tr_torrent {
 //|
 //|         if (is_queued(TR_UP) && session->queueEnabled(TR_UP))
 //|         {
-        // SAFETY: the torrent's session is live, as upstream
-        if self.is_queued(TR_UP) && unsafe { (*self.session).queueEnabled(TR_UP) } {
+        if self.is_queued(TR_UP) && self.session_ref().queueEnabled(TR_UP) {
 //|             return TR_STATUS_SEED_WAIT;
             return TR_STATUS_SEED_WAIT;
 //|         }
@@ -1501,8 +1511,7 @@ impl tr_torrent {
 //|
 //|         if (is_queued(TR_DOWN) && session->queueEnabled(TR_DOWN))
 //|         {
-        // SAFETY: the torrent's session is live, as upstream
-        if self.is_queued(TR_DOWN) && unsafe { (*self.session).queueEnabled(TR_DOWN) } {
+        if self.is_queued(TR_DOWN) && self.session_ref().queueEnabled(TR_DOWN) {
 //|             return TR_STATUS_DOWNLOAD_WAIT;
             return TR_STATUS_DOWNLOAD_WAIT;
 //|         }
@@ -1860,11 +1869,9 @@ impl tr_torrent {
 //|
 //|         if (mode == TR_RATIOLIMIT_GLOBAL && session->isRatioLimited())
 //|         {
-        // SAFETY: self.session is the live session that owns this torrent, as upstream.
-        if mode == TR_RATIOLIMIT_GLOBAL && unsafe { (*self.session).isRatioLimited() } {
+        if mode == TR_RATIOLIMIT_GLOBAL && self.session_ref().isRatioLimited() {
 //|             return session->desiredRatio();
-            // SAFETY: self.session is the live session that owns this torrent, as upstream.
-            return Some(unsafe { (*self.session).desiredRatio() });
+            return Some(self.session_ref().desiredRatio());
 //|         }
         }
 //|
@@ -2370,11 +2377,9 @@ impl tr_torrent {
 //|
 //|         if (mode == TR_IDLELIMIT_GLOBAL && session->isIdleLimited())
 //|         {
-        // SAFETY: self.session is the live session that owns this torrent, as upstream.
-        if mode == TR_IDLELIMIT_GLOBAL && unsafe { (*self.session).isIdleLimited() } {
+        if mode == TR_IDLELIMIT_GLOBAL && self.session_ref().isIdleLimited() {
 //|             return session->idleLimitMinutes();
-            // SAFETY: self.session is the live session that owns this torrent, as upstream.
-            return Some(unsafe { (*self.session).idleLimitMinutes() } as u16);
+            return Some(self.session_ref().idleLimitMinutes() as u16);
 //|         }
         }
 //|
@@ -2433,8 +2438,7 @@ impl tr_torrent {
         if self.uses_session_limits() {
 //|             if (auto const limit = session->active_speed_limit(direction); limit && limit->is_zero())
 //|             {
-            // SAFETY: self.session is the live session that owns this torrent, as upstream.
-            { let limit = unsafe { (*self.session).active_speed_limit(direction) }; if limit.is_some() && limit.as_ref().unwrap().is_zero() {
+            { let limit = self.session_ref().active_speed_limit(direction); if limit.is_some() && limit.as_ref().unwrap().is_zero() {
 //|                 return false;
                 return false;
 //|             }
@@ -4696,8 +4700,7 @@ impl tr_torrent {
 //|
 //|     if (session->shouldFullyVerifyAddedTorrents() || !is_new_torrent_a_seed())
 //|     {
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        if unsafe { (*self.session).shouldFullyVerifyAddedTorrents() } || !self.is_new_torrent_a_seed() {
+        if self.session_ref().shouldFullyVerifyAddedTorrents() || !self.is_new_torrent_a_seed() {
 //|         // Potentially, we are in `tr_torrent::init`,
 //|         // and we don't want any file created before `tr_torrent::start`
 //|         // so we Verify but we don't Create files.
@@ -5130,8 +5133,7 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
 impl tr_torrent {
     pub fn set_location_in_session_thread(&mut self, path: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
 //|     TR_ASSERT(session->am_in_session_thread());
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        let in_session_thread = unsafe { (*self.session).am_in_session_thread() };
+        let in_session_thread = self.session_ref().am_in_session_thread();
         TR_ASSERT!(in_session_thread);
 //|
 //|     auto ok = true;
@@ -5238,8 +5240,7 @@ pub fn buildSearchPathArray(tor: &tr_torrent, paths: &mut [&'static [u8]; 4]) ->
         {
         let path = tor.download_dir(); if !path.empty() {
 //|         *walk++ = path.sv();
-        // SAFETY: an interned string's bytes live in the process-wide quark table, so they outlive this call
-        paths[walk] = unsafe { &*(path.sv() as *const [u8]) }; walk += 1;
+        paths[walk] = path.sv_static(); walk += 1;
 //|     }
         } }
 //|
@@ -5248,8 +5249,7 @@ pub fn buildSearchPathArray(tor: &tr_torrent, paths: &mut [&'static [u8]; 4]) ->
         {
         let path = tor.incomplete_dir(); if !path.empty() {
 //|         *walk++ = path.sv();
-        // SAFETY: an interned string's bytes live in the process-wide quark table, so they outlive this call
-        paths[walk] = unsafe { &*(path.sv() as *const [u8]) }; walk += 1;
+        paths[walk] = path.sv_static(); walk += 1;
 //|     }
         } }
 //|
@@ -6077,8 +6077,7 @@ let found = found.unwrap();
 //|     auto const has = has_file ? *has_file : this->has_file(file);
 let has = match has_file { Some(h) => h, None => self.has_file(file) };
 //|     auto const needs_suffix = session->isIncompleteFileNamingEnabled() && !has;
-// SAFETY: the session outlives the torrent.
-let needs_suffix = unsafe { (*self.session).isIncompleteFileNamingEnabled() } && !has;
+let needs_suffix = self.session_ref().isIncompleteFileNamingEnabled() && !has;
 //|     auto const oldpath = found->filename();
 let oldpath = found.filename();
 //|     auto const newpath = needs_suffix ?
@@ -6321,8 +6320,7 @@ impl tr_torrent {
 //|     // Resume files belong to the session that holds the config dir.
 //|     if (!is_dirty() || !session->mayWriteConfigDir())
 //|     {
-        // SAFETY: session is live for the torrent's lifetime (upstream contract).
-        if !self.is_dirty() || unsafe { !(*self.session).mayWriteConfigDir() } {
+        if !self.is_dirty() || !self.session_ref().mayWriteConfigDir() {
 //|         return;
             return;
 //|     }
@@ -6483,8 +6481,7 @@ impl tr_torrent {
 //|
 //|         if (new_completeness != TR_LEECH && was_running && session->shouldFullyVerifyCompleteTorrents())
 //|         {
-            // SAFETY: session is live for the torrent's lifetime (upstream contract).
-            if new_completeness != TR_LEECH && was_running && unsafe { (*self.session).shouldFullyVerifyCompleteTorrents() } {
+            if new_completeness != TR_LEECH && was_running && self.session_ref().shouldFullyVerifyCompleteTorrents() {
 //|             tr_torrentVerify(this);
                 tr_torrentVerify(self);
 //|             return;
@@ -6927,8 +6924,8 @@ impl tr_torrent {
                 // [deviation: torrent.450]
                 tr_logAddTraceTor!(&*self, bformat!("Got {} peers from tracker", event.pex.len()));
 //|         tr_peerMgrAddPex(this, TR_PEER_FROM_TRACKER, std::data(event->pex), std::size(event->pex));
-                // SAFETY: self is the live torrent; the call re-enters it only through the swarm raw pointers, as with the old pointer signature (BUG-55b).
-                unsafe { tr_peerMgrAddPex(self as *mut tr_torrent, TR_PEER_FROM_TRACKER, &event.pex) };
+                // the call re-enters self only through the swarm raw pointers, as with the old pointer signature (BUG-55b)
+                self.add_pex(TR_PEER_FROM_TRACKER, &event.pex);
 //|         break;
                 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -7187,8 +7184,7 @@ impl tr_torrent {
 pub fn on_block_received_queued(&mut self, block: tr_block_index_t) {
 //| {
 //|     TR_ASSERT(session->am_in_session_thread());
-// SAFETY: session is the live session that owns this torrent
-TR_ASSERT!(unsafe { (*self.session).am_in_session_thread() });
+TR_ASSERT!(self.session_ref().am_in_session_thread());
 //|
 //|     if (has_block(block))
 if self.has_block(block) {
@@ -7286,8 +7282,7 @@ self.refresh_current_dir();
 if is_new_torrent {
 //|     {
 //|         if (session->shouldFullyVerifyAddedTorrents() || !is_new_torrent_a_seed())
-// SAFETY: session is the live session that owns this torrent
-if unsafe { (*self.session).shouldFullyVerifyAddedTorrents() } || !self.is_new_torrent_a_seed() {
+if self.session_ref().shouldFullyVerifyAddedTorrents() || !self.is_new_torrent_a_seed() {
 //|         {
 //|             tr_torrentVerify(this);
 tr_torrentVerify(self);
