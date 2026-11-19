@@ -137,7 +137,7 @@ test)
     printf '%s\n' "$vo" | tee -a "$log"
     return "$v"
   }
-  export -f run_group asan_verdict asan_allowed; export out log NIGHTLY root ASAN_ALLOW; export ASAN_TEST_TIMEOUT="${ASAN_TEST_TIMEOUT:-500}"
+  export -f run_group asan_verdict asan_allowed; export out log NIGHTLY root ASAN_ALLOW tgt; export ASAN_TEST_TIMEOUT="${ASAN_TEST_TIMEOUT:-500}"
   {
     # libtransmission: one process per module (a sanitizer error aborts the whole process).
     cg test --target $tgt -p libtransmission --lib -- --list 2>/dev/null | sed -n 's/: test$//p' \
