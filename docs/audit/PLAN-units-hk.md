@@ -90,6 +90,12 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Low · one run green on port · BUG-71 (done) · y · sonnet · S
 - Status (A47, D-5301): done in A47 (f16174f9, 648c0c68); amd64 run PASS 1202/0/12 on 9967d738 (`ci-logs/hk17-A47-HK17-run.log`); two spawn tests skipped by default under emulation (NOSKIP=1).
 
+### HK-18 swarm u8 speed checks one bandwidth tick wide (D-692, D-7450)
+- What: the u8-speed-down and u8-speed-up compares (`measure` in tools/swarm/scen_u8.py) used a fixed 6 s window at an arbitrary phase, which catches 12 or 13 bandwidth bursts (about 0.98 or 1.06), so the 0.10 compare was one tick wide. `measure` now samples every 20 ms and measures between burst anchors over whole ticks; tolerances 0.10 -> 0.05 (compare) and 0.80..1.12 -> 0.95..1.05 (absolute).
+- Where: `tools/swarm/scen_u8.py`, `docs/audit/batches/A68/HK-18-fixer-note.md`.
+- Low · 10/10 u8-speed-down and 5/5 u8-speed-up PASS · none · y · sonnet · S
+- Status: done in A68 (D-7450; commits 5d496c11 and 277aaa4c, cherry-picked onto A68; A68 commit `git log --grep 'A68 HK-18'`). Evidence: ci-logs/swarm-A68-HK18-runs.log, ci-logs/swarm-A68-HK18b-runs.log.
+
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
 - Low · G0 offline; GDC · HK-01 · y · sonnet · S

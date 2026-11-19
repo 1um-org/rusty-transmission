@@ -240,8 +240,10 @@ def run_pair(sw, name, body, duts=("rs1", "ref1"), peer="ref2"):
                 log("OBS DIFFERS %s: %s=%s %s=%s" % (k, a["dut"], json.dumps(va, ensure_ascii=False), b["dut"], json.dumps(vb, ensure_ascii=False)))
         for k in sorted(a.get("rates", {})):
             ra, rb = a["rates"][k]["ratio"], b.get("rates", {}).get(k, {}).get("ratio")
-            ok = rb is not None and abs(ra - rb) <= 0.10
-            cmp["checks"].append(["rate %s: |%s - %s| <= 0.10 (measured/limit)" % (k, a["dut"], b["dut"]), ok, "%s vs %s" % (ra, rb)])
+            aa, ab = a["rates"][k].get("aligned"), b.get("rates", {}).get(k, {}).get("aligned")
+            ok = rb is not None and abs(ra - rb) <= 0.05 and aa is True and ab is True
+            cmp["checks"].append(["rate %s: |%s - %s| <= 0.05 (measured/limit), both aligned" % (k, a["dut"], b["dut"]), ok,
+                                  "%s vs %s  aligned %s/%s%s" % (ra, rb, aa, ab, "" if aa and ab else "  FALLBACK: not comparable")])
         if not keys and not a.get("rates"):
             cmp["checks"].append(["observations present", False, "no observations recorded"])
         cmp["ok"] = all(x[1] for x in cmp["checks"])
@@ -709,18 +711,57 @@ def u8_queue(sw):
 
 
 # ================================================================================================ speed limits
+BW_TICK = 0.5   # libtransmission bandwidth period (BandwidthPeriod, 500 ms): the daemon releases the bytes of a period in a burst
+
+
+def tick_aligned_rate(samples, window):
+    """(rate B/s, whole ticks, edges) from [(t, bytes)] taken every few ms. Bytes arrive in bursts, one per 500 ms bandwidth
+    tick, so a window of fixed length holds 12 or 13 bursts depending on its phase (+-8% of the limit). The anchors are the
+    last samples before a burst (a burst starts after >= 0.15 s without growth, and the first anchor needs 0.15 s of quiet
+    after samples[0] too, else sample 0 could lie inside a burst and the start burst be counted only in part): the span
+    between two anchors holds whole bursts. The start is the first anchor, the end the anchor nearest to start + window; the
+    span must be a whole number of ticks and at least window/BW_TICK - 1 ticks (a stall must not shorten it silently).
+    None: no usable burst structure (the caller falls back and the measurement is marked not aligned)."""
+    edges, prev = [], None
+    last_inc = samples[0][0] if samples else None   # sample 0 counts as growth: the first edge needs 0.15 s of quiet after it
+    for t, b in samples:
+        if prev is not None and b > prev[1]:
+            if t - last_inc >= 0.15:
+                edges.append(prev)
+            last_inc = t
+        prev = (t, b)
+    if len(edges) < 3:
+        return None
+    start = edges[0]
+    end = min(edges[1:], key=lambda e: abs((e[0] - start[0]) - window))
+    ticks = round((end[0] - start[0]) / BW_TICK)
+    if ticks < window / BW_TICK - 1 or abs((end[0] - start[0]) - ticks * BW_TICK) > 0.15:
+        return None
+    return (end[1] - start[1]) / (end[0] - start[0]), ticks, len(edges)
+
+
 def measure(d, ih, field, window, settle):
-    """Rate of `field` (downloaded_ever / uploaded_ever) of torrent ih in bytes/s over `window` seconds after `settle`."""
+    """Rate of `field` (downloaded_ever / uploaded_ever) of torrent ih in bytes/s over `window` seconds after `settle`,
+    measured over a whole number of bandwidth ticks (tick_aligned_rate); the same code for both daemons.
+    Returns (rate, percent_done, rate_download, rate_upload, aligned); aligned False = plain-window fallback."""
     time.sleep(settle)
+    samples = []
     t = tget(d, ih, [field, "percent_done", "rate_download", "rate_upload"])
-    t0, b0 = now(), t[field]
-    end = t0 + window
-    t1, b1 = t0, b0
-    while now() < end:
-        time.sleep(0.25)
+    end = now() + window + 1.0   # one extra second: room to find an end anchor at or after the window
+    while True:
         t = tget(d, ih, [field, "percent_done", "rate_download", "rate_upload"])
-        t1, b1 = now(), t[field]
-    return (b1 - b0) / (t1 - t0), t["percent_done"], t["rate_download"], t["rate_upload"]
+        tn = now()
+        samples.append((tn, t[field]))
+        if tn >= end:
+            break
+        time.sleep(0.02)
+    t0, b0 = samples[0]
+    plain_end = [x for x in samples if x[0] <= t0 + window][-1]
+    al = tick_aligned_rate(samples, window)
+    rate = al[0] if al else (plain_end[1] - b0) / (plain_end[0] - t0)
+    log("[%s] measure %s: aligned=%s plain=%.0f B/s" % (d.name, field, "%.0f B/s over %d ticks (%d edges)" % al if al else "none (FALLBACK)",
+                                                          (plain_end[1] - b0) / (plain_end[0] - t0)))
+    return rate, t["percent_done"], t["rate_download"], t["rate_upload"], al is not None
 
 
 def body_speed(c, direction):
@@ -777,13 +818,15 @@ def body_speed(c, direction):
     for name, setup, want in phases:
         reset_limits()
         setup()
-        rate, _pd, rd, ru = measure(d, ih, field, 6.0, 4.0)
+        rate, _pd, rd, ru, aligned = measure(d, ih, field, 6.0, 4.0)
         pd = tget(leecher, ih, ["percent_done"])["percent_done"]
         ratio = rate / (want * 1000)
-        res[name] = {"limit_kBps": want, "measured_kBps": round(rate / 1000, 1), "ratio": round(ratio, 3),
+        res[name] = {"limit_kBps": want, "measured_kBps": round(rate / 1000, 1), "ratio": round(ratio, 3), "aligned": aligned,
                      "rate_field_kBps": round((rd if direction == "down" else ru) / 1000, 1)}
-        c.check("%s %s: measured %.0f kB/s within 80..112%% of the %d kB/s limit" % (direction, name, rate / 1000, want),
-                0.80 <= ratio <= 1.12 and pd < 1, "ratio=%.3f percent_done=%s" % (ratio, pd))
+        c.check("%s %s: measured %.0f kB/s within 95..105%% of the %d kB/s limit" % (direction, name, rate / 1000, want),
+                0.95 <= ratio <= 1.05 and pd < 1, "ratio=%.3f percent_done=%s" % (ratio, pd))
+        c.check("%s %s: measurement tick-aligned (no fallback to the plain window)" % (direction, name), aligned,
+                "" if aligned else "no burst structure found: the plain-window rate (+-8%% phase artefact) was used")
         c.say("%s %s: limit %d kB/s measured %.1f kB/s (ratio %.3f)" % (direction, name, want, rate / 1000, ratio))
     c.info("rates", res)
     c.res["rates"] = res
