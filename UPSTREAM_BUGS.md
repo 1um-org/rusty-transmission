@@ -674,7 +674,7 @@ CORRECTION UB-web-002 | rust path is crates/libtransmission/src/web.rs (parts re
 
 ## UB-peer_mgr_wishlist-001
 - upstream: libtransmission/peer-mgr-wishlist.cc:199 (and :202)
-- rust: crates/libtransmission/src/peer_mgr_wishlist.rs | 517 (anchor: `// [upstream-bug: UB-peer_mgr_wishlist-001]`, above `it_b_end = ...` in `requested_block_span`)
+- rust: crates/libtransmission/src/peer_mgr_wishlist.rs | 378 (anchor: `// [upstream-bug: UB-peer_mgr_wishlist-001]`, above `it_b_end = ...` in `requested_block_span`)
 - kind: ub-memory
 - what: `*std::prev(it_b_end)` and `*it_b_begin` dereference the last and first elements of `unrequested`, which is empty when every block of the candidate was already requested.
 - why-bug: dereferencing an end iterator of an empty set is undefined behaviour; the loop in `requested_block_span` can reach an empty candidate on its second and later iterations.

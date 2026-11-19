@@ -2190,6 +2190,7 @@ let session: *mut tr_session = (*tor_in).session;
 //|               tor_in->swarm_is_all_upload_only_.observe([this](tr_torrent* /*tor*/) { on_swarm_is_all_upload_only(); }),
 (*this_ptr).tags_[7] = (*tor_in).swarm_is_all_upload_only_.observe(Box::new(move |_: (tr_torrent_id_t,)| (*this_ptr).on_swarm_is_all_upload_only()));
 // RW-14: the wishlist follows the torrent's signals through the swarm (it observed them itself before)
+// [deviation: peer_mgr.667] RW-14: wishlist reached by direct wishlist_notify calls; its four torrent-signal handlers are registered here, at swarm construction
 (*this_ptr).tags_[8] = (*tor_in).files_wanted_changed_.observe(Box::new(move |_: (*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, bool)| (*this_ptr).wishlist_notify(|w, med| w.on_files_wanted_changed(med))));
 (*this_ptr).tags_[9] = (*tor_in).priority_changed_.observe(Box::new(move |_: (*mut tr_torrent, *const tr_file_index_t, tr_file_index_t, tr_priority_t)| (*this_ptr).wishlist_notify(|w, med| w.on_priority_changed(med))));
 (*this_ptr).tags_[10] = (*tor_in).sequential_download_changed_.observe(Box::new(move |_: (*mut tr_torrent, bool)| (*this_ptr).wishlist_notify(|w, med| w.on_sequential_download_changed(med))));

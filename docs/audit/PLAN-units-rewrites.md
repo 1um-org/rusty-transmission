@@ -104,6 +104,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `Wishlist { candidates, salter }` with plain `on_*` methods called where the swarm emits today, `next(&mut self, med: &dyn Mediator, n, has_piece)`, `upkeep(&mut self, med)`; delete 15 observables and 24 forwarders; test fixture helpers `make_mediator`, `set_spans`, `run_n`, `get_spans` with every test name, input and `EXPECT_*` kept.
 - Where: `peer_mgr_wishlist.rs:640-1160`; `peer_mgr.rs:1999-2100, 3330-3590`; `tests/peer_mgr_wishlist_test.rs` (4778 lines).
 - Medium · 41 wishlist tests (pass counts per test equal; mutation check), GS, GM(wishlist test) · BUG-03, UNS-08 · n (peer_mgr.rs) · sonnet · M
+- Status (A59): done (D-6530)
 
 ### RW-15a peer_mgr ownership: manager-owned swarms (peer-mgr R1 stage 1)
 - Design: `tr_peerMgr` owns `HashMap<tr_torrent_id_t, Swarm>`; torrent refers to its swarm by id; `remove_swarm(id)` after doomed (PM-B1 shape kept); swarm holds no back-pointers.
