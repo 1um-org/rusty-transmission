@@ -1,0 +1,53 @@
+args: -si
+exit: 0
+--- stdout
+VERSION
+  Daemon version: 4.1.4 (abcdef)
+  RPC version: 18
+  RPC minimum version: 14
+
+CONFIG
+  Configuration directory: /config/dir
+  Download directory: /downloads
+  Listen port: 51413
+  Port forwarding enabled: Yes
+  µTP enabled: Yes
+  Distributed hash table enabled: Yes
+  Local peer discovery enabled: No
+  Peer exchange allowed: Yes
+  Encryption: preferred
+
+LIMITS
+  Peer limit: 200
+  Default seed ratio limit: Unlimited
+  Default idle seeding time limit: Unlimited
+  Upload speed limit: 100 kB/s (Enabled limit: 100 kB/s; Disabled turtle limit: 50 kB/s)
+  Download speed limit: Unlimited (Disabled limit: 100 kB/s; Disabled turtle limit: 50 kB/s)
+  Turtle schedule: 09:00 - 17:00  Sun Mon Tue Wed Thu Fri Sat 
+
+MISC
+  Autostart added torrents: Yes
+  Delete automatically added torrents: No
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 32
+Content-Type: application/x-www-form-urlencoded
+
+{"method":"session-get","tag":1}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 32
+Content-Type: application/x-www-form-urlencoded
+
+{"method":"session-get","tag":1}
+---

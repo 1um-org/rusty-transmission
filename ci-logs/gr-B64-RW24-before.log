@@ -1,0 +1,14 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running tests/rw24_remote_golden.rs (target/linux/debug/build/utils/7bb3ba7f98bb7bd0/out/rw24_remote_golden-7bb3ba7f98bb7bd0)
+
+running 7 tests
+test golden_list ... ok
+test golden_list_json ... ok
+test golden_session_info ... ok
+test golden_session_set_and_auth ... ok
+test golden_session_stats ... ok
+test golden_torrent_info ... ok
+test golden_torrent_info_files_peers_trackers ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+

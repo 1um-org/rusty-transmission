@@ -63,10 +63,6 @@ System OpenSSL 3 (`libcrypto` + `libssl`) via pkg-config, `links = "crypto"` (D-
 Macros: `EVP_MD_CTX_create/destroy` and `ERR_load_crypto_strings` are function-like macros in C (aliases of `EVP_MD_CTX_new/free` and `OPENSSL_init_crypto(OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL)`); bindgen cannot expose them, so call the underlying functions.
 Smoke tests: SHA-1 of "abc", `RAND_bytes`, `X509_free(NULL)` no-op, `d2i_X509` on garbage returns null.
 
-## tr-curl-sys
-
-System libcurl (OpenSSL flavour) via pkg-config; it has no `links` key since RW-09 (B60): the `curl` crate's `curl-sys` declares `links = "curl"` and cargo allows one per graph, both link the same system libcurl. libtransmission's web layer now uses the `curl` crate; this crate stays for the `tr_net_init_mgr` global init (utils.rs) and `crates/utils/src/remote.rs` until RW-24. Enums are bound as plain consts without enum-name prefix (`CURLE_OK`, `CURLOPT_URL`, ...; `CURLOPT_*` are `CURLoption` u32 values, cast with `as _` for the variadic `curl_easy_setopt`). Bindings: `curl_easy_{cleanup,getinfo,init,pause,perform,reset,setopt,strerror}`, `curl_global_{init,cleanup}`, `curl_multi_{add_handle,cleanup,info_read,init,perform,remove_handle,wait}`, `curl_share_{init,cleanup,setopt}`, `curl_slist_{append,free_all}`, `curl_version`, `curl_version_info`; types `CURL`, `CURLM`, `CURLSH`, `CURLcode`, `CURLMcode`, `CURLSHcode`, `CURLMsg`, `curl_slist`, `curl_socket_t`, `curl_version_info_data`, callbacks; consts `CURLE_*`, `CURLOPT_*`, `CURLINFO_*`, `CURLM_OK`, `CURLMSG_DONE`, `CURLPAUSE_CONT`, `CURLSHE_OK`, `CURLSHOPT_SHARE`, `CURL_GLOBAL_*`, `CURL_LOCK_DATA_*`, `CURL_IPRESOLVE_*`, `CURL_HTTP_VERSION_1_1`, `CURL_NETRC_OPTIONAL`, `CURL_WRITEFUNC_PAUSE`, `CURLVERSION_NOW`, `CURLAUTH_ANY`. `curl_easy_setopt/getinfo` are variadic; bindgen emits `extern "C" fn(.., ...)`, callable directly.
-
 ## tr-libutp-sys, tr-dht-sys, tr-libnatpmp-sys, tr-miniupnpc-sys
 
 All four build from `upstream/third-party/` in OUT_DIR with the files/defines of upstream's CMake targets; they contain no logic.

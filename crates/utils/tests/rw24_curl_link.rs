@@ -1,5 +1,6 @@
+// RW-24: re-homed from crates/tr-curl-sys/tests/link.rs (the crate was removed); same assertions, on the curl-sys bindings.
+use curl_sys::*;
 use std::ffi::CStr;
-use tr_curl_sys::*;
 
 #[test]
 fn global_init_easy_init_and_version() {

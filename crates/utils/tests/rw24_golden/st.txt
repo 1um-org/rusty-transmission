@@ -1,0 +1,39 @@
+args: -st
+exit: 0
+--- stdout
+
+CURRENT SESSION
+  Uploaded:   999 B
+  Downloaded: 123.5 MB
+  Ratio:      0.00
+  Duration:   59 seconds (59 seconds)
+
+TOTAL
+  Started 12 times
+  Uploaded:   1.50 kB
+  Downloaded: 4.70 GB
+  Ratio:      0.00
+  Duration:   1 hour (3600 seconds)
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 34
+Content-Type: application/x-www-form-urlencoded
+
+{"method":"session-stats","tag":2}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 34
+Content-Type: application/x-www-form-urlencoded
+
+{"method":"session-stats","tag":2}
+---

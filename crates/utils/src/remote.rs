@@ -44,7 +44,7 @@ use std::collections::BTreeSet;
 // [no-equivalent: #include of C++ standard library]
 //|
 //| #include <curl/curl.h>
-use tr_curl_sys::*;
+use curl::easy::{Auth, Easy2, Handler, InfoType, List, NetRc, WriteError};
 //|
 //| #include <fmt/chrono.h>
 // [no-equivalent: #include of a C++ library; formatting is done by bformat!/bprint!/beprint! (libraries.md)]
@@ -1542,15 +1542,12 @@ const _: () = assert!(ListKeys[ListKeys.len().wrapping_sub(1)] != TR_KEY_NONE);
 //|
 //| [[nodiscard]] size_t write_func(void* ptr, size_t size, size_t nmemb, void* vbuf)
 //| {
-// SAFETY: libcurl calls this callback with ptr valid for size * nmemb bytes and the user-data pointer registered through curl_easy_setopt, which stays live for the whole transfer.
-unsafe extern "C" fn write_func(ptr: *mut c_void, size: usize, nmemb: usize, vbuf: *mut c_void) -> usize {
+// [deviation: remote.651] the curl crate's Handler::write hands the received bytes as a slice and the buffer as `&mut`, so no pointers or user data are passed (RW-24).
+fn write_func(ptr: &[u8], vbuf: &mut Vec<u8>) -> usize {
 //|     auto const n_bytes = size * nmemb;
-    let n_bytes = size.wrapping_mul(nmemb);
+    let n_bytes = ptr.len();
 //|     static_cast<std::string*>(vbuf)->append(static_cast<char const*>(ptr), n_bytes);
-    // SAFETY: vbuf is the Vec<u8> registered as this callback's user data; it is live for the whole transfer.
-    let buf = unsafe { &mut *(vbuf as *mut Vec<u8>) };
-    // SAFETY: libcurl passes ptr to n_bytes readable bytes for the duration of this callback.
-    buf.extend_from_slice(unsafe { shim::slice_from_raw_parts(ptr as *const u8, n_bytes) });
+    vbuf.extend_from_slice(ptr);
 //|     return n_bytes;
     return n_bytes;
 //| }
@@ -1613,8 +1610,8 @@ mod header_utils {
 //| // in case the server gives back a 409
 //| [[nodiscard]] size_t parse_response_header(void* ptr, size_t size, size_t nmemb, void* vconfig)
 //| {
-// SAFETY: libcurl calls this callback with ptr valid for size * nmemb bytes and the user-data pointer registered through curl_easy_setopt, which stays live for the whole transfer.
-unsafe extern "C" fn parse_response_header(ptr: *mut c_void, size: usize, nmemb: usize, vconfig: *mut c_void) -> usize {
+// [deviation: remote.651] the curl crate's Handler::header hands the header line as a slice; the session id and network style live in a HeaderState owned by the handler and are copied back into RemoteConfig after the transfer (RW-24).
+fn parse_response_header(ptr: &[u8], config: &mut HeaderState) -> usize {
 //|     using namespace header_utils;
     use header_utils::*;
 //|     static auto const session_id_header = tr_strlower(TR_RPC_SESSION_ID_HEADER);
@@ -1623,12 +1620,9 @@ unsafe extern "C" fn parse_response_header(ptr: *mut c_void, size: usize, nmemb:
     static rpc_version_header: std::sync::LazyLock<Vec<u8>> = std::sync::LazyLock::new(|| tr_strlower(TR_RPC_RPC_VERSION_HEADER));
 //|
 //|     auto& config = *static_cast<RemoteConfig*>(vconfig);
-    // SAFETY: vconfig is the RemoteConfig registered as this callback's user data; it outlives the transfer.
-    let mut config = unsafe { &mut *(vconfig as *mut RemoteConfig) };
 //|
 //|     auto const line = std::string_view{ static_cast<char const*>(ptr), size * nmemb };
-    // SAFETY: libcurl passes ptr to size * nmemb readable bytes for the duration of this callback.
-    let line = unsafe { shim::slice_from_raw_parts(ptr as *const u8, size.wrapping_mul(nmemb)) };
+    let line = ptr;
 //|
 //|     if (auto const parsed = parse_header(line))
 //|     {
@@ -1659,6 +1653,38 @@ unsafe extern "C" fn parse_response_header(ptr: *mut c_void, size: usize, nmemb:
 //|     return std::size(line);
     return line.len();
 //| }
+}
+/// What the response header callback writes: the C++ callback wrote `config.session_id` and `config.network_style` through a pointer during the transfer.
+struct HeaderState {
+    session_id: Vec<u8>,
+    network_style: Style,
+}
+/// The curl handler for one request: body buffer, header state, and libcurl's default `-V` trace output.
+struct Collector {
+    buf: Vec<u8>,
+    headers: HeaderState,
+}
+impl Handler for Collector {
+    fn write(&mut self, data: &[u8]) -> Result<usize, WriteError> {
+        Ok(write_func(data, &mut self.buf))
+    }
+    fn header(&mut self, data: &[u8]) -> bool {
+        parse_response_header(data, &mut self.headers);
+        true
+    }
+    // libcurl's own default trace (CURLOPT_VERBOSE without a debug function): text, header in and header out, no body data.
+    fn debug(&mut self, kind: InfoType, data: &[u8]) {
+        use std::io::Write;
+        let prefix: &[u8] = match kind {
+            InfoType::Text => b"* ",
+            InfoType::HeaderIn => b"< ",
+            InfoType::HeaderOut => b"> ",
+            _ => return,
+        };
+        let mut err = std::io::stderr().lock();
+        let _ = err.write_all(prefix);
+        let _ = err.write_all(data);
+    }
 }
 //|
 //| [[nodiscard]] std::string get_status_string(tr_variant::Map const& t)
@@ -4469,59 +4495,46 @@ mod flush_utils {
     use libtransmission::shim;
 //| CURL* tr_curl_easy_init(std::string* writebuf, RemoteConfig& config)
 //| {
-    // [deviation: remote.651] `RemoteConfig& config` is a raw `*mut RemoteConfig`: curl's header callback writes through the pointer registered here during curl_easy_perform, so no `&mut` may be held (D-070); `std::string* writebuf` is the plain pointer form.
-    pub fn tr_curl_easy_init(writebuf: *mut Vec<u8>, config: *mut RemoteConfig) -> *mut CURL {
-        // SAFETY: config is the live RemoteConfig the caller registers as header user data; it is only read here, before any transfer runs.
-        let cfg = unsafe { &*config };
+    // [deviation: remote.651] `RemoteConfig& config` is read-only here (the header callback keeps its own HeaderState), and `std::string* writebuf` is the handler's own buffer: the handle is a curl crate `Easy2<Collector>` that frees itself and its header list on drop (RW-24).
+    pub fn tr_curl_easy_init(config: &RemoteConfig) -> Easy2<Collector> {
+        let cfg = config;
 //|     CURL* curl = curl_easy_init();
-        // SAFETY: curl_easy_init has no preconditions.
-        let curl = unsafe { curl_easy_init() };
+        let mut curl = Easy2::new(Collector { buf: Vec::new(), headers: HeaderState { session_id: cfg.session_id.clone(), network_style: cfg.network_style } });
 //|     (void)curl_easy_setopt(curl, CURLOPT_USERAGENT, fmt::format("{:s}/{:s}", MyName, LONG_VERSION_STRING).c_str());
         // [deviation: remote.350]
-        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_USERAGENT takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_USERAGENT, shim::c_str(&bformat!("{}/{}", shim::B(MyName), shim::B(LONG_VERSION_STRING))).as_ptr()) };
+        let _ = curl.useragent(&String::from_utf8_lossy(&bformat!("{}/{}", shim::B(MyName), shim::B(LONG_VERSION_STRING))));
 //|     (void)curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_func);
-        // SAFETY: libcurl calls this callback with ptr valid for size * nmemb bytes and the user-data pointer registered through curl_easy_setopt, which stays live for the whole transfer.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_func as unsafe extern "C" fn(*mut c_void, usize, usize, *mut c_void) -> usize) };
+        // [no-equivalent: Collector::write is the write function]
 //|     (void)curl_easy_setopt(curl, CURLOPT_WRITEDATA, writebuf);
-        // SAFETY: curl is the live handle from curl_easy_init; writebuf is the caller's live std::string buffer, which write_func casts back and appends to during the transfer; the caller touches it only after curl_easy_perform returns (D-070).
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_WRITEDATA, writebuf as *mut c_void) };
+        // [no-equivalent: Collector::buf is the write data]
 //|     (void)curl_easy_setopt(curl, CURLOPT_HEADERDATA, &config);
-        // SAFETY: curl is the live handle from curl_easy_init; config is the caller's live RemoteConfig, which parse_response_header casts back and writes during the transfer; no reference to it is used while the transfer runs (D-070).
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HEADERDATA, config as *mut c_void) };
+        // [no-equivalent: Collector::headers is the header data]
 //|     (void)curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, parse_response_header);
-        // SAFETY: libcurl calls this callback with ptr valid for size * nmemb bytes and the user-data pointer registered through curl_easy_setopt, which stays live for the whole transfer.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, parse_response_header as unsafe extern "C" fn(*mut c_void, usize, usize, *mut c_void) -> usize) };
+        // [no-equivalent: Collector::header is the header function]
 //|     (void)curl_easy_setopt(curl, CURLOPT_POST, 1);
         // [upstream-bug: UB-remote-350]
-        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_POST takes a long and the value is passed as an i64.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_POST, 1i64) };
+        let _ = curl.post(true);
 //|     (void)curl_easy_setopt(curl, CURLOPT_NETRC, CURL_NETRC_OPTIONAL);
         // [upstream-bug: UB-remote-350]
-        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_NETRC takes a long and the value is passed as an i64.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_NETRC, CURL_NETRC_OPTIONAL as i64) };
+        let _ = curl.netrc(NetRc::Optional);
 //|     (void)curl_easy_setopt(curl, CURLOPT_HTTPAUTH, CURLAUTH_ANY);
         // [upstream-bug: UB-remote-350]
         // [deviation: remote.361]
-        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_HTTPAUTH takes a long and the value is passed as an i64.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HTTPAUTH, !(1i64 << 4)) };
+        let _ = curl.http_auth(Auth::new().auto(true));
 //|     (void)curl_easy_setopt(curl, CURLOPT_VERBOSE, config.debug);
         // [upstream-bug: UB-remote-350]
-        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_VERBOSE takes a long and the value is passed as an i64.
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_VERBOSE, cfg.debug as i64) };
+        let _ = curl.verbose(cfg.debug);
 //|     (void)curl_easy_setopt(
 //|         curl,
 //|         CURLOPT_ENCODING,
 //|         ""); /* "" tells curl to fill in the blanks with what it was compiled to support */
-        // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_ACCEPT_ENCODING takes a NUL-terminated string, here a C literal (libcurl copies it).
-        let _ = unsafe { curl_easy_setopt(curl, CURLOPT_ACCEPT_ENCODING, c"".as_ptr()) };
+        let _ = curl.accept_encoding("");
 //|
 //|     if (auto const& str = config.unix_socket_path; !std::empty(str))
 //|     {
         { let str = &cfg.unix_socket_path; if !str.is_empty() {
 //|         (void)curl_easy_setopt(curl, CURLOPT_UNIX_SOCKET_PATH, str.c_str());
-            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_UNIX_SOCKET_PATH takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
-            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_UNIX_SOCKET_PATH, shim::c_str(str).as_ptr()) };
+            let _ = curl.unix_socket_path(Some(std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(str))));
 //|     }
         } }
 //|
@@ -4529,8 +4542,11 @@ mod flush_utils {
 //|     {
         { let str = &cfg.netrc; if !str.is_empty() {
 //|         (void)curl_easy_setopt(curl, CURLOPT_NETRC_FILE, str.c_str());
-            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_NETRC_FILE takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
-            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_NETRC_FILE, shim::c_str(str).as_ptr()) };
+            // The curl crate has no CURLOPT_NETRC_FILE setter: this is the one remaining raw setopt.
+            if let Ok(path) = std::ffi::CString::new(str.clone()) {
+                // SAFETY: curl.raw() is the live easy handle owned by `curl`; CURLOPT_NETRC_FILE takes a NUL-terminated string, which `path` holds for this statement (libcurl copies it).
+                let _ = unsafe { curl_sys::curl_easy_setopt(curl.raw(), curl_sys::CURLOPT_NETRC_FILE, path.as_ptr()) };
+            }
 //|     }
         } }
 //|
@@ -4538,8 +4554,12 @@ mod flush_utils {
 //|     {
         { let str = &cfg.auth; if !str.is_empty() {
 //|         (void)curl_easy_setopt(curl, CURLOPT_USERPWD, str.c_str());
-            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_USERPWD takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
-            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_USERPWD, shim::c_str(str).as_ptr()) };
+            // CURLOPT_USERPWD is "user:password", split at the first ':' as libcurl does.
+            let mut parts = str.splitn(2, |&c| c == b':');
+            let _ = curl.username(&String::from_utf8_lossy(parts.next().unwrap_or_default()));
+            if let Some(pw) = parts.next() {
+                let _ = curl.password(&String::from_utf8_lossy(pw));
+            }
 //|     }
         } }
 //|
@@ -4550,14 +4570,12 @@ mod flush_utils {
 //|         // do not verify subject/hostname
 //|         (void)curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0);
             // [upstream-bug: UB-remote-350]
-            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_SSL_VERIFYHOST takes a long and the value is passed as an i64.
-            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 0i64) };
+            let _ = curl.ssl_verify_host(false);
 //|
 //|         // since most certs will be self-signed, do not verify against CA
 //|         (void)curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0);
             // [upstream-bug: UB-remote-350]
-            // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_SSL_VERIFYPEER takes a long and the value is passed as an i64.
-            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0i64) };
+            let _ = curl.ssl_verify_peer(false);
 //|     }
         }
 //|
@@ -4568,15 +4586,13 @@ mod flush_utils {
             // [deviation: remote.351]
             let h = bformat!("{}: {}", shim::B(TR_RPC_SESSION_ID_HEADER), shim::B(str));
 //|         auto* const custom_headers = curl_slist_append(nullptr, h.c_str());
-            // SAFETY: a null list starts a new slist; the header string is a live NUL-terminated copy.
-            let custom_headers = unsafe { curl_slist_append(std::ptr::null_mut(), shim::c_str(&h).as_ptr()) };
+            let mut custom_headers = List::new();
+            let _ = custom_headers.append(&String::from_utf8_lossy(&h));
 //|
 //|         (void)curl_easy_setopt(curl, CURLOPT_HTTPHEADER, custom_headers);
-            // SAFETY: curl is the live handle from curl_easy_init; custom_headers is the live curl_slist built above, which libcurl does not copy: it is freed by tr_curl_easy_cleanup after curl_easy_cleanup.
-            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_HTTPHEADER, custom_headers) };
+            let _ = curl.http_headers(custom_headers);
 //|         (void)curl_easy_setopt(curl, CURLOPT_PRIVATE, custom_headers);
-            // SAFETY: curl is the live handle from curl_easy_init; custom_headers is stored only as an opaque pointer that tr_curl_easy_cleanup reads back through CURLINFO_PRIVATE; libcurl never dereferences it.
-            let _ = unsafe { curl_easy_setopt(curl, CURLOPT_PRIVATE, custom_headers as *mut c_void) };
+            // [no-equivalent: the curl crate owns the header list and frees it with the handle]
 //|     }
         } }
 //|
@@ -4587,31 +4603,25 @@ mod flush_utils {
 //|
 //| void tr_curl_easy_cleanup(CURL* curl)
 //| {
-    pub fn tr_curl_easy_cleanup(curl: *mut CURL) {
+    pub fn tr_curl_easy_cleanup(curl: Easy2<Collector>) {
 //|     struct curl_slist* custom_headers = nullptr;
-        let mut custom_headers: *mut curl_slist = std::ptr::null_mut();
+        // [no-equivalent: the header list belongs to the curl crate handle]
 //|     curl_easy_getinfo(curl, CURLINFO_PRIVATE, &custom_headers);
-        // SAFETY: curl is a live easy handle; CURLINFO_PRIVATE writes a pointer into the out parameter.
-        unsafe { curl_easy_getinfo(curl, CURLINFO_PRIVATE, &mut custom_headers as *mut *mut curl_slist) };
+        // [no-equivalent: see above]
 //|
 //|     curl_easy_cleanup(curl);
-        // SAFETY: curl is the live easy handle owned by the caller, not used after this call.
-        unsafe { curl_easy_cleanup(curl) };
+        drop(curl);
 //|
 //|     if (custom_headers != nullptr)
 //|     {
-        if !custom_headers.is_null() {
 //|         curl_slist_free_all(custom_headers);
-            // SAFETY: custom_headers is the slist returned by curl_slist_append in tr_curl_easy_init.
-            unsafe { curl_slist_free_all(custom_headers) };
 //|     }
-        }
 //| }
     }
 //|
 //| [[nodiscard]] long get_timeout_secs(std::string_view req)
 //| {
-    pub fn get_timeout_secs(req: &[u8]) -> i64 {
+    pub fn get_timeout_secs(req: &[u8]) -> u64 {
 //|     if (tr_strv_contains(req, R"("method":"blocklist-update")") || tr_strv_contains(req, R"("method":"blocklist_update")"))
 //|     {
         if tr_strv_contains(req, *b"\"method\":\"blocklist-update\"") || tr_strv_contains(req, *b"\"method\":\"blocklist_update\"") {
@@ -4637,19 +4647,16 @@ fn flush(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig)
 fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut RemoteConfig, allow_retry: bool) -> c_int {
 //|     using namespace flush_utils;
     use flush_utils::*;
-    // [deviation: remote.357] `config` is kept as a raw pointer for the rest of flush: curl's header callback writes through it during curl_easy_perform while this frame is still live (D-070).
-    let cfg: *mut RemoteConfig = config;
+    // [deviation: remote.357] the header callback no longer writes through `config` during the transfer (its HeaderState is copied back after curl_easy_perform), so `config` stays a plain `&mut` (RW-24).
     // SAFETY: rpcurl is the NUL-terminated URL argument, live for the whole call.
     let rpcurl_sv = unsafe { shim::strings::cstr_to_sv(rpcurl) };
 //|
 //|     api_compat::convert(*var, config.network_style);
-    // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
-    libtransmission::api_compat::convert(var, unsafe { (*cfg).network_style });
+    libtransmission::api_compat::convert(var, config.network_style);
 //|     auto const payload = tr_variant_serde::json().compact().to_string(*var);
     let payload = libtransmission::variant::tr_variant_serde::json().compact().to_string(var);
 //|     auto const scheme = config.use_ssl ? "https"sv : "http"sv;
-    // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
-    let scheme: &[u8] = if unsafe { (*cfg).use_ssl } { sv!("https") } else { sv!("http") };
+    let scheme: &[u8] = if config.use_ssl { sv!("https") } else { sv!("http") };
 //|     auto const rpcurl_http = fmt::format("{:s}://{:s}", scheme, rpcurl);
     // [deviation: remote.352]
     let rpcurl_http = bformat!("{}://{}", shim::B(scheme), shim::B(rpcurl_sv));
@@ -4657,23 +4664,20 @@ fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut Remot
 //|     auto buf = std::string{};
     let mut buf: Vec<u8> = Vec::new();
 //|     auto* curl = tr_curl_easy_init(&buf, config);
-    let mut curl = flush_utils::tr_curl_easy_init(&mut buf, cfg);
+    // `easy` is the live handle while it is configured and run; it moves into `curl` (an Option, as the C++ pointer) once the transfer is done.
+    let mut easy = flush_utils::tr_curl_easy_init(config);
+    let mut curl: Option<Easy2<Collector>>;
 //|     (void)curl_easy_setopt(curl, CURLOPT_URL, rpcurl_http.c_str());
-    // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_URL takes a NUL-terminated string, which is the shim::c_str copy that lives for this statement (libcurl copies it).
-    let _ = unsafe { curl_easy_setopt(curl, CURLOPT_URL, shim::c_str(&rpcurl_http).as_ptr()) };
+    let _ = easy.url(&String::from_utf8_lossy(&rpcurl_http));
 //|     (void)curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload.c_str());
-    // [deviation: remote.362] CURLOPT_POSTFIELDS does not copy the data, so the NUL-terminated copy is bound to a local that lives until curl_easy_perform returns.
-    let payload_c = shim::c_str(&payload);
-    // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_POSTFIELDS takes a NUL-terminated buffer that libcurl does not copy: payload_c stays live until curl_easy_perform returns.
-    let _ = unsafe { curl_easy_setopt(curl, CURLOPT_POSTFIELDS, payload_c.as_ptr()) };
+    // [deviation: remote.362] post_fields_copy hands libcurl its own copy of the payload (with the size set), so no buffer has to outlive curl_easy_perform.
+    let _ = easy.post_fields_copy(&payload);
 //|     (void)curl_easy_setopt(curl, CURLOPT_TIMEOUT, get_timeout_secs(payload));
-    // SAFETY: curl is the live handle from curl_easy_init; CURLOPT_TIMEOUT takes a long and the value is passed as an i64.
-    let _ = unsafe { curl_easy_setopt(curl, CURLOPT_TIMEOUT, flush_utils::get_timeout_secs(&payload)) };
+    let _ = easy.timeout(std::time::Duration::from_secs(flush_utils::get_timeout_secs(&payload)));
 //|
 //|     if (config.debug)
 //|     {
-    // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
-    if unsafe { (*cfg).debug } {
+    if config.debug {
 //|         fmt::print(stderr, "posting:\n--------\n{:s}\n--------\n", payload);
         // [deviation: remote.353]
         beprint!("posting:\n--------\n{}\n--------\n", shim::B(&payload));
@@ -4684,13 +4688,17 @@ fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut Remot
     let mut status: c_int = libc::EXIT_SUCCESS;
 //|     if (auto const res = curl_easy_perform(curl); res != CURLE_OK)
 //|     {
-    // SAFETY: curl is the live handle from curl_easy_init and the registered user data outlives the transfer.
-    { let res = unsafe { curl_easy_perform(curl) }; if res != CURLE_OK {
+    { let res = easy.perform();
+      // what the header callback saw (session id, RPC version) is copied back before anything below reads `config`
+      config.session_id = easy.get_ref().headers.session_id.clone();
+      config.network_style = easy.get_ref().headers.network_style;
+      buf = std::mem::take(&mut easy.get_mut().buf);
+      curl = Some(easy);
+      if let Err(res) = res {
 //|         fmt::print(stderr, "Unable to send request to '{}': {}\n", rpcurl_http, curl_easy_strerror(res));
         // [deviation: remote.354]
-        // SAFETY: curl_easy_strerror returns a static NUL-terminated string.
-        let strerror = unsafe { shim::strings::cstr_to_sv(curl_easy_strerror(res)) };
-        beprint!("Unable to send request to '{}': {}\n", shim::B(&rpcurl_http), shim::B(strerror));
+        let strerror = res.description();
+        beprint!("Unable to send request to '{}': {}\n", shim::B(&rpcurl_http), strerror);
 //|         status |= EXIT_FAILURE;
         status |= libc::EXIT_FAILURE;
 //|     }
@@ -4699,10 +4707,9 @@ fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut Remot
 //|     {
     else {
 //|         long response;
-        let mut response: i64 = 0;
+        let mut response: u32 = 0;
 //|         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &response);
-        // SAFETY: curl is the live easy handle; CURLINFO_RESPONSE_CODE writes a long into response.
-        unsafe { curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &mut response as *mut i64) };
+        response = curl.as_ref().map_or(0, |c| c.response_code().unwrap_or(0));
 //|
 //|         switch (response)
 //|         {
@@ -4710,8 +4717,7 @@ fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut Remot
 //|         case 200:
             200 => {
 //|             status |= process_response(rpcurl, buf, config);
-                // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
-                status |= process_response(rpcurl_sv, &buf, unsafe { &mut *cfg });
+                status |= process_response(rpcurl_sv, &buf, config);
 //|             break;
                 // [no-equivalent: trailing break; the match arm ends the case]
             }
@@ -4720,8 +4726,7 @@ fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut Remot
             204 => {
 //|             if (!config.json)
 //|             {
-                // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
-                if !(unsafe { (*cfg).json }) {
+                if !config.json {
 //|                 fmt::print("{:s} acknowledged notification\n", rpcurl);
                     // [deviation: remote.355]
                     bprint!("{} acknowledged notification\n", shim::B(rpcurl_sv));
@@ -4737,14 +4742,12 @@ fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut Remot
 //|             // pulled the new session id from this response's headers.
 //|             // Build a new CURL* and try again
 //|             tr_curl_easy_cleanup(curl);
-                flush_utils::tr_curl_easy_cleanup(curl);
+                if let Some(c) = curl.take() { flush_utils::tr_curl_easy_cleanup(c); }
 //|             curl = nullptr;
-                curl = std::ptr::null_mut();
+                // [no-equivalent: `curl` is an Option; take() above left it empty]
 //|             status |= flush(rpcurl, var, config);
                 if allow_retry {
-                    // SAFETY: cfg is the RemoteConfig pointer the caller derived from its live &mut and no other reference to it is used while this one is live (D-070..D-072).
-                    let cfg_ref = unsafe { &mut *cfg };
-                    status |= flush_attempt(rpcurl, var, cfg_ref, false);
+                    status |= flush_attempt(rpcurl, var, config, false);
                 } else {
                     // [deviation: remote.1616] second 409 in a row: report and fail (A14-B4)
                     beprint!("The server rejected the session id twice; giving up\n");
@@ -4772,7 +4775,7 @@ fn flush_attempt(rpcurl: *const c_char, var: &mut tr_variant, config: &mut Remot
 //|     /* cleanup */
 //|     if (curl != nullptr)
 //|     {
-    if !curl.is_null() {
+    if let Some(curl) = curl.take() {
 //|         tr_curl_easy_cleanup(curl);
         flush_utils::tr_curl_easy_cleanup(curl);
 //|     }

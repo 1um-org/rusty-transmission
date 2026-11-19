@@ -506,7 +506,7 @@ tr_time::current_time.store(now, std::sync::atomic::Ordering::Relaxed);
 // [no-equivalent: replaced library utfcpp]
 //|
 //| #include <curl/curl.h>
-use tr_curl_sys::*;
+use curl_sys::{curl_global_cleanup, curl_global_init, CURLE_OK, CURL_GLOBAL_ALL, CURL_GLOBAL_WIN32};
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]

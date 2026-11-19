@@ -31,7 +31,6 @@ use libc;
 // [no-equivalent: #include of C++ standard library]
 //|
 //| #include <curl/curl.h>
-use tr_curl_sys::*;
 //|
 //| #include <event2/http.h> /* for HTTP_OK */
 use tr_libevent_sys::*;

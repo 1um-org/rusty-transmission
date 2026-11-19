@@ -1,0 +1,27 @@
+args: -j -l
+exit: 0
+--- stdout
+{"arguments":{"torrents":[{"id":1,"name":"Ubuntu 22.04 desktop amd64.iso","addedDate":1700000000,"activityDate":1700000100,"doneDate":0,"startDate":1700000001,"dateCreated":1690000000,"bandwidthPriority":0,"comment":"a comment","creator":"Transmission/4.1.4","corruptEver":0,"desiredAvailable":1000,"downloadDir":"/downloads","downloadedEver":4700000000,"downloadLimit":100,"downloadLimited":true,"error":0,"errorString":"","eta":3600,"group":"grp1","hashString":"abcdef0123456789abcdef0123456789abcdef01","haveUnchecked":0,"haveValid":3133333333,"honorsSessionLimits":true,"isFinished":false,"isPrivate":false,"labels":["one","two words"],"leftUntilDone":1566666667,"magnetLink":"magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01&dn=x","peersConnected":25,"peersGettingFromUs":1,"peersSendingToUs":19,"peer-limit":50,"percentDone":0.5,"pieceCount":100,"pieceSize":262144,"rateDownload":1234,"rateUpload":56789,"recheckProgress":0,"secondsDownloading":3600,"secondsSeeding":61,"seedIdleMode":0,"seedIdleLimit":30,"seedRatioMode":0,"seedRatioLimit":2.0,"sizeWhenDone":4700000000,"source":"src","status":4,"totalSize":4700000000,"uploadedEver":123456789,"uploadLimit":50,"uploadLimited":false,"uploadRatio":1.5,"webseeds":["http://w.example/a"],"webseedsSendingToUs":0,"queuePosition":0,"pieces":"AAECAwQFBgcICQoLDA==","files":[{"name":"dir/file0.bin","length":4700000000,"bytesCompleted":2350000000}],"priorities":[0],"wanted":[true],"peers":[{"address":"10.0.0.1","port":6881,"clientName":"Transmission 4.1.4","flagStr":"UDE","progress":0.5,"rateToClient":1000,"rateToPeer":2000,"isUTP":false,"isEncrypted":true}],"trackerStats":[{"announceState":0,"downloadCount":12345,"hasAnnounced":true,"hasScraped":false,"host":"http://t0.example:6969","id":0,"isBackup":false,"lastAnnouncePeerCount":50,"lastAnnounceResult":"Success","lastAnnounceStartTime":1700000000,"lastAnnounceSucceeded":true,"lastAnnounceTime":1700000000,"lastAnnounceTimedOut":false,"lastScrapeResult":"","lastScrapeStartTime":0,"lastScrapeSucceeded":false,"lastScrapeTime":0,"lastScrapeTimedOut":false,"leecherCount":33,"nextAnnounceTime":1700001800,"nextScrapeTime":0,"scrapeState":0,"seederCount":1000,"tier":0}]},{"id":2,"name":"café €.mkv","addedDate":951782400,"activityDate":0,"doneDate":1700000000,"startDate":0,"dateCreated":0,"bandwidthPriority":1,"comment":"","creator":"","corruptEver":0,"desiredAvailable":0,"downloadDir":"/data/with space/","downloadedEver":1500,"downloadLimit":0,"downloadLimited":false,"error":2,"errorString":"tracker gave an error","eta":-1,"group":"","hashString":"abcdef0123456789abcdef0123456789abcdef02","haveUnchecked":0,"haveValid":1500,"honorsSessionLimits":false,"isFinished":true,"isPrivate":true,"labels":[],"leftUntilDone":0,"magnetLink":"magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef02","peersConnected":0,"peersGettingFromUs":0,"peersSendingToUs":0,"peer-limit":200,"percentDone":1,"pieceCount":1,"pieceSize":16384,"rateDownload":0,"rateUpload":0,"recheckProgress":0,"secondsDownloading":0,"secondsSeeding":86400,"seedIdleMode":1,"seedIdleLimit":1,"seedRatioMode":2,"seedRatioLimit":0.1,"sizeWhenDone":1500,"source":"","status":6,"totalSize":1500,"uploadedEver":0,"uploadLimit":1234,"uploadLimited":true,"uploadRatio":0.0,"webseeds":[],"webseedsSendingToUs":0,"queuePosition":1,"pieces":"AA==","files":[{"name":"x.txt","length":1500,"bytesCompleted":1500}],"priorities":[1],"wanted":[false],"peers":[],"trackerStats":[]}]},"result":"success","tag":7}
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 244
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"fields":["addedDate","error","errorString","eta","id","isFinished","leftUntilDone","name","peersGettingFromUs","peersSendingToUs","rateDownload","rateUpload","sizeWhenDone","status","uploadRatio"]},"method":"torrent-get","tag":7}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 244
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"fields":["addedDate","error","errorString","eta","id","isFinished","leftUntilDone","name","peersGettingFromUs","peersSendingToUs","rateDownload","rateUpload","sizeWhenDone","status","uploadRatio"]},"method":"torrent-get","tag":7}
+---

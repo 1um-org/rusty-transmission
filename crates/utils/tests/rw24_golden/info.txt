@@ -1,0 +1,117 @@
+args: -t 1,2 -i
+exit: 0
+--- stdout
+NAME
+  Id: 1
+  Name: Ubuntu 22.04 desktop amd64.iso
+  Hash: abcdef0123456789abcdef0123456789abcdef01
+  Magnet: magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef01&dn=x
+  Labels: one, two words
+  Bandwidth group: grp1
+
+TRANSFER
+  State: Up & Down
+  Location: /downloads
+  Percent Done: 50.0%
+  ETA: 1 hour (3600 seconds)
+  Download Speed: 1.23 kB/s
+  Upload Speed: 56.79 kB/s
+  Have: 3.13 GB (3.13 GB verified)
+  Availability: 66.6%
+  Total size: 4.70 GB (4.70 GB wanted)
+  Downloaded: 4.70 GB
+  Uploaded: 123.5 MB
+  Ratio: 0.02
+  Peers: connected to 25, uploading to 1, downloading from 19
+  Web Seeds: downloading from 0 of 1 web seeds
+
+HISTORY
+  Date added:       Tue Nov 14 22:13:20 2023
+  Date started:     Tue Nov 14 22:13:21 2023
+  Latest activity:  Tue Nov 14 22:15:00 2023
+  Downloading Time: 1 hour (3600 seconds)
+  Seeding Time:     1 minute, 1 seconds (61 seconds)
+
+ORIGINS
+  Date created: Sat Jul 22 04:26:40 2023
+  Public torrent: Yes
+  Comment: a comment
+  Creator: Transmission/4.1.4
+  Source: src
+  Piece Count: 100
+  Piece Size: 256 KiB
+
+LIMITS & BANDWIDTH
+  Download Limit: 100 kB/s
+  Upload Limit: Unlimited
+  Ratio Limit: Default
+  Idle Limit: Default
+  Honors Session Limits: Yes
+  Peer limit: 50
+  Bandwidth Priority: Normal
+
+NAME
+  Id: 2
+  Name: café €.mkv
+  Hash: abcdef0123456789abcdef0123456789abcdef02
+  Magnet: magnet:?xt=urn:btih:abcdef0123456789abcdef0123456789abcdef02
+  Labels: 
+
+TRANSFER
+  State: Idle
+  Location: /data/with space/
+  Percent Done: 100%
+  ETA: 0 seconds (0 seconds)
+  Download Speed: 0 B/s
+  Upload Speed: 0 B/s
+  Have: 1.50 kB (1.50 kB verified)
+  Availability: 100%
+  Total size: 1.50 kB (1.50 kB wanted)
+  Downloaded: 1.50 kB
+  Uploaded: None
+  Ratio: 0.00
+  Tracker gave an error: tracker gave an error
+  Peers: connected to 0, uploading to 0, downloading from 0
+
+HISTORY
+  Date added:       Tue Feb 29 00:00:00 2000
+  Date finished:    Tue Nov 14 22:13:20 2023
+  Seeding Time:     1 day (86400 seconds)
+
+ORIGINS
+  Public torrent: No
+  Piece Count: 1
+  Piece Size: 16 KiB
+
+LIMITS & BANDWIDTH
+  Download Limit: Unlimited
+  Upload Limit: 1.23 MB/s
+  Ratio Limit: Unlimited
+  Idle Limit: 1 minutes
+  Honors Session Limits: No
+  Peer limit: 200
+  Bandwidth Priority: High
+
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 894
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"fields":["activityDate","addedDate","bandwidthPriority","comment","corruptEver","creator","dateCreated","desiredAvailable","doneDate","downloadDir","downloadedEver","downloadLimit","downloadLimited","error","errorString","eta","group","hashString","haveUnchecked","haveValid","honorsSessionLimits","id","isFinished","isPrivate","labels","leftUntilDone","magnetLink","name","peersConnected","peersGettingFromUs","peersSendingToUs","peer-limit","percentDone","pieceCount","pieceSize","rateDownload","rateUpload","recheckProgress","secondsDownloading","secondsSeeding","seedIdleMode","seedIdleLimit","seedRatioMode","seedRatioLimit","sequential_download","sequential_download_from_piece","sizeWhenDone","source","startDate","status","totalSize","uploadedEver","uploadLimit","uploadLimited","uploadRatio","webseeds","webseedsSendingToUs"],"ids":[1,2]},"method":"torrent-get","tag":3}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 894
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"fields":["activityDate","addedDate","bandwidthPriority","comment","corruptEver","creator","dateCreated","desiredAvailable","doneDate","downloadDir","downloadedEver","downloadLimit","downloadLimited","error","errorString","eta","group","hashString","haveUnchecked","haveValid","honorsSessionLimits","id","isFinished","isPrivate","labels","leftUntilDone","magnetLink","name","peersConnected","peersGettingFromUs","peersSendingToUs","peer-limit","percentDone","pieceCount","pieceSize","rateDownload","rateUpload","recheckProgress","secondsDownloading","secondsSeeding","seedIdleMode","seedIdleLimit","seedRatioMode","seedRatioLimit","sequential_download","sequential_download_from_piece","sizeWhenDone","source","startDate","status","totalSize","uploadedEver","uploadLimit","uploadLimited","uploadRatio","webseeds","webseedsSendingToUs"],"ids":[1,2]},"method":"torrent-get","tag":3}
+---

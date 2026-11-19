@@ -230,7 +230,6 @@ dependencies = [
  "paste",
  "socket2",
  "tr-crcany-sys",
- "tr-curl-sys",
  "tr-dht-sys",
  "tr-libb64-sys",
  "tr-libdeflate-sys",
@@ -466,14 +465,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tr-curl-sys"
-version = "0.1.0"
-dependencies = [
- "bindgen",
- "pkg-config",
-]
-
-[[package]]
 name = "tr-dht-sys"
 version = "0.1.0"
 dependencies = [
@@ -563,9 +554,10 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "utils"
 version = "0.1.0"
 dependencies = [
+ "curl",
+ "curl-sys",
  "libc",
  "libtransmission",
- "tr-curl-sys",
 ]
 
 [[package]]
