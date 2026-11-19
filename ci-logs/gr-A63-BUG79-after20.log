@@ -1,0 +1,22 @@
+# full lib test binary, ASan, parallel, --skip tests::quark_test; rc=1 is LeakSanitizer harness leaks (accepted by asan_verdict), uafs counts heap-use-after-free
+run 1 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; bug01=1 (counted before the log was opened)
+run 2 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 134.17s bug01=1
+run 3 rc=1 uafs=1 (webseed on_idle timer vs tr_sessionClose freeTorrent, tr_torrent::is_running torrent.rs:1619, NOT the bug01 site; process aborted before bug01 test reported) bug01=0
+run 4 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 125.41s bug01=1
+run 5 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 129.77s bug01=1
+run 6 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 126.28s bug01=1
+run 7 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 129.85s bug01=1
+run 8 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 124.67s bug01=1
+run 9 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 126.38s bug01=1
+run 10 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 129.49s bug01=1
+run 11 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 125.02s bug01=1
+run 12 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 128.51s bug01=1
+run 13 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 125.84s bug01=1
+run 14 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 124.82s bug01=1
+run 15 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 127.02s bug01=1
+run 16 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 128.43s bug01=1
+run 17 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 130.78s bug01=1
+run 18 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 128.31s bug01=1
+run 19 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 124.94s bug01=1
+run 20 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 124.18s bug01=1
+run 21 rc=1 uafs=0 test result: ok. 1218 passed; 0 failed; 12 ignored; 0 measured; 10 filtered out; finished in 130.45s bug01=1

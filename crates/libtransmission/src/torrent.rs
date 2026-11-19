@@ -8116,6 +8116,14 @@ mod bug01_doomed_swarm_tests {
         })) };
         *probe_tag.borrow_mut() = Some(tag);
 
+        // BUG-79: the fixture's verify-done callback signals the test thread from inside the session
+        // thread's on_verify_done, which still runs after the signal (restore_verify_done_callback_).
+        // Wait for the session thread to drain (an empty closure queued behind it) before freeing.
+        let (barrier_tx, barrier_rx) = std::sync::mpsc::channel::<()>();
+        // SAFETY: session_ is the live session of the fixture; the recv below waits for the closure
+        unsafe { tr_session::run_in_session_thread(this.session_, move || { let _ = barrier_tx.send(()); }, ()) };
+        barrier_rx.recv_timeout(std::time::Duration::from_secs(60)).expect("session thread did not drain");
+
         // SAFETY: tor is the Box::into_raw'ed torrent of this test and is freed exactly once, here.
         start_stop_helpers::freeTorrent(unsafe { Box::from_raw(tor) });
         EXPECT_EQ!(frees_in_emit.get(), 0usize);
