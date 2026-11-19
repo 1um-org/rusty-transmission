@@ -1734,17 +1734,13 @@ return src.iter().any(|s| {
 //| bool isIPAddressWithOptionalPort(char const* host)
 //| {
 pub(crate) fn isIPAddressWithOptionalPort(host: &[u8]) -> bool {
-let host = shim::c_str(host);
 //|     auto address = sockaddr_storage{};
-// SAFETY: sockaddr_storage is a plain C struct of integers and byte arrays; the all-zero bit pattern is a valid value
-let mut address: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|     int address_len = sizeof(address);
-let mut address_len: libc::c_int = std::mem::size_of::<libc::sockaddr_storage>() as libc::c_int;
 //|
 //|     /* TODO: move to net.{c,h} */
 //|     return evutil_parse_sockaddr_port(host, reinterpret_cast<sockaddr*>(&address), &address_len) != -1;
-// SAFETY: host is the non-null NUL-terminated string passed in by the caller; address and address_len are live locals and address_len holds sizeof(address), so the parser writes within it
-return unsafe { evutil_parse_sockaddr_port(host.as_ptr(), &mut address as *mut libc::sockaddr_storage as *mut tr_libevent_sys::sockaddr, &mut address_len) } != -1;
+// RW-31a: the std-based port of evutil_parse_sockaddr_port (net.rs parse_sockaddr_port); it stops at the first NUL like the C string did
+return crate::net::parse_sockaddr_port(host).is_some();
 //| }
 }
 //|

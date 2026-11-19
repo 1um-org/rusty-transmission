@@ -219,20 +219,15 @@ impl Session {
 }
 
 fn make_socketpair() -> [i32; 2] {
-    let mut fds = [-1i32; 2];
-    // SAFETY: plain libc calls on a two-element array.
-    unsafe {
-        if libc::socketpair(libc::AF_UNIX, libc::SOCK_STREAM, 0, fds.as_mut_ptr()) != 0 {
-            harness_abort("socketpair failed");
-        }
-        for fd in fds {
-            let fl = libc::fcntl(fd, libc::F_GETFL);
-            if fl == -1 || libc::fcntl(fd, libc::F_SETFL, fl | libc::O_NONBLOCK) == -1 {
-                harness_abort("fcntl O_NONBLOCK failed");
-            }
-        }
+    use std::os::fd::IntoRawFd;
+    let (a, b) = match std::os::unix::net::UnixStream::pair() {
+        Ok(p) => p,
+        Err(_) => harness_abort("socketpair failed"),
+    };
+    if a.set_nonblocking(true).is_err() || b.set_nonblocking(true).is_err() {
+        harness_abort("fcntl O_NONBLOCK failed");
     }
-    fds
+    [a.into_raw_fd(), b.into_raw_fd()]
 }
 
 fn send_all(sock: i32, data: &[u8]) {

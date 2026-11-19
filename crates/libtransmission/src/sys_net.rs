@@ -37,15 +37,21 @@ pub(crate) fn sys_recvfrom(s: tr_socket_t, buf: &mut [u8], from: &mut libc::sock
     // SAFETY: buf is a live slice and recvfrom writes at most buf.len() bytes into it; from and fromlen are live exclusive references and the kernel writes at most *fromlen bytes into from (callers pass its size).
     unsafe { libc::recvfrom(s, buf.as_mut_ptr() as *mut c_void, buf.len(), 0, from as *mut libc::sockaddr_storage as *mut libc::sockaddr, fromlen) }
 }
-// evutil_make_listen_socket_reuseable(sock)
+// SO_REUSEADDR = 1 on sock (what evutil_make_listen_socket_reuseable did on Linux): 0, or -1 with errno set
 pub(crate) fn sys_make_listen_socket_reuseable(sock: tr_socket_t) -> i32 {
-    // SAFETY: takes only a descriptor; libevent has no other precondition.
-    unsafe { evutil_make_listen_socket_reuseable(sock) }
+    sys_setsockopt(sock, libc::SOL_SOCKET, libc::SO_REUSEADDR, &1i32)
 }
-// evutil_make_socket_nonblocking(sock)
+// O_NONBLOCK on sock (what evutil_make_socket_nonblocking did on Linux): 0, or -1 with errno set. std has no call for a raw
+// descriptor we do not own (TcpStream::from_raw_fd would take ownership and close it), so this is one libc fcntl pair.
 pub(crate) fn sys_make_socket_nonblocking(sock: tr_socket_t) -> i32 {
-    // SAFETY: takes only a descriptor; libevent has no other precondition.
-    unsafe { evutil_make_socket_nonblocking(sock) }
+    // SAFETY: fcntl with F_GETFL / F_SETFL takes only integer arguments; a bad descriptor makes it fail with EBADF instead of touching memory.
+    unsafe {
+        let flags = libc::fcntl(sock, libc::F_GETFL, 0);
+        if flags == -1 || libc::fcntl(sock, libc::F_SETFL, flags | libc::O_NONBLOCK) == -1 {
+            return -1;
+        }
+    }
+    0
 }
 // event_add(ev, nullptr) on the event an owner holds; a null event (event_new failed) is left alone instead of crashing libevent
 pub(crate) fn sys_event_add(ev: &evhelpers::event_unique_ptr) -> i32 {
@@ -129,10 +135,10 @@ pub(crate) fn sys_accept(fd: tr_socket_t, ss: &mut libc::sockaddr_storage, len: 
     // SAFETY: ss and len are live exclusive references; the kernel writes at most *len bytes into ss, and *len is at most its size.
     unsafe { libc::accept(fd, ss as *mut libc::sockaddr_storage as *mut libc::sockaddr, len) }
 }
-// evutil_closesocket(fd) (close() on Linux)
+// close(fd) (what evutil_closesocket was on Linux). std's OwnedFd would need from_raw_fd, itself unsafe, so this stays one libc call.
 pub(crate) fn sys_close(fd: tr_socket_t) {
-    // SAFETY: takes only a descriptor; libevent has no other precondition, and the caller closes each descriptor once.
-    unsafe { evutil_closesocket(fd) };
+    // SAFETY: close() takes only a descriptor, and the caller closes each descriptor once.
+    unsafe { libc::close(fd) };
 }
 // one node of the getifaddrs() list, copied out of it. addr is None for a null ifa_addr; otherwise it holds the whole
 // sockaddr_in / sockaddr_in6, or only the family for any other family, so the caller converts it with

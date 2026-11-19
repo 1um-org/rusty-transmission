@@ -546,7 +546,7 @@ mod handle_tests {
         assert!(h.tcp().is_none() && h.utp().is_none());
     }
 
-    #[cfg_attr(miri, ignore = "close goes through native libevent evutil_closesocket, which Miri cannot see on its emulated socketpair, so the peer read blocks")]
+    #[cfg_attr(miri, ignore = "close was a native libevent evutil_closesocket that Miri cannot see on its emulated socketpair (now libc close; ignore kept until a Miri re-run shows the peer read no longer blocks)")]
     #[test]
     fn drop_closes_the_descriptor() {
         let (h, mut peer) = tcp_handle();
@@ -557,7 +557,7 @@ mod handle_tests {
         assert_eq!(peer.read(&mut b).unwrap(), 0);
     }
 
-    #[cfg_attr(miri, ignore = "close goes through native libevent evutil_closesocket, which Miri cannot see on its emulated socketpair, so the peer read blocks")]
+    #[cfg_attr(miri, ignore = "close was a native libevent evutil_closesocket that Miri cannot see on its emulated socketpair (now libc close; ignore kept until a Miri re-run shows the peer read no longer blocks)")]
     #[test]
     fn move_leaves_none_and_closes_once() {
         let (h, mut peer) = tcp_handle();
