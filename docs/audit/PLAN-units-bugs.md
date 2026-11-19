@@ -468,6 +468,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: UNS-14 part 2 (a0a479e6) wrapped the Weak in LeakUnrun without releasing it on the run path, so the `Rc<tr_ip_cache>` allocation leaked on every run. Fixed: the done closure releases the handle; the intentional unrun leak is isolated in `ip_cache.rs` `uns14_unrun_leak_tests` with an asan-allow row.
 - Where: `crates/libtransmission/src/ip_cache.rs`, `crates/libtransmission/src/tests/ip_cache_test.rs`, `docs/audit/asan-allow.txt`, `docs/audit/batches/A68/BUG-75-fixer-note.md`.
 - Status: done in A68 (fixer commits 23531c3f and 407e2261, cherry-picked onto A68; A68 commit `git log --grep 'A68 BUG-75'`; D-7420). Before: ci-logs/gr-A68-BUG75-before.log (FAILED); after: ci-logs/gr-A68-BUG75-after2.log; ASan: ci-logs/gr-A68-BUG75-asan-after2.log.
+- Status (A68, D-7421): allow row also for group libtransmission:non-lib (684433b8).
 
 ### BUG-76 bug40_regress unrun-state test leaks the announce state on purpose (D-7430)
 - What: test-only. `uns06_unrun_announce_state_is_leaked_and_run_state_dropped_once` leaves an unrun `SharedAnnounce` that LeakUnrun forgets by design (UNS-06); ASan reported `http_announce_data::new` at announcer_http.rs:172. The test now releases the state after its leak assertion. The production unrun leak is the intended UNS-06 compatibility leak, not a defect.
