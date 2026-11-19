@@ -10,6 +10,7 @@ use libtransmission::quark::*;
 use libtransmission::session::*;
 use libtransmission::variant::*;
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicPtr, Ordering};
 use std::ffi::{c_char, c_int, c_short, c_void};
 use tr_libevent_sys::*;
 use libtransmission::shim::*;
@@ -105,24 +106,34 @@ impl Drop for SessionGuard<'_> {
 }
 
 /// Owns the libevent base; freed when dropped.
-struct EventBase(*mut event_base);
+struct EventBase<'a> {
+    base: *mut event_base,
+    published: &'a AtomicPtr<event_base>,
+}
 
-impl EventBase {
-    fn new() -> Option<EventBase> {
+impl<'a> EventBase<'a> {
+    /// Creates the base and publishes it in `published` (read by the session thread); the drop clears it before the free.
+    fn new(published: &'a AtomicPtr<event_base>) -> Option<EventBase<'a>> {
         // SAFETY: event_base_new takes no arguments.
         let base = unsafe { event_base_new() };
-        (!base.is_null()).then_some(EventBase(base))
+        if base.is_null() {
+            return None;
+        }
+        published.store(base, Ordering::Release);
+        Some(EventBase { base, published })
     }
     fn dispatch(&self) -> c_int {
         // SAFETY: self.0 is the live base owned by this guard.
-        unsafe { event_base_dispatch(self.0) }
+        unsafe { event_base_dispatch(self.base) }
     }
 }
 
-impl Drop for EventBase {
+impl Drop for EventBase<'_> {
     fn drop(&mut self) {
-        // SAFETY: self.0 is the live base owned by this guard and is freed only here.
-        unsafe { event_base_free(self.0) };
+        // Cleared first: the RPC session-close callback runs on the session thread and must not loop-exit a freed base.
+        self.published.store(std::ptr::null_mut(), Ordering::Release);
+        // SAFETY: self.base is the live base owned by this guard and is freed only here.
+        unsafe { event_base_free(self.base) };
     }
 }
 
@@ -155,7 +166,7 @@ struct Live<'a> {
     watchdir: Option<Box<dyn Watchdir>>,
     status: Option<TimerEvent>,
     sig: Option<crate::daemon_posix::SigGuard>,
-    base: Option<EventBase>,
+    base: Option<EventBase<'a>>,
     session: Option<SessionGuard<'a>>,
     pidfile: Option<PidFile>,
 }
@@ -166,7 +177,7 @@ pub struct DaemonRt {
     pub(crate) settings: tr_variant,
     log_file_name: Option<Vec<u8>>,
     pub(crate) log_stream: RefCell<LogSink>,
-    pub(crate) ev_base: Cell<*mut event_base>,
+    pub(crate) ev_base: AtomicPtr<event_base>,
     pub(crate) session: Cell<Option<SessionRef>>,
     pub(crate) seen_hup: Cell<bool>,
 }
@@ -178,7 +189,7 @@ impl Default for DaemonRt {
             settings: tr_variant::default(),
             log_file_name: None,
             log_stream: RefCell::new(LogSink::None),
-            ev_base: Cell::new(std::ptr::null_mut()),
+            ev_base: AtomicPtr::new(std::ptr::null_mut()),
             session: Cell::new(None),
             seen_hup: Cell::new(false),
         }
@@ -697,8 +708,12 @@ impl DaemonRt {
 
     /// Ends the event loop (SIGINT, SIGTERM, RPC session-close).
     pub(crate) fn stop(&self) {
-        // SAFETY: ev_base is the live event base created in start(), set once before any callback can run; a null timeout is allowed.
-        unsafe { event_base_loopexit(self.ev_base.get(), std::ptr::null()) };
+        let base = self.ev_base.load(Ordering::Acquire);
+        if base.is_null() {
+            return; // the base is already freed (shutdown in progress): nothing to stop
+        }
+        // SAFETY: base is the live event base published by start() and cleared before it is freed; a null timeout is allowed.
+        unsafe { event_base_loopexit(base, std::ptr::null()) };
     }
 
     /// Runs the daemon: builds the guards, runs the event loop, tears down in the 1:1 order
@@ -710,13 +725,16 @@ impl DaemonRt {
             return Err(StartError::Unreachable);
         };
         // setup event state
-        live.base = EventBase::new();
+        live.base = EventBase::new(&self.ev_base);
+        // errno is captured where the failure happens, before any guard drop can touch it
+        let mut error_code = libtransmission::shim::errno();
         if let Some(base) = &live.base {
-            self.ev_base.set(base.0);
-            live.sig = crate::daemon_posix::setup_signals(base.0, self);
+            match crate::daemon_posix::setup_signals(base.base, self) {
+                Ok(sig) => live.sig = Some(sig),
+                Err(code) => error_code = code,
+            }
         }
         if live.sig.is_none() {
-            let error_code = libtransmission::shim::errno();
             // [deviation: daemon.201]
             let errmsg = libtransmission::shim::fmt_runtime(__!(b"Couldn't initialize daemon: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]);
             self.log(TR_LOG_ERROR, &errmsg);
@@ -795,7 +813,7 @@ impl DaemonRt {
     /// loop is logged and falls through to the normal shutdown (as the `goto CLEANUP` of the 1:1 code did).
     // [deviation: daemon.200] `goto CLEANUP` becomes an early return from run(); start() then runs the shutdown.
     fn run<'a>(&'a self, live: &mut Live<'a>, map: &tr_variant__Map, session: SessionRef) {
-        let base = self.ev_base.get();
+        let base = self.ev_base.load(Ordering::Acquire);
         if map.value_if::<bool>(TR_KEY_watch_dir_enabled).unwrap_or(false) {
             let force_generic = map.value_if::<bool>(TR_KEY_watch_dir_force_generic).unwrap_or(false);
             let dir = map.value_if::<&[u8]>(TR_KEY_watch_dir).unwrap_or(b"");
@@ -929,5 +947,23 @@ mod pidfile_tests {
         let failure = write_pidfile(b"/dev/full", b"12345").expect_err("a full device must fail");
         assert!(failure.created);
         assert!(!failure.error.message().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod ev_base_tests {
+    use super::*;
+
+    // RW-25 fix-up: the published base is cleared before the free, so the RPC session-close callback
+    // (session thread, during tr_sessionClose) skips loopexit instead of using a freed base.
+    #[test]
+    fn stop_after_base_is_freed_is_a_noop() {
+        let rt = DaemonRt::default();
+        let base = EventBase::new(&rt.ev_base).expect("event base");
+        assert_eq!(rt.ev_base.load(Ordering::Acquire), base.base);
+        rt.stop(); // live base: loopexit is accepted
+        drop(base);
+        assert!(rt.ev_base.load(Ordering::Acquire).is_null());
+        rt.stop(); // freed base: must not touch it
     }
 }

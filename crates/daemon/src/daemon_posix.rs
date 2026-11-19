@@ -62,7 +62,7 @@ impl Drop for SigGuard {
 }
 
 /// Blocks SIGINT, SIGTERM and SIGHUP and returns a descriptor that reads them.
-fn open_signal_fd() -> Option<OwnedFd> {
+fn open_signal_fd() -> Result<OwnedFd, i32> {
     // SAFETY: mask is a live sigset_t owned by this frame (the all-zero bit pattern is a valid value, and sigemptyset initialises it); a null old-mask pointer is allowed by sigprocmask().
     let mask = unsafe {
         let mut mask: libc::sigset_t = std::mem::zeroed();
@@ -71,27 +71,33 @@ fn open_signal_fd() -> Option<OwnedFd> {
             libc::sigaddset(&mut mask, sig);
         }
         if libc::sigprocmask(libc::SIG_BLOCK, &mask, std::ptr::null_mut()) < 0 {
-            return None;
+            return Err(shim::errno());
         }
         mask
     };
     // SAFETY: mask is a live sigset_t; -1 asks signalfd() for a new descriptor.
     let sigfd = unsafe { libc::signalfd(-1, &mask, 0) };
     if sigfd < 0 {
-        return None;
+        return Err(shim::errno());
     }
     // SAFETY: sigfd is a fresh descriptor returned by signalfd above and is owned by nothing else.
-    Some(unsafe { OwnedFd::from_raw_fd(sigfd) })
+    Ok(unsafe { OwnedFd::from_raw_fd(sigfd) })
 }
 
 /// Blocks the signals, opens the signal fd and registers its event on `base`. `rt` is the daemon in its stable Box.
-pub(crate) fn setup_signals(base: *mut event_base, rt: &DaemonRt) -> Option<SigGuard> {
+pub(crate) fn setup_signals(base: *mut event_base, rt: &DaemonRt) -> Result<SigGuard, i32> {
     let fd = open_signal_fd()?;
     let mut guard = SigGuard { ev: std::ptr::null_mut(), fd };
     // SAFETY: base is the live event base created in start(); rt is the DaemonRt in its stable Box (the callback argument), which outlives the event; the guard frees the event before the base.
     guard.ev = unsafe { event_new(base, guard.fd.as_raw_fd(), (EV_READ | EV_PERSIST) as c_short, Some(handle_signals_cb), rt as *const DaemonRt as *mut c_void) };
-    // SAFETY: guard.ev is the event created above, or null, and the timeout argument may be null.
-    (!guard.ev.is_null() && unsafe { event_add(guard.ev, std::ptr::null()) } >= 0).then_some(guard)
+    if guard.ev.is_null() {
+        return Err(shim::errno());
+    }
+    // SAFETY: guard.ev is the event created above and the timeout argument may be null.
+    if unsafe { event_add(guard.ev, std::ptr::null()) } < 0 {
+        return Err(shim::errno()); // read before the guard drops (event_del, event_free, close)
+    }
+    Ok(guard)
 }
 
 enum Fork {
