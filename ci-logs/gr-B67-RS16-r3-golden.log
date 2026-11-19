@@ -1,0 +1,16 @@
+# difftest golden (B67 RS-16 review fix round 1): bins built from 9c79e6cd (before, working tree stashed) and from the working tree (after), debug, dev image, --network none
+# inputs and runner: as gr-B67-RS16-difftest-golden.log (golden-run.sh): every difftest-lib mode, difftest and difftest-peer through run_driver.py, extra lib cases, error paths
+files compared:      137
+differs: par.metainfo.err
+par.metainfo.err after stripping the [timestamp] prefix: 23ad62b8e9f3e1aa902d87af7b22eb21 vs 23ad62b8e9f3e1aa902d87af7b22eb21
+all other files byte-identical, incl. peer.bitfield.out (  980817 bytes, the do_bitfield table change)
+--- md5 (after, each equals before)
+e701f6f9a28a947eb439c48359271055  peer.bitfield.out
+71864fc50b8382d0cc69739748866896  peer.mse.out
+1e02f4536ac30029be6717554fe465e2  peer.compact.out
+3fc27547f0e29647e4b30281a6f66dfc  lib.dht.out
+3ec23c71db9c0702c0f2f5a7dc0f8ff4  lib.addr.out
+542fb29f2c412b0823bf28edb9403e57  par.metainfo.out
+# line-check (scaffold error enum): golden-lc.sh before/after over the repo, samples, usage, scaffold (md5, no args, missing path)
+lc-before.txt vs lc-after.txt: IDENTICAL (     210 lines, OK lines: 149)
+scaffold missing path line: /nonexistent.rs: cannot read file (No such file or directory (os error 2))

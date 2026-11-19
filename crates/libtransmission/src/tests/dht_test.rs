@@ -378,8 +378,8 @@ impl DhtTest__MockDht {
     pub fn ping_node(&mut self, sa: tr_dht__PingAddr, salen: i32) -> i32 {
 //|             auto addrport = tr_socket_address::from_sockaddr(sa);
 // [deviation: dht_test.002]
-// SAFETY: sa is the sockaddr the DHT passes for this call, a pointer to a live sockaddr_in or sockaddr_in6.
-let addrport = unsafe { tr_socket_address::from_sockaddr(sa.as_raw().0 as *const libc::sockaddr) };
+// SAFETY: the family stored in the referent matches the variant (checked here), so from_sockaddr reads only the live sockaddr_in or sockaddr_in6 sa refers to.
+let addrport = if sa.family_matches() { unsafe { tr_socket_address::from_sockaddr(sa.as_raw().0 as *const libc::sockaddr) } } else { None };
 //|             assert(addrport);
 debug_assert!(addrport.is_some());
 //|             pinged_.push_back(Pinged{ *addrport, tr_time() });
@@ -573,7 +573,7 @@ impl Default for DhtTest__MockDht {
 }
 // [deviation: dht_test.013] BUG-43a (DHT-UDP-B3): the mediator is owned by the DHT object, so the mock state is shared through this handle
 impl tr_dht__API for DhtTest__SharedDht {
-    // [deviation: dht_test.001] [deviation: tr_dht.026] only periodic and search carry a safety contract now (BUG-43b); the other trait methods take references and are safe
+    // [deviation: dht_test.001] [deviation: tr_dht.026] periodic, search, init and uninit carry a safety contract (BUG-43b); get_nodes, nodes and ping_node take references and are safe
     fn get_nodes(&mut self, sin: &mut [tr_dht_sys::sockaddr_in], max: &mut i32, sin6: &mut [tr_dht_sys::sockaddr_in6], max6: &mut i32) -> i32 {
         DhtTest__MockDht::get_nodes(&mut *self.0.borrow_mut(), sin, max, sin6, max6)
     }
@@ -591,10 +591,12 @@ impl tr_dht__API for DhtTest__SharedDht {
     unsafe fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         DhtTest__MockDht::search(&mut *self.0.borrow_mut(), id, port, af, callback, closure)
     }
-    fn init(&mut self, s: i32, s6: i32, id: &[u8; 20], v: Option<&[u8; 4]>) -> i32 {
+    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock touches no library state
+    unsafe fn init(&mut self, s: i32, s6: i32, id: &[u8; 20], v: Option<&[u8; 4]>) -> i32 {
         DhtTest__MockDht::init(&mut *self.0.borrow_mut(), s, s6, id, v)
     }
-    fn uninit(&mut self) -> i32 {
+    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock touches no library state
+    unsafe fn uninit(&mut self) -> i32 {
         DhtTest__MockDht::uninit(&mut *self.0.borrow_mut())
     }
 }

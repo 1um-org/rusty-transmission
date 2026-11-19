@@ -46,10 +46,13 @@ impl tr_dht__API for MockDht {
         0
     }
     fn ping_node(&mut self, sa: tr_dht__PingAddr) -> i32 {
-        // SAFETY: sa is the address passed by the DHT, a pointer to a live sockaddr_in or sockaddr_in6.
-        if let Some(a) =
+        // SAFETY: the family stored in the referent matches the variant (checked first), so from_sockaddr reads only the live sockaddr_in or sockaddr_in6 sa refers to.
+        let parsed = if sa.family_matches() {
             unsafe { tr_socket_address::from_sockaddr(sa.as_raw().0 as *const libc::sockaddr) }
-        {
+        } else {
+            None
+        };
+        if let Some(a) = parsed {
             self.pinged.borrow_mut().push(esc(&a.display_name__2()));
         }
         0
@@ -64,10 +67,12 @@ impl tr_dht__API for MockDht {
     ) -> i32 {
         0
     }
-    fn init(&mut self, _: i32, _: i32, _: &[u8; 20], _: Option<&[u8; 4]>) -> i32 {
+    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock touches no library state
+    unsafe fn init(&mut self, _: i32, _: i32, _: &[u8; 20], _: Option<&[u8; 4]>) -> i32 {
         0
     }
-    fn uninit(&mut self) -> i32 {
+    // SAFETY: the caller upholds the trait's `# Safety` contract; the mock touches no library state
+    unsafe fn uninit(&mut self) -> i32 {
         0
     }
 }

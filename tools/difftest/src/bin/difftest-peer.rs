@@ -215,6 +215,115 @@ fn dump_bf(rec: &mut String, tag: &str, bf: &tr_bitfield) {
     rec.push('\n');
 }
 
+type BitfieldOp = fn(&mut Reader, &mut tr_bitfield, usize, &mut String);
+
+fn op_set(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String) {
+    let i = usize::from(r.u16()) % (n + 16);
+    bf.set(i, true);
+    let _ = writeln!(rec, "OP set {i}");
+}
+
+fn op_unset(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String) {
+    let i = usize::from(r.u16()) % (n + 16);
+    bf.unset(i);
+    let _ = writeln!(rec, "OP unset {i}");
+}
+
+fn op_span(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String, set: bool) {
+    let mut b = usize::from(r.u16()) % (n + 9);
+    let mut e = usize::from(r.u16()) % (n + 9);
+    if b > e {
+        std::mem::swap(&mut b, &mut e);
+    }
+    bf.set_span(b, e, set);
+    let _ = writeln!(rec, "OP span {} {} {}", b, e, i32::from(set));
+}
+
+fn op_span_set(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String) {
+    op_span(r, bf, n, rec, true);
+}
+
+fn op_span_clear(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String) {
+    op_span(r, bf, n, rec, false);
+}
+
+fn op_has_all(_: &mut Reader, bf: &mut tr_bitfield, _: usize, rec: &mut String) {
+    bf.set_has_all();
+    rec.push_str("OP has_all\n");
+}
+
+fn op_has_none(_: &mut Reader, bf: &mut tr_bitfield, _: usize, rec: &mut String) {
+    bf.set_has_none();
+    rec.push_str("OP has_none\n");
+}
+
+fn op_raw(r: &mut Reader, bf: &mut tr_bitfield, _: usize, rec: &mut String) {
+    let len = usize::from(r.u8()) % 40;
+    let raw = r.bytes(len);
+    bf.set_raw_slice(&raw);
+    let _ = writeln!(rec, "OP raw {}", raw.len());
+}
+
+fn op_bools(r: &mut Reader, bf: &mut tr_bitfield, _: usize, rec: &mut String) {
+    let len = usize::from(r.u8()) % 40;
+    let raw = r.bytes(len);
+    let bools: Vec<bool> = raw.iter().map(|c| c & 1 != 0).collect();
+    bf.set_from_bool_slice(&bools);
+    let _ = writeln!(rec, "OP bools {}", bools.len());
+}
+
+/// ops 8, 9 and 10: a second bitfield (all, none or raw bytes) combined with the first; `op` is the table index
+fn op_other(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String, op: u8) {
+    let mut other = tr_bitfield::new(n);
+    let sub = r.u8() % 4;
+    if sub == 0 {
+        other.set_has_all();
+    } else if sub == 1 {
+        other.set_has_none();
+    } else {
+        let len = usize::from(r.u8()) % 40;
+        let raw = r.bytes(len);
+        other.set_raw_slice(&raw);
+    }
+    if op == 8 {
+        bf.operator_bitor_assign(&other);
+        rec.push_str("OP or\n");
+    } else if op == 9 {
+        bf.operator_bitand_assign(&other);
+        rec.push_str("OP and\n");
+    } else {
+        let _ = writeln!(rec, "OP intersects {}", i32::from(bf.intersects(&other)));
+    }
+    dump_bf(rec, "OTHER", &other);
+}
+
+fn op_or(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String) {
+    op_other(r, bf, n, rec, 8);
+}
+
+fn op_and(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String) {
+    op_other(r, bf, n, rec, 9);
+}
+
+fn op_intersects(r: &mut Reader, bf: &mut tr_bitfield, n: usize, rec: &mut String) {
+    op_other(r, bf, n, rec, 10);
+}
+
+/// the bitfield operations, indexed by `op = byte % 11`
+const BITFIELD_OPS: [BitfieldOp; 11] = [
+    op_set,
+    op_unset,
+    op_span_set,
+    op_span_clear,
+    op_has_all,
+    op_has_none,
+    op_raw,
+    op_bools,
+    op_or,
+    op_and,
+    op_intersects,
+];
+
 fn do_bitfield(d: &[u8], rec: &mut String) {
     let mut r = Reader { d, pos: 0 };
     let n = usize::from(r.u16());
@@ -225,71 +334,7 @@ fn do_bitfield(d: &[u8], rec: &mut String) {
     while !r.eof() && step < 64 {
         step += 1;
         let op = r.u8() % 11;
-        match op {
-            0 => {
-                let i = usize::from(r.u16()) % (n + 16);
-                bf.set(i, true);
-                let _ = writeln!(rec, "OP set {i}");
-            }
-            1 => {
-                let i = usize::from(r.u16()) % (n + 16);
-                bf.unset(i);
-                let _ = writeln!(rec, "OP unset {i}");
-            }
-            2 | 3 => {
-                let mut b = usize::from(r.u16()) % (n + 9);
-                let mut e = usize::from(r.u16()) % (n + 9);
-                if b > e {
-                    std::mem::swap(&mut b, &mut e);
-                }
-                bf.set_span(b, e, op == 2);
-                let _ = writeln!(rec, "OP span {} {} {}", b, e, i32::from(op == 2));
-            }
-            4 => {
-                bf.set_has_all();
-                rec.push_str("OP has_all\n");
-            }
-            5 => {
-                bf.set_has_none();
-                rec.push_str("OP has_none\n");
-            }
-            6 => {
-                let len = usize::from(r.u8()) % 40;
-                let raw = r.bytes(len);
-                bf.set_raw_slice(&raw);
-                let _ = writeln!(rec, "OP raw {}", raw.len());
-            }
-            7 => {
-                let len = usize::from(r.u8()) % 40;
-                let raw = r.bytes(len);
-                let bools: Vec<bool> = raw.iter().map(|c| c & 1 != 0).collect();
-                bf.set_from_bool_slice(&bools);
-                let _ = writeln!(rec, "OP bools {}", bools.len());
-            }
-            _ => {
-                let mut other = tr_bitfield::new(n);
-                let sub = r.u8() % 4;
-                if sub == 0 {
-                    other.set_has_all();
-                } else if sub == 1 {
-                    other.set_has_none();
-                } else {
-                    let len = usize::from(r.u8()) % 40;
-                    let raw = r.bytes(len);
-                    other.set_raw_slice(&raw);
-                }
-                if op == 8 {
-                    bf.operator_bitor_assign(&other);
-                    rec.push_str("OP or\n");
-                } else if op == 9 {
-                    bf.operator_bitand_assign(&other);
-                    rec.push_str("OP and\n");
-                } else {
-                    let _ = writeln!(rec, "OP intersects {}", i32::from(bf.intersects(&other)));
-                }
-                dump_bf(rec, "OTHER", &other);
-            }
-        }
+        BITFIELD_OPS[usize::from(op)](&mut r, &mut bf, n, rec);
         dump_bf(rec, "ST", &bf);
     }
 }

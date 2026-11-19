@@ -135,6 +135,13 @@ pub enum tr_dht__PingAddr<'a> {
     V6(&'a tr_dht_sys::sockaddr_in6),
 }
 impl tr_dht__PingAddr<'_> {
+    // true when the family stored in the referent is the one the variant names; a reader that trusts the family (tr_socket_address::from_sockaddr) must check this first
+    pub fn family_matches(&self) -> bool {
+        match *self {
+            Self::V4(sin) => sin.sin_family as i32 == libc::AF_INET,
+            Self::V6(sin6) => sin6.sin6_family as i32 == libc::AF_INET6,
+        }
+    }
     // the address as the C API takes it: a pointer to the referent and its size
     pub fn as_raw(&self) -> (*const tr_dht_sys::sockaddr, i32) {
         match *self {
@@ -144,7 +151,7 @@ impl tr_dht__PingAddr<'_> {
     }
 }
 pub trait tr_dht__API {
-    // [deviation: tr_dht.007] [deviation: tr_dht.026] BUG-43b (DHT-UDP-B4): the methods whose arguments are all references are safe (get_nodes takes the node arrays as slices and caps the counts at their lengths, ping_node an address reference, init array references); periodic and search take a C callback and its context pointer, so they carry a safety contract
+    // [deviation: tr_dht.007] [deviation: tr_dht.026] BUG-43b (DHT-UDP-B4): the methods whose arguments are all references are safe (get_nodes takes the node arrays as slices and caps the counts at their lengths, ping_node an address reference, init array references); periodic and search take a C callback and its context pointer, so they carry a safety contract, and init and uninit (which allocate and free the library's process-global routing table) and periodic and search (which write it) require exclusive use of the library
     fn get_nodes(&mut self, sin: &mut [tr_dht_sys::sockaddr_in], num: &mut i32, sin6: &mut [tr_dht_sys::sockaddr_in6], num6: &mut i32) -> i32 {
         *num = (*num).min(sin.len() as i32);
         *num6 = (*num6).min(sin6.len() as i32);
@@ -159,7 +166,7 @@ pub trait tr_dht__API {
         c
     }
     /// # Safety
-    /// The pointers must be valid for the dht library, as the C API requires.
+    /// The pointers must be valid for the dht library, as the C API requires. No other call into the dht library runs at the same time (periodic and search write the routing table), and the call is not made from inside a libdht callback.
     // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
@@ -171,19 +178,25 @@ pub trait tr_dht__API {
         unsafe { dht_ping_node(sa, salen) }
     }
     /// # Safety
-    /// The pointers must be valid for the dht library, as the C API requires.
+    /// The pointers must be valid for the dht library, as the C API requires. No other call into the dht library runs at the same time (periodic and search write the routing table), and the call is not made from inside a libdht callback.
     // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         // SAFETY: id points to the 20-byte info hash, as upstream
         dht_search(id, port, af, callback, closure)
     }
-    fn init(&mut self, s: i32, s6: i32, id: &[u8; 20], v: Option<&[u8; 4]>) -> i32 {
+    /// # Safety
+    /// No other call into the dht library runs at the same time (its routing table lives in process globals), and the call is not made from inside a libdht callback.
+    // SAFETY: the caller upholds the `# Safety` contract above: exclusive use of the dht library
+    unsafe fn init(&mut self, s: i32, s6: i32, id: &[u8; 20], v: Option<&[u8; 4]>) -> i32 {
         // SAFETY: id is a live 20-byte node id and v, when given, a live 4-byte version string, the sizes the library reads
-        unsafe { dht_init(s, s6, id.as_ptr(), v.map_or(std::ptr::null(), |v| v.as_ptr())) }
+        dht_init(s, s6, id.as_ptr(), v.map_or(std::ptr::null(), |v| v.as_ptr()))
     }
-    fn uninit(&mut self) -> i32 {
-        // SAFETY: no arguments; the library state is its own and uninit on an uninitialised library only returns an error, as upstream
-        unsafe { dht_uninit() }
+    /// # Safety
+    /// No other call into the dht library runs at the same time (uninit frees the routing table the readers walk), and the call is not made from inside a libdht callback.
+    // SAFETY: the caller upholds the `# Safety` contract above: exclusive use of the dht library
+    unsafe fn uninit(&mut self) -> i32 {
+        // SAFETY: no arguments; uninit on an uninitialised library only returns an error, as upstream
+        dht_uninit()
     }
 }
 //|
@@ -554,6 +567,7 @@ impl tr_dht_impl {
         (*this_ptr).bootstrap_timer_.as_mut().unwrap().start_single_shot(milliseconds(100));
 //|
 //|         mediator_.api().init(udp4_socket_, udp6_socket_, std::data(id_), nullptr);
+        // SAFETY: construction: the dht library is used by this instance only, and no callback is running
         (*(*this_ptr).mediator_).api().init((*this_ptr).udp4_socket_, (*this_ptr).udp6_socket_, &(*this_ptr).id_, None);
 //|
 //|         on_announce_timer();
@@ -600,6 +614,7 @@ impl Drop for tr_dht_impl {
 //|
 //|         mediator_.api().uninit();
         // SAFETY: the mediator outlives the DHT object, as upstream
+        // SAFETY: shutdown: the timers are dropped, so no other call into the dht library runs, and no callback is running
         unsafe { (*self.mediator_).api().uninit() };
 //|         tr_logAddTrace("Done uninitializing DHT");
         tr_logAddTrace!(bformat!("Done uninitializing DHT"));

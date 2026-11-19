@@ -201,3 +201,32 @@ fn client_for_id_finds_bitlet_and_mainline() {
     assert_eq!(name(b"-WT1386-NCS)hSBS`rp8"), "BitLet 1.3.8.6");
     assert_eq!(name(b"Mi'Yv7pBxlL&\\,[;GD^p"), "BitTorrent");
 }
+
+/// B67 RS-16 review fix: a `tr_dht__PingAddr` whose stored family does not name its variant (safe code can build one)
+/// is not parsed by the mock `ping_node` (no read past the 16-byte `sockaddr_in`); a matching one is recorded.
+#[test]
+fn ping_addr_with_mismatched_family_is_not_parsed() {
+    use libtransmission::tr_dht::{tr_dht__API, tr_dht__PingAddr};
+    let pinged = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut api = dht::MockDht {
+        pinged: pinged.clone(),
+    };
+    // SAFETY: sockaddr_in is a plain C struct for which all-zero bytes are a valid value.
+    let mut sin: tr_dht_sys::sockaddr_in = unsafe { std::mem::zeroed() };
+    sin.sin_family = libc::AF_INET6 as _;
+    assert!(!tr_dht__PingAddr::V4(&sin).family_matches());
+    assert_eq!(api.ping_node(tr_dht__PingAddr::V4(&sin)), 0);
+    assert!(pinged.borrow().is_empty());
+    sin.sin_family = libc::AF_INET as _;
+    sin.sin_port = 80u16.to_be();
+    sin.sin_addr.s_addr = u32::from_ne_bytes([127, 0, 0, 1]);
+    assert!(tr_dht__PingAddr::V4(&sin).family_matches());
+    api.ping_node(tr_dht__PingAddr::V4(&sin));
+    assert_eq!(*pinged.borrow(), vec!["127.0.0.1:80".to_string()]);
+    // SAFETY: sockaddr_in6 is a plain C struct for which all-zero bytes are a valid value.
+    let mut sin6: tr_dht_sys::sockaddr_in6 = unsafe { std::mem::zeroed() };
+    sin6.sin6_family = libc::AF_INET as _;
+    assert!(!tr_dht__PingAddr::V6(&sin6).family_matches());
+    api.ping_node(tr_dht__PingAddr::V6(&sin6));
+    assert_eq!(pinged.borrow().len(), 1);
+}

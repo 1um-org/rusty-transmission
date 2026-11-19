@@ -242,15 +242,35 @@ pub fn check_source(file: &str, source: &str, upstream_dir: &Path) -> Report {
     report
 }
 
+/// Why `scaffold` failed; `Display` is the text the command line prints.
+#[derive(Debug)]
+pub enum ScaffoldError {
+    /// An upstream file could not be read.
+    Read {
+        path: std::path::PathBuf,
+        source: std::io::Error,
+    },
+}
+
+impl std::fmt::Display for ScaffoldError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Read { path, source } => write!(f, "cannot read {}: {source}", path.display()),
+        }
+    }
+}
+
+impl std::error::Error for ScaffoldError {}
+
 /// Builds a skeleton `.rs` file: for each upstream path, a `//@ upstream:`
 /// marker followed by every upstream line as a `//|` line.
-pub fn scaffold<P: AsRef<str>>(upstream_dir: &Path, paths: &[P]) -> Result<String, String> {
+pub fn scaffold<P: AsRef<str>>(upstream_dir: &Path, paths: &[P]) -> Result<String, ScaffoldError> {
     let mut out = String::new();
     for (index, path) in paths.iter().enumerate() {
         let path = path.as_ref();
         let full = upstream_dir.join(path);
         let text = std::fs::read_to_string(&full)
-            .map_err(|err| format!("cannot read {}: {err}", full.display()))?;
+            .map_err(|source| ScaffoldError::Read { path: full, source })?;
         if index > 0 {
             out.push('\n');
         }
