@@ -452,8 +452,7 @@ impl<T: RandBytes + Copy, const N: usize> tr_salt_shaker<T, N> {
 //|     std::array<T, N> buf_;
 // [no-equivalent: field; see struct tr_salt_shaker below]
 //| };
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct tr_salt_shaker<T = u8, const N: usize = 1024> {
     pos_: usize,
     buf_: [T; N],
@@ -510,8 +509,7 @@ impl<T: RandBytes + Copy, const N: usize> tr_urbg<T, N> {
 //|     tr_salt_shaker<T, N> buf_;
 // [no-equivalent: field; see struct tr_urbg below]
 //| };
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct tr_urbg<T, const N: usize = 1024> {
     buf_: tr_salt_shaker<T, N>,
 }

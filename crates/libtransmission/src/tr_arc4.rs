@@ -70,28 +70,24 @@ impl tr_arc4 {
 //|         for (size_t i = 0; i < 256; ++i)
 //|         {
             {
-                let mut i: usize = 0;
-                while i < 256 {
+                for i in 0..256usize {
 //|             s_[i] = static_cast<uint8_t>(i);
                     self.s_[i] = i as u8;
 //|         }
-                    i = i.wrapping_add(1);
                 } }
 //|
 //|         for (size_t i = 0, j = 0; i < 256; ++i)
 //|         {
             {
-                let mut i: usize = 0;
                 let mut j: usize = 0;
-                while i < 256 {
+                for i in 0..256usize {
 //|             j = static_cast<uint8_t>(j + s_[i] + reinterpret_cast<uint8_t const*>(key)[i % key_length]);
                     // [upstream-bug: UB-tr_arc4-001]
                     let __k: u8 = key[i % key.len()];
-                    j = ((j.wrapping_add(self.s_[i] as usize)).wrapping_add(__k as usize) as u8) as usize;
+                    j = usize::from((j as u8).wrapping_add(self.s_[i]).wrapping_add(__k));
 //|             arc4_swap(i, j);
                     self.arc4_swap(i, j);
 //|         }
-                    i = i.wrapping_add(1);
                 } }
 //|     }
         true
@@ -107,13 +103,11 @@ impl tr_arc4 {
 //|         for (size_t i = 0; i != n_bytes; ++i)
 //|         {
             {
-                let mut i: usize = 0;
-                while i != n_bytes {
+                for i in 0..n_bytes {
 //|             tgt[i] = src[i] ^ arc4_next();
                     let __next: u8 = self.arc4_next();
-                    tgt[i] = ((src[i] as i32) ^ (__next as i32)) as u8;
+                    tgt[i] = src[i] ^ __next;
 //|         }
-                    i = i.wrapping_add(1);
                 } }
 //|     }
     }
@@ -122,10 +116,10 @@ impl tr_arc4 {
 //|     constexpr void discard(size_t length)
 //|     {
 impl tr_arc4 {
-    pub fn discard(&mut self, mut length: usize) {
+    pub fn discard(&mut self, length: usize) {
 //|         while (length-- > 0)
 //|         {
-            while ({ let __old: usize = length; length = length.wrapping_sub(1); __old }) > 0 {
+            for _ in 0..length {
 //|             arc4_next();
                 self.arc4_next();
 //|         }
@@ -141,11 +135,9 @@ impl tr_arc4 {
 impl tr_arc4 {
     fn arc4_swap(&mut self, i: usize, j: usize) {
 //|         auto const tmp = s_[i];
-        let tmp = self.s_[i];
 //|         s_[i] = s_[j];
-        self.s_[i] = self.s_[j];
+        self.s_.swap(i, j);
 //|         s_[j] = tmp;
-        self.s_[j] = tmp;
 //|     }
     }
 }
@@ -155,15 +147,15 @@ impl tr_arc4 {
 impl tr_arc4 {
     fn arc4_next(&mut self) -> u8 {
 //|         i_ += 1;
-        self.i_ = ((self.i_ as i32) + 1) as u8;
+        self.i_ = self.i_.wrapping_add(1);
 //|         j_ += s_[i_];
-        self.j_ = ((self.j_ as i32) + (self.s_[self.i_ as usize] as i32)) as u8;
+        self.j_ = self.j_.wrapping_add(self.s_[self.i_ as usize]);
 //|
 //|         arc4_swap(i_, j_);
         self.arc4_swap(self.i_ as usize, self.j_ as usize);
 //|
 //|         return s_[static_cast<uint8_t>(s_[i_] + s_[j_])];
-        return self.s_[(((self.s_[self.i_ as usize] as i32) + (self.s_[self.j_ as usize] as i32)) as u8) as usize];
+        return self.s_[usize::from(self.s_[self.i_ as usize].wrapping_add(self.s_[self.j_ as usize]))];
 //|     }
     }
 }

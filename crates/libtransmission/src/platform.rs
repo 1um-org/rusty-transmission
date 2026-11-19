@@ -70,7 +70,6 @@ use std::ffi::{c_char, c_void};
 //| #else
 // [no-equivalent: preprocessor directive]
 //| #include <pwd.h>
-use libc;
 //| #include <unistd.h> /* getuid() */
 // [no-equivalent: already imported]
 //| #endif
@@ -136,6 +135,10 @@ use crate::utils::*;
 //| }
 //| #endif
 // [no-equivalent: preprocessor directive]
+/// The value of environment variable `key`, or `None` when it is unset or empty.
+fn env_nonempty(key: &[u8]) -> Option<Vec<u8>> {
+    Some(tr_env_get_string(key, &[])).filter(|v| !v.is_empty())
+}
 //|
 //| std::string getHomeDir()
 //| {
@@ -143,8 +146,7 @@ fn getHomeDir() -> Vec<u8> {
 //|     if (auto dir = tr_env_get_string("HOME"sv); !std::empty(dir))
 //|     {
 {
-let dir = tr_env_get_string(sv!("HOME"), &[]);
-if !dir.is_empty() {
+if let Some(dir) = env_nonempty(sv!("HOME")) {
 //|         return dir;
 return dir;
 //|     }
@@ -189,8 +191,7 @@ fn xdgConfigHome() -> Vec<u8> {
 //|     if (auto dir = tr_env_get_string("XDG_CONFIG_HOME"sv); !std::empty(dir))
 //|     {
 {
-let dir = tr_env_get_string(sv!("XDG_CONFIG_HOME"), &[]);
-if !dir.is_empty() {
+if let Some(dir) = env_nonempty(sv!("XDG_CONFIG_HOME")) {
 //|         return dir;
 return dir;
 //|     }
@@ -298,8 +299,7 @@ appname = sv!("Transmission");
 //|     if (auto dir = tr_env_get_string("TRANSMISSION_HOME"sv); !std::empty(dir))
 //|     {
 {
-let dir = tr_env_get_string(sv!("TRANSMISSION_HOME"), &[]);
-if !dir.is_empty() {
+if let Some(dir) = env_nonempty(sv!("TRANSMISSION_HOME")) {
 //|         return dir;
 return dir;
 //|     }
@@ -399,8 +399,7 @@ pub fn tr_getWebClientDir(session: *const tr_session) -> Vec<u8> {
 //|     if (auto dir = tr_env_get_string("CLUTCH_HOME"sv); !std::empty(dir))
 //|     {
 {
-let dir = tr_env_get_string(sv!("CLUTCH_HOME"), &[]);
-if !dir.is_empty() {
+if let Some(dir) = env_nonempty(sv!("CLUTCH_HOME")) {
 //|         return dir;
 return dir;
 //|     }
@@ -409,8 +408,7 @@ return dir;
 //|     if (auto dir = tr_env_get_string("TRANSMISSION_WEB_HOME"sv); !std::empty(dir))
 //|     {
 {
-let dir = tr_env_get_string(sv!("TRANSMISSION_WEB_HOME"), &[]);
-if !dir.is_empty() {
+if let Some(dir) = env_nonempty(sv!("TRANSMISSION_WEB_HOME")) {
 //|         return dir;
 return dir;
 //|     }
@@ -479,23 +477,22 @@ return dir;
 // [no-equivalent: preprocessor directive]
 //|
 //|     auto candidates = std::list<std::string>{};
-let mut candidates = std::collections::LinkedList::<Vec<u8>>::new();
+let mut candidates = Vec::<Vec<u8>>::new();
 //|
 //|     /* XDG_DATA_HOME should be the first in the list of candidates */
 //|     if (auto tmp = tr_env_get_string("XDG_DATA_HOME"sv); !std::empty(tmp))
 //|     {
 {
-let tmp = tr_env_get_string(sv!("XDG_DATA_HOME"), &[]);
-if !tmp.is_empty() {
+if let Some(tmp) = env_nonempty(sv!("XDG_DATA_HOME")) {
 //|         candidates.emplace_back(std::move(tmp));
-candidates.push_back(tmp);
+candidates.push(tmp);
 //|     }
 //|     else
 //|     {
 } else {
 //|         candidates.emplace_back(fmt::format("{:s}/.local/share"sv, getHomeDir()));
 // [deviation: platform.007]
-candidates.push_back(bformat!("{}/.local/share", shim::B(&getHomeDir())));
+candidates.push(bformat!("{}/.local/share", shim::B(&getHomeDir())));
 //|     }
 } }
 //|
@@ -523,7 +520,7 @@ token = tr_strv_strip(token);
 //|             {
 if !token.is_empty() {
 //|                 candidates.emplace_back(token);
-candidates.push_back(token.to_vec());
+candidates.push(token.to_vec());
 //|             }
 }
 //|         }
@@ -534,7 +531,7 @@ candidates.push_back(token.to_vec());
 //|     /* walk through the candidates & look for a match */
 //|     for (auto const& dir : candidates)
 //|     {
-for dir in candidates.iter() {
+for dir in &candidates {
 //|         if (auto const path = tr_pathbuf{ dir, "/transmission/public_html"sv }; isWebClientDir(path))
 //|         {
 let path = tr_pathbuf::new__2((&dir, &sv!("/transmission/public_html")));

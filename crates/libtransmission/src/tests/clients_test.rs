@@ -38,7 +38,6 @@ TEST!(Client, clientForId, {
 //|         std::string_view expected_client;
 // [no-equivalent: field; see struct LocalTest below]
 //|     };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct LocalTest {
     pub peer_id: &'static [u8],

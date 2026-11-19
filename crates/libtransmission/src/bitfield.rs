@@ -211,7 +211,7 @@ impl tr_bitfield {
         }
 //|
 //|         return (flags_[n >> 3U] << (n & 7U) & 0x80) != 0;
-        return (((self.flags_[n >> 3] as i32) << (n & 7)) & 0x80) != 0;
+        return ((self.flags_[n >> 3] << (n & 7)) & 0x80) != 0;
 //|     }
     }
 }
@@ -263,7 +263,6 @@ impl tr_bitfield {
 //|     bool have_none_hint_ = false;
 // [no-equivalent: field; see struct tr_bitfield below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_bitfield {
     flags_: Vec<u8>,
@@ -307,7 +306,7 @@ fn getBytesNeeded(bit_count: usize) -> usize {
 //|     /* NB: If can guarantee bit_count <= SIZE_MAX - 8 then faster logic
 //|        is ((bit_count + 7) >> 3). */
 //|     return (bit_count >> 3) + ((bit_count & 7) != 0 ? 1 : 0);
-    return (bit_count >> 3).wrapping_add(if (bit_count & 7) != 0 { 1 } else { 0 });
+    return bit_count.div_ceil(8);
 //| }
 }
 //|
@@ -342,7 +341,7 @@ fn setAllTrue(array: &mut [u8], bit_count: usize) {
 //|         uint32_t const shift = ((~bit_count) + 1) & 7U;
         let shift: u32 = (((!bit_count).wrapping_add(1)) & 7) as u32;
 //|         array[n - 1] = Val << shift;
-        array[n.wrapping_sub(1)] = ((Val as i32) << shift) as u8;
+        array[n.wrapping_sub(1)] = Val << shift;
 //|     }
     }
 //| }
@@ -355,7 +354,7 @@ fn doPopcount(flags: u8) -> u32 {
 //|     /* If flags are ever expanded to use machine words instead of
 //|        uint8_t popcnt64 is also available */
 //|     return tr_popcnt<uint8_t>::count(flags);
-    return tr_popcnt::<u8>::count(flags);
+    return flags.count_ones();
 //| }
 }
 //|
@@ -434,11 +433,11 @@ impl tr_bitfield {
 //|         auto i = begin & 7U;
             let mut i: usize = begin & 7;
 //|         val <<= i;
-            val = ((val as i32) << i) as u8;
+            val <<= i;
 //|         i = (begin - end) & 7U;
             i = (begin.wrapping_sub(end)) & 7;
 //|         val >>= i;
-            val = ((val as i32) >> i) as u8;
+            val >>= i;
 //|         ret = doPopcount(val);
             ret = doPopcount(val) as usize;
 //|     }
@@ -456,7 +455,7 @@ impl tr_bitfield {
 //|         uint8_t val = flags_[first_byte];
             let mut val: u8 = self.flags_[first_byte];
 //|         val <<= first_shift;
-            val = ((val as i32) << first_shift) as u8;
+            val <<= first_shift;
 //|         /* No need to shift back val for correct popcount. */
 //|         ret = doPopcount(val);
             ret = doPopcount(val) as usize;
@@ -504,7 +503,7 @@ impl tr_bitfield {
 //|             val = flags_[last_byte];
                 val = self.flags_[last_byte];
 //|             val >>= last_shift;
-                val = ((val as i32) >> last_shift) as u8;
+                val >>= last_shift;
 //|             /* No need to shift back val for correct popcount. */
 //|             ret += doPopcount(val);
                 ret = ret.wrapping_add(doPopcount(val) as usize);
@@ -969,9 +968,9 @@ impl tr_bitfield {
         let last_byte: usize = end >> 3;
 //|
 //|     unsigned char first_mask = 0xff >> (begin & 7U);
-        let mut first_mask: u8 = (0xffi32 >> (begin & 7)) as u8;
+        let mut first_mask: u8 = 0xffu8 >> (begin & 7);
 //|     unsigned char last_mask = 0xff << ((~end) & 7U);
-        let mut last_mask: u8 = (0xffi32 << ((!end) & 7)) as u8;
+        let mut last_mask: u8 = 0xffu8 << ((!end) & 7);
 //|     if (value)
 //|     {
         if value {
@@ -979,7 +978,7 @@ impl tr_bitfield {
 //|         {
             if walk == last_byte {
 //|             flags_[walk] |= first_mask & last_mask;
-                self.flags_[walk] = ((self.flags_[walk] as i32) | ((first_mask as i32) & (last_mask as i32))) as u8;
+                self.flags_[walk] |= first_mask & last_mask;
 //|         }
             }
 //|         else
@@ -987,11 +986,11 @@ impl tr_bitfield {
 //|         {
             else {
 //|             flags_[walk] |= first_mask;
-                self.flags_[walk] = ((self.flags_[walk] as i32) | (first_mask as i32)) as u8;
+                self.flags_[walk] |= first_mask;
 //|             /* last_byte is expected to be hot in cache due to earlier
 //|                count(begin, end) */
 //|             flags_[last_byte] |= last_mask;
-                self.flags_[last_byte] = ((self.flags_[last_byte] as i32) | (last_mask as i32)) as u8;
+                self.flags_[last_byte] |= last_mask;
 //|             if (++walk < last_byte)
 //|             {
                 walk = walk.wrapping_add(1);
@@ -1012,14 +1011,14 @@ impl tr_bitfield {
 //|     {
         else {
 //|         first_mask = ~first_mask;
-            first_mask = (!(first_mask as i32)) as u8;
+            first_mask = !first_mask;
 //|         last_mask = ~last_mask;
-            last_mask = (!(last_mask as i32)) as u8;
+            last_mask = !last_mask;
 //|         if (walk == last_byte)
 //|         {
             if walk == last_byte {
 //|             flags_[walk] &= first_mask | last_mask;
-                self.flags_[walk] = ((self.flags_[walk] as i32) & ((first_mask as i32) | (last_mask as i32))) as u8;
+                self.flags_[walk] &= first_mask | last_mask;
 //|         }
             }
 //|         else
@@ -1027,11 +1026,11 @@ impl tr_bitfield {
 //|         {
             else {
 //|             flags_[walk] &= first_mask;
-                self.flags_[walk] = ((self.flags_[walk] as i32) & (first_mask as i32)) as u8;
+                self.flags_[walk] &= first_mask;
 //|             /* last_byte is expected to be hot in cache due to earlier
 //|                count(begin, end) */
 //|             flags_[last_byte] &= last_mask;
-                self.flags_[last_byte] = ((self.flags_[last_byte] as i32) & (last_mask as i32)) as u8;
+                self.flags_[last_byte] &= last_mask;
 //|             if (++walk < last_byte)
 //|             {
                 walk = walk.wrapping_add(1);
@@ -1079,13 +1078,10 @@ impl tr_bitfield {
 //|     for (size_t i = 0, n = std::size(that.flags_); i < n; ++i)
 //|     {
     {
-        let mut i: usize = 0;
-        let n: usize = that.flags_.len();
-        while i < n {
+        for i in 0..that.flags_.len() {
 //|         flags_[i] |= that.flags_[i];
-            self.flags_[i] = ((self.flags_[i] as i32) | (that.flags_[i] as i32)) as u8;
+            self.flags_[i] |= that.flags_[i];
 //|     }
-            i = i.wrapping_add(1);
         }
     }
 //|
@@ -1125,13 +1121,10 @@ impl tr_bitfield {
 //|     for (size_t i = 0, n = std::size(flags_); i < n; ++i)
 //|     {
     {
-        let mut i: usize = 0;
-        let n: usize = self.flags_.len();
-        while i < n {
+        for i in 0..self.flags_.len() {
 //|         flags_[i] &= that.flags_[i];
-            self.flags_[i] = ((self.flags_[i] as i32) & (that.flags_[i] as i32)) as u8;
+            self.flags_[i] &= that.flags_[i];
 //|     }
-            i = i.wrapping_add(1);
         }
     }
 //|
@@ -1166,18 +1159,15 @@ impl tr_bitfield {
 //|     for (size_t i = 0, n = std::min(std::size(flags_), std::size(that.flags_)); i < n; ++i)
 //|     {
     {
-        let mut i: usize = 0;
-        let n: usize = std::cmp::min(self.flags_.len(), that.flags_.len());
-        while i < n {
+        for i in 0..std::cmp::min(self.flags_.len(), that.flags_.len()) {
 //|         if ((flags_[i] & that.flags_[i]) != 0U)
 //|         {
-            if (((self.flags_[i] as i32) & (that.flags_[i] as i32)) as u32) != 0 {
+            if (self.flags_[i] & that.flags_[i]) != 0 {
 //|             return true;
                 return true;
 //|         }
             }
 //|     }
-            i = i.wrapping_add(1);
         }
     }
 //|

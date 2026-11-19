@@ -1,0 +1,16 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.00s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 7 tests
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdMissing_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncMissingExec_0 ... ok
+test tests::subprocess_test::spawn_async_does_not_reap_foreign_child ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1240 filtered out; finished in 0.60s
+

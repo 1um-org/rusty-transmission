@@ -93,7 +93,6 @@ pub const TR_LOG_TRACE: tr_log_level = tr_log_level(TR_LOG_DEBUG.0 + 1);
 //|     struct tr_log_message* next;
 // [no-equivalent: field; see struct tr_log_message below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_log_message {
     pub level: tr_log_level,

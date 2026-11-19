@@ -6,7 +6,6 @@
 //|
 //| #include <cstdlib>
 // [no-equivalent: #include of C++ standard library]
-use libc;
 //| #include <string_view>
 // [no-equivalent: #include of C++ standard library]
 //|

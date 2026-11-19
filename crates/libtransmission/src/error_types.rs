@@ -31,7 +31,6 @@ use crate::*;
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <cerrno>
-use libc;
 //|
 //| #define TR_ERROR_EINVAL EINVAL
 pub const TR_ERROR_EINVAL: i32 = libc::EINVAL;

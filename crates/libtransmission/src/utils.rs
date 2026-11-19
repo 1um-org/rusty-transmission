@@ -659,6 +659,12 @@ error = Some(&mut local_error);
 }
 //|
 //|     auto const info = tr_sys_path_get_info(szfilename, 0, error);
+// one macro, not a fn: the log call keeps the line of each use
+macro_rules! log_read_error {
+    () => {
+        tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
+    };
+}
 let info = tr_sys_path_get_info(szfilename.operator_string_view(), 0, error.as_deref_mut());
 //|     if (*error)
 //|     {
@@ -671,7 +677,7 @@ if info.is_none() {
 //|                 fmt::arg("error", error->message()),
 //|                 fmt::arg("error_code", error->code())));
 // [deviation: utils.003]
-tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
+log_read_error!();
 //|         return false;
 return false;
 //|     }
@@ -703,7 +709,7 @@ if fd == TR_BAD_SYS_FILE {
 //|                 fmt::arg("error", error->message()),
 //|                 fmt::arg("error_code", error->code())));
 // [deviation: utils.005]
-tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
+log_read_error!();
 //|         return false;
 return false;
 //|     }
@@ -713,7 +719,7 @@ return false;
 // [deviation: utils.105] BUG-44 (A12-B6): a size that does not fit usize is EFBIG, not a truncated length
 let Ok(size) = usize::try_from(info.as_ref().unwrap().size) else {
     error.as_mut().unwrap().set_from_errno(libc::EFBIG);
-    tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
+    log_read_error!();
     tr_sys_file_close(fd, None);
     return false;
 };
@@ -728,7 +734,7 @@ if !tr_sys_file_read(fd, &mut contents[..], None, error.as_deref_mut()) {
 //|                 fmt::arg("error", error->message()),
 //|                 fmt::arg("error_code", error->code())));
 // [deviation: utils.006]
-tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
+log_read_error!();
 //|         tr_sys_file_close(fd);
 tr_sys_file_close(fd, None);
 //|         return false;
@@ -1404,21 +1410,17 @@ if range.low <= range.high && (range.high as i64 - range.low as i64 + 1) as u64 
 //|         {
 {
 // [upstream-bug: UB-utils-004]
-let mut i = range.low;
-while i <= range.high {
-//|             values.emplace_back(i);
-values.push(i);
-//|         }
 // [deviation: utils.020]
-// [p6-fix: UB-utils-004] `i <= INT_MAX` is always true for high == INT_MAX, so stop at high before `i += 1` overflows.
-if i == range.high { break; }
-i += 1;
-} }
+// [p6-fix: UB-utils-004] `i <= INT_MAX` is always true for high == INT_MAX; the inclusive range stops at high without overflowing.
+//|             values.emplace_back(i);
+values.extend(range.low..=range.high);
+//|         }
+}
 //|     }
 }
 //|
 //|     std::sort(std::begin(values), std::end(values));
-values.sort_unstable_by(|a, b| a.cmp(b));
+values.sort_unstable();
 //|     values.erase(std::unique(std::begin(values), std::end(values)), std::end(values));
 // [gap: stl unique]
 values.dedup();

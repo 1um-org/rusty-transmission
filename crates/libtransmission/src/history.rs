@@ -79,8 +79,7 @@ impl<SizeType: shim::CInt, const Seconds: usize> tr_recentHistory<SizeType, Seco
 //|         for (std::size_t i = 0; i < Seconds; ++i)
 //|         {
         {
-            let mut i: usize = 0;
-            while i < Seconds {
+            for i in 0..Seconds {
 //|             if (timestamps_[i] >= oldest)
 //|             {
                 if self.timestamps_[i] >= oldest {
@@ -89,7 +88,6 @@ impl<SizeType: shim::CInt, const Seconds: usize> tr_recentHistory<SizeType, Seco
 //|             }
                 }
 //|         }
-                i = i.wrapping_add(1);
             }
         }
 //|

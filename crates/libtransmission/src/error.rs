@@ -26,11 +26,8 @@ use crate::tr_macros::*;
 //|     tr_error() = default;
 impl tr_error {
     pub fn new() -> Self {
-        Self { message_: Vec::new(), code_: 0 }
+        Self::default()
     }
-}
-impl Default for tr_error {
-    fn default() -> Self { Self::new() }
 }
 //|
 //|     tr_error(int code, std::string message)
@@ -131,7 +128,7 @@ impl tr_error {
 impl tr_error {
     pub fn prefix_message(&mut self, prefix: &[u8]) {
 //|         message_.insert(std::begin(message_), std::begin(prefix), std::end(prefix));
-        self.message_.splice(0..0, prefix.iter().copied()).for_each(drop);
+        self.message_.splice(0..0, prefix.iter().copied());
 //|     }
     }
 }
@@ -150,8 +147,7 @@ impl tr_error {
 //|     int code_ = 0;
 // [no-equivalent: field; see struct tr_error below]
 //| };
-#[repr(C)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct tr_error {
     message_: Vec<u8>,
     code_: i32,
