@@ -112,6 +112,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `tr_peerMgr` owns `HashMap<tr_torrent_id_t, Swarm>`; torrent refers to its swarm by id; `remove_swarm(id)` after doomed (PM-B1 shape kept); swarm holds no back-pointers.
 - Where: `peer_mgr.rs:2183-2857, 3656-3909`; `torrent.rs` swarm field.
 - High · GS (all), GRPC (`peers`, `peersFrom`), tr_peer_info_test, torrents_test, trace-log diff of rechoke/reconnect/pex decisions · RW-14, BUG-11c, UNS-04 · n · sonnet · L
+- Status (B64, D-7000): partial (manager owns the swarms by torrent id, `SwarmBox` in `tr_peerMgr`, torrent finds its swarm by id via `swarm_ptr`; BUG-11c rest done, the wishlist mediator is a borrowed view; `tr_swarm` `tor`/`manager` back-pointers stay for RW-15b/c; peer_mgr.rs unsafe 215 -> 209, torrent.rs 170 -> 170; golden tests `rw15a_regress` 4/4 before and after; reviewed, FIX round fixed in 327184cb).
 
 ### RW-15b peer_mgr event queue drain (stage 2)
 - Design: peer events returned/queued (`Vec<PeerEvent>` from RW-13b) and drained by `Swarm::handle(event, ctx)`; no re-entrant callback.
