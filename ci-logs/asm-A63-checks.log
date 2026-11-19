@@ -1,0 +1,29 @@
+check: Finished OK
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 35.79s
+CLIPPY_RC=0
+FMT_RC=0
+== bitfield
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1217 filtered out; finished in 2.97s
+== peer_msgs
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 1199 filtered out; finished in 40.86s
+== session
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 1195 filtered out; finished in 9.01s
+== rpc
+test result: ok. 54 passed; 0 failed; 2 ignored; 0 measured; 1178 filtered out; finished in 15.70s
+== blocklist
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1223 filtered out; finished in 2.18s
+== doc
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 42 filtered out; finished in 0.35s
+usage: devcheck.py [-h] [--report REPORT] [--bundles BUNDLES]
+                   [--slice-rows SLICE_ROWS]
+                   repo [module]
+devcheck.py: error: the following arguments are required: repo
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0

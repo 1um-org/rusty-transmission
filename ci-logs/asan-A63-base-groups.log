@@ -1,0 +1,18 @@
+# base port 1ed564b9, groups peer_io announcer_udp tests::ip_cache_test torrent_ctor libtransmission:non-lib
+=== asan build 2026-11-19T05:12:59Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 46.30s
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 42.33s
+test binaries: 50
+=== asan test 2026-11-19T05:14:29Z: 4 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+announcer_udp	rc=0	clean	test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1209 filtered out; finished in 0.05s 
+peer_io	rc=1	ASAN-ERROR	no result line
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::ip_cache_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1211 filtered out; finished in 0.04s 
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+torrent_ctor	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1215 filtered out; finished in 1.13s 

@@ -1,0 +1,2 @@
+  UNALLOWED rust-project: <libtransmission::announcer_http::announce_helpers::http_announce_data>::new @ announcer_http.rs:173
+tests::bug40_regress	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1211 filtered out; finished in 1.06s 
