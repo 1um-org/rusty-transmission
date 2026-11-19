@@ -57,6 +57,7 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 - G0 counts are summed over all test binaries (D-664), compared with the base log counted the same way.
 - Checkpoint docker-ci (D-649, D-652): when a track is idle and at least three cells have landed since the last docker-ci, one docker-ci on `port` both platforms; it counts as the batch docker-ci for every batch complete at that commit.
 - Every checkpoint and final docker-ci is followed by `scripts/amd64-tests.sh` (D-677).
+- Correctness first (user, 2026-11-19, D-690, D-692): every cell that changes Rust code runs the full `scripts/asan.sh test` in its cell gate, on its final rebased head; rc must be 0. A failure that passes on re-run is a finding: it is explained and given a home, never counted as a pass. Each unit gets a separate opus review before the gate.
 
 ## Gate locks (D-620, D-628)
 - One run machine-wide of each: disk-compat `target/gk.lock`, difftest-peer `target/gpe2.lock`, docker-ci `target/gdc.lock`.
