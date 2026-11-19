@@ -1,0 +1,6 @@
+args: -l
+exit: 1
+--- stdout
+--- stderr
+Unable to send request to 'http://127.0.0.1:PORT/transmission/rpc/': Could not connect to server
+--- requests

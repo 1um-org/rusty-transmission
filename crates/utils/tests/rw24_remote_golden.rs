@@ -48,7 +48,7 @@ struct Stub {
     log: Arc<Mutex<Vec<String>>>,
 }
 
-fn start_stub() -> Stub {
+fn start_stub(challenge: bool) -> Stub {
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();
     let log = Arc::new(Mutex::new(Vec::new()));
@@ -91,10 +91,10 @@ fn start_stub() -> Stub {
                     }
                 }
                 log2.lock().unwrap().push(format!("{norm}\n{body}\n---\n"));
-                let resp = if head
-                    .to_ascii_lowercase()
-                    .contains("x-transmission-session-id:")
-                {
+                let lower = head.to_ascii_lowercase();
+                let resp = if challenge && !lower.contains("\nauthorization:") {
+                    "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                } else if lower.contains("x-transmission-session-id:") {
                     let b = answer(&body);
                     format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len())
                 } else {
@@ -115,9 +115,21 @@ fn golden_path(name: &str) -> PathBuf {
 }
 
 fn check(name: &str, args: &[&str]) {
-    let stub = start_stub();
+    check_with(name, args, false, false);
+}
+
+// `challenge`: the stub answers 401 + WWW-Authenticate until the request carries an Authorization header.
+// `refused`: nothing listens on the port (the stub's port is closed again before the run).
+fn check_with(name: &str, args: &[&str], challenge: bool, refused: bool) {
+    let stub = start_stub(challenge);
+    let port = if refused {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    } else {
+        stub.port
+    };
     let out = Command::new(env!("CARGO_BIN_EXE_transmission-remote"))
-        .arg(format!("127.0.0.1:{}", stub.port))
+        .arg(format!("127.0.0.1:{port}"))
         .args(args)
         .env("TZ", "UTC")
         .env("LC_ALL", "C")
@@ -128,8 +140,8 @@ fn check(name: &str, args: &[&str]) {
         "args: {}\nexit: {}\n--- stdout\n{}--- stderr\n{}--- requests\n{}",
         args.join(" "),
         out.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&out.stdout).replace(&stub.port.to_string(), "PORT"),
-        String::from_utf8_lossy(&out.stderr).replace(&stub.port.to_string(), "PORT"),
+        String::from_utf8_lossy(&out.stdout).replace(&port.to_string(), "PORT"),
+        String::from_utf8_lossy(&out.stderr).replace(&port.to_string(), "PORT"),
         stub.log.lock().unwrap().concat()
     );
     let p = golden_path(name);
@@ -173,10 +185,32 @@ fn golden_torrent_info_files_peers_trackers() {
 
 #[test]
 fn golden_session_set_and_auth() {
-    check(
+    check_with(
         "auth_set.txt",
         &["-n", "user:pw", "--no-torrent-done-script", "-d", "100"],
+        true,
+        false,
     );
+}
+
+#[test]
+fn golden_auth_password_with_colon() {
+    check_with("auth_colon.txt", &["-n", "u:p:w", "-l"], true, false);
+}
+
+#[test]
+fn golden_auth_user_only() {
+    check_with("auth_user_only.txt", &["-n", "u", "-l"], true, false);
+}
+
+#[test]
+fn golden_auth_missing_is_401() {
+    check_with("auth_401.txt", &["-l"], true, false);
+}
+
+#[test]
+fn golden_connection_refused() {
+    check_with("refused.txt", &["-l"], false, true);
 }
 
 #[test]
@@ -417,12 +451,12 @@ fn golden_torrent_remove_delete() {
 
 #[test]
 fn golden_torrent_start() {
-    check("req_s.txt", &["-t", "1", "-s"]);
+    check("req_start.txt", &["-t", "1", "-s"]);
 }
 
 #[test]
 fn golden_torrent_stop() {
-    check("req_S.txt", &["-t", "1", "-S"]);
+    check("req_stop.txt", &["-t", "1", "-S"]);
 }
 
 #[test]

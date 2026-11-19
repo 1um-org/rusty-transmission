@@ -16,6 +16,29 @@ Content-Type: application/x-www-form-urlencoded
 ---
 POST /transmission/rpc/ HTTP/1.1
 Host: 127.0.0.1:PORT
+Authorization: Basic dXNlcjpwdw==
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 137
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"script-torrent-done-enabled":false,"speed-limit-down":100,"speed-limit-down-enabled":true},"method":"session-set","tag":0}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 137
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"script-torrent-done-enabled":false,"speed-limit-down":100,"speed-limit-down-enabled":true},"method":"session-set","tag":0}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+Authorization: Basic dXNlcjpwdw==
 User-Agent: transmission-remote/4.1.4 (0)
 Accept: */*
 Accept-Encoding: <supported>

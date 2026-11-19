@@ -1,0 +1,53 @@
+args: -n u -l
+exit: 0
+--- stdout
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+     2*   100%    1.50 kB  Done            0.0       0.0   0.00  Idle         café €.mkv
+     1   66.6%    3.13 GB  1 hrs          56.8       1.2   1.50  Up & Down    Ubuntu 22.04 desktop amd64.iso
+Sum:              3.13 GB                 56.8       1.2
+--- stderr
+--- requests
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 244
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"fields":["addedDate","error","errorString","eta","id","isFinished","leftUntilDone","name","peersGettingFromUs","peersSendingToUs","rateDownload","rateUpload","sizeWhenDone","status","uploadRatio"]},"method":"torrent-get","tag":7}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+Authorization: Basic dTo=
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+Content-Length: 244
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"fields":["addedDate","error","errorString","eta","id","isFinished","leftUntilDone","name","peersGettingFromUs","peersSendingToUs","rateDownload","rateUpload","sizeWhenDone","status","uploadRatio"]},"method":"torrent-get","tag":7}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 244
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"fields":["addedDate","error","errorString","eta","id","isFinished","leftUntilDone","name","peersGettingFromUs","peersSendingToUs","rateDownload","rateUpload","sizeWhenDone","status","uploadRatio"]},"method":"torrent-get","tag":7}
+---
+POST /transmission/rpc/ HTTP/1.1
+Host: 127.0.0.1:PORT
+Authorization: Basic dTo=
+User-Agent: transmission-remote/4.1.4 (0)
+Accept: */*
+Accept-Encoding: <supported>
+X-Transmission-Session-Id: rw24session
+Content-Length: 244
+Content-Type: application/x-www-form-urlencoded
+
+{"arguments":{"fields":["addedDate","error","errorString","eta","id","isFinished","leftUntilDone","name","peersGettingFromUs","peersSendingToUs","rateDownload","rateUpload","sizeWhenDone","status","uploadRatio"]},"method":"torrent-get","tag":7}
+---

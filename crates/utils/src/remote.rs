@@ -2269,6 +2269,13 @@ fn process_response(rpcurl: &[u8], response: &[u8], config: &mut RemoteConfig) -
 }
 mod flush_utils {
     use super::*;
+    // A string option byte-exact (the crate's setters take `&str`, which would turn a non-UTF-8 byte into U+FFFD); the bytes up to the first NUL, as C++ `c_str()` handed libcurl.
+    pub fn set_bytes_opt<H>(e: &Easy2<H>, opt: curl_sys::CURLoption, value: &[u8]) {
+        let end = value.iter().position(|&b| b == 0).unwrap_or(value.len());
+        let c = std::ffi::CString::new(&value[..end]).unwrap_or_default();
+        // SAFETY: e.raw() is a live easy handle; `opt` is a string option (URL, USERAGENT, USERPWD, NETRC_FILE) that takes a NUL-terminated string, which libcurl copies before returning.
+        let _ = unsafe { curl_sys::curl_easy_setopt(e.raw(), opt, c.as_ptr()) };
+    }
     use libtransmission::{quark::*, rpcimpl::*, variant::*};
     use libtransmission::shim;
     // [deviation: remote.651] `RemoteConfig& config` is read-only here (the header callback keeps its own HeaderState), and `std::string* writebuf` is the handler's own buffer: the handle is a curl crate `Easy2<Collector>` that frees itself and its header list on drop (RW-24).
@@ -2276,7 +2283,7 @@ mod flush_utils {
         let cfg = config;
         let mut curl = Easy2::new(Collector { buf: Vec::new(), headers: HeaderState { session_id: cfg.session_id.clone(), network_style: cfg.network_style } });
         // [deviation: remote.350]
-        let _ = curl.useragent(&String::from_utf8_lossy(&bformat!("{}/{}", shim::B(MyName), shim::B(LONG_VERSION_STRING))));
+        set_bytes_opt(&curl, curl_sys::CURLOPT_USERAGENT, &bformat!("{}/{}", shim::B(MyName), shim::B(LONG_VERSION_STRING)));
         // [no-equivalent: Collector::write is the write function]
         // [no-equivalent: Collector::buf is the write data]
         // [no-equivalent: Collector::headers is the header data]
@@ -2295,19 +2302,12 @@ mod flush_utils {
             let _ = curl.unix_socket_path(Some(std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(str))));
         } }
         { let str = &cfg.netrc; if !str.is_empty() {
-            // The curl crate has no CURLOPT_NETRC_FILE setter: this is the one remaining raw setopt.
-            if let Ok(path) = std::ffi::CString::new(str.clone()) {
-                // SAFETY: curl.raw() is the live easy handle owned by `curl`; CURLOPT_NETRC_FILE takes a NUL-terminated string, which `path` holds for this statement (libcurl copies it).
-                let _ = unsafe { curl_sys::curl_easy_setopt(curl.raw(), curl_sys::CURLOPT_NETRC_FILE, path.as_ptr()) };
-            }
+            // The curl crate has no CURLOPT_NETRC_FILE setter: set_bytes_opt.
+            set_bytes_opt(&curl, curl_sys::CURLOPT_NETRC_FILE, str);
         } }
         { let str = &cfg.auth; if !str.is_empty() {
-            // CURLOPT_USERPWD is "user:password", split at the first ':' as libcurl does.
-            let mut parts = str.splitn(2, |&c| c == b':');
-            let _ = curl.username(&String::from_utf8_lossy(parts.next().unwrap_or_default()));
-            if let Some(pw) = parts.next() {
-                let _ = curl.password(&String::from_utf8_lossy(pw));
-            }
+            // CURLOPT_USERPWD verbatim ("user:password"; libcurl splits it at the first ':').
+            set_bytes_opt(&curl, curl_sys::CURLOPT_USERPWD, str);
         } }
         // [deviation: remote.1615] --ssl verifies certificates by default (PD-4, D-703); TR_REMOTE_SSL_NO_VERIFY=1 is the opt-out for self-signed setups (A14-B3)
         if cfg.use_ssl && tls_verify_disabled(&tr_env_get_string(b"TR_REMOTE_SSL_NO_VERIFY", b"")) {
@@ -2377,7 +2377,7 @@ fn flush_once(rpcurl: &[u8], var: &mut tr_variant, config: &mut RemoteConfig) ->
     // [deviation: remote.352]
     let rpcurl_http = bformat!("{}://{}", shim::B(scheme), shim::B(rpcurl));
     let mut easy = flush_utils::tr_curl_easy_init(config);
-    let _ = easy.url(&String::from_utf8_lossy(&rpcurl_http));
+    set_bytes_opt(&easy, curl_sys::CURLOPT_URL, &rpcurl_http);
     // [deviation: remote.362] post_fields_copy hands libcurl its own copy of the payload (with the size set), so no buffer has to outlive curl_easy_perform.
     let _ = easy.post_fields_copy(&payload);
     let _ = easy.timeout(std::time::Duration::from_secs(flush_utils::get_timeout_secs(&payload)));
