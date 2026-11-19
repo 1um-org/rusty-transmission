@@ -158,6 +158,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: session_modes on `UnixStream`/`TcpStream`, `Arc` instead of usize-smuggled pointers, owned handshake slot, `on_session -> Result`; fd split via the library log API or one `dup2`; compact APIs on slices.
 - Where: `tools/difftest/src/bin/difftest_peer/session_modes.rs:47-749`; `difftest-peer.rs:90-175, 464`; `difftest-lib.rs:414`; `src/main.rs:255`; `lib_dht.rs:39-62`.
 - Removes ~6-16. Medium (record stream must stay byte-identical to the C++ driver) · `scripts/difftest-peer.sh --modes msgs,handshake` 100 % agreement before/after, GL · BUG-53, BUG-41 · y · sonnet · M
+- Status (B67, D-7320): UNS-20 rest done in B67 (D-7320): get_nodes/ping_node made safe, init/uninit/periodic/search stay `unsafe fn` with an exclusivity contract (reason in RS-16-skipped.md), dup2 3 -> 1 (moved into common::split_stdout, not removed), dht_test.rs unsafe 11 -> 8.
 
 ## C/FFI dependency replacements (deps.md steps 1-6; step 7 = RW-31)
 
