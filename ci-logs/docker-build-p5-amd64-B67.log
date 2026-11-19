@@ -1,0 +1,332 @@
+docker-build: commit=cf912ccc05853d99e19789bb117b774300479256 dirty=clean
+#0 building with "orbstack" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 7.59kB done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/rust:1.100.0-trixie
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/debian:trixie-slim
+#3 DONE 1.9s
+
+#4 [builder  1/14] FROM docker.io/library/rust:1.100.0-trixie
+#4 DONE 0.0s
+
+#5 [stage-1  1/11] FROM docker.io/library/debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+#5 CACHED
+
+#6 [internal] load build context
+#6 transferring context: 96.31kB 0.1s
+#6 transferring context: 435.62kB 0.3s done
+#6 DONE 0.4s
+
+#7 [builder  4/14] COPY Cargo.toml Cargo.lock COPYING ./
+#7 CACHED
+
+#8 [builder  5/14] COPY .cargo ./.cargo
+#8 CACHED
+
+#9 [builder  2/14] RUN apt-get update  && apt-get install -y --no-install-recommends       build-essential cmake ninja-build clang libclang-dev pkg-config       libssl-dev libcurl4-openssl-dev python3 ca-certificates jq  && rm -rf /var/lib/apt/lists/*
+#9 CACHED
+
+#10 [builder  3/14] WORKDIR /src
+#10 CACHED
+
+#11 [builder  6/14] COPY vendor ./vendor
+#11 CACHED
+
+#12 [builder  7/14] COPY crates ./crates
+#12 DONE 0.5s
+
+#13 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
+#13 0.813 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#13 0.875 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#13 0.875 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#13 1.162 Get:4 http://deb.debian.org/debian trixie/main amd64 Packages [9678 kB]
+#13 ...
+
+#14 [builder  8/14] COPY tools ./tools
+#14 DONE 0.3s
+
+#15 [builder  9/14] COPY upstream/third-party ./upstream/third-party
+#15 DONE 0.6s
+
+#13 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
+#13 ...
+
+#16 [builder 10/14] COPY upstream/web/public_html ./upstream/web/public_html
+#16 DONE 0.2s
+
+#17 [builder 11/14] COPY docker/daemon/copy-sources.txt docker/daemon/entrypoint.sh docker/daemon/healthcheck.sh docker/daemon/sbom.jq ./docker/daemon/
+#17 DONE 0.2s
+
+#13 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
+#13 2.562 Get:5 http://deb.debian.org/debian trixie-updates/main amd64 Packages [1108 B]
+#13 2.581 Get:6 http://deb.debian.org/debian-security trixie-security/main amd64 Packages [325 kB]
+#13 3.979 Fetched 10.2 MB in 3s (3150 kB/s)
+#13 3.979 Reading package lists...
+#13 ...
+
+#18 [builder 12/14] RUN { find $(grep -v -e '^#' -e '^tools$' -e '^upstream/third-party$' docker/daemon/copy-sources.txt) -type f -not -path '*/transmission-test-*' -not -path '*/target/*' -not -path '*/__pycache__/*'       | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1; } > /src-hash.txt  && echo "source-hash $(cat /src-hash.txt)"
+#18 1.701 source-hash a10573c04c779c9e45154ec6f2abfed4d8b11b613c4f88cadd3e17ba92f25b93
+#18 DONE 2.1s
+
+#19 [builder 13/14] RUN --mount=type=cache,target=/usr/local/cargo/registry     --mount=type=cache,target=/usr/local/cargo/git     --mount=type=cache,target=/src/target     find crates tools -type f -exec touch {} +  && cargo build --release --locked --offline -p daemon -p utils  && mkdir -p /out  && for b in transmission-daemon transmission-remote transmission-create transmission-edit transmission-show; do       install -m 0755 -s "target/release/$b" "/out/$b";     done
+#19 2.370    Compiling tr-dht-sys v0.1.0 (/src/crates/tr-dht-sys)
+#19 2.370    Compiling tr-libutp-sys v0.1.0 (/src/crates/tr-libutp-sys)
+#19 2.370    Compiling tr-miniupnpc-sys v0.1.0 (/src/crates/tr-miniupnpc-sys)
+#19 2.370    Compiling tr-libevent-sys v0.1.0 (/src/crates/tr-libevent-sys)
+#19 ...
+
+#13 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
+#13 3.979 Reading package lists...
+#13 4.891 Reading package lists...
+#13 5.773 Building dependency tree...
+#13 6.012 Reading state information...
+#13 6.587 libssl3t64 is already the newest version (3.5.7-1~deb13u3).
+#13 6.587 libssl3t64 set to manually installed.
+#13 6.587 tzdata is already the newest version (2026f-0+deb13u1).
+#13 6.587 tzdata set to manually installed.
+#13 6.587 The following additional packages will be installed:
+#13 6.587   libbrotli1 libcom-err2 libffi8 libgnutls30t64 libgssapi-krb5-2 libidn2-0
+#13 6.587   libjq1 libk5crypto3 libkeyutils1 libkrb5-3 libkrb5support0 libldap2
+#13 6.587   libnghttp2-14 libnghttp3-9 libonig5 libp11-kit0 libpsl5t64 librtmp1
+#13 6.588   libsasl2-2 libsasl2-modules-db libssh2-1t64 libtasn1-6 libunistring5 openssl
+#13 6.590 Suggested packages:
+#13 6.590   gnutls-bin krb5-doc krb5-user
+#13 6.590 Recommended packages:
+#13 6.590   krb5-locales libldap-common publicsuffix libsasl2-modules
+#13 6.905 The following NEW packages will be installed:
+#13 6.906   ca-certificates jq libbrotli1 libcom-err2 libcurl4t64 libffi8 libgnutls30t64
+#13 6.906   libgssapi-krb5-2 libidn2-0 libjq1 libk5crypto3 libkeyutils1 libkrb5-3
+#13 6.906   libkrb5support0 libldap2 libnghttp2-14 libnghttp3-9 libonig5 libp11-kit0
+#13 6.906   libpsl5t64 librtmp1 libsasl2-2 libsasl2-modules-db libssh2-1t64 libtasn1-6
+#13 6.908   libunistring5 openssl
+#13 7.122 0 upgraded, 27 newly installed, 0 to remove and 1 not upgraded.
+#13 7.122 Need to get 6744 kB of archives.
+#13 7.122 After this operation, 18.5 MB of additional disk space will be used.
+#13 7.122 Get:1 http://deb.debian.org/debian-security trixie-security/main amd64 openssl amd64 3.5.7-1~deb13u3 [1508 kB]
+#13 7.257 Get:2 http://deb.debian.org/debian-security trixie-security/main amd64 ca-certificates all 20250419+deb13u1 [161 kB]
+#13 7.269 Get:3 http://deb.debian.org/debian trixie/main amd64 libonig5 amd64 6.9.9-1+b1 [189 kB]
+#13 7.316 Get:4 http://deb.debian.org/debian-security trixie-security/main amd64 libjq1 amd64 1.7.1-6+deb13u4 [168 kB]
+#13 7.320 Get:5 http://deb.debian.org/debian-security trixie-security/main amd64 jq amd64 1.7.1-6+deb13u4 [78.9 kB]
+#13 7.321 Get:6 http://deb.debian.org/debian-security trixie-security/main amd64 libbrotli1 amd64 1.1.0-2+deb13u1 [304 kB]
+#13 7.345 Get:7 http://deb.debian.org/debian trixie/main amd64 libcom-err2 amd64 1.47.2-3+b12 [25.0 kB]
+#13 7.345 Get:8 http://deb.debian.org/debian trixie/main amd64 libkrb5support0 amd64 1.21.3-5+deb13u1 [33.1 kB]
+#13 7.347 Get:9 http://deb.debian.org/debian trixie/main amd64 libk5crypto3 amd64 1.21.3-5+deb13u1 [81.2 kB]
+#13 7.349 Get:10 http://deb.debian.org/debian trixie/main amd64 libkeyutils1 amd64 1.6.3-6 [9456 B]
+#13 7.350 Get:11 http://deb.debian.org/debian trixie/main amd64 libkrb5-3 amd64 1.21.3-5+deb13u1 [326 kB]
+#13 7.356 Get:12 http://deb.debian.org/debian trixie/main amd64 libgssapi-krb5-2 amd64 1.21.3-5+deb13u1 [138 kB]
+#13 7.375 Get:13 http://deb.debian.org/debian trixie/main amd64 libunistring5 amd64 1.3-2 [477 kB]
+#13 7.414 Get:14 http://deb.debian.org/debian trixie/main amd64 libidn2-0 amd64 2.3.8-2 [109 kB]
+#13 7.441 Get:15 http://deb.debian.org/debian trixie/main amd64 libsasl2-modules-db amd64 2.1.28+dfsg1-9 [19.8 kB]
+#13 7.441 Get:16 http://deb.debian.org/debian trixie/main amd64 libsasl2-2 amd64 2.1.28+dfsg1-9 [57.5 kB]
+#13 7.442 Get:17 http://deb.debian.org/debian trixie/main amd64 libldap2 amd64 2.6.10+dfsg-1 [194 kB]
+#13 7.467 Get:18 http://deb.debian.org/debian trixie/main amd64 libnghttp2-14 amd64 1.64.0-1.1+deb13u1 [76.2 kB]
+#13 7.468 Get:19 http://deb.debian.org/debian trixie/main amd64 libnghttp3-9 amd64 1.8.0-1 [67.7 kB]
+#13 7.469 Get:20 http://deb.debian.org/debian trixie/main amd64 libpsl5t64 amd64 0.21.2-1.1+b1 [57.2 kB]
+#13 7.470 Get:21 http://deb.debian.org/debian trixie/main amd64 libffi8 amd64 3.4.8-2 [24.1 kB]
+#13 7.472 Get:22 http://deb.debian.org/debian trixie/main amd64 libp11-kit0 amd64 0.25.5-3 [425 kB]
+#13 7.537 Get:23 http://deb.debian.org/debian trixie/main amd64 libtasn1-6 amd64 4.20.0-2+deb13u1 [50.1 kB]
+#13 7.538 Get:24 http://deb.debian.org/debian trixie/main amd64 libgnutls30t64 amd64 3.8.9-3+deb13u4 [1469 kB]
+#13 7.669 Get:25 http://deb.debian.org/debian trixie/main amd64 librtmp1 amd64 2.4+20151223.gitfa8646d.1-2+b5 [58.8 kB]
+#13 7.669 Get:26 http://deb.debian.org/debian trixie/main amd64 libssh2-1t64 amd64 1.11.1-1+deb13u2 [245 kB]
+#13 7.695 Get:27 http://deb.debian.org/debian-security trixie-security/main amd64 libcurl4t64 amd64 8.14.1-2+deb13u7 [392 kB]
+#13 8.299 debconf: unable to initialize frontend: Dialog
+#13 8.299 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#13 8.299 debconf: falling back to frontend: Readline
+#13 8.301 debconf: unable to initialize frontend: Readline
+#13 8.301 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/x86_64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8, <STDIN> line 27.)
+#13 8.301 debconf: falling back to frontend: Teletype
+#13 8.461 debconf: unable to initialize frontend: Teletype
+#13 8.461 debconf: (This frontend requires a controlling tty.)
+#13 8.461 debconf: falling back to frontend: Noninteractive
+#13 9.915 Preconfiguring packages ...
+#13 10.42 Fetched 6744 kB in 1s (9020 kB/s)
+#13 10.57 Selecting previously unselected package openssl.
+#13 10.57 (Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 4951 files and directories currently installed.)
+#13 10.62 Preparing to unpack .../00-openssl_3.5.7-1~deb13u3_amd64.deb ...
+#13 10.65 Unpacking openssl (3.5.7-1~deb13u3) ...
+#13 11.24 Selecting previously unselected package ca-certificates.
+#13 11.25 Preparing to unpack .../01-ca-certificates_20250419+deb13u1_all.deb ...
+#13 11.26 Unpacking ca-certificates (20250419+deb13u1) ...
+#13 11.60 Selecting previously unselected package libonig5:amd64.
+#13 11.60 Preparing to unpack .../02-libonig5_6.9.9-1+b1_amd64.deb ...
+#13 11.63 Unpacking libonig5:amd64 (6.9.9-1+b1) ...
+#13 11.88 Selecting previously unselected package libjq1:amd64.
+#13 11.88 Preparing to unpack .../03-libjq1_1.7.1-6+deb13u4_amd64.deb ...
+#13 11.89 Unpacking libjq1:amd64 (1.7.1-6+deb13u4) ...
+#13 12.17 Selecting previously unselected package jq.
+#13 12.17 Preparing to unpack .../04-jq_1.7.1-6+deb13u4_amd64.deb ...
+#13 12.18 Unpacking jq (1.7.1-6+deb13u4) ...
+#13 12.55 Selecting previously unselected package libbrotli1:amd64.
+#13 12.55 Preparing to unpack .../05-libbrotli1_1.1.0-2+deb13u1_amd64.deb ...
+#13 12.55 Unpacking libbrotli1:amd64 (1.1.0-2+deb13u1) ...
+#13 12.98 Selecting previously unselected package libcom-err2:amd64.
+#13 12.98 Preparing to unpack .../06-libcom-err2_1.47.2-3+b12_amd64.deb ...
+#13 12.99 Unpacking libcom-err2:amd64 (1.47.2-3+b12) ...
+#13 13.47 Selecting previously unselected package libkrb5support0:amd64.
+#13 13.47 Preparing to unpack .../07-libkrb5support0_1.21.3-5+deb13u1_amd64.deb ...
+#13 13.47 Unpacking libkrb5support0:amd64 (1.21.3-5+deb13u1) ...
+#13 13.77 Selecting previously unselected package libk5crypto3:amd64.
+#13 13.77 Preparing to unpack .../08-libk5crypto3_1.21.3-5+deb13u1_amd64.deb ...
+#13 13.81 Unpacking libk5crypto3:amd64 (1.21.3-5+deb13u1) ...
+#13 14.10 Selecting previously unselected package libkeyutils1:amd64.
+#13 14.10 Preparing to unpack .../09-libkeyutils1_1.6.3-6_amd64.deb ...
+#13 14.11 Unpacking libkeyutils1:amd64 (1.6.3-6) ...
+#13 14.68 Selecting previously unselected package libkrb5-3:amd64.
+#13 14.68 Preparing to unpack .../10-libkrb5-3_1.21.3-5+deb13u1_amd64.deb ...
+#13 14.70 Unpacking libkrb5-3:amd64 (1.21.3-5+deb13u1) ...
+#13 15.31 Selecting previously unselected package libgssapi-krb5-2:amd64.
+#13 15.32 Preparing to unpack .../11-libgssapi-krb5-2_1.21.3-5+deb13u1_amd64.deb ...
+#13 15.32 Unpacking libgssapi-krb5-2:amd64 (1.21.3-5+deb13u1) ...
+#13 15.69 Selecting previously unselected package libunistring5:amd64.
+#13 15.69 Preparing to unpack .../12-libunistring5_1.3-2_amd64.deb ...
+#13 15.71 Unpacking libunistring5:amd64 (1.3-2) ...
+#13 16.17 Selecting previously unselected package libidn2-0:amd64.
+#13 16.17 Preparing to unpack .../13-libidn2-0_2.3.8-2_amd64.deb ...
+#13 16.18 Unpacking libidn2-0:amd64 (2.3.8-2) ...
+#13 16.44 Selecting previously unselected package libsasl2-modules-db:amd64.
+#13 16.44 Preparing to unpack .../14-libsasl2-modules-db_2.1.28+dfsg1-9_amd64.deb ...
+#13 16.46 Unpacking libsasl2-modules-db:amd64 (2.1.28+dfsg1-9) ...
+#13 16.70 Selecting previously unselected package libsasl2-2:amd64.
+#13 16.70 Preparing to unpack .../15-libsasl2-2_2.1.28+dfsg1-9_amd64.deb ...
+#13 16.72 Unpacking libsasl2-2:amd64 (2.1.28+dfsg1-9) ...
+#13 17.07 Selecting previously unselected package libldap2:amd64.
+#13 17.07 Preparing to unpack .../16-libldap2_2.6.10+dfsg-1_amd64.deb ...
+#13 17.08 Unpacking libldap2:amd64 (2.6.10+dfsg-1) ...
+#13 17.43 Selecting previously unselected package libnghttp2-14:amd64.
+#13 17.44 Preparing to unpack .../17-libnghttp2-14_1.64.0-1.1+deb13u1_amd64.deb ...
+#13 17.44 Unpacking libnghttp2-14:amd64 (1.64.0-1.1+deb13u1) ...
+#13 17.79 Selecting previously unselected package libnghttp3-9:amd64.
+#13 17.79 Preparing to unpack .../18-libnghttp3-9_1.8.0-1_amd64.deb ...
+#13 17.79 Unpacking libnghttp3-9:amd64 (1.8.0-1) ...
+#13 18.13 Selecting previously unselected package libpsl5t64:amd64.
+#13 18.13 Preparing to unpack .../19-libpsl5t64_0.21.2-1.1+b1_amd64.deb ...
+#13 18.14 Unpacking libpsl5t64:amd64 (0.21.2-1.1+b1) ...
+#13 18.59 Selecting previously unselected package libffi8:amd64.
+#13 18.59 Preparing to unpack .../20-libffi8_3.4.8-2_amd64.deb ...
+#13 18.59 Unpacking libffi8:amd64 (3.4.8-2) ...
+#13 19.04 Selecting previously unselected package libp11-kit0:amd64.
+#13 19.04 Preparing to unpack .../21-libp11-kit0_0.25.5-3_amd64.deb ...
+#13 19.04 Unpacking libp11-kit0:amd64 (0.25.5-3) ...
+#13 19.33 Selecting previously unselected package libtasn1-6:amd64.
+#13 19.33 Preparing to unpack .../22-libtasn1-6_4.20.0-2+deb13u1_amd64.deb ...
+#13 19.35 Unpacking libtasn1-6:amd64 (4.20.0-2+deb13u1) ...
+#13 20.08 Selecting previously unselected package libgnutls30t64:amd64.
+#13 20.08 Preparing to unpack .../23-libgnutls30t64_3.8.9-3+deb13u4_amd64.deb ...
+#13 20.08 Unpacking libgnutls30t64:amd64 (3.8.9-3+deb13u4) ...
+#13 20.66 Selecting previously unselected package librtmp1:amd64.
+#13 20.66 Preparing to unpack .../24-librtmp1_2.4+20151223.gitfa8646d.1-2+b5_amd64.deb ...
+#13 20.69 Unpacking librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#13 21.27 Selecting previously unselected package libssh2-1t64:amd64.
+#13 21.27 Preparing to unpack .../25-libssh2-1t64_1.11.1-1+deb13u2_amd64.deb ...
+#13 21.28 Unpacking libssh2-1t64:amd64 (1.11.1-1+deb13u2) ...
+#13 21.81 Selecting previously unselected package libcurl4t64:amd64.
+#13 21.81 Preparing to unpack .../26-libcurl4t64_8.14.1-2+deb13u7_amd64.deb ...
+#13 21.81 Unpacking libcurl4t64:amd64 (8.14.1-2+deb13u7) ...
+#13 22.66 Setting up libkeyutils1:amd64 (1.6.3-6) ...
+#13 22.74 Setting up libbrotli1:amd64 (1.1.0-2+deb13u1) ...
+#13 22.76 Setting up libnghttp2-14:amd64 (1.64.0-1.1+deb13u1) ...
+#13 22.78 Setting up libcom-err2:amd64 (1.47.2-3+b12) ...
+#13 22.82 Setting up libkrb5support0:amd64 (1.21.3-5+deb13u1) ...
+#13 22.84 Setting up libsasl2-modules-db:amd64 (2.1.28+dfsg1-9) ...
+#13 22.86 Setting up libunistring5:amd64 (1.3-2) ...
+#13 22.88 Setting up libk5crypto3:amd64 (1.21.3-5+deb13u1) ...
+#13 22.90 Setting up libsasl2-2:amd64 (2.1.28+dfsg1-9) ...
+#13 22.95 Setting up libnghttp3-9:amd64 (1.8.0-1) ...
+#13 22.97 Setting up libffi8:amd64 (3.4.8-2) ...
+#13 23.06 Setting up libtasn1-6:amd64 (4.20.0-2+deb13u1) ...
+#13 23.33 Setting up libkrb5-3:amd64 (1.21.3-5+deb13u1) ...
+#13 23.35 Setting up libssh2-1t64:amd64 (1.11.1-1+deb13u2) ...
+#13 23.36 Setting up openssl (3.5.7-1~deb13u3) ...
+#13 23.56 Setting up libldap2:amd64 (2.6.10+dfsg-1) ...
+#13 23.76 Setting up libonig5:amd64 (6.9.9-1+b1) ...
+#13 24.13 Setting up libjq1:amd64 (1.7.1-6+deb13u4) ...
+#13 24.14 Setting up libidn2-0:amd64 (2.3.8-2) ...
+#13 24.16 Setting up ca-certificates (20250419+deb13u1) ...
+#13 24.74 debconf: unable to initialize frontend: Dialog
+#13 24.74 debconf: (TERM is not set, so the dialog frontend is not usable.)
+#13 24.74 debconf: falling back to frontend: Readline
+#13 24.74 debconf: unable to initialize frontend: Readline
+#13 24.74 debconf: (Can't locate Term/ReadLine.pm in @INC (you may need to install the Term::ReadLine module) (@INC entries checked: /etc/perl /usr/local/lib/x86_64-linux-gnu/perl/5.40.1 /usr/local/share/perl/5.40.1 /usr/lib/x86_64-linux-gnu/perl5/5.40 /usr/share/perl5 /usr/lib/x86_64-linux-gnu/perl-base /usr/lib/x86_64-linux-gnu/perl/5.40 /usr/share/perl/5.40 /usr/local/lib/site_perl) at /usr/share/perl5/Debconf/FrontEnd/Readline.pm line 8.)
+#13 24.74 debconf: falling back to frontend: Teletype
+#13 24.84 debconf: unable to initialize frontend: Teletype
+#13 24.84 debconf: (This frontend requires a controlling tty.)
+#13 24.84 debconf: falling back to frontend: Noninteractive
+#13 ...
+
+#19 [builder 13/14] RUN --mount=type=cache,target=/usr/local/cargo/registry     --mount=type=cache,target=/usr/local/cargo/git     --mount=type=cache,target=/src/target     find crates tools -type f -exec touch {} +  && cargo build --release --locked --offline -p daemon -p utils  && mkdir -p /out  && for b in transmission-daemon transmission-remote transmission-create transmission-edit transmission-show; do       install -m 0755 -s "target/release/$b" "/out/$b";     done
+#19 26.69    Compiling libtransmission v0.1.0 (/src/crates/libtransmission)
+#19 ...
+
+#13 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
+#13 33.20 Updating certificates in /etc/ssl/certs...
+#13 ...
+
+#19 [builder 13/14] RUN --mount=type=cache,target=/usr/local/cargo/registry     --mount=type=cache,target=/usr/local/cargo/git     --mount=type=cache,target=/src/target     find crates tools -type f -exec touch {} +  && cargo build --release --locked --offline -p daemon -p utils  && mkdir -p /out  && for b in transmission-daemon transmission-remote transmission-create transmission-edit transmission-show; do       install -m 0755 -s "target/release/$b" "/out/$b";     done
+#19 42.35    Compiling utils v0.1.0 (/src/crates/utils)
+#19 42.35    Compiling daemon v0.1.0 (/src/crates/daemon)
+#19 ...
+
+#13 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
+#13 47.21 148 added, 0 removed; done.
+#13 47.42 Setting up libp11-kit0:amd64 (0.25.5-3) ...
+#13 47.45 Setting up libgssapi-krb5-2:amd64 (1.21.3-5+deb13u1) ...
+#13 47.51 Setting up jq (1.7.1-6+deb13u4) ...
+#13 47.53 Setting up libgnutls30t64:amd64 (3.8.9-3+deb13u4) ...
+#13 47.56 Setting up libpsl5t64:amd64 (0.21.2-1.1+b1) ...
+#13 47.58 Setting up librtmp1:amd64 (2.4+20151223.gitfa8646d.1-2+b5) ...
+#13 47.60 Setting up libcurl4t64:amd64 (8.14.1-2+deb13u7) ...
+#13 47.64 Processing triggers for libc-bin (2.41-12+deb13u4) ...
+#13 47.91 Processing triggers for ca-certificates (20250419+deb13u1) ...
+#13 48.08 Updating certificates in /etc/ssl/certs...
+#13 64.43 0 added, 0 removed; done.
+#13 64.43 Running hooks in /etc/ca-certificates/update.d...
+#13 64.47 done.
+#13 DONE 66.1s
+
+#19 [builder 13/14] RUN --mount=type=cache,target=/usr/local/cargo/registry     --mount=type=cache,target=/usr/local/cargo/git     --mount=type=cache,target=/src/target     find crates tools -type f -exec touch {} +  && cargo build --release --locked --offline -p daemon -p utils  && mkdir -p /out  && for b in transmission-daemon transmission-remote transmission-create transmission-edit transmission-show; do       install -m 0755 -s "target/release/$b" "/out/$b";     done
+#19 80.50     Finished `release` profile [optimized] target(s) in 1m 19s
+#19 DONE 82.5s
+
+#20 [builder 14/14] RUN cargo metadata --offline --locked --format-version 1 --filter-platform "$(rustc -vV | sed -n 's/^host: //p')" > /tmp/metadata.json  && awk '/^\[\[package\]\]/{n="";v="";s=""} /^name = /{gsub(/"/,"",$3);n=$3} /^version = /{gsub(/"/,"",$3);v=$3} /^source = /{gsub(/"/,"",$3);s=$3} /^checksum = /{gsub(/"/,"",$3);print n,v,s,$3}' Cargo.lock > /tmp/locks.txt  && jq -f docker/daemon/sbom.jq --rawfile locks /tmp/locks.txt /tmp/metadata.json > /sbom.cdx.json  && echo "sbom components: $(jq '.components | length' /sbom.cdx.json)"
+#20 2.019 sbom components: 30
+#20 DONE 2.1s
+
+#21 [stage-1  3/11] COPY --from=builder /src-hash.txt /usr/share/doc/transmission/source-hash.txt
+#21 DONE 0.3s
+
+#22 [stage-1  4/11] COPY --from=builder /sbom.cdx.json /usr/share/doc/transmission/sbom.cdx.json
+#22 DONE 0.1s
+
+#23 [stage-1  5/11] COPY --from=builder /src/docker/daemon/sbom.jq /tmp/sbom.jq
+#23 DONE 0.1s
+
+#24 [stage-1  6/11] RUN dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\n' | LC_ALL=C sort > /tmp/debs.txt  && jq -f /tmp/sbom.jq --rawfile debs /tmp/debs.txt /usr/share/doc/transmission/sbom.cdx.json > /tmp/sbom.out  && mv /tmp/sbom.out /usr/share/doc/transmission/sbom.cdx.json  && chmod 0644 /usr/share/doc/transmission/sbom.cdx.json  && rm -f /tmp/sbom.jq /tmp/debs.txt
+#24 DONE 0.6s
+
+#25 [stage-1  7/11] COPY --from=builder /out/ /usr/local/bin/
+#25 DONE 0.6s
+
+#26 [stage-1  8/11] COPY --from=builder /src/upstream/web/public_html /usr/share/transmission/public_html
+#26 DONE 0.3s
+
+#27 [stage-1  9/11] COPY --from=builder /src/COPYING /usr/share/doc/transmission/COPYING
+#27 DONE 0.2s
+
+#28 [stage-1 10/11] COPY docker/daemon/entrypoint.sh docker/daemon/healthcheck.sh /usr/local/bin/
+#28 DONE 0.1s
+
+#29 [stage-1 11/11] RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh
+#29 DONE 1.2s
+
+#30 exporting to image
+#30 exporting layers
+#30 exporting layers 0.4s done
+#30 writing image sha256:3eab06b4b69b069179e9dcddb092bf0fe1a6b2e563d3b1066b3d98713ae01a78 done
+#30 naming to docker.io/rusty-transmission/transmission:amd64 0.0s done
+#30 DONE 0.5s
+docker-build: rusty-transmission/transmission:amd64 id=sha256:3eab06b4b69b069179e9dcddb092bf0fe1a6b2e563d3b1066b3d98713ae01a78 size=103666244 bytes (103.7 MB) build=98s
