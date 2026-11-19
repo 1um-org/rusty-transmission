@@ -1,0 +1,5 @@
+test tests::torrents_test::TorrentsTest_removedSince ... ok
+test tests::torrents_test::TorrentsTest_simpleTests ... ok
+test tests::tr_peer_info_test::PeerInfoTest_mergeConnectable ... ok
+test tests::tr_peer_info_test::PeerInfoTest_updateCanonicalPriority ... ok
+test tests::uns21_base64_oracle::base64_decode_matches_libb64_exhaustive_short ... 
