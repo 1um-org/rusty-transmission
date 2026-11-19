@@ -326,7 +326,7 @@ let file_size: u64 = tor.file_size(file_index);
 //|     TR_ASSERT(file_size == 0U || file_offset < file_size);
 TR_ASSERT!(file_size == 0 || file_offset < file_size);
 //|     TR_ASSERT(file_offset + buflen <= file_size);
-TR_ASSERT!(file_offset.wrapping_add(buflen) <= file_size);
+TR_ASSERT!(file_offset.checked_add(buflen).is_some_and(|end| end <= file_size));
 //|     if (file_size == 0U)
 //|     {
 if file_size == 0 {

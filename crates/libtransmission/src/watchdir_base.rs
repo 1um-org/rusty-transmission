@@ -181,7 +181,7 @@ pub(crate) type BaseWatchdir__Timestamp = time_point<steady_clock>;
 //|         Timestamp next_kick_at;
 // [no-equivalent: field; see struct BaseWatchdir__Pending below]
 //|     };
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) struct BaseWatchdir__Pending {
     pub strikes: usize,
     pub first_kick_at: BaseWatchdir__Timestamp,
@@ -191,17 +191,7 @@ pub(crate) struct BaseWatchdir__Pending {
 impl BaseWatchdir__Pending {
     // C++ default-constructs Pending (watchdir.cc:78 try_emplace); all fields take their default values
     pub(crate) fn new() -> Self {
-        Self {
-            strikes: 0usize,
-            first_kick_at: BaseWatchdir__Timestamp::default(),
-            last_kick_at: BaseWatchdir__Timestamp::default(),
-            next_kick_at: BaseWatchdir__Timestamp::default(),
-        }
-    }
-}
-impl Default for BaseWatchdir__Pending {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|

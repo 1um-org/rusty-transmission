@@ -172,6 +172,11 @@ fn os_errno(e: &std::io::Error) -> i32 {
     return code;
 }
 
+/// Fills the caller's `tr_error` (which every caller has checked is present, as upstream's `error != nullptr` guards do) from an errno.
+fn set_error_from_errno(error: &mut Option<&mut tr_error>, errnum: i32) {
+    error.as_deref_mut().unwrap().set_from_errno(errnum);
+}
+
 /// A byte string as a path (an embedded NUL makes the std call fail with EINVAL).
 // [deviation: file_posix.111]
 fn bytes_path(path: &[u8]) -> &Path {
@@ -336,7 +341,7 @@ let ret: bool = match std::fs::metadata(c_path(path)) {
 //|     {
 if error.is_some() && !ret && shim::errno() != libc::ENOENT {
 //|         error->set_from_errno(errno);
-    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+    set_error_from_errno(&mut error, shim::errno());
 //|     }
 }
 //|
@@ -466,7 +471,7 @@ if let Some((sb1, sb2)) = stat_both {
 //|     {
 else if error.is_some() && shim::errno() != libc::ENOENT {
 //|         error->set_from_errno(errno);
-    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+    set_error_from_errno(&mut error, shim::errno());
 //|     }
 }
 //|
@@ -647,7 +652,7 @@ let ret: bool = match std::fs::rename(c_path(src_path), c_path(dst_path)) {
 //|     {
 if error.is_some() && !ret {
 //|         error->set_from_errno(errno);
-    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+    set_error_from_errno(&mut error, shim::errno());
 //|     }
 }
 //|
@@ -773,7 +778,7 @@ while file_size > 0 {
         // [upstream-bug: UB-file_posix-001]
         if shim::errno() != libc::EXDEV {
 //|                 error->set_from_errno(errno);
-            error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+            set_error_from_errno(&mut error, shim::errno());
 //|             }
         }
 //|             if (file_size > 0U)
@@ -792,7 +797,7 @@ while file_size > 0 {
     // [p6-fix: BUG-36] a 0-byte copy_file_range with data left means the source is shorter than stat said: fail instead of looping forever
     if copied == 0 {
         errno_cpy = libc::EIO;
-        error.as_deref_mut().unwrap().set_from_errno(libc::EIO);
+        set_error_from_errno(&mut error, libc::EIO);
         break;
     }
 //|         TR_ASSERT(copied >= 0 && ((uint64_t)copied) <= file_size);
@@ -895,7 +900,7 @@ if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
 //|             {
     if errno_cpy == 0 {
 //|                 error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|             }
     }
 //|         }
@@ -932,7 +937,7 @@ if file_size > 0 && p6_copy_fallback_errno(errno_cpy) {
         // [deviation: file_posix.105]
         // [p6-fix: BUG-36] 0 bytes read (source shorter than stat said) or a short/zero write makes no progress: fail instead of looping forever
         if bytes_read == 0 || bytes_written != bytes_read {
-            error.as_deref_mut().unwrap().set_from_errno(libc::EIO);
+            set_error_from_errno(&mut error, libc::EIO);
             break;
         }
 //|                 TR_ASSERT(bytes_read == bytes_written);
@@ -959,7 +964,7 @@ let out_closed = tr_sys_file_close(out, Some(&mut out_close_error));
 //|     tr_sys_file_close(in);
 tr_sys_file_close(r#in, None);
 if !out_closed {
-    error.as_deref_mut().unwrap().set_from_errno(out_close_error.code());
+    set_error_from_errno(&mut error, out_close_error.code());
     error.as_deref_mut().unwrap().prefix_message(b"Unable to close destination file: ");
     tr_sys_path_remove(dst_path, None);
     return false;
@@ -979,7 +984,7 @@ if file_size != 0 {
 // [deviation: file_posix.104]
 // [p6-fix: UB-file_posix-001] the error recorded for the failed copy_file_range is stale once the fallback succeeded
 if errno_cpy != 0 && errno_cpy != libc::EXDEV {
-    error.as_deref_mut().unwrap().set_from_errno(0);
+    set_error_from_errno(&mut error, 0);
 }
 return true;
 //|
@@ -1009,7 +1014,7 @@ let ret: bool = match std::fs::remove_file(c_path(path)) {
 //|     {
 if error.is_some() && !ret {
 //|         error->set_from_errno(errno);
-    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+    set_error_from_errno(&mut error, shim::errno());
 //|     }
 }
 //|
@@ -1119,7 +1124,7 @@ if (flags & (TR_SYS_FILE_SEQUENTIAL.0 as i32)) != 0 {
 //|     {
 else if error.is_some() {
 //|         error->set_from_errno(errno);
-    error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+    set_error_from_errno(&mut error, shim::errno());
 //|     }
 }
 //|
@@ -1146,7 +1151,7 @@ pub fn tr_sys_file_open_temp(path_template: *mut c_char, mut error: Option<&mut 
 //|     {
     if error.is_some() && ret == TR_BAD_SYS_FILE {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -1171,7 +1176,7 @@ pub fn tr_sys_file_close(handle: tr_sys_file_t, mut error: Option<&mut tr_error>
 //|     {
     if error.is_some() && !ret {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -1218,7 +1223,7 @@ pub fn tr_sys_file_read(handle: tr_sys_file_t, buffer: &mut [u8], mut bytes_read
 //|     {
     else if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -1299,13 +1304,13 @@ pub fn tr_sys_file_read_at_slice(handle: tr_sys_file_t, buffer: &mut [u8], offse
     // [upstream-bug: UB-file_posix-004]
     else if error.is_some() && my_bytes_read == -1 {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
     // [deviation: file_posix.107]
     // [p6-fix: UB-file_posix-004] a read that hits end of file (0 bytes, size > 0) records an error instead of leaving a stale errno
     else if error.is_some() && my_bytes_read == 0 && size > 0 {
-        error.as_deref_mut().unwrap().set_from_errno(libc::EIO);
+        set_error_from_errno(&mut error, libc::EIO);
     }
 //|
 //|     return ret;
@@ -1352,7 +1357,7 @@ pub fn tr_sys_file_write(handle: tr_sys_file_t, buffer: &[u8], mut bytes_written
 //|     {
     else if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -1420,7 +1425,7 @@ pub fn tr_sys_file_write_at(handle: tr_sys_file_t, buffer: &[u8], offset: u64, m
 //|     {
     else if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -1445,7 +1450,7 @@ pub fn tr_sys_file_truncate(handle: tr_sys_file_t, size: u64, mut error: Option<
 //|     {
     if error.is_some() && !ret {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -1627,7 +1632,7 @@ pub fn tr_sys_file_preallocate(handle: tr_sys_file_t, size: u64, flags: i32, mut
 //|     {
     if error.is_some() {
 //|         error->set_from_errno(errno ? errno : ENOSYS);
-        error.as_deref_mut().unwrap().set_from_errno(if shim::errno() != 0 { shim::errno() } else { libc::ENOSYS });
+        set_error_from_errno(&mut error, if shim::errno() != 0 { shim::errno() } else { libc::ENOSYS });
 //|     }
     }
 //|
@@ -1769,7 +1774,7 @@ pub fn tr_sys_file_lock(handle: tr_sys_file_t, operation: i32, mut error: Option
 //|     {
     if error.is_some() && !result.unwrap() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -1822,7 +1827,7 @@ pub fn tr_sys_dir_get_current(mut error: Option<&mut tr_error>) -> Vec<u8> {
 //|         {
         if error.is_some() {
 //|             error->set_from_errno(errno);
-            error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+            set_error_from_errno(&mut error, shim::errno());
 //|         }
         }
 //|
@@ -1877,7 +1882,7 @@ fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -
 //|             {
             if error.is_some() {
 //|                 error->set_from_errno(errno);
-                error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+                set_error_from_errno(&mut error, shim::errno());
 //|             }
             }
 //|
@@ -2009,7 +2014,7 @@ pub fn tr_sys_dir_create_temp(path_template: &mut [u8], mut error: Option<&mut t
 //|     {
     if error.is_some() && !ret {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -2038,7 +2043,7 @@ pub fn tr_sys_dir_open(path: &[u8], mut error: Option<&mut tr_error>) -> tr_sys_
 //|     {
     if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -2087,7 +2092,7 @@ pub fn tr_sys_dir_read_name<'a>(handle: &'a mut tr_sys_dir_t, mut error: Option<
 //|     {
     if error.is_some() && shim::errno() != 0 {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|
@@ -2120,7 +2125,7 @@ pub fn tr_sys_dir_close(handle: tr_sys_dir_t, mut error: Option<&mut tr_error>) 
 //|     {
     if error.is_some() {
 //|         error->set_from_errno(errno);
-        error.as_deref_mut().unwrap().set_from_errno(shim::errno());
+        set_error_from_errno(&mut error, shim::errno());
 //|     }
     }
 //|

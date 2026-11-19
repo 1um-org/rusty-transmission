@@ -88,6 +88,7 @@ impl Drop for tr_lock_file {
 //|     [[nodiscard]] bool is_held() const noexcept
 //|     {
 impl tr_lock_file {
+    #[must_use]
     pub fn is_held(&self) -> bool {
 //|         return handle_ != TR_BAD_SYS_FILE;
         return self.handle_ != TR_BAD_SYS_FILE;
@@ -99,6 +100,7 @@ impl tr_lock_file {
 //|     [[nodiscard]] constexpr Status status() const noexcept
 //|     {
 impl tr_lock_file {
+    #[must_use]
     pub fn status(&self) -> tr_lock_file__Status {
 //|         return status_;
         return self.status_;
@@ -138,6 +140,7 @@ use crate::file::*;
 //| bool tr_lock_file::try_acquire()
 //| {
 impl tr_lock_file {
+    #[must_use]
     pub fn try_acquire(&mut self) -> bool {
 //|     if (is_held())
 //|     {
