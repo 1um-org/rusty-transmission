@@ -141,7 +141,6 @@ impl tr_block_info__Location {
 //|         uint32_t block_offset = {};
 // [no-equivalent: field; see struct tr_block_info__Location below]
 //|     };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_block_info__Location {
     pub byte: u64,
@@ -322,7 +321,6 @@ impl tr_block_info {
 //|     uint32_t final_piece_size_ = {};
 // [no-equivalent: field; see struct tr_block_info below]
 //| };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_block_info {
     total_size_: u64,

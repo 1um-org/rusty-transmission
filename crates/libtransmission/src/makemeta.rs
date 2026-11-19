@@ -349,7 +349,7 @@ impl tr_metainfo_builder {
 //|         auto constexpr MinSize = uint32_t{ 1024U * 16U };
         const MinSize: u32 = 1024u32.wrapping_mul(16);
 //|         auto const is_power_of_two = (x & (x - 1)) == 0;
-        let is_power_of_two = (x & (x.wrapping_sub(1))) == 0;
+        let is_power_of_two = x.is_power_of_two();
 //|         return x >= MinSize && is_power_of_two;
         return x >= MinSize && is_power_of_two;
 //|     }
@@ -389,7 +389,6 @@ impl tr_metainfo_builder {
 //|     bool cancel_ = false;
 // [no-equivalent: field; see struct tr_metainfo_builder below]
 //| };
-#[repr(C)]
 #[derive(Debug)]
 pub struct tr_metainfo_builder {
     top_: Vec<u8>,
@@ -515,7 +514,6 @@ impl TorrentFile {
 //|     uint64_t size_ = 0;
 // [no-equivalent: field; see struct TorrentFile below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct TorrentFile {
     pub subpath_: Vec<u8>,
@@ -1241,7 +1239,7 @@ impl tr_metainfo_builder {
 //|
 //|     // We want a piece size between 16KiB (2^14 bytes) and 16MiB (2^24 bytes) for maximum compatibility
 //|     exp = std::clamp(exp, 14., 24.);
-        exp = if exp < 14.0 { 14.0 } else if 24.0 < exp { 24.0 } else { exp };
+        exp = exp.clamp(14.0, 24.0);
 //|
 //|     return uint32_t{ 1U } << std::lround(exp);
         return 1 << (exp.round() as i64);

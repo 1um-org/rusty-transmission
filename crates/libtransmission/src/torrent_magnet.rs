@@ -103,7 +103,6 @@ impl tr_metadata_download {
 //|         int64_t piece = {};
 // [no-equivalent: field; see struct tr_metadata_download__metadata_node below]
 //|     };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_metadata_download__metadata_node {
     pub requested_at: i64,
@@ -149,7 +148,6 @@ impl tr_metadata_download {
 //|     std::string log_name_;
 // [no-equivalent: field; see struct tr_metadata_download below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_metadata_download {
     metadata_: Vec<u8>,

@@ -50,7 +50,6 @@ use crate::tr_macros::*;
 //|         T end;
 // [no-equivalent: field; see struct tr_file_piece_map__index_span_t below]
 //|     };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_file_piece_map__index_span_t<T> {
     pub begin: T,
@@ -79,7 +78,6 @@ pub type tr_file_piece_map__piece_span_t = tr_file_piece_map__index_span_t<tr_pi
 //|         uint64_t offset;
 // [no-equivalent: field; see struct tr_file_piece_map__offset_t below]
 //|     };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_file_piece_map__offset_t<T> {
     pub index: T,
@@ -155,7 +153,6 @@ pub type tr_file_piece_map__byte_span_t = tr_file_piece_map__index_span_t<u64>;
 //|     std::vector<tr_piece_index_t> edge_pieces_;
 // [no-equivalent: field; see struct tr_file_piece_map below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_file_piece_map {
     file_bytes_: Vec<tr_file_piece_map__byte_span_t>,
@@ -195,7 +192,6 @@ this } }
 //|     std::vector<tr_priority_t> priorities_;
 // [no-equivalent: field; see struct tr_file_priorities below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_file_priorities {
     priorities_: Vec<tr_priority_t>,
@@ -232,7 +228,6 @@ return self.wanted_.test(file);
 //|     tr_bitfield wanted_;
 // [no-equivalent: field; see struct tr_files_wanted below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_files_wanted {
     wanted_: tr_bitfield,

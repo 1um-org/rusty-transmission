@@ -144,7 +144,6 @@ impl tr_magnet_metainfo {
 //|     std::string name_;
 // [no-equivalent: field; see struct tr_magnet_metainfo below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_magnet_metainfo {
     pub(crate) announce_list_: tr_announce_list,

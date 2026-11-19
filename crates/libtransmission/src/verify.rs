@@ -217,7 +217,6 @@ impl Ord for tr_verify_worker__Node {
 //|     std::chrono::milliseconds sleep_per_seconds_during_verify_ = {};
 // [no-equivalent: field; see struct tr_verify_worker below]
 //| };
-#[repr(C)]
 pub struct tr_verify_worker {
     // [deviation: verify.007]
     // verify_mutex_ owns todo_, current_node_ and verify_thread_id_ (see VerifyState / Locked below)

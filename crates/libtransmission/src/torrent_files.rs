@@ -285,7 +285,6 @@ impl tr_torrent_files__FoundFile {
 //|         size_t base_len_;
 // [no-equivalent: field; see struct tr_torrent_files__FoundFile below]
 //|     };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_torrent_files__FoundFile {
     pub base: tr_sys_path_info,
@@ -372,7 +371,6 @@ impl tr_torrent_files__file_t {
 //|         uint64_t size_ = 0;
 // [no-equivalent: field; see struct tr_torrent_files__file_t below]
 //|     };
-#[repr(C)]
 #[derive(Clone, Debug)]
 struct tr_torrent_files__file_t {
     path_: Vec<u8>,
@@ -384,7 +382,6 @@ struct tr_torrent_files__file_t {
 //|     uint64_t total_size_ = 0;
 // [no-equivalent: field; see struct tr_torrent_files below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 pub struct tr_torrent_files {
     files_: Vec<tr_torrent_files__file_t>,
