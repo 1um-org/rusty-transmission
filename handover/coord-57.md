@@ -1,0 +1,22 @@
+# COORD 57 handover (track B, cell B57), wave closed
+
+State: cell B57 (UNS-18, RW-20 partial, RW-21 with the UNS-10 rest) is on `port` at 1d0f002b (fast-forward under target/port.lock, released). D- block D-6300..D-6399: used D-6300, D-6310, D-6311, D-6320, D-6321, D-6390. inflight-B.txt: idle. D-681 co-author check run before integrating: empty.
+
+Done:
+- UNS-18 (D-6300): rpcimpl.rs 128 -> 35, api_compat.rs 7 -> 0, tests/rpc_test.rs 31 -> 10 (~49 removed, ~44 concentrated in `sess_set!`/`sess_get!` and `session_ref`/`session_mut`, BUG-13 `torrent_from_ptr` pattern). Kept raw: rpcNotify re-entry, getTorrents pointers, idle-data Box, fetch, unique_lock, tr_webGetResponseStr, `*const [u8]` fields (homes RW-17 for session.rs setters taking references, RW-22 rest). 3 `Uns18Golden` tests. DEV api_compat.001 withdrawn (anchor gone), .003 reworded. `//|` lines of rpcimpl.rs restored after a line-check failure.
+- RW-20 partial (D-6310, D-6311): escalation step 2 used (first fixer removed 0). Torrent-facing announcer API and trait start/stop take `&tr_torrent`; tiers built without raw Box round trips; resetTorrent/removeTorrent own Boxes; trackerView `format_into_nul`. announcer.rs 194 -> 133, torrent.rs -6. Line-level caller edits in torrent.rs and peer_mgr.rs (D-6311). 4 rw20 golden tests. Open: id-keyed state, deferred event dispatch, transport seam for a stop-flush test, raw receivers of announce/scrape/flushCloseMessages/upkeep (UDP re-entry), `*mut tr_torrent` of add/reset/remove.
+- RW-21 (D-6320, D-6321): tau_tracker / udp impl on `&mut self`, VecDeque, `take_next`; announcer_udp.rs 136 -> 26 (9 in dead `fail_all` for DC). Declared rewritten (PLAN §4, last-1to1 f825bcff, LEDGER). DNS stays on getaddrinfo per D-682 (std cannot give the gai_strerror text and code; `dns_failure_message` pinned by 2 tests). `tau_action_t: TryFrom` dropped (would change malformed-packet handling). D-102(a)/(b) and D-3930 re-entry wording superseded for announcer_udp.rs.
+- Gates (D-6390): final G0 ci-logs/ci-B57r3.log (on C58 e40e2016) CI PASSED 1319/0/12 summed (C58r 1306), unsafe 2925 -> 2627, no module grew, MISSING 0, devcheck 0, line-check OK; GS tracker-smoke/-utp PASS (swarm-B57r3-*). Earlier rounds: ci-B57r (1298 vs C55r 1285), GL difftest-lib-B57 = C55r, GRPC rpc-diff-B57 2944/254/29 = C55r, GS 15/15 (swarm-B57-*); after A56: ci-B57r2 1318 vs A56r 1305, GRPC rpc-diff-B57r = A56, GS 5/5 (swarm-B57r-*).
+
+Next / rest:
+- RW-20 rest (see above); RW-22 (rpcimpl rest), RW-17 (session.rs setters by reference would turn UNS-18's concentrated sites into removals).
+- Pre-existing flake (not from B57, seen on base ae1ce980 2 of 3 runs): `announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up` fails under the narrow filter `announcer_udp` because `tests/announcer_udp_test.rs:117` moves the global `tr_time()` clock in parallel; passes in full runs and by name. Fix idea: `tr_timeUpdate(shim::time_now())` first and `connecting_at = tr_time()` in the test, or a shared clock mutex for clock-setting tests. Needs a home (BUG unit).
+- Miri candidates from reviews: tr_udp.rs:283 reborrow through the session Box vs raw `announcer_udp_` (announcer.rs:624); `tr_announcerTorrentCompleted(self)` from a `&mut self` method with trace logging reading through raw `tier.tor`.
+- `session_ref`/`session_mut` in rpcimpl.rs are safe fns returning unbounded lifetimes (accepted pattern; an `unsafe fn` or closure-scoped `with_session` is the honest end form).
+
+Cleanup (D-665): free disk 114 GiB at wave start, 111 GiB after (other tracks ran gates and docker-ci at the same time; no B57 build dir, copy root or container is left). Worktrees B57-UNS18, B57-RW20, B57 removed; gate copy roots removed; no swb Docker leftovers. Branches deleted after landing: B57 1d0f002b, B57-RW20 74d47650, B57-UNS18 003f2508 (squashed per unit onto port; code diffs checked empty). Not ours, left alone: target/wt/B31 (old track B worktree, branch B31 d9eccba5) and target/heavyB.lock (stale).
+
+Gotchas:
+- A finished gate worker kept re-sending its final report for an hour (same as B54); ignore it.
+- Fixers edited `//|` comment lines (line-check) and removed DEV anchors (devcheck c-anchor): G0 catches both; tell fixers to keep `//|` text and to report removed `[deviation: ...]` tags.
+- `port` moved twice during the gate (A56 code, then C58 code): each time rebase + G0 (+ the touched differential gates) per D-642.
