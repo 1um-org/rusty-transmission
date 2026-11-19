@@ -5,3 +5,5 @@
 # A rust-project site listed here is a known candidate bug, printed as "allowed" in the log (not hidden).
 # A rust-project site not listed here fails scripts/asan.sh for its group.
 # No rows yet: tests::buffer_test leaks are all harness (shim/gtest.rs TestInfo, see docs/audit/batches/B01/HK-06.md).
+# A68 BUG-75: intentional unrun-closure leak pinned by tests unrun_done_closure_dropped_off_thread_leaves_counts (UNS-14 contract); the run path is guarded by run_done_closure_releases_weak_handle (BUG-75)
+BUG-75-unrun	ip_cache	ip_cache.rs:498

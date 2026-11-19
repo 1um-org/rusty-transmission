@@ -715,16 +715,17 @@ const IPProtocolMap: [tr_web__FetchOptions__IPProtocol; 2] = [tr_web__FetchOptio
 //|         [weak = weak_from_this(), type](tr_web::FetchResponse const& response)
 //|         {
 // [deviation: ip_cache.018] the weak handle (a non-atomic count) is cloned, upgraded and dropped only on the session thread; a closure dropped unrun on the curl thread (web shutdown) leaks it via LeakUnrun, as upstream's weak_ptr copy is never touched there (UNS-14)
-let weak = crate::web::LeakUnrun::new(self.weak_this.clone());
+let mut weak = crate::web::LeakUnrun::new(self.weak_this.clone());
 let done_func: tr_web__FetchDoneFunc = Box::new(move |response: &tr_web__FetchResponse| {
 //|             if (auto const ptr = weak.lock())
 //|             {
-if let Some(ptr) = weak.upgrade() {
+// the run path (session thread) takes the weak handle, so it is dropped here, else the cache allocation is never freed (BUG-75)
+if let Some(w) = weak.take() { if let Some(ptr) = w.upgrade() {
 //|                 ptr->on_response_ip_query(type, response);
 // ptr keeps the object alive for the duration of the call, as upstream
 ptr.on_response_ip_query(r#type, response);
 //|             }
-}
+} }
 //|         },
 });
 //|         nullptr,
@@ -1005,3 +1006,26 @@ TR_ASSERT!(st.is_updating_[r#type.0 as usize] == tr_ip_cache__is_updating_t::YES
 st.is_updating_[r#type.0 as usize] = tr_ip_cache__is_updating_t::NO;
 //| }
 } }
+
+// UNS-14 (part 2): a done closure dropped unrun on another thread (web shutdown) must not touch the cache's Rc/Weak counts.
+// Own module so asan.sh groups it as `ip_cache`: the test leaks one weak handle on purpose (see docs/audit/asan-allow.txt).
+#[cfg(test)]
+mod uns14_unrun_leak_tests {
+    use crate::tests::ip_cache_test::uns14_done_handle::Capture;
+    use crate::tests::ip_cache_test::*;
+    use crate::net::*;
+    use super::*;
+    #[test]
+    fn unrun_done_closure_dropped_off_thread_leaves_counts() {
+        let taken = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let cache = tr_ip_cache::create(Box::new(Capture { base: IPCacheTest__MockMediator { timer_maker_: IPCacheTest__MockTimerMaker }, taken: taken.clone() }));
+        cache.update_global_addr(TR_AF_INET);
+        let options = taken.borrow_mut().pop().expect("a query was issued");
+        let (strong, weak) = (std::rc::Rc::strong_count(&cache), std::rc::Rc::weak_count(&cache));
+        // SAFETY: the options are moved whole to one thread and dropped there while this thread only waits (join), so nothing races; this simulates the curl thread dropping a pending request at web shutdown
+        let moved = unsafe { crate::shim::AssertSend::new(options) };
+        std::thread::spawn(move || drop(moved.into_inner())).join().unwrap();
+        assert_eq!(std::rc::Rc::strong_count(&cache), strong);
+        assert_eq!(std::rc::Rc::weak_count(&cache), weak, "the unrun closure's weak handle is leaked, never dropped off the session thread");
+    }
+}

@@ -1,0 +1,16 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 39s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 7 tests
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::uns14_done_handle::run_done_closure_releases_weak_handle ... ok
+test tests::ip_cache_test::uns14_done_handle::unrun_done_closure_dropped_off_thread_leaves_counts ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1216 filtered out; finished in 0.03s
+

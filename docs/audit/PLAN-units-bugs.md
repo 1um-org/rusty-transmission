@@ -463,3 +463,8 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `tr_peerIo::try_read` read `socket_.handle.utp()` before the `utp_io` test. On the TCP path the io can be freed inside `can_read_wrapper`, so that read was a heap-use-after-free (ASan peer_io.rs:1614:55). Introduced by UNS-09a (A52, 3bf6728a); the fix tests `utp_io` first. Port-only regression, upstream has no such read.
 - Where: `crates/libtransmission/src/peer_io.rs` (try_read, uTP drained call), `docs/audit/batches/A68/BUG-74-fixer-note.md`.
 - Status: done in A68 (fixer commit 1403302f, cherry-picked onto A68; A68 commit `git log --grep 'A68 BUG-74'`; D-7410). Before (unfixed, ASan): ci-logs/gr-A68-BUG74-before.log; after: ci-logs/gr-A68-BUG74-asan-after.log (peer_io 3 passed, no ASAN-ERROR); ci-logs/gr-A68-BUG74-after.log.
+
+### BUG-75 ip_cache fetch closure leaks its weak handle on the run path (D-7420)
+- What: UNS-14 part 2 (a0a479e6) wrapped the Weak in LeakUnrun without releasing it on the run path, so the `Rc<tr_ip_cache>` allocation leaked on every run. Fixed: the done closure releases the handle; the intentional unrun leak is isolated in `ip_cache.rs` `uns14_unrun_leak_tests` with an asan-allow row.
+- Where: `crates/libtransmission/src/ip_cache.rs`, `crates/libtransmission/src/tests/ip_cache_test.rs`, `docs/audit/asan-allow.txt`, `docs/audit/batches/A68/BUG-75-fixer-note.md`.
+- Status: done in A68 (fixer commits 23531c3f and 407e2261, cherry-picked onto A68; A68 commit `git log --grep 'A68 BUG-75'`; D-7420). Before: ci-logs/gr-A68-BUG75-before.log (FAILED); after: ci-logs/gr-A68-BUG75-after2.log; ASan: ci-logs/gr-A68-BUG75-asan-after2.log.

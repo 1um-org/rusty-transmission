@@ -1,0 +1,14 @@
+=== asan build 2026-11-19T12:34:41Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 42s
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 44s
+test binaries: 50
+=== asan test 2026-11-19T12:41:08Z: 2 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+tests::ip_cache_test	rc=1	LEAK-EXIT+LEAK(harness,rust-project)	test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1216 filtered out; finished in 0.04s 
+torrent_ctor	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1221 filtered out; finished in 1.28s 
