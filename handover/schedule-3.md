@@ -22,12 +22,12 @@ Each unit appears once. "@5ac6a593" = done before a3471b84 (its schedule-3, unit
 | | 11; 26; 03; 04; 07; 05; 06 | c159d54e D-4720; c8cf803b D-4730; def81c97 D-5110; 2aa6d42c D-5120; a2209a69 D-5130; fd86d710 D-5400; 06beaf6e D-5410 |
 | PORT (1) | PORT-02 closed without a lane (32-bit not a supported target) | D-672, D-5080 |
 
-Batches complete: B01..B03; B04, B05, B07, B09 (docker-ci 0629ecfd, D-669); B06 (bd7484fe, D-673); B08, B11 (cached, ec6e2863, D-676; B11's NO_CACHE run comes with B10, D-675).
+Batches complete: B01..B03; B04, B05, B07, B09 (docker-ci 0629ecfd, D-669); B06 (bd7484fe, D-673); B08, B11 (cached, ec6e2863, D-676; B11's NO_CACHE run comes with B10, D-675); B10 and B11 (NO_CACHE docker-ci on e40e2016, logs 4eb0bf6c, amd64 lane 1304/0/12, BUG category end unsafe 2925, D-6450).
 
 ### 1b. Partial (8), in flight (4), open (59)
 | Unit | Status | Open part, where written |
 |---|---|---|
-| BUG-49 | partial (D-659, D-6110) | C55: callers moved; deleted set_from_bools, tr_clientForId. Kept for callers in other files: tr_env_key_exists (web.rs), tr_sha1::add (makemeta.rs), tr_rand_buffer (tr_dht.rs callback, tr_salt_shaker, tests/makemeta_test.rs), tr_logGetQueue/FreeQueue (tests/torrent_files_test.rs); TEST-ONLY wrappers → DC (D-6110). B10 still open |
+| BUG-49 | done (D-6110, D-6410) | C58: last production callers moved, `tr_env_key_exists` deleted; test-only wrappers (`tr_rand_buffer`, `tr_sha1::add`, raw `tr_logAddMessage`, `set_raw`, `set__3`, `tr_sha256::add`, `tr_rand_buffer_std`, raw crc32c and crypto rand) stay until DC (D-683). B10 complete |
 | BUG-50b | partial, in flight C49 (D-674) | SHIM-B10 injective `bformat!`, SHIM-B9 argument kind (D-1619), fallible writers (D-1612); W, list in `target/sched/inflight-C.txt` |
 | BUG-55c | partial (2819c4b0, D-5210), rest in flight C49 | `set_metadata_piece` slice; caller in tests/torrent_magnet_test.rs (coord-46) |
 | BUG-69 | partial (f16d5465, D-5250), rest in flight C49 | log lock at tests/torrent_metainfo_test.rs:154 (coord-46); full ASan already rc 0 (D-674) |
@@ -55,12 +55,12 @@ Only unmet deps are listed. "C49", "B51", "A52" = waits for that in-flight cell.
 | UNS-08 | UNS-02 | PM, PMsg, resume.rs, tests/tr_peer_info_test.rs | | M |
 | UNS-10 | UNS-06 | announcer.rs, announcer_udp.rs, announce_list.rs, tests | | M |
 | UNS-11 | UNS-07 (B51), 55c rest (C49) | resume.rs, torrent_files.rs, magnet_metainfo.rs, torrent_magnet.rs, tests | | M |
-| UNS-14 | partial (D-6120) | C55 did net.rs, web_utils.rs, blocklist.rs, web tests; left: ip_cache.rs + ip_cache_test + S `ip_cache_` sites (B54 now on port), `tr_url_parsed_t<'a>`, `unsafe fn tr_urlPercentEncode*`, blocklist_test raw `session_` | net.rs, web_utils.rs, ip_cache.rs, S, R, announce_list.rs, tests | | S |
-| UNS-16 | partial (D-6130) | C55 did shim time/sys/strings, test_fixtures part, daemon/create stdout statics; left: show.rs C stdout (so shim stdout stays C stdio), daemon `log_stream_` FILE*, test_fixtures walk/rimraf (remove_test.rs callbacks), SHIM-B16, libtransmission tr_getopt.rs:104 | show.rs, shim, FX, daemon.rs, tr_getopt.rs | | S |
+| UNS-14 | partial (D-6120, D-6420) | C55 did net.rs, web_utils.rs, blocklist.rs, web tests; C58 did ip_cache.rs, ip_cache_test, S `ip_cache_` sites; left: `tr_url_parsed_t<'a>`, `unsafe fn tr_urlPercentEncode*`, blocklist_test raw `session_` | net.rs, web_utils.rs, ip_cache.rs, S, R, announce_list.rs, tests | | S |
+| UNS-16 | partial (D-6130, D-6430) | C55 did shim time/sys/strings, test_fixtures part, daemon/create stdout statics; C58 did show.rs output (via shim C stdout) and the daemon log sink; left: shim stdout on C stdio (needs a D-045 ruling), test_fixtures walk/rimraf (remove_test.rs callbacks), SHIM-B16, libtransmission tr_getopt.rs:104 | show.rs, shim, FX, daemon.rs, tr_getopt.rs | | S |
 | UNS-18 | UNS-06, UNS-01 rest (has UNS-01's R part, coord-50) | R, api_compat.rs, tests/rpc_test.rs | | M |
 | RW-01 | after the UNS units (D-674 order) | tr_strbuf.rs + 51 files (S, T, R, RS, FX) | W | M |
 | RW-16 | UNS-11 | resume.rs | | M |
-| RW-08 | UNS-14 | net.rs, blocklist.rs + ripples, CG | W | L |
+| RW-08 | done (D-6440, D-6460) | C58: tr_address private [u8;16], address text on std with libevent rules, syscalls in sys_net.rs; net.rs unsafe 58->4 | W | L |
 | RW-09, RW-10 | UNS-06; RW-09 | web.rs, utils.rs, S, CG (+ PORT-01 curl lines); webseed.rs | | L, L |
 | RW-12, 13a, 13b | UNS-09a; UNS-09b (A52); 13a | handshake.rs; PMsg; PMsg | | M, M, L |
 | RW-14, 15a, 15b, 15c | UNS-08; –; 15a, 13b; 15b, RW-17 | peer_mgr_wishlist.rs, PM, T (14 takes `SharedPtr<dyn tr_peerMsgs>`, D-5307) | | M, L, L, L |
