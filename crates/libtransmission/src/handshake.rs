@@ -122,6 +122,13 @@ impl Finish {
     }
 }
 
+/// Outcome of scanning the buffer for a marker.
+enum Scan {
+    Found,
+    Later,
+    Missing,
+}
+
 /// A trace line tagged with the io's display name.
 macro_rules! hs_trace {
     ($io:expr, $($fmt:tt)+) => {
@@ -131,24 +138,24 @@ macro_rules! hs_trace {
 
 // short-term class which manages the handshake phase of a tr_peerIo
 pub struct tr_handshake {
-    dh_: Option<tr_handshake__DH>,
+    have_sent_bittorrent_handshake_: bool,
+    have_read_anything_from_peer_: bool,
+    ia_len_: u16,
+    pad_d_len_: u16,
+    pad_c_len_: u16,
+    pad_b_len_: u16,
+    pad_a_len_: u16,
+    crypto_provide_: u32,
+    crypto_select_: u32,
+    encrypted_vc_: Option<tr_handshake__vc_t>,
+    encryption_mode_: tr_encryption_mode,
+    state_: State,
+    mediator_: *mut (dyn tr_handshake__Mediator + 'static),
+    timeout_timer_: Option<Box<dyn Timer>>,
+    peer_io_: shim::SharedPtr<tr_peerIo>,
     peer_id_: Option<tr_peer_id_t>,
     on_done_: tr_handshake__DoneFunc,
-    peer_io_: shim::SharedPtr<tr_peerIo>,
-    timeout_timer_: Option<Box<dyn Timer>>,
-    mediator_: *mut (dyn tr_handshake__Mediator + 'static),
-    state_: State,
-    encryption_mode_: tr_encryption_mode,
-    encrypted_vc_: Option<tr_handshake__vc_t>,
-    crypto_select_: u32,
-    crypto_provide_: u32,
-    pad_a_len_: u16,
-    pad_b_len_: u16,
-    pad_c_len_: u16,
-    pad_d_len_: u16,
-    ia_len_: u16,
-    have_read_anything_from_peer_: bool,
-    have_sent_bittorrent_handshake_: bool,
+    dh_: Option<tr_handshake__DH>,
 }
 
 impl Drop for tr_handshake {
@@ -215,8 +222,9 @@ impl tr_handshake {
             let this = &mut *this_ptr;
             let io = &mut *this.peer_io_.get();
             let timer = this.mediator_mut().timer_maker().create__2(Box::new(move || {
-                // SAFETY: the timer is owned by the handshake, so the handshake is alive whenever it fires, and no other borrow of it is live inside a timer callback.
-                unsafe { (*this_ptr).on_timeout() }
+                // SAFETY: the timer is owned by the handshake, so the handshake is alive whenever it fires, and no other borrow of it is live inside a timer callback; the borrow ends with this statement, before on_done runs (it may free the handshake).
+                let finish = unsafe { (*this_ptr).timeout_finish() };
+                finish.fire();
             }));
             this.timeout_timer_ = timer;
             this.timeout_timer_.as_mut().unwrap().start_single_shot(milliseconds::from(Self::HandshakeTimeoutSec));
@@ -344,17 +352,34 @@ impl tr_handshake {
         choices.iter().copied().find(|choice| crypto_provide & choice != 0).unwrap_or(0)
     }
 
-    /// Reads the peer's public key if enough is buffered; None means wait for more.
-    fn read_peer_public_key(&mut self, io: &mut tr_peerIo, who: &str) -> Option<()> {
+    /// Reads the peer's public key if enough is buffered; false means wait for more.
+    fn read_peer_public_key(&mut self, io: &mut tr_peerIo, who: &str) -> bool {
         let mut peer_public_key: key_bigend_t = [0; DH::KeySize];
         hs_trace!(io, "in {}... need {}, have {}", who, peer_public_key.len(), io.read_buffer_size());
         if io.read_buffer_size() < peer_public_key.len() {
-            return None;
+            return false;
         }
         self.have_read_anything_from_peer_ = true;
         io.read_bytes(&mut peer_public_key);
         self.get_dh().setPeerPublicKey(&peer_public_key);
-        Some(())
+        true
+    }
+
+    /// Discards bytes one at a time (counting them in `skipped`, at most `max`) until the buffer starts with `needle`.
+    fn skip_to(io: &mut tr_peerIo, needle: &[u8], skipped: &mut u16, max: u16, who: &str, what: &str) -> Scan {
+        while *skipped <= max {
+            if io.read_buffer_size() < needle.len() {
+                hs_trace!(io, "in {}... need {}, read {}, have {}", who, needle.len(), *skipped, io.read_buffer_size());
+                return Scan::Later;
+            }
+            if io.read_buffer_starts_with(needle) {
+                return Scan::Found;
+            }
+            io.read_buffer_discard(1);
+            *skipped = skipped.wrapping_add(1);
+        }
+        hs_trace!(io, "couldn't find {}", what);
+        Scan::Missing
     }
 
     // --- the state machine
@@ -409,7 +434,7 @@ impl tr_handshake {
             self.state_ = State::AwaitingHandshake;
             return Step::Now;
         }
-        if self.read_peer_public_key(io, "read_yb").is_none() {
+        if !self.read_peer_public_key(io, "read_yb") {
             return Step::Later;
         }
         // [upstream-bug: UB-handshake-101]
@@ -458,24 +483,18 @@ impl tr_handshake {
             self.encrypted_vc_ = Some(encrypted_vc);
         }
         let encrypted_vc = self.encrypted_vc_.unwrap();
-        while self.pad_b_len_ <= Self::PadbMaxlen {
-            if io.read_buffer_size() < encrypted_vc.len() {
-                hs_trace!(io, "in read_vc... need {}, read {}, have {}", encrypted_vc.len(), self.pad_b_len_, io.read_buffer_size());
-                return Step::Later;
-            }
-            if io.read_buffer_starts_with(&encrypted_vc) {
+        match Self::skip_to(io, &encrypted_vc, &mut self.pad_b_len_, Self::PadbMaxlen, "read_vc", "ENCRYPT(VC)") {
+            Scan::Later => Step::Later,
+            Scan::Missing => Step::Done(false),
+            Scan::Found => {
                 hs_trace!(io, "found ENCRYPT(VC)!");
                 let is_incoming = io.is_incoming();
                 io.decrypt_init(is_incoming, self.get_dh(), &info_hash);
                 io.read_buffer_discard(encrypted_vc.len());
                 self.state_ = State::AwaitingCryptoSelect;
-                return Step::Now;
+                Step::Now
             }
-            io.read_buffer_discard(1);
-            self.pad_b_len_ = self.pad_b_len_.wrapping_add(1);
         }
-        hs_trace!(io, "couldn't find ENCRYPT(VC)");
-        Step::Done(false)
     }
 
     fn read_crypto_select(&mut self, io: &mut tr_peerIo) -> Step {
@@ -597,7 +616,7 @@ impl tr_handshake {
             self.state_ = State::AwaitingHandshake;
             return Step::Now;
         }
-        if self.read_peer_public_key(io, "read_ya").is_none() {
+        if !self.read_peer_public_key(io, "read_ya") {
             return Step::Later;
         }
         // [upstream-bug: UB-handshake-102]
@@ -615,22 +634,16 @@ impl tr_handshake {
 
     fn read_pad_a(&mut self, io: &mut tr_peerIo) -> Step {
         let needle = tr_sha1::digest((sv!("req1"), self.get_dh().secret()));
-        while self.pad_a_len_ <= Self::PadaMaxlen {
-            if io.read_buffer_size() < needle.len() {
-                hs_trace!(io, "in read_pad_a... need {}, read {}, have {}", needle.len(), self.pad_a_len_, io.read_buffer_size());
-                return Step::Later;
-            }
-            if io.read_buffer_starts_with(&needle) {
+        match Self::skip_to(io, &needle, &mut self.pad_a_len_, Self::PadaMaxlen, "read_pad_a", "HASH('req1', S)") {
+            Scan::Later => Step::Later,
+            Scan::Missing => Step::Done(false),
+            Scan::Found => {
                 hs_trace!(io, "found HASH('req1', S)!");
                 io.read_buffer_discard(needle.len());
                 self.state_ = State::AwaitingCryptoProvide;
-                return Step::Now;
+                Step::Now
             }
-            io.read_buffer_discard(1);
-            self.pad_a_len_ = self.pad_a_len_.wrapping_add(1);
         }
-        hs_trace!(io, "couldn't find HASH('req1', S)");
-        Step::Done(false)
     }
 
     fn read_crypto_provide(&mut self, io: &mut tr_peerIo) -> Step {
@@ -737,12 +750,11 @@ impl tr_handshake {
         }
     }
 
-    fn on_timeout(&mut self) {
+    fn timeout_finish(&mut self) -> Finish {
         // SAFETY: peer_io_ is alive for as long as this handshake and is a different object from it.
         let io = unsafe { &mut *self.peer_io_.get() };
         hs_trace!(io, "timer expired");
-        let finish = self.finish(io, false);
-        finish.fire();
+        self.finish(io, false)
     }
 
     /// Retries over a fresh connection when the failed one allows it; None means a retry is under way.

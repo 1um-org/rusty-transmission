@@ -1000,10 +1000,10 @@ fn rw12_wait_done(results: &Rw12Results) -> tr_handshake__Result {
     all[0].clone()
 }
 
-/// One nonblocking recv on the test side of the socket pair (the single unsafe of these tests).
+/// One nonblocking recv on the test side of the socket pair (through the safe sys_net wrapper; the peer address it reports is unused).
 fn rw12_recv(sock: evutil_socket_t, buf: &mut [u8]) -> isize {
-    // SAFETY: buf is a live mutable slice of buf.len() bytes and sock is the open test end of the socket pair.
-    unsafe { libc::recv(sock, buf.as_mut_ptr() as *mut c_void, buf.len(), 0) }
+    let (mut from, mut from_len) = tr_socket_address::new__2(&tr_address::from_string(sv!("127.0.0.1")).unwrap(), tr_port::from_host(0)).to_sockaddr__2();
+    crate::sys_net::sys_recvfrom(sock, buf, &mut from, &mut from_len)
 }
 
 fn rw12_recv_exact(sock: evutil_socket_t, n: usize) -> Vec<u8> {
@@ -1247,4 +1247,80 @@ TEST_F!(HandshakeTest, rw12_peer_hangup_fires_on_error_once, |this| {
     EXPECT_FALSE!(res.is_connected);
     EXPECT_FALSE!(res.read_anything_from_peer);
     EXPECT_FALSE!(res.peer_id.is_some());
+});
+
+// Timeout path: a timer the test fires by hand, so the 30 s handshake timeout runs at once.
+use crate::shim::milliseconds;
+type Rw12TimerSlot = std::sync::Arc<std::sync::Mutex<Option<Box<dyn FnMut()>>>>;
+
+struct Rw12ManualTimer {
+    slot: Rw12TimerSlot,
+}
+impl Timer for Rw12ManualTimer {
+    fn stop(&mut self) {}
+    fn set_callback(&mut self, callback: Box<dyn FnMut()>) { *self.slot.lock().unwrap() = Some(callback); }
+    fn set_repeating(&mut self, _repeating: bool) {}
+    fn set_interval(&mut self, _msec: milliseconds) {}
+    fn start(&mut self) {}
+    fn interval(&self) -> milliseconds { milliseconds::from(shim::seconds(30)) }
+    fn is_repeating(&self) -> bool { false }
+}
+
+struct Rw12ManualTimerMaker {
+    slot: Rw12TimerSlot,
+}
+impl TimerMaker for Rw12ManualTimerMaker {
+    fn create(&mut self) -> Option<Box<dyn Timer>> { Some(Box::new(Rw12ManualTimer { slot: std::sync::Arc::clone(&self.slot) })) }
+}
+
+/// The mock mediator with the timer maker swapped for the manual one.
+struct Rw12TimerMediator {
+    inner: HandshakeTest__MediatorMock,
+    maker: Rw12ManualTimerMaker,
+}
+impl tr_handshake__Mediator for Rw12TimerMediator {
+    fn torrent(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> { self.inner.torrent(info_hash) }
+    fn torrent_from_obfuscated(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> { self.inner.torrent_from_obfuscated(info_hash) }
+    fn timer_maker(&mut self) -> &mut dyn TimerMaker { &mut self.maker }
+    fn allows_dht(&self) -> bool { self.inner.allows_dht() }
+    fn pad(&self, setme: &mut [u8]) -> usize { self.inner.pad(setme) }
+    fn private_key(&self) -> DH__private_key_bigend_t { self.inner.private_key() }
+    fn set_utp_failed(&mut self, info_hash: &tr_sha1_digest_t, socket_address: &tr_socket_address) { self.inner.set_utp_failed(info_hash, socket_address) }
+}
+
+/// Runs the registered timer callback once, as the timer would when it expires.
+fn rw12_fire_timer(slot: &Rw12TimerSlot) {
+    let taken = slot.lock().unwrap().take();
+    let mut callback = taken.expect("the handshake registered a timer callback");
+    callback();
+    *slot.lock().unwrap() = Some(callback);
+}
+
+TEST_F!(HandshakeTest, rw12_timeout_fires_on_done_once_with_failure, |this| {
+    let mut mediator = Rw12TimerMediator { inner: HandshakeTest__MediatorMock::new(this.base.session_), maker: Rw12ManualTimerMaker { slot: Default::default() } };
+    mediator.inner.torrents.insert(this.TorrentWeAreSeeding.info_hash, this.TorrentWeAreSeeding);
+    let slot = std::sync::Arc::clone(&mediator.maker.slot);
+    let (io, sock) = this.createIncomingIo(this.base.session_);
+    let results: Rw12Results = Default::default();
+    let sink = std::sync::Arc::clone(&results);
+    let _hs = tr_handshake::new(&mut mediator as *mut Rw12TimerMediator as *mut dyn tr_handshake__Mediator, io.clone(), TR_CLEAR_PREFERRED, Box::new(move |r: &tr_handshake__Result| {
+        sink.lock().unwrap().push(r.clone());
+        true
+    }));
+    EXPECT_TRUE!(results.lock().unwrap().is_empty());
+    rw12_fire_timer(&slot);
+    {
+        let all = results.lock().unwrap();
+        EXPECT_EQ!(1, all.len());
+        EXPECT_FALSE!(all[0].is_connected);
+        EXPECT_FALSE!(all[0].read_anything_from_peer);
+        EXPECT_FALSE!(all[0].peer_id.is_some());
+    }
+    // a second expiry and a later peer handshake must not fire on_done again
+    rw12_fire_timer(&slot);
+    this.sendToClient(sock, &rw12_plain_handshake(&this.TorrentWeAreSeeding.info_hash, &HandshakeTest::makeRandomPeerId(), [0; 8]));
+    let start = std::time::Instant::now();
+    waitFor__2(&mut || start.elapsed() >= std::time::Duration::from_millis(200), MaxWaitMsec);
+    EXPECT_EQ!(1, results.lock().unwrap().len());
+    tr_net_close_socket(sock);
 });
