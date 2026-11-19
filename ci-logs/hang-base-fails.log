@@ -1,0 +1,15 @@
+run 1: test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+run 1: test tests::c30_tor_regress::SessionTest_c30Bug12CreateEmptyFilesLogsFailure ... FAILED
+run 2: test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+run 3: test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+run 3: test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+run 4: test tests::c30_tor_regress::SessionTest_c30Bug12CreateEmptyFilesLogsFailure ... FAILED
+run 4: test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+run 5: test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+run 5: test tests::c30_tor_regress::SessionTest_c30Bug12CreateEmptyFilesLogsFailure ... FAILED
+run 5: test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+run 6: test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... FAILED
+run 6: test tests::announcer_udp_test::rw21_dns_lookup_failure_logs_the_cxx_text_shape ... FAILED
+run 6: test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... FAILED
+run 7: test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
+run 8: test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... FAILED
