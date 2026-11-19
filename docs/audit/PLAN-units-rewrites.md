@@ -225,6 +225,7 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 ### RW-31d evhttp → own HTTP/1.1 responder on `httparse`
 - What: reproduce evhttp framing and defaults (`Content-Type: text/html; charset=ISO-8859-1` default, 405/501, body limit, keep-alive/close, unix-socket listener `rpc_server.rs:1890`) on the mio loop; uses the RW-23 `EvRequest` seam.
 - Where: `rpc_server.rs` (~57 libevent calls).
+- Test-first (user, D-697): the tests of the old code (libevent's http tests for the evhttp paths we use, and our tests through the RPC server) are migrated to Rust first and pass on the evhttp build; then the responder is written and passes them unmodified; tests may be added, never removed; every changed line of an existing test is listed with its reason in the unit's record; the unit still waits for the PD-7 GO (NO-GO for now, D-694).
 - High (HTTP edge cases) · GRPC (incl. HTTP-level corpus), GW, GDC smoke · RW-31b, RW-23 · y · sonnet · L
 
 ### RW-31e daemon signals on `signal-hook-mio`
