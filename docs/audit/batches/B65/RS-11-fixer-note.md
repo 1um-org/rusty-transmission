@@ -13,3 +13,8 @@ Skipped (reason)
 Unsafe: web_utils 4 -> 4, ip_cache 5 -> 5, blocklist 0, mime_types 0; none removed, none moved.
 
 Tests (container, workspace): cargo check --workspace --all-targets ok; clippy -D warnings ok; fmt ok; lib tests web_utils 6, blocklist 11, ip_cache 6, mime 6 passed. `//|`/`//@` diff check empty. No DEV rows needed.
+
+Fix round 1 (review rs11-rs10-review1)
+- FIX done: `warn_io` is now `macro_rules! warn_io!` (defined after `use crate::*;`), so each of the six warnings logs its own source line again.
+- MORE done: five `is_some()/unwrap()/else return None` blocks in the parse* functions are `?` (is_ipv4 test kept in parseCidrLine); `parseLine` uses `if let Some(range)`; web_utils `&remain[..=pos]` / `&remain[pos + 1..]`; `reserve(count + 1)` without the isize cast.
+- Unsafe: unchanged (web_utils 4 -> 4, ip_cache 5 -> 5, blocklist 0); none removed, none moved. No DEV row. Tests: web_utils 6, blocklist 11, ip_cache 6 passed; check, clippy -D warnings, fmt ok; `//|`/`//@` diff empty.

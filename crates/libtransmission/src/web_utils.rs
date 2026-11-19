@@ -980,9 +980,9 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|             }
             }
 //|             parsed.host = remain.substr(0, pos + 1);
-            parsed.host = &remain[0..std::cmp::min(pos.wrapping_add(1), remain.len())] as *const [u8];
+            parsed.host = &remain[..=pos] as *const [u8];
 //|             remain.remove_prefix(pos + 1);
-            remain = &remain[pos.wrapping_add(1)..];
+            remain = &remain[pos + 1..];
 //|         }
 //|         // Not legal by RFC3986 standards, but sometimes users omit
 //|         // square brackets for an IPv6 address with an implicit port
@@ -1168,7 +1168,7 @@ pub fn query_entries(&self) -> Vec<(&[u8], &[u8])> {
 //|     auto ret = std::vector<std::pair<std::string_view, std::string_view>>{};
     let mut ret: Vec<(&[u8], &[u8])> = Vec::new();
 //|     ret.reserve(std::count(std::begin(tmp), std::end(tmp), '&') + 1U);
-    ret.reserve((tmp.iter().filter(|e| **e == b'&').count() as isize + 1) as usize);
+    ret.reserve(tmp.iter().filter(|e| **e == b'&').count() + 1);
 //|     while (!std::empty(tmp))
 //|     {
     while !tmp.is_empty() {

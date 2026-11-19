@@ -1,4 +1,11 @@
 use crate::*;
+/// The "Couldn't read/save '{path}': {error} ({error_code})" warning shared by every blocklist file error (a macro so each call keeps its own logged line).
+macro_rules! warn_io {
+    ($read:expr, $path:expr, $error:expr, $error_code:expr) => {{
+        let fmt = if $read { __!(b"Couldn't read '{path}': {error} ({error_code})") } else { __!(b"Couldn't save '{path}': {error} ({error_code})") };
+        tr_logAddWarn!(shim::fmt_runtime(fmt, &[("path", &shim::B($path)), ("error", &shim::B($error)), ("error_code", &$error_code)]));
+    }};
+}
 //@ upstream: libtransmission/blocklist.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -381,7 +388,7 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
 //|                 fmt::arg("error", tr_strerror(errno)),
 //|                 fmt::arg("error_code", errno)));
         // [deviation: blocklist.001]
-        warn_io(true, filename, &tr_strerror(shim::errno()), shim::errno());
+        warn_io!(true, filename, &tr_strerror(shim::errno()), shim::errno());
 //|         return;
         return;
 //|     }
@@ -408,7 +415,7 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
 //|                 fmt::arg("error", tr_strerror(errno)),
 //|                 fmt::arg("error_code", errno)));
         // [deviation: blocklist.002]
-        warn_io(false, filename, &tr_strerror(shim::errno()), shim::errno());
+        warn_io!(false, filename, &tr_strerror(shim::errno()), shim::errno());
 //|     }
     } else {
 //|     else
@@ -478,19 +485,14 @@ pub fn parsePeerGuardianLine(mut line: &[u8]) -> Option<address_range_t> {
 //|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr)
 //|     {
     {
-        let addr = tr_address::from_string(&line[..pos]);
-        if addr.is_some() {
+        let addr = tr_address::from_string(&line[..pos])?;
 //|         addrpair.first = *addr;
-            addrpair.0 = addr.unwrap();
+        addrpair.0 = addr;
 //|     }
-        }
 //|     else
 //|     {
-        else {
 //|         return {};
-            return None;
 //|     }
-        }
     }
 //|
 //|     line = line.substr(pos + 1);
@@ -500,19 +502,14 @@ pub fn parsePeerGuardianLine(mut line: &[u8]) -> Option<address_range_t> {
 //|     if (auto const addr = tr_address::from_string(line); addr)
 //|     {
     {
-        let addr = tr_address::from_string(line);
-        if addr.is_some() {
+        let addr = tr_address::from_string(line)?;
 //|         addrpair.second = *addr;
-            addrpair.1 = addr.unwrap();
+        addrpair.1 = addr;
 //|     }
-        }
 //|     else
 //|     {
-        else {
 //|         return {};
-            return None;
 //|     }
-        }
     }
 //|
 //|     return addrpair;
@@ -546,19 +543,14 @@ pub fn parseEmuleLine(mut line: &[u8]) -> Option<address_range_t> {
 //|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr)
 //|     {
     {
-        let addr = tr_address::from_string(&line[..pos]);
-        if addr.is_some() {
+        let addr = tr_address::from_string(&line[..pos])?;
 //|         addrpair.first = *addr;
-            addrpair.0 = addr.unwrap();
+        addrpair.0 = addr;
 //|     }
-        }
 //|     else
 //|     {
-        else {
 //|         return {};
-            return None;
 //|     }
-        }
     }
 //|
 //|     line = line.substr(pos + std::size(Delim1));
@@ -576,19 +568,14 @@ pub fn parseEmuleLine(mut line: &[u8]) -> Option<address_range_t> {
 //|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr)
 //|     {
     {
-        let addr = tr_address::from_string(&line[..pos]);
-        if addr.is_some() {
+        let addr = tr_address::from_string(&line[..pos])?;
 //|         addrpair.second = *addr;
-            addrpair.1 = addr.unwrap();
+        addrpair.1 = addr;
 //|     }
-        }
 //|     else
 //|     {
-        else {
 //|         return {};
-            return None;
 //|     }
-        }
     }
 //|
 //|     return addrpair;
@@ -618,19 +605,17 @@ pub fn parseCidrLine(line: &[u8]) -> Option<address_range_t> {
 //|     if (auto const addr = tr_address::from_string(line.substr(0, pos)); addr && addr->is_ipv4())
 //|     {
     {
-        let addr = tr_address::from_string(&line[..pos]);
-        if addr.is_some() && addr.as_ref().unwrap().is_ipv4() {
-//|         addrpair.first = *addr;
-            addrpair.0 = addr.unwrap();
-//|     }
+        let addr = tr_address::from_string(&line[..pos])?;
+        if !addr.is_ipv4() {
+            return None;
         }
+//|         addrpair.first = *addr;
+        addrpair.0 = addr;
+//|     }
 //|     else
 //|     {
-        else {
 //|         return {};
-            return None;
 //|     }
-        }
     }
 //|
 //|     auto const pflen = tr_num_parse<size_t>(line.substr(pos + 1));
@@ -677,10 +662,9 @@ pub fn parseLine(line: &[u8]) -> Option<address_range_t> {
 //|         if (auto range = line_parser(line); range)
 //|         {
         {
-            let range = line_parser(line);
-            if range.is_some() {
+            if let Some(range) = line_parser(line) {
 //|             return range;
-                return range;
+                return Some(range);
 //|         }
             }
 //|     }
@@ -725,7 +709,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
 //|                 fmt::arg("error", tr_strerror(errno)),
 //|                 fmt::arg("error_code", errno)));
         // [deviation: blocklist.004]
-        warn_io(true, filename, &tr_strerror(shim::errno()), shim::errno());
+        warn_io!(true, filename, &tr_strerror(shim::errno()), shim::errno());
 //|         return ranges;
         return ranges;
 //|     }
@@ -933,7 +917,7 @@ impl Blocklists__Blocklist {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
             // [deviation: blocklist.006]
-            warn_io(true, &self.bin_file_, error.message(), error.code());
+            warn_io!(true, &self.bin_file_, error.message(), error.code());
 //|     }
         }
 //|     if (!file_info)
@@ -959,7 +943,7 @@ impl Blocklists__Blocklist {
 //|                 fmt::arg("error", tr_strerror(errno)),
 //|                 fmt::arg("error_code", errno)));
             // [deviation: blocklist.007]
-            warn_io(true, &self.bin_file_, &tr_strerror(shim::errno()), shim::errno());
+            warn_io!(true, &self.bin_file_, &tr_strerror(shim::errno()), shim::errno());
 //|         return;
             return;
 //|     }
@@ -1207,7 +1191,7 @@ impl Blocklists__Blocklist {
 //|                 fmt::arg("error", error.message()),
 //|                 fmt::arg("error_code", error.code())));
             // [deviation: blocklist.009]
-            warn_io(false, &src_file, error.message(), error.code());
+            warn_io!(false, &src_file, error.message(), error.code());
 //|     }
         }
 //|     if (!copied)
@@ -1392,12 +1376,6 @@ impl Blocklists {
 //|
 //| } // namespace libtransmission
 // [no-equivalent: namespace flattened]
-
-/// The "Couldn't read/save '{path}': {error} ({error_code})" warning shared by every blocklist file error.
-fn warn_io(read: bool, path: &[u8], error: &[u8], error_code: i32) {
-    let fmt = if read { __!(b"Couldn't read '{path}': {error} ({error_code})") } else { __!(b"Couldn't save '{path}': {error} ({error_code})") };
-    tr_logAddWarn!(shim::fmt_runtime(fmt, &[("path", &shim::B(path)), ("error", &shim::B(error)), ("error_code", &error_code)]));
-}
 
 // RW-08 golden tests: the .bin record bytes (upstream's std::pair<tr_address, tr_address> layout) and the decoder.
 // [no-equivalent: Rust-only regression tests]
