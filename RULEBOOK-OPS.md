@@ -60,7 +60,7 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 - Correctness first (user, 2026-11-19, D-690, D-692): every cell that changes Rust code runs the full `scripts/asan.sh test` in its cell gate, on its final rebased head; rc must be 0. A failure that passes on re-run is a finding: it is explained and given a home, never counted as a pass. Each unit gets a separate opus review before the gate.
 
 ## Third-party C (user, 2026-11-19, D-695)
-- C code that we port to Rust ourselves is ported 1:1: the original C line above as a comment, and the library's own tests reused as far as possible. Applies to every new direct port and, through unit PORT-02, to the existing ones.
+- C code that we port to Rust ourselves is ported 1:1: the original C line above as a comment, and the library's own tests reused as far as possible. Applies to every new direct port. Ports done before 2026-11-19 stay as they are if all the old tests pass; unit PORT-02 records that evidence (D-696).
 - Replacing a C library with an existing Rust crate is accepted; the crate is not rewritten.
 - A unit that replaces C code with new Rust of our own design (not a crate, not a 1:1 port) asks the OWNER first.
 
