@@ -1,0 +1,100 @@
+find: upstream/web/public_html: No such file or directory
+02:46:31 # commit=5994bd8ebb2ed274b9694978beb0346be4fa081d dirty=dirty source-hash=596237278ea969c426dce433c3358405c13a424baf9d24b59ef682bdcbd2cae6
+02:46:31 # docker-ci platforms=linux/arm64 linux/amd64 repo=rusty-transmission/transmission git=5994bd8e host=arm64
+find: upstream/web/public_html: No such file or directory
+02:46:31 == linux/arm64: build (commit=5994bd8ebb2ed274b9694978beb0346be4fa081d source-hash=596237278ea969c426dce433c3358405c13a424baf9d24b59ef682bdcbd2cae6)
+== building linux/arm64 -> rusty-transmission/transmission:arm64 (log: ci-logs/docker-build-p5-arm64.log)
+docker-build: commit=5994bd8ebb2ed274b9694978beb0346be4fa081d dirty=dirty
+docker-build: build failed for linux/arm64; last lines of ci-logs/docker-build-p5-arm64.log:
+
+#10 [builder  7/14] COPY crates ./crates
+#10 CACHED
+
+#11 [builder  3/14] WORKDIR /src
+#11 CACHED
+
+#12 [builder  6/14] COPY vendor ./vendor
+#12 CACHED
+
+#13 [builder  4/14] COPY Cargo.toml Cargo.lock COPYING ./
+#13 CACHED
+
+#14 [builder 10/14] COPY upstream/web/public_html ./upstream/web/public_html
+#14 ERROR: failed to calculate checksum of ref 6142db9f-8b3b-4ae3-ad79-75333f6ca2ad::n5mksk5ioprunf46xxnczwi12: "/upstream/web/public_html": not found
+
+#15 [builder  9/14] COPY upstream/third-party ./upstream/third-party
+#15 ERROR: failed to calculate checksum of ref 6142db9f-8b3b-4ae3-ad79-75333f6ca2ad::n5mksk5ioprunf46xxnczwi12: "/upstream/third-party": not found
+
+#16 [stage-1  2/11] RUN apt-get update  && apt-get install -y --no-install-recommends       libcurl4t64 libssl3t64 ca-certificates jq tzdata  && rm -rf /var/lib/apt/lists/*  && groupadd --gid "1000" transmission  && useradd --uid "1000" --gid "1000" --no-create-home --home-dir /config       --shell /usr/sbin/nologin transmission  && mkdir -p /config /downloads/complete /downloads/incomplete /watch  && chown -R "1000:1000" /config /downloads /watch
+#16 0.311 Get:1 http://deb.debian.org/debian trixie InRelease [140 kB]
+#16 0.349 Get:2 http://deb.debian.org/debian trixie-updates InRelease [47.3 kB]
+#16 0.361 Get:3 http://deb.debian.org/debian-security trixie-security InRelease [43.4 kB]
+#16 0.380 Get:4 http://deb.debian.org/debian trixie/main arm64 Packages [9614 kB]
+#16 CANCELED
+------
+ > [builder  9/14] COPY upstream/third-party ./upstream/third-party:
+------
+------
+ > [builder 10/14] COPY upstream/web/public_html ./upstream/web/public_html:
+------
+Dockerfile:25
+--------------------
+  23 |     COPY tools ./tools
+  24 |     COPY upstream/third-party ./upstream/third-party
+  25 | >>> COPY upstream/web/public_html ./upstream/web/public_html
+  26 |     
+  27 |     # Source hash over every path in docker/daemon/copy-sources.txt (the shared list minus tools and upstream/third-party, which the dockerignore trims; same command as scripts/docker-ci.sh):
+--------------------
+ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref 6142db9f-8b3b-4ae3-ad79-75333f6ca2ad::n5mksk5ioprunf46xxnczwi12: "/upstream/web/public_html": not found
+02:46:36 FAIL: build of linux/arm64 (exit 1, see ci-logs/docker-build-p5-arm64.log)
+find: upstream/web/public_html: No such file or directory
+02:46:37 == linux/amd64: build (commit=5994bd8ebb2ed274b9694978beb0346be4fa081d source-hash=596237278ea969c426dce433c3358405c13a424baf9d24b59ef682bdcbd2cae6)
+== building linux/amd64 -> rusty-transmission/transmission:amd64 (log: ci-logs/docker-build-p5-amd64.log)
+docker-build: commit=5994bd8ebb2ed274b9694978beb0346be4fa081d dirty=dirty
+docker-build: build failed for linux/amd64; last lines of ci-logs/docker-build-p5-amd64.log:
+#8 CACHED
+
+#9 [builder  5/14] COPY .cargo ./.cargo
+#9 CACHED
+
+#10 [builder  2/14] RUN apt-get update  && apt-get install -y --no-install-recommends       build-essential cmake ninja-build clang libclang-dev pkg-config       libssl-dev libcurl4-openssl-dev python3 ca-certificates jq  && rm -rf /var/lib/apt/lists/*
+#10 CACHED
+
+#11 [builder  4/14] COPY Cargo.toml Cargo.lock COPYING ./
+#11 CACHED
+
+#12 [builder  7/14] COPY crates ./crates
+#12 CACHED
+
+#13 [builder  6/14] COPY vendor ./vendor
+#13 CACHED
+
+#14 [builder  8/14] COPY tools ./tools
+#14 CACHED
+
+#15 [builder  9/14] COPY upstream/third-party ./upstream/third-party
+#15 ERROR: failed to calculate checksum of ref 6142db9f-8b3b-4ae3-ad79-75333f6ca2ad::25tjvr2kfiluctyj01uscx8zb: "/upstream/third-party": not found
+
+#16 [builder 10/14] COPY upstream/web/public_html ./upstream/web/public_html
+#16 ERROR: failed to calculate checksum of ref 6142db9f-8b3b-4ae3-ad79-75333f6ca2ad::25tjvr2kfiluctyj01uscx8zb: "/upstream/web/public_html": not found
+------
+ > [builder  9/14] COPY upstream/third-party ./upstream/third-party:
+------
+------
+ > [builder 10/14] COPY upstream/web/public_html ./upstream/web/public_html:
+------
+Dockerfile:25
+--------------------
+  23 |     COPY tools ./tools
+  24 |     COPY upstream/third-party ./upstream/third-party
+  25 | >>> COPY upstream/web/public_html ./upstream/web/public_html
+  26 |     
+  27 |     # Source hash over every path in docker/daemon/copy-sources.txt (the shared list minus tools and upstream/third-party, which the dockerignore trims; same command as scripts/docker-ci.sh):
+--------------------
+ERROR: failed to build: failed to solve: failed to compute cache key: failed to calculate checksum of ref 6142db9f-8b3b-4ae3-ad79-75333f6ca2ad::25tjvr2kfiluctyj01uscx8zb: "/upstream/web/public_html": not found
+02:46:39 FAIL: build of linux/amd64 (exit 1, see ci-logs/docker-build-p5-amd64.log)
+02:46:39 == summary
+02:46:39 PLATFORM       BUILD          SMOKE
+02:46:39 linux/arm64    FAIL (5s)      skipped
+02:46:39 linux/amd64    FAIL (2s)      skipped
+DOCKER-CI FAIL: linux/arm64 build;linux/amd64 build
