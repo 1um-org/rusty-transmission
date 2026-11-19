@@ -1,0 +1,36 @@
+### FAKE=teardown
+fake.py msgs: 6 inputs, 0 crash/hang, 2 teardown crash/hang after the last record
+teardown	signal=11	00003.bin	00000.bin,00001.bin,00002.bin,00003.bin
+teardown	signal=11	00005.bin	00004.bin,00005.bin
+-- records:
+6
+### FAKE=between
+fake.py msgs: 6 inputs, 0 crash/hang, 1 crash/hang between two records
+between	signal=11	00003.bin	00000.bin,00001.bin,00002.bin,00003.bin
+-- records:
+6
+### FAKE=none
+fake.py msgs: 6 inputs, 0 crash/hang
+-- records:
+6
+### stale sidecar cleared:
+fake.py msgs: 6 inputs, 0 crash/hang
+gone
+### reader: C++ teardown only
+TEARDOWN cpp msgs 1
+GATE FLAG: C++ teardown/between crash or hang (cpp msgs teardown); inputs saved, see above
+rc=0
+p4 log:
+TEARDOWN cpp msgs 1
+### reader: Rust teardown+between
+TEARDOWN cpp msgs 1
+TEARDOWN rust msgs 1
+BETWEEN rust msgs 1
+GATE FLAG: C++ teardown/between crash or hang (cpp msgs teardown); inputs saved, see above
+GATE FAIL: Rust teardown/between crash or hang (rust msgs teardown, rust msgs between)
+rc=1
+TEARDOWN cpp msgs 1
+TEARDOWN rust msgs 1
+BETWEEN rust msgs 1
+### reader: no crash
+rc=0 bytes=       0

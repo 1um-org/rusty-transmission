@@ -39,3 +39,17 @@ Files: `scripts/difftest-peer.sh`, `tools/difftest/run_driver.py` (only the cras
 
 Full release run, no crash: `ci-logs/difftest-peer-B74-D2-4.log` (script rc 0): per-mode summary table identical to `ci-logs/difftest-peer-B72.log` (diff empty), `C++ crashes saved: 0 (save failures: 0)`, no teardown counters. Load (1-min) at start 113.8 (another job; 36.9 at the end). The small run `ci-logs/difftest-peer-small-B74-D2-1.log` is the same code with `--count 40`.
 The temporary wrappers were in ignored target/ only and are gone; nothing of them is committed. Test-change table: no existing test changed.
+
+## Follow-up 2 (HK-23c, review R-23b findings)
+Files: `scripts/difftest-peer.sh`, `tools/difftest/run_driver.py`, this note.
+
+| Finding | Change | Evidence |
+|---|---|---|
+| 1 teardown not in the gate | after compare, the script reads `<mode>.{cpp,rs,rsdbg}.out.crashes` and appends one `TEARDOWN <impl> <mode> N` line per non-zero count to `ci-logs/difftest-peer-p4.log` (and stdout). A Rust (release or debug) teardown prints `GATE FAIL: ...` and the script exits 1. A C++ one prints `GATE FLAG: ...`, inputs are saved, exit code unchanged (same semantics as cpp_crash). Nothing is written with zero counts. | `ci-logs/difftest-forced-crash-B74-D3-1.log` (reader runs on forced sidecars): C++ only rc=0 + FLAG; Rust rc=1 + FAIL; no crash rc=0, 0 bytes appended |
+| 2 crash between END and next header silently retried | new event kind `between` (culprit = the next input, prefix = batch up to and including it), counted on the summary line (`, N crash/hang between two records`, only when > 0), written to the sidecar, saved by the script, reported as `BETWEEN <impl> <mode> N` and gated like teardown. The retry (resume at the next input in a fresh process) is kept. | same log: fake driver SEGV after END of 00002: `1 crash/hang between two records`, sidecar `between ... 00003.bin`, 6 records |
+| 3 stale sidecar | run_driver.py removes its own `<out>.crashes` at start | same log: sidecar gone after a clean rerun |
+| 4 stale `NN_` files | the script rmtree's the `<culprit>.batch` dirs (target and durable copy) before writing them | code path |
+| 5 silent culprit fallback | prints `WARNING: ... record header not found in the batch, blaming its last input` to stderr | code path |
+
+Forced teardown (fake driver SEGV after the last END) gives `2 teardown crash/hang after the last record`, saved batches in the same log. Forced cases used fake drivers and extracted reader code in scratch only (not committed); the real drivers were not wrapped.
+Full release run, no crash: `ci-logs/difftest-peer-B74-D3-4.log` (script rc 0, `.rc`), p4 copy `ci-logs/difftest-peer-B74-D3-4-p4.log`: diff against `ci-logs/difftest-peer-B72.log` is only that file's `# B72g` header line (per-mode summary identical). Load (1-min) at start 12.1, end see the log. Test-change table: no existing test changed.

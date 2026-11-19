@@ -122,6 +122,7 @@ for mode in modes.split(','):
             saved = [dst]
             if mode in ('msgs', 'handshake') and len(batch) > 1:
                 bd = dst + '.batch'
+                shutil.rmtree(bd, ignore_errors=True)   # no stale NN_ files of an older, longer batch
                 os.makedirs(bd, exist_ok=True)
                 saved = []
                 for k, b in enumerate(batch):
@@ -129,6 +130,7 @@ for mode in modes.split(','):
                     shutil.copyfile(os.path.join(corpus, mode, b), p)
                     saved.append(p)
             ddst = os.path.join(durable, mode)
+            shutil.rmtree(os.path.join(ddst, culprit + '.batch'), ignore_errors=True)
             replay = ' '.join(os.path.join(ddst, os.path.relpath(p, d)) for p in saved)
             open(dst + '.txt', 'w').write('mode=%s\ncase=%s\nseed=%s\ncount=%s\nsession_count=%s\nkind=%s\ncpp_status=%s\nbatch_inputs=%s\nnote=the culprit is the record that had a header but no END (the driver flushes after both), or, kind=teardown, the whole batch (the process died or hung after the last record); msgs/handshake share one session per batch, so replay the saved batch in order\ncorpus=%s/%s/%s\nreplay: scripts/difftest-peer.sh --replay %s\n' % (mode, culprit, seed, count, scount, kind, why, ','.join(batch), corpus, mode, culprit, replay))
             os.makedirs(ddst, exist_ok=True)
@@ -156,3 +158,39 @@ scripts/dev.sh sh -c "
 echo "==> compare"
 python3 -I tools/difftest/compare_peer.py "$corpus" "$out" ci-logs/difftest-peer-p4.log
 echo "log: ci-logs/difftest-peer-p4.log"
+
+# teardown/between crashes and hangs (not records, so not in the table above): one `TEARDOWN|BETWEEN <impl> <mode> N` line
+# per non-zero count appended to the p4 log (nothing when all are zero). A Rust one FAILS the gate (exit 1); a C++ one is
+# flagged only, like cpp_crash (the table row, no exit code change).
+tdrc=0
+python3 -I - "$out" ci-logs/difftest-peer-p4.log "$modes" <<'PYEOF' || tdrc=$?
+import os, sys
+out, log, modes = sys.argv[1:4]
+lines = []
+rust = []
+cpp = []
+for mode in modes.split(','):
+    for impl, suf in (('cpp', 'cpp'), ('rust', 'rs'), ('rust-debug', 'rsdbg')):
+        f = os.path.join(out, '%s.%s.out.crashes' % (mode, suf))
+        if not os.path.exists(f):
+            continue
+        cnt = {'teardown': 0, 'between': 0}
+        for ln in open(f).read().split('\n'):
+            k = ln.split('\t')[0]
+            if k in cnt:
+                cnt[k] += 1
+        for k, word in (('teardown', 'TEARDOWN'), ('between', 'BETWEEN')):
+            if cnt[k]:
+                lines.append('%s %s %s %d' % (word, impl, mode, cnt[k]))
+                (cpp if impl == 'cpp' else rust).append('%s %s %s' % (impl, mode, k))
+if lines:
+    with open(log, 'a') as fh:
+        fh.write('\n'.join(lines) + '\n')
+    print('\n'.join(lines))
+if cpp:
+    print('GATE FLAG: C++ teardown/between crash or hang (%s); inputs saved, see above' % ', '.join(cpp))
+if rust:
+    print('GATE FAIL: Rust teardown/between crash or hang (%s)' % ', '.join(rust))
+    sys.exit(1)
+PYEOF
+exit $tdrc
