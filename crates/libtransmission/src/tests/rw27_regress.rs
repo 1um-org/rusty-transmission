@@ -666,3 +666,29 @@ fn golden_rename() -> Vec<String> {
         "end: zeroes-dir/1048576 | zeroes-dir/4096 | zeroes-dir/512-renamed | name=zeroes-dir".to_string(),
     ]
 }
+
+// A59 UNS-08: the pex list survives `to_variant__2` -> `from_variant` and the compact writer on a `Vec`
+// (socket address and flags unchanged), which the peer-exchange paths rely on.
+TEST!(PexRoundTrip, to_variant_from_variant_and_compact, {
+    use crate::peer_mgr::*;
+    let mk = |s: &[u8], flags: u8| {
+        let mut p = tr_pex::new();
+        p.socket_address = crate::net::tr_socket_address::from_string(s).unwrap();
+        p.flags = flags;
+        p
+    };
+    let pexes = [mk(b"8.8.1.1:51413", 0x01), mk(b"[2001:db8::1]:6881", 0x14)];
+    let vec = tr_pex::to_variant__2(&pexes);
+    let back = tr_pex::from_variant(&vec);
+    ASSERT_EQ!(2usize, back.len());
+    for (a, b) in pexes.iter().zip(back.iter()) {
+        EXPECT_EQ!(a.socket_address, b.socket_address);
+        EXPECT_EQ!(a.flags, b.flags);
+    }
+    let mut compact: Vec<u8> = Vec::new();
+    tr_pex::to_compact__2(&mut compact, &pexes);
+    EXPECT_EQ!(6usize + 18usize, compact.len());
+    let mut one: Vec<u8> = Vec::new();
+    pexes[0].to_compact(&mut one);
+    EXPECT_EQ!(&compact[..6], &one[..]);
+});

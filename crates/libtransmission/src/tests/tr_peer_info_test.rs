@@ -237,7 +237,7 @@ TEST_F!(PeerInfoTest, updateCanonicalPriority, |this| {
         }
 //|
         // [deviation: tr_peer_info_test.302]
-        let client_sockaddr__p: *const Option<tr_socket_address> = &client_sockaddr;
+        let client_port = client_sockaddr.as_ref().unwrap().port();
 //|         auto const info = tr_peer_info{
 //|             *peer_sockaddr,
 //|             0,
@@ -250,10 +250,7 @@ TEST_F!(PeerInfoTest, updateCanonicalPriority, |this| {
             0,
             TR_PEER_FROM_PEX,
             *client_sockaddr.as_ref().unwrap().address(),
-            Box::new(move || {
-                // SAFETY: client_sockaddr outlives every call of the closure, as in upstream
-                unsafe { (*client_sockaddr__p).as_ref().unwrap().port() }
-            }),
+            Box::new(move || client_port),
         );
 //|         EXPECT_EQ(info.get_canonical_priority(), expected);
         EXPECT_EQ!(info.get_canonical_priority(), expected);

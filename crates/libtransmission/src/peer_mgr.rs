@@ -1488,9 +1488,9 @@ impl HandshakeMediator {
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
 pub unsafe fn new(session: *mut tr_session, timer_maker: *mut (dyn TimerMaker + 'static), torrents: *mut tr_torrents) -> Self {
 let mut this = Self {
-session_: session,
-timer_maker_: timer_maker,
-torrents_: torrents,
+session_: std::ptr::NonNull::new(session).expect("session is non-null"),
+timer_maker_: std::ptr::NonNull::new(timer_maker).expect("timer_maker is non-null"),
+torrents_: std::ptr::NonNull::new(torrents).expect("torrents is non-null"),
 };
 //|     }
 this
@@ -1501,8 +1501,7 @@ this
 impl HandshakeMediator {
 pub fn torrent__2(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> {
 //|         return torrent(torrents_.get(info_hash));
-// SAFETY: torrents_ outlives the mediator, as upstream
-return unsafe { Self::torrent((*self.torrents_).get__2(info_hash)) };
+return Self::torrent(self.torrents().get__2(info_hash));
 //|     }
 } }
 //|
@@ -1512,8 +1511,7 @@ return unsafe { Self::torrent((*self.torrents_).get__2(info_hash)) };
 impl HandshakeMediator {
 pub fn torrent_from_obfuscated(&self, obfuscated_info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> {
 //|         return torrent(torrents_.find_from_obfuscated_hash(obfuscated_info_hash));
-// SAFETY: torrents_ outlives the mediator, as upstream
-return unsafe { Self::torrent((*self.torrents_).find_from_obfuscated_hash(obfuscated_info_hash)) };
+return Self::torrent(self.torrents().find_from_obfuscated_hash(obfuscated_info_hash));
 //|     }
 } }
 //|
@@ -1522,8 +1520,7 @@ return unsafe { Self::torrent((*self.torrents_).find_from_obfuscated_hash(obfusc
 impl HandshakeMediator {
 pub fn allows_dht(&self) -> bool {
 //|         return session_.allowsDHT();
-// SAFETY: session_ outlives the mediator, as upstream
-return unsafe { (*self.session_).allowsDHT() };
+return self.session().allowsDHT();
 //|     }
 } }
 //|
@@ -1536,7 +1533,7 @@ impl HandshakeMediator {
 pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
 //|         return timer_maker_;
 // SAFETY: timer_maker_ outlives the mediator, as upstream
-return unsafe { &mut *self.timer_maker_ };
+return unsafe { self.timer_maker_.as_mut() };
 //|     }
 } }
 //|
@@ -1564,9 +1561,20 @@ return len;
 //| };
 #[repr(C)]
 struct HandshakeMediator {
-session_: *mut tr_session,
-timer_maker_: *mut (dyn TimerMaker + 'static),
-torrents_: *mut tr_torrents,
+session_: std::ptr::NonNull<tr_session>,
+timer_maker_: std::ptr::NonNull<dyn TimerMaker + 'static>,
+torrents_: std::ptr::NonNull<tr_torrents>,
+}
+impl HandshakeMediator {
+// The one place the session and the torrent table are reached from the mediator (both outlive it, as upstream holds references).
+fn session(&self) -> &tr_session {
+// SAFETY: session_ is the session that owns the peer manager and outlives the mediator, as upstream
+unsafe { self.session_.as_ref() }
+}
+fn torrents(&self) -> &tr_torrents {
+// SAFETY: torrents_ is the session's torrent table and outlives the mediator, as upstream
+unsafe { self.torrents_.as_ref() }
+}
 }
 impl tr_handshake__Mediator for HandshakeMediator {
 fn torrent(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> {
@@ -1791,9 +1799,7 @@ let mut buf = [(self.get_client_advertised_port_)().host(), self.listen_port().h
 buf.sort_unstable_by(|a, b| a.cmp(b));
 //|         std::transform(std::begin(buf), std::end(buf), std::begin(buf), [](uint16_t p) { return htons(p); });
 // [deviation: peer_mgr.600]
-let buf_src = buf;
-// SAFETY: buf has two elements, so the output pointer is valid for both writes.
-unsafe { shim::transform(&buf_src, buf.as_mut_ptr(), |p| libc::htons(*p)) };
+buf = buf.map(|p| p.to_be());
 //|         canonical_priority_ = tr_crc32c(reinterpret_cast<uint8_t*>(std::data(buf)), std::size(buf) * sizeof(uint16_t));
 self.canonical_priority_ = tr_crc32c_slice(&[buf[0].to_ne_bytes(), buf[1].to_ne_bytes()].concat());
 //|         return;
@@ -4036,25 +4042,23 @@ io: shim::SharedPtr<tr_peerIo>, peer_info: PeerInfoPtr, peer_id: tr_peer_id_t) {
 //|         msgs = tr_peerMsgs::create(tor, std::move(peer_info), std::move(io), peer_id, &tr_swarm::peer_callback_bt, swarm);
     let msgs: shim::SharedPtr<dyn tr_peerMsgs__virtual> = <dyn tr_peerMsgs__virtual>::create(tor, peer_info, io, peer_id, Some(tr_swarm::peer_callback_bt), swarm as *mut c_void);
 //|     swarm->peers.emplace_back(msgs);
-    // SAFETY: swarm is the live swarm of tor, and msgs is a live peer, as upstream requires
-    unsafe {
-        (*swarm).peers.push(msgs.clone());
+    // SAFETY: swarm is the live swarm of tor (non-null, asserted above); no other reference to it is live here
+    let swarm: &mut tr_swarm = unsafe { &mut *swarm };
+    swarm.peers.push(msgs.clone());
 //|
 //|     ++swarm->stats.peer_count;
-        // [deviation: peer_mgr.502]
-        (*(*swarm).stats.as_ptr()).peer_count = ((*(*swarm).stats.as_ptr()).peer_count as i32 + 1) as u16;
+    // SAFETY: msgs was just created and is a live peer, as upstream requires
+    let from_idx: usize = unsafe { (*msgs.get_unsized()).base_peer_msgs().peer_info.borrow().from_first().0 as usize };
+    // [deviation: peer_mgr.502]
+    let mut stats = swarm.stats.borrow_mut();
+    stats.peer_count = (stats.peer_count as i32 + 1) as u16;
 //|     ++swarm->stats.peer_from_count[msgs->peer_info->from_first()];
-        let from_idx: usize = (*msgs.get_unsized()).base_peer_msgs().peer_info.borrow().from_first().0 as usize;
-        // [deviation: peer_mgr.502]
-        (*(*swarm).stats.as_ptr()).peer_from_count[from_idx] = ((*(*swarm).stats.as_ptr()).peer_from_count[from_idx] as i32 + 1) as u16;
+    stats.peer_from_count[from_idx] = (stats.peer_from_count[from_idx] as i32 + 1) as u16;
 //|
 //|     TR_ASSERT(swarm->stats.peer_count == swarm->peerCount());
-        // [deviation: peer_mgr.502]
-        TR_ASSERT!(((*(*swarm).stats.as_ptr()).peer_count as usize) == (*swarm).peerCount());
+    TR_ASSERT!((stats.peer_count as usize) == swarm.peerCount());
 //|     TR_ASSERT(swarm->stats.peer_from_count[msgs->peer_info->from_first()] <= swarm->stats.peer_count);
-        // [deviation: peer_mgr.502]
-        TR_ASSERT!((*(*swarm).stats.as_ptr()).peer_from_count[(*msgs.get_unsized()).base_peer_msgs().peer_info.borrow().from_first().0 as usize] <= (*(*swarm).stats.as_ptr()).peer_count);
-    }
+    TR_ASSERT!(stats.peer_from_count[from_idx] <= stats.peer_count);
 //| }
 }
 //|
@@ -4305,38 +4309,32 @@ pub unsafe fn tr_peerMgrAddIncoming(manager: *mut tr_peerMgr, mut socket: tr_pee
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
 pub unsafe fn tr_peerMgrAddPex(tor: *mut tr_torrent, from: tr_peer_from, pex: &[tr_pex]) -> usize {
 // BUG-55b: the pointer and count are one slice now (an empty slice has a dangling non-null pointer and adds nothing).
-let n_pex: usize = pex.len();
-let mut pex: *const tr_pex = pex.as_ptr();
 //|     size_t n_used = 0;
     let mut n_used: usize = 0;
 //|     tr_swarm* s = tor->swarm;
-    // SAFETY: tor is a live torrent, as upstream requires
-    let s: *mut tr_swarm = unsafe { (*tor).swarm };
+    // SAFETY: tor is a live torrent with a live swarm, and no other reference to the swarm is live, as upstream requires
+    let s: &mut tr_swarm = unsafe { &mut *(*tor).swarm };
+    let manager: *mut tr_peerMgr = s.manager;
 //|     auto const lock = s->manager->unique_lock();
-    // SAFETY: s and its manager are live, as upstream requires
-    let lock = unsafe { (*(*s).manager).unique_lock() };
+    // SAFETY: the swarm's manager is live, as upstream requires; only a raw pointer to it is kept, as ensure_info_exists may re-enter it
+    let lock = unsafe { (*manager).unique_lock() };
 //|
 //|     for (tr_pex const* const end = pex + n_pex; pex != end; ++pex)
 //|     {
-    // SAFETY: pex points at n_pex entries, as upstream requires
-    let end: *const tr_pex = unsafe { pex.add(n_pex) };
-    while pex != end {
+    for pex in pex {
 //|         if (tr_isPex(pex) && /* safeguard against corrupt data */
 //|             !s->manager->blocklists_.contains(pex->socket_address.address()) && pex->is_valid_for_peers(from) &&
 //|             from != TR_PEER_FROM_INCOMING)
 //|         {
-        // SAFETY: pex is one of the n_pex entries, and s and its manager are live, as upstream requires
-        if unsafe { tr_isPex(Some(&*pex)) && !(*(*(*s).manager).blocklists_).contains((*pex).socket_address.address()) && (*pex).is_valid_for_peers(from) } && from != TR_PEER_FROM_INCOMING {
+        // SAFETY: the manager's blocklists_ is the live blocklists of the session, as upstream requires
+        if tr_isPex(Some(pex)) && !unsafe { &*(*manager).blocklists_ }.contains(pex.socket_address.address()) && pex.is_valid_for_peers(from) && from != TR_PEER_FROM_INCOMING {
 //|             s->ensure_info_exists(pex->socket_address, pex->flags, from);
-            // SAFETY: pex is one of the n_pex entries, and s is live, as above
-            unsafe { (*s).ensure_info_exists(&(*pex).socket_address, (*pex).flags, from); }
+            s.ensure_info_exists(&pex.socket_address, pex.flags, from);
 //|             ++n_used;
             n_used = n_used.wrapping_add(1);
 //|         }
         }
 //|     }
-        // SAFETY: pex stays within the n_pex entries; end is one past the last of them
-        pex = unsafe { pex.add(1) };
     }
 //|
 //|     return n_used;
@@ -5041,14 +5039,14 @@ stats.activeReqsToPeer = (*peer).active_req_count(TR_CLIENT_TO_PEER);
 stats.activeReqsToClient = (*peer).active_req_count(TR_PEER_TO_CLIENT);
 //|
 //|     char* pch = stats.flagStr;
-let mut pch: *mut u8 = stats.flagStr.as_mut_ptr();
+let mut n_flags: usize = 0;
 //|
 //|     if (stats.isUTP)
 //|     {
 if stats.isUTP {
 //|         *pch++ = 'T';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'T'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'T';
+n_flags += 1;
 //|     }
 }
 //|
@@ -5057,8 +5055,8 @@ unsafe { *pch = b'T'; pch = pch.add(1); }
 // [deviation: peer_mgr.501]
 if std::ptr::addr_eq((*(*peer).base_peer_msgs().base.swarm).optimistic, peer) {
 //|         *pch++ = 'O';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'O'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'O';
+n_flags += 1;
 //|     }
 }
 //|
@@ -5066,15 +5064,15 @@ unsafe { *pch = b'O'; pch = pch.add(1); }
 //|     {
 if stats.isDownloadingFrom {
 //|         *pch++ = 'D';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'D'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'D';
+n_flags += 1;
 //|     }
 //|     else if (stats.clientIsInterested)
 //|     {
 } else if stats.clientIsInterested {
 //|         *pch++ = 'd';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'd'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'd';
+n_flags += 1;
 //|     }
 }
 //|
@@ -5082,15 +5080,15 @@ unsafe { *pch = b'd'; pch = pch.add(1); }
 //|     {
 if stats.isUploadingTo {
 //|         *pch++ = 'U';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'U'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'U';
+n_flags += 1;
 //|     }
 //|     else if (stats.peerIsInterested)
 //|     {
 } else if stats.peerIsInterested {
 //|         *pch++ = 'u';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'u'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'u';
+n_flags += 1;
 //|     }
 }
 //|
@@ -5098,8 +5096,8 @@ unsafe { *pch = b'u'; pch = pch.add(1); }
 //|     {
 if !stats.clientIsChoked && !stats.clientIsInterested {
 //|         *pch++ = 'K';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'K'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'K';
+n_flags += 1;
 //|     }
 }
 //|
@@ -5107,8 +5105,8 @@ unsafe { *pch = b'K'; pch = pch.add(1); }
 //|     {
 if !stats.peerIsChoked && !stats.peerIsInterested {
 //|         *pch++ = '?';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'?'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'?';
+n_flags += 1;
 //|     }
 }
 //|
@@ -5116,8 +5114,8 @@ unsafe { *pch = b'?'; pch = pch.add(1); }
 //|     {
 if stats.isEncrypted {
 //|         *pch++ = 'E';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'E'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'E';
+n_flags += 1;
 //|     }
 }
 //|
@@ -5125,15 +5123,15 @@ unsafe { *pch = b'E'; pch = pch.add(1); }
 //|     {
 if stats.from == TR_PEER_FROM_DHT.0 {
 //|         *pch++ = 'H';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'H'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'H';
+n_flags += 1;
 //|     }
 //|     else if (stats.from == TR_PEER_FROM_PEX)
 //|     {
 } else if stats.from == TR_PEER_FROM_PEX.0 {
 //|         *pch++ = 'X';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'X'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'X';
+n_flags += 1;
 //|     }
 }
 //|
@@ -5141,14 +5139,13 @@ unsafe { *pch = b'X'; pch = pch.add(1); }
 //|     {
 if stats.isIncoming {
 //|         *pch++ = 'I';
-// SAFETY: pch stays inside stats.flagStr (at most 12 flags and the terminator fit in its 32 bytes), as upstream
-unsafe { *pch = b'I'; pch = pch.add(1); }
+stats.flagStr[n_flags] = b'I';
+n_flags += 1;
 //|     }
 }
 //|
 //|     *pch = '\0';
-// SAFETY: pch points inside stats.flagStr, as upstream
-unsafe { *pch = 0; }
+stats.flagStr[n_flags] = 0;
 //|
 //|     return stats;
 return stats;
@@ -6217,9 +6214,7 @@ infos.reserve(pool_size);
 //|             std::end(pool),
 //|             std::back_inserter(infos),
 //|             [](auto const& keyval) { return keyval.second; });
-let vals: Vec<PeerInfoPtr> = pool.values().cloned().collect();
-// SAFETY: infos is a Vec, so the back-inserter only pushes, as upstream.
-unsafe { shim::transform(&vals, shim::back_inserter(&mut infos), |v| v.clone()) };
+infos.extend(pool.values().cloned());
 //|         pool.clear();
 pool.clear();
 //|
@@ -6316,8 +6311,8 @@ let mut peers: Vec<*mut dyn tr_peerMsgs__virtual> = Vec::new();
 //|             std::end(tor->swarm->peers),
 //|             std::back_inserter(peers),
 //|             [](auto const& p) { return p.get(); });
-            // SAFETY: tor and its swarm are live, and the back-inserter only pushes into peers, as upstream.
-            unsafe { shim::transform(&(*(*tor).swarm).peers, shim::back_inserter(&mut peers), |p| p.get_unsized()) };
+            // SAFETY: tor and its swarm are live, as upstream.
+            peers.extend(unsafe { (*(*tor).swarm).peers.iter().map(|p| p.get_unsized()) });
 //|     }
         }
 //|
@@ -6852,8 +6847,7 @@ impl HandshakeMediator {
     pub fn set_utp_failed(&mut self, info_hash: &tr_sha1_digest_t, socket_address: &tr_socket_address) {
 //|     if (auto* const tor = torrents_.get(info_hash); tor != nullptr)
 //|     {
-// SAFETY: torrents_ is the manager's live torrent list, as upstream.
-{ let tor: *mut tr_torrent = unsafe { (*self.torrents_).get__2(info_hash) }; if !tor.is_null() {
+{ let tor: *mut tr_torrent = self.torrents().get__2(info_hash); if !tor.is_null() {
 //|         if (auto const& peer_info = tor->swarm->get_existing_peer_info(socket_address))
 //|         {
 // SAFETY: the torrent and its swarm are live for this lookup, as upstream.
