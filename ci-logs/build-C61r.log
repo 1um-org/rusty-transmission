@@ -1,0 +1,8 @@
+   Compiling libz-sys v1.1.33
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling curl v0.4.51
+   Compiling socket2 v0.6.5
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `release` profile [optimized] target(s) in 14.64s

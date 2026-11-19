@@ -1,0 +1,8 @@
+05:31:38 RESULT scenario=rs-to-ref status=PASS rounds=5 passed=5 duration=67.3s
+05:32:49 RESULT scenario=ref-to-rs status=PASS rounds=5 passed=5 duration=67.9s
+05:33:20 RESULT scenario=tracker-smoke status=PASS rounds=2 passed=2 duration=27.9s
+05:34:06 RESULT scenario=tracker-smoke-utp status=PASS rounds=2 passed=2 duration=28.0s
+05:38:29 RESULT scenario=u7-transport-mixed status=PASS rounds=18 passed=18 duration=231.5s
+05:39:19 RESULT scenario=u7-ws-control status=PASS rounds=2 passed=2 duration=44.3s
+05:39:56 RESULT scenario=u7-ws-ref status=PASS rounds=3 passed=3 duration=34.3s
+05:40:36 RESULT scenario=u7-ws-rs status=PASS rounds=3 passed=3 duration=36.3s
