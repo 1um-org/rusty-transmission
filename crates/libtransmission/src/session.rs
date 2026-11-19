@@ -912,8 +912,8 @@ pub struct tr_session__tr_udp_core {
     pub session_: *mut tr_session,
     pub udp4_socket_: tr_socket_t,
     pub udp6_socket_: tr_socket_t,
-    pub udp4_event_: crate::utils_ev::evhelpers::event_unique_ptr,
-    pub udp6_event_: crate::utils_ev::evhelpers::event_unique_ptr,
+    pub udp4_event_: Option<crate::timer_ev::FdWatch>,
+    pub udp6_event_: Option<crate::timer_ev::FdWatch>,
 }
 //|
 //| public:

@@ -672,10 +672,8 @@ TEST_F!(TimerTest, BUG16a_failedEventAddKeepsTimerStopped, |_this| {
         (*timer).set_callback(Box::new(|| {}));
         (*timer).start();
         let running = (*timer).isRunning();
-        // BUG-69: reclaim the root and the event. A null base makes event_del dereference NULL (SIGSEGV), so the event is detached first and returned to the allocator directly (event_new allocates it with malloc and nothing else refers to it).
-        let ev = (*timer).take_event_for_test();
+        // RW-31b: a timer has no libevent event of its own any more (a null base has no bridge), so dropping the root is all there is to reclaim
         drop(Box::from_raw(timer));
-        libc::free(ev.cast());
         running
     };
     EXPECT_FALSE!(running);
@@ -841,4 +839,59 @@ TEST_F!(TimerTest, RW31_timerSetFromInsideCallback, |this| {
     // a at 50 ms, b 20 ms later, a again at 100 ms and then stopped
     EXPECT_EQ!(vec!["a", "b", "a"], log.borrow().clone());
     EXPECT_EQ!(2usize, calls.get());
+});
+
+// RW-31b (new with the bridge): timers armed one after the other with the same interval fire in start order, every time
+// (libevent ran such a tie in min-heap order, observed as a, c, b)
+TEST_F!(TimerTest, RW31_bridgeTiesFireInStartOrder, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let log: Rw31Log = Default::default();
+    let mut a = rw31_timer(&mut maker, &log, "a");
+    let mut b = rw31_timer(&mut maker, &log, "b");
+    let mut c = rw31_timer(&mut maker, &log, "c");
+    let mut d = rw31_timer(&mut maker, &log, "d");
+    for t in [&mut a, &mut b, &mut c, &mut d] {
+        t.start_single_shot(milliseconds(0));
+    }
+    waitFor__3(this.evbase_.get(), &mut || log.borrow().len() >= 4, milliseconds(5000));
+    EXPECT_EQ!(vec!["a", "b", "c", "d"], log.borrow().clone());
+});
+
+// RW-31b: readiness dispatch of a watched socket through the bridge: one callback per readable round while data is left (level-triggered),
+// and none after the watch is dropped
+struct Rw31Watch {
+    sock: std::net::UdpSocket,
+    calls: std::cell::Cell<usize>,
+}
+// SAFETY: called only by the bridge, with the arg that FdWatch::new was given.
+unsafe extern "C" fn rw31_watch_cb(fd: i32, what: std::ffi::c_short, arg: *mut std::ffi::c_void) {
+    // SAFETY: arg is the Rw31Watch the test passed to FdWatch::new, alive while the watch is.
+    let w = unsafe { &*(arg as *const Rw31Watch) };
+    assert_eq!(fd, std::os::fd::AsRawFd::as_raw_fd(&w.sock));
+    assert_eq!(what as u32, EV_READ);
+    let mut one = [0u8; 8];
+    w.sock.recv(&mut one).unwrap(); // reads ONE datagram per callback
+    w.calls.set(w.calls.get() + 1);
+}
+TEST_F!(TimerTest, RW31_fdWatchLevelTriggeredDispatchAndDrop, |this| {
+    let rx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    rx.set_nonblocking(true).unwrap();
+    let to = rx.local_addr().unwrap();
+    let state = Box::new(Rw31Watch { sock: rx, calls: std::cell::Cell::new(0) });
+    let fd = std::os::fd::AsRawFd::as_raw_fd(&state.sock);
+    let watch = FdWatch::new(this.evbase_.get(), fd, rw31_watch_cb, &*state as *const Rw31Watch as *mut std::ffi::c_void);
+    EXPECT_TRUE!(watch.is_some());
+    let tx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    for _ in 0..3 {
+        tx.send_to(b"x", to).unwrap();
+    }
+    EXPECT_TRUE!(waitFor__3(this.evbase_.get(), &mut || state.calls.get() >= 3, milliseconds(5000)));
+    EXPECT_EQ!(3usize, state.calls.get());
+    drop(watch);
+    tx.send_to(b"y", to).unwrap();
+    this.sleepMsec(milliseconds(100));
+    EXPECT_EQ!(3usize, state.calls.get());
+    // a null base or an fd mio refuses gives no watch
+    EXPECT_TRUE!(FdWatch::new(std::ptr::null_mut(), fd, rw31_watch_cb, std::ptr::null_mut()).is_none());
+    EXPECT_TRUE!(FdWatch::new(this.evbase_.get(), -1, rw31_watch_cb, std::ptr::null_mut()).is_none());
 });

@@ -54,6 +54,7 @@ pub(crate) fn sys_make_socket_nonblocking(sock: tr_socket_t) -> i32 {
     0
 }
 // event_add(ev, nullptr) on the event an owner holds; a null event (event_new failed) is left alone instead of crashing libevent
+#[cfg(test)]
 pub(crate) fn sys_event_add(ev: &evhelpers::event_unique_ptr) -> i32 {
     let p = ev.get();
     if p.is_null() {

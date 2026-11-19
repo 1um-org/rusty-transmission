@@ -18,6 +18,7 @@ use crate::*;
 //| #include <ctime>
 // [no-equivalent: #include of C/C++ standard library]
 use tr_libevent_sys::*;
+use crate::timer_ev::FdWatch;
 use crate::timer::*;
 //| #include <memory>
 // [no-equivalent: #include of C++ standard library]
@@ -550,7 +551,7 @@ impl tr_lpd_impl {
             // [deviation: tr_lpd.013] [deviation: tr_lpd.204] BUG-43a (DHT-UDP-B3): the object owns its mediator; the box is reclaimed in Drop
             mediator_: Box::into_raw(mediator),
             mcast_sockets_: [TR_BAD_SOCKET; NUM_TR_AF_INET_TYPES.0 as usize],
-            events_: std::array::from_fn(|_| evhelpers::event_unique_ptr::default()),
+            events_: std::array::from_fn(|_| None),
             mcast_addr_: CPlain::zeroed(),
             mcast6_addr_: CPlain::zeroed(),
             announce_timer_: None,
@@ -607,7 +608,7 @@ impl Drop for tr_lpd_impl {
         for event in self.events_.iter_mut() {
 //|             event.reset();
             // [deviation: tr_lpd.012]
-            event.clear();
+            *event = None;
 //|         }
         }
 //|
@@ -892,11 +893,10 @@ impl tr_lpd_impl {
 //|         }
 //|
 //|         events_[ip_protocol].reset(event_new(event_base, sock, EV_READ | EV_PERSIST, event_callback<ip_protocol>, this));
-        // [deviation: tr_lpd.017]
-        // SAFETY: event_base is a live event_base and the socket is a valid one; the event receives this object as user data, which outlives it (libevent contract). The fresh event is owned by nothing else, so the handle may take it over (EvOwned contract).
-        self.events_[ip_protocol as usize] = unsafe { evhelpers::event_unique_ptr::new(event_new(event_base, self.mcast_sockets_[ip_protocol as usize], (EV_READ | EV_PERSIST) as i16, Some(Self::event_callback::<ip_protocol>), self.self_ as *mut c_void)) };
 //|         event_add(events_[ip_protocol].get(), nullptr);
-        sys_event_add(&self.events_[ip_protocol as usize]);
+        // [deviation: tr_lpd.017]
+        // RW-31b: the socket is watched through the mio bridge of event_base (FdWatch) instead of a libevent event; the callback receives this object as user data, which outlives the watch (the watch is dropped first in Drop). A failed registration leaves the socket unwatched, as an ignored event_add failure did.
+        self.events_[ip_protocol as usize] = FdWatch::new(event_base, self.mcast_sockets_[ip_protocol as usize], Self::event_callback::<ip_protocol>, self.self_ as *mut c_void);
 //|
 //|         tr_logAddDebug(fmt::format("{} Local Peer Discovery initialised", tr_ip_protocol_to_sv(ip_protocol)));
         // [deviation: tr_lpd.007]
@@ -1391,7 +1391,7 @@ pub struct tr_lpd_impl {
     cookie_: Vec<u8>,
     mediator_: *mut (dyn tr_lpd__Mediator + 'static),
     mcast_sockets_: [tr_socket_t; NUM_TR_AF_INET_TYPES.0 as usize],
-    events_: [evhelpers::event_unique_ptr; NUM_TR_AF_INET_TYPES.0 as usize],
+    events_: [Option<FdWatch>; NUM_TR_AF_INET_TYPES.0 as usize],
     mcast_addr_: libc::sockaddr_in,
     mcast6_addr_: libc::sockaddr_in6,
     announce_timer_: Option<Box<dyn Timer>>,

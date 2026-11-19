@@ -28,6 +28,7 @@ use std::ffi::{c_short, c_void};
 //|
 //| #include <event2/event.h>
 use tr_libevent_sys::*;
+use crate::timer_ev::FdWatch;
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]
@@ -60,12 +61,12 @@ fn sys_sendto(sock: tr_socket_t, buf: &[u8], to: *const libc::sockaddr, tolen: l
     unsafe { libc::sendto(sock, buf.as_ptr() as *const c_void, buf.len(), 0, to, tolen) }
 }
 // [deviation: tr_udp.116] BUG-43b (DHT-UDP-B9): event_add failure (or a null event_new result) closes the socket so callers see "no socket" instead of a socket nobody polls
-fn event_add_or_close(ev: &mut evhelpers::event_unique_ptr, sock: &mut tr_socket_t, protocol: &str) {
-    if sys_event_add(ev) == 0 {
+fn event_add_or_close(ev: &mut Option<FdWatch>, sock: &mut tr_socket_t, protocol: &str) {
+    if ev.is_some() {
         return;
     }
     tr_logAddWarn!(bformat!("Couldn't watch the UDP {} socket for reads; closing it", protocol));
-    ev.clear();
+    *ev = None;
     tr_net_close_socket(*sock);
     *sock = TR_BAD_SOCKET;
 }
@@ -340,8 +341,8 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
         session_: session,
         udp4_socket_: TR_BAD_SOCKET,
         udp6_socket_: TR_BAD_SOCKET,
-        udp4_event_: evhelpers::event_unique_ptr::default(),
-        udp6_event_: evhelpers::event_unique_ptr::default(),
+        udp4_event_: None,
+        udp6_event_: None,
     };
 //|     if (std::empty(udp_port_))
 //|     {
@@ -418,8 +419,9 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 //|             udp4_socket_ = sock;
                 this.udp4_socket_ = sock;
 //|             udp4_event_.reset(event_new(session_.event_base(), udp4_socket_, EV_READ | EV_PERSIST, event_callback, &session_));
-                // SAFETY: the session and its event base outlive this socket; the callback receives the session pointer, as upstream passes &session_. The fresh event is owned by nothing else, so the handle may take it over (EvOwned contract).
-                unsafe { this.udp4_event_.reset(event_new((*this.session_).event_base(), this.udp4_socket_, (EV_READ | EV_PERSIST) as i16, Some(event_callback), this.session_ as *mut c_void)) };
+                // RW-31b: the socket is watched through the mio bridge of the session's event base (FdWatch), not a libevent event of its own; the callback receives the session pointer, as upstream passes &session_.
+                // SAFETY: the session and its event base outlive this socket and the watch (the watch is dropped before the socket is closed, in Drop and in event_add_or_close).
+                this.udp4_event_ = FdWatch::new(unsafe { (*this.session_).event_base() }, this.udp4_socket_, event_callback, this.session_ as *mut c_void);
 //|             event_add(udp4_event_.get(), nullptr);
                 event_add_or_close(&mut this.udp4_event_, &mut this.udp4_socket_, "IPv4");
 //|         }
@@ -497,8 +499,9 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 //|             udp6_socket_ = sock;
                 this.udp6_socket_ = sock;
 //|             udp6_event_.reset(event_new(session_.event_base(), udp6_socket_, EV_READ | EV_PERSIST, event_callback, &session_));
-                // SAFETY: the session and its event base outlive this socket; the callback receives the session pointer, as upstream passes &session_. The fresh event is owned by nothing else, so the handle may take it over (EvOwned contract).
-                unsafe { this.udp6_event_.reset(event_new((*this.session_).event_base(), this.udp6_socket_, (EV_READ | EV_PERSIST) as i16, Some(event_callback), this.session_ as *mut c_void)) };
+                // RW-31b: the socket is watched through the mio bridge of the session's event base (FdWatch), not a libevent event of its own; the callback receives the session pointer, as upstream passes &session_.
+                // SAFETY: the session and its event base outlive this socket and the watch (the watch is dropped before the socket is closed, in Drop and in event_add_or_close).
+                this.udp6_event_ = FdWatch::new(unsafe { (*this.session_).event_base() }, this.udp6_socket_, event_callback, this.session_ as *mut c_void);
 //|             event_add(udp6_event_.get(), nullptr);
                 event_add_or_close(&mut this.udp6_event_, &mut this.udp6_socket_, "IPv6");
 //|         }
@@ -525,7 +528,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 impl Drop for tr_session__tr_udp_core {
 fn drop(&mut self) {
 //|     udp6_event_.reset();
-    self.udp6_event_.clear();
+    self.udp6_event_ = None;
 //|
 //|     if (is_valid_socket(udp6_socket_))
 //|     {
@@ -538,7 +541,7 @@ fn drop(&mut self) {
     }
 //|
 //|     udp4_event_.reset();
-    self.udp4_event_.clear();
+    self.udp4_event_ = None;
 //|
 //|     if (is_valid_socket(udp4_socket_))
 //|     {
@@ -725,10 +728,10 @@ mod p6_u13_tests {
     fn bug43b_event_add_failure_closes_and_resets_the_socket() {
         let mut sock = sys_socket(libc::PF_INET);
         assert!(is_valid_socket(sock));
-        let mut ev = evhelpers::event_unique_ptr::default();
+        let mut ev: Option<FdWatch> = None;
         event_add_or_close(&mut ev, &mut sock, "IPv4");
         assert_eq!(sock, TR_BAD_SOCKET);
-        assert!(ev.get().is_null());
+        assert!(ev.is_none());
     }
 
     // [BUG-43b] DHT-UDP-B8: the warning shows the errno it was given (EAFNOSUPPORT for a non-IP sockaddr)
