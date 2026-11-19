@@ -438,6 +438,11 @@ impl tr_rpc_server {
         let _guard = self.inner.cfg();
         f();
     }
+
+    /// Test hook (BUG-80 round 2): the server's `Weak` count; a call from another thread must leave it unchanged (read it only while the session thread is parked).
+    pub(crate) fn weak_count_for_test(&self) -> usize {
+        Weak::weak_count(&self.inner.weak_self.0)
+    }
 }
 impl tr_rpc_server {
     pub fn port(&self) -> tr_port {
@@ -678,7 +683,8 @@ struct EvState {
 
 struct Inner {
     session: *mut tr_session,
-    weak_self: Weak<Inner>,
+    /// BUG-80 round 2: the server's one `Weak`, owned through an Arc. `run_in_session` (any thread) clones only the Arc (atomic count); the Weak inside is cloned (`weak()`), upgraded and dropped on the session thread only
+    weak_self: Arc<SessionWeak>,
     // [deviation: rpc_server.266] BUG-80: a Mutex, not a RefCell: the setters and getters of `tr_rpc_server` run on any thread (tr_sessionSetRPC*, tr_sessionGetSettings, the daemon's save), the HTTP handlers and start_server on the session thread. Locks are short and never held across a libevent call or start_server/stop_server.
     cfg: Mutex<Config>,
     ev: RefCell<EvState>,
@@ -689,10 +695,12 @@ struct Inner {
     generation: Cell<u64>,
 }
 
-/// A `Weak<Inner>` that is queued to the session thread. It is only used (upgraded, dropped) there, like the raw server pointer it replaces.
+/// A `Weak<Inner>` that is shared with the session thread through an `Arc`. Other threads (tr_sessionSetRPCEnabled/Port) only clone and drop the `Arc`, whose count is atomic; the `Weak` itself is only upgraded on the session thread. Its own drop happens with the last `Arc`: on the session thread when a queued closure holds the last one, otherwise when the server is destroyed (no closure pending, no reply token alive).
 struct SessionWeak(Weak<Inner>);
-// SAFETY: the Weak is only upgraded and dropped on the session thread, which is the only thread that touches the server's shared state (the old code queued a raw server pointer under the same rule).
+// SAFETY: a thread that is not the session thread never calls a method of the Weak (no clone, upgrade or count change through it); the only access is the session thread's `upgrade`, which, like the raw server pointer the old code queued, runs where the server's non-atomic state lives. A shared reference is therefore only used on one thread.
 unsafe impl Send for SessionWeak {}
+// SAFETY: see Send: `&SessionWeak` is only dereferenced on the session thread.
+unsafe impl Sync for SessionWeak {}
 impl SessionWeak {
     // A method (not a field read) so that a closure captures the whole `SessionWeak`, which is `Send`.
     fn upgrade(&self) -> Option<Rc<Inner>> {
@@ -719,7 +727,7 @@ impl Inner {
     fn new(session: *mut tr_session, web_client_dir: Vec<u8>) -> Rc<Inner> {
         Rc::new_cyclic(|weak| Inner {
             session,
-            weak_self: weak.clone(),
+            weak_self: Arc::new(SessionWeak(weak.clone())),
             cfg: Mutex::new(Config {
                 salted_password_c_: vec![0],
                 username_c_: vec![0],
@@ -742,8 +750,13 @@ impl Inner {
         self.cfg.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// A new `Weak` of the server (session thread only: it changes the non-atomic weak count).
+    fn weak(&self) -> Weak<Inner> {
+        self.weak_self.0.clone()
+    }
+
     fn reply_token(&self) -> ReplyToken {
-        ReplyToken { server: self.weak_self.clone(), generation: self.generation.get() }
+        ReplyToken { server: self.weak(), generation: self.generation.get() }
     }
 
     fn invalidate_replies(&self) {
@@ -757,7 +770,8 @@ impl Inner {
 
     /// `session->run_in_session_thread(f, this)`: `f` runs on the session thread (now, when already there) if the server is still alive.
     fn run_in_session(&self, f: fn(&Inner)) {
-        let weak = SessionWeak(self.weak_self.clone());
+        // only the Arc is cloned here, on the caller's thread: no Rc/Weak count is touched off the session thread
+        let weak = Arc::clone(&self.weak_self);
         // SAFETY: session is live; the closure holds only a Weak and runs on the session thread (D-111(a))
         unsafe {
             tr_session::run_in_session_thread(
@@ -801,7 +815,7 @@ pub fn rpc_gzip(content: &[u8]) -> Vec<u8> {
 // [no-equivalent: #include of C++ standard library]
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::ffi::{c_char, c_void, CStr};
 use std::rc::{Rc, Weak};
 use std::fmt::Display;
@@ -2150,7 +2164,7 @@ fn start_retry(&self) -> milliseconds {
 //|     {
 if self.ev.borrow().start_retry_timer.is_none() {
 //|         server->start_retry_timer = server->session->timerMaker().create([server]() { start_server(server); });
-let weak = self.weak_self.clone();
+let weak = self.weak();
 // SAFETY: the session is live (it owns the server); the closure holds only a Weak, so it never reaches a stopped or dropped server
 let timer = unsafe { (*self.session).timerMaker().create__2(Box::new(move || { if let Some(server) = weak.upgrade() { server.start_server(); } })) };
 self.ev.borrow_mut().start_retry_timer = timer;
@@ -2338,7 +2352,7 @@ if httpd.is_null() {
 //|     else
 //|     {
 //|         evhttp_set_gencb(httpd, handle_request, server);
-        let gencb_arg = Weak::into_raw(self.weak_self.clone());
+        let gencb_arg = Weak::into_raw(self.weak());
         // SAFETY: httpd is the live evhttp created above; handle_request has the generic-callback signature; gencb_arg is the Weak::into_raw pointer, which self.ev keeps until stop_server frees the evhttp and reclaims it
         unsafe { tr_libevent_sys::evhttp_set_gencb(httpd, Some(handle_request), gencb_arg as *mut c_void) };
 //|         server->httpd.reset(httpd);
