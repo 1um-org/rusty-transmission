@@ -1,0 +1,4215 @@
+{
+ "trees": [
+  {
+   "label": "A cfg: ref vs rust (independent runs of the same scenario)",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/cfg",
+   "mode": "independent",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "A data (/dl): ref vs rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/dl",
+   "mode": "independent",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "big/big.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "incomplete/web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "moved/single.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "priv/p.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r1.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r2.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u00e4.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u65e5\u672c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "A data (/dl2): ref vs rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/dl2",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/dl2",
+   "mode": "independent",
+   "only_a": [],
+   "only_b": [],
+   "files": []
+  },
+  {
+   "label": "B cfg: A-ref written, started by ref, rewritten  vs  A-ref",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-ref-by-ref/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "5.0",
+       "0.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "77.0",
+       "0.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "88.0",
+       "0.0"
+      ]
+     ]
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".incomplete-dir",
+       "extra-in-B",
+       null,
+       "b\"/dl/incomplete\""
+      ],
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[2]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".session-count",
+       "value",
+       "1",
+       "2"
+      ]
+     ]
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B data (/dl) after ref vs A-ref",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-ref-by-ref/dl",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "big/big.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "incomplete/web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "moved/single.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "priv/p.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r1.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r2.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u00e4.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u65e5\u672c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B cfg: A-ref written, started by rust, rewritten  vs  A-ref",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-ref-by-rust/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".incomplete-dir",
+       "extra-in-B",
+       null,
+       "b\"/dl/incomplete\""
+      ],
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[2]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".session-count",
+       "value",
+       "1",
+       "2"
+      ]
+     ]
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B data (/dl) after rust vs A-ref",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-ref-by-rust/dl",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "big/big.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "incomplete/web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "moved/single.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "priv/p.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r1.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r2.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u00e4.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u65e5\u672c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B cfg: same input A-ref, ref-rewritten vs rust-rewritten",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-ref-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-ref-by-rust/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "0.0",
+       "5.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "0.0",
+       "77.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "0.0",
+       "88.0"
+      ]
+     ]
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B cfg: A-rust written, started by ref, rewritten  vs  A-rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-rust-by-ref/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "5.0",
+       "0.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "77.0",
+       "0.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "88.0",
+       "0.0"
+      ]
+     ]
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".incomplete-dir",
+       "extra-in-B",
+       null,
+       "b\"/dl/incomplete\""
+      ],
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[2]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".session-count",
+       "value",
+       "1",
+       "2"
+      ]
+     ]
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B data (/dl) after ref vs A-rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-rust-by-ref/dl",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "big/big.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "incomplete/web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "moved/single.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "priv/p.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r1.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r2.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u00e4.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u65e5\u672c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B cfg: A-rust written, started by rust, rewritten  vs  A-rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-rust-by-rust/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".incomplete-dir",
+       "extra-in-B",
+       null,
+       "b\"/dl/incomplete\""
+      ],
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[2]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".session-count",
+       "value",
+       "1",
+       "2"
+      ]
+     ]
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B data (/dl) after rust vs A-rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/dl",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-rust-by-rust/dl",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "big/big.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "incomplete/web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "moved/single.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/a.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/b.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "partial/multi/sub/c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "priv/p.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r1.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "rust-renamed/r2.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u00e4.txt",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "uni/\u65e5\u672c.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "web/w.bin",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "B cfg: same input A-rust, ref-rewritten vs rust-rewritten",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-rust-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-rust-by-rust/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "0.0",
+       "5.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "0.0",
+       "77.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "0.0",
+       "88.0"
+      ]
+     ]
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "C cfg C-ref-rust-ref: round trip result vs original A-ref",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/C-ref-rust-ref/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "5.0",
+       "0.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "77.0",
+       "0.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "88.0",
+       "0.0"
+      ]
+     ]
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".incomplete-dir",
+       "extra-in-B",
+       null,
+       "b\"/dl/incomplete\""
+      ],
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[2]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".session-count",
+       "value",
+       "1",
+       "3"
+      ]
+     ]
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "C cfg C-ref-rust-ref: round trip result vs its input (B-ref-by-rust)",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-ref-by-rust/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/C-ref-rust-ref/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "5.0",
+       "0.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "77.0",
+       "0.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "88.0",
+       "0.0"
+      ]
+     ]
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".session-count",
+       "value",
+       "2",
+       "3"
+      ]
+     ]
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "C cfg C-rust-ref-rust: round trip result vs original A-rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/C-rust-ref-rust/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".grp \u00e4\u65e5.download_limit",
+       "value",
+       "5.0",
+       "0.0"
+      ],
+      [
+       ".grp1.download_limit",
+       "value",
+       "77.0",
+       "0.0"
+      ],
+      [
+       ".grp1.upload_limit",
+       "value",
+       "88.0",
+       "0.0"
+      ]
+     ]
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".incomplete-dir",
+       "extra-in-B",
+       null,
+       "b\"/dl/incomplete\""
+      ],
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[2]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".progress.mtimes[0]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.mtimes[1]",
+       "value",
+       0,
+       1795049426
+      ],
+      [
+       ".progress.pieces",
+       "value",
+       "b\"all\"",
+       "b\"none\""
+      ]
+     ]
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".session-count",
+       "value",
+       "1",
+       "3"
+      ]
+     ]
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "C cfg C-rust-ref-rust: round trip result vs its input (B-rust-by-ref)",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/B-rust-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/C-rust-ref-rust/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": [
+      [
+       ".session-count",
+       "value",
+       "2",
+       "3"
+      ]
+     ]
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold1 settings.json: written by ref, loaded and rewritten by ref vs the original",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/cfg/settings.json",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold1-ref-by-ref/cfg/settings.json",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold1 settings.json: written by ref, loaded and rewritten by rust vs the original",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-ref/cfg/settings.json",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold1-ref-by-rust/cfg/settings.json",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold1-ref: files written by ref vs by rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold1-ref-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold1-ref-by-rust/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold1 settings.json: written by rust, loaded and rewritten by ref vs the original",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/cfg/settings.json",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold1-rust-by-ref/cfg/settings.json",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold1 settings.json: written by rust, loaded and rewritten by rust vs the original",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/A-rust/cfg/settings.json",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold1-rust-by-rust/cfg/settings.json",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold1-rust: files written by ref vs by rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold1-rust-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold1-rust-by-rust/cfg",
+   "mode": "same-input",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold2 (schedule on, random port on start): files by ref vs by rust (peer-port normalised)",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold2-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold2-by-rust/cfg",
+   "mode": "random-port",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold3 (torrents/ only, no resume): files by ref vs by rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold3-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold3-by-rust/cfg",
+   "mode": "independent",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/garbage.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/multi.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/rd-magnet.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/single.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/zz-uni.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  },
+  {
+   "label": "cold4 (damaged dir): files by ref vs by rust",
+   "A": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold4-by-ref/cfg",
+   "B": "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/C58-gate/target/disk-compat/cold4-by-rust/cfg",
+   "mode": "independent",
+   "only_a": [],
+   "only_b": [],
+   "files": [
+    {
+     "file": "bandwidth-groups.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "blocklists/rd-list.bin",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "queue.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/0123456789abcdef0123456789abcdef01234567.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "resume/ffffffffffffffffffffffffffffffffffffffff.resume",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "settings.json",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "stats.json",
+     "bytes_identical": false,
+     "diffs": []
+    },
+    {
+     "file": "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/aaaa-stray.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+     "bytes_identical": true,
+     "diffs": []
+    },
+    {
+     "file": "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet",
+     "bytes_identical": true,
+     "diffs": []
+    }
+   ]
+  }
+ ],
+ "views": [
+  {
+   "label": "A views: ref vs rust (before stop, independent runs)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [],
+    "session_stats": []
+   }
+  },
+  {
+   "label": "B views: A-ref before stop (ref) vs ref after load (U3 normalisation, ids ignored)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "B views strict: A-ref before stop vs ref after load (added/done dates exact, ids ignored)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "B views: A-ref before stop (ref) vs rust after load (U3 normalisation, ids ignored)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": []
+   }
+  },
+  {
+   "label": "B views strict: A-ref before stop vs rust after load (added/done dates exact, ids ignored)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": []
+   }
+  },
+  {
+   "label": "B views: same input A-ref, ref vs rust (strict, ids exact)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "0",
+      "5"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "0",
+      "77"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "0",
+      "88"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "B views: A-rust before stop (rust) vs ref after load (U3 normalisation, ids ignored)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "B views strict: A-rust before stop vs ref after load (added/done dates exact, ids ignored)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "B views: A-rust before stop (rust) vs rust after load (U3 normalisation, ids ignored)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": []
+   }
+  },
+  {
+   "label": "B views strict: A-rust before stop vs rust after load (added/done dates exact, ids ignored)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": []
+   }
+  },
+  {
+   "label": "B views: same input A-rust, ref vs rust (strict, ids exact)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "0",
+      "5"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "0",
+      "77"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "0",
+      "88"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "C views C-ref-rust-ref: vs A-ref before stop (U3 normalisation, ids ignored)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "C views strict C-ref-rust-ref: vs A-ref before stop",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "C views C-ref-rust-ref vs the middle step B-ref-by-rust (ids exact, strict)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "C views C-rust-ref-rust: vs A-rust before stop (U3 normalisation, ids ignored)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "C views strict C-rust-ref-rust: vs A-rust before stop",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": [
+     [
+      "result.group[0].speed_limit_down",
+      "value",
+      "5",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_down",
+      "value",
+      "77",
+      "0"
+     ],
+     [
+      "result.group[1].speed_limit_up",
+      "value",
+      "88",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "C views C-rust-ref-rust vs the middle step B-rust-by-ref (ids exact, strict)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": []
+   }
+  },
+  {
+   "label": "cold1-ref views: ref vs rust (settings.json only; strict)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    0,
+    0
+   ],
+   "diffs": {
+    "session_get": [],
+    "group_get": []
+   }
+  },
+  {
+   "label": "cold1-ref views: ref after load vs A-ref before stop (session only)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    0
+   ],
+   "diffs": {
+    "session_get": [
+     [
+      "id",
+      "value",
+      "82",
+      "1"
+     ],
+     [
+      "result.blocklist_size",
+      "value",
+      "3",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "cold1-ref views: rust after load vs A-ref before stop (session only)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    0
+   ],
+   "diffs": {
+    "session_get": [
+     [
+      "id",
+      "value",
+      "82",
+      "1"
+     ],
+     [
+      "result.blocklist_size",
+      "value",
+      "3",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "cold1-rust views: ref vs rust (settings.json only; strict)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    0,
+    0
+   ],
+   "diffs": {
+    "session_get": [],
+    "group_get": []
+   }
+  },
+  {
+   "label": "cold1-rust views: ref after load vs A-rust before stop (session only)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    0
+   ],
+   "diffs": {
+    "session_get": [
+     [
+      "id",
+      "value",
+      "82",
+      "1"
+     ],
+     [
+      "result.blocklist_size",
+      "value",
+      "3",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "cold1-rust views: rust after load vs A-rust before stop (session only)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    0
+   ],
+   "diffs": {
+    "session_get": [
+     [
+      "id",
+      "value",
+      "82",
+      "1"
+     ],
+     [
+      "result.blocklist_size",
+      "value",
+      "3",
+      "0"
+     ]
+    ]
+   }
+  },
+  {
+   "label": "cold2 views: ref vs rust (session_get; peer_port random per start, type only)",
+   "level": "strict",
+   "note": "",
+   "n_torrents": [
+    0,
+    0
+   ],
+   "diffs": {
+    "session_get": []
+   }
+  },
+  {
+   "label": "cold3 views: ref vs rust (torrents loaded from torrents/ only; U3 normalisation, ids exact)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    4,
+    4
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": []
+   }
+  },
+  {
+   "label": "cold4 views: ref vs rust (damaged dir; U3 normalisation, ids exact)",
+   "level": "u3",
+   "note": "",
+   "n_torrents": [
+    9,
+    9
+   ],
+   "diffs": {
+    "session_get": [],
+    "torrent_get": [],
+    "group_get": []
+   }
+  }
+ ],
+ "stats": [
+  {
+   "label": "stats A-ref -> ref",
+   "rows": [
+    {
+     "key": "downloaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "files_added",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "seconds_active",
+     "before": 8,
+     "after": 9,
+     "expect": "after >= before",
+     "ok": true
+    },
+    {
+     "key": "session_count",
+     "before": 1,
+     "after": 2,
+     "expect": "after = before + 1",
+     "ok": true
+    },
+    {
+     "key": "uploaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "stats A-ref -> rust",
+   "rows": [
+    {
+     "key": "downloaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "files_added",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "seconds_active",
+     "before": 8,
+     "after": 8,
+     "expect": "after >= before",
+     "ok": true
+    },
+    {
+     "key": "session_count",
+     "before": 1,
+     "after": 2,
+     "expect": "after = before + 1",
+     "ok": true
+    },
+    {
+     "key": "uploaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "stats A-rust -> ref",
+   "rows": [
+    {
+     "key": "downloaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "files_added",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "seconds_active",
+     "before": 7,
+     "after": 9,
+     "expect": "after >= before",
+     "ok": true
+    },
+    {
+     "key": "session_count",
+     "before": 1,
+     "after": 2,
+     "expect": "after = before + 1",
+     "ok": true
+    },
+    {
+     "key": "uploaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "stats A-rust -> rust",
+   "rows": [
+    {
+     "key": "downloaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "files_added",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "seconds_active",
+     "before": 7,
+     "after": 9,
+     "expect": "after >= before",
+     "ok": true
+    },
+    {
+     "key": "session_count",
+     "before": 1,
+     "after": 2,
+     "expect": "after = before + 1",
+     "ok": true
+    },
+    {
+     "key": "uploaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "stats A-ref -> C-ref-rust-ref (two restarts)",
+   "rows": [
+    {
+     "key": "downloaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "files_added",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "seconds_active",
+     "before": 8,
+     "after": 24,
+     "expect": "after >= before",
+     "ok": true
+    },
+    {
+     "key": "session_count",
+     "before": 1,
+     "after": 3,
+     "expect": "after = before + 2",
+     "ok": true
+    },
+    {
+     "key": "uploaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    }
+   ]
+  },
+  {
+   "label": "stats A-rust -> C-rust-ref-rust (two restarts)",
+   "rows": [
+    {
+     "key": "downloaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "files_added",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    },
+    {
+     "key": "seconds_active",
+     "before": 7,
+     "after": 25,
+     "expect": "after >= before",
+     "ok": true
+    },
+    {
+     "key": "session_count",
+     "before": 1,
+     "after": 3,
+     "expect": "after = before + 2",
+     "ok": true
+    },
+    {
+     "key": "uploaded_bytes",
+     "before": 0,
+     "after": 0,
+     "expect": "equal",
+     "ok": true
+    }
+   ]
+  }
+ ],
+ "meta": {
+  "A-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:50:27.378197839Z finished=2026-11-19T00:50:35.526488944Z",
+   "scenario": [
+    "populate: 85 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "A-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:50:36.240233519Z finished=2026-11-19T00:50:44.523256165Z",
+   "scenario": [
+    "populate: 85 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "B-ref-by-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:50:45.695322695Z finished=2026-11-19T00:51:02.089521968Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "B-ref-by-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:51:02.908817545Z finished=2026-11-19T00:51:18.965218617Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "B-rust-by-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:51:20.222034652Z finished=2026-11-19T00:51:36.798564535Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "B-rust-by-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:51:37.364273296Z finished=2026-11-19T00:51:53.204581761Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "C-ref-rust-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:51:53.732933944Z finished=2026-11-19T00:52:09.778510064Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "C-rust-ref-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:10.4439294Z finished=2026-11-19T00:52:26.351634593Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold1-ref-by-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:27.064914907Z finished=2026-11-19T00:52:28.134514784Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold1-ref-by-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:28.880613957Z finished=2026-11-19T00:52:29.900542219Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold1-rust-by-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:30.598374194Z finished=2026-11-19T00:52:31.678025664Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold1-rust-by-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:32.353823978Z finished=2026-11-19T00:52:33.498141346Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold2-by-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:34.363143294Z finished=2026-11-19T00:52:35.42479735Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold2-by-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:36.258778159Z finished=2026-11-19T00:52:37.366920567Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold3-by-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:38.196702917Z finished=2026-11-19T00:52:54.257570412Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold3-by-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:52:54.766536597Z finished=2026-11-19T00:53:10.619086385Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold4-by-ref": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:53:11.399354083Z finished=2026-11-19T00:53:27.339770424Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold4-by-rust": {
+   "exit": "exited exit=0 oom=false started=2026-11-19T00:53:27.942859807Z finished=2026-11-19T00:53:43.990466738Z",
+   "scenario": [
+    "views: 4 calls, 0 failed",
+    "scenario rc=0"
+   ]
+  },
+  "cold2-by-ref-peer-port": {
+   "peer-port": 51999,
+   "in 50000..60000": true,
+   "peer-port-random-on-start": true,
+   "alt-speed-time-enabled": true,
+   "alt-speed-enabled": false
+  },
+  "cold2-by-rust-peer-port": {
+   "peer-port": 51999,
+   "in 50000..60000": true,
+   "peer-port-random-on-start": true,
+   "alt-speed-time-enabled": true,
+   "alt-speed-enabled": false
+  },
+  "cold3-by-ref-files": [
+   "bandwidth-groups.json",
+   "lock",
+   "queue.json",
+   "resume/0123456789abcdef0123456789abcdef01234567.resume",
+   "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+   "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+   "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+   "settings.json",
+   "stats.json",
+   "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+   "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+   "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+   "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+   "torrents/garbage.torrent",
+   "torrents/multi.torrent",
+   "torrents/rd-magnet.magnet",
+   "torrents/single.torrent",
+   "torrents/zz-uni.torrent"
+  ],
+  "cold3-by-rust-files": [
+   "bandwidth-groups.json",
+   "lock",
+   "queue.json",
+   "resume/0123456789abcdef0123456789abcdef01234567.resume",
+   "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+   "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+   "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+   "settings.json",
+   "stats.json",
+   "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+   "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+   "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+   "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+   "torrents/garbage.torrent",
+   "torrents/multi.torrent",
+   "torrents/rd-magnet.magnet",
+   "torrents/single.torrent",
+   "torrents/zz-uni.torrent"
+  ],
+  "cold4-by-ref-files": [
+   "bandwidth-groups.json",
+   "blocklists/rd-list",
+   "blocklists/rd-list.bin",
+   "lock",
+   "queue.json",
+   "resume/0123456789abcdef0123456789abcdef01234567.resume",
+   "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+   "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+   "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+   "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+   "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+   "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+   "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+   "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+   "resume/ffffffffffffffffffffffffffffffffffffffff.resume",
+   "settings.json",
+   "stats.json",
+   "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+   "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+   "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+   "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+   "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+   "torrents/aaaa-stray.torrent",
+   "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+   "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+   "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+   "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet"
+  ],
+  "cold4-by-rust-files": [
+   "bandwidth-groups.json",
+   "blocklists/rd-list",
+   "blocklists/rd-list.bin",
+   "lock",
+   "queue.json",
+   "resume/0123456789abcdef0123456789abcdef01234567.resume",
+   "resume/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.resume",
+   "resume/587274ba8d7b10107f6b724d14061302260c2ff4.resume",
+   "resume/948d529a426adde2d0b7c2c0408433a57c47b34c.resume",
+   "resume/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.resume",
+   "resume/e758f366458b80230dccbc74fa61aba17e158211.resume",
+   "resume/f905752621149a20436f3378f39fc4d47bb1796f.resume",
+   "resume/fb239325efaa89720d4a07da857c2dd5c9dcb08f.resume",
+   "resume/fedcba9876543210fedcba9876543210fedcba98.resume",
+   "resume/ffffffffffffffffffffffffffffffffffffffff.resume",
+   "settings.json",
+   "stats.json",
+   "torrents/0123456789abcdef0123456789abcdef01234567.magnet",
+   "torrents/2237bcf7e2e19a70c7fd5e98e8f31b07528a1069.torrent",
+   "torrents/587274ba8d7b10107f6b724d14061302260c2ff4.torrent",
+   "torrents/948d529a426adde2d0b7c2c0408433a57c47b34c.torrent",
+   "torrents/98f336e363df2d7141d4a6c7664f6ebd0f7ca8c4.torrent",
+   "torrents/aaaa-stray.torrent",
+   "torrents/e758f366458b80230dccbc74fa61aba17e158211.torrent",
+   "torrents/f905752621149a20436f3378f39fc4d47bb1796f.torrent",
+   "torrents/fb239325efaa89720d4a07da857c2dd5c9dcb08f.torrent",
+   "torrents/fedcba9876543210fedcba9876543210fedcba98.magnet"
+  ]
+ }
+}
