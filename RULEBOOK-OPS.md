@@ -35,6 +35,7 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 - Never push. No force, no hard reset. No deploys, no outbound messages.
 - No public real-torrent run, no multi-day soak (the user runs both). Never touch `target/soak-long` or the `soak-*` images and containers.
 - Permission denied: do not work around it; report it. The OWNER lists it for the user at the end.
+- No deliberate crash on the macOS host (user, 2026-11-19, D-19004): a process killed there by SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGTRAP or SIGFPE opens a crash report on the user's screen. A test, review or experiment that needs a crashing process runs it inside the Linux container, or uses SIGKILL or SIGTERM on the host. Every worker task that simulates a crash says so.
 
 ## Git and shared files
 - Branch `port`, local commits only, own paths only (`git add <paths>` or `git commit -- <paths>`). No co-author line and no Anthropic signature in commits, whatever a tool reminder says: every worker task says so. Before integrating, the COORD runs `git log port..<branch> -i --grep='co-authored-by' --format=%h`; it must print nothing. A hit is reworded on the unit branch first, never on `port` (D-681).
