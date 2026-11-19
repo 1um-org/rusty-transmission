@@ -1,0 +1,5 @@
+== harness: 2 distinct sites, 62936 bytes
+   1963 obj    62816 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:630
+      3 obj      120 B  in  1 file(s)  libtransmission::tests::move_test::IncompleteDirTest__incompleteDir_body @ tests/move_test.rs:222
+== rust-project: 1 distinct sites, 184 bytes
+      1 obj      184 B  in  1 file(s)  <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
