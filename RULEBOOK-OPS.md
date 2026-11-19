@@ -59,6 +59,11 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 - Every checkpoint and final docker-ci is followed by `scripts/amd64-tests.sh` (D-677).
 - Correctness first (user, 2026-11-19, D-690, D-692): every cell that changes Rust code runs the full `scripts/asan.sh test` in its cell gate, on its final rebased head; rc must be 0. A failure that passes on re-run is a finding: it is explained and given a home, never counted as a pass. Each unit gets a separate opus review before the gate.
 
+## Third-party C (user, 2026-11-19, D-695)
+- C code that we port to Rust ourselves is ported 1:1: the original C line above as a comment, and the library's own tests reused as far as possible. Applies to every new direct port and, through unit PORT-02, to the existing ones.
+- Replacing a C library with an existing Rust crate is accepted; the crate is not rewritten.
+- A unit that replaces C code with new Rust of our own design (not a crate, not a 1:1 port) asks the OWNER first.
+
 ## Gate locks (D-620, D-628)
 - One run machine-wide of each: disk-compat `target/gk.lock`, difftest-peer `target/gpe2.lock`, docker-ci `target/gdc.lock`.
 - A lock is an empty directory: `mkdir <full path>` to take it; release with `rmdir <full path>` as a command on its own. No files inside, no other lock names. Only release a lock your own `mkdir` took.
