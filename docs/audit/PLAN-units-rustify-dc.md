@@ -42,10 +42,12 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### RS-08 metainfo (review `metainfo.md`, non-rewritten modules)
 - Drop `#[repr(C)]`, enums (`BasenameFormat`), `Option`/`Result`, `for` loops, descriptive names for `__2` overloads, `is_power_of_two`/`clamp`, one migrate/remove helper over `BasenameFormat`, magnet `parseHash`/`&dn=`/`&tr=`/`&ws=` helpers, verify `BTreeSet::retain`, `parseMagnet` and `verify_torrent` hot spots.
 - Low · GP, GK, metainfo/magnet/verify tests · RW-07, RW-16 · y · sonnet · M
+- Status (B65, D-7111): done. `repr(C)` drop, BasenameFormat enum, while/is_some cleanups; skipped Option/Result out-params, `__2` renames, parseMagnet/verify_torrent splits (rewrite or DC unit), verify `retain` (behaviour change, not done).
 
 ### RS-09 variant leftovers (review `variant.md`, items not in RW-03..06)
 - `Map::sorted_entries()` shared by both writers, `insert_or_assign` single search, quark `+1` chain macro (optional), interned_string std traits, values tests helpers, `assert_ne!` restoring upstream's static_assert in `tests/variant_test.rs:240`, assert the `benc::parse` return in `tests/benc_test.rs:201` (strengthening only).
 - Low · GP, GRPC, variant tests · RW-06 · y · haiku · S
+- Status (B65, D-7110): done. Shared `Map::sorted_entries`, `assert_ne!` and `is_ok` test strengthening; skipped quark chain macro and interned_string traits (DC-03), values/variant test helpers (1:1 `//|` mirrors, not extracted).
 
 ### RS-10 disk-io (review `disk-io.md`)
 - `Result` error layer beyond file_posix (file_capacity, open_files, lock_file, watchdir); `OwnedFd`/`Dir`/`Bufferevent` RAII handles; enums for path type, preallocation, lock status, watchdir action; `Option` sentinels; `#[must_use]` on lock_file; `checked_add` assert; `Watchdir__generic_rescan_interval_` const; one errno-to-`tr_error` helper; one "Couldn't {verb}" log helper; preallocate helpers as two `if`s; hot spots `tr_sys_path_copy`, `get__2`, `tr_sys_file_lock`, `processFile`.
