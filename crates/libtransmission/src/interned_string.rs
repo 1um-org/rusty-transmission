@@ -317,9 +317,15 @@ impl tr_interned_string {
 }
 //|     [[nodiscard]] constexpr bool operator!=(char const* that) const noexcept
 //|     {
+impl tr_interned_string {
+    // Raw-pointer form: it has no caller now (UNS-07 moved the last one to `operator_ne__4`); a DC-03 candidate (unused public API is removed only in DC-03, PD-3)
+    pub fn operator_ne__3(&self, that: *const c_char) -> bool {
 //|         return *this != std::string_view{ that != nullptr ? that : "" };
+        // SAFETY: a non-null `that` is a NUL-terminated C string supplied by the caller, as in upstream.
+        return self.operator_ne__4(if that.is_null() { None } else { Some(unsafe { std::ffi::CStr::from_ptr(that) }) });
 //|     }
-// [no-equivalent: the raw-pointer overload is `operator_ne__4` (`Option<&CStr>`); the last raw-pointer caller is gone (UNS-07)]
+    }
+}
 impl tr_interned_string {
     pub fn operator_ne__4(&self, that: Option<&std::ffi::CStr>) -> bool {
         return self.operator_ne__2(that.map_or(&[][..], |c| c.to_bytes()));

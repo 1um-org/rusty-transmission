@@ -482,16 +482,15 @@ impl tr_torrent {
 impl tr_torrent {
     // UNS-07: the one place a torrent reads its session through a shared reference (upstream `session->...`); the session owns the torrent table and outlives every torrent in it
     pub fn session_ref(&self) -> &tr_session {
-        // SAFETY: a torrent's session pointer is non-null and live for the torrent's life, as upstream
+        TR_ASSERT!(!self.session.is_null());
+        // SAFETY: the session pointer is null on a torrent made by `tr_torrent::new()` until init sets it; callers only call this on initialised torrents, where it is live for the torrent's life, as upstream
         unsafe { &*self.session }
     }
 }
 impl tr_torrent {
-    // UNS-07: `tr_peerMgrAddPex` for a torrent reached through `&mut`; a torrent that has no swarm yet adds nothing
+    // UNS-07: `tr_peerMgrAddPex` for a torrent reached through `&mut`
     pub fn add_pex(&mut self, from: tr_peer_from, pex: &[tr_pex]) -> usize {
-        if self.swarm.is_null() {
-            return 0;
-        }
+        TR_ASSERT!(!self.swarm.is_null());
         // SAFETY: self is a live torrent with a non-null swarm (and its peer manager), reached through the only live reference; the caller holds the session thread
         unsafe { tr_peerMgrAddPex(self as *mut tr_torrent, from, pex) }
     }
