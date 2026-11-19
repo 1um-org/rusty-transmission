@@ -222,10 +222,9 @@ return Strings[chr as usize];
 //|
 //| int strint(char const* pch, int span, int base = 10)
 //| {
-fn strint(pch: &[u8], span: i32, base: i32) -> i32 {
+fn strint(sv: &[u8], base: i32) -> i32 {
 //|     auto sv = std::string_view{ pch, static_cast<size_t>(span) };
-// the callers pass at least span bytes
-let sv: &[u8] = &pch[..span as usize];
+// [gap: the callers pass the span as the slice itself]
 //|     return tr_num_parse<int>(sv, nullptr, base).value_or(0);
 return tr_num_parse::<i32>(sv, None, base).unwrap_or(0);
 //| }
@@ -273,11 +272,11 @@ _ => {
 fn two_major_two_minor_formatter(mut buf: BufCur<'_>, name: &[u8], id: [u8; 20]) {
 //|     std::tie(buf, buflen) = buf_append(buf, buflen, name, ' ', strint(&id[3], 2), '.');
 // [deviation: clients.014]
-buf_append__2!(buf, B(name), ' ', strint(&id[3..], 2, 10), '.');
+buf_append__2!(buf, B(name), ' ', strint(&id[3..5], 10), '.');
 //|     *fmt::format_to_n(buf, buflen - 1, "{:02d}", strint(&id[5], 2)).out = '\0';
 // [deviation: clients.002]
 // [deviation: clients.014]
-buf.format_to_n_nul(format_args!("{:02}", strint(&id[5..], 2, 10)));
+buf.format_to_n_nul(format_args!("{:02}", strint(&id[5..7], 10)));
 //| }
 }
 //|
@@ -598,7 +597,7 @@ buf_append__2!(buf, B(name), ' ');
 //|     *fmt::format_to_n(buf, buflen - 1, "{:d}.{:d}.{:d}", strint(&id[3], 2), strint(&id[5], 2), strint(&id[7], 2)).out = '\0';
 // [deviation: clients.004]
 // [deviation: clients.014]
-buf.format_to_n_nul(format_args!("{}.{}.{}", strint(&id[3..], 2, 10), strint(&id[5..], 2, 10), strint(&id[7..], 2, 10)));
+buf.format_to_n_nul(format_args!("{}.{}.{}", strint(&id[3..5], 10), strint(&id[5..7], 10), strint(&id[7..9], 10)));
 //| }
 }
 //|
@@ -802,7 +801,7 @@ buf.format_to_n_nul(format_args!("0.{}", B(&id[6..7])));
 //|         *fmt::format_to_n(buf, buflen - 1, "0.{:02d}", strint(&id[5], 2)).out = '\0';
 // [deviation: clients.006]
 // [deviation: clients.014]
-buf.format_to_n_nul(format_args!("0.{:02}", strint(&id[5..], 2, 10)));
+buf.format_to_n_nul(format_args!("0.{:02}", strint(&id[5..7], 10)));
 //|     }
 //|     else if (id[3] <= '3') // style up through 3.00: -TR111Z- is 1.11+
 //|     {
@@ -812,7 +811,7 @@ buf.format_to_n_nul(format_args!("0.{:02}", strint(&id[5..], 2, 10)));
 //|         *fmt::format_to_n(buf, buflen - 1, "{:s}.{:02d}{:s}", base62str(id[3]), strint(&id[4], 2), utSuffix(id[6])).out = '\0';
 // [deviation: clients.007]
 // [deviation: clients.014]
-buf.format_to_n_nul(format_args!("{}.{:02}{}", B(base62str(id[3])), strint(&id[4..], 2, 10), B(utSuffix(id[6]))));
+buf.format_to_n_nul(format_args!("{}.{:02}{}", B(base62str(id[3])), strint(&id[4..6], 10), B(utSuffix(id[6]))));
 //|     }
 //|     else // -TR400X- is 4.0.0 (Beta)"
 //|     {
@@ -842,7 +841,7 @@ if id[7] == b'-' {
 //|             strint(&id[5], 1, 16),
 //|             utSuffix(id[6]));
 // [deviation: clients.014]
-buf_append__2!(buf, B(name), ' ', strint(&id[3..], 1, 16), '.', strint(&id[4..], 1, 16), '.', strint(&id[5..], 1, 16), B(utSuffix(id[6])));
+buf_append__2!(buf, B(name), ' ', strint(&id[3..4], 16), '.', strint(&id[4..5], 16), '.', strint(&id[5..6], 16), B(utSuffix(id[6])));
 //|     }
 //|     else // uTorrent replaces the trailing dash with an extra digit for longer version numbers
 //|     {
@@ -859,7 +858,7 @@ buf_append__2!(buf, B(name), ' ', strint(&id[3..], 1, 16), '.', strint(&id[4..],
 //|             strint(&id[5], 2, 10),
 //|             utSuffix(id[7]));
 // [deviation: clients.014]
-buf_append__2!(buf, B(name), ' ', strint(&id[3..], 1, 16), '.', strint(&id[4..], 1, 16), '.', strint(&id[5..], 2, 10), B(utSuffix(id[7])));
+buf_append__2!(buf, B(name), ' ', strint(&id[3..4], 16), '.', strint(&id[4..5], 16), '.', strint(&id[5..7], 10), B(utSuffix(id[7])));
 //|     }
 }
 //| }
@@ -900,7 +899,7 @@ buf_append__2!(buf, B(name), ' ', B(base62str(id[3])), '.', B(base62str(id[4])),
 //|     *fmt::format_to_n(buf, buflen - 1, "{:d}", strint(&id[5], 2)).out = '\0';
 // [deviation: clients.008]
 // [deviation: clients.014]
-buf.format_to_n_nul(format_args!("{}", strint(&id[5..], 2, 10)));
+buf.format_to_n_nul(format_args!("{}", strint(&id[5..7], 10)));
 //| }
 }
 //|

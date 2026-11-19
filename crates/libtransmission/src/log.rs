@@ -610,7 +610,7 @@ pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: &mut [u8]) -> &[u8] 
     // [deviation: log.001]
     const HasTmGmtoff: bool = true;
 //|     static auto constexpr Fmt = HasTmGmtoff ? "{0:%FT%R:}{1:%S}{0:%z}"sv : "{0:%FT%R:}{1:%S}"sv;
-    const Fmt: &[u8] = if HasTmGmtoff { sv!("{0:%FT%R:}{1:%S}{0:%z}") } else { sv!("{0:%FT%R:}{1:%S}") };
+    // [gap: the format string has no reader; the timestamp is built from strftime pieces below, see deviation log.005]
 //|     walk = fmt::format_to_n(walk, buflen, Fmt, now_tm, std::chrono::time_point_cast<std::chrono::milliseconds>(now)).out;
     // [deviation: log.005]
     let now_ms: i64 = duration_cast::<milliseconds>(now.time_since_epoch()).count();
@@ -620,7 +620,7 @@ pub fn tr_logGetTimeStr(now: time_point<system_clock>, buf: &mut [u8]) -> &[u8] 
         B(&fmt_strftime("%FT%R:", now_time_t)),
         B(&fmt_strftime_gmt("%S", now_ms.div_euclid(1000))),
         now_ms.rem_euclid(1000),
-        B(&if HasTmGmtoff { fmt_strftime("%z", now_time_t) } else { Vec::new() })
+        B(&fmt_strftime("%z", now_time_t))
     );
     walk = walk.wrapping_add(text.len().min(buf.len()));
     buf[..walk].copy_from_slice(&text[..walk]);

@@ -37,7 +37,6 @@ use crate::tr_strbuf::*;
 // [deviation: crypto_utils.004]
 use crate::tr_strbuf::tr_strbuf;
 use crate::crypto_utils_openssl::*;
-use crate::crypto_utils_fallback::*;
 //|
 //| #if defined(WITH_CCRYPTO)
 // [no-equivalent-block: inactive configuration (WITH_CCRYPTO)]
@@ -461,6 +460,11 @@ pub struct tr_salt_shaker<T = u8, const N: usize = 1024> {
 impl<T: Copy + Default, const N: usize> Default for tr_salt_shaker<T, N> {
     fn default() -> Self { Self { pos_: 0, buf_: [T::default(); N] } }
 }
+// An endless iterator over the shaker's values; `next` is `operator_call`.
+impl<T: RandBytes + Copy, const N: usize> Iterator for tr_salt_shaker<T, N> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { Some(self.operator_call()) }
+}
 //|
 //| // UniformRandomBitGenerator impl that uses `tr_rand_buffer()`.
 //| // See https://en.cppreference.com/w/cpp/named_req/UniformRandomBitGenerator
@@ -516,6 +520,11 @@ pub struct tr_urbg<T, const N: usize = 1024> {
 // [gap: implicit default constructor of a class with no user constructor; Default glue stands in for `tr_urbg<T>{}`]
 impl<T: Copy + Default, const N: usize> Default for tr_urbg<T, N> {
     fn default() -> Self { Self { buf_: tr_salt_shaker::<T, N>::default() } }
+}
+// An endless iterator over the generator's values; `next` is `operator_call`.
+impl<T: RandBytes + Copy, const N: usize> Iterator for tr_urbg<T, N> {
+    type Item = T;
+    fn next(&mut self) -> Option<T> { Some(self.operator_call()) }
 }
 //|
 //| /**

@@ -231,12 +231,12 @@ return !sv.is_empty() && sv[sv.len() - 1] == key;
 //| template<typename T>
 //| [[nodiscard]] constexpr int tr_compare_3way(T const& left, T const& right)
 //| {
-pub fn tr_compare_3way<T: PartialOrd>(left: &T, right: &T) -> i32 {
+pub fn tr_compare_3way<T: PartialOrd>(left: &T, right: &T) -> std::cmp::Ordering {
 //|     if (left < right)
 //|     {
 if left < right {
 //|         return -1;
-return -1;
+return std::cmp::Ordering::Less;
 //|     }
 }
 //|
@@ -244,12 +244,12 @@ return -1;
 //|     {
 if right < left {
 //|         return 1;
-return 1;
+return std::cmp::Ordering::Greater;
 //|     }
 }
 //|
 //|     return 0;
-return 0;
+return std::cmp::Ordering::Equal;
 //| }
 }
 //|
@@ -1972,7 +1972,7 @@ return Fallback;
 //| {
 pub fn tr_num_parse<'a, T: CInt>(str: &'a [u8], remainder: Option<&mut &'a [u8]>, base: i32) -> Option<T> {
 //|     auto val = T{};
-let mut val: T = T::from_wide(0);
+// [gap: the initial value is overwritten by the parse result below]
 //|     auto const* const begin_ch = std::data(str);
 // [gap: the pointer pair is the slice `str` itself]
 //|     auto const* const end_ch = begin_ch + std::size(str);
@@ -1983,7 +1983,7 @@ let mut val: T = T::from_wide(0);
 //|     auto const result = std::from_chars(begin_ch, end_ch, val, base);
 // [deviation: utils.015]
 let result = shim::from_chars_int::<T>(str, base);
-val = result.value;
+let val = result.value;
 //|     if (result.ec != std::errc{})
 //|     {
 if result.ec != shim::fast_float::Errc::Ok {
@@ -2047,11 +2047,11 @@ pub fn tr_num_parse__2<'a, T: tr_num_parse__Float>(str: &'a [u8], remainder: Opt
 //|     auto const* const end_ch = begin_ch + std::size(str);
 // [gap: the pointer pair is the slice `str` itself]
 //|     auto val = T{};
-let mut val: T = T::default();
+// [gap: the initial value is overwritten by the parse result below]
 //|     auto const result = fast_float::from_chars(begin_ch, end_ch, val);
 // [deviation: utils.016]
 let result = from_chars_f64(str);
-val = T::from_f64(result.value);
+let val = T::from_f64(result.value);
 //|     if (result.ec != std::errc{})
 //|     {
 if result.ec != crate::shim::fast_float::Errc::Ok {

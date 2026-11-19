@@ -331,7 +331,7 @@ TEST_F!(UtilsTest, strvConvertUtf8Fuzz, |this| {
     let mut buf: Vec<u8> = Vec::new();
 //|     for (size_t i = 0; i < 1000; ++i)
 //|     {
-    { let mut i: usize = 0; while i < 1000 {
+    for _ in 0..1000 {
 //|         buf.resize(tr_rand_int(4096U));
         buf.resize(tr_rand_int::<u32>(4096) as usize, 0);
 //|         tr_rand_buffer(std::data(buf), std::size(buf));
@@ -341,7 +341,7 @@ TEST_F!(UtilsTest, strvConvertUtf8Fuzz, |this| {
 //|         EXPECT_EQ(out, tr_strv_convert_utf8(out));
         EXPECT_EQ!(out, tr_strv_convert_utf8(&out));
 //|     }
-        i = i.wrapping_add(1); } }
+}
 //| }
 });
 //|

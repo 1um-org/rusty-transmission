@@ -202,8 +202,7 @@ TEST!(Client, clientForIdFuzz, {
 //|     for (size_t i = 0; i < 10000; ++i)
 //|     {
 {
-    let mut i: usize = 0;
-    while i < 10000 {
+    for _ in 0..10000usize {
 //|         auto peer_id = tr_rand_obj<tr_peer_id_t>();
 let mut peer_id = tr_rand_obj::<tr_peer_id_t>();
 //|         auto buf = std::array<char, 128>{};
@@ -211,7 +210,6 @@ let mut buf = [0u8; 128];
 //|         tr_clientForId(buf.data(), buf.size(), peer_id);
 tr_clientForId_buf(&mut buf, peer_id);
 //|     }
-i = i.wrapping_add(1);
     }
 }
 //| }
@@ -230,7 +228,7 @@ TEST!(Client, phase4_clientForId_equal_range_prefix_pairs, {
     };
     EXPECT_EQ!(b"BitLet 1.3.8.6".to_vec(), name(b"-WT1386-NCS)hSBS`rp8"));
     EXPECT_EQ!(b"BitTorrent".to_vec(), name(b"Mi'Yv7pBxlL&\\,[;GD^p"));
-    // C++ finds no entry for this id and prints the raw id; the two-partition_point version found "Queen Bee"
+    // C++ finds no entry for this id and prints its first 8 bytes with %XX escapes (none needed here); the two-partition_point version found "Queen Bee"
     EXPECT_EQ!(b"QWEvn_P]".to_vec(), name(b"QWEvn_P]`'|!Euz$lVlW"));
 });
 

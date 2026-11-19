@@ -430,7 +430,7 @@ impl tr_peer_info {
 impl tr_peer_info {
     pub fn compare_by_fruitless_count(&self, that: &tr_peer_info) -> i32 {
 //|         return tr_compare_3way(num_consecutive_fruitless_, that.num_consecutive_fruitless_);
-        return tr_compare_3way(&self.num_consecutive_fruitless_, &that.num_consecutive_fruitless_);
+        return tr_compare_3way(&self.num_consecutive_fruitless_, &that.num_consecutive_fruitless_) as i32;
 //|     }
     } }
 //|
@@ -439,7 +439,7 @@ impl tr_peer_info {
 impl tr_peer_info {
     pub fn compare_by_piece_data_time(&self, that: &tr_peer_info) -> i32 {
 //|         return tr_compare_3way(piece_data_at_, that.piece_data_at_);
-        return tr_compare_3way(&self.piece_data_at_, &that.piece_data_at_);
+        return tr_compare_3way(&self.piece_data_at_, &that.piece_data_at_) as i32;
 //|     }
     } }
 //|
@@ -1920,18 +1920,18 @@ return -val;
 //|         if (auto const val = tr_compare_3way(a.get_canonical_priority(), b.get_canonical_priority()); val != 0)
 //|         {
 { let val = tr_compare_3way(&a.get_canonical_priority(), &b.get_canonical_priority());
-if val != 0 {
+if val.is_ne() {
 //|             return -val;
-return -val;
+return val.reverse() as i32;
 //|         }
 } }
 //|
 //|         if (auto const val = tr_compare_3way(a.from_best(), b.from_best()); val != 0)
 //|         {
 { let val = tr_compare_3way(&a.from_best(), &b.from_best());
-if val != 0 {
+if val.is_ne() {
 //|             return val;
-return val;
+return val as i32;
 //|         }
 } }
 //|
@@ -5311,9 +5311,9 @@ impl ChokeData {
 //|         if (auto const val = tr_compare_3way(rate_, that.rate_); val != 0)
 //|         {
 { let val = tr_compare_3way(&self.rate_, &that.rate_);
-if val != 0 {
+if val.is_ne() {
 //|             return -val;
-            return -val;
+            return val.reverse() as i32;
 //|         }
 } }
 //|
@@ -5326,7 +5326,7 @@ if val != 0 {
         }
 //|
 //|         return tr_compare_3way(salt_, that.salt_);
-        return tr_compare_3way(&self.salt_, &that.salt_);
+        return tr_compare_3way(&self.salt_, &that.salt_) as i32;
 //|     }
     }
 }
@@ -5789,7 +5789,7 @@ mod disconnect_helpers {
 //|         return tr_compare_3way(a->swarm->tor->is_done(), b->swarm->tor->is_done());
                 let a_done = (*(*a.base_peer_msgs().base.swarm).tor).is_done();
                 let b_done = (*(*b.base_peer_msgs().base.swarm).tor).is_done();
-                return tr_compare_3way(&a_done, &b_done);
+                return tr_compare_3way(&a_done, &b_done) as i32;
             }
 //|     }
         }

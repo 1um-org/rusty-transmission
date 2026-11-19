@@ -499,9 +499,9 @@ impl StopsCompare {
         let bx: u64 = two.up.wrapping_add(two.down);
 //|         if (auto const val = tr_compare_3way(ax, bx); val != 0)
 //|         {
-        { let val = tr_compare_3way(&ax, &bx); if val != 0 {
+        { let val = tr_compare_3way(&ax, &bx); if val.is_ne() {
 //|             return val;
-            return val;
+            return val as i32;
 //|         }
         } }
 //|
@@ -511,9 +511,9 @@ impl StopsCompare {
         { let mut i: usize = 0; while i < std::mem::size_of::<tr_sha1_digest_t>() {
 //|             if (auto const val = tr_compare_3way(one.info_hash[i], two.info_hash[i]); val != 0)
 //|             {
-            { let val = tr_compare_3way(&one.info_hash[i], &two.info_hash[i]); if val != 0 {
+            { let val = tr_compare_3way(&one.info_hash[i], &two.info_hash[i]); if val.is_ne() {
 //|                 return val;
-                return val;
+                return val as i32;
 //|             }
             } }
 //|         }
@@ -522,7 +522,7 @@ impl StopsCompare {
 //|
 //|         // tertiary key: the tracker's announce url
 //|         return tr_compare_3way(one.announce_url, two.announce_url);
-        return tr_compare_3way(&one.announce_url, &two.announce_url);
+        return tr_compare_3way(&one.announce_url, &two.announce_url) as i32;
 //|     }
     } }
 //|
@@ -3285,18 +3285,18 @@ let b_ref: &tr_tier = b;
 //|     /* prefer higher-priority events */
 //|     if (auto const val = tr_compare_3way(a->announce_event_priority, b->announce_event_priority); val != 0)
 //|     {
-{ let val = tr_compare_3way(&a_ref.announce_event_priority, &b_ref.announce_event_priority); if val != 0 {
+{ let val = tr_compare_3way(&a_ref.announce_event_priority, &b_ref.announce_event_priority); if val.is_ne() {
 //|         return -val;
-return -val;
+return val.reverse() as i32;
 //|     }
 } }
 //|
 //|     /* prefer swarms where we might upload */
 //|     if (auto const val = tr_compare_3way(a->countDownloaders(), b->countDownloaders()); val != 0)
 //|     {
-{ let val = tr_compare_3way(&a_ref.countDownloaders(), &b_ref.countDownloaders()); if val != 0 {
+{ let val = tr_compare_3way(&a_ref.countDownloaders(), &b_ref.countDownloaders()); if val.is_ne() {
 //|         return -val;
-return -val;
+return val.reverse() as i32;
 //|     }
 } }
 //|
@@ -3306,9 +3306,9 @@ return -val;
 {
 let a_done: bool = a_ref.torrent().is_done();
 let b_done: bool = b_ref.torrent().is_done();
-let val = tr_compare_3way(&a_done, &b_done); if val != 0 {
+let val = tr_compare_3way(&a_done, &b_done); if val.is_ne() {
 //|         return val;
-return val;
+return val as i32;
 //|     }
 } }
 //|
@@ -3321,18 +3321,18 @@ return val;
 {
 let a_bytes: u64 = a_ref.byteCounts[TR_ANN_UP as usize].wrapping_add(a_ref.byteCounts[TR_ANN_DOWN as usize]);
 let b_bytes: u64 = b_ref.byteCounts[TR_ANN_UP as usize].wrapping_add(b_ref.byteCounts[TR_ANN_DOWN as usize]);
-let val = tr_compare_3way(&a_bytes, &b_bytes); if val != 0 {
+let val = tr_compare_3way(&a_bytes, &b_bytes); if val.is_ne() {
 //|         return -val;
-return -val;
+return val.reverse() as i32;
 //|     }
 } }
 //|
 //|     // announcements that have been waiting longer go first
 //|     if (auto const val = tr_compare_3way(a->announceAt, b->announceAt); val != 0)
 //|     {
-{ let val = tr_compare_3way(&a_ref.announceAt, &b_ref.announceAt); if val != 0 {
+{ let val = tr_compare_3way(&a_ref.announceAt, &b_ref.announceAt); if val.is_ne() {
 //|         return val;
-return val;
+return val as i32;
 //|     }
 } }
 //|
@@ -3340,7 +3340,7 @@ return val;
 //|     // differentiation because ptrArray sorted mode hates equal items.
 //|     return tr_compare_3way(a, b);
 // RW-20 rest: the tiers' addresses, as upstream compares its pointers; no behaviour change (the old `*const tr_tier` parameters compared the same addresses), the cast now goes through `&tr_tier`
-return tr_compare_3way(&(a as *const tr_tier), &(b as *const tr_tier));
+return tr_compare_3way(&(a as *const tr_tier), &(b as *const tr_tier)) as i32;
 //| }
 }
 //|

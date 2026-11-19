@@ -922,14 +922,14 @@ impl tr_socket_address {
 //|         if (auto const val = tr_compare_3way(address_, that.address_); val != 0)
 //|         {
         { let val = tr_compare_3way(&self.address_, &that.address_);
-            if val != 0 {
+            if val.is_ne() {
 //|             return val;
-                return val;
+                return val as i32;
 //|         }
             } }
 //|
 //|         return tr_compare_3way(port_, that.port_);
-        return tr_compare_3way(&self.port_, &that.port_);
+        return tr_compare_3way(&self.port_, &that.port_) as i32;
 //|     }
 } }
 //|
@@ -2403,9 +2403,9 @@ pub fn compare(&self, that: &tr_address) -> i32 {
 //|     // IPv6 addresses are always "greater than" IPv4
 //|     if (auto const val = tr_compare_3way(this->type, that.type); val != 0)
 //|     {
-{ let val = tr_compare_3way(&self.r#type, &that.r#type); if val != 0 {
+{ let val = tr_compare_3way(&self.r#type, &that.r#type); if val.is_ne() {
 //|         return val;
-return val;
+return val as i32;
 //|     }
 } }
 //|

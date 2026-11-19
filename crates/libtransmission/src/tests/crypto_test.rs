@@ -265,7 +265,7 @@ const HashCount: usize = 4usize.wrapping_mul(1024);
 //|
 //|         for (size_t j = 0; j < HashCount; ++j)
 //|         {
-        { let mut j: usize = 0; while j < HashCount {
+        for _ in 0..HashCount {
 //|             auto const hash = tr_ssha1(plain_text);
             let hash = tr_ssha1(plain_text);
 //|             EXPECT_TRUE(tr_ssha1_matches(hash, plain_text));
@@ -273,7 +273,7 @@ const HashCount: usize = 4usize.wrapping_mul(1024);
 //|             hashes.insert(hash);
             hashes.insert(hash);
 //|         }
-        j = j.wrapping_add(1); } }
+}
 //|
 //|         // confirm all hashes are different
 //|         EXPECT_EQ(HashCount, hashes.size());
@@ -396,7 +396,7 @@ TEST!(Crypto, random, {
 //|     /* test that tr_rand_int() stays in-bounds */
 //|     for (int i = 0; i < 100000; ++i)
 //|     {
-    { let mut i: i32 = 0; while i < 100000 {
+    for _ in 0..100000 {
 //|         auto const val = tr_rand_int(100U);
         let val = tr_rand_int(100u32);
 //|         EXPECT_LE(0U, val);
@@ -404,7 +404,7 @@ TEST!(Crypto, random, {
 //|         EXPECT_LT(val, 100U);
         EXPECT_LT!(val, 100);
 //|     }
-    i += 1; } }
+}
 //| }
 });
 //|
@@ -443,7 +443,7 @@ TEST_P!(CryptoRandBufferTest, randBuf, |this| {
 //|
 //|     for (size_t i = 0; i < Iterations; ++i)
 //|     {
-    { let mut i: usize = 0; while i < (Iterations as usize) {
+    for _ in 0..(Iterations as usize) {
 //|         auto tmp = buf;
         let mut tmp = buf.clone();
 //|         tr_rand_buffer(std::data(tmp), std::size(tmp));
@@ -455,11 +455,11 @@ TEST_P!(CryptoRandBufferTest, randBuf, |this| {
 //|         buf = tmp;
         buf = tmp;
 //|     }
-    i = i.wrapping_add(1); } }
+}
 //|
 //|     for (size_t i = 0; i < Iterations; ++i)
 //|     {
-    { let mut i: usize = 0; while i < (Iterations as usize) {
+    for _ in 0..(Iterations as usize) {
 //|         auto tmp = buf;
         let mut tmp = buf.clone();
 //|         EXPECT_TRUE(tr_rand_buffer_crypto(std::data(tmp), std::size(tmp)));
@@ -471,11 +471,11 @@ TEST_P!(CryptoRandBufferTest, randBuf, |this| {
 //|         buf = tmp;
         buf = tmp;
 //|     }
-    i = i.wrapping_add(1); } }
+}
 //|
 //|     for (size_t i = 0; i < Iterations; ++i)
 //|     {
-    { let mut i: usize = 0; while i < (Iterations as usize) {
+    for _ in 0..(Iterations as usize) {
 //|         auto tmp = buf;
         let mut tmp = buf.clone();
 //|         tr_rand_buffer_std(std::data(tmp), std::size(tmp));
@@ -487,7 +487,7 @@ TEST_P!(CryptoRandBufferTest, randBuf, |this| {
 //|         buf = tmp;
         buf = tmp;
 //|     }
-    i = i.wrapping_add(1); } }
+}
 //| }
 });
 //|
@@ -519,16 +519,16 @@ TEST!(Crypto, base64, {
     const MaxBufSize: usize = 1024;
 //|     for (size_t i = 1; i <= MaxBufSize; ++i)
 //|     {
-    { let mut i: usize = 1; while i <= MaxBufSize {
+    for i in 1..=MaxBufSize {
 //|         auto buf = std::string{};
         let mut buf: Vec<u8> = Vec::new();
 //|         for (size_t j = 0; j < i; ++j)
 //|         {
-        { let mut j: usize = 0; while j < i {
+        for _ in 0..i {
 //|             buf += static_cast<char>(tr_rand_int(256U));
             buf.push(tr_rand_int(256u32) as u8);
 //|         }
-        j = j.wrapping_add(1); } }
+}
 //|         EXPECT_EQ(buf, tr_base64_decode(tr_base64_encode(buf)));
         EXPECT_EQ!(buf, tr_base64_decode(&tr_base64_encode(&buf)));
 //|
@@ -536,15 +536,15 @@ TEST!(Crypto, base64, {
         buf = Vec::new();
 //|         for (size_t j = 0; j < i; ++j)
 //|         {
-        { let mut j: usize = 0; while j < i {
+        for _ in 0..i {
 //|             buf += static_cast<char>(1U + tr_rand_int(255U));
             buf.push(1u32.wrapping_add(tr_rand_int(255u32)) as u8);
 //|         }
-        j = j.wrapping_add(1); } }
+}
 //|         EXPECT_EQ(buf, tr_base64_decode(tr_base64_encode(buf)));
         EXPECT_EQ!(buf, tr_base64_decode(&tr_base64_encode(&buf)));
 //|     }
-    i = i.wrapping_add(1); } }
+}
 //| }
 });
 

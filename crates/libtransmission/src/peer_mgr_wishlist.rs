@@ -98,23 +98,23 @@ impl Wishlist__Candidate {
     pub fn compare(&self, that: &Wishlist__Candidate) -> i32 {
         // prefer pieces closer to completion
         let val = tr_compare_3way(&self.unrequested.len(), &that.unrequested.len());
-        if val != 0 {
-            return val;
+        if val.is_ne() {
+            return val as i32;
         }
 
         // prefer higher priority
         let val = tr_compare_3way(&self.priority, &that.priority);
-        if val != 0 {
-            return -val;
+        if val.is_ne() {
+            return val.reverse() as i32;
         }
 
         // prefer rarer pieces
         let val = tr_compare_3way(&self.replication, &that.replication);
-        if val != 0 {
-            return val;
+        if val.is_ne() {
+            return val as i32;
         }
 
-        tr_compare_3way(&self.salt, &that.salt)
+        tr_compare_3way(&self.salt, &that.salt) as i32
     }
 }
 

@@ -301,50 +301,39 @@ fn b67_clients_formatters() {
 }
 const B67_CLIENT_NAMES: &str = "Transmission 2.94\nTransmission 4.0.0\nAdvanced Download Manager 1.2.3\nAres 1.2.3.4\nAres 1.2.3\nBitComet 1.02\nµTorrent 3.5.5\nµTorrent 3.5.5 (Beta)\nBitLet 0.0.0.1\n-ZZ9999-\nA123----\nS58B----\nT03A----\nBitTorrent 4.3.1\nburst! 1.2.3\n-aria2-x\na%01%02%FFhij.\n%01%02%03%04%05%06%07%08\nBitComet 1.02\nBitSpirit 1\nFlashGet 1.23\nlibtorrent (Rasterbar) 0.0.1\nXunlei 0.0.1.2\nQueen Bee 1.2.3\nO1-2-3--\nBits on Wheels 1.0.6\nPlus!  .12\n";
 
-// Platform: environment lookups. Tests run single-threaded (RUST_TEST_THREADS=1); the env is restored by the guard.
-struct EnvGuard(Vec<(&'static str, Option<std::ffi::OsString>)>);
-impl EnvGuard {
+// Platform: environment lookups. Uses the shared utils_test EnvGuard (process-wide re-entrant env lock, restores on drop).
+use super::utils_test::EnvGuard;
+
+struct EnvGuards(Vec<EnvGuard>);
+impl EnvGuards {
     fn set(vars: &[(&'static str, Option<&str>)]) -> Self {
-        let saved = vars
-            .iter()
-            .map(|(k, _)| (*k, std::env::var_os(k)))
-            .collect();
-        for (k, v) in vars {
-            // SAFETY: tests are single threaded; no other thread reads the environment concurrently
-            unsafe {
-                match v {
-                    Some(v) => std::env::set_var(k, v),
-                    None => std::env::remove_var(k),
-                }
-            }
-        }
-        EnvGuard(saved)
+        EnvGuards(
+            vars.iter()
+                .map(|(k, v)| match v {
+                    Some(v) => EnvGuard::set(k, v),
+                    None => EnvGuard::unset(k),
+                })
+                .collect(),
+        )
     }
 }
-impl Drop for EnvGuard {
+impl Drop for EnvGuards {
     fn drop(&mut self) {
-        for (k, v) in &self.0 {
-            // SAFETY: as in `set`
-            unsafe {
-                match v {
-                    Some(v) => std::env::set_var(k, v),
-                    None => std::env::remove_var(k),
-                }
-            }
-        }
+        // restore in reverse order of setting
+        while self.0.pop().is_some() {}
     }
 }
 
 #[test]
 fn b67_platform_config_dir_env() {
-    let _g = EnvGuard::set(&[
+    let _g = EnvGuards::set(&[
         ("TRANSMISSION_HOME", Some("/th")),
         ("XDG_CONFIG_HOME", Some("/xc")),
         ("HOME", Some("/hm")),
     ]);
     assert_eq!(tr_getDefaultConfigDir(b"app"), b"/th");
     drop(_g);
-    let _g = EnvGuard::set(&[
+    let _g = EnvGuards::set(&[
         ("TRANSMISSION_HOME", Some("")),
         ("XDG_CONFIG_HOME", Some("/xc")),
         ("HOME", Some("/hm")),
@@ -352,7 +341,7 @@ fn b67_platform_config_dir_env() {
     assert_eq!(tr_getDefaultConfigDir(b"app"), b"/xc/app");
     assert_eq!(tr_getDefaultConfigDir(b""), b"/xc/Transmission");
     drop(_g);
-    let _g = EnvGuard::set(&[
+    let _g = EnvGuards::set(&[
         ("TRANSMISSION_HOME", None),
         ("XDG_CONFIG_HOME", Some("")),
         ("HOME", Some("/hm")),
@@ -370,21 +359,21 @@ fn b67_platform_web_client_dir_env() {
     let data = tmp.join("data");
     let nul = std::ptr::null();
     {
-        let _g = EnvGuard::set(&[
+        let _g = EnvGuards::set(&[
             ("CLUTCH_HOME", Some("/clutch")),
             ("TRANSMISSION_WEB_HOME", Some("/web")),
         ]);
         assert_eq!(tr_getWebClientDir(nul), b"/clutch");
     }
     {
-        let _g = EnvGuard::set(&[
+        let _g = EnvGuards::set(&[
             ("CLUTCH_HOME", Some("")),
             ("TRANSMISSION_WEB_HOME", Some("/web")),
         ]);
         assert_eq!(tr_getWebClientDir(nul), b"/web");
     }
     {
-        let _g = EnvGuard::set(&[
+        let _g = EnvGuards::set(&[
             ("CLUTCH_HOME", None),
             ("TRANSMISSION_WEB_HOME", None),
             ("XDG_DATA_HOME", Some(data.to_str().unwrap())),
@@ -395,7 +384,7 @@ fn b67_platform_web_client_dir_env() {
     {
         // XDG_DATA_HOME unset: falls back to $HOME/.local/share, then XDG_DATA_DIRS entries (stripped, empty skipped)
         let home = tmp.join("home");
-        let _g = EnvGuard::set(&[
+        let _g = EnvGuards::set(&[
             ("CLUTCH_HOME", None),
             ("TRANSMISSION_WEB_HOME", None),
             ("XDG_DATA_HOME", None),
@@ -412,7 +401,7 @@ fn b67_platform_web_client_dir_env() {
         assert_eq!(tr_getWebClientDir(nul), want.as_bytes());
     }
     {
-        let _g = EnvGuard::set(&[
+        let _g = EnvGuards::set(&[
             ("CLUTCH_HOME", None),
             ("TRANSMISSION_WEB_HOME", None),
             ("XDG_DATA_HOME", Some("/nonexistent-b67")),
@@ -423,4 +412,103 @@ fn b67_platform_web_client_dir_env() {
         assert!(r.is_empty() || r.ends_with(b"/transmission/public_html"));
     }
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+// tr_compare_3way and the compare functions that call it: the exact -1/0/1 results, including the incomparable (NaN) case
+#[test]
+fn b67_compare_3way_values() {
+    assert_eq!(tr_compare_3way(&1, &2) as i32, -1);
+    assert_eq!(tr_compare_3way(&2, &1) as i32, 1);
+    assert_eq!(tr_compare_3way(&2, &2) as i32, 0);
+    assert_eq!(tr_compare_3way(&false, &true) as i32, -1);
+    assert_eq!(tr_compare_3way(&true, &false) as i32, 1);
+    assert_eq!(tr_compare_3way(&true, &true) as i32, 0);
+    assert_eq!(tr_compare_3way(&1.5f64, &2.5f64) as i32, -1);
+    assert_eq!(tr_compare_3way(&f64::NAN, &1.0) as i32, 0);
+    assert_eq!(tr_compare_3way(&1.0, &f64::NAN) as i32, 0);
+    assert_eq!(
+        tr_compare_3way(&"a".to_string(), &"b".to_string()) as i32,
+        -1
+    );
+    assert_eq!(tr_compare_3way(&usize::MAX, &0usize) as i32, 1);
+}
+
+#[test]
+fn b67_compare_callers_values() {
+    use crate::net::*;
+    let a4 = tr_address::from_string(b"10.0.0.1").unwrap();
+    let b4 = tr_address::from_string(b"10.0.0.2").unwrap();
+    let a6 = tr_address::from_string(b"::1").unwrap();
+    let b6 = tr_address::from_string(b"::2").unwrap();
+    assert_eq!(a4.compare(&a4), 0);
+    assert_eq!(a4.compare(&b4), -1);
+    assert_eq!(b4.compare(&a4), 1);
+    assert_eq!(a4.compare(&a6), -1);
+    assert_eq!(a6.compare(&a4), 1);
+    assert_eq!(a6.compare(&b6), -1);
+    assert_eq!(b6.compare(&a6), 1);
+    let s = |a: &tr_address, p: u16| tr_socket_address::new__2(a, tr_port::from_host(p));
+    assert_eq!(s(&a4, 1).compare(&s(&a4, 1)), 0);
+    assert_eq!(s(&a4, 1).compare(&s(&a4, 2)), -1);
+    assert_eq!(s(&a4, 2).compare(&s(&a4, 1)), 1);
+    assert_eq!(s(&a4, 9).compare(&s(&b4, 1)), -1);
+    assert_eq!(s(&b6, 1).compare(&s(&a4, 9)), 1);
+}
+
+#[test]
+fn b67_compare_failed_values() {
+    use crate::announcer_common::*;
+    let mut results = Vec::new();
+    for lc in [false, true] {
+        for lt in [false, true] {
+            for le in [false, true] {
+                for rc in [false, true] {
+                    for rt in [false, true] {
+                        for re in [false, true] {
+                            let mk = |c: bool, t: bool, e: bool| {
+                                let mut r = tr_announce_response::default();
+                                r.did_connect = c;
+                                r.did_timeout = t;
+                                r.errmsg = if e { b"x".to_vec() } else { Vec::new() };
+                                r
+                            };
+                            results.push(tr_announce_response::compare_failed(
+                                &mk(lc, lt, le),
+                                &mk(rc, rt, re),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let s: String = results.iter().map(|v| format!("{v},")).collect();
+    assert_eq!(s, B67_COMPARE_FAILED, "{s}");
+}
+const B67_COMPARE_FAILED: &str = "0,-1,1,1,-1,-1,-1,-1,1,0,1,1,-1,-1,-1,-1,-1,-1,0,-1,-1,-1,-1,-1,-1,-1,1,0,-1,-1,-1,-1,1,1,1,1,0,-1,1,1,1,1,1,1,1,0,1,1,1,1,1,1,-1,-1,0,-1,1,1,1,1,-1,-1,1,0,";
+
+#[test]
+fn b67_wishlist_candidate_compare_values() {
+    use crate::peer_mgr_wishlist::*;
+    use crate::transmission::{tr_block_span_t, tr_priority_t};
+    use std::cmp::Reverse;
+    let mk = |unreq: &[u32], priority: i8, replication: usize, salt: u32| Wishlist__Candidate {
+        piece: 0,
+        block_span: tr_block_span_t::default(),
+        raw_block_span: tr_block_span_t::default(),
+        unrequested: unreq.iter().map(|&b| Reverse(b as _)).collect(),
+        replication,
+        priority: tr_priority_t(priority),
+        salt: salt as _,
+    };
+    let base = mk(&[1, 2], 0, 3, 5);
+    assert_eq!(base.compare(&mk(&[1, 2], 0, 3, 5)), 0);
+    assert_eq!(base.compare(&mk(&[1, 2, 3], 0, 3, 5)), -1);
+    assert_eq!(mk(&[1, 2, 3], 0, 3, 5).compare(&base), 1);
+    assert_eq!(base.compare(&mk(&[1, 2], 1, 3, 5)), 1);
+    assert_eq!(mk(&[1, 2], 1, 3, 5).compare(&base), -1);
+    assert_eq!(base.compare(&mk(&[1, 2], 0, 4, 5)), -1);
+    assert_eq!(mk(&[1, 2], 0, 4, 5).compare(&base), 1);
+    assert_eq!(base.compare(&mk(&[1, 2], 0, 3, 6)), -1);
+    assert_eq!(mk(&[1, 2], 0, 3, 6).compare(&base), 1);
 }

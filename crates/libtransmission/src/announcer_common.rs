@@ -247,9 +247,9 @@ impl tr_announce_response {
 //|         {
 {
     let mut val = tr_compare_3way(&lhs.did_connect, &rhs.did_connect);
-    if val != 0 {
+    if val.is_ne() {
 //|             return val;
-return val;
+return val as i32;
 //|         }
 }
 }
@@ -258,16 +258,16 @@ return val;
 //|         {
 {
     let mut val = tr_compare_3way(&lhs.did_timeout, &rhs.did_timeout);
-    if val != 0 {
+    if val.is_ne() {
 //|             return -val;
-return -val;
+return val.reverse() as i32;
 //|         }
 }
 }
 //|
 //|         // Non-empty error message most likely means we reached the tracker
 //|         return -tr_compare_3way(std::empty(lhs.errmsg), std::empty(rhs.errmsg));
-return -tr_compare_3way(&lhs.errmsg.is_empty(), &rhs.errmsg.is_empty());
+return tr_compare_3way(&lhs.errmsg.is_empty(), &rhs.errmsg.is_empty()).reverse() as i32;
 //|     }
 }
 }

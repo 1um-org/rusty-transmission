@@ -65,12 +65,10 @@ fn main_body(argv: &[Vec<u8>]) -> i32 {
 //|         for (int i = 3; i < argc; ++i)
 //|         {
         {
-            let mut i: usize = 3;
-            while i < argv.len() {
+            for i in 3..argv.len() {
 //|             fmt::print(out, "{:s}\n", argv[i]);
                 let _ = out.as_mut().unwrap().write_all(&bformat!("{}\n", B(&argv[i])));
 //|         }
-                i += 1;
             }
         }
 //|     }
@@ -80,12 +78,10 @@ fn main_body(argv: &[Vec<u8>]) -> i32 {
 //|         for (int i = 3; i < argc; ++i)
 //|         {
         {
-            let mut i: usize = 3;
-            while i < argv.len() {
+            for i in 3..argv.len() {
 //|             fmt::print(out, "{:s}\n", tr_env_get_string(argv[i], "<null>"));
                 let _ = out.as_mut().unwrap().write_all(&bformat!("{}\n", B(&tr_env_get_string(&argv[i], b"<null>"))));
 //|         }
-                i += 1;
             }
         }
 //|     }
