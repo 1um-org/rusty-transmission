@@ -530,30 +530,28 @@ impl StopsCompare {
 //|     // NOLINTBEGIN(readability-redundant-casting)
 //|     [[nodiscard]] constexpr auto operator()(tr_announce_request const& one, tr_announce_request const& two) const noexcept
 //|     {
-impl StopsCompare {
-    pub fn operator_call(&self, one: &tr_announce_request, two: &tr_announce_request) -> bool {
 //|         return compare(one, two) < 0;
-        return Self::compare(one, two) < 0;
 //|     }
-    } }
 //|     // NOLINTEND(readability-redundant-casting)
 //| };
 struct StopsCompare;
 
-impl PartialEq for tr_announce_request {
+// [gap: Rust-only] RS-07: the key of the `stops_` set (upstream: `std::set<tr_announce_request, StopsCompare>`); orders requests by StopsCompare::compare without giving tr_announce_request itself an Ord
+struct StopKey(tr_announce_request);
+impl PartialEq for StopKey {
     fn eq(&self, that: &Self) -> bool {
-        StopsCompare::compare(self, that) == 0
+        StopsCompare::compare(&self.0, &that.0) == 0
     }
 }
-impl Eq for tr_announce_request {}
-impl PartialOrd for tr_announce_request {
+impl Eq for StopKey {}
+impl PartialOrd for StopKey {
     fn partial_cmp(&self, that: &Self) -> Option<std::cmp::Ordering> {
         Some(self.cmp(that))
     }
 }
-impl Ord for tr_announce_request {
+impl Ord for StopKey {
     fn cmp(&self, that: &Self) -> std::cmp::Ordering {
-        StopsCompare::compare(self, that).cmp(&0)
+        StopsCompare::compare(&self.0, &that.0).cmp(&0)
     }
 }
 
@@ -876,7 +874,7 @@ impl tr_announcer_impl {
         for stop in stops {
 //|             announce(stop, [](tr_announce_response const& /*response*/) {});
             // SAFETY: this is the live announcer; announce takes the raw receiver
-            unsafe { Self::announce(this, &stop, Some(Box::new(|_response: &tr_announce_response| {}))); }
+            unsafe { Self::announce(this, &stop.0, Some(Box::new(|_response: &tr_announce_response| {}))); }
 //|         }
         }
 //|
@@ -910,7 +908,7 @@ impl tr_announcer_impl {
 #[repr(C)]
 pub struct tr_announcer_impl {
     is_shutting_down_: bool,
-    stops_: std::collections::BTreeSet<tr_announce_request>,
+    stops_: std::collections::BTreeSet<StopKey>,
     upkeep_timer_: Option<Box<dyn Timer>>,
     scrape_info_: std::collections::BTreeMap<tr_interned_string, Box<tr_scrape_info>>,
     // [gap: Rust-only] RW-20 rest: the per-torrent announcer state, keyed by torrent id (upstream: `tr_torrent::torrent_announcer`, a raw pointer owned by the announcer)
@@ -2805,7 +2803,7 @@ for tier in ta.tiers.iter() {
 if tier.isRunning && tier.lastAnnounceSucceeded {
 //|             stops_.emplace(create_announce_request(this, tor, &tier, TR_ANNOUNCE_EVENT_STOPPED));
 let req = announce_helpers::create_announce_request(self, tor_ref, tier, TR_ANNOUNCE_EVENT_STOPPED);
-self.stops_.insert(req);
+self.stops_.insert(StopKey(req));
 //|         }
 }
 //|     }

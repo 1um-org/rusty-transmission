@@ -28,3 +28,10 @@ Removed: 3 `primary_ip` lets, `row_` field+init, 2 `Default` impls blocks x3 (co
 
 ## Tests
 check --workspace --all-targets, clippy -D warnings, fmt --check: clean. `cargo test -p libtransmission --lib` (container): rs07_golden 10, announce 99 (1 ignored, pre-existing), announcer_http 2, announce_list 42, bug40 6, rw20 9; all pass. `git diff 07a54259 | grep '^[-+] *//[|@]'` empty. No DEV row needed.
+
+## Part 2: announcer.rs items (after RW-20 fix1)
+- `StopKey(tr_announce_request)` newtype, the key of `tr_announcer_impl::stops_` (`BTreeSet<StopKey>`); `PartialEq/Eq/PartialOrd/Ord` moved from `tr_announce_request` to `StopKey` (same `StopsCompare::compare` ordering), so the request type itself no longer has a hidden ordering. `flushCloseMessages` announces `&stop.0`.
+- `StopsCompare::operator_call` removed: no caller in the tree, the struct is private (not public API). Only the Rust lines went; the `//|` comment lines of the C++ `operator()` are unchanged.
+- `row_`: no such item in announcer.rs (only `response.row_count` fields of the transport structs); nothing to do.
+- Skipped: `-1` -> Option (needs rpcimpl.rs, track A).
+- Unsafe announcer.rs: 82 before, 82 after (removed 0, moved 0 in this part). Behaviour unchanged.
