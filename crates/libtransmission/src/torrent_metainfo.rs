@@ -379,17 +379,15 @@ impl tr_torrent_metainfo {
 //|     enum class BasenameFormat : uint8_t
 //|     {
 //|         Hash,
-impl tr_torrent_metainfo__BasenameFormat {
-    pub const Hash: tr_torrent_metainfo__BasenameFormat = tr_torrent_metainfo__BasenameFormat(0);
-}
 //|         NameAndPartialHash
-impl tr_torrent_metainfo__BasenameFormat {
-    pub const NameAndPartialHash: tr_torrent_metainfo__BasenameFormat = tr_torrent_metainfo__BasenameFormat(tr_torrent_metainfo__BasenameFormat::Hash.0 + 1);
-}
 //|     };
-#[repr(transparent)]
+#[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct tr_torrent_metainfo__BasenameFormat(pub u8);
+pub enum tr_torrent_metainfo__BasenameFormat {
+    #[default]
+    Hash = 0,
+    NameAndPartialHash = 1,
+}
 //|
 //|     [[nodiscard]] static std::string make_filename(
 //|         std::string_view dirname,
@@ -443,7 +441,6 @@ impl tr_torrent_metainfo {
 //|     bool is_v2_ = false;
 // [no-equivalent: field; see struct tr_torrent_metainfo below]
 //| };
-#[repr(C)]
 #[derive(Clone)]
 pub struct tr_torrent_metainfo {
     pub base: tr_magnet_metainfo,
@@ -1120,12 +1117,17 @@ impl tr_torrent_metainfo {
     }
 }
 impl tr_torrent_metainfo {
+    /// The legacy (name + partial hash) and current (hash) file names, in that order.
+    fn legacy_and_current_filenames(dirname: &[u8], name: &[u8], info_hash_string: &[u8], suffix: &[u8]) -> [Vec<u8>; 2] {
+        [tr_torrent_metainfo__BasenameFormat::NameAndPartialHash, tr_torrent_metainfo__BasenameFormat::Hash].map(|format| tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, format, suffix))
+    }
+}
+impl tr_torrent_metainfo {
     pub fn migrate_file(dirname: &[u8], name: &[u8], info_hash_string: &[u8], suffix: &[u8]) -> bool {
-        let old_filename = tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, tr_torrent_metainfo__BasenameFormat::NameAndPartialHash, suffix);
+        let [old_filename, new_filename] = tr_torrent_metainfo::legacy_and_current_filenames(dirname, name, info_hash_string, suffix);
         if !tr_sys_path_exists__2(&old_filename, None) {
             return false;
         }
-        let new_filename = tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, tr_torrent_metainfo__BasenameFormat::Hash, suffix);
         if tr_sys_path_exists__2(&new_filename, None) {
             tr_sys_path_remove__2(&old_filename, None);
             return false;
@@ -1143,9 +1145,49 @@ impl tr_torrent_metainfo {
 }
 impl tr_torrent_metainfo {
     pub fn remove_file(dirname: &[u8], name: &[u8], info_hash_string: &[u8], suffix: &[u8]) {
-        let mut filename = tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, tr_torrent_metainfo__BasenameFormat::NameAndPartialHash, suffix);
-        tr_sys_path_remove__2(&filename, None);
-        filename = tr_torrent_metainfo::make_filename(dirname, name, info_hash_string, tr_torrent_metainfo__BasenameFormat::Hash, suffix);
-        tr_sys_path_remove__2(&filename, None);
+        for filename in tr_torrent_metainfo::legacy_and_current_filenames(dirname, name, info_hash_string, suffix) {
+            tr_sys_path_remove__2(&filename, None);
+        }
+    }
+}
+#[cfg(test)]
+mod basename_format_tests {
+    use super::*;
+
+    const HASH: &[u8] = b"0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn make_filename_per_format() {
+        let m = |d: &[u8], f| tr_torrent_metainfo::make_filename(d, b"nm", HASH, f, b".torrent");
+        assert_eq!(m(b"", tr_torrent_metainfo__BasenameFormat::Hash), b"0123456789abcdef0123456789abcdef01234567.torrent".to_vec());
+        assert_eq!(m(b"/d", tr_torrent_metainfo__BasenameFormat::Hash), b"/d/0123456789abcdef0123456789abcdef01234567.torrent".to_vec());
+        assert_eq!(m(b"", tr_torrent_metainfo__BasenameFormat::NameAndPartialHash), b"nm.0123456789abcdef.torrent".to_vec());
+        assert_eq!(m(b"/d", tr_torrent_metainfo__BasenameFormat::NameAndPartialHash), b"/d/nm.0123456789abcdef.torrent".to_vec());
+        assert_eq!(tr_torrent_metainfo__BasenameFormat::Hash as u8, 0);
+        assert_eq!(tr_torrent_metainfo__BasenameFormat::NameAndPartialHash as u8, 1);
+    }
+
+    #[test]
+    fn migrate_and_remove_files() {
+        let dir = std::env::temp_dir().join(format!("b65-bf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let d = dir.to_str().unwrap().as_bytes().to_vec();
+        let old = dir.join("nm.0123456789abcdef.torrent");
+        let new = dir.join("0123456789abcdef0123456789abcdef01234567.torrent");
+        // nothing to migrate
+        assert!(!tr_torrent_metainfo::migrate_file(&d, b"nm", HASH, b".torrent"));
+        // old only: renamed
+        std::fs::write(&old, b"x").unwrap();
+        assert!(tr_torrent_metainfo::migrate_file(&d, b"nm", HASH, b".torrent"));
+        assert!(!old.exists() && new.exists());
+        // both: old removed, false
+        std::fs::write(&old, b"y").unwrap();
+        assert!(!tr_torrent_metainfo::migrate_file(&d, b"nm", HASH, b".torrent"));
+        assert!(!old.exists() && new.exists());
+        // remove_file removes both forms
+        std::fs::write(&old, b"z").unwrap();
+        tr_torrent_metainfo::remove_file(&d, b"nm", HASH, b".torrent");
+        assert!(!old.exists() && !new.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

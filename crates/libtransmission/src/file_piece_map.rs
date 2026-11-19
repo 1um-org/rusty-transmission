@@ -1,5 +1,4 @@
 use crate::*;
-use std::ffi::{c_char, c_void};
 //@ upstream: libtransmission/file-piece-map.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -256,10 +255,8 @@ pub struct tr_files_wanted {
 // [no-equivalent: replaced library small]
 //|
 //| #include "libtransmission/transmission.h"
-use crate::transmission::*;
 //|
 //| #include "libtransmission/bitfield.h"
-use crate::bitfield::*;
 //| #include "libtransmission/block-info.h"
 use crate::block_info::*;
 //| #include "libtransmission/file-piece-map.h"
@@ -623,10 +620,8 @@ let end = end_file;
 //|         {
 { let it: Option<usize> = {
     let mut best: usize = begin;
-    let mut i: usize = begin;
-    while i < end {
+    for i in begin..end {
         if self.priorities_[i] > self.priorities_[best] { best = i; }
-        i = i.wrapping_add(1);
     }
     if begin < end { Some(best) } else { None }
 };

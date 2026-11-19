@@ -396,21 +396,16 @@ fn parseHash(sv: &[u8]) -> Option<tr_sha1_digest_t> {
 //|
 //|     if (auto const hash = tr_sha1_from_string(sv); hash)
 //|     {
-    { let hash = tr_sha1_from_string(sv); if hash.is_some() {
+    // hex first, then base32 (upstream: two `if (hash) return hash;` blocks)
+    return tr_sha1_from_string(sv).or_else(|| parseBase32Hash(sv));
 //|         return hash;
-        return hash;
 //|     }
-    } }
 //|     if (auto const hash = parseBase32Hash(sv); hash)
 //|     {
-    { let hash = parseBase32Hash(sv); if hash.is_some() {
 //|         return hash;
-        return hash;
 //|     }
-    } }
 //|
 //|     return {};
-    return None;
 //| }
 }
 //|
@@ -543,7 +538,7 @@ impl tr_magnet_metainfo {
 //|     if (!parsed || parsed->scheme != "magnet"sv)
 //|     {
         // SAFETY: scheme points into magnet_link, which outlives this call, as upstream assumes.
-        if !parsed.is_some() || unsafe { &*parsed.as_ref().unwrap().scheme } != sv!("magnet") {
+        if parsed.is_none() || unsafe { &*parsed.as_ref().unwrap().scheme } != sv!("magnet") {
 //|         if (error != nullptr)
 //|         {
             if let Some(error) = error.as_deref_mut() {

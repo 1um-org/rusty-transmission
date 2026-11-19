@@ -466,7 +466,7 @@ impl tr_variant__Map {
     /// `(key bytes, child)` sorted by key bytes. Keys are unique by construction, so no tie-break is needed.
     pub fn sorted_entries(&self) -> Vec<(&[u8], &tr_variant)> {
         let mut entries: Vec<(&[u8], &tr_variant)> = self.iter_keys().map(|(key, child)| (key.bytes(), child)).collect();
-        entries.sort_unstable_by_key(|e| e.0);
+        entries.sort_by_key(|e| e.0);
         return entries;
     }
 }

@@ -594,7 +594,7 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>, f
     }
 //|     if (!info)
 //|     {
-    if !info.is_some() {
+    if info.is_none() {
 //|         return;
         return;
 //|     }
@@ -1059,10 +1059,8 @@ impl tr_metainfo_builder {
 //|         webseeds_vec.reserve(n_webseeds);
                 webseeds_vec.reserve(n_webseeds);
 //|         std::copy_n(std::cbegin(webseeds), n_webseeds, std::back_inserter(webseeds_vec));
-                let mut i: usize = 0;
-                while i < n_webseeds {
-                    webseeds_vec.push(tr_variant::new__2(webseeds[i].clone()));
-                    i += 1;
+                for webseed in &webseeds[..n_webseeds] {
+                    webseeds_vec.push(tr_variant::new__2(webseed.clone()));
                 }
 //|         top.try_emplace(TR_KEY_url_list, std::move(webseeds_vec));
                 top.try_emplace(TR_KEY_url_list, webseeds_vec);
@@ -1120,8 +1118,7 @@ impl tr_metainfo_builder {
 //|         for (tr_file_index_t i = 0U; i < n_files; ++i)
 //|         {
             {
-                let mut i: tr_file_index_t = 0;
-                while i < n_files {
+                for i in 0..n_files {
 //|             auto file_map = tr_variant::Map{ 2U };
                     let mut file_map = tr_variant__Map::new__2(2);
 //|             file_map.try_emplace(TR_KEY_length, file_size(i));
@@ -1154,7 +1151,6 @@ impl tr_metainfo_builder {
 //|             file_vec.emplace_back(std::move(file_map));
                     file_vec.push(tr_variant::new__2(file_map));
 //|         }
-                    i = i.wrapping_add(1);
                 }
             }
 //|

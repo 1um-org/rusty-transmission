@@ -441,30 +441,30 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //|
 //|     if (auto const& val = tm.comment(); !std::empty(val))
 //|     {
-    { let val = tm.comment(); if !val.is_empty() {
+    // the three optional text fields share one `if !empty { try_emplace }`
+    let mut put_nonempty = |key, val: &[u8]| {
+        if !val.is_empty() {
+            top.try_emplace(key, val);
+        }
+    };
+    put_nonempty(TR_KEY_comment, tm.comment().as_slice());
 //|         top.try_emplace(TR_KEY_comment, val);
         // [deviation: torrent_magnet.103]
-        top.try_emplace(TR_KEY_comment, val.as_slice());
 //|     }
-    } }
 //|
 //|     if (auto const& val = tm.source(); !std::empty(val))
 //|     {
-    { let val = tm.source(); if !val.is_empty() {
+    put_nonempty(TR_KEY_source, tm.source().as_slice());
 //|         top.try_emplace(TR_KEY_source, val);
         // [deviation: torrent_magnet.103]
-        top.try_emplace(TR_KEY_source, val.as_slice());
 //|     }
-    } }
 //|
 //|     if (auto const& val = tm.creator(); !std::empty(val))
 //|     {
-    { let val = tm.creator(); if !val.is_empty() {
+    put_nonempty(TR_KEY_created_by, tm.creator().as_slice());
 //|         top.try_emplace(TR_KEY_created_by, val);
         // [deviation: torrent_magnet.103]
-        top.try_emplace(TR_KEY_created_by, val.as_slice());
 //|     }
-    } }
 //|
 //|     if (auto const val = tm.date_created(); val != 0)
 //|     {

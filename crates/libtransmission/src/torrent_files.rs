@@ -475,7 +475,7 @@ fn is_folder(path: &[u8]) -> bool {
 //|     auto const info = tr_sys_path_get_info(path);
     let info = tr_sys_path_get_info(path, 0, None);
 //|     return info && info->isFolder();
-    return info.is_some() && info.as_ref().unwrap().isFolder();
+    return info.is_some_and(|i| i.isFolder());
 //| }
 }
 //|
@@ -544,7 +544,7 @@ fn depth_first_walk(path: &[u8], func: &mut dyn FnMut(&[u8]), max_depth: Option<
                 }
 //|
 //|                 depth_first_walk(tr_pathbuf{ path, '/', name }.c_str(), func, max_depth ? *max_depth - 1 : max_depth);
-                depth_first_walk(tr_pathbuf::new__2((&path, &b'/', name.as_slice())).sv(), func, if max_depth.is_some() { Some(max_depth.unwrap() - 1) } else { max_depth });
+                depth_first_walk(tr_pathbuf::new__2((&path, &b'/', name.as_slice())).sv(), func, max_depth.map(|d| d - 1));
 //|             }
             }
 //|
@@ -584,7 +584,7 @@ fn is_junk_file(filename: &[u8]) -> bool {
     const Files: [&[u8]; 3] = [sv!(".DS_Store"), sv!("Thumbs.db"), sv!("desktop.ini")];
 //|
 //|     return std::find(std::begin(Files), std::end(Files), base) != std::end(Files);
-    return Files.iter().position(|e| *e == base).is_some();
+    return Files.contains(&base);
 //| }
 }
 //|
@@ -986,7 +986,7 @@ fn is_unix_reserved_file(r#in: &[u8]) -> bool {
 //|     };
     const ReservedNames: [&[u8]; 2] = [sv!("."), sv!("..")];
 //|     return (std::find(std::begin(ReservedNames), std::end(ReservedNames), in) != std::end(ReservedNames));
-    return ReservedNames.iter().position(|e| *e == r#in).is_some();
+    return ReservedNames.contains(&r#in);
 //| }
 }
 //|
@@ -1038,7 +1038,7 @@ fn is_win32_reserved_file(r#in: &[u8]) -> bool {
     const ReservedNames: [&[u8]; 22] = [sv!("AUX"), sv!("CON"), sv!("NUL"), sv!("PRN"), sv!("COM1"), sv!("COM2"), sv!("COM3"), sv!("COM4"), sv!("COM5"), sv!("COM6"), sv!("COM7"), sv!("COM8"), sv!("COM9"), sv!("LPT1"), sv!("LPT2"), sv!("LPT3"), sv!("LPT4"), sv!("LPT5"), sv!("LPT6"), sv!("LPT7"), sv!("LPT8"), sv!("LPT9")];
 //|     if (std::find(std::begin(ReservedNames), std::end(ReservedNames), in_upper_sv) != std::end(ReservedNames))
 //|     {
-    if ReservedNames.iter().position(|e| *e == in_upper_sv).is_some() {
+    if ReservedNames.contains(&in_upper_sv) {
 //|         return true;
         return true;
 //|     }
