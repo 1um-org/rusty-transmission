@@ -1,0 +1,25 @@
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 31.89s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 14 tests
+test tests::bitfield_test::Bitfield_bitfields ... ok
+test tests::bitfield_test::Bitfield_bitwiseAnd ... ok
+test tests::bitfield_test::Bitfield_bitwiseOr ... ok
+test tests::bitfield_test::Bitfield_hasAllNone ... ok
+test tests::bitfield_test::Bitfield_intersects ... ok
+test tests::bitfield_test::Bitfield_invariantsBug05 ... ok
+test tests::bitfield_test::Bitfield_percent ... ok
+test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
+test tests::bitfield_test::Bitfield_setRaw ... ok
+assertion failed: self.bit_count_ == 0 || n <= self.bit_count_ (crates/libtransmission/src/bitfield.rs:655)
+test tests::bitfield_test::Bitfield_sliceApiBug49 ... ok
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694 bitfield --test-threads=4` (signal: 6, SIGABRT: process abort signal)

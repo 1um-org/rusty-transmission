@@ -903,7 +903,66 @@ TEST!(Bitfield, sliceApiBug49, {
     EXPECT_FALSE!(bf3.test(1));
     EXPECT_TRUE!(bf3.test(3));
 });
+
+// A63-BF: set_from_bool_slice must keep the invariants (debug TR_ASSERT tripped in difftest-peer bitfield mode)
+TEST!(Bitfield, setFromBoolsKeepsInvariantsA63BF, {
+    // more flags than bits: the excess is ignored
+    let mut bf = tr_bitfield::new(1);
+    let many = [true; 23];
+    bf.set_from_bool_slice(&many);
+    EXPECT_TRUE!(bf.is_valid());
+    EXPECT_EQ!(1usize, bf.count());
+    EXPECT_TRUE!(bf.has_all());
+
+    // rebuilding a has_all bitfield from flags must give the flags' count
+    let mut bf = tr_bitfield::new(8);
+    bf.set_has_all();
+    bf.set_from_bool_slice(&[true, false, true, false, false, false, false, false]);
+    EXPECT_TRUE!(bf.is_valid());
+    EXPECT_EQ!(2usize, bf.count());
+    EXPECT_FALSE!(bf.has_all());
+    EXPECT_TRUE!(bf.test(0));
+    EXPECT_FALSE!(bf.test(1));
+    EXPECT_TRUE!(bf.test(2));
+    EXPECT_FALSE!(bf.test(7));
+});
 fn bf_bytes_ptr() -> *const u8 {
     static BYTES: [u8; 3] = [0xff, 0xff, 0xff];
     BYTES.as_ptr()
 }
+
+// A63-BF2: set/unset past bit_count_ (any index on a zero-size bitfield) never move true_count_ out of [0, bit_count_]
+TEST!(Bitfield, setUnsetOutOfRangeKeepsCountsA63BF2, {
+    let mut bf = tr_bitfield::new(0);
+    bf.set_has_all();
+    bf.unset(5);
+    EXPECT_EQ!(0usize, bf.count());
+    EXPECT_TRUE!(bf.is_valid());
+
+    // a zero-size bitfield still grows on set(n, true) (upstream; magnet torrent Haves before the metainfo)
+    let mut bf = tr_bitfield::new(0);
+    bf.set(3, true);
+    EXPECT_EQ!(1usize, bf.count());
+    EXPECT_TRUE!(bf.test(3));
+
+    let mut bf = tr_bitfield::new(4);
+    bf.set_has_all();
+    bf.unset(9);
+    EXPECT_EQ!(4usize, bf.count());
+    bf.set(9, true);
+    EXPECT_EQ!(4usize, bf.count());
+    EXPECT_TRUE!(bf.is_valid());
+    // in-range behaviour unchanged
+    bf.unset(1);
+    EXPECT_EQ!(3usize, bf.count());
+    EXPECT_FALSE!(bf.test(1));
+});
+
+// A63-BF3: magnet-like zero-size bitfield: Haves before the metainfo grow it; a duplicate Have changes nothing
+TEST!(Bitfield, zeroSizeGrowthDuplicateHaveA63BF3, {
+    let mut bf = tr_bitfield::new(0);
+    bf.set(7, true);
+    bf.set(7, true);
+    EXPECT_TRUE!(bf.test(7));
+    EXPECT_EQ!(1usize, bf.count());
+});

@@ -1,0 +1,6 @@
+debug_vs_release_differ=6
+`cargo metadata` exited with an error: error: could not find `Cargo.toml` in `/dp/corpus/bitfield` or any parent directory
+
+This utility formats all bin and lib files of the current crate using rustfmt.
+
+Usage: cargo fmt [OPTIONS] [-- <rustfmt_options>...]

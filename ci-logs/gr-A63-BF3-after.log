@@ -1,0 +1,26 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.35s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/b34dbeec3814f694/out/libtransmission-b34dbeec3814f694)
+
+running 16 tests
+test tests::bitfield_test::Bitfield_bitfields ... ok
+test tests::bitfield_test::Bitfield_bitwiseAnd ... ok
+test tests::bitfield_test::Bitfield_bitwiseOr ... ok
+test tests::bitfield_test::Bitfield_hasAllNone ... ok
+test tests::bitfield_test::Bitfield_intersects ... ok
+test tests::bitfield_test::Bitfield_invariantsBug05 ... ok
+test tests::bitfield_test::Bitfield_percent ... ok
+test tests::bitfield_test::Bitfield_ctorFromFlagArray ... ok
+test tests::bitfield_test::Bitfield_setFromBoolsKeepsInvariantsA63BF ... ok
+test tests::bitfield_test::Bitfield_setRaw ... ok
+test tests::bitfield_test::Bitfield_setUnsetOutOfRangeKeepsCountsA63BF2 ... ok
+test tests::bitfield_test::Bitfield_zeroSizeGrowthDuplicateHaveA63BF3 ... ok
+test tests::bitfield_test::Bitfield_sliceApiBug49 ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_bitfield_payload_slice_path ... ok
+test tests::bitfield_test::Bitfield_count ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_have_all_and_bitfield_bytes ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 1175 filtered out; finished in 3.22s
+
+rc=0

@@ -807,7 +807,11 @@ impl tr_bitfield {
 impl tr_bitfield {
     // [no-equivalent: BUG-49 (A12-B1) slice form of set_from_bools, the safe API; the raw-pointer set_from_bools below delegates to it]
     pub fn set_from_bool_slice(&mut self, flags: &[bool]) {
+        // [deviation: bitfield.005] bits past bit_count_ are ignored (as set() and set_raw do), and a stale has_all state is dropped before the array is rebuilt
+        let flags: &[bool] = if self.bit_count_ > 0 && flags.len() > self.bit_count_ { &flags[..self.bit_count_] } else { flags };
         let n: usize = flags.len();
+        self.true_count_ = 0;
+        self.have_all_hint_ = false;
 //|     size_t true_count = 0;
         let mut true_count: usize = 0;
 //|
@@ -847,6 +851,12 @@ impl tr_bitfield {
 impl tr_bitfield {
     pub fn set(&mut self, nth: usize, value: bool) {
         if self.bit_count_ > 0 && nth >= self.bit_count_ { // [deviation: bitfield.002]
+            return;
+        }
+        // A63 BF3: clearing a bit while true_count_ is already 0 (zero-size bitfield holding the has_all hint and
+        // no array: unset(n) wrapped true_count_ 0 -> 2^64-1 in release, aborted in debug) is a no-op; growth of a
+        // zero-size bitfield by set(n, true) is kept as upstream. [deviation: bitfield.006]
+        if !value && self.true_count_ == 0 {
             return;
         }
 //|     if (test(nth) == value)
