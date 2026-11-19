@@ -32,16 +32,35 @@ static EVENTS: Mutex<Option<HashMap<usize, Vec<Ev>>>> = Mutex::new(None);
 fn record(peer: *mut (dyn tr_peer__virtual + 'static), ev: &tr_peer_event, data: *mut c_void) {
     let _ = peer;
     let e = match ev.r#type {
-        t if t == tr_peer_event__Type::ClientSentRequest => Ev::Sent { begin: ev.pieceIndex, len: ev.length },
+        t if t == tr_peer_event__Type::ClientSentRequest => Ev::Sent {
+            begin: ev.pieceIndex,
+            len: ev.length,
+        },
         t if t == tr_peer_event__Type::ClientGotPieceData => Ev::Piece(ev.length),
-        t if t == tr_peer_event__Type::ClientGotBlock => Ev::Block(ev.pieceIndex * 2 + ev.offset / 16384),
-        t if t == tr_peer_event__Type::ClientGotRej => Ev::Rej(ev.pieceIndex * 2 + ev.offset / 16384),
+        t if t == tr_peer_event__Type::ClientGotBlock => {
+            Ev::Block(ev.pieceIndex * 2 + ev.offset / 16384)
+        }
+        t if t == tr_peer_event__Type::ClientGotRej => {
+            Ev::Rej(ev.pieceIndex * 2 + ev.offset / 16384)
+        }
         t => Ev::Other(t.0),
     };
-    EVENTS.lock().unwrap().get_or_insert_with(HashMap::new).entry(data as usize).or_default().push(e);
+    EVENTS
+        .lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .entry(data as usize)
+        .or_default()
+        .push(e);
 }
 fn events(id: usize) -> Vec<Ev> {
-    EVENTS.lock().unwrap().as_ref().and_then(|m| m.get(&id)).cloned().unwrap_or_default()
+    EVENTS
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|m| m.get(&id))
+        .cloned()
+        .unwrap_or_default()
 }
 fn wait_for_events(id: usize, pred: impl Fn(&[Ev]) -> bool) -> Vec<Ev> {
     let end = Instant::now() + Duration::from_secs(20);
@@ -56,11 +75,23 @@ fn wait_for_events(id: usize, pred: impl Fn(&[Ev]) -> bool) -> Vec<Ev> {
 
 thread_local! { static WS: RefCell<Option<Box<dyn tr_webseed__virtual>>> = const { RefCell::new(None) }; }
 
-fn on_session<T: Send + 'static>(session: *mut tr_session, f: impl FnOnce() -> T + Send + 'static) -> T {
+fn on_session<T: Send + 'static>(
+    session: *mut tr_session,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> T {
     let (tx, rx) = mpsc::channel::<T>();
     // SAFETY: session is the live session of the fixture; the call blocks on rx below until the closure has run.
-    unsafe { tr_session::run_in_session_thread(session, move || { let _ = tx.send(f()); }, ()) };
-    rx.recv_timeout(Duration::from_secs(20)).expect("session thread did not run the closure")
+    unsafe {
+        tr_session::run_in_session_thread(
+            session,
+            move || {
+                let _ = tx.send(f());
+            },
+            (),
+        )
+    };
+    rx.recv_timeout(Duration::from_secs(20))
+        .expect("session thread did not run the closure")
 }
 
 struct Srv {
@@ -90,7 +121,15 @@ fn serve(mode: usize) -> Srv {
                 }
                 let head = String::from_utf8_lossy(&buf).to_string();
                 let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
-                let range = head.lines().find_map(|l| l.strip_prefix("Range: bytes=").or_else(|| l.strip_prefix("range: bytes="))).unwrap_or("0-0").trim().to_string();
+                let range = head
+                    .lines()
+                    .find_map(|l| {
+                        l.strip_prefix("Range: bytes=")
+                            .or_else(|| l.strip_prefix("range: bytes="))
+                    })
+                    .unwrap_or("0-0")
+                    .trim()
+                    .to_string();
                 r3.lock().unwrap().push((path, range.clone()));
                 if mode == 2 {
                     while g3.load(SeqCst) == 0 {
@@ -99,8 +138,17 @@ fn serve(mode: usize) -> Srv {
                 }
                 let (a, b) = range.split_once('-').unwrap();
                 let len = b.parse::<usize>().unwrap() - a.parse::<usize>().unwrap() + 1;
-                let status = if mode == 1 { "200 OK" } else { "206 Partial Content" };
-                let _ = s.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n").as_bytes());
+                let status = if mode == 1 {
+                    "200 OK"
+                } else {
+                    "206 Partial Content"
+                };
+                let _ = s.write_all(
+                    format!(
+                        "HTTP/1.1 {status}\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n"
+                    )
+                    .as_bytes(),
+                );
                 let _ = s.write_all(&vec![0u8; len]);
             });
         }
@@ -108,7 +156,12 @@ fn serve(mode: usize) -> Srv {
     Srv { port, ranges, gate }
 }
 
-fn start_webseed(this: &mut SessionTest, srv: &Srv, id: usize, spans: Vec<(u32, u32)>) -> (*mut tr_torrent, usize) {
+fn start_webseed(
+    this: &mut SessionTest,
+    srv: &Srv,
+    id: usize,
+    spans: Vec<(u32, u32)>,
+) -> (*mut tr_torrent, usize) {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
     let session = this.session_;
     let tor_addr = tor as usize;
@@ -117,94 +170,184 @@ fn start_webseed(this: &mut SessionTest, srv: &Srv, id: usize, spans: Vec<(u32, 
         let tor = tor_addr as *mut tr_torrent;
         tr_torrentStart(torr_mut(tor));
         let mut ws = tr_webseed::create(tor, &url, Some(record), id as *mut c_void).unwrap();
-        let spans: Vec<tr_block_span_t> = spans.iter().map(|&(begin, end)| tr_block_span_t { begin, end }).collect();
+        let spans: Vec<tr_block_span_t> = spans
+            .iter()
+            .map(|&(begin, end)| tr_block_span_t { begin, end })
+            .collect();
         tr_peer__virtual::request_blocks(&mut *ws, &spans);
         WS.with(|w| *w.borrow_mut() = Some(ws));
     });
     (tor, id)
 }
 
-TEST_F!(SessionTest, rw10WebseedFetchesBlocksAndCountsThroughput, |this| {
-    let srv = serve(0);
-    let (_tor, id) = start_webseed(this, &srv, 1001, vec![(0, 2)]);
-    let ev = wait_for_events(id, |e| e.iter().filter(|x| matches!(x, Ev::Block(_))).count() >= 2);
-    assert_eq!(ev[0], Ev::Sent { begin: 0, len: 32768 }.clone(), "{ev:?}");
-    let total: u32 = ev.iter().map(|e| if let Ev::Piece(n) = e { *n } else { 0 }).sum();
-    assert_eq!(total, 32768, "{ev:?}");
-    assert_eq!(ev.iter().filter(|e| **e == Ev::Block(0)).count(), 1, "{ev:?}");
-    assert_eq!(ev.iter().filter(|e| **e == Ev::Block(1)).count(), 1, "{ev:?}");
-    assert!(!ev.iter().any(|e| matches!(e, Ev::Rej(_) | Ev::Other(_))), "{ev:?}");
-    {
-        let r = srv.ranges.lock().unwrap();
-        assert_eq!(r.len(), 1);
-        assert!(r[0].0.ends_with("/files-filled-with-zeroes/1048576"), "{:?}", r[0]);
-        assert_eq!(r[0].1, "0-32767");
-    }
-    let session = this.session_;
-    on_session(session, || {
-        WS.with(|w| {
-            let w = w.borrow();
-            let ws = w.as_ref().unwrap();
-            // all blocks arrived: no request is active any more, and the transfer fed the download rate
-            assert_eq!(ws.active_req_count(TR_CLIENT_TO_PEER), 0);
-            assert!(ws.get_piece_speed(tr_time_msec(), TR_DOWN).base_quantity() > 0);
-            assert!(!ws.get_view().is_downloading);
+TEST_F!(
+    SessionTest,
+    rw10WebseedFetchesBlocksAndCountsThroughput,
+    |this| {
+        let srv = serve(0);
+        let (_tor, id) = start_webseed(this, &srv, 1001, vec![(0, 2)]);
+        let ev = wait_for_events(id, |e| {
+            e.iter().filter(|x| matches!(x, Ev::Block(_))).count() >= 2
         });
-        WS.with(|w| *w.borrow_mut() = None);
-    });
-});
-
-TEST_F!(SessionTest, rw10WebseedTaskSpansFilesAndJoinsTheLastBlock, |this| {
-    let srv = serve(0);
-    // blocks 63..65: the tail of file 0, then files 1 and 2, whose 4096 + 512 bytes make up the last block
-    let (_tor, id) = start_webseed(this, &srv, 1002, vec![(63, 65)]);
-    let ev = wait_for_events(id, |e| e.iter().filter(|x| matches!(x, Ev::Block(_))).count() >= 2);
-    assert_eq!(ev[0], Ev::Sent { begin: 31, len: 32768 }, "{ev:?}");
-    let total: u32 = ev.iter().map(|e| if let Ev::Piece(n) = e { *n } else { 0 }).sum();
-    assert_eq!(total, 16384 + 4096 + 512, "{ev:?}");
-    assert!(ev.contains(&Ev::Block(63)) && ev.contains(&Ev::Block(64)), "{ev:?}");
-    let r: Vec<String> = srv.ranges.lock().unwrap().iter().map(|(p, r)| format!("{} {r}", p.rsplit('/').next().unwrap())).collect();
-    let mut sorted = r.clone();
-    sorted.sort();
-    assert_eq!(sorted, vec!["1048576 1032192-1048575", "4096 0-4095", "512 0-511"], "{r:?}");
-    let session = this.session_;
-    on_session(session, || WS.with(|w| *w.borrow_mut() = None));
-});
-
-TEST_F!(SessionTest, rw10WebseedRejectionPublishesEveryBlockOfTheTask, |this| {
-    let srv = serve(1);
-    let (_tor, id) = start_webseed(this, &srv, 1003, vec![(0, 2)]);
-    let ev = wait_for_events(id, |e| e.iter().filter(|x| matches!(x, Ev::Rej(_))).count() >= 2);
-    assert_eq!(ev[0], Ev::Sent { begin: 0, len: 32768 }, "{ev:?}");
-    assert_eq!(ev.iter().filter(|e| **e == Ev::Rej(0)).count(), 1, "{ev:?}");
-    assert_eq!(ev.iter().filter(|e| **e == Ev::Rej(1)).count(), 1, "{ev:?}");
-    assert!(!ev.iter().any(|e| matches!(e, Ev::Block(_))), "{ev:?}");
-    let session = this.session_;
-    on_session(session, || {
-        WS.with(|w| {
-            let w = w.borrow();
-            assert_eq!(w.as_ref().unwrap().active_req_count(TR_CLIENT_TO_PEER), 0);
+        assert_eq!(
+            ev[0],
+            Ev::Sent {
+                begin: 0,
+                len: 32768
+            }
+            .clone(),
+            "{ev:?}"
+        );
+        let total: u32 = ev
+            .iter()
+            .map(|e| if let Ev::Piece(n) = e { *n } else { 0 })
+            .sum();
+        assert_eq!(total, 32768, "{ev:?}");
+        assert_eq!(
+            ev.iter().filter(|e| **e == Ev::Block(0)).count(),
+            1,
+            "{ev:?}"
+        );
+        assert_eq!(
+            ev.iter().filter(|e| **e == Ev::Block(1)).count(),
+            1,
+            "{ev:?}"
+        );
+        assert!(
+            !ev.iter().any(|e| matches!(e, Ev::Rej(_) | Ev::Other(_))),
+            "{ev:?}"
+        );
+        {
+            let r = srv.ranges.lock().unwrap();
+            assert_eq!(r.len(), 1);
+            assert!(
+                r[0].0.ends_with("/files-filled-with-zeroes/1048576"),
+                "{:?}",
+                r[0]
+            );
+            assert_eq!(r[0].1, "0-32767");
+        }
+        let session = this.session_;
+        on_session(session, || {
+            WS.with(|w| {
+                let w = w.borrow();
+                let ws = w.as_ref().unwrap();
+                // all blocks arrived: no request is active any more, and the transfer fed the download rate
+                assert_eq!(ws.active_req_count(TR_CLIENT_TO_PEER), 0);
+                assert!(ws.get_piece_speed(tr_time_msec(), TR_DOWN).base_quantity() > 0);
+                assert!(!ws.get_view().is_downloading);
+            });
+            WS.with(|w| *w.borrow_mut() = None);
         });
-        WS.with(|w| *w.borrow_mut() = None);
-    });
-});
-
-TEST_F!(SessionTest, rw10WebseedBanWhileATaskRunsDropsItsLateAnswer, |this| {
-    let srv = serve(2);
-    let (_tor, id) = start_webseed(this, &srv, 1004, vec![(0, 2)]);
-    let end = Instant::now() + Duration::from_secs(20);
-    while srv.ranges.lock().unwrap().is_empty() && Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(10));
     }
-    let session = this.session_;
-    on_session(session, || WS.with(|w| w.borrow_mut().as_mut().unwrap().ban()));
-    srv.gate.store(1, SeqCst);
-    std::thread::sleep(Duration::from_millis(700));
-    on_session(session, || ());
-    let ev = events(id);
-    assert_eq!(ev, vec![Ev::Sent { begin: 0, len: 32768 }], "no data, block or rejection event after the ban: {ev:?}");
-    on_session(session, || WS.with(|w| *w.borrow_mut() = None));
-});
+);
+
+TEST_F!(
+    SessionTest,
+    rw10WebseedTaskSpansFilesAndJoinsTheLastBlock,
+    |this| {
+        let srv = serve(0);
+        // blocks 63..65: the tail of file 0, then files 1 and 2, whose 4096 + 512 bytes make up the last block
+        let (_tor, id) = start_webseed(this, &srv, 1002, vec![(63, 65)]);
+        let ev = wait_for_events(id, |e| {
+            e.iter().filter(|x| matches!(x, Ev::Block(_))).count() >= 2
+        });
+        assert_eq!(
+            ev[0],
+            Ev::Sent {
+                begin: 31,
+                len: 32768
+            },
+            "{ev:?}"
+        );
+        let total: u32 = ev
+            .iter()
+            .map(|e| if let Ev::Piece(n) = e { *n } else { 0 })
+            .sum();
+        assert_eq!(total, 16384 + 4096 + 512, "{ev:?}");
+        assert!(
+            ev.contains(&Ev::Block(63)) && ev.contains(&Ev::Block(64)),
+            "{ev:?}"
+        );
+        let r: Vec<String> = srv
+            .ranges
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(p, r)| format!("{} {r}", p.rsplit('/').next().unwrap()))
+            .collect();
+        let mut sorted = r.clone();
+        sorted.sort();
+        assert_eq!(
+            sorted,
+            vec!["1048576 1032192-1048575", "4096 0-4095", "512 0-511"],
+            "{r:?}"
+        );
+        let session = this.session_;
+        on_session(session, || WS.with(|w| *w.borrow_mut() = None));
+    }
+);
+
+TEST_F!(
+    SessionTest,
+    rw10WebseedRejectionPublishesEveryBlockOfTheTask,
+    |this| {
+        let srv = serve(1);
+        let (_tor, id) = start_webseed(this, &srv, 1003, vec![(0, 2)]);
+        let ev = wait_for_events(id, |e| {
+            e.iter().filter(|x| matches!(x, Ev::Rej(_))).count() >= 2
+        });
+        assert_eq!(
+            ev[0],
+            Ev::Sent {
+                begin: 0,
+                len: 32768
+            },
+            "{ev:?}"
+        );
+        assert_eq!(ev.iter().filter(|e| **e == Ev::Rej(0)).count(), 1, "{ev:?}");
+        assert_eq!(ev.iter().filter(|e| **e == Ev::Rej(1)).count(), 1, "{ev:?}");
+        assert!(!ev.iter().any(|e| matches!(e, Ev::Block(_))), "{ev:?}");
+        let session = this.session_;
+        on_session(session, || {
+            WS.with(|w| {
+                let w = w.borrow();
+                assert_eq!(w.as_ref().unwrap().active_req_count(TR_CLIENT_TO_PEER), 0);
+            });
+            WS.with(|w| *w.borrow_mut() = None);
+        });
+    }
+);
+
+TEST_F!(
+    SessionTest,
+    rw10WebseedBanWhileATaskRunsDropsItsLateAnswer,
+    |this| {
+        let srv = serve(2);
+        let (_tor, id) = start_webseed(this, &srv, 1004, vec![(0, 2)]);
+        let end = Instant::now() + Duration::from_secs(20);
+        while srv.ranges.lock().unwrap().is_empty() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let session = this.session_;
+        on_session(session, || {
+            WS.with(|w| w.borrow_mut().as_mut().unwrap().ban())
+        });
+        srv.gate.store(1, SeqCst);
+        std::thread::sleep(Duration::from_millis(700));
+        on_session(session, || ());
+        let ev = events(id);
+        assert_eq!(
+            ev,
+            vec![Ev::Sent {
+                begin: 0,
+                len: 32768
+            }],
+            "no data, block or rejection event after the ban: {ev:?}"
+        );
+        on_session(session, || WS.with(|w| *w.borrow_mut() = None));
+    }
+);
 
 TEST_F!(SessionTest, rw10WebseedDropWhileATaskRunsIsQuiet, |this| {
     let srv = serve(2);
@@ -219,5 +362,12 @@ TEST_F!(SessionTest, rw10WebseedDropWhileATaskRunsIsQuiet, |this| {
     std::thread::sleep(Duration::from_millis(700));
     on_session(session, || ());
     let ev = events(id);
-    assert_eq!(ev, vec![Ev::Sent { begin: 0, len: 32768 }], "{ev:?}");
+    assert_eq!(
+        ev,
+        vec![Ev::Sent {
+            begin: 0,
+            len: 32768
+        }],
+        "{ev:?}"
+    );
 });

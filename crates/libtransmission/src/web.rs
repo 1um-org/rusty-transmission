@@ -112,7 +112,7 @@ pub struct tr_web__FetchOptions {
     /// maximum time to wait before timeout
     pub timeout_secs: seconds,
     /// called periodically by the web internals when data is received; runs on the curl thread (webseeds report to tr_bandwidth)
-    pub on_data_received: Option<Box<dyn FnMut(usize)>>,
+    pub on_data_received: Option<Box<dyn FnMut(usize) + Send>>,
     /// IP protocol to use when making the request
     pub ip_proto: tr_web__FetchOptions__IPProtocol,
 }
@@ -221,12 +221,8 @@ impl MediatorRef {
     }
 }
 
-/// A callback that the caller guarantees to be used from the curl thread only (webseed's, which captures a task pointer).
-struct CurlThreadCallback(Box<dyn FnMut(usize)>);
-// SAFETY: the callback is created before the task is queued, called only by the curl thread while the transfer runs and
-// dropped there with the transfer's state (a refused fetch drops it unrun on the caller's thread), as the raw closure was
-// when the Task lived in the Impl lists; the webseed task it points to outlives its fetch (webseed.rs contract, RW-10 types it).
-unsafe impl Send for CurlThreadCallback {}
+/// The data-received callback: called on the curl thread while the transfer runs.
+type DataReceivedFn = Box<dyn FnMut(usize) + Send>;
 
 struct Config {
     curl_verbose: bool,
@@ -249,7 +245,7 @@ struct Task {
     sndbuf: Option<i32>,
     rcvbuf: Option<i32>,
     timeout_secs: seconds,
-    on_data_received: Option<CurlThreadCallback>,
+    on_data_received: Option<DataReceivedFn>,
     ip_proto: tr_web__FetchOptions__IPProtocol,
     // BUG-15a (NW-B3): read from the mediator by `fetch` on the caller's thread, so that the curl thread never calls into the session for them
     proxy_url: Option<Vec<u8>>,
@@ -306,7 +302,7 @@ struct TransferState {
     speed_limit_tag: Option<i32>,
     sndbuf: Option<i32>,
     rcvbuf: Option<i32>,
-    on_data_received: Option<CurlThreadCallback>,
+    on_data_received: Option<DataReceivedFn>,
     body: Vec<u8>,
     /// the status code of the latest response head seen (0 until one arrives): CURLINFO_RESPONSE_CODE as the write callback needs it
     status: i64,
@@ -347,7 +343,7 @@ impl Handler for TaskHandler {
         t.body.extend_from_slice(data);
         tr_logAddTrace!(bformat!("wrote {} bytes to task {:p}'s buffer", bytes_used, t as *const TransferState));
         if let Some(cb) = t.on_data_received.as_mut() {
-            (cb.0)(bytes_used);
+            cb(bytes_used);
         }
         Ok(bytes_used)
     }
@@ -776,7 +772,7 @@ impl tr_web {
             sndbuf,
             rcvbuf,
             timeout_secs,
-            on_data_received: on_data_received.map(CurlThreadCallback),
+            on_data_received: on_data_received,
             ip_proto,
             proxy_url,
             bind_v4,
