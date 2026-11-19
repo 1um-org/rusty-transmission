@@ -58,6 +58,7 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 - Checkpoint docker-ci (D-649, D-652): when a track is idle and at least three cells have landed since the last docker-ci, one docker-ci on `port` both platforms; it counts as the batch docker-ci for every batch complete at that commit.
 - Every checkpoint and final docker-ci is followed by `scripts/amd64-tests.sh` (D-677).
 - Correctness first (user, 2026-11-19, D-690, D-692): every cell that changes Rust code runs the full `scripts/asan.sh test` in its cell gate, on its final rebased head; rc must be 0. A failure that passes on re-run is a finding: it is explained and given a home, never counted as a pass. Each unit gets a separate opus review before the gate.
+- Load (D-19000): the COORD writes the `uptime` load average at the start and end of each gate run into the gate record. A test that times out while the 1-minute load is above 20 is re-run once at a lower load and recorded as a load timeout with both figures; any other failure that passes on re-run stays a finding.
 
 ## Migrations and third-party C (user, 2026-11-19, D-695, D-697)
 - C code that we port to Rust ourselves is ported 1:1: the original C line above as a comment, and the library's own tests reused as far as possible. Applies to every new direct port and, through unit PORT-02, to the ports already done.
