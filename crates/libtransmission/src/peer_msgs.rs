@@ -403,9 +403,16 @@ pub trait tr_peerMsgs__virtual: tr_peer__virtual {
     fn socket_address(&self) -> tr_socket_address;
     fn set_choke(&mut self, peer_is_choked: bool);
     fn set_interested(&mut self, client_is_interested: bool);
-    fn pulse(&mut self);
+    // RW-15b: `pulse` is the raw entry `tr_peerMsgsImpl::pulse(this)` (it reaches peer-mgr, so no `&mut` of the peer may be
+    // live across it); the swarm reaches it through `as_msgs_impl`.
     fn on_torrent_got_metainfo(&mut self);
     fn on_piece_completed(&mut self, piece: tr_piece_index_t);
+    /// RW-15b: the object behind this handle, for the raw entries (`tr_peerMsgsImpl` is the only implementor; `create`
+    /// builds every peer). The `&mut` taken for the call ends when it returns.
+    fn as_msgs_impl(&mut self) -> *mut tr_peerMsgsImpl;
+    /// RW-15b: `maybe_cancel_block_request` for the swarm: writes the Cancel and returns the SentCancel event instead of
+    /// publishing it; the swarm handles the event once it is done walking its peers.
+    fn maybe_cancel_block_request_event(&mut self, block: tr_block_index_t) -> Option<tr_peer_event>;
 }
 //|
 //| /* @} */
@@ -1317,16 +1324,17 @@ impl tr_peerMsgsImpl {
 //|     void cancel_block_request(tr_block_index_t block)
 //|     {
 impl tr_peerMsgsImpl {
-    // RW-13b: the event goes to `q`; the caller publishes it once this borrow has ended.
-    fn cancel_block_request(&mut self, block: tr_block_index_t, q: &mut Steps) {
+    // RW-13b, RW-15b: returns the SentCancel event; the caller publishes it (or hands it to the swarm) once this borrow has ended.
+    fn cancel_block_request(&mut self, block: tr_block_index_t) -> tr_peer_event {
 //|         cancels_sent_to_peer.add(tr_time(), 1);
         self.base.base.cancels_sent_to_peer.add(tr_time(), 1);
 //|         active_requests.unset(block);
         self.base.base.active_requests.unset(block as usize);
 //|         publish(tr_peer_event::SentCancel(tor_.block_info(), block));
-        q.push(Step::Event(tr_peer_event::SentCancel(self.tor_ref().block_info(), block)));
+        let event = tr_peer_event::SentCancel(self.tor_ref().block_info(), block);
 //|         protocol_send_cancel(peer_request::from_block(tor_, block));
         self.protocol_send_cancel(&peer_request::from_block(self.tor_ref(), block));
+        event
 //|     }
     }
 }
@@ -1337,14 +1345,23 @@ impl tr_peerMsgsImpl {
     pub fn maybe_cancel_block_request(&mut self, block: tr_block_index_t) {
 //|         if (active_requests.test(block))
 //|         {
-        if self.base.base.active_requests.test(block as usize) {
 //|             cancel_block_request(block);
-            let mut q = Steps::new();
-            self.cancel_block_request(block, &mut q);
-            self.flush(q);
+        // RW-15b: one body with the swarm's form (`maybe_cancel_block_request_event`), published here
+        if let Some(event) = self.maybe_cancel_block_request_event(block) {
+            self.flush(vec![Step::Event(event)]);
 //|         }
         }
 //|     }
+    }
+}
+impl tr_peerMsgsImpl {
+    /// `maybe_cancel_block_request` without the publish: the SentCancel of the cancelled request is returned (RW-15b).
+    pub fn maybe_cancel_block_request_event(&mut self, block: tr_block_index_t) -> Option<tr_peer_event> {
+        if self.base.base.active_requests.test(block as usize) {
+            Some(self.cancel_block_request(block))
+        } else {
+            None
+        }
     }
 }
 //|
@@ -1996,14 +2013,17 @@ impl tr_peerMsgs__virtual for tr_peerMsgsImpl {
     fn set_interested(&mut self, client_is_interested: bool) {
         tr_peerMsgsImpl::set_interested(self, client_is_interested)
     }
-    fn pulse(&mut self) {
-        tr_peerMsgsImpl::pulse(self)
-    }
     fn on_torrent_got_metainfo(&mut self) {
         tr_peerMsgsImpl::on_torrent_got_metainfo(self)
     }
     fn on_piece_completed(&mut self, piece: tr_piece_index_t) {
         tr_peerMsgsImpl::on_piece_completed(self, piece)
+    }
+    fn as_msgs_impl(&mut self) -> *mut tr_peerMsgsImpl {
+        self
+    }
+    fn maybe_cancel_block_request_event(&mut self, block: tr_block_index_t) -> Option<tr_peer_event> {
+        tr_peerMsgsImpl::maybe_cancel_block_request_event(self, block)
     }
 }
 impl tr_peer__virtual for tr_peerMsgsImpl {
@@ -2396,6 +2416,9 @@ impl tr_peerMsgsImpl {
     }
 
     /// Runs the steps a `&mut self` entry point collected, once its own work is done and nothing of `self` is used after.
+    /// RW-15b: peer-mgr no longer reaches it (its pulse and its cancels use the raw `pulse` and
+    /// `maybe_cancel_block_request_event`); it serves the `&mut self` entries `request_blocks`, `maybe_cancel_block_request`
+    /// and `check_request_timeout` for a caller that holds the peer by `&mut` (the peer_msgs tests).
     fn flush(&mut self, steps: Steps) {
         if steps.is_empty() {
             return;
@@ -4414,24 +4437,30 @@ impl tr_peerMsgsImpl {
 //| void tr_peerMsgsImpl::pulse()
 //| {
 impl tr_peerMsgsImpl {
-    pub fn pulse(&mut self) {
+    // RW-15b: raw receiver (was `&mut self` turned into a raw pointer for maybe_send_block_requests): the pulse reaches
+    // peer-mgr (the swarm handles the SentCancel events of timed-out requests, the wishlist walks every peer of the swarm
+    // for the next requests), so no `&mut` of this peer is live across those calls; each own step takes a short `&mut`.
+    // SAFETY: `this` is a live tr_peerMsgsImpl that its swarm keeps alive for the call, with no reference to it live (D-088).
+    pub unsafe fn pulse(this: *mut Self) {
 //|     auto const now_sec = tr_time();
         let now_sec = tr_time();
 //|     auto const now_msec = tr_time_msec();
         let now_msec = tr_time_msec();
 //|
 //|     check_request_timeout(now_sec);
-        self.check_request_timeout(now_sec);
+        // the SentCancel events are published here, before the next requests are picked, as before
+        let mut q = Steps::new();
+        (*this).queue_check_request_timeout(now_sec, &mut q);
+        Self::run_steps(this, q);
 //|     update_desired_request_count();
-        self.update_desired_request_count();
+        (*this).update_desired_request_count();
 //|     maybe_send_block_requests();
         // [deviation: peer_msgs.460]
-        // SAFETY: self is live for the call; the raw receiver is used so no whole-object `&mut` is live across peer-mgr (D-089 R1).
-        unsafe { Self::maybe_send_block_requests(self as *mut Self) };
+        Self::maybe_send_block_requests(this);
 //|     maybe_send_metadata_requests(now_sec);
-        self.maybe_send_metadata_requests(now_sec);
+        (*this).maybe_send_metadata_requests(now_sec);
 //|     fill_output_buffer(now_sec, now_msec);
-        self.fill_output_buffer(now_sec, now_msec);
+        (*this).fill_output_buffer(now_sec, now_msec);
 //| }
     }
 }
@@ -4524,9 +4553,9 @@ impl tr_peerMsgsImpl {
 //| void tr_peerMsgsImpl::check_request_timeout(time_t const now)
 //| {
 impl tr_peerMsgsImpl {
-    pub fn check_request_timeout(&mut self, now: i64) {
-        // RW-13b: the SentCancel events are queued and published once the loop is done
-        let mut q = Steps::new();
+    // RW-13b: the SentCancel events are queued and published once the loop is done; RW-15b: by the caller (`pulse` runs
+    // them before it picks the next requests, `check_request_timeout` right after the loop)
+    fn queue_check_request_timeout(&mut self, now: i64, q: &mut Steps) {
 //|     std::sort(std::begin(request_timeouts_), std::end(request_timeouts_));
         self.request_timeouts_.sort_unstable_by(|a, b| a.cmp(b));
 //|
@@ -4564,7 +4593,7 @@ impl tr_peerMsgsImpl {
 //|         {
 //|             // request timed out, discard
 //|             cancel_block_request(block);
-                self.cancel_block_request(block, &mut q);
+                q.push(Step::Event(self.cancel_block_request(block)));
 //|             it = request_timeouts_.erase(it);
                 self.request_timeouts_.remove(it);
 //|             continue;
@@ -4576,8 +4605,15 @@ impl tr_peerMsgsImpl {
             it += 1;
 //|     }
         } }
-        self.flush(q);
 //| }
+    }
+}
+impl tr_peerMsgsImpl {
+    /// The timeout check for a caller that holds `&mut self` (tests); the swarm's pulse uses the queued form (RW-15b).
+    pub fn check_request_timeout(&mut self, now: i64) {
+        let mut q = Steps::new();
+        self.queue_check_request_timeout(now, &mut q);
+        self.flush(q);
     }
 }
 //|

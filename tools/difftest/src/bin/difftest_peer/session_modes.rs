@@ -471,7 +471,11 @@ pub fn do_msgs(s: &mut Session, d: &[u8], rec: &mut String) {
         on_session(s, move || {
             let g = st3.lock().unwrap();
             // SAFETY: msgs is live; this runs on the session thread.
-            unsafe { (*g.as_ref().unwrap().msgs.get_unsized()).pulse() };
+            unsafe {
+                libtransmission::peer_msgs::tr_peerMsgsImpl::pulse(
+                    (*g.as_ref().unwrap().msgs.get_unsized()).as_msgs_impl(),
+                )
+            };
         });
         settle(s, sp[0], sp[1], &mut out, &io_cell, 0);
     }

@@ -2766,17 +2766,20 @@ impl tr_swarm {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn maybe_send_cancel_request(peer: Option<&mut dyn tr_peer__virtual>, block: tr_block_index_t, muted: *const dyn tr_peer__virtual) {
+// RW-15b: the peer writes its Cancel and hands back its SentCancel event instead of publishing it; the swarm handles the
+// event once it is done walking its peers (`cancel_all_requests_for_block`).
+pub unsafe fn maybe_send_cancel_request(peer: Option<&mut dyn tr_peerMsgs__virtual>, block: tr_block_index_t, muted: *const dyn tr_peer__virtual) -> Option<tr_peer_event> {
 //|         if (peer != nullptr && peer != muted)
 //|         {
 if let Some(peer) = peer {
     // [deviation: peer_mgr.501]
-    if !std::ptr::addr_eq(peer as *const dyn tr_peer__virtual, muted) {
+    if !std::ptr::addr_eq(peer as *const dyn tr_peerMsgs__virtual, muted) {
 //|             peer->maybe_cancel_block_request(block);
-        peer.maybe_cancel_block_request(block);
+        return peer.maybe_cancel_block_request_event(block);
 //|         }
 } }
 //|     }
+None
 } }
 //|
 //|     void cancel_all_requests_for_block(tr_block_index_t block, tr_peer const* no_notify)
@@ -2785,18 +2788,32 @@ impl tr_swarm {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn cancel_all_requests_for_block(&mut self, block: tr_block_index_t, no_notify: *const dyn tr_peer__virtual) {
+// RW-15b: raw receiver and event drain. The peers do not publish their SentCancel while the swarm walks them (that
+// re-entered `peer_callback_bt`, which takes the swarm again, under the walk's borrow); their events are collected and
+// the swarm handles them after the walk, in peer order, as their callback would. Nothing reads the wishlist between
+// the cancels, so it gets the same calls in the same order, still before the caller's `on_got_block`.
+pub unsafe fn cancel_all_requests_for_block(s: *mut tr_swarm, block: tr_block_index_t, no_notify: *const dyn tr_peer__virtual) {
+let mut events: Vec<(*mut dyn tr_peerMsgs__virtual, tr_peer_event)> = Vec::new();
 //|         for (auto const& peer : peers)
 //|         {
-for peer in self.peers.iter() {
+// s is the live swarm (caller contract); the shared borrow of its peer list ends with the loop, and the peer calls in it
+// no longer reach the swarm
+for peer in (*s).peers.iter() {
 //|             maybe_send_cancel_request(peer.get(), block, no_notify);
     let peer_ptr: *mut dyn tr_peerMsgs__virtual = peer.get_unsized();
     // SAFETY: peer_ptr is a live peer of this swarm, as in upstream; a null pointer is passed on as None
-    let peer_base: Option<&mut dyn tr_peer__virtual> = if peer_ptr.is_null() { None } else { Some(unsafe { &mut *(peer_ptr as *mut dyn tr_peer__virtual) }) };
-    Self::maybe_send_cancel_request(peer_base, block, no_notify);
+    let peer_ref: Option<&mut dyn tr_peerMsgs__virtual> = if peer_ptr.is_null() { None } else { Some(unsafe { &mut *peer_ptr }) };
+    // the peer reference is live for the call and muted is only compared by address (caller contract)
+    if let Some(event) = Self::maybe_send_cancel_request(peer_ref, block, no_notify) {
+        events.push((peer_ptr, event));
+    }
 //|         }
 }
 //|     }
+for (peer, event) in events {
+    // the swarm is this peer's callback data, as `create_bit_torrent_peer` set it; no peer left the swarm since the walk
+    Self::peer_callback_bt(peer, &event, s as *mut c_void);
+}
 } }
 //|
 //|     void mark_all_upload_only_flag_dirty() noexcept
@@ -3080,7 +3097,7 @@ let tor = (*s).tor;
 //|                 auto const loc = tor->piece_loc(event.pieceIndex, event.offset);
 let loc = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 s->cancel_all_requests_for_block(loc.block, peer);
-(*s).cancel_all_requests_for_block(loc.block, peer);
+Self::cancel_all_requests_for_block(s, loc.block, peer);
 //|                 peer->blocks_sent_to_client.add(tr_time(), 1);
 (*peer).base_mut().blocks_sent_to_client.add(tr_time(), 1);
 //|                 peer->blame.set(loc.piece);
@@ -6277,8 +6294,9 @@ URBG.with(|urbg| shim::shuffle(&mut peers, &mut *urbg.borrow_mut()));
 //|     {
 for peer in peers {
 //|         peer->pulse();
-            // SAFETY: the peer is live in the swarm for this pulse, as upstream.
-            unsafe { (*peer).pulse() };
+            // SAFETY: the peer is live in the swarm for this pulse, as upstream; RW-15b: `pulse` takes the raw object, so no
+            // `&mut` of the peer is live while it reaches peer-mgr (the `&mut` of `as_msgs_impl` ends with that call).
+            unsafe { tr_peerMsgsImpl::pulse((*peer).as_msgs_impl()) };
 //|     }
 }
 //| }
