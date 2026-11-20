@@ -86,7 +86,16 @@ rust-project	358
 rust-project	359
 rust-project	360
 rust-project	361
-other	362"
+other	362
+other	363
+other	364
+other	365
+other	366
+harness-test	367
+harness-test	368
+harness-test	369
+harness-test	370
+other	371"
 summ() { awk '/^== /{c=$2; sub(/:$/,"",c); next} /^ *[0-9][0-9]* obj/{printf "%s\t%d\n", c, $3}' | sort; }
 got=$(echo "$out" | summ)
 want=$(echo "$exp" | sort)

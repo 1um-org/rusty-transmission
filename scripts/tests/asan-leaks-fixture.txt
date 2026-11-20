@@ -472,3 +472,66 @@ Direct leak of 362 byte(s) in 1 object(s) allocated from:
     #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
     #2 0x1002 in ??
     #3 0x1003 in libtransmission::tests::foo_test::leaky_body362 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 363
+Direct leak of 363 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <alloc::vec::Vec<u8> as libtransmission::benc::Encode>::encode
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body363 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 364
+Direct leak of 364 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <std::net::SocketAddr as libtransmission::net::ToTr>::to_tr ??:0
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body364 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 365
+Direct leak of 365 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <core::option::Option<&[u8]> as libtransmission::benc::BasicHandler>::m
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body365 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 366
+Direct leak of 366 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in ??:0
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body366 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 367
+Direct leak of 367 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <str as alloc::string::ToString>::to_string
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body367 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 368
+Direct leak of 368 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <[u8] as alloc::slice::hack::ConvertVec>::to_vec
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body368 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 369
+Direct leak of 369 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <&alloc::string::String as core::fmt::Display>::fmt
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body369 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 370
+Direct leak of 370 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <alloc::vec::Vec<u8> as core::clone::Clone>::clone
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body370 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19h 371
+Direct leak of 371 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <&libtransmission::benc::Widget as core::fmt::Debug>::fmt
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body371 /w/crates/libtransmission/src/tests/foo_test.rs:42:9

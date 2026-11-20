@@ -19,7 +19,29 @@ REC = re.compile(r'^(Direct|Indirect) leak of (\d+) byte\(s\) in (\d+) object\(s
 ALLOC_FWD = re.compile(r'(<.* as core::alloc::global::GlobalAlloc>::(alloc|alloc_zeroed|realloc|dealloc)\b|^(__rustc::)?__rust_(alloc|alloc_zeroed|realloc|dealloc)\w*|^__rdl_\w+|^__rg_\w+|^alloc::alloc::|^std::alloc::|^<std::alloc::)')
 # Rust std / allocator frames (HK-19g): skipped as allocator-forwarding even when the symbolizer gives no file (vec!/String/Box/HashMap
 # growth paths such as alloc::raw_vec::RawVecInner::try_allocate_in). Skipping only moves to the next frame; a name never makes a frame test.
-STD_FRAME = re.compile(r'^(<)?(alloc|core|std|hashbrown)::|^(__rustc::)?__rust_\w+|^__rdl_\w+|^__rg_\w+')
+STD_PLAIN = re.compile(r'^(alloc|core|std|hashbrown)::|^(__rustc::)?__rust_\w+|^__rdl_\w+|^__rg_\w+')
+STD_ROOT = re.compile(r'^(alloc|core|std|hashbrown)::')
+STD_PRIM = re.compile(r'^(str|bool|char|[iu](8|16|32|64|128|size)|f(32|64)|\[|\()')
+def is_std_frame(name):
+    """HK-19h: `<A as B>::m` is std only when the TRAIT B is std-rooted AND the Self type A is std-rooted or a primitive/ref/slice of
+    such; `<Vec<u8> as libtransmission::x::Trait>::m` is production code. `<A>::m` (no trait): A std-rooted."""
+    n = name.strip()
+    if not n.startswith('<'): return bool(STD_PLAIN.search(n))
+    d = 0; cut = -1; end = -1
+    for i, ch in enumerate(n):
+        if ch == '<': d += 1
+        elif ch == '>':
+            d -= 1
+            if d == 0: end = i; break
+        elif d == 1 and n.startswith(' as ', i) and cut < 0: cut = i
+    if end < 0: return False
+    a = n[1:cut] if cut >= 0 else n[1:end]
+    a = re.sub(r'^(&(mut |\'\w+ )?|\*(const|mut) )+', '', a)
+    if not (STD_ROOT.search(a) or (cut >= 0 and STD_PRIM.search(a))): return False
+    return STD_ROOT.search(n[cut + 4:end]) is not None if cut >= 0 else True
+def is_unknown_name(f):
+    fn = f[0].strip()
+    return fn in ('', '?') or fn.startswith('??') or f[1].startswith('??')
 # ---- test/production decision by FILE:LINE only (HK-19e, option 1). Frame NAMES are never parsed for this decision. ----
 # pure fixture / shim files: harness.
 FIXTURE_FILE = re.compile(r'(/src/shim/gtest\.rs$|/src/tests/test_fixtures\.rs$|/src/tests/fixtures/|/src/tests/mod\.rs$)')
@@ -373,7 +395,8 @@ def classify(fr):
         # unsafe side (HK-19r): an unsymbolized / file-less project-binary frame ahead of the first project frame may hide
         # the real allocating (production) frame: class `other`, which fails without an allow row
         for f in fr[:fr.index(first)]:
-            if ALLOC_FWD.search(f[0]) or STD_FRAME.search(f[0].strip()) or f[1].startswith(('/rustc/', '/usr/', '/lib')) or f[0] in LIBC_ALLOC:
+            if is_unknown_name(f): return 'other', f  # `??` / `?` / no function: never skipped (HK-19h)
+            if ALLOC_FWD.search(f[0]) or is_std_frame(f[0]) or f[1].startswith(('/rustc/', '/usr/', '/lib')) or f[0] in LIBC_ALLOC:
                 continue
             if is_unknown(f): return 'other', f
         return fc, first

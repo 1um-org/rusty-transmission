@@ -71,3 +71,16 @@ Finding: in the container a test-body `Box::leak(vec![7u8;4096].into_boxed_slice
 | Container, TEMPORARY edit (reverted): same leak at the top of production `tr_quark_new` | `ci-logs/asan-B74-A5-vecleak-prod.log`: `UNALLOWED rust-project: libtransmission::quark::tr_quark_new @ quark.rs:3046`, `LEAK(harness,rust-project)`, group fails (docker rc=123) |
 
 Note: the host has no llvm-symbolizer, so the host fixture cannot reproduce the file-less (`??`) form of the std frame (case 355 is the only one old code misclassed there); the container runs are the real check. Test-change table: none.
+
+## Rework 5 (B74-A6, HK-19h)
+
+Finding (review 5, HIGH): `STD_FRAME` matched the Self type only, so `<alloc::vec::Vec<u8> as libtransmission::x::Trait>::m` (production trait impl body, no file) was skipped and the test frame behind it decided the class (harness-test instead of other). The std skip also ran before `is_unknown`, so `??:0` could be skipped.
+
+| Change | Evidence |
+|---|---|
+| `is_std_frame()` replaces `STD_FRAME`: `<A as B>::m` is std only when trait B is std-rooted (alloc/core/std/hashbrown) AND A is std-rooted or a primitive/slice/tuple (after stripping `&`, `&mut`, `*const`); `<A>::m` needs std-rooted A; plain names as before. This also skips `<str as alloc::string::ToString>`, `<[T] as alloc::slice::..>`, `<&String as core::fmt::Display>` (LOW 2). | fixture cases 363-371 |
+| Guard order: a frame with function `??`/`?`/empty or file `??` gives `other` BEFORE the allocator/std skip. | case 364, 366 |
+| New fixtures: production trait on std type (363 Vec, 365 Option, 364 with `??:0`) -> other; `??:0` lead -> other; std trait on std/prim/ref/slice (367-370) -> harness-test; project Self with std trait (371) -> other. | self-test rc 0, 84 cases: `ci-logs/asan-leaks-selftest-B74-A6-1.log` |
+| bbcc4700's script on the new fixture | `ci-logs/asan-leaks-selftest-B74-A6-2.log`: rc 1, mismatch (it lacks `other 363`..; it skips the production-trait frame) |
+
+Test-change table: none (existing 75 cases unchanged and passing).
