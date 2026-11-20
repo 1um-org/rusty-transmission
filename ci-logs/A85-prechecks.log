@@ -1,0 +1,38 @@
+== fmt
+rc 0
+== devcheck
+usage: devcheck.py [-h] [--report REPORT] [--bundles BUNDLES]
+                   [--slice-rows SLICE_ROWS]
+                   repo [module]
+devcheck.py: error: the following arguments are required: repo
+rc 2
+== line-check torrent
+OK crates/libtransmission/src/torrent.rs (2 sections, 4171 lines)
+rc 0
+== line-check torrent_magnet
+OK crates/libtransmission/src/torrent_magnet.rs (2 sections, 467 lines)
+rc 0
+== line-check peer_io
+OK crates/libtransmission/src/peer_io.rs (2 sections, 1206 lines)
+rc 0
+== line-check peer_msgs
+OK crates/libtransmission/src/peer_msgs.rs (2 sections, 2417 lines)
+rc 0
+== line-check bandwidth
+OK crates/libtransmission/src/bandwidth.rs (2 sections, 622 lines)
+rc 0
+== line-check peer_mse
+OK crates/libtransmission/src/peer_mse.rs (2 sections, 278 lines)
+rc 0
+== line-check peer_socket
+OK crates/libtransmission/src/peer_socket.rs (2 sections, 253 lines)
+rc 0
+== devcheck (rerun with repo arg ., as ci-inner)
+checked 1812 DEV rows, 289 WITHDRAWN, active 1523, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+rc 0
