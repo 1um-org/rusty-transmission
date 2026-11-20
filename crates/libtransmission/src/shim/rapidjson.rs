@@ -943,6 +943,7 @@ use ParseErrorCode::*;
 //|     ParseErrorCode code_;
 //|     size_t offset_;
 //| };
+// [no-equivalent: ParseResult (code_, offset_, constructors, comparison): the code and offset are the Rust ParseError, in the reader.h section; the default state is Reader::new, HasParseError and GetParseErrorCode read the Reader fields]
 //|
 //| //! Function pointer type of GetParseError().
 //| /*! \ingroup RAPIDJSON_ERRORS
@@ -1087,7 +1088,7 @@ use ParseErrorCode::*;
 //| #endif
 //|
 //| #endif // RAPIDJSON_ERROR_ERROR_H_
-// [no-equivalent: ParseResult, ValidateErrorCode, schema error codes, error callbacks: not ported (the Rust Reader keeps code and offset itself)]
+// [no-equivalent: ValidateErrorCode, schema error codes, error callbacks: not ported]
 //@ upstream: third-party/rapidjson/include/rapidjson/error/en.h
 //| // Tencent is pleased to support the open source community by making RapidJSON available.
 //| //
@@ -1577,7 +1578,6 @@ fn utf8_encode(out: &mut Vec<u8>, cp: u32) {
 //|     }
 //|
 // [no-equivalent: UTF8::EncodeUnsafe: not ported (the Rust parser only needs Encode)]
-// [ported: UTF8::Decode is AutoUTFInputStream::decode_utf8; the Rust is in the encodedstream.h section because the impl block cannot be split]
 //|     template <typename InputStream>
 //|     static bool Decode(InputStream& is, unsigned* codepoint) {
 //| #define RAPIDJSON_COPY() c = is.Take(); *codepoint = (*codepoint << 6) | (static_cast<unsigned char>(c) & 0x3Fu)
@@ -1610,6 +1610,7 @@ fn utf8_encode(out: &mut Vec<u8>, cp: u32) {
 //| #undef RAPIDJSON_TRANS
 //| #undef RAPIDJSON_TAIL
 //|     }
+// [no-equivalent: UTF8::Decode: Rust in AutoUTFInputStream::decode_utf8 (encodedstream.h section; the impl block cannot be split)]
 //|
 //|     template <typename InputStream, typename OutputStream>
 //|     static bool Validate(InputStream& is, OutputStream& os) {
@@ -2129,7 +2130,6 @@ pub enum UTFType {
 //|     }
 //|
 // [no-equivalent: AutoUTF struct head, Encode, EncodeUnsafe]
-// [ported: AutoUTF::Decode is AutoUTFInputStream::decode, in the encodedstream.h section]
 //|     template <typename InputStream>
 //|     static RAPIDJSON_FORCEINLINE bool Decode(InputStream& is, unsigned* codepoint) {
 //|         typedef bool (*DecodeFunc)(InputStream&, unsigned*);
@@ -2137,6 +2137,7 @@ pub enum UTFType {
 //|         return (*f[is.GetType()])(is, codepoint);
 //|     }
 //|
+// [no-equivalent: AutoUTF::Decode: Rust in AutoUTFInputStream::decode (encodedstream.h section; the impl block cannot be split)]
 //|     template <typename InputStream, typename OutputStream>
 //|     static RAPIDJSON_FORCEINLINE bool Validate(InputStream& is, OutputStream& os) {
 //|         typedef bool (*ValidateFunc)(InputStream&, OutputStream&);
@@ -2512,7 +2513,7 @@ impl<'a> AutoUTFInputStream<'a> {
         //|     }
     }
 
-    // encodings.h Take of UTF8/UTF16LE/UTF16BE/UTF32LE/UTF32BE, reached in C through takeFunc_
+    // [gap: ports the Take functions of UTF8, UTF16LE, UTF16BE, UTF32LE and UTF32BE (encodings.h section, Rust-only here because the impl block cannot be split), reached in C through takeFunc_]
 
     fn take_unit(&mut self) -> u32 {
         let is = &mut self.is;
@@ -2525,7 +2526,7 @@ impl<'a> AutoUTFInputStream<'a> {
         }
     }
 
-    // encodings.h AutoUTF::Decode and UTF8/UTF16/UTF32::Decode (see the encodings.h section)
+    // [gap: ports the Decode functions of AutoUTF, UTF8, UTF16 and UTF32 (encodings.h section, Rust-only here because the impl block cannot be split)]
     /// `AutoUTF<unsigned>::Decode`: one code point from code units. false = invalid.
     fn decode(&mut self) -> (bool, u32) {
         match self.type_ {
@@ -3453,7 +3454,7 @@ pub trait Handler {
 //|         s.Take();
 //| }
 //|
-// [ported: SkipWhitespace is Reader::skip_ws, in the GenericReader part below because the impl block cannot be split]
+// [no-equivalent: SkipWhitespace (stream and pointer overloads): Rust in Reader::skip_ws (reader.h section, GenericReader part below; the impl block cannot be split)]
 //| inline const char* SkipWhitespace(const char* p, const char* end) {
 //|     while (p != end && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t'))
 //|         ++p;
@@ -3718,6 +3719,22 @@ pub trait Handler {
 //|     \tparam StackAllocator Allocator type for stack.
 //| */
 // [no-equivalent: SIMD (SSE2, SSE4.2, NEON) SkipWhitespace overloads and their specialisations, GenericReader doc]
+// [gap: Rust-only] Default: the Rust trait for Reader::new (C has the one constructor, reader.h 541-548)
+impl Default for Reader {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// [gap: ParseError: ParseResult of error.h (code_ and offset_, constructor ParseResult(code, offset), error.h 106-141), with Res the Result that carries it]
+/// A parse failure: the error code and the offset it is reported at.
+#[derive(Clone, Copy, Debug)]
+struct ParseError {
+    code: ParseErrorCode,
+    offset: usize,
+}
+type Res<T = ()> = Result<T, ParseError>;
+
 //| template <typename SourceEncoding, typename TargetEncoding, typename StackAllocator = CrtAllocator>
 //| class GenericReader {
 //| public:
@@ -3764,6 +3781,22 @@ impl Reader {
     //|         parseResult_.Clear();
     //|
     //|         ClearStackOnExit scope(*this);
+    /// `Parse<flags>(is, handler)`. Returns true on success.
+    pub fn parse<H: Handler>(
+        &mut self,
+        is: &mut AutoUTFInputStream<'_>,
+        handler: &mut H,
+        flags: ParseFlags,
+    ) -> bool {
+        self.code = kParseErrorNone;
+        self.offset = 0;
+        self.depth = 0;
+        if let Err(e) = self.parse_inner(is, handler, flags) {
+            self.code = e.code;
+            self.offset = e.offset;
+        }
+        !self.HasParseError()
+    }
     //|
     //|         SkipWhitespaceAndComments<parseFlags>(is);
     //|         RAPIDJSON_PARSE_ERROR_EARLY_RETURN(parseResult_);
@@ -3789,22 +3822,7 @@ impl Reader {
     //|
     //|         return parseResult_;
     //|     }
-    /// `Parse<flags>(is, handler)`. Returns true on success.
-    pub fn parse<H: Handler>(
-        &mut self,
-        is: &mut AutoUTFInputStream<'_>,
-        handler: &mut H,
-        flags: ParseFlags,
-    ) -> bool {
-        self.code = kParseErrorNone;
-        self.offset = 0;
-        self.depth = 0;
-        if let Err(e) = self.parse_inner(is, handler, flags) {
-            self.code = e.code;
-            self.offset = e.offset;
-        }
-        !self.HasParseError()
-    }
+    // [no-equivalent: body of Parse (SkipWhitespaceAndComments, the empty-document and root-singular checks, ParseValue): Rust in Reader::parse_inner (below, reader.h section)]
     //|
     //|     //! Parse JSON text (with \ref kParseDefaultFlags)
     //|     /*! \tparam InputStream Type of input stream, implementing Stream concept
@@ -3825,7 +3843,7 @@ impl Reader {
     ) -> bool {
         self.parse(is, handler, flags)
     }
-    // [ported: parse_inner is the body of Parse above (C 558-597): the Rust returns Result and `parse` records the code and offset]
+    // [gap: ports the body of Parse (reader.h 566-596): the Rust returns Result and `parse` records the code and offset]
     fn parse_inner<H: Handler>(
         &mut self,
         is: &mut AutoUTFInputStream<'_>,
@@ -3993,13 +4011,13 @@ impl Reader {
     //|                 SkipWhitespace(is);
     //|             }
     //|         }
+    // [no-equivalent: kParseCommentsFlag handling of SkipWhitespaceAndComments (comment skipping): not ported, skip_ws skips whitespace only]
     //|     }
     fn skip_ws(is: &mut AutoUTFInputStream<'_>) {
         while matches!(is.Peek(), 0x20 | 0x0A | 0x0D | 0x09) {
             is.Take();
         }
     }
-    // kParseCommentsFlag handling of SkipWhitespaceAndComments is not ported
     // [gap: Rust-only] depth cap: C has no equivalent in the recursive parser
     /// Consumes the opening bracket, applies the depth cap, parses the container.
     fn parse_container<H: Handler>(
@@ -5913,27 +5931,12 @@ pub struct Reader {
 //| //! Reader with UTF8 encoding and default allocator.
 //| typedef GenericReader<UTF8<>, UTF8<> > Reader;
 
-// [gap: Rust-only] Default, ParseError and Res: Rust constructor and error plumbing
-impl Default for Reader {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// A parse failure: the error code and the offset it is reported at.
-#[derive(Clone, Copy, Debug)]
-struct ParseError {
-    code: ParseErrorCode,
-    offset: usize,
-}
-type Res<T = ()> = Result<T, ParseError>;
-
 // [gap: Rust-only] is_digit: the digit tests of C ParseNumber, as one helper
 fn is_digit(c: u32) -> bool {
     (0x30..=0x39).contains(&c)
 }
 
-// [ported: Number holds the locals of C ParseNumber (reader.h 1480-1489, 1551: d, i, i64, use64bit, useDouble, significandDigit, minus)]
+// [gap: struct Number holds the locals of C ParseNumber (reader.h 1480-1489, 1551: d, i, i64, use64bit, useDouble, significandDigit, minus)]
 /// What `parse_number` has read: the sign and the value in the narrowest form that holds it (`i`, `i64v`, `d`).
 struct Number {
     minus: bool,
@@ -5945,7 +5948,7 @@ struct Number {
     significand_digit: i32,
 }
 
-// [ported: Number::emit is the dispatch at the end of C ParseNumber (reader.h 1683-1745): Double, Int64/Uint64, Int/Uint]
+// [gap: impl Number: emit is the dispatch at the end of C ParseNumber (reader.h 1683-1745): Double, Int64/Uint64, Int/Uint]
 impl Number {
     /// Hands the number to `handler` as `Double` (scaled by `10^p`), `Int64`/`Uint64` or `Int`/`Uint`.
     fn emit<H: Handler>(mut self, handler: &mut H, p: i32, start_offset: usize) -> Res {
@@ -6488,9 +6491,9 @@ const CACHED_POWERS_E: [i16; 87] = [
 ];
 //|     RAPIDJSON_ASSERT(index < 87);
 // [no-equivalent: RAPIDJSON_ASSERT(index < 87): the slice index panics]
-// [ported: the table lookup `return DiyFp(kCachedPowers_F[index], kCachedPowers_E[index])` is in get_cached_power below]
 //|     return DiyFp(kCachedPowers_F[index], kCachedPowers_E[index]);
 //| }
+// [no-equivalent: return DiyFp(kCachedPowers_F[index], kCachedPowers_E[index]): Rust in get_cached_power (diyfp.h section, below; the table lookup)]
 
 //|
 //| inline DiyFp GetCachedPower(int e, int* K) {
@@ -6651,7 +6654,6 @@ fn count_decimal_digit32(n: u32) -> i32 {
 //|                                        10000000000000ULL, 100000000000000ULL, 1000000000000000ULL,
 //|                                        10000000000000000ULL, 100000000000000000ULL, 1000000000000000000ULL,
 //|                                        10000000000000000000ULL };
-// [ported: kPow10 is POW10_U64]
 const POW10_U64: [u64; 20] = [
     1,
     10,
@@ -6681,7 +6683,6 @@ const POW10_U64: [u64; 20] = [
 //|     uint64_t p2 = Mp.f & (one.f - 1);
 //|     int kappa = CountDecimalDigit32(p1); // kappa in [0, 9]
 //|     *len = 0;
-// [ported: DigitGen: the signature and the locals one, wp_w, p1, p2 and *len = 0 of C 60-71; the two loops are the methods of struct DigitGen below. Moved above the struct (whole item, byte-identical): the C order puts this prologue before the loops]
 fn digit_gen(w: DiyFp, mp: DiyFp, delta: u64, buffer: &mut [u8], len: &mut usize, k: &mut i32) {
     let one = DiyFp {
         f: 1u64 << (-mp.e),
@@ -6702,7 +6703,7 @@ fn digit_gen(w: DiyFp, mp: DiyFp, delta: u64, buffer: &mut [u8], len: &mut usize
     }
 }
 
-// [ported: DigitGen holds the arguments and locals that the two loops of C DigitGen share: buffer, len, K, one and wp_w]
+// [gap: struct DigitGen ports the arguments and locals that the two loops of C DigitGen (dtoa.h 72-114) share: buffer, len, K (dtoa.h 60), one, wp_w (66-67)]
 /// The digits written by `digit_gen` so far (`buffer[..*len]`), the decimal exponent it adjusts (`k`) and what the
 /// rounding step needs (`one`, `wp_w`).
 struct DigitGen<'a> {
@@ -6714,7 +6715,7 @@ struct DigitGen<'a> {
 }
 
 impl DigitGen<'_> {
-    // [ported: push is C 87-88 and 103-104: append a digit unless it is a leading zero]
+    // [gap: push ports dtoa.h 87-88 and 103-104: append a digit unless it is a leading zero]
     /// Appends `d` unless it is a leading zero.
     fn push(&mut self, d: u8) {
         if d != 0 || *self.len != 0 {
@@ -6724,7 +6725,7 @@ impl DigitGen<'_> {
     }
 
     //|
-    // [ported: kappa = CountDecimalDigit32(p1), C 70, is the first line of integral]
+    // [gap: integral ports the first loop of DigitGen (the while (kappa > 0) loop from dtoa.h 73); its first line is kappa = CountDecimalDigit32(p1), dtoa.h 70]
     /// The digits of the integral part `p1`; true when the digits are final (the remainder is within `delta`).
     fn integral(&mut self, mut p1: u32, p2: u64, delta: u64) -> bool {
         let mut kappa = count_decimal_digit32(p1);
@@ -6901,8 +6902,8 @@ fn write_exponent(mut k: i32, out: &mut Vec<u8>) {
 //|     const int kk = length + k;  // 10^(kk-1) <= v < 10^kk
 //|
 //|     if (0 <= k && kk <= 21) {
-// [ported: the signature, kk and the branch conditions (C 157, 165, 180, 199) are in prettify below; each truncating branch is a function (prettify_integer, prettify_point_inside, prettify_leading_zeros)]
-// [gap: Rust-only] trim_zeros: the two loops that drop trailing zeros after truncation (C 172-175 and 191-194), as one helper
+// [no-equivalent: Prettify signature, kk and the first branch condition: Rust in prettify (below, dtoa.h section)]
+// [gap: trim_zeros ports the two loops that drop trailing zeros after truncation (dtoa.h 172-175 and 191-194), as one helper]
 /// The end of `buffer` once the zeros after position `floor` that `max_decimal_places` leaves are dropped: scans
 /// down from `from` and keeps the first non-zero digit; `floor + 1` when there is none.
 fn trim_zeros(buffer: &[u8], from: i32, floor: i32) -> usize {
@@ -7025,7 +7026,7 @@ fn prettify_leading_zeros(
 //|         return WriteExponent(kk - 1, &buffer[0 + length + 2]);
 //|     }
 //| }
-// [ported: the dispatch of C 154-218; branches 199-217 are inline below]
+// [no-equivalent: Prettify branches kk < -maxDecimalPlaces and the exponent forms (C 199-218): Rust in prettify (below, dtoa.h section)]
 /// `internal::Prettify`; `digits` are the significant digits, result appended to `out`.
 fn prettify(digits: &[u8], k: i32, max_decimal_places: i32, out: &mut Vec<u8>) {
     let length = digits.len() as i32;
@@ -7084,8 +7085,8 @@ fn dtoa(mut value: f64, max_decimal_places: i32, out: &mut Vec<u8>) {
             //|             value = -value;
             out.push(b'-');
             value = -value;
+            //|         }
         }
-        //|         }
         //|         int length, K;
         let mut buf = [0u8; 32];
         let mut length = 0usize;
@@ -7410,6 +7411,7 @@ impl OutputStream for Vec<u8> {
         self.push(ch);
     }
     //|     void PutUnsafe(Ch c) { *stack_.template PushUnsafe<Ch>() = c; }
+    // [no-equivalent: PutUnsafe: Put is used (the Vec push has no unchecked variant)]
     //|     void Flush() {}
     fn Flush(&mut self) {}
     //|
@@ -7890,7 +7892,7 @@ struct Level {
 
 // [gap: Rust-only] WriterBase: the protected part of Writer (Level stack, Write* functions, Prefix, EndValue) as one struct shared with PrettyWriter
 impl<'a, OS: OutputStream> WriterBase<'a, OS> {
-    // [ported: new is the member initialisers of the constructor (C 104: os_, level_stack_, maxDecimalPlaces_, hasRoot_)]
+    // [gap: new ports the member initialisers of the constructors (writer.h 104, above in Writer::new; prettywriter.h 59, indentChar_ and indentCharCount_): os_, level_stack_, maxDecimalPlaces_, hasRoot_, indent]
     fn new(os: &'a mut OS, indent: Option<(u8, u32)>) -> Self {
         Self {
             os,
@@ -7908,7 +7910,7 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         }
     }
 
-    // [ported: write_indent is PrettyWriter::WriteIndent, prettywriter.h 252-255]
+    // [gap: write_indent ports PrettyWriter::WriteIndent (prettywriter.h 252-255)]
     fn write_indent(&mut self) {
         if let Some((ch, n)) = self.indent {
             for _ in 0..self.level_stack.len() * n as usize {
@@ -7917,7 +7919,7 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         }
     }
 
-    // [ported: scalar is Prefix, WriteNull or WriteBool and EndValue as called by Null and Bool (C 183-184)]
+    // scalar is Prefix, WriteNull or WriteBool and EndValue as called by Null and Bool (C 183-184)
     //|
     //|     bool WriteNull()  {
     //|         PutReserve(*os_, 4);
@@ -7941,7 +7943,7 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         self.end_value(true)
     }
 
-    // [ported: write_int is WriteInt, WriteUint, WriteInt64 and WriteUint64: itoa.h is not ported, to_string gives the digits]
+    // write_int is WriteInt, WriteUint, WriteInt64 and WriteUint64: itoa.h is not ported, to_string gives the digits
     //|
     //|     bool WriteInt(int i) {
     //|         char buffer[11];
@@ -8139,7 +8141,7 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
     //|         return RAPIDJSON_LIKELY(is.Tell() < length);
     //|     }
     // [no-equivalent: ScanWriteUnescapedString: the Rust loop in write_string walks the bytes]
-    // [ported: start and end are Prefix, the Level push or pop and WriteStartObject, WriteEndObject, WriteStartArray, WriteEndArray (C 217-221, 232-239, 241-253, 461-464); end also holds the pretty line break of prettywriter.h 137-179]
+    // start and end are Prefix, the Level push or pop and WriteStartObject, WriteEndObject, WriteStartArray, WriteEndArray (C 217-221, 232-239, 241-253, 461-464); end also holds the pretty line break of prettywriter.h 137-179
     //|
     //|     bool WriteStartObject() { os_->Put('{'); return true; }
     //|     bool WriteEndObject()   { os_->Put('}'); return true; }
@@ -8165,6 +8167,7 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
             .pop()
             .map(|l| l.value_count == 0)
             .unwrap_or(true);
+        // [gap: EndObject and EndArray, prettywriter.h 145-148 and 169-172: the line break and indent before the closing bracket of a non-empty container]
         if self.indent.is_some() && !empty {
             self.os.Put(b'\n');
             self.write_indent();
@@ -8209,6 +8212,7 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
     //|     }
     /// Separator (and, when pretty, line break and indent) before a value or key.
     fn prefix(&mut self, is_string: bool) {
+        // [gap: pretty selects the PrettyWriter branches of this function: PrettyPrefix, prettywriter.h 208-249]
         let pretty = self.indent.is_some();
         let Some(&level) = self.level_stack.last() else {
             debug_assert!(!self.has_root, "only one root allowed");
@@ -8221,11 +8225,13 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
                 self.os.Put(b',');
             } else {
                 self.os.Put(b':');
+                // [gap: PrettyPrefix, prettywriter.h 217 and 233: Put(' ') after the comma or colon]
                 if pretty {
                     self.os.Put(b' ');
                 }
             }
         }
+        // [gap: PrettyPrefix, prettywriter.h 221-222 and 237-240: Put('\n') and WriteIndent before an array element or an object name]
         if pretty && (level.in_array || is_name) {
             self.os.Put(b'\n');
             self.write_indent();
@@ -8708,7 +8714,7 @@ impl<'a, OS: OutputStream> PrettyWriter<'a, OS> {
     //|         PrettyPrefix(type);
     //|         return Base::EndValue(Base::WriteRawValue(json, length));
     //|     }
-    // [ported: the Handler methods of PrettyWriter (Null to EndArray, C 95-179) are the writer_impl! macro of the writer.h section, one set for both writers; PrettyPrefix and the line breaks of EndObject and EndArray are WriterBase::prefix and end with `indent` set]
+    // [no-equivalent: the Handler methods of PrettyWriter (Null to EndArray, RawValue): Rust in the writer_impl! macro of the writer.h section, one set for both writers; PrettyPrefix and the line breaks of EndObject and EndArray are in WriterBase::prefix and end]
 }
 writer_impl!(PrettyWriter);
 //|
@@ -8765,7 +8771,6 @@ writer_impl!(PrettyWriter);
 //|     Ch indentChar_;
 //|     unsigned indentCharCount_;
 //|     PrettyFormatOptions formatOptions_;
-// [ported: PrettyPrefix is WriterBase::prefix, WriteIndent is WriterBase::write_indent, indentChar_ and indentCharCount_ are the `indent` field of WriterBase (writer.h section)]
 //|
 //| private:
 //|     // Prohibit copy constructor & assignment operator.
@@ -8784,7 +8789,7 @@ writer_impl!(PrettyWriter);
 //| #endif
 //|
 //| #endif // RAPIDJSON_RAPIDJSON_H_
-// [no-equivalent: private copy constructor and assignment, closing class, namespace, diagnostics and guard]
+// [no-equivalent: PrettyPrefix and WriteIndent: Rust in WriterBase::prefix and write_indent (writer.h section); indentChar_ and indentCharCount_: the `indent` field of WriterBase; formatOptions_, private copy constructor and assignment, closing class, namespace, diagnostics and guard]
 
 // ---------------------------------------------------------------------------------------
 // Errors

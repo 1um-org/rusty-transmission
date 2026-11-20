@@ -1,4 +1,4 @@
-added non-comment lines (git diff -U0 port): 511  removed: 529
+added non-comment lines (git diff -U0 port):      480  removed:      480
 sorted added == sorted removed (whitespace-trimmed): True
 whole file non-comment lines, sorted: port 2149 head 2149 EQUAL
 
@@ -16,10 +16,6 @@ items compared (non-test part): 188 ; items outside the longest in-order run (= 
   moved:  | fn fast_path
   moved:  | fn strtod_normal_precision
   moved:  | struct Reader
-  moved:  | impl Default
-  moved: impl Default for Reader { | fn default
-  moved:  | struct ParseError
-  moved:  | type Res
   moved: impl Reader { | fn HasParseError
   moved: impl Reader { | fn GetParseErrorCode
   moved: impl Reader { | fn GetErrorOffset
