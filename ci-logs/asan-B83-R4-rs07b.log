@@ -1,0 +1,8 @@
+=== asan test 2026-11-20T19:07:12Z: 7 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+rpcimpl	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1441 filtered out; finished in 0.00s 
+tests::api_compat_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1440 filtered out; finished in 0.02s 
+tests::rs06_rpcimpl_golden	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1442 filtered out; finished in 1.08s 
+tests::phase6_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1439 filtered out; finished in 1.10s 
+tests::rs07b_sitename_golden	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1442 filtered out; finished in 1.06s 
+tests::rw22_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1438 filtered out; finished in 1.07s 
+tests::uns18_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1442 filtered out; finished in 1.03s 
