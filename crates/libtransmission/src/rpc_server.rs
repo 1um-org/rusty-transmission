@@ -1197,13 +1197,23 @@ fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
     }
     out
 }
+// RS-06: the "Rejected request" warning, one macro for the five reasons. A macro, not a function, so file!()/line!() of the log record stay at each call site; the message id stays a literal there for the NLS extraction.
+macro_rules! log_rejected {
+    ($message:expr, $remote_host:expr) => {
+        tr_logAddWarn!(shim::fmt_runtime($message, &[("host", &shim::B($remote_host))]))
+    };
+}
+// RS-06: the one place that reads the static phrase of tr_webGetResponseStr (used by send_simple_response and the tests)
+fn response_text(code: i32) -> &'static CStr {
+    // SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
+    unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) }
+}
 //| void send_simple_response(struct evhttp_request* req, int code, char const* text = nullptr)
 //| {
 fn send_simple_response(req: EvRequest, status: HttpStatus, text: &[u8]) {
 let code = status.code();
 //|     char const* code_text = tr_webGetResponseStr(code);
-// SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
-let code_text = unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) };
+let code_text = response_text(code);
 //|     struct evbuffer* body = evbuffer_new();
 let Some(body) = EvBuf::new() else {
     return;
@@ -1464,7 +1474,7 @@ if tr_strv_contains(subpath, sv!("..")) {
 //|                     fmt::runtime(_("Rejected request from {host} (possible directory traversal attack)")),
 //|                     fmt::arg("host", remote_host)));
 // [deviation: rpc_server.103] fmt::format(fmt::runtime(_(..)), named arg) becomes shim::fmt_runtime with the `__!` NLS identity; the C host string is shown through shim::B.
-log_rejected(__!(b"Rejected request from {host} (possible directory traversal attack)"), &remote_host);
+log_rejected!(__!(b"Rejected request from {host} (possible directory traversal attack)"), &remote_host);
 //|         }
 } }
 //|         send_simple_response(req, HTTP_NOTFOUND);
@@ -1745,10 +1755,6 @@ return cfg.settings_.username.as_slice() == username && tr_ssha1_matches(&cfg.se
 //| }
 }
 //|
-// RS-06: the "Rejected request" warning, one helper for the five reasons (the message id stays a literal at each call site for the NLS extraction)
-fn log_rejected(message: &[u8], remote_host: &[u8]) {
-    tr_logAddWarn!(shim::fmt_runtime(message, &[("host", &shim::B(remote_host))]));
-}
 //| void handle_request(struct evhttp_request* req, void* arg)
 //| {
 extern "C" fn handle_request(req_raw: *mut evhttp_request, arg: *mut c_void) {
@@ -1814,7 +1820,7 @@ if abf_enabled && server.login_attempts_.load(Ordering::Relaxed) >= abf_limit {
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
 //|                 fmt::arg("host", remote_host)));
-log_rejected(__!(b"Rejected request from {host} (brute force protection active)"), &remote_host); // [deviation: rpc_server.151]
+log_rejected!(__!(b"Rejected request from {host} (brute force protection active)"), &remote_host); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
 send_simple_response(req, HttpErrorForbidden, b"");
 //|         return;
@@ -1827,7 +1833,7 @@ return;
 if !is_address_allowed(server, &remote_host) {
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (IP not whitelisted)")), fmt::arg("host", remote_host)));
-log_rejected(__!(b"Rejected request from {host} (IP not whitelisted)"), &remote_host); // [deviation: rpc_server.151]
+log_rejected!(__!(b"Rejected request from {host} (IP not whitelisted)"), &remote_host); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
 send_simple_response(req, HttpErrorForbidden, b"");
 //|         return;
@@ -1854,7 +1860,7 @@ if !is_authorized(server, req.input_header(c"Authorization").as_deref()) {
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (failed authentication)")),
 //|                 fmt::arg("host", remote_host)));
-log_rejected(__!(b"Rejected request from {host} (failed authentication)"), &remote_host); // [deviation: rpc_server.151]
+log_rejected!(__!(b"Rejected request from {host} (failed authentication)"), &remote_host); // [deviation: rpc_server.151]
 //|         evhttp_add_header(output_headers, "WWW-Authenticate", "Basic realm=\"" MY_REALM "\"");
 req.add_header(c"WWW-Authenticate", b"Basic realm=\"Transmission\"");
 //|         if (server->is_anti_brute_force_enabled())
@@ -1917,7 +1923,7 @@ handle_web_client(req, server);
 const Body: &std::ffi::CStr = c"<p>Transmission received your request, but the hostname was unrecognized.</p><p>To fix this, choose one of the following options:<ul><li>Enable password authentication, then any hostname is allowed.</li><li>Add the hostname you want to use to the whitelist in settings.</li></ul></p><p>If you're editing settings.json, see the 'rpc_host_whitelist' and 'rpc_host_whitelist_enabled' entries.</p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/DNS_rebinding\">DNS Rebinding</a> attacks.</p>"; // [deviation: rpc_server.152]
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (Host not whitelisted)")), fmt::arg("host", remote_host)));
-log_rejected(__!(b"Rejected request from {host} (Host not whitelisted)"), &remote_host); // [deviation: rpc_server.151]
+log_rejected!(__!(b"Rejected request from {host} (Host not whitelisted)"), &remote_host); // [deviation: rpc_server.151]
 //|         send_simple_response(req, 421, Body);
 send_simple_response(req, HttpStatus::MisdirectedRequest, Body.to_bytes());
 //|     }
@@ -2927,8 +2933,7 @@ mod rs06_tests {
         let got = status_codes();
         for (i, &(code, phrase)) in want.iter().enumerate() {
             assert_eq!(got[i], code);
-            // SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
-            let text = unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) }.to_bytes();
+            let text = response_text(code as i32).to_bytes();
             assert_eq!(text, phrase.as_bytes(), "phrase of {code}");
             let body = simple_response_body(code, text, b"");
             assert_eq!(body, format!("<h1>{code}: {phrase}</h1>").into_bytes());
@@ -2940,8 +2945,7 @@ mod rs06_tests {
     fn rs06_http_status_unauthorized_and_forbidden() {
         for (status, code, phrase) in [(HttpStatus::Unauthorized, 401, "Unauthorized"), (HttpStatus::Forbidden, 403, "Forbidden")] {
             assert_eq!(status.code(), code);
-            // SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
-            assert_eq!(unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) }.to_bytes(), phrase.as_bytes());
+            assert_eq!(response_text(code as i32).to_bytes(), phrase.as_bytes());
         }
         assert_eq!(HttpStatus::ServiceUnavailable.code(), 503);
     }

@@ -248,3 +248,107 @@ fn rs06_style_values() {
     assert!(Style::Tr4 < Style::Tr5);
     assert_ne!(Style::Tr4, Style::Tr5);
 }
+
+// F1/F3 of review 1 (added after the cleanup, run on the base 25902279 too): every sort and filter string row, both spellings in,
+// both styles out, against the table written out here (current spelling for Tr5, legacy for Tr4)
+const SORT_ROWS: [(&str, &str); 10] = [
+    ("sort_by_activity", "sort-by-activity"),
+    ("sort_by_age", "sort-by-age"),
+    ("sort_by_eta", "sort-by-eta"),
+    ("sort_by_id", "sort-by-id"),
+    ("sort_by_name", "sort-by-name"),
+    ("sort_by_progress", "sort-by-progress"),
+    ("sort_by_queue", "sort-by-queue"),
+    ("sort_by_ratio", "sort-by-ratio"),
+    ("sort_by_size", "sort-by-size"),
+    ("sort_by_state", "sort-by-state"),
+];
+const FILTER_ROWS: [(&str, &str); 8] = [
+    ("show_active", "show-active"),
+    ("show_all", "show-all"),
+    ("show_downloading", "show-downloading"),
+    ("show_error", "show-error"),
+    ("show_finished", "show-finished"),
+    ("show_paused", "show-paused"),
+    ("show_seeding", "show-seeding"),
+    ("show_verifying", "show-verifying"),
+];
+
+#[test]
+fn rs06_all_sort_and_filter_rows() {
+    for (key4, key5, rows) in [
+        ("sort-mode", "sort_mode", &SORT_ROWS[..]),
+        ("filter-mode", "filter_mode", &FILTER_ROWS[..]),
+    ] {
+        for &(current, legacy) in rows {
+            for src in [current, legacy] {
+                for key in [key4, key5] {
+                    let msg = format!(r#"{{"{key}":"{src}"}}"#);
+                    assert_eq!(
+                        convert_text(msg.as_bytes(), Style::Tr5),
+                        format!(r#"{{"{key5}":"{current}"}}"#).into_bytes(),
+                        "{msg} to Tr5"
+                    );
+                    assert_eq!(
+                        convert_text(msg.as_bytes(), Style::Tr4),
+                        format!(r#"{{"{key4}":"{legacy}"}}"#).into_bytes(),
+                        "{msg} to Tr4"
+                    );
+                }
+            }
+        }
+    }
+}
+
+// the `&'static [u8]` (unmanaged string) dispatch arm of convert_keys: values built in code, not parsed
+#[test]
+fn rs06_unmanaged_string_values_convert() {
+    let build = |key: tr_quark, val: &'static [u8]| {
+        let mut map = tr_variant__Map::new__2(2);
+        map.try_emplace(key, tr_variant::unmanaged_string(val));
+        map.try_emplace(TR_KEY_encryption, tr_variant::unmanaged_string(b"allowed"));
+        tr_variant::new__2(map)
+    };
+    let run = |mut v: tr_variant, style: Style| {
+        convert(&mut v, style);
+        tr_variant_serde::json().inplace().compact().to_string(&v)
+    };
+    let a = run(build(TR_KEY_sort_mode, b"sort_by_name"), Style::Tr4);
+    let b = run(
+        build(TR_KEY_sort_mode_kebab_APICOMPAT, b"sort-by-name"),
+        Style::Tr5,
+    );
+    let c = run(build(TR_KEY_filter_mode, b"show_paused"), Style::Tr4);
+    let d = run(
+        build(TR_KEY_filter_mode_kebab_APICOMPAT, b"show-paused"),
+        Style::Tr5,
+    );
+    eprintln!(
+        "RS06 unmanaged: {}\n{}\n{}\n{}",
+        String::from_utf8_lossy(&a),
+        String::from_utf8_lossy(&b),
+        String::from_utf8_lossy(&c),
+        String::from_utf8_lossy(&d)
+    );
+    let has = |out: &[u8], needle: &str| out.windows(needle.len()).any(|w| w == needle.as_bytes());
+    assert!(
+        has(&a, r#""sort-mode":"sort-by-name""#),
+        "{}",
+        String::from_utf8_lossy(&a)
+    );
+    assert!(
+        has(&b, r#""sort_mode":"sort_by_name""#),
+        "{}",
+        String::from_utf8_lossy(&b)
+    );
+    assert!(
+        has(&c, r#""filter-mode":"show-paused""#),
+        "{}",
+        String::from_utf8_lossy(&c)
+    );
+    assert!(
+        has(&d, r#""filter_mode":"show_paused""#),
+        "{}",
+        String::from_utf8_lossy(&d)
+    );
+}
