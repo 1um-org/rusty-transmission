@@ -138,6 +138,17 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Status: done in B74 (D-8004); commit 5dfbe2b1. Low open: `ready_rx.recv()` has no timeout.
 - Holder: B74.
 
+### HK-26 swarm stack start: ref2 addroute.py DNS race (D-19016)
+- What: on the first B79 GS run, u7-dht-rs-to-rs failed because ref2's `addroute.py` resolved a peer name before the stack's DNS had it (`socket.gaierror: Temporary failure in name resolution`, then "no result line"); it passed on re-run. Fix the harness: wait/retry for name resolution at stack start, not a retry of the scenario.
+- Where: `tools/swarm/addroute.py` (runs in the ref2 container as `/swarm/addroute.py`); `tools/swarm` stack start.
+- Evidence: `ci-logs/swarm-p4-u7-dht-rs-to-rs-B79-run1.log` (failing run); re-run `ci-logs/swarm-p4-u7-dht-rs-to-rs-B79.log`; `docs/audit/batches/B79/GATE.md`.
+- Status: open.
+
+### HK-27 ut_udp.sh launch phase (D-19017)
+- What: `tools/swarm/ut_udp.sh` results depend on the daemon's start phase within the 10-s wall-clock cycle (the first scrape is aligned to the next whole 10 s, upstream announcer.cc:547-555), so rs-vs-base and rs-vs-ref comparisons differ between runs. Fix: launch aligned to a fixed phase of the 10-s cycle (both kinds), so the comparison is repeatable.
+- Where: `tools/swarm/ut_udp.sh`, `tools/swarm/ut_udp.py`; evidence `docs/audit/batches/B79/ut-udp-noise-floor.md`.
+- Status: open.
+
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
 - Low · G0 offline; GDC · HK-01 · y · sonnet · S

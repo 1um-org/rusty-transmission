@@ -14,7 +14,7 @@ Gate head 08b61141 (cad5d57e plus a DEVIATIONS-only fix). Base: port 82f22f91 (c
 | Unsafe | ci-logs/unsafe-B79.log | TOTAL 1826 | base 1862; announcer.rs 82 -> 68, announcer_udp.rs 26 -> 13 (production); tests: announcer_udp_test.rs 18 -> 4, log.rs time_str_tests -2, rw20c_regress.rs +7, uns17a_regress 0 |
 | fmt | ci-logs/fmt-B79.log (rc 0) | clean | |
 | Full ASan | ci-logs/asan-B79-full.log (rc 0), asan-B79-full-summary.log | 160 groups | base ci-logs/asan-B74m-full.log 158; new groups rw20c_regress (LEAK(harness) class, accepted by the script) and uns17a_regress (clean); no verdict change on the 158 base groups |
-| ASan load | ci-logs/gate-B79-load.txt | 7.46 -> 7.00 (G0 and ASan together, 05:27-05:31) | |
+| ASan load | ci-logs/gate-B79-load.txt | start 05:27:27 load 7.46; end (G0+ASan) 05:31:49 load 7.00 | |
 | GRPC | ci-logs/rpc-diff-B79.log | equal to ci-logs/rpc-diff-A75.log: 2944 requests, 2690 identical, 254 differing on both | only the environment free_space value differs; load 20.82 -> 27.24 |
 | GPe | ci-logs/difftest-peer-B79-GPe.log | equal to ci-logs/difftest-peer-B74-GPe.log on all 8 modes | load 15.66 -> 15.51 |
 | GS | ci-logs/swarm-p4-*-B79.log (54 files), progress in gate-B79-load.txt | 52/52 final | load 15.67 -> 2.65 (06:13 -> 07:59); findings below |
@@ -24,6 +24,8 @@ Gate head 08b61141 (cad5d57e plus a DEVIATIONS-only fix). Base: port 82f22f91 (c
 
 - u7-dht-rs-to-rs failed on the first run (ci-logs/swarm-p4-u7-dht-rs-to-rs-B79-run1.log: ref2 /swarm/addroute.py DNS race at stack start, "no result line"); it passed on the re-run (swarm-p4-u7-dht-rs-to-rs-B79.log). Home: HK-26 (OWNER D-19016).
 - u7-enc-control: the first attempts were invalid (the runner ran two loops at once; swarm-p4-u7-enc-control-B79-run1.log shows name-resolution failures); the clean re-run passed (swarm-p4-u7-enc-control-B79.log).
+
+- OWNER D-19017: gate accepted; UDP rows are launch-phase noise; HK-26, HK-27.
 
 ## UDP announce differential
 
