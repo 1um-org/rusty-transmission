@@ -104,23 +104,39 @@ macro_rules! verify {
 // cpp:142 TEST(itoa, u32toa)
 #[test]
 fn itoa_u32toa() {
-    verify!(u32, |v: u32| assert_eq!(written(|w| w.Uint(v)), u32toa_naive(v), "{v}"), false);
+    verify!(
+        u32,
+        |v: u32| assert_eq!(written(|w| w.Uint(v)), u32toa_naive(v), "{v}"),
+        false
+    );
 }
 
 // cpp:146 TEST(itoa, i32toa)
 #[test]
 fn itoa_i32toa() {
-    verify!(i32, |v: i32| assert_eq!(written(|w| w.Int(v)), i32toa_naive(v), "{v}"), true);
+    verify!(
+        i32,
+        |v: i32| assert_eq!(written(|w| w.Int(v)), i32toa_naive(v), "{v}"),
+        true
+    );
 }
 
 // cpp:150 TEST(itoa, u64toa)
 #[test]
 fn itoa_u64toa() {
-    verify!(u64, |v: u64| assert_eq!(written(|w| w.Uint64(v)), u64toa_naive(v), "{v}"), false);
+    verify!(
+        u64,
+        |v: u64| assert_eq!(written(|w| w.Uint64(v)), u64toa_naive(v), "{v}"),
+        false
+    );
 }
 
 // cpp:154 TEST(itoa, i64toa)
 #[test]
 fn itoa_i64toa() {
-    verify!(i64, |v: i64| assert_eq!(written(|w| w.Int64(v)), i64toa_naive(v), "{v}"), true);
+    verify!(
+        i64,
+        |v: i64| assert_eq!(written(|w| w.Int64(v)), i64toa_naive(v), "{v}"),
+        true
+    );
 }

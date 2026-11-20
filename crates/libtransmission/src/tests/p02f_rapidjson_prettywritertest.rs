@@ -55,7 +55,10 @@ impl<W: JsonOut> Handler for ToWriter<'_, W> {
 }
 
 fn expect_assert(f: impl FnOnce()) {
-    assert!(catch_unwind(AssertUnwindSafe(f)).is_err(), "expected an assertion failure");
+    assert!(
+        catch_unwind(AssertUnwindSafe(f)).is_err(),
+        "expected an assertion failure"
+    );
 }
 
 // cpp:28
@@ -133,7 +136,10 @@ fn PrettyWriter_String() {
     assert!(writer.StartArray());
     assert!(writer.String(b"Hello\n"));
     assert!(writer.EndArray());
-    assert_eq!(std::str::from_utf8(&buffer).unwrap(), "[\n    \"Hello\\n\"\n]"); // cpp:112
+    assert_eq!(
+        std::str::from_utf8(&buffer).unwrap(),
+        "[\n    \"Hello\\n\"\n]"
+    ); // cpp:112
 }
 
 // cpp:211 TEST(PrettyWriter, InvalidEventSequence)

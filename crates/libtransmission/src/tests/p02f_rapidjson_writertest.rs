@@ -71,13 +71,19 @@ fn parse_into<W: JsonOut>(json: &[u8], writer: &mut W, flags: ParseFlags) -> boo
 fn roundtrip(json: &str) {
     let mut buf: Vec<u8> = Vec::new();
     let mut writer = Writer::new(&mut buf);
-    assert!(parse_into(json.as_bytes(), &mut writer, ParseFlags::Default), "{json}");
+    assert!(
+        parse_into(json.as_bytes(), &mut writer, ParseFlags::Default),
+        "{json}"
+    );
     assert!(writer.IsComplete(), "{json}");
     assert_eq!(String::from_utf8(buf).unwrap(), json);
 }
 
 fn expect_assert(f: impl FnOnce()) {
-    assert!(catch_unwind(AssertUnwindSafe(f)).is_err(), "expected an assertion failure");
+    assert!(
+        catch_unwind(AssertUnwindSafe(f)).is_err(),
+        "expected an assertion failure"
+    );
 }
 
 // cpp:30 TEST(Writer, Compact)

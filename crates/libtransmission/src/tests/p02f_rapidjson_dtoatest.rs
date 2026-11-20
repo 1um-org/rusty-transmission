@@ -83,6 +83,10 @@ fn dtoa_maxDecimalPlaces() {
         (1, -0.10000000000000001, "-0.1", 91),
     ];
     for &(m, d, want, line) in cases {
-        assert_eq!(dtoa(d, Some(m)), want, "dtoa({d:e}, maxDecimalPlaces={m}), cpp:{line}");
+        assert_eq!(
+            dtoa(d, Some(m)),
+            want,
+            "dtoa({d:e}, maxDecimalPlaces={m}), cpp:{line}"
+        );
     }
 }
