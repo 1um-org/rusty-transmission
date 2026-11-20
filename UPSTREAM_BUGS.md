@@ -1093,6 +1093,9 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - bitfield set (libtransmission/bitfield.cc:327): set(n, false) on a zero-size bitfield holding the has_all hint with count 0 wraps the count to 2^64-1 (assert in debug builds, kept in NDEBUG builds). Fixed in audit (BUG-73, D-6910): the port makes that call a no-op; set(n, true) growth is unchanged. Tests Bitfield.setUnsetOutOfRangeKeepsCountsA63BF2 and zeroSizeGrowthDuplicateHaveA63BF3. DEV bitfield.006.
 - Found as the GPe debug vs release difference in bitfield mode (912 of 3029, then 6 of 3029 after bitfield.005; 0 of 3029 after bitfield.006).
 
+## Fixed in audit (BUG-84)
+- session-thread.cc:189-192 and :241-243 (`~tr_session_thread_impl`, `ToggleLooping`): the destructor holds `is_looping_mutex_` (unique_lock, :189) across the second `event_base_loopexit` (:191) and `thread_.join()` (:192), while the session thread's final `ToggleLooping` (:241-243) locks the same mutex. When the 5 s Deadline (:301) passes with the loop still busy, the join never returns: shutdown deadlock. Fixed in audit (BUG-84, C77, D-8305): the port releases the lock before the loopexit and the join. Test SessionThreadTest_bug84DropDoesNotDeadlockPastDeadline. DEV session_thread.013.
+
 ## UB-rpc_server-001
 - upstream: libtransmission/session.cc:1901-1996 (tr_sessionSetRPCEnabled, tr_sessionSetRPCPort and the other tr_sessionSetRPC* setters call rpc-server.cc set_enabled/set_port/... on the caller's thread, which write `settings_`, rpc-server.cc:889-936) and libtransmission/rpc-server.cc:443 (`isHostnameAllowed` reads `settings_` on the session thread)
 - rust: crates/libtransmission/src/rpc_server.rs (no code anchor; the port guards `Config` with a Mutex, see BUG-80, D-7910)
