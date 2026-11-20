@@ -1,0 +1,47 @@
+   Compiling cfg-if v1.0.5
+   Compiling bitflags v2.13.2
+   Compiling libc v0.2.191
+   Compiling adler2 v2.0.1
+   Compiling libloading v0.8.9
+   Compiling simd-adler32 v0.3.10
+   Compiling clang-sys v1.9.1
+   Compiling foreign-types-shared v0.1.1
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling crc32fast v1.5.5
+   Compiling libz-sys v1.1.33
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling openssl-sys v0.9.118
+   Compiling socket2 v0.6.5
+   Compiling flate2 v1.1.11
+   Compiling curl v0.4.51
+   Compiling openssl v0.10.82
+   Compiling base64 v0.22.1
+   Compiling bindgen v0.72.1
+   Compiling tr-openssl-sys v0.1.0 (/src/B81-P02e/crates/tr-openssl-sys)
+   Compiling tr-libutp-sys v0.1.0 (/src/B81-P02e/crates/tr-libutp-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/src/B81-P02e/crates/tr-libnatpmp-sys)
+   Compiling tr-dht-sys v0.1.0 (/src/B81-P02e/crates/tr-dht-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/src/B81-P02e/crates/tr-libdeflate-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/src/B81-P02e/crates/tr-miniupnpc-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/src/B81-P02e/crates/tr-libpsl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/src/B81-P02e/crates/tr-libb64-sys)
+   Compiling tr-crcany-sys v0.1.0 (/src/B81-P02e/crates/tr-crcany-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/src/B81-P02e/crates/tr-wildmat-sys)
+   Compiling tr-libevent-sys v0.1.0 (/src/B81-P02e/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/src/B81-P02e/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 43.92s
+     Running unittests src/lib.rs (/build/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 8 tests
+test crypto_utils::bug49_slice_tests::crc32c_slice_matches_the_raw_form ... ok
+test tests::p6_u16_regress::crc32c_empty_and_null ... ok
+test file_capacity::p6_u16_tests::get_capacity_regular_file_is_enotdir ... ok
+test file_capacity::p6_u16_tests::get_capacity_nonexistent_path_is_enoent ... ok
+test tests::p6_u16_regress::crc32c_rfc3720_vectors ... ok
+test tests::p6_u16_regress::crc32c_matches_c_short_and_unaligned ... ok
+test file_capacity::p6_u16_tests::get_capacity_ok_on_existing_directory ... ok
+test tests::p6_u16_regress::crc32c_matches_c_random_1mib ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1310 filtered out; finished in 0.13s
+
