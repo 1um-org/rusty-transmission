@@ -1,1 +1,61 @@
-non-comment lines old 2149 new 2149 sorted-equal True
+added non-comment lines (git diff -U0 port): 511  removed: 529
+sorted added == sorted removed (whitespace-trimmed): True
+whole file non-comment lines, sorted: port 2149 head 2149 EQUAL
+
+--- moved items (script target/sched/b81/B81-P02fc/moved.py, longest in-order run of item signatures, port vs head) ---
+items compared (non-test part): 188 ; items outside the longest in-order run (= moved whole items):
+  moved:  | enum ParseFlags
+  moved:  | struct MemoryStream
+  moved:  | struct AutoUTFInputStream
+  moved:  | type _
+  moved:  | fn utf8_get_range
+  moved:  | const TYPE
+  moved:  | fn utf8_encode
+  moved:  | const POW10
+  moved:  | fn pow10
+  moved:  | fn fast_path
+  moved:  | fn strtod_normal_precision
+  moved:  | struct Reader
+  moved:  | impl Default
+  moved: impl Default for Reader { | fn default
+  moved:  | struct ParseError
+  moved:  | type Res
+  moved: impl Reader { | fn HasParseError
+  moved: impl Reader { | fn GetParseErrorCode
+  moved: impl Reader { | fn GetErrorOffset
+  moved: impl Reader { | fn consume
+  moved: impl Reader { | fn parse_value
+  moved: impl Reader { | fn parse_literal
+  moved:  | const CACHED_POWERS_F
+  moved:  | const CACHED_POWERS_E
+  moved:  | struct DiyFp
+  moved:  | const DP_SIGNIFICAND_SIZE
+  moved:  | const DP_EXPONENT_BIAS
+  moved:  | const DP_MIN_EXPONENT
+  moved:  | const DP_EXPONENT_MASK
+  moved:  | const DP_SIGNIFICAND_MASK
+  moved:  | const DP_HIDDEN_BIT
+  moved:  | const DIY_SIGNIFICAND_SIZE
+  moved:  | fn digit_gen
+  moved:  | struct Level
+  moved:  | struct WriterBase
+  moved:  | impl 
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn new
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn put_all
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn write_indent
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn prefix
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn end_value
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn start
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn end
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn scalar
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn write_int
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn write_double
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | fn write_string
+  moved: impl<'a, OS: OutputStream> WriterBase<'a, OS> { | const HEX
+  moved:  | fn Key
+  moved:  | fn SetMaxDecimalPlaces
+  moved:  | fn GetMaxDecimalPlaces
+  moved:  | fn IsComplete
+  moved:  | struct Writer
+  moved:  | impl 
+  moved: impl<'a, OS: OutputStream> Writer<'a, OS> { | fn new

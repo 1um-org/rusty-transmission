@@ -1,0 +1,11 @@
+   Compiling tr-libb64-sys v0.1.0 (/src/B81-P02fc/crates/tr-libb64-sys)
+    Checking libtransmission v0.1.0 (/src/B81-P02fc/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 40.46s
+clippy_rc=x
+fmt_rc=0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+devcheck_done
+devcheck_rc=0
+clippy_rc=0
