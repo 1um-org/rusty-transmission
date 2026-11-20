@@ -521,7 +521,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: on the handshake timeout path, `handleTimer` calls the boxed closure through `*mut dyn FnMut` (timer_ev.rs ~377-381); the closure reaches on_handshake_done, which drops the handshake, its `timeout_timer_` and so the closure Box (handshake.rs ~224-228) while `call_mut`'s protected `&mut self` is still live. No access after the free and ASan-silent, but UB under Stacked/Tree Borrows. Found by the RW-15c worker (A75), confirmed by opus review. Severity low-medium.
 - Where: `crates/libtransmission/src/handshake.rs`, `crates/libtransmission/src/timer_ev.rs` (track C's C61 holds timer_ev.rs: schedule after C61 integrates, or with a D-683 line-level ruling).
 - Fix idea: defer the drop of the handshake/timer until the closure returns (take the timer out and drop it after the callback), or let the timer own a guard that delays freeing a running closure.
-- Status: open.
+- Status: done (C84, D-9001); commit: C84 unit commit.
 
 ### BUG-85 RPC group-set speed limits: no range check upstream (-1 wraps); u64 above i64::MAX reads 0 in Rust (D-19014)
 - What: two parts. (1) `group-set` with `speed-limit-down`/`speed-limit-up` = -1: the reference 4.1.4 and Rust both accept it and `group-get` reads back 18446744073709552 (no range check in upstream groupSet, rpcimpl.cc:1936). (2) With 18446744073709551615 the reference reads back 18446744073709552, Rust reads back 0: DEV variant_json.017 (variant_json.rs:162-170, BUG-32/JSON-B7, D-3731) turns a u64 above i64::MAX into a Double and groupSet's `value_if::<i64>` ignores it. Evidence: ci-logs/A78-BUG85-reference.log. Ruling D-19014: the deviation stays.

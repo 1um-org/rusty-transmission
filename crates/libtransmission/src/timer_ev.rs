@@ -132,6 +132,7 @@ impl EvTimer {
             is_repeating_: false,
             is_running_: false,
             callback_: None,
+            running_alive_: std::ptr::null(),
             base_: base,
             bridge_: bridge,
             id_: id,
@@ -333,19 +334,33 @@ impl EvTimer {
 //|     void handleTimer()
 //|     {
 impl EvTimer {
-    // SAFETY: `this` is the live timer whose event fired; it stays valid for the call except that the callback itself may drop it only if it never touches it afterwards (it is not touched here after the call).
+    // SAFETY: `this` is the live timer whose event fired; it stays valid for the call except that the callback itself may drop it (BUG-83: Drop clears `alive`, and then `this` is not touched after the call).
     unsafe fn handleTimer(this: *mut Self) {
 //|         is_running_ = is_repeating_;
         (*this).is_running_ = (*this).is_repeating_;
+        // re-entrant fire while this timer's callback runs: skipped (BUG-83)
+        if !(*this).running_alive_.is_null() {
+            return;
+        }
 //|
 //|         TR_ASSERT(callback_);
         TR_ASSERT!((*this).callback_.is_some());
 //|         callback_();
-        let callback: *mut dyn FnMut() = match (*this).callback_.as_mut() {
-            Some(cb) => &mut **cb as *mut dyn FnMut(),
-            None => return,
+        // BUG-83 (Rust-only, DEV row pending): the callback is taken out of the timer for the call and put back (or freed) after it returns, so a callback that drops its own timer (the handshake timeout) is not freed while it runs
+        let Some(mut callback) = (*this).callback_.take() else {
+            return;
         };
-        (*callback)();
+        let alive = std::cell::Cell::new(true);
+        (*this).running_alive_ = &alive;
+        callback();
+        if alive.get() {
+            (*this).running_alive_ = std::ptr::null();
+            // a callback that set a new callback keeps the new one; the old one is freed here
+            if (*this).callback_.is_none() {
+                (*this).callback_ = Some(callback);
+            }
+        }
+        // otherwise the timer was dropped by its own callback: `this` is gone and only the callback Box is left to free, here
 //|     }
     } }
 //|
@@ -379,6 +394,8 @@ pub struct EvTimer {
     is_repeating_: bool,
     is_running_: bool,
     callback_: Option<Box<dyn FnMut()>>,
+    // BUG-83: while handleTimer runs the callback (taken out of callback_), points at its stack flag that Drop clears, so the callback is freed by handleTimer after it returns, never by the timer's own drop from inside it
+    running_alive_: *const std::cell::Cell<bool>,
     base_: *mut event_base,
     // RW-31b: replaces evtimer_; the bridge of base_ (None for a null base) and this timer's id in it
     bridge_: Option<Arc<Bridge>>,
@@ -386,8 +403,15 @@ pub struct EvTimer {
 }
 impl Drop for EvTimer {
     fn drop(&mut self) {
+        // disarm first: it waits while another thread runs this timer's callback (BUG-83)
         if let Some(bridge) = &self.bridge_ {
             bridge.disarm(self.id_);
+        }
+        // SAFETY: after disarm (which waits while another thread runs this callback, and whose mutex orders that thread's reset of running_alive_ to null before this read), running_alive_ is null or points at the live `alive` flag of a handleTimer frame of this thread, up the stack; handleTimer resets it to null before its frame ends whenever the timer is still alive.
+        unsafe {
+            if let Some(alive) = self.running_alive_.as_ref() {
+                alive.set(false);
+            }
         }
     }
 }

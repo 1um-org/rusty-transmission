@@ -1,0 +1,26 @@
+    Checking tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+    Checking tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+    Checking tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+    Checking tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.25s
+Diff in /w/crates/libtransmission/src/tests/bug83_regress.rs:8:
+ use crate::shim::time::*;
+ use crate::timer::*;
+ use crate::timer_ev::*;
+-use tr_libevent_sys::event_base;
+ use crate::{EXPECT_FALSE, EXPECT_TRUE, TEST_F};
+ use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
+Diff in /w/crates/libtransmission/src/tests/bug83_regress.rs:15:
++use tr_libevent_sys::event_base;
+ 
+ /// Records when it is dropped, relative to the closure run that owns it.
+ struct DropGuard {
+Diff in /w/crates/libtransmission/src/tests/bug83_regress.rs:159:
+ // cross-thread drop while the callback runs (review of BUG-83, item 1): the callback blocks on a flag, another thread drops the timer
+ // (its disarm waits for the callback), a third thread releases the callback. Drop must neither write into the loop thread's handleTimer
+ // frame while it runs, nor after it ended (ASan / stack-use-after-return and the race are what this pins), and must return only after the callback is done.
+-TEST_F!(TimerTest, BUG83_dropFromAnotherThreadWhileCallbackRuns, |this| {
+-    use std::sync::atomic::{AtomicBool, Ordering};
+-    use std::sync::Arc;
+fmt=0

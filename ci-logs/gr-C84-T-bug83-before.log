@@ -1,0 +1,41 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.53s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 3 tests
+test tests::bug83_regress::TimerTest_BUG83_callbackDroppingItsOwnTimerIsFreedAfterItReturns ... FAILED
+test tests::bug83_regress::TimerTest_BUG83_callbackReplacedFromInsideItself ... FAILED
+test tests::bug83_regress::TimerTest_BUG83_callbackStaysInstalledForALiveTimer ... ok
+
+failures:
+
+---- tests::bug83_regress::TimerTest_BUG83_callbackDroppingItsOwnTimerIsFreedAfterItReturns stdout ----
+
+thread 'tests::bug83_regress::TimerTest_BUG83_callbackDroppingItsOwnTimerIsFreedAfterItReturns' (354) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/bug83_regress.rs:56: Failure
+Value of: dropped_during_call.get()
+  Actual: true
+Expected: false
+
+[  FAILED  ] TimerTest.BUG83_callbackDroppingItsOwnTimerIsFreedAfterItReturns (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::bug83_regress::TimerTest_BUG83_callbackReplacedFromInsideItself stdout ----
+
+thread 'tests::bug83_regress::TimerTest_BUG83_callbackReplacedFromInsideItself' (355) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/bug83_regress.rs:113: Failure
+Value of: old_dropped_during_call.get()
+  Actual: true
+Expected: false
+
+[  FAILED  ] TimerTest.BUG83_callbackReplacedFromInsideItself (1 failure(s))
+
+
+failures:
+    tests::bug83_regress::TimerTest_BUG83_callbackDroppingItsOwnTimerIsFreedAfterItReturns
+    tests::bug83_regress::TimerTest_BUG83_callbackReplacedFromInsideItself
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

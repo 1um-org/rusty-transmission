@@ -1,0 +1,34 @@
+# BUG-83 fixer note (C84-T, worker)
+
+## What changed
+- `crates/libtransmission/src/timer_ev.rs`: `EvTimer::handleTimer` now takes the callback out of `callback_` for the call, runs it, and afterwards puts it back (if the timer is alive and no new callback was set meanwhile) or frees it (old callback replaced, or the timer was dropped by its own callback). New field `running_alive_: *const Cell<bool>` (points at a stack flag of the running handleTimer call); `Drop for EvTimer` clears it. So a callback that drops its own timer (handshake timeout: on_handshake_done drops the handshake and `timeout_timer_`) no longer frees the running closure Box; it is freed by handleTimer after the closure returned, and `this` is not touched after the call when the flag is false.
+- `handshake.rs`: not changed (the fix is in timer_ev, so every self-dropping callback is safe).
+- Side effect, also fixed: a callback that calls `set_callback` on its own timer used to free the running closure; now the old closure is freed after its call.
+- Behaviour otherwise identical. One difference: a re-entrant handleTimer of the same timer from inside its own callback (the event loop run inside a callback) is now skipped (guard on `running_alive_` just after the `is_running_ = is_repeating_` line and before the TR_ASSERT, so `is_running_` follows the fire as in upstream: "re-entrant fire while this timer's callback runs: skipped (BUG-83)"); before it called the running closure re-entrantly (aliasing `&mut`). No caller does this. Without the guard the inner call would overwrite the outer frame's flag, and a self-drop there would leave the outer frame writing to freed `this`.
+- Review fix (cross-thread): `Drop for EvTimer` now calls `bridge.disarm` first (it waits while another thread runs this callback), then checks `running_alive_`. The mutex in disarm orders the loop thread's reset of `running_alive_` to null (done in handleTimer before its frame ends, whenever the timer is alive) before Drop's read, so after disarm the pointer is null or a handleTimer frame of the current thread up the stack; no write into a dead or concurrently running frame. Test `BUG83_dropFromAnotherThreadWhileCallbackRuns` pins that disarm waits and (round 2) that the callback Box is put back and freed by the timer's Drop on the dropping thread (a drop guard records the freeing thread id; with the old Drop order the loop thread frees it). It does not by itself pin the absence of the write into the frame; ASan/TSan do. All its spins are bounded by a deadline of 10 s times `TR_TEST_DEADLINE_SCALE`.
+- New Rust-only deviation, needs a DEV row (home: paperwork; suggested id timer_ev.006, `timer_ev.004` and `.005` exist): callback taken out of the timer for the duration of the call. Marked in the code as `BUG-83 (Rust-only, DEV row pending)` without a `[deviation:]` tag, because a tag without a DEV row fails devcheck. No existing tag removed; no `//|` or `//@` line touched.
+
+## Tests
+- New `tests/bug83_regress.rs` (3 tests, `TimerTest` fixture, mod line in tests/mod.rs):
+  - `BUG83_callbackDroppingItsOwnTimerIsFreedAfterItReturns`: closure holds a drop guard, drops its own timer, records whether the guard dropped meanwhile; asserts not during the call, and dropped afterwards.
+  - `BUG83_callbackStaysInstalledForALiveTimer`: repeating timer fires 3 times, closure not freed until the timer is dropped.
+  - `BUG83_callbackReplacedFromInsideItself`: same check when the callback replaces itself; the replacement runs.
+- Before the fix (ci-logs/gr-C84-T-bug83-before.log, run in the Linux container): 1 passed, 2 FAILED (the first and third; `dropped_during_call` true). After (ci-logs/gr-C84-T-bug83-after.log): `bug83_regress timer_test handshake` filters, 53 passed, 0 failed, 2 ignored (the two DISABLED_ ignored tests existed before). This includes all of handshake_test and timer_test.
+- The tests read nothing from the freed closure after the drop (locals cloned first), so they cannot crash; they were still run only in the container.
+- ASan, container, `scripts/asan.sh test tests::timer_test tests::bug83_regress tests::handshake_test timer_ev handshake` (the last two are not group names, so 3 groups ran): rc 0, bug83_regress 3 passed, handshake_test 17 passed, timer_test 27 passed (2 ignored); only the accepted harness leak class. Log ci-logs/asan-C84-T-bug83.log. fmt --check and `clippy -p libtransmission --all-targets -D warnings` clean.
+- No existing test changed.
+
+## Unsafe (scripts/count-unsafe.sh)
+- Total 1752 -> 1753 (SAFETY 1805 -> 1806): +1 production, 0 test. timer_ev.rs 9 -> 10 (file-level grep count). handshake.rs 8 -> 8.
+- Removed: 0 `unsafe` keywords (the old `*mut dyn FnMut` call was inside the existing `unsafe fn handleTimer`, a raw pointer without its own keyword). Moved: 0. Added: 1 (the unsafe block in `Drop for EvTimer` reading the stack-flag pointer, SAFETY comment above).
+
+## Upstream comparison
+- upstream/libtransmission/timer-ev.cc:150-151: `handleTimer` does `callback_();` with `std::function<void()> callback_` (timer-ev.cc:162). Handshake: handshake.cc:861 creates the timer with `[this]() { fire_timer(); }`, `fire_timer` (handshake.cc:819-823) calls `fire_done(false)`; fire_done (handshake.cc:800-817) swaps `on_done_` out because "handshake could get destroyed inside on_done", so the tr_handshake (and `timeout_timer_`, handshake.h:328) may be destroyed inside the timer callback.
+- Upstream uses the `delete this` pattern: destroying the std::function inside its own `operator()` is well-defined C++ when nothing touches it afterwards (as with `delete this`), and upstream touches nothing. No upstream bug; no UPSTREAM_BUGS row. The Rust UB comes from the protected `&mut self` of `FnMut::call_mut` outliving the deallocation (Stacked and Tree Borrows). The Rust-only part (callback taken out for the call) needs the DEV row timer_ev.006; DEV timer_ev.002 text ("calls the boxed callback through *mut dyn FnMut") is stale and should point to .006.
+
+## Review fixes (second commit round)
+- New test `BUG83_dropFromAnotherThreadWhileCallbackRuns` (tests/bug83_regress.rs; no existing test changed). Container: bug83_regress 4 passed, timer_test + handshake_test + bug83_regress 48 passed 2 ignored (ci-logs/gr-C84-T-fix.log); ASan three groups plus 20 more runs of bug83_regress, all `4 passed`, only the harness leak class (ci-logs/asan-C84-T-fix.log). clippy -D warnings and fmt clean (ci-logs/clippy-C84-T-fix.log).
+- Unsafe count unchanged by the review fixes (the Drop block was only reordered): production +1 vs 88caea24 as before.
+
+## Pre-existing, not this unit (low, record only; reviewer round 2)
+- A nested event loop run inside a timer callback lets the inner fire's RunGuard clear `running` in the bridge while the outer callback still runs; during that window a cross-thread disarm does not wait. No production caller does this. A bridge-level guard is a candidate for a later RW row.
