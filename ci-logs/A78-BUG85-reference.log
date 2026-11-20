@@ -1,0 +1,78 @@
+BUG-85 evidence, worker 78-9. Reference: rusty-transmission/reference:4.1.4 (transmission-daemon 4.1.4 (0)), container swa-a78-bug85-ref. Rust: target/wt/A78-gate/target/linux/release/transmission-daemon (mtime Nov 20 03:56, in dev image), container swa-a78-bug85-rust. Settings tools/rpcdiff/settings.json, each daemon alone, requests sent by target/sched/a78-bug85/q.py from inside each container to 127.0.0.1:9091 (409 session-id handled).
+Commands: docker run -d --name swa-a78-bug85-ref -v cfg:/cfg rusty-transmission/reference:4.1.4 transmission-daemon -f -g /cfg ; docker run -d --name swa-a78-bug85-rust -e TRANSMISSION_WEB_HOME=/web -v <A78-gate release dir>:/rt:ro -v cfg:/cfg rusty-transmission/dev:latest /rt/transmission-daemon -f -g /cfg ; docker exec <name> python3 -I /q/q.py
+
+== reference
+transmission-daemon 4.1.4 (0)
+REQ  {"method":"group-set","arguments":{"name":"g1","speed-limit-down":-1,"speed-limit-down-enabled":true},"tag":1}
+RESP 200 {"arguments":{},"result":"success","tag":1}
+
+REQ  {"method":"group-get","arguments":{"name":"g1"},"tag":2}
+RESP 200 {"arguments":{"group":[{"honorsSessionLimits":true,"name":"g1","speed-limit-down":18446744073709552,"speed-limit-down-enabled":true,"speed-limit-up":0,"speed-limit-up-enabled":false}]},"result":"success","tag":2}
+
+REQ  {"method":"group-set","arguments":{"name":"g2","speed-limit-up":-1},"tag":3}
+RESP 200 {"arguments":{},"result":"success","tag":3}
+
+REQ  {"method":"group-get","arguments":{"name":"g2"},"tag":4}
+RESP 200 {"arguments":{"group":[{"honorsSessionLimits":true,"name":"g2","speed-limit-down":0,"speed-limit-down-enabled":false,"speed-limit-up":18446744073709552,"speed-limit-up-enabled":false}]},"result":"success","tag":4}
+
+REQ  {"method":"group-set","arguments":{"name":"g3","speed-limit-down":18446744073709551615},"tag":5}
+RESP 200 {"arguments":{},"result":"success","tag":5}
+
+REQ  {"method":"group-get","arguments":{"name":"g3"},"tag":6}
+RESP 200 {"arguments":{"group":[{"honorsSessionLimits":true,"name":"g3","speed-limit-down":18446744073709552,"speed-limit-down-enabled":false,"speed-limit-up":0,"speed-limit-up-enabled":false}]},"result":"success","tag":6}
+
+REQ  {"jsonrpc":"2.0","method":"group_set","params":{"name":"g4","speed_limit_down":-1,"speed_limit_down_enabled":true},"id":7}
+RESP 200 {"id":7,"jsonrpc":"2.0","result":{}}
+
+REQ  {"jsonrpc":"2.0","method":"group_get","params":{"name":"g4"},"id":8}
+RESP 200 {"id":8,"jsonrpc":"2.0","result":{"group":[{"honors_session_limits":true,"name":"g4","speed_limit_down":18446744073709552,"speed_limit_down_enabled":true,"speed_limit_up":0,"speed_limit_up_enabled":false}]}}
+
+REQ  {"jsonrpc":"2.0","method":"group_set","params":{"name":"g5","speed_limit_up":-1},"id":9}
+RESP 200 {"id":9,"jsonrpc":"2.0","result":{}}
+
+REQ  {"jsonrpc":"2.0","method":"group_get","params":{"name":"g5"},"id":10}
+RESP 200 {"id":10,"jsonrpc":"2.0","result":{"group":[{"honors_session_limits":true,"name":"g5","speed_limit_down":0,"speed_limit_down_enabled":false,"speed_limit_up":18446744073709552,"speed_limit_up_enabled":false}]}}
+
+REQ  {"jsonrpc":"2.0","method":"group_set","params":{"name":"g6","speed_limit_down":18446744073709551615},"id":11}
+RESP 200 {"id":11,"jsonrpc":"2.0","result":{}}
+
+REQ  {"jsonrpc":"2.0","method":"group_get","params":{"name":"g6"},"id":12}
+RESP 200 {"id":12,"jsonrpc":"2.0","result":{"group":[{"honors_session_limits":true,"name":"g6","speed_limit_down":18446744073709552,"speed_limit_down_enabled":false,"speed_limit_up":0,"speed_limit_up_enabled":false}]}}
+
+== rust
+REQ  {"method":"group-set","arguments":{"name":"g1","speed-limit-down":-1,"speed-limit-down-enabled":true},"tag":1}
+RESP 200 {"arguments":{},"result":"success","tag":1}
+
+REQ  {"method":"group-get","arguments":{"name":"g1"},"tag":2}
+RESP 200 {"arguments":{"group":[{"honorsSessionLimits":true,"name":"g1","speed-limit-down":18446744073709552,"speed-limit-down-enabled":true,"speed-limit-up":0,"speed-limit-up-enabled":false}]},"result":"success","tag":2}
+
+REQ  {"method":"group-set","arguments":{"name":"g2","speed-limit-up":-1},"tag":3}
+RESP 200 {"arguments":{},"result":"success","tag":3}
+
+REQ  {"method":"group-get","arguments":{"name":"g2"},"tag":4}
+RESP 200 {"arguments":{"group":[{"honorsSessionLimits":true,"name":"g2","speed-limit-down":0,"speed-limit-down-enabled":false,"speed-limit-up":18446744073709552,"speed-limit-up-enabled":false}]},"result":"success","tag":4}
+
+REQ  {"method":"group-set","arguments":{"name":"g3","speed-limit-down":18446744073709551615},"tag":5}
+RESP 200 {"arguments":{},"result":"success","tag":5}
+
+REQ  {"method":"group-get","arguments":{"name":"g3"},"tag":6}
+RESP 200 {"arguments":{"group":[{"honorsSessionLimits":true,"name":"g3","speed-limit-down":0,"speed-limit-down-enabled":false,"speed-limit-up":0,"speed-limit-up-enabled":false}]},"result":"success","tag":6}
+
+REQ  {"jsonrpc":"2.0","method":"group_set","params":{"name":"g4","speed_limit_down":-1,"speed_limit_down_enabled":true},"id":7}
+RESP 200 {"id":7,"jsonrpc":"2.0","result":{}}
+
+REQ  {"jsonrpc":"2.0","method":"group_get","params":{"name":"g4"},"id":8}
+RESP 200 {"id":8,"jsonrpc":"2.0","result":{"group":[{"honors_session_limits":true,"name":"g4","speed_limit_down":18446744073709552,"speed_limit_down_enabled":true,"speed_limit_up":0,"speed_limit_up_enabled":false}]}}
+
+REQ  {"jsonrpc":"2.0","method":"group_set","params":{"name":"g5","speed_limit_up":-1},"id":9}
+RESP 200 {"id":9,"jsonrpc":"2.0","result":{}}
+
+REQ  {"jsonrpc":"2.0","method":"group_get","params":{"name":"g5"},"id":10}
+RESP 200 {"id":10,"jsonrpc":"2.0","result":{"group":[{"honors_session_limits":true,"name":"g5","speed_limit_down":0,"speed_limit_down_enabled":false,"speed_limit_up":18446744073709552,"speed_limit_up_enabled":false}]}}
+
+REQ  {"jsonrpc":"2.0","method":"group_set","params":{"name":"g6","speed_limit_down":18446744073709551615},"id":11}
+RESP 200 {"id":11,"jsonrpc":"2.0","result":{}}
+
+REQ  {"jsonrpc":"2.0","method":"group_get","params":{"name":"g6"},"id":12}
+RESP 200 {"id":12,"jsonrpc":"2.0","result":{"group":[{"honors_session_limits":true,"name":"g6","speed_limit_down":0,"speed_limit_down_enabled":false,"speed_limit_up":0,"speed_limit_up_enabled":false}]}}
+
