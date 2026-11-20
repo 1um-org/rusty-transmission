@@ -1,0 +1,12 @@
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceError ... ok
+test tests::rw22_regress::Rw22Test_GoldenDispatch ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceErrorLegacy ... ok
+test tests::rw22_regress::Rw22Test_GoldenSession ... ok
+test tests::rpc_test::RpcTest_idAsync ... ok
+test tests::rw22_regress::Rw22Test_GoldenTorrentGetKeySet ... ok
+test tests::rw22_regress::Rw22Test_GoldenTorrent ... ok
+test tests::uns18_regress::Uns18Test_GoldenTorrentAdd ... ok
+
+test result: ok. 50 passed; 0 failed; 2 ignored; 0 measured; 1260 filtered out; finished in 10.51s
+
