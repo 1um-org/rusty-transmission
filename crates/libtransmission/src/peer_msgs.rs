@@ -4737,8 +4737,8 @@ impl tr_peerMsgsImpl {
 //|     auto buf = std::array<uint8_t, tr_block_info::BlockSize>{};
         let mut buf = [0u8; tr_block_info::BlockSize as usize];
 //|     auto ok = is_valid_request(req) && tor_.has_piece(req.index);
-        // SAFETY: tor_ is the torrent that owns this peer and outlives it.
-        let mut ok = self.is_valid_request(&req) && unsafe { (*tor).has_piece(req.index) };
+        // UNS-09b rest: has_piece takes `&self`, so the shared view tor_ref() reads it (no unsafe here).
+        let mut ok = self.is_valid_request(&req) && self.tor_ref().has_piece(req.index);
 //|
 //|     if (ok)
         if ok {
@@ -4765,8 +4765,8 @@ impl tr_peerMsgsImpl {
 //|         ok = session->cache->read_block(tor_, tor_.piece_loc(req.index, req.offset), req.length, std::data(buf)) == 0;
             // SAFETY: the session outlives every peer it owns; no other borrow of its cache or registry is live here.
             let session = unsafe { &mut *self.base.base.session };
-            // SAFETY: tor_ is the torrent that owns this peer and outlives it.
-            let tor_ref = unsafe { &*tor };
+            // UNS-09b rest: a shared view of the torrent, not tied to the borrow of self (tor_detached).
+            let tor_ref = self.tor_detached();
             ok = session.cache.as_deref_mut().unwrap().read_block_slice(
                 &session.torrents_,
                 tor_ref,
