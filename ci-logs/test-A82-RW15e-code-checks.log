@@ -1,0 +1,20 @@
+code phase checks (uncommitted change on e0331669, final form)
+10:20  up 79 days, 21:06, 3 users, load averages: 45.12 53.57 47.60
+## cargo fmt --all --check
+fmt rc=0
+## clippy -p libtransmission --all-targets -D warnings
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.39s
+clippy rc=0
+## line-check peer_mgr.rs
+OK crates/libtransmission/src/peer_mgr.rs (2 sections, 3579 lines)
+line-check rc=0
+## devcheck
+checked 1806 DEV rows, 289 WITHDRAWN, active 1517, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+devcheck rc=0

@@ -120,6 +120,15 @@ callback (peer destructors only), so C3 is not needed there; the decide/close sp
 ## 5. Not convertible without an order change (unchanged from round 1, review item 5 accepted)
 Whole-pulse `&mut self` (M1b, M3, M4, M5 kill it); peer-pulse loop and upkeep stay raw until C1 a is gone (RW-19, with
 RW-27); `tr_swarm.tor` -> RW-19 (event arms have no torrent in hand); on_handshake_done waits for BUG-83.
+**RW-19 add (entry text; review r2 LOW 1, filed by D-8821):** "Adds (A82, D-8821): RW-15e leaves two peer_mgr items
+that need the swarm lookup off the session. (a) The back-pointer `tr_swarm.tor` (peer_mgr.rs:3372) and its readers: the
+peer event arms (`tor_of(&self.tor)` in `tr_swarm::handle`, the raw arms of peer_callback_bt), `tr_swarm::unique_lock`
+(:2127) and `session_lock`, and `s.tor` in rechokeUploads/updateInterest (shared reads after RW-15e). (b) The peer-pulse
+loop and upkeep stay raw: pumpAllPeers (:6344-6385) -> `tr_peerMsgsImpl::pulse` -> maybe_send_block_requests
+(peer_msgs.rs:4538) -> tr_peerMgrGetNextRequests -> `swarm_ptr()` (peer_mgr.rs:4017), which reads the manager through
+`(*session).peer_mgr_` (C1 a). Precondition: C1 a is gone, i.e. the swarm lookup no longer reads through
+`session->peer_mgr_` (the torrent or the pulse gets its swarm handle by context), with RW-27 for the torrent receivers.
+Tests: rw15 golden tests (rw15a-e), GPe, full ASan."
 
 ## 6. Moved out (homes, entry texts for the COORD/OWNER)
 ### 6.1 Proposed unit RW-15f "peer_mgr facade rest and handshake creation by `&mut`" (track A, opus, after RW-15e)
@@ -139,7 +148,10 @@ RW-27); `tr_swarm.tor` -> RW-19 (event arms have no torrent in hand); on_handsha
   and enforceSessionPeerLimit list without `swarm_ptr`; first a golden test pinning the per-torrent interleave of
   remove_all_peers/close_bad_peers (review H8 LOW part). (8) `tr_swarmGetStats(&tr_swarm)` (4870; changes test lines
   c40_regress.rs:156, peer_mgr_wishlist_test.rs:4159, :4161: list under D-697). (9) New/Free owner newtype (3968/3980;
-  unsafe moves into Drop, D-685). (10) `tr_swarm.manager` uses after (1)-(3): :4342, :4759, :5209, :6814, :4315.
+  unsafe moves into Drop, D-685). (10) `tr_swarm.manager` uses after (1)-(3): :4342, :4759, :5209, :6814, :4315, :5495 (rechokeUploads
+  session read, stays a raw read after RW-15e) and :2842 (on_torrent_doomed -> `detach_swarm`, a `&mut tr_peerMgr` made
+  inside any callback that reaches freeTorrent); rule: no RW-15f `&mut tr_peerMgr` method may be live across a path that
+  reaches freeTorrent, or the B2 problem comes back (review r2 LOW 3).
 - Where: peer_mgr.rs 2145-2190, 3019, 3640-3700, 3862, 3968-4060, 4067, 4269-4380, 4783-4800, 4870-4890, 5209,
   5839-6137, 6800-6880; handshake.rs (read only, unless the mediator type moves); peer_msgs.rs 77, 1994, 5078,
   GetNextRequests/AddPex call sites; webseed.rs; session.rs 8409 and New/Free sites; resume.rs AddPex sites;

@@ -1,0 +1,6 @@
+scripts/asan.sh test tests::rw15b_regress (holds rw15c/d/e); code change final form, uncommitted on e0331669
+10:23  up 79 days, 21:08, 3 users, load averages: 48.55 48.98 46.51
+=== asan test 2026-11-20T13:23:35Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::rw15b_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 1323 filtered out; finished in 37.20s 
+script rc=0
+10:24  up 79 days, 21:09, 3 users, load averages: 53.36 50.06 47.06
