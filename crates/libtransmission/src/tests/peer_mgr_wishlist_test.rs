@@ -4157,7 +4157,7 @@ TEST_F!(SessionTest, a11_bug02_known_peer_from_count_after_prune, |this| {
         }
         let total = |s: &tr_swarm_stats| s.known_peer_from_count.iter().map(|&c| c as usize).sum::<usize>();
         EXPECT_EQ!(45usize, total(&tr_swarmGetStats((*tor).swarm_ptr())));
-        tr_peerMgr::peer_info_pulse((*this.session_).peer_mgr_.ptr_);
+        (*(*this.session_).peer_mgr_.ptr_).pulse_peer_info();
         let after = tr_swarmGetStats((*tor).swarm_ptr());
         EXPECT_EQ!(15usize, total(&after));
         // pruning keeps entries of every source or none: no source may still count more than it holds
