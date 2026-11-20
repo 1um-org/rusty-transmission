@@ -1,0 +1,15 @@
+scenario | result | log | start | 1-min load at start
+limit-ref-seed | PASS (1 round) | ci-logs/swarm-p4-limit-ref-seed-B81.log | 11:16:45 | 18.01
+limit-rs-rs | status=PASS | ci-logs/swarm-p4-limit-rs-rs-B81.log | 11:17:35 | 16.15 33.51 44.91
+limit-rs-rs-light | status=PASS | ci-logs/swarm-p4-limit-rs-rs-light-B81.log | 11:18:09 | 19.37 32.32 44.01
+limit-rs-seed | status=PASS | ci-logs/swarm-p4-limit-rs-seed-B81.log | 11:18:47 | 35.25 34.77 44.42
+mixed | status=PASS | ci-logs/swarm-p4-mixed-B81.log | 11:51:08 | 80.24 78.23 72.67
+mixed-nolimit | status=PASS | ci-logs/swarm-p4-mixed-nolimit-B81.log | 11:52:52 | 81.06 81.09 74.56
+ref-to-ref | status=PASS | ci-logs/swarm-p4-ref-to-ref-B81.log | 11:54:23 | 60.39 73.42 72.21
+ref-to-rs | status=PASS | ci-logs/swarm-p4-ref-to-rs-B81.log | 11:55:47 | 48.00 65.98 69.45
+rs-to-ref | status=PASS | ci-logs/swarm-p4-rs-to-ref-B81.log | 11:57:15 | 48.60 61.37 67.33
+rs-to-rs | status=PASS | ci-logs/swarm-p4-rs-to-rs-B81.log | 11:58:37 | 50.33 58.77 65.75
+tracker-smoke | status=PASS | ci-logs/swarm-p4-tracker-smoke-B81.log | 12:00:03 | 68.32 60.33 65.55
+tracker-smoke-utp | status=PASS | ci-logs/swarm-p4-tracker-smoke-utp-B81.log | 12:01:00 | 60.13 59.45 64.89
+u7-dht-daemons-only | status=PASS | ci-logs/swarm-p4-u7-dht-daemons-only-B81.log | 12:01:56 | 67.96 61.43 65.27
+u7-dht-daemons-only | PASS (2 rounds) | ci-logs/swarm-p4-u7-dht-daemons-only-B81.log | 12:01:56 | 67.96 (end 15:05 log)
