@@ -408,6 +408,7 @@ pub mod p02f_rapidjson_writertest;
 pub mod p02g_utf8_regress;
 pub mod rw10_webseed_golden;
 pub mod rw15a_regress;
+pub mod bug84_regress;
 pub mod rw15b_regress;
 pub mod rw18_regress;
 pub mod rw20b_regress;
