@@ -11,7 +11,7 @@ KIND=${1:-rust}
 BOUND=${BUG54_BOUND:-13}
 HERE=$(cd "$(dirname "$0")" && pwd)
 case "$KIND" in
-  rust) export DAEMON_IMAGE=rusty-transmission/transmission:latest ;;
+  rust) export DAEMON_IMAGE="${DAEMON_IMAGE:-rusty-transmission/transmission:latest}" ;;
   ref)  export DAEMON_IMAGE=rusty-transmission/reference:4.1.4 ;;
   *) echo "usage: $0 [rust|ref]"; exit 2 ;;
 esac

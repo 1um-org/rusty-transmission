@@ -37,3 +37,4 @@ under heavy load the 13 s bound can be exceeded.
 - DECISIONS: D-8810: BUG-54 case (d) is now a repeatable Docker test `tools/bug54/run.sh` (bound 13 s); Rust 10.4 and 11.3 s PASS, C++ 4.1.4 15.7/15.9 s FAIL.
 - LEDGER/unit BUG-54 rest: evidence `ci-logs/docker-A85-BUG54-d.log`, note this file.
 - No DEVIATIONS or UPSTREAM_BUGS change (UB-session-553 already covers the upstream defect).
+Head evidence owed: GS builds no daemon image; tools/bug54/run.sh rust runs at the next checkpoint docker-ci image rebuild (D-8990).
