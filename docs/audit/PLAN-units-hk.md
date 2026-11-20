@@ -155,6 +155,13 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Where: `tools/swarm/ut_udp.sh`, `tools/swarm/ut_udp.py`; evidence `docs/audit/batches/B79/ut-udp-noise-floor.md`.
 - Status: done in B81 (D-8708, D-8710); commits d7d79ee2 b919133f.
 
+### HK-28 rw13a post-step 500 ms sleep races the bandwidth pulse (D-19019, D-8307)
+- What: `SessionTest_rw13a_send_ut_metadata_data_and_reject_bytes` failed about 1 in 450 under load: the 33-byte reject leaves only on the next bandwidth pulse (500 ms period; below the 128-byte flush threshold), and the helper's fixed 500 ms sleep after the post step is exactly one period, so the drop could come first. Test timing, same on port and on the bridge.
+- Where: `crates/libtransmission/src/tests/peer_msgs_test.rs` helper `bug04_feed_with` (used by the rw13a and rw13b post-step tests). Analysis `target/sched/c77-rw13a-analysis.md`; experiment `C61:ci-logs/C77-rw13a-experiment.log`.
+- Fix: the sleep becomes `waitFor` on "new bytes on our socket end after the post step" with a 2000 ms deadline scaled by TR_TEST_DEADLINE_SCALE (HK-22); not asserted. Assertions byte-identical; list `docs/audit/batches/C77/hk28-test-changes.md`.
+- Evidence: before (old helper, post sleep 450 ms): `ci-logs/C77-hk28-before.log`, 4 failures in 40 runs, all the named test; after (100 serial runs under load, `runs=100 failed=0`; scale 2 one run passes): `ci-logs/C77-hk28-100.log`.
+- Status: done in C77.
+
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
 - Low · G0 offline; GDC · HK-01 · y · sonnet · S

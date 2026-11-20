@@ -1,4 +1,9 @@
-HK-28 after: NEW helper (wait on the post step's bytes, deadline 2000 ms x TR_TEST_DEADLINE_SCALE), 100 serial runs of filter rw13a (--test-threads=1) under load (10 busy loops in a second container; host load average 39 at start); Linux container via scripts/dev.sh
+HK-28 after: NEW helper (wait on the post step's bytes, deadline 2000 ms x TR_TEST_DEADLINE_SCALE), under load (10 busy loops in a second container; host load average 39 at start); Linux container via scripts/dev.sh
+TR_TEST_DEADLINE_SCALE=2, one run:
+run=1 rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1328 filtered out; finished in 51.58s
+runs=1 failed=0
+
+100 serial runs of filter rw13a (--test-threads=1):
 run=1 rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1328 filtered out; finished in 53.63s
 run=2 rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1328 filtered out; finished in 52.91s
 run=3 rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1328 filtered out; finished in 53.18s
@@ -100,7 +105,3 @@ run=98 rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1328 fil
 run=99 rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1328 filtered out; finished in 53.65s
 run=100 rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1328 filtered out; finished in 53.24s
 runs=100 failed=0
-
-TR_TEST_DEADLINE_SCALE=2, one run:
-run=1 rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 1328 filtered out; finished in 51.58s
-runs=1 failed=0
