@@ -1779,7 +1779,7 @@ mod psl_port {
         }
 //| #define flagged(bcp) ((punycode_uint)(bcp) - 65 < 26)
 //| static const punycode_uint maxint = -1;
-// [no-equivalent: flagged() and maxint: overflow guards of the C unsigned arithmetic, not needed]
+// [no-equivalent: flagged() (psl.c:391) is the RFC 3492 case-flag macro, unused by the encoder, and maxint (psl.c:392) only feeds the overflow guards, which the Rust has no counterpart for]
 //|
 //| static punycode_uint adapt(punycode_uint delta, punycode_uint numpoints, int firsttime)
 //| {
@@ -1884,6 +1884,7 @@ mod psl_port {
 //|
 //| 		if (m - n > (maxint - delta) / (h + 1))
 //| 			return punycode_overflow;
+// [no-equivalent: psl.c:472-473 returns punycode_overflow; the Rust panics in debug / wraps in release at the add below; cannot trigger for list labels]
 //| 		delta += (m - n) * (h + 1);
             delta += (m - n) * (h + 1);
 //| 		n = m;
@@ -1895,6 +1896,7 @@ mod psl_port {
 //| 			if (input[j] < n /* || basic(input[j]) */) {
 //| 				if (++delta == 0)
 //| 					return punycode_overflow;
+// [no-equivalent: psl.c:480-481 returns punycode_overflow; the Rust panics in debug / wraps in release at the increment below; cannot trigger for list labels]
 //| 			}
                 if c < n {
                     delta += 1;
@@ -2045,6 +2047,8 @@ mod psl_port {
 //|
 //| 	return 0;
 //| }
+    // [gap: Rust-only] not a port of domain_to_punycode (psl.c:562, used only for loaded files at psl.c:796, no lowercasing): this follows
+    // psl-make-dafsa's encode('idna') (psl-make-dafsa:591) and lowercases each non-ASCII label
     /// The ASCII (ACE) form of a rule: non-ASCII labels become `xn--` punycode.
     pub fn to_ace(rule: &str) -> String {
         rule.split('.')
@@ -2385,6 +2389,7 @@ mod psl_port {
 //| 			rc = LookupStringInFixedSet(dafsa, dafsa_size, suffix.label, suffix.length);
             // libpsl's compiled fixed-set (DAFSA) lookup answers the keys "" (a host ending in '.') and "m" (a host ending in ".m")
             // with a wildcard value although the list has no such rule; both found against the oracle (UNS-24 tests), mirrored here
+            // [gap: Rust-only] shortcut for the two keys above, no C line
             if rest.is_empty() || rest == b"m" {
                 return true;
             }

@@ -143,7 +143,8 @@ fn p02d_str_to_utf8lower_ascii_and_non_ascii() {
     assert_eq!(psl_to_lower(b"www.\xc3\x98yer.no"), None); // test-registrable-domain.c:115 uppercase O-slash, ICU only
 }
 
-// test-is-public.c:178 psl_registrable_domain(psl, "www.example.com").
+// test-is-public.c:178 calls psl_registrable_domain(psl, "www.example.com") and checks nothing; the expected offset 4 is derived from
+// test_psl.txt:33 (`b.example.com -> example.com`, same rule) and test-is-public.c:60 (example.com is not public, www.example.com is not public).
 #[test]
 fn p02d_registrable_domain_www_example_com() {
     assert_eq!(psl_registrable_domain(b"www.example.com"), Some(4));
