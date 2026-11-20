@@ -1,0 +1,64 @@
+   8.08 daemon launch aligned to phase 5.0 s of the 10 s cycle (now 5.00)
+   8.60 daemon up pid=7 mode=slow-announce:20 hosts=['dual', 'dead']
+   8.63 torrent-add: ['torrent-added']
+   8.63 poll status=4 dual.test:6969 annOK=False annResult='' annState=2 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+   8.63 poll status=4 dead.test:6969 annOK=False annResult='' annState=2 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+   9.60 live CONNECT #1 from ('127.0.0.1', 51413) tid=6916c39a
+   9.60 live reply 16 bytes action=0 to ('127.0.0.1', 51413) from port 6969
+   9.60 live ANNOUNCE from ('127.0.0.1', 51413) tid=4716f5a1 len=98 connid_ok=True event=2
+  13.10 live SCRAPE from ('127.0.0.1', 51413) tid=b5f7c98c len=36 connid_ok=True
+  13.10 live reply 20 bytes action=2 to ('127.0.0.1', 51413) from port 6969
+  18.63 poll status=4 dual.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=True scrapeResult='' seeders=1
+  18.63 poll status=4 dead.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  28.65 poll status=4 dual.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=True scrapeResult='' seeders=1
+  28.65 poll status=4 dead.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  29.60 live reply 20 bytes action=1 to ('127.0.0.1', 51413) from port 6969
+  38.65 poll status=4 dual.test:6969 annOK=True annResult='Success' annState=1 nextAnn=1791 scrapeOK=True scrapeResult='' seeders=1
+  38.65 poll status=4 dead.test:6969 annOK=False annResult='' annState=3 nextAnn=0 scrapeOK=False scrapeResult='' seeders=-1
+  48.66 poll status=4 dual.test:6969 annOK=True annResult='Success' annState=1 nextAnn=1781 scrapeOK=True scrapeResult='' seeders=1
+  48.66 poll status=4 dead.test:6969 annOK=False annResult='' annState=2 nextAnn=0 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  58.67 poll status=4 dual.test:6969 annOK=True annResult='Success' annState=1 nextAnn=1771 scrapeOK=True scrapeResult='' seeders=1
+  58.67 poll status=4 dead.test:6969 annOK=False annResult='IPv4 connection failed' annState=1 nextAnn=344 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  68.67 before-stop status=4 dual.test:6969 annOK=True annResult='Success' annState=1 nextAnn=1761 scrapeOK=True scrapeResult='' seeders=1
+  68.67 before-stop status=4 dead.test:6969 annOK=False annResult='IPv4 connection failed' annState=1 nextAnn=334 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  68.67 RPC torrent-stop
+  69.10 live CONNECT #2 from ('127.0.0.1', 51413) tid=24412dd5
+  69.10 live reply 16 bytes action=0 to ('127.0.0.1', 51413) from port 6969
+  69.10 live ANNOUNCE from ('127.0.0.1', 51413) tid=927d8153 len=98 connid_ok=True event=3
+  88.68 after-stop status=0 dual.test:6969 annOK=True annResult='Success' annState=3 nextAnn=0 scrapeOK=True scrapeResult='' seeders=1
+  88.68 after-stop status=0 dead.test:6969 annOK=False annResult='IPv4 connection failed' annState=3 nextAnn=0 scrapeOK=False scrapeResult='IPv4 connection failed' seeders=-1
+  88.68 live ANNOUNCE from ('127.0.0.1', 51413) tid=8ca57965 len=98 connid_ok=True event=3
+  89.10 live reply 20 bytes action=1 to ('127.0.0.1', 51413) from port 6969
+ 103.70 daemon exited rc=0
+---- daemon log (WRN/ERR and tracker lines)
+[2026-11-20T15:20:35.014+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T15:20:35.014+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-20T15:20:35.014+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-20T15:20:35.015+0000] WRN rpc_server.rs:2827 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_passwor
+[2026-11-20T15:20:35.018+0000] ERR utils.rs:680 Couldn't read '/tmp/ut-cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-20T15:20:36.014+0000] dbg dual.test:6969 IPv6 DNS lookup succeeded (announcer_udp.rs:1866)
+[2026-11-20T15:20:36.015+0000] dbg dead.test:6969 IPv4 DNS lookup succeeded (announcer_udp.rs:1866)
+[2026-11-20T15:20:36.015+0000] WRN dead.test:6969 Couldn't look up 'dead.test:6969' in IPv6: Temporary failure in name resolution (-3) (announcer_udp.rs:1826)
+[2026-11-20T15:20:36.016+0000] dbg dual.test:6969 IPv4 DNS lookup succeeded (announcer_udp.rs:1866)
+[2026-11-20T15:20:36.513+0000] dbg dual.test:6969 Got a new IPv4 connection ID from tracker: 12508632803743903272 (announcer_udp.rs:824)
+[2026-11-20T15:20:36.513+0000] dbg dual.test:6969 sending request w/connection id 12508632803743903272 (announcer_udp.rs:1239)
+[2026-11-20T15:20:36.513+0000] dbg dual.test:6969 sent req 0xffffb00610e0 (announcer_udp.rs:1200)
+[2026-11-20T15:20:40.012+0000] dbg dual.test:6969 sending request w/connection id 12508632803743903272 (announcer_udp.rs:1239)
+[2026-11-20T15:20:40.012+0000] dbg dual.test:6969 sent req 0xffffb0062ff0 (announcer_udp.rs:1200)
+[2026-11-20T15:20:40.015+0000] dbg ut.bin at dual.test:6969 peer counts: 1 seeders, 0 leechers, -1 downloaders. (announcer.rs:2032)
+[2026-11-20T15:20:56.516+0000] dbg ut.bin at dual.test:6969 peer counts: 1 seeders, 0 leechers, -1 downloaders. (announcer.rs:2032)
+[2026-11-20T15:21:05.015+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T15:21:05.015+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T15:21:07.012+0000] dbg dual.test:6969 IPv6 connection failed (announcer_udp.rs:844)
+[2026-11-20T15:21:07.012+0000] dbg ut.bin at dead.test:6969 Tracker 'dead.test:6969' scrape error: IPv4 connection failed (Can retry in 20 seconds) (announcer.rs:3000)
+[2026-11-20T15:21:07.012+0000] dbg dead.test:6969 IPv4 connection failed (announcer_udp.rs:844)
+[2026-11-20T15:21:20.012+0000] WRN ut.bin at dead.test:6969 Announce error: IPv4 connection failed (Retrying in 349 seconds) (udp://dead.test:6969) (announcer.rs:2359)
+[2026-11-20T15:21:35.045+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T15:21:35.045+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T15:21:36.017+0000] dbg dual.test:6969 Got a new IPv4 connection ID from tracker: 5054155188033626955 (announcer_udp.rs:824)
+[2026-11-20T15:21:36.017+0000] dbg dual.test:6969 sending request w/connection id 5054155188033626955 (announcer_udp.rs:1239)
+[2026-11-20T15:21:36.017+0000] dbg dual.test:6969 sent req 0xffffb0061340 (announcer_udp.rs:1200)
+[2026-11-20T15:21:38.012+0000] dbg ut.bin at dead.test:6969 Tracker 'dead.test:6969' scrape error: IPv4 connection failed (Can retry in 928 seconds) (announcer.rs:3000)
+[2026-11-20T15:21:38.012+0000] dbg dead.test:6969 IPv4 connection failed (announcer_udp.rs:844)
+[2026-11-20T15:21:55.602+0000] dbg dual.test:6969 sending request w/connection id 5054155188033626955 (announcer_udp.rs:1239)
+[2026-11-20T15:21:55.602+0000] dbg dual.test:6969 sent req 0xffffb00610e0 (announcer_udp.rs:1200)

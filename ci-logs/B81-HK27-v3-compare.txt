@@ -1,0 +1,12 @@
+v3 rs run (with verify-timeout row) vs v2 r1, rows
+normal 0
+slow-announce:20 0
+slow-announce:35 0
+slow-announce:50 0
+slow-connect:25 1
+slow-connect:35 0
+drop-connect:1 0
+late-connid:5 0
+error 0
+conn-trailing 0
+other-port 0

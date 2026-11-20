@@ -228,6 +228,8 @@ def main():
         if st not in (1, 2):
             break
         time.sleep(0.1)
+    else:
+        ev("WARNING verify wait timed out after 10 s (status still %d), first poll may race the verify" % st)
 
     def sample(tag):
         r = rpc.call("torrent-get", {"ids": [tid], "fields": ["trackerStats", "status"]})
