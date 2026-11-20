@@ -6986,181 +6986,911 @@ fn prettify_leading_zeros(
     for i in 2..offset {
         //|             buffer[i] = '0';
         buffer[i as usize] = b'0';
-        //|         if (length - kk > maxDecimalPlaces) {
-        if length - kk > max_decimal_places {
-            //|             // When maxDecimalPlaces = 2, 0.123 -> 0.12, 0.102 -> 0.1
-            //|             // Remove extra trailing zeros (at least one) after truncation.
-            //|             for (int i = maxDecimalPlaces + 1; i > 2; i--)
-            //|                 if (buffer[i] != '0')
-            //|                     return &buffer[i + 1];
-            //|             return &buffer[3]; // Reserve one zero
-            trim_zeros(buffer, max_decimal_places + 1, 2)
-        //|         }
-        //|         else
-        } else {
-            //|             return &buffer[length + offset];
-            (length + offset) as usize
-            //|     }
-        }
     }
+    //|         if (length - kk > maxDecimalPlaces) {
+    if length - kk > max_decimal_places {
+        //|             // When maxDecimalPlaces = 2, 0.123 -> 0.12, 0.102 -> 0.1
+        //|             // Remove extra trailing zeros (at least one) after truncation.
+        //|             for (int i = maxDecimalPlaces + 1; i > 2; i--)
+        //|                 if (buffer[i] != '0')
+        //|                     return &buffer[i + 1];
+        //|             return &buffer[3]; // Reserve one zero
+        trim_zeros(buffer, max_decimal_places + 1, 2)
+    //|         }
+    //|         else
+    } else {
+        //|             return &buffer[length + offset];
+        (length + offset) as usize
+        //|     }
+    }
+}
 
-    //|     else if (kk < -maxDecimalPlaces) {
-    //|         // Truncate to zero
-    //|         buffer[0] = '0';
-    //|         buffer[1] = '.';
-    //|         buffer[2] = '0';
-    //|         return &buffer[3];
-    //|     }
-    //|     else if (length == 1) {
-    //|         // 1e30
-    //|         buffer[1] = 'e';
-    //|         return WriteExponent(kk - 1, &buffer[2]);
+//|     else if (kk < -maxDecimalPlaces) {
+//|         // Truncate to zero
+//|         buffer[0] = '0';
+//|         buffer[1] = '.';
+//|         buffer[2] = '0';
+//|         return &buffer[3];
+//|     }
+//|     else if (length == 1) {
+//|         // 1e30
+//|         buffer[1] = 'e';
+//|         return WriteExponent(kk - 1, &buffer[2]);
+//|     }
+//|     else {
+//|         // 1234e30 -> 1.234e33
+//|         std::memmove(&buffer[2], &buffer[1], static_cast<size_t>(length - 1));
+//|         buffer[1] = '.';
+//|         buffer[length + 1] = 'e';
+//|         return WriteExponent(kk - 1, &buffer[0 + length + 2]);
+//|     }
+//| }
+// [ported: the dispatch of C 154-218; branches 199-217 are inline below]
+/// `internal::Prettify`; `digits` are the significant digits, result appended to `out`.
+fn prettify(digits: &[u8], k: i32, max_decimal_places: i32, out: &mut Vec<u8>) {
+    let length = digits.len() as i32;
+    let kk = length + k; // 10^(kk-1) <= v < 10^kk
+                         // Work on a scratch buffer like rapidjson (25 bytes in C++; here grown as needed).
+    let mut buffer = [0u8; 64];
+    buffer[..digits.len()].copy_from_slice(digits);
+    let end = if 0 <= k && kk <= 21 {
+        prettify_integer(&mut buffer, length, kk)
+    } else if 0 < kk && kk <= 21 {
+        prettify_point_inside(&mut buffer, length, k, kk, max_decimal_places)
+    } else if -6 < kk && kk <= 0 {
+        prettify_leading_zeros(&mut buffer, length, kk, max_decimal_places)
+    } else if kk < -max_decimal_places {
+        out.extend_from_slice(b"0.0");
+        return;
+    } else {
+        out.push(buffer[0]);
+        if length > 1 {
+            out.push(b'.');
+            out.extend_from_slice(&buffer[1..length as usize]);
+        }
+        out.push(b'e');
+        write_exponent(kk - 1, out);
+        return;
+    };
+    out.extend_from_slice(&buffer[..end]);
+}
+
+//|
+//| inline char* dtoa(double value, char* buffer, int maxDecimalPlaces = 324) {
+/// `internal::dtoa(value, buffer, maxDecimalPlaces)` appended to `out`.
+fn dtoa(mut value: f64, max_decimal_places: i32, out: &mut Vec<u8>) {
+    //|     RAPIDJSON_ASSERT(maxDecimalPlaces >= 1);
+    debug_assert!(max_decimal_places >= 1);
+    //|     Double d(value);
+    // [no-equivalent: Double d(value): see ieee754.h, IsZero is `value == 0.0` and Sign is is_sign_negative]
+    //|     if (d.IsZero()) {
+    if value == 0.0 {
+        //|         if (d.Sign())
+        if value.is_sign_negative() {
+            //|             *buffer++ = '-';     // -0.0, Issue #289
+            out.push(b'-');
+        }
+        //|         buffer[0] = '0';
+        //|         buffer[1] = '.';
+        //|         buffer[2] = '0';
+        //|         return &buffer[3];
+        out.extend_from_slice(b"0.0");
     //|     }
     //|     else {
-    //|         // 1234e30 -> 1.234e33
-    //|         std::memmove(&buffer[2], &buffer[1], static_cast<size_t>(length - 1));
-    //|         buffer[1] = '.';
-    //|         buffer[length + 1] = 'e';
-    //|         return WriteExponent(kk - 1, &buffer[0 + length + 2]);
-    //|     }
-    //| }
-    // [ported: the dispatch of C 154-218; branches 199-217 are inline below]
-    /// `internal::Prettify`; `digits` are the significant digits, result appended to `out`.
-    fn prettify(digits: &[u8], k: i32, max_decimal_places: i32, out: &mut Vec<u8>) {
-        let length = digits.len() as i32;
-        let kk = length + k; // 10^(kk-1) <= v < 10^kk
-                             // Work on a scratch buffer like rapidjson (25 bytes in C++; here grown as needed).
-        let mut buffer = [0u8; 64];
-        buffer[..digits.len()].copy_from_slice(digits);
-        let end = if 0 <= k && kk <= 21 {
-            prettify_integer(&mut buffer, length, kk)
-        } else if 0 < kk && kk <= 21 {
-            prettify_point_inside(&mut buffer, length, k, kk, max_decimal_places)
-        } else if -6 < kk && kk <= 0 {
-            prettify_leading_zeros(&mut buffer, length, kk, max_decimal_places)
-        } else if kk < -max_decimal_places {
-            out.extend_from_slice(b"0.0");
-            return;
-        } else {
-            out.push(buffer[0]);
-            if length > 1 {
-                out.push(b'.');
-                out.extend_from_slice(&buffer[1..length as usize]);
-            }
-            out.push(b'e');
-            write_exponent(kk - 1, out);
-            return;
-        };
-        out.extend_from_slice(&buffer[..end]);
-    }
-
-    //|
-    //| inline char* dtoa(double value, char* buffer, int maxDecimalPlaces = 324) {
-    /// `internal::dtoa(value, buffer, maxDecimalPlaces)` appended to `out`.
-    fn dtoa(mut value: f64, max_decimal_places: i32, out: &mut Vec<u8>) {
-        //|     RAPIDJSON_ASSERT(maxDecimalPlaces >= 1);
-        debug_assert!(max_decimal_places >= 1);
-        //|     Double d(value);
-        // [no-equivalent: Double d(value): see ieee754.h, IsZero is `value == 0.0` and Sign is is_sign_negative]
-        //|     if (d.IsZero()) {
-        if value == 0.0 {
-            //|         if (d.Sign())
-            if value.is_sign_negative() {
-                //|             *buffer++ = '-';     // -0.0, Issue #289
-                out.push(b'-');
-            }
-            //|         buffer[0] = '0';
-            //|         buffer[1] = '.';
-            //|         buffer[2] = '0';
-            //|         return &buffer[3];
-            out.extend_from_slice(b"0.0");
-        //|     }
-        //|     else {
-        } else {
-            //|         if (value < 0) {
-            if value < 0.0 {
-                //|             *buffer++ = '-';
-                //|             value = -value;
-                out.push(b'-');
-                value = -value;
-            }
-            //|         }
-            //|         int length, K;
-            let mut buf = [0u8; 32];
-            let mut length = 0usize;
-            let mut k = 0i32;
-            //|         Grisu2(value, buffer, &length, &K);
-            grisu2(value, &mut buf, &mut length, &mut k);
-            //|         return Prettify(buffer, length, K, maxDecimalPlaces);
-            prettify(&buf[..length], k, max_decimal_places, out);
-            //|     }
+    } else {
+        //|         if (value < 0) {
+        if value < 0.0 {
+            //|             *buffer++ = '-';
+            //|             value = -value;
+            out.push(b'-');
+            value = -value;
         }
-        //| }
+        //|         }
+        //|         int length, K;
+        let mut buf = [0u8; 32];
+        let mut length = 0usize;
+        let mut k = 0i32;
+        //|         Grisu2(value, buffer, &length, &K);
+        grisu2(value, &mut buf, &mut length, &mut k);
+        //|         return Prettify(buffer, length, K, maxDecimalPlaces);
+        prettify(&buf[..length], k, max_decimal_places, out);
+        //|     }
     }
-    //|
-    //| #ifdef __GNUC__
-    //| RAPIDJSON_DIAG_POP
-    //| #endif
-    //|
-    //| } // namespace internal
-    //| RAPIDJSON_NAMESPACE_END
-    //|
-    //| #endif // RAPIDJSON_DTOA_
-    // [no-equivalent: closing diagnostics, namespaces and guards]
-
-    // ---------------------------------------------------------------------------------------
-    // Errors
-    // ---------------------------------------------------------------------------------------
-
-    // ---------------------------------------------------------------------------------------
-    // Input streams
-    // ---------------------------------------------------------------------------------------
-
-    // ---------------------------------------------------------------------------------------
-    // Reader
-    // ---------------------------------------------------------------------------------------
-
-    // ---------------------------------------------------------------------------------------
-    // dtoa (Grisu2), port of rapidjson/internal/{diyfp,dtoa}.h
-    // ---------------------------------------------------------------------------------------
+    //| }
 }
+//|
+//| #ifdef __GNUC__
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| } // namespace internal
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #endif // RAPIDJSON_DTOA_
+// [no-equivalent: closing diagnostics, namespaces and guards]
 
 // ---------------------------------------------------------------------------------------
 // Writer / PrettyWriter
 // ---------------------------------------------------------------------------------------
 
+//@ upstream: third-party/rapidjson/include/rapidjson/stream.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #include "rapidjson.h"
+//|
+//| #ifndef RAPIDJSON_STREAM_H_
+//| #define RAPIDJSON_STREAM_H_
+//|
+//| #include "encodings.h"
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| //  Stream
+//|
+//| /*! \class rapidjson::Stream
+//|     \brief Concept for reading and writing characters.
+//|
+//|     For read-only stream, no need to implement PutBegin(), Put(), Flush() and PutEnd().
+//|
+//|     For write-only stream, only need to implement Put() and Flush().
+//|
+//| \code
+//| concept Stream {
+//|     typename Ch;    //!< Character type of the stream.
+//|
+//|     //! Read the current character from stream without moving the read cursor.
+//|     Ch Peek() const;
+//|
+//|     //! Read the current character from stream and moving the read cursor to next character.
+//|     Ch Take();
+//|
+//|     //! Get the current read cursor.
+//|     //! \return Number of characters read from start.
+//|     size_t Tell();
+//|
+//|     //! Begin writing operation at the current read pointer.
+//|     //! \return The begin writer pointer.
+//|     Ch* PutBegin();
+//|
+//|     //! Write a character.
+// [no-equivalent: licence, guards, includes, namespace and the reading half of the Stream concept (Peek, Take, Tell, PutBegin)]
+//|     void Put(Ch c);
 /// rapidjson's write-only stream concept (`Put`, `Flush`).
 pub trait OutputStream {
     fn Put(&mut self, ch: u8);
+    //|
+    //|     //! Flush the buffer.
+    //|     void Flush();
     fn Flush(&mut self);
+    //|
+    //|     //! End the writing operation.
+    //|     //! \param begin The begin write pointer returned by PutBegin().
+    //|     //! \return Number of characters written.
+    //|     size_t PutEnd(Ch* begin);
+    // [no-equivalent: PutEnd]
+    //| }
 }
+//| \endcode
+//| */
+//|
+//| //! Provides additional information for stream.
+//| /*!
+//|     By using traits pattern, this type provides a default configuration for stream.
+//|     For custom stream, this type can be specialized for other configuration.
+//|     See TEST(Reader, CustomStringStream) in readertest.cpp for example.
+//| */
+//| template<typename Stream>
+//| struct StreamTraits {
+//|     //! Whether to make local copy of stream for optimization during parsing.
+//|     /*!
+//|         By default, for safety, streams do not use local copy optimization.
+//|         Stream that can be copied fast should specialize this, like StreamTraits<StringStream>.
+//|     */
+//|     enum { copyOptimization = 0 };
+//| };
+//|
+//| //! Reserve n characters for writing to a stream.
+//| template<typename Stream>
+//| inline void PutReserve(Stream& stream, size_t count) {
+//|     (void)stream;
+//|     (void)count;
+//| }
+//|
+//| //! Write character to a stream, presuming buffer is reserved.
+//| template<typename Stream>
+//| inline void PutUnsafe(Stream& stream, typename Stream::Ch c) {
+//|     stream.Put(c);
+//| }
+//|
+//| //! Put N copies of a character to a stream.
+//| template<typename Stream, typename Ch>
+//| inline void PutN(Stream& stream, Ch c, size_t n) {
+//|     PutReserve(stream, n);
+//|     for (size_t i = 0; i < n; i++)
+//|         PutUnsafe(stream, c);
+//| }
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // GenericStreamWrapper
+//|
+//| //! A Stream Wrapper
+//| /*! \tThis string stream is a wrapper for any stream by just forwarding any
+//|     \treceived message to the origin stream.
+//|     \note implements Stream concept
+//| */
+//|
+//| #if defined(_MSC_VER) && _MSC_VER <= 1800
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(4702)  // unreachable code
+//| RAPIDJSON_DIAG_OFF(4512)  // assignment operator could not be generated
+//| #endif
+//|
+//| template <typename InputStream, typename Encoding = UTF8<> >
+//| class GenericStreamWrapper {
+//| public:
+//|     typedef typename Encoding::Ch Ch;
+//|     GenericStreamWrapper(InputStream& is): is_(is) {}
+//|
+//|     Ch Peek() const { return is_.Peek(); }
+//|     Ch Take() { return is_.Take(); }
+//|     size_t Tell() { return is_.Tell(); }
+//|     Ch* PutBegin() { return is_.PutBegin(); }
+//|     void Put(Ch ch) { is_.Put(ch); }
+//|     void Flush() { is_.Flush(); }
+//|     size_t PutEnd(Ch* ch) { return is_.PutEnd(ch); }
+//|
+//|     // wrapper for MemoryStream
+//|     const Ch* Peek4() const { return is_.Peek4(); }
+//|
+//|     // wrapper for AutoUTFInputStream
+//|     UTFType GetType() const { return is_.GetType(); }
+//|     bool HasBOM() const { return is_.HasBOM(); }
+//|
+//| protected:
+//|     InputStream& is_;
+//| };
+//|
+//| #if defined(_MSC_VER) && _MSC_VER <= 1800
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // StringStream
+//|
+//| //! Read-only string stream.
+//| /*! \note implements Stream concept
+//| */
+//| template <typename Encoding>
+//| struct GenericStringStream {
+//|     typedef typename Encoding::Ch Ch;
+//|
+//|     GenericStringStream(const Ch *src) : src_(src), head_(src) {}
+//|
+//|     Ch Peek() const { return *src_; }
+//|     Ch Take() { return *src_++; }
+//|     size_t Tell() const { return static_cast<size_t>(src_ - head_); }
+//|
+//|     Ch* PutBegin() { RAPIDJSON_ASSERT(false); return 0; }
+//|     void Put(Ch) { RAPIDJSON_ASSERT(false); }
+//|     void Flush() { RAPIDJSON_ASSERT(false); }
+//|     size_t PutEnd(Ch*) { RAPIDJSON_ASSERT(false); return 0; }
+//|
+//|     const Ch* src_;     //!< Current read position.
+//|     const Ch* head_;    //!< Original head of the string.
+//| };
+//|
+//| template <typename Encoding>
+//| struct StreamTraits<GenericStringStream<Encoding> > {
+//|     enum { copyOptimization = 1 };
+//| };
+//|
+//| //! String stream with UTF8 encoding.
+//| typedef GenericStringStream<UTF8<> > StringStream;
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // InsituStringStream
+//|
+//| //! A read-write string stream.
+//| /*! This string stream is particularly designed for in-situ parsing.
+//|     \note implements Stream concept
+//| */
+//| template <typename Encoding>
+//| struct GenericInsituStringStream {
+//|     typedef typename Encoding::Ch Ch;
+//|
+//|     GenericInsituStringStream(Ch *src) : src_(src), dst_(0), head_(src) {}
+//|
+//|     // Read
+//|     Ch Peek() { return *src_; }
+//|     Ch Take() { return *src_++; }
+//|     size_t Tell() { return static_cast<size_t>(src_ - head_); }
+//|
+//|     // Write
+//|     void Put(Ch c) { RAPIDJSON_ASSERT(dst_ != 0); *dst_++ = c; }
+//|
+//|     Ch* PutBegin() { return dst_ = src_; }
+//|     size_t PutEnd(Ch* begin) { return static_cast<size_t>(dst_ - begin); }
+//|     void Flush() {}
+//|
+//|     Ch* Push(size_t count) { Ch* begin = dst_; dst_ += count; return begin; }
+//|     void Pop(size_t count) { dst_ -= count; }
+//|
+//|     Ch* src_;
+//|     Ch* dst_;
+//|     Ch* head_;
+//| };
+//|
+//| template <typename Encoding>
+//| struct StreamTraits<GenericInsituStringStream<Encoding> > {
+//|     enum { copyOptimization = 1 };
+//| };
+//|
+//| //! Insitu string stream with UTF8 encoding.
+//| typedef GenericInsituStringStream<UTF8<> > InsituStringStream;
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #endif // RAPIDJSON_STREAM_H_
+// [no-equivalent: StreamTraits, PutReserve, PutUnsafe, PutN, GenericStreamWrapper, GenericStringStream, GenericInsituStringStream: not ported (the reader takes &[u8], the writers call Put)]
 
+//@ upstream: third-party/rapidjson/include/rapidjson/stringbuffer.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_STRINGBUFFER_H_
+//| #define RAPIDJSON_STRINGBUFFER_H_
+//|
+//| #include "stream.h"
+//| #include "internal/stack.h"
+//|
+//| #if RAPIDJSON_HAS_CXX11_RVALUE_REFS
+//| #include <utility> // std::move
+//| #endif
+//|
+//| #include "internal/stack.h"
+//|
+//| #if defined(__clang__)
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(c++98-compat)
+//| #endif
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| //! Represents an in-memory output stream.
+//| /*!
+//|     \tparam Encoding Encoding of the stream.
+//|     \tparam Allocator type for allocating memory buffer.
+//|     \note implements Stream concept
+//| */
+//| template <typename Encoding, typename Allocator = CrtAllocator>
+// [no-equivalent: licence, guards, includes, diagnostics, class documentation]
+//| class GenericStringBuffer {
 impl OutputStream for Vec<u8> {
+    //| public:
+    //|     typedef typename Encoding::Ch Ch;
+    //|
+    //|     GenericStringBuffer(Allocator* allocator = 0, size_t capacity = kDefaultCapacity) : stack_(allocator, capacity) {}
+    //|
+    //| #if RAPIDJSON_HAS_CXX11_RVALUE_REFS
+    //|     GenericStringBuffer(GenericStringBuffer&& rhs) : stack_(std::move(rhs.stack_)) {}
+    //|     GenericStringBuffer& operator=(GenericStringBuffer&& rhs) {
+    //|         if (&rhs != this)
+    //|             stack_ = std::move(rhs.stack_);
+    //|         return *this;
+    //|     }
+    //| #endif
+    //|
+    // [no-equivalent: Ch typedef, constructor, move constructor and assignment]
+    //|     void Put(Ch c) { *stack_.template Push<Ch>() = c; }
     fn Put(&mut self, ch: u8) {
         self.push(ch);
     }
+    //|     void PutUnsafe(Ch c) { *stack_.template PushUnsafe<Ch>() = c; }
+    //|     void Flush() {}
     fn Flush(&mut self) {}
+    //|
+    //|     void Clear() { stack_.Clear(); }
+    //|     void ShrinkToFit() {
+    //|         // Push and pop a null terminator. This is safe.
+    //|         *stack_.template Push<Ch>() = '\0';
+    //|         stack_.ShrinkToFit();
+    //|         stack_.template Pop<Ch>(1);
+    //|     }
+    //|
+    //|     void Reserve(size_t count) { stack_.template Reserve<Ch>(count); }
+    //|     Ch* Push(size_t count) { return stack_.template Push<Ch>(count); }
+    //|     Ch* PushUnsafe(size_t count) { return stack_.template PushUnsafe<Ch>(count); }
+    //|     void Pop(size_t count) { stack_.template Pop<Ch>(count); }
+    //|
+    //|     const Ch* GetString() const {
+    //|         // Push and pop a null terminator. This is safe.
+    //|         *stack_.template Push<Ch>() = '\0';
+    //|         stack_.template Pop<Ch>(1);
+    //|
+    //|         return stack_.template Bottom<Ch>();
+    //|     }
+    //|
+    //|     //! Get the size of string in bytes in the string buffer.
+    //|     size_t GetSize() const { return stack_.GetSize(); }
+    //|
+    //|     //! Get the length of string in Ch in the string buffer.
+    //|     size_t GetLength() const { return stack_.GetSize() / sizeof(Ch); }
+    //|
+    //|     static const size_t kDefaultCapacity = 256;
+    //|     mutable internal::Stack<Allocator> stack_;
+    //|
+    //| private:
+    //|     // Prohibit copy constructor & assignment operator.
+    //|     GenericStringBuffer(const GenericStringBuffer&);
+    //|     GenericStringBuffer& operator=(const GenericStringBuffer&);
+    // [no-equivalent: Clear, ShrinkToFit, Reserve, Push, Pop, GetString, GetSize, GetLength, kDefaultCapacity, stack_, private copy: the buffer is the Vec<u8> itself]
+    //| };
 }
 
+//|
+//| //! String buffer with UTF8 encoding
+//| typedef GenericStringBuffer<UTF8<> > StringBuffer;
+//|
+//| template<typename Encoding, typename Allocator>
+//| inline void PutReserve(GenericStringBuffer<Encoding, Allocator>& stream, size_t count) {
+//|     stream.Reserve(count);
+//| }
+//|
+//| template<typename Encoding, typename Allocator>
+//| inline void PutUnsafe(GenericStringBuffer<Encoding, Allocator>& stream, typename Encoding::Ch c) {
+//|     stream.PutUnsafe(c);
+//| }
+//|
+//| //! Implement specialized version of PutN() with memset() for better performance.
+//| template<>
+//| inline void PutN(GenericStringBuffer<UTF8<> >& stream, char c, size_t n) {
+//|     std::memset(stream.stack_.Push<char>(n), c, n * sizeof(c));
+//| }
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #if defined(__clang__)
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #endif // RAPIDJSON_STRINGBUFFER_H_
+// [no-equivalent: StringBuffer typedef, PutReserve, PutUnsafe and PutN overloads, closing namespace and diagnostics: the Vec<u8> push is Put]
+
+//@ upstream: third-party/rapidjson/include/rapidjson/writer.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_WRITER_H_
+//| #define RAPIDJSON_WRITER_H_
+//|
+//| #include "stream.h"
+//| #include "internal/clzll.h"
+//| #include "internal/meta.h"
+//| #include "internal/stack.h"
+//| #include "internal/strfunc.h"
+//| #include "internal/dtoa.h"
+//| #include "internal/itoa.h"
+//| #include "stringbuffer.h"
+//| #include <new>      // placement new
+//|
+//| #if defined(RAPIDJSON_SIMD) && defined(_MSC_VER)
+//| #include <intrin.h>
+//| #pragma intrinsic(_BitScanForward)
+//| #endif
+//| #ifdef RAPIDJSON_SSE42
+//| #include <nmmintrin.h>
+//| #elif defined(RAPIDJSON_SSE2)
+//| #include <emmintrin.h>
+//| #elif defined(RAPIDJSON_NEON)
+//| #include <arm_neon.h>
+//| #endif
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(padded)
+//| RAPIDJSON_DIAG_OFF(unreachable-code)
+//| RAPIDJSON_DIAG_OFF(c++98-compat)
+//| #elif defined(_MSC_VER)
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(4127) // conditional expression is constant
+//| #endif
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // WriteFlag
+//|
+//| /*! \def RAPIDJSON_WRITE_DEFAULT_FLAGS
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief User-defined kWriteDefaultFlags definition.
+//|
+//|     User can define this as any \c WriteFlag combinations.
+//| */
+//| #ifndef RAPIDJSON_WRITE_DEFAULT_FLAGS
+//| #define RAPIDJSON_WRITE_DEFAULT_FLAGS kWriteNoFlags
+//| #endif
+//|
+//| //! Combination of writeFlags
+//| enum WriteFlag {
+//|     kWriteNoFlags = 0,              //!< No flags are set.
+//|     kWriteValidateEncodingFlag = 1, //!< Validate encoding of JSON strings.
+//|     kWriteNanAndInfFlag = 2,        //!< Allow writing of Infinity, -Infinity and NaN.
+//|     kWriteNanAndInfNullFlag = 4,    //!< Allow writing of Infinity, -Infinity and NaN as null.
+//|     kWriteDefaultFlags = RAPIDJSON_WRITE_DEFAULT_FLAGS  //!< Default write flags. Can be customized by defining RAPIDJSON_WRITE_DEFAULT_FLAGS
+//| };
+//|
+//| //! JSON writer
+//| /*! Writer implements the concept Handler.
+//|     It generates JSON text by events to an output os.
+//|
+//|     User may programmatically calls the functions of a writer to generate JSON text.
+//|
+//|     On the other side, a writer can also be passed to objects that generates events,
+//|
+//|     for example Reader::Parse() and Document::Accept().
+//|
+//|     \tparam OutputStream Type of output stream.
+//|     \tparam SourceEncoding Encoding of source string.
+//|     \tparam TargetEncoding Encoding of output stream.
+//|     \tparam StackAllocator Type of allocator for allocating memory of stack.
+//|     \note implements Handler concept
+//| */
+// [no-equivalent: licence, guards, includes, SIMD includes, diagnostics, WriteFlag and RAPIDJSON_WRITE_DEFAULT_FLAGS (the Rust writers have the default flags only: no encoding validation, no NaN or Infinity output), class documentation]
+//| template<typename OutputStream, typename SourceEncoding = UTF8<>, typename TargetEncoding = UTF8<>, typename StackAllocator = CrtAllocator, unsigned writeFlags = kWriteDefaultFlags>
+//| class Writer {
+//| public:
+//|     typedef typename SourceEncoding::Ch Ch;
+//|
+/// `rapidjson::Writer<OS>` (UTF-8 to UTF-8, default flags).
+pub struct Writer<'a, OS: OutputStream> {
+    base: WriterBase<'a, OS>,
+}
+
+//|     static const int kDefaultMaxDecimalPlaces = 324;
+const K_DEFAULT_MAX_DECIMAL_PLACES: i32 = 324;
+
+//|
+//|     //! Constructor
+//|     /*! \param os Output stream.
+//|         \param stackAllocator User supplied allocator. If it is null, it will create a private one.
+//|         \param levelDepth Initial capacity of stack.
+//|     */
+//|     explicit
+//|     Writer(OutputStream& os, StackAllocator* stackAllocator = 0, size_t levelDepth = kDefaultLevelDepth) :
+//|         os_(&os), level_stack_(stackAllocator, levelDepth * sizeof(Level)), maxDecimalPlaces_(kDefaultMaxDecimalPlaces), hasRoot_(false) {}
+impl<'a, OS: OutputStream> Writer<'a, OS> {
+    pub fn new(os: &'a mut OS) -> Self {
+        Self {
+            base: WriterBase::new(os, None),
+        }
+    }
+}
+//|
+//|     explicit
+//|     Writer(StackAllocator* allocator = 0, size_t levelDepth = kDefaultLevelDepth) :
+//|         os_(0), level_stack_(allocator, levelDepth * sizeof(Level)), maxDecimalPlaces_(kDefaultMaxDecimalPlaces), hasRoot_(false) {}
+//|
+//| #if RAPIDJSON_HAS_CXX11_RVALUE_REFS
+//|     Writer(Writer&& rhs) :
+//|         os_(rhs.os_), level_stack_(std::move(rhs.level_stack_)), maxDecimalPlaces_(rhs.maxDecimalPlaces_), hasRoot_(rhs.hasRoot_) {
+//|         rhs.os_ = 0;
+//|     }
+//| #endif
+// [no-equivalent: constructor without a stream, move constructor]
+//|
+//|     //! Reset the writer with a new stream.
+//|     /*!
+//|         This function reset the writer with a new stream and default settings,
+//|         in order to make a Writer object reusable for output multiple JSONs.
+//|
+//|         \param os New output stream.
+//|         \code
+//|         Writer<OutputStream> writer(os1);
+//|         writer.StartObject();
+//|         // ...
+//|         writer.EndObject();
+//|
+//|         writer.Reset(os2);
+//|         writer.StartObject();
+//|         // ...
+//|         writer.EndObject();
+//|         \endcode
+//|     */
+//|     void Reset(OutputStream& os) {
+//|         os_ = &os;
+//|         hasRoot_ = false;
+//|         level_stack_.Clear();
+//|     }
+// [no-equivalent: Reset: not ported (a Rust writer borrows its stream and is dropped after use)]
+// [gap: Rust-only] JsonOut: the Handler calls of Writer and PrettyWriter as one trait; writer_impl! implements it for both
+/// The writer calls of rapidjson's `Writer` and `PrettyWriter`, as one trait: both writers
+/// get it from `writer_impl!`, and `write_value` in variant_json.rs is generic over it.
+pub trait JsonOut {
+    fn Null(&mut self) -> bool;
+    fn Bool(&mut self, b: bool) -> bool;
+    fn Int(&mut self, i: i32) -> bool;
+    fn Uint(&mut self, u: u32) -> bool;
+    fn Int64(&mut self, i: i64) -> bool;
+    fn Uint64(&mut self, u: u64) -> bool;
+    /// false (nothing written, separator already emitted) for NaN and infinities.
+    fn Double(&mut self, d: f64) -> bool;
+    fn String(&mut self, str: &[u8]) -> bool;
+    fn Key(&mut self, str: &[u8]) -> bool;
+    fn StartObject(&mut self) -> bool;
+    fn EndObject(&mut self) -> bool;
+    fn StartArray(&mut self) -> bool;
+    fn EndArray(&mut self) -> bool;
+    fn SetMaxDecimalPlaces(&mut self, n: i32);
+    fn GetMaxDecimalPlaces(&self) -> i32;
+    fn IsComplete(&self) -> bool;
+    fn Flush(&mut self);
+}
+
+macro_rules! writer_impl {
+    ($ty:ident) => {
+        impl<OS: OutputStream> JsonOut for $ty<'_, OS> {
+            //|
+            //|     //! Checks whether the output is a complete JSON.
+            //|     /*!
+            //|         A complete JSON has a complete root object or array.
+            //|     */
+            //|     bool IsComplete() const {
+            //|         return hasRoot_ && level_stack_.Empty();
+            //|     }
+            fn IsComplete(&self) -> bool {
+                self.base.has_root && self.base.level_stack.is_empty()
+            }
+            //|
+            //|     int GetMaxDecimalPlaces() const {
+            //|         return maxDecimalPlaces_;
+            //|     }
+            fn GetMaxDecimalPlaces(&self) -> i32 {
+                self.base.max_decimal_places
+            }
+            //|
+            //|     //! Sets the maximum number of decimal places for double output.
+            //|     /*!
+            //|         This setting truncates the output with specified number of decimal places.
+            //|
+            //|         For example,
+            //|
+            //|         \code
+            //|         writer.SetMaxDecimalPlaces(3);
+            //|         writer.StartArray();
+            //|         writer.Double(0.12345);                 // "0.123"
+            //|         writer.Double(0.0001);                  // "0.0"
+            //|         writer.Double(1.234567890123456e30);    // "1.234567890123456e30" (do not truncate significand for positive exponent)
+            //|         writer.Double(1.23e-4);                 // "0.0"                  (do truncate significand for negative exponent)
+            //|         writer.EndArray();
+            //|         \endcode
+            //|
+            //|         The default setting does not truncate any decimal places. You can restore to this setting by calling
+            //|         \code
+            //|         writer.SetMaxDecimalPlaces(Writer::kDefaultMaxDecimalPlaces);
+            //|         \endcode
+            //|     */
+            //|     void SetMaxDecimalPlaces(int maxDecimalPlaces) {
+            //|         maxDecimalPlaces_ = maxDecimalPlaces;
+            //|     }
+            fn SetMaxDecimalPlaces(&mut self, n: i32) {
+                self.base.max_decimal_places = n;
+            }
+            //|
+            //|     /*!@name Implementation of Handler
+            //|         \see Handler
+            //|     */
+            //|     //@{
+            //|
+            //|     bool Null()                 { Prefix(kNullType);   return EndValue(WriteNull()); }
+            fn Null(&mut self) -> bool {
+                self.base.scalar(b"null")
+            }
+            //|     bool Bool(bool b)           { Prefix(b ? kTrueType : kFalseType); return EndValue(WriteBool(b)); }
+            fn Bool(&mut self, b: bool) -> bool {
+                self.base.scalar(if b { b"true" } else { b"false" })
+            }
+            //|     bool Int(int i)             { Prefix(kNumberType); return EndValue(WriteInt(i)); }
+            fn Int(&mut self, i: i32) -> bool {
+                self.base.write_int(i as i128)
+            }
+            //|     bool Uint(unsigned u)       { Prefix(kNumberType); return EndValue(WriteUint(u)); }
+            fn Uint(&mut self, u: u32) -> bool {
+                self.base.write_int(u as i128)
+            }
+            //|     bool Int64(int64_t i64)     { Prefix(kNumberType); return EndValue(WriteInt64(i64)); }
+            fn Int64(&mut self, i: i64) -> bool {
+                self.base.write_int(i as i128)
+            }
+            //|     bool Uint64(uint64_t u64)   { Prefix(kNumberType); return EndValue(WriteUint64(u64)); }
+            fn Uint64(&mut self, u: u64) -> bool {
+                self.base.write_int(u as i128)
+            }
+            //|
+            //|     //! Writes the given \c double value to the stream
+            //|     /*!
+            //|         \param d The value to be written.
+            //|         \return Whether it is succeed.
+            //|     */
+            //|     bool Double(double d)       { Prefix(kNumberType); return EndValue(WriteDouble(d)); }
+            fn Double(&mut self, d: f64) -> bool {
+                self.base.write_double(d)
+            }
+            //|
+            //|     bool RawNumber(const Ch* str, SizeType length, bool copy = false) {
+            //|         RAPIDJSON_ASSERT(str != 0);
+            //|         (void)copy;
+            //|         Prefix(kNumberType);
+            //|         return EndValue(WriteString(str, length));
+            //|     }
+            // [no-equivalent: RawNumber: only used with kParseNumbersAsStringsFlag]
+            //|
+            //|     bool String(const Ch* str, SizeType length, bool copy = false) {
+            //|         RAPIDJSON_ASSERT(str != 0);
+            //|         (void)copy;
+            //|         Prefix(kStringType);
+            //|         return EndValue(WriteString(str, length));
+            //|     }
+            fn String(&mut self, str: &[u8]) -> bool {
+                self.base.write_string(str)
+            }
+            //|
+            //| #if RAPIDJSON_HAS_STDSTRING
+            //|     bool String(const std::basic_string<Ch>& str) {
+            //|         return String(str.data(), SizeType(str.size()));
+            //|     }
+            //| #endif
+            // [no-equivalent: String(std::basic_string): the Rust String takes &[u8]]
+            //|
+            //|     bool StartObject() {
+            //|         Prefix(kObjectType);
+            //|         new (level_stack_.template Push<Level>()) Level(false);
+            //|         return WriteStartObject();
+            //|     }
+            fn StartObject(&mut self) -> bool {
+                self.base.start(false)
+            }
+            //|
+            //|     bool Key(const Ch* str, SizeType length, bool copy = false) { return String(str, length, copy); }
+            fn Key(&mut self, str: &[u8]) -> bool {
+                self.base.write_string(str)
+            }
+            //|
+            //| #if RAPIDJSON_HAS_STDSTRING
+            //|     bool Key(const std::basic_string<Ch>& str)
+            //|     {
+            //|       return Key(str.data(), SizeType(str.size()));
+            //|     }
+            //| #endif
+            // [no-equivalent: Key(std::basic_string)]
+            //|
+            //|     bool EndObject(SizeType memberCount = 0) {
+            //|         (void)memberCount;
+            //|         RAPIDJSON_ASSERT(level_stack_.GetSize() >= sizeof(Level)); // not inside an Object
+            //|         RAPIDJSON_ASSERT(!level_stack_.template Top<Level>()->inArray); // currently inside an Array, not Object
+            //|         RAPIDJSON_ASSERT(0 == level_stack_.template Top<Level>()->valueCount % 2); // Object has a Key without a Value
+            //|         level_stack_.template Pop<Level>(1);
+            //|         return EndValue(WriteEndObject());
+            //|     }
+            fn EndObject(&mut self) -> bool {
+                self.base.end(false)
+            }
+            //|
+            //|     bool StartArray() {
+            //|         Prefix(kArrayType);
+            //|         new (level_stack_.template Push<Level>()) Level(true);
+            //|         return WriteStartArray();
+            //|     }
+            fn StartArray(&mut self) -> bool {
+                self.base.start(true)
+            }
+            //|
+            //|     bool EndArray(SizeType elementCount = 0) {
+            //|         (void)elementCount;
+            //|         RAPIDJSON_ASSERT(level_stack_.GetSize() >= sizeof(Level));
+            //|         RAPIDJSON_ASSERT(level_stack_.template Top<Level>()->inArray);
+            //|         level_stack_.template Pop<Level>(1);
+            //|         return EndValue(WriteEndArray());
+            //|     }
+            fn EndArray(&mut self) -> bool {
+                self.base.end(true)
+            }
+            //|     //@}
+            //|
+            //|     /*! @name Convenience extensions */
+            //|     //@{
+            //|
+            //|     //! Simpler but slower overload.
+            //|     bool String(const Ch* const& str) { return String(str, internal::StrLen(str)); }
+            //|     bool Key(const Ch* const& str) { return Key(str, internal::StrLen(str)); }
+            //|
+            //|     //@}
+            //|
+            //|     //! Write a raw JSON value.
+            //|     /*!
+            //|         For user to write a stringified JSON as a value.
+            //|
+            //|         \param json A well-formed JSON value. It should not contain null character within [0, length - 1] range.
+            //|         \param length Length of the json.
+            //|         \param type Type of the root of json.
+            //|     */
+            //|     bool RawValue(const Ch* json, size_t length, Type type) {
+            //|         RAPIDJSON_ASSERT(json != 0);
+            //|         Prefix(type);
+            //|         return EndValue(WriteRawValue(json, length));
+            //|     }
+            //|
+            //|     //! Flush the output stream.
+            //|     /*!
+            //|         Allows the user to flush the output stream immediately.
+            //|      */
+            // [no-equivalent: convenience overloads (const Ch* const&), RawValue: not ported]
+            //|     void Flush() {
+            //|         os_->Flush();
+            //|     }
+            fn Flush(&mut self) {
+                self.base.os.Flush();
+            }
+        }
+    };
+}
+
+writer_impl!(Writer);
+
+//|
+//|     static const size_t kDefaultLevelDepth = 32;
+//|
+//| protected:
+//|     //! Information for each nested level
+// [no-equivalent: kDefaultLevelDepth (the level stack is a Vec), protected:]
+//|     struct Level {
+//|         Level(bool inArray_) : valueCount(0), inArray(inArray_) {}
+//|         size_t valueCount;  //!< number of values in this level
+//|         bool inArray;       //!< true if in array, otherwise in object
+//|     };
 #[derive(Clone, Copy)]
 struct Level {
     value_count: usize,
     in_array: bool,
 }
 
-const K_DEFAULT_MAX_DECIMAL_PLACES: i32 = 324;
-
-/// Everything `Writer` and `PrettyWriter` share; `indent` is `None` for the compact form
-/// and `(char, count)` per level for the pretty form.
-struct WriterBase<'a, OS: OutputStream> {
-    os: &'a mut OS,
-    level_stack: Vec<Level>,
-    max_decimal_places: i32,
-    has_root: bool,
-    indent: Option<(u8, u32)>,
-}
-
+// [gap: Rust-only] WriterBase: the protected part of Writer (Level stack, Write* functions, Prefix, EndValue) as one struct shared with PrettyWriter
 impl<'a, OS: OutputStream> WriterBase<'a, OS> {
+    // [ported: new is the member initialisers of the constructor (C 104: os_, level_stack_, maxDecimalPlaces_, hasRoot_)]
     fn new(os: &'a mut OS, indent: Option<(u8, u32)>) -> Self {
         Self {
             os,
@@ -7171,12 +7901,14 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         }
     }
 
+    // [gap: Rust-only] put_all: PutUnsafe in a loop, used by the scalar writers
     fn put_all(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.os.Put(b);
         }
     }
 
+    // [ported: write_indent is PrettyWriter::WriteIndent, prettywriter.h 252-255]
     fn write_indent(&mut self) {
         if let Some((ch, n)) = self.indent {
             for _ in 0..self.level_stack.len() * n as usize {
@@ -7185,82 +7917,104 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         }
     }
 
-    /// Separator (and, when pretty, line break and indent) before a value or key.
-    fn prefix(&mut self, is_string: bool) {
-        let pretty = self.indent.is_some();
-        let Some(&level) = self.level_stack.last() else {
-            debug_assert!(!self.has_root, "only one root allowed");
-            self.has_root = true;
-            return;
-        };
-        let is_name = !level.in_array && level.value_count % 2 == 0;
-        if level.value_count > 0 {
-            if level.in_array || is_name {
-                self.os.Put(b',');
-            } else {
-                self.os.Put(b':');
-                if pretty {
-                    self.os.Put(b' ');
-                }
-            }
-        }
-        if pretty && (level.in_array || is_name) {
-            self.os.Put(b'\n');
-            self.write_indent();
-        }
-        if is_name {
-            debug_assert!(is_string, "object member name must be a string");
-        }
-        if let Some(l) = self.level_stack.last_mut() {
-            l.value_count += 1;
-        }
-    }
-
-    fn end_value(&mut self, ret: bool) -> bool {
-        if self.level_stack.is_empty() {
-            self.os.Flush();
-        }
-        ret
-    }
-
-    fn start(&mut self, in_array: bool) -> bool {
-        self.prefix(false);
-        self.level_stack.push(Level {
-            value_count: 0,
-            in_array,
-        });
-        self.os.Put(if in_array { b'[' } else { b'{' });
-        true
-    }
-
-    fn end(&mut self, in_array: bool) -> bool {
-        debug_assert!(matches!(
-            self.level_stack.last(),
-            Some(l) if l.in_array == in_array && (in_array || l.value_count % 2 == 0)
-        ));
-        let empty = self
-            .level_stack
-            .pop()
-            .map(|l| l.value_count == 0)
-            .unwrap_or(true);
-        if self.indent.is_some() && !empty {
-            self.os.Put(b'\n');
-            self.write_indent();
-        }
-        self.os.Put(if in_array { b']' } else { b'}' });
-        self.end_value(true)
-    }
-
+    // [ported: scalar is Prefix, WriteNull or WriteBool and EndValue as called by Null and Bool (C 183-184)]
+    //|
+    //|     bool WriteNull()  {
+    //|         PutReserve(*os_, 4);
+    //|         PutUnsafe(*os_, 'n'); PutUnsafe(*os_, 'u'); PutUnsafe(*os_, 'l'); PutUnsafe(*os_, 'l'); return true;
+    //|     }
+    //|
+    //|     bool WriteBool(bool b)  {
+    //|         if (b) {
+    //|             PutReserve(*os_, 4);
+    //|             PutUnsafe(*os_, 't'); PutUnsafe(*os_, 'r'); PutUnsafe(*os_, 'u'); PutUnsafe(*os_, 'e');
+    //|         }
+    //|         else {
+    //|             PutReserve(*os_, 5);
+    //|             PutUnsafe(*os_, 'f'); PutUnsafe(*os_, 'a'); PutUnsafe(*os_, 'l'); PutUnsafe(*os_, 's'); PutUnsafe(*os_, 'e');
+    //|         }
+    //|         return true;
+    //|     }
     fn scalar(&mut self, bytes: &[u8]) -> bool {
         self.prefix(false);
         self.put_all(bytes);
         self.end_value(true)
     }
 
+    // [ported: write_int is WriteInt, WriteUint, WriteInt64 and WriteUint64: itoa.h is not ported, to_string gives the digits]
+    //|
+    //|     bool WriteInt(int i) {
+    //|         char buffer[11];
+    //|         const char* end = internal::i32toa(i, buffer);
+    //|         PutReserve(*os_, static_cast<size_t>(end - buffer));
+    //|         for (const char* p = buffer; p != end; ++p)
+    //|             PutUnsafe(*os_, static_cast<typename OutputStream::Ch>(*p));
+    //|         return true;
+    //|     }
+    //|
+    //|     bool WriteUint(unsigned u) {
+    //|         char buffer[10];
+    //|         const char* end = internal::u32toa(u, buffer);
+    //|         PutReserve(*os_, static_cast<size_t>(end - buffer));
+    //|         for (const char* p = buffer; p != end; ++p)
+    //|             PutUnsafe(*os_, static_cast<typename OutputStream::Ch>(*p));
+    //|         return true;
+    //|     }
+    //|
+    //|     bool WriteInt64(int64_t i64) {
+    //|         char buffer[21];
+    //|         const char* end = internal::i64toa(i64, buffer);
+    //|         PutReserve(*os_, static_cast<size_t>(end - buffer));
+    //|         for (const char* p = buffer; p != end; ++p)
+    //|             PutUnsafe(*os_, static_cast<typename OutputStream::Ch>(*p));
+    //|         return true;
+    //|     }
+    //|
+    //|     bool WriteUint64(uint64_t u64) {
+    //|         char buffer[20];
+    //|         char* end = internal::u64toa(u64, buffer);
+    //|         PutReserve(*os_, static_cast<size_t>(end - buffer));
+    //|         for (char* p = buffer; p != end; ++p)
+    //|             PutUnsafe(*os_, static_cast<typename OutputStream::Ch>(*p));
+    //|         return true;
+    //|     }
     fn write_int(&mut self, v: i128) -> bool {
         self.scalar(v.to_string().as_bytes())
     }
 
+    //|
+    //|     bool WriteDouble(double d) {
+    //|         if (internal::Double(d).IsNanOrInf()) {
+    //|             if (!(writeFlags & kWriteNanAndInfFlag) && !(writeFlags & kWriteNanAndInfNullFlag))
+    //|                 return false;
+    //|             if (writeFlags & kWriteNanAndInfNullFlag) {
+    //|                 PutReserve(*os_, 4);
+    //|                 PutUnsafe(*os_, 'n'); PutUnsafe(*os_, 'u'); PutUnsafe(*os_, 'l'); PutUnsafe(*os_, 'l');
+    //|                 return true;
+    //|             }
+    //|             if (internal::Double(d).IsNan()) {
+    //|                 PutReserve(*os_, 3);
+    //|                 PutUnsafe(*os_, 'N'); PutUnsafe(*os_, 'a'); PutUnsafe(*os_, 'N');
+    //|                 return true;
+    //|             }
+    //|             if (internal::Double(d).Sign()) {
+    //|                 PutReserve(*os_, 9);
+    //|                 PutUnsafe(*os_, '-');
+    //|             }
+    //|             else
+    //|                 PutReserve(*os_, 8);
+    //|             PutUnsafe(*os_, 'I'); PutUnsafe(*os_, 'n'); PutUnsafe(*os_, 'f');
+    //|             PutUnsafe(*os_, 'i'); PutUnsafe(*os_, 'n'); PutUnsafe(*os_, 'i'); PutUnsafe(*os_, 't'); PutUnsafe(*os_, 'y');
+    //|             return true;
+    //|         }
+    //|
+    //|         char buffer[25];
+    //|         char* end = internal::dtoa(d, buffer, maxDecimalPlaces_);
+    //|         PutReserve(*os_, static_cast<size_t>(end - buffer));
+    //|         for (char* p = buffer; p != end; ++p)
+    //|             PutUnsafe(*os_, static_cast<typename OutputStream::Ch>(*p));
+    //|         return true;
+    //|     }
     /// false (nothing written, separator already emitted) for NaN and infinities.
     fn write_double(&mut self, d: f64) -> bool {
         self.prefix(false);
@@ -7273,6 +8027,80 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         self.end_value(true)
     }
 
+    //|
+    //|     bool WriteString(const Ch* str, SizeType length)  {
+    //|         static const typename OutputStream::Ch hexDigits[16] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
+    //|         static const char escape[256] = {
+    //| #define Z16 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+    //|             //0    1    2    3    4    5    6    7    8    9    A    B    C    D    E    F
+    //|             'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'b', 't', 'n', 'u', 'f', 'r', 'u', 'u', // 00
+    //|             'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', 'u', // 10
+    //|               0,   0, '"',   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0, // 20
+    //|             Z16, Z16,                                                                       // 30~4F
+    //|               0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,'\\',   0,   0,   0, // 50
+    //|             Z16, Z16, Z16, Z16, Z16, Z16, Z16, Z16, Z16, Z16                                // 60~FF
+    //| #undef Z16
+    //|         };
+    //|
+    //|         if (TargetEncoding::supportUnicode)
+    //|             PutReserve(*os_, 2 + length * 6); // "\uxxxx..."
+    //|         else
+    //|             PutReserve(*os_, 2 + length * 12);  // "\uxxxx\uyyyy..."
+    //|
+    //|         PutUnsafe(*os_, '\"');
+    //|         GenericStringStream<SourceEncoding> is(str);
+    //|         while (ScanWriteUnescapedString(is, length)) {
+    //|             const Ch c = is.Peek();
+    //|             if (!TargetEncoding::supportUnicode && static_cast<unsigned>(c) >= 0x80) {
+    //|                 // Unicode escaping
+    //|                 unsigned codepoint;
+    //|                 if (RAPIDJSON_UNLIKELY(!SourceEncoding::Decode(is, &codepoint)))
+    //|                     return false;
+    //|                 PutUnsafe(*os_, '\\');
+    //|                 PutUnsafe(*os_, 'u');
+    //|                 if (codepoint <= 0xD7FF || (codepoint >= 0xE000 && codepoint <= 0xFFFF)) {
+    //|                     PutUnsafe(*os_, hexDigits[(codepoint >> 12) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(codepoint >>  8) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(codepoint >>  4) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(codepoint      ) & 15]);
+    //|                 }
+    //|                 else {
+    //|                     RAPIDJSON_ASSERT(codepoint >= 0x010000 && codepoint <= 0x10FFFF);
+    //|                     // Surrogate pair
+    //|                     unsigned s = codepoint - 0x010000;
+    //|                     unsigned lead = (s >> 10) + 0xD800;
+    //|                     unsigned trail = (s & 0x3FF) + 0xDC00;
+    //|                     PutUnsafe(*os_, hexDigits[(lead >> 12) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(lead >>  8) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(lead >>  4) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(lead      ) & 15]);
+    //|                     PutUnsafe(*os_, '\\');
+    //|                     PutUnsafe(*os_, 'u');
+    //|                     PutUnsafe(*os_, hexDigits[(trail >> 12) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(trail >>  8) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(trail >>  4) & 15]);
+    //|                     PutUnsafe(*os_, hexDigits[(trail      ) & 15]);
+    //|                 }
+    //|             }
+    //|             else if ((sizeof(Ch) == 1 || static_cast<unsigned>(c) < 256) && RAPIDJSON_UNLIKELY(escape[static_cast<unsigned char>(c)]))  {
+    //|                 is.Take();
+    //|                 PutUnsafe(*os_, '\\');
+    //|                 PutUnsafe(*os_, static_cast<typename OutputStream::Ch>(escape[static_cast<unsigned char>(c)]));
+    //|                 if (escape[static_cast<unsigned char>(c)] == 'u') {
+    //|                     PutUnsafe(*os_, '0');
+    //|                     PutUnsafe(*os_, '0');
+    //|                     PutUnsafe(*os_, hexDigits[static_cast<unsigned char>(c) >> 4]);
+    //|                     PutUnsafe(*os_, hexDigits[static_cast<unsigned char>(c) & 0xF]);
+    //|                 }
+    //|             }
+    //|             else if (RAPIDJSON_UNLIKELY(!(writeFlags & kWriteValidateEncodingFlag ?
+    //|                 Transcoder<SourceEncoding, TargetEncoding>::Validate(is, *os_) :
+    //|                 Transcoder<SourceEncoding, TargetEncoding>::TranscodeUnsafe(is, *os_))))
+    //|                 return false;
+    //|         }
+    //|         PutUnsafe(*os_, '\"');
+    //|         return true;
+    //|     }
     fn write_string(&mut self, s: &[u8]) -> bool {
         const HEX: &[u8; 16] = b"0123456789ABCDEF";
         self.prefix(true);
@@ -7305,122 +8133,674 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
         self.os.Put(b'"');
         self.end_value(true)
     }
-}
 
-/// The writer calls of rapidjson's `Writer` and `PrettyWriter`, as one trait: both writers
-/// get it from `writer_impl!`, and `write_value` in variant_json.rs is generic over it.
-pub trait JsonOut {
-    fn Null(&mut self) -> bool;
-    fn Bool(&mut self, b: bool) -> bool;
-    fn Int(&mut self, i: i32) -> bool;
-    fn Uint(&mut self, u: u32) -> bool;
-    fn Int64(&mut self, i: i64) -> bool;
-    fn Uint64(&mut self, u: u64) -> bool;
-    /// false (nothing written, separator already emitted) for NaN and infinities.
-    fn Double(&mut self, d: f64) -> bool;
-    fn String(&mut self, str: &[u8]) -> bool;
-    fn Key(&mut self, str: &[u8]) -> bool;
-    fn StartObject(&mut self) -> bool;
-    fn EndObject(&mut self) -> bool;
-    fn StartArray(&mut self) -> bool;
-    fn EndArray(&mut self) -> bool;
-    fn SetMaxDecimalPlaces(&mut self, n: i32);
-    fn GetMaxDecimalPlaces(&self) -> i32;
-    fn IsComplete(&self) -> bool;
-    fn Flush(&mut self);
-}
+    //|
+    //|     bool ScanWriteUnescapedString(GenericStringStream<SourceEncoding>& is, size_t length) {
+    //|         return RAPIDJSON_LIKELY(is.Tell() < length);
+    //|     }
+    // [no-equivalent: ScanWriteUnescapedString: the Rust loop in write_string walks the bytes]
+    // [ported: start and end are Prefix, the Level push or pop and WriteStartObject, WriteEndObject, WriteStartArray, WriteEndArray (C 217-221, 232-239, 241-253, 461-464); end also holds the pretty line break of prettywriter.h 137-179]
+    //|
+    //|     bool WriteStartObject() { os_->Put('{'); return true; }
+    //|     bool WriteEndObject()   { os_->Put('}'); return true; }
+    //|     bool WriteStartArray()  { os_->Put('['); return true; }
+    //|     bool WriteEndArray()    { os_->Put(']'); return true; }
+    fn start(&mut self, in_array: bool) -> bool {
+        self.prefix(false);
+        self.level_stack.push(Level {
+            value_count: 0,
+            in_array,
+        });
+        self.os.Put(if in_array { b'[' } else { b'{' });
+        true
+    }
 
-macro_rules! writer_impl {
-    ($ty:ident) => {
-        impl<OS: OutputStream> JsonOut for $ty<'_, OS> {
-            fn Null(&mut self) -> bool {
-                self.base.scalar(b"null")
-            }
-            fn Bool(&mut self, b: bool) -> bool {
-                self.base.scalar(if b { b"true" } else { b"false" })
-            }
-            fn Int(&mut self, i: i32) -> bool {
-                self.base.write_int(i as i128)
-            }
-            fn Uint(&mut self, u: u32) -> bool {
-                self.base.write_int(u as i128)
-            }
-            fn Int64(&mut self, i: i64) -> bool {
-                self.base.write_int(i as i128)
-            }
-            fn Uint64(&mut self, u: u64) -> bool {
-                self.base.write_int(u as i128)
-            }
-            fn Double(&mut self, d: f64) -> bool {
-                self.base.write_double(d)
-            }
-            fn String(&mut self, str: &[u8]) -> bool {
-                self.base.write_string(str)
-            }
-            fn Key(&mut self, str: &[u8]) -> bool {
-                self.base.write_string(str)
-            }
-            fn StartObject(&mut self) -> bool {
-                self.base.start(false)
-            }
-            fn EndObject(&mut self) -> bool {
-                self.base.end(false)
-            }
-            fn StartArray(&mut self) -> bool {
-                self.base.start(true)
-            }
-            fn EndArray(&mut self) -> bool {
-                self.base.end(true)
-            }
-            fn SetMaxDecimalPlaces(&mut self, n: i32) {
-                self.base.max_decimal_places = n;
-            }
-            fn GetMaxDecimalPlaces(&self) -> i32 {
-                self.base.max_decimal_places
-            }
-            fn IsComplete(&self) -> bool {
-                self.base.has_root && self.base.level_stack.is_empty()
-            }
-            fn Flush(&mut self) {
-                self.base.os.Flush();
+    fn end(&mut self, in_array: bool) -> bool {
+        debug_assert!(matches!(
+            self.level_stack.last(),
+            Some(l) if l.in_array == in_array && (in_array || l.value_count % 2 == 0)
+        ));
+        let empty = self
+            .level_stack
+            .pop()
+            .map(|l| l.value_count == 0)
+            .unwrap_or(true);
+        if self.indent.is_some() && !empty {
+            self.os.Put(b'\n');
+            self.write_indent();
+        }
+        self.os.Put(if in_array { b']' } else { b'}' });
+        self.end_value(true)
+    }
+
+    //|
+    //|     bool WriteRawValue(const Ch* json, size_t length) {
+    //|         PutReserve(*os_, length);
+    //|         GenericStringStream<SourceEncoding> is(json);
+    //|         while (RAPIDJSON_LIKELY(is.Tell() < length)) {
+    //|             RAPIDJSON_ASSERT(is.Peek() != '\0');
+    //|             if (RAPIDJSON_UNLIKELY(!(writeFlags & kWriteValidateEncodingFlag ?
+    //|                 Transcoder<SourceEncoding, TargetEncoding>::Validate(is, *os_) :
+    //|                 Transcoder<SourceEncoding, TargetEncoding>::TranscodeUnsafe(is, *os_))))
+    //|                 return false;
+    //|         }
+    //|         return true;
+    //|     }
+    // [no-equivalent: WriteRawValue: RawValue is not ported]
+    //|
+    //|     void Prefix(Type type) {
+    //|         (void)type;
+    //|         if (RAPIDJSON_LIKELY(level_stack_.GetSize() != 0)) { // this value is not at root
+    //|             Level* level = level_stack_.template Top<Level>();
+    //|             if (level->valueCount > 0) {
+    //|                 if (level->inArray)
+    //|                     os_->Put(','); // add comma if it is not the first element in array
+    //|                 else  // in object
+    //|                     os_->Put((level->valueCount % 2 == 0) ? ',' : ':');
+    //|             }
+    //|             if (!level->inArray && level->valueCount % 2 == 0)
+    //|                 RAPIDJSON_ASSERT(type == kStringType);  // if it's in object, then even number should be a name
+    //|             level->valueCount++;
+    //|         }
+    //|         else {
+    //|             RAPIDJSON_ASSERT(!hasRoot_);    // Should only has one and only one root.
+    //|             hasRoot_ = true;
+    //|         }
+    //|     }
+    /// Separator (and, when pretty, line break and indent) before a value or key.
+    fn prefix(&mut self, is_string: bool) {
+        let pretty = self.indent.is_some();
+        let Some(&level) = self.level_stack.last() else {
+            debug_assert!(!self.has_root, "only one root allowed");
+            self.has_root = true;
+            return;
+        };
+        let is_name = !level.in_array && level.value_count % 2 == 0;
+        if level.value_count > 0 {
+            if level.in_array || is_name {
+                self.os.Put(b',');
+            } else {
+                self.os.Put(b':');
+                if pretty {
+                    self.os.Put(b' ');
+                }
             }
         }
-    };
-}
-
-/// `rapidjson::Writer<OS>` (UTF-8 to UTF-8, default flags).
-pub struct Writer<'a, OS: OutputStream> {
-    base: WriterBase<'a, OS>,
-}
-
-impl<'a, OS: OutputStream> Writer<'a, OS> {
-    pub fn new(os: &'a mut OS) -> Self {
-        Self {
-            base: WriterBase::new(os, None),
+        if pretty && (level.in_array || is_name) {
+            self.os.Put(b'\n');
+            self.write_indent();
+        }
+        if is_name {
+            debug_assert!(is_string, "object member name must be a string");
+        }
+        if let Some(l) = self.level_stack.last_mut() {
+            l.value_count += 1;
         }
     }
-}
-writer_impl!(Writer);
 
+    //|
+    //|     // Flush the value if it is the top level one.
+    //|     bool EndValue(bool ret) {
+    //|         if (RAPIDJSON_UNLIKELY(level_stack_.Empty()))   // end of json text
+    //|             Flush();
+    //|         return ret;
+    //|     }
+    fn end_value(&mut self, ret: bool) -> bool {
+        if self.level_stack.is_empty() {
+            self.os.Flush();
+        }
+        ret
+    }
+}
+
+//|
+//|     OutputStream* os_;
+//|     internal::Stack<StackAllocator> level_stack_;
+//|     int maxDecimalPlaces_;
+//|     bool hasRoot_;
+/// Everything `Writer` and `PrettyWriter` share; `indent` is `None` for the compact form
+/// and `(char, count)` per level for the pretty form.
+struct WriterBase<'a, OS: OutputStream> {
+    os: &'a mut OS,
+    level_stack: Vec<Level>,
+    max_decimal_places: i32,
+    has_root: bool,
+    indent: Option<(u8, u32)>,
+}
+//|
+//| private:
+//|     // Prohibit copy constructor & assignment operator.
+//|     Writer(const Writer&);
+//|     Writer& operator=(const Writer&);
+//| };
+// [no-equivalent: private copy constructor and assignment: the Rust writers are not Clone; end of class]
+//|
+//| // Full specialization for StringStream to prevent memory copying
+//|
+//| template<>
+//| inline bool Writer<StringBuffer>::WriteInt(int i) {
+//|     char *buffer = os_->Push(11);
+//|     const char* end = internal::i32toa(i, buffer);
+//|     os_->Pop(static_cast<size_t>(11 - (end - buffer)));
+//|     return true;
+//| }
+//|
+//| template<>
+//| inline bool Writer<StringBuffer>::WriteUint(unsigned u) {
+//|     char *buffer = os_->Push(10);
+//|     const char* end = internal::u32toa(u, buffer);
+//|     os_->Pop(static_cast<size_t>(10 - (end - buffer)));
+//|     return true;
+//| }
+//|
+//| template<>
+//| inline bool Writer<StringBuffer>::WriteInt64(int64_t i64) {
+//|     char *buffer = os_->Push(21);
+//|     const char* end = internal::i64toa(i64, buffer);
+//|     os_->Pop(static_cast<size_t>(21 - (end - buffer)));
+//|     return true;
+//| }
+//|
+//| template<>
+//| inline bool Writer<StringBuffer>::WriteUint64(uint64_t u) {
+//|     char *buffer = os_->Push(20);
+//|     const char* end = internal::u64toa(u, buffer);
+//|     os_->Pop(static_cast<size_t>(20 - (end - buffer)));
+//|     return true;
+//| }
+//|
+//| template<>
+//| inline bool Writer<StringBuffer>::WriteDouble(double d) {
+//|     if (internal::Double(d).IsNanOrInf()) {
+//|         // Note: This code path can only be reached if (RAPIDJSON_WRITE_DEFAULT_FLAGS & kWriteNanAndInfFlag).
+//|         if (!(kWriteDefaultFlags & kWriteNanAndInfFlag))
+//|             return false;
+//|         if (kWriteDefaultFlags & kWriteNanAndInfNullFlag) {
+//|             PutReserve(*os_, 4);
+//|             PutUnsafe(*os_, 'n'); PutUnsafe(*os_, 'u'); PutUnsafe(*os_, 'l'); PutUnsafe(*os_, 'l');
+//|             return true;
+//|         }
+//|         if (internal::Double(d).IsNan()) {
+//|             PutReserve(*os_, 3);
+//|             PutUnsafe(*os_, 'N'); PutUnsafe(*os_, 'a'); PutUnsafe(*os_, 'N');
+//|             return true;
+//|         }
+//|         if (internal::Double(d).Sign()) {
+//|             PutReserve(*os_, 9);
+//|             PutUnsafe(*os_, '-');
+//|         }
+//|         else
+//|             PutReserve(*os_, 8);
+//|         PutUnsafe(*os_, 'I'); PutUnsafe(*os_, 'n'); PutUnsafe(*os_, 'f');
+//|         PutUnsafe(*os_, 'i'); PutUnsafe(*os_, 'n'); PutUnsafe(*os_, 'i'); PutUnsafe(*os_, 't'); PutUnsafe(*os_, 'y');
+//|         return true;
+//|     }
+//|
+//|     char *buffer = os_->Push(25);
+//|     char* end = internal::dtoa(d, buffer, maxDecimalPlaces_);
+//|     os_->Pop(static_cast<size_t>(25 - (end - buffer)));
+//|     return true;
+//| }
+//|
+//| #if defined(RAPIDJSON_SSE2) || defined(RAPIDJSON_SSE42)
+//| template<>
+//| inline bool Writer<StringBuffer>::ScanWriteUnescapedString(StringStream& is, size_t length) {
+//|     if (length < 16)
+//|         return RAPIDJSON_LIKELY(is.Tell() < length);
+//|
+//|     if (!RAPIDJSON_LIKELY(is.Tell() < length))
+//|         return false;
+//|
+//|     const char* p = is.src_;
+//|     const char* end = is.head_ + length;
+//|     const char* nextAligned = reinterpret_cast<const char*>((reinterpret_cast<size_t>(p) + 15) & static_cast<size_t>(~15));
+//|     const char* endAligned = reinterpret_cast<const char*>(reinterpret_cast<size_t>(end) & static_cast<size_t>(~15));
+//|     if (nextAligned > end)
+//|         return true;
+//|
+//|     while (p != nextAligned)
+//|         if (*p < 0x20 || *p == '\"' || *p == '\\') {
+//|             is.src_ = p;
+//|             return RAPIDJSON_LIKELY(is.Tell() < length);
+//|         }
+//|         else
+//|             os_->PutUnsafe(*p++);
+//|
+//|     // The rest of string using SIMD
+//|     static const char dquote[16] = { '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"', '\"' };
+//|     static const char bslash[16] = { '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\', '\\' };
+//|     static const char space[16]  = { 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F, 0x1F };
+//|     const __m128i dq = _mm_loadu_si128(reinterpret_cast<const __m128i *>(&dquote[0]));
+//|     const __m128i bs = _mm_loadu_si128(reinterpret_cast<const __m128i *>(&bslash[0]));
+//|     const __m128i sp = _mm_loadu_si128(reinterpret_cast<const __m128i *>(&space[0]));
+//|
+//|     for (; p != endAligned; p += 16) {
+//|         const __m128i s = _mm_load_si128(reinterpret_cast<const __m128i *>(p));
+//|         const __m128i t1 = _mm_cmpeq_epi8(s, dq);
+//|         const __m128i t2 = _mm_cmpeq_epi8(s, bs);
+//|         const __m128i t3 = _mm_cmpeq_epi8(_mm_max_epu8(s, sp), sp); // s < 0x20 <=> max(s, 0x1F) == 0x1F
+//|         const __m128i x = _mm_or_si128(_mm_or_si128(t1, t2), t3);
+//|         unsigned short r = static_cast<unsigned short>(_mm_movemask_epi8(x));
+//|         if (RAPIDJSON_UNLIKELY(r != 0)) {   // some of characters is escaped
+//|             SizeType len;
+//| #ifdef _MSC_VER         // Find the index of first escaped
+//|             unsigned long offset;
+//|             _BitScanForward(&offset, r);
+//|             len = offset;
+//| #else
+//|             len = static_cast<SizeType>(__builtin_ffs(r) - 1);
+//| #endif
+//|             char* q = reinterpret_cast<char*>(os_->PushUnsafe(len));
+//|             for (size_t i = 0; i < len; i++)
+//|                 q[i] = p[i];
+//|
+//|             p += len;
+//|             break;
+//|         }
+//|         _mm_storeu_si128(reinterpret_cast<__m128i *>(os_->PushUnsafe(16)), s);
+//|     }
+//|
+//|     is.src_ = p;
+//|     return RAPIDJSON_LIKELY(is.Tell() < length);
+//| }
+//| #elif defined(RAPIDJSON_NEON)
+//| template<>
+//| inline bool Writer<StringBuffer>::ScanWriteUnescapedString(StringStream& is, size_t length) {
+//|     if (length < 16)
+//|         return RAPIDJSON_LIKELY(is.Tell() < length);
+//|
+//|     if (!RAPIDJSON_LIKELY(is.Tell() < length))
+//|         return false;
+//|
+//|     const char* p = is.src_;
+//|     const char* end = is.head_ + length;
+//|     const char* nextAligned = reinterpret_cast<const char*>((reinterpret_cast<size_t>(p) + 15) & static_cast<size_t>(~15));
+//|     const char* endAligned = reinterpret_cast<const char*>(reinterpret_cast<size_t>(end) & static_cast<size_t>(~15));
+//|     if (nextAligned > end)
+//|         return true;
+//|
+//|     while (p != nextAligned)
+//|         if (*p < 0x20 || *p == '\"' || *p == '\\') {
+//|             is.src_ = p;
+//|             return RAPIDJSON_LIKELY(is.Tell() < length);
+//|         }
+//|         else
+//|             os_->PutUnsafe(*p++);
+//|
+//|     // The rest of string using SIMD
+//|     const uint8x16_t s0 = vmovq_n_u8('"');
+//|     const uint8x16_t s1 = vmovq_n_u8('\\');
+//|     const uint8x16_t s2 = vmovq_n_u8('\b');
+//|     const uint8x16_t s3 = vmovq_n_u8(32);
+//|
+//|     for (; p != endAligned; p += 16) {
+//|         const uint8x16_t s = vld1q_u8(reinterpret_cast<const uint8_t *>(p));
+//|         uint8x16_t x = vceqq_u8(s, s0);
+//|         x = vorrq_u8(x, vceqq_u8(s, s1));
+//|         x = vorrq_u8(x, vceqq_u8(s, s2));
+//|         x = vorrq_u8(x, vcltq_u8(s, s3));
+//|
+//|         x = vrev64q_u8(x);                     // Rev in 64
+//|         uint64_t low = vgetq_lane_u64(vreinterpretq_u64_u8(x), 0);   // extract
+//|         uint64_t high = vgetq_lane_u64(vreinterpretq_u64_u8(x), 1);  // extract
+//|
+//|         SizeType len = 0;
+//|         bool escaped = false;
+//|         if (low == 0) {
+//|             if (high != 0) {
+//|                 uint32_t lz = internal::clzll(high);
+//|                 len = 8 + (lz >> 3);
+//|                 escaped = true;
+//|             }
+//|         } else {
+//|             uint32_t lz = internal::clzll(low);
+//|             len = lz >> 3;
+//|             escaped = true;
+//|         }
+//|         if (RAPIDJSON_UNLIKELY(escaped)) {   // some of characters is escaped
+//|             char* q = reinterpret_cast<char*>(os_->PushUnsafe(len));
+//|             for (size_t i = 0; i < len; i++)
+//|                 q[i] = p[i];
+//|
+//|             p += len;
+//|             break;
+//|         }
+//|         vst1q_u8(reinterpret_cast<uint8_t *>(os_->PushUnsafe(16)), s);
+//|     }
+//|
+//|     is.src_ = p;
+//|     return RAPIDJSON_LIKELY(is.Tell() < length);
+//| }
+//| #endif // RAPIDJSON_NEON
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #if defined(_MSC_VER) || defined(__clang__)
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #endif // RAPIDJSON_RAPIDJSON_H_
+// [no-equivalent: full specialisations for StringBuffer (WriteInt, WriteUint, WriteInt64, WriteUint64, WriteDouble, ScanWriteUnescapedString with SSE2, SSE4.2 and NEON): the Rust writes through OutputStream::Put; closing namespace, diagnostics and guard]
+
+//@ upstream: third-party/rapidjson/include/rapidjson/prettywriter.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_PRETTYWRITER_H_
+//| #define RAPIDJSON_PRETTYWRITER_H_
+//|
+//| #include "writer.h"
+//|
+//| #ifdef __GNUC__
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(effc++)
+//| #endif
+//|
+//| #if defined(__clang__)
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(c++98-compat)
+//| #endif
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| //! Combination of PrettyWriter format flags.
+//| /*! \see PrettyWriter::SetFormatOptions
+//|  */
+//| enum PrettyFormatOptions {
+//|     kFormatDefault = 0,         //!< Default pretty formatting.
+//|     kFormatSingleLineArray = 1  //!< Format arrays on a single line.
+//| };
+// [no-equivalent: licence, guards, includes, diagnostics, PrettyFormatOptions (the Rust has the default format only)]
+//|
+//| //! Writer with indentation and spacing.
+//| /*!
+//|     \tparam OutputStream Type of output os.
+//|     \tparam SourceEncoding Encoding of source string.
+//|     \tparam TargetEncoding Encoding of output stream.
+//|     \tparam StackAllocator Type of allocator for allocating memory of stack.
+//| */
+//| template<typename OutputStream, typename SourceEncoding = UTF8<>, typename TargetEncoding = UTF8<>, typename StackAllocator = CrtAllocator, unsigned writeFlags = kWriteDefaultFlags>
+//| class PrettyWriter : public Writer<OutputStream, SourceEncoding, TargetEncoding, StackAllocator, writeFlags> {
+//| public:
+//|     typedef Writer<OutputStream, SourceEncoding, TargetEncoding, StackAllocator, writeFlags> Base;
+//|     typedef typename Base::Ch Ch;
 /// `rapidjson::PrettyWriter<OS>`: 4-space indent, default format (arrays multi-line).
 pub struct PrettyWriter<'a, OS: OutputStream> {
     base: WriterBase<'a, OS>,
 }
 
+//|
+//|     //! Constructor
+//|     /*! \param os Output stream.
+//|         \param allocator User supplied allocator. If it is null, it will create a private one.
+//|         \param levelDepth Initial capacity of stack.
+//|     */
+//|     explicit PrettyWriter(OutputStream& os, StackAllocator* allocator = 0, size_t levelDepth = Base::kDefaultLevelDepth) :
+//|         Base(os, allocator, levelDepth), indentChar_(' '), indentCharCount_(4), formatOptions_(kFormatDefault) {}
 impl<'a, OS: OutputStream> PrettyWriter<'a, OS> {
     pub fn new(os: &'a mut OS) -> Self {
         Self {
             base: WriterBase::new(os, Some((b' ', 4))),
         }
     }
+    //|
+    //|
+    //|     explicit PrettyWriter(StackAllocator* allocator = 0, size_t levelDepth = Base::kDefaultLevelDepth) :
+    //|         Base(allocator, levelDepth), indentChar_(' '), indentCharCount_(4), formatOptions_(kFormatDefault) {}
+    //|
+    //| #if RAPIDJSON_HAS_CXX11_RVALUE_REFS
+    //|     PrettyWriter(PrettyWriter&& rhs) :
+    //|         Base(std::forward<PrettyWriter>(rhs)), indentChar_(rhs.indentChar_), indentCharCount_(rhs.indentCharCount_), formatOptions_(rhs.formatOptions_) {}
+    //| #endif
+    //|
+    //|     //! Set custom indentation.
+    //|     /*! \param indentChar       Character for indentation. Must be whitespace character (' ', '\\t', '\\n', '\\r').
+    //|         \param indentCharCount  Number of indent characters for each indentation level.
+    //|         \note The default indentation is 4 spaces.
+    //|     */
+    // [no-equivalent: constructor without a stream, move constructor]
+    //|     PrettyWriter& SetIndent(Ch indentChar, unsigned indentCharCount) {
+    //|         RAPIDJSON_ASSERT(indentChar == ' ' || indentChar == '\t' || indentChar == '\n' || indentChar == '\r');
+    //|         indentChar_ = indentChar;
+    //|         indentCharCount_ = indentCharCount;
+    //|         return *this;
+    //|     }
 
     pub fn SetIndent(&mut self, indent_char: u8, indent_char_count: u32) -> &mut Self {
         debug_assert!(matches!(indent_char, b' ' | b'\t' | b'\n' | b'\r'));
         self.base.indent = Some((indent_char, indent_char_count));
         self
     }
+    //|
+    //|     //! Set pretty writer formatting options.
+    //|     /*! \param options Formatting options.
+    //|     */
+    //|     PrettyWriter& SetFormatOptions(PrettyFormatOptions options) {
+    //|         formatOptions_ = options;
+    //|         return *this;
+    //|     }
+    // [no-equivalent: SetFormatOptions: not ported]
+    //|
+    //|     /*! @name Implementation of Handler
+    //|         \see Handler
+    //|     */
+    //|     //@{
+    //|
+    //|     bool Null()                 { PrettyPrefix(kNullType);   return Base::EndValue(Base::WriteNull()); }
+    //|     bool Bool(bool b)           { PrettyPrefix(b ? kTrueType : kFalseType); return Base::EndValue(Base::WriteBool(b)); }
+    //|     bool Int(int i)             { PrettyPrefix(kNumberType); return Base::EndValue(Base::WriteInt(i)); }
+    //|     bool Uint(unsigned u)       { PrettyPrefix(kNumberType); return Base::EndValue(Base::WriteUint(u)); }
+    //|     bool Int64(int64_t i64)     { PrettyPrefix(kNumberType); return Base::EndValue(Base::WriteInt64(i64)); }
+    //|     bool Uint64(uint64_t u64)   { PrettyPrefix(kNumberType); return Base::EndValue(Base::WriteUint64(u64));  }
+    //|     bool Double(double d)       { PrettyPrefix(kNumberType); return Base::EndValue(Base::WriteDouble(d)); }
+    //|
+    //|     bool RawNumber(const Ch* str, SizeType length, bool copy = false) {
+    //|         RAPIDJSON_ASSERT(str != 0);
+    //|         (void)copy;
+    //|         PrettyPrefix(kNumberType);
+    //|         return Base::EndValue(Base::WriteString(str, length));
+    //|     }
+    //|
+    //|     bool String(const Ch* str, SizeType length, bool copy = false) {
+    //|         RAPIDJSON_ASSERT(str != 0);
+    //|         (void)copy;
+    //|         PrettyPrefix(kStringType);
+    //|         return Base::EndValue(Base::WriteString(str, length));
+    //|     }
+    //|
+    //| #if RAPIDJSON_HAS_STDSTRING
+    //|     bool String(const std::basic_string<Ch>& str) {
+    //|         return String(str.data(), SizeType(str.size()));
+    //|     }
+    //| #endif
+    //|
+    //|     bool StartObject() {
+    //|         PrettyPrefix(kObjectType);
+    //|         new (Base::level_stack_.template Push<typename Base::Level>()) typename Base::Level(false);
+    //|         return Base::WriteStartObject();
+    //|     }
+    //|
+    //|     bool Key(const Ch* str, SizeType length, bool copy = false) { return String(str, length, copy); }
+    //|
+    //| #if RAPIDJSON_HAS_STDSTRING
+    //|     bool Key(const std::basic_string<Ch>& str) {
+    //|         return Key(str.data(), SizeType(str.size()));
+    //|     }
+    //| #endif
+    //|
+    //|     bool EndObject(SizeType memberCount = 0) {
+    //|         (void)memberCount;
+    //|         RAPIDJSON_ASSERT(Base::level_stack_.GetSize() >= sizeof(typename Base::Level)); // not inside an Object
+    //|         RAPIDJSON_ASSERT(!Base::level_stack_.template Top<typename Base::Level>()->inArray); // currently inside an Array, not Object
+    //|         RAPIDJSON_ASSERT(0 == Base::level_stack_.template Top<typename Base::Level>()->valueCount % 2); // Object has a Key without a Value
+    //|
+    //|         bool empty = Base::level_stack_.template Pop<typename Base::Level>(1)->valueCount == 0;
+    //|
+    //|         if (!empty) {
+    //|             Base::os_->Put('\n');
+    //|             WriteIndent();
+    //|         }
+    //|         bool ret = Base::EndValue(Base::WriteEndObject());
+    //|         (void)ret;
+    //|         RAPIDJSON_ASSERT(ret == true);
+    //|         if (Base::level_stack_.Empty()) // end of json text
+    //|             Base::Flush();
+    //|         return true;
+    //|     }
+    //|
+    //|     bool StartArray() {
+    //|         PrettyPrefix(kArrayType);
+    //|         new (Base::level_stack_.template Push<typename Base::Level>()) typename Base::Level(true);
+    //|         return Base::WriteStartArray();
+    //|     }
+    //|
+    //|     bool EndArray(SizeType memberCount = 0) {
+    //|         (void)memberCount;
+    //|         RAPIDJSON_ASSERT(Base::level_stack_.GetSize() >= sizeof(typename Base::Level));
+    //|         RAPIDJSON_ASSERT(Base::level_stack_.template Top<typename Base::Level>()->inArray);
+    //|         bool empty = Base::level_stack_.template Pop<typename Base::Level>(1)->valueCount == 0;
+    //|
+    //|         if (!empty && !(formatOptions_ & kFormatSingleLineArray)) {
+    //|             Base::os_->Put('\n');
+    //|             WriteIndent();
+    //|         }
+    //|         bool ret = Base::EndValue(Base::WriteEndArray());
+    //|         (void)ret;
+    //|         RAPIDJSON_ASSERT(ret == true);
+    //|         if (Base::level_stack_.Empty()) // end of json text
+    //|             Base::Flush();
+    //|         return true;
+    //|     }
+    //|
+    //|     //@}
+    //|
+    //|     /*! @name Convenience extensions */
+    //|     //@{
+    //|
+    //|     //! Simpler but slower overload.
+    //|     bool String(const Ch* str) { return String(str, internal::StrLen(str)); }
+    //|     bool Key(const Ch* str) { return Key(str, internal::StrLen(str)); }
+    //|
+    //|     //@}
+    //|
+    //|     //! Write a raw JSON value.
+    //|     /*!
+    //|         For user to write a stringified JSON as a value.
+    //|
+    //|         \param json A well-formed JSON value. It should not contain null character within [0, length - 1] range.
+    //|         \param length Length of the json.
+    //|         \param type Type of the root of json.
+    //|         \note When using PrettyWriter::RawValue(), the result json may not be indented correctly.
+    //|     */
+    //|     bool RawValue(const Ch* json, size_t length, Type type) {
+    //|         RAPIDJSON_ASSERT(json != 0);
+    //|         PrettyPrefix(type);
+    //|         return Base::EndValue(Base::WriteRawValue(json, length));
+    //|     }
+    // [ported: the Handler methods of PrettyWriter (Null to EndArray, C 95-179) are the writer_impl! macro of the writer.h section, one set for both writers; PrettyPrefix and the line breaks of EndObject and EndArray are WriterBase::prefix and end with `indent` set]
 }
 writer_impl!(PrettyWriter);
+//|
+//| protected:
+//|     void PrettyPrefix(Type type) {
+//|         (void)type;
+//|         if (Base::level_stack_.GetSize() != 0) { // this value is not at root
+//|             typename Base::Level* level = Base::level_stack_.template Top<typename Base::Level>();
+//|
+//|             if (level->inArray) {
+//|                 if (level->valueCount > 0) {
+//|                     Base::os_->Put(','); // add comma if it is not the first element in array
+//|                     if (formatOptions_ & kFormatSingleLineArray)
+//|                         Base::os_->Put(' ');
+//|                 }
+//|
+//|                 if (!(formatOptions_ & kFormatSingleLineArray)) {
+//|                     Base::os_->Put('\n');
+//|                     WriteIndent();
+//|                 }
+//|             }
+//|             else {  // in object
+//|                 if (level->valueCount > 0) {
+//|                     if (level->valueCount % 2 == 0) {
+//|                         Base::os_->Put(',');
+//|                         Base::os_->Put('\n');
+//|                     }
+//|                     else {
+//|                         Base::os_->Put(':');
+//|                         Base::os_->Put(' ');
+//|                     }
+//|                 }
+//|                 else
+//|                     Base::os_->Put('\n');
+//|
+//|                 if (level->valueCount % 2 == 0)
+//|                     WriteIndent();
+//|             }
+//|             if (!level->inArray && level->valueCount % 2 == 0)
+//|                 RAPIDJSON_ASSERT(type == kStringType);  // if it's in object, then even number should be a name
+//|             level->valueCount++;
+//|         }
+//|         else {
+//|             RAPIDJSON_ASSERT(!Base::hasRoot_);  // Should only has one and only one root.
+//|             Base::hasRoot_ = true;
+//|         }
+//|     }
+//|
+//|     void WriteIndent()  {
+//|         size_t count = (Base::level_stack_.GetSize() / sizeof(typename Base::Level)) * indentCharCount_;
+//|         PutN(*Base::os_, static_cast<typename OutputStream::Ch>(indentChar_), count);
+//|     }
+//|
+//|     Ch indentChar_;
+//|     unsigned indentCharCount_;
+//|     PrettyFormatOptions formatOptions_;
+// [ported: PrettyPrefix is WriterBase::prefix, WriteIndent is WriterBase::write_indent, indentChar_ and indentCharCount_ are the `indent` field of WriterBase (writer.h section)]
+//|
+//| private:
+//|     // Prohibit copy constructor & assignment operator.
+//|     PrettyWriter(const PrettyWriter&);
+//|     PrettyWriter& operator=(const PrettyWriter&);
+//| };
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #if defined(__clang__)
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #ifdef __GNUC__
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #endif // RAPIDJSON_RAPIDJSON_H_
+// [no-equivalent: private copy constructor and assignment, closing class, namespace, diagnostics and guard]
+
+// ---------------------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------------------
+// Input streams
+// ---------------------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------------------
+// Reader
+// ---------------------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------------------
+// dtoa (Grisu2), port of rapidjson/internal/{diyfp,dtoa}.h
+// ---------------------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------------------
 // Tests
