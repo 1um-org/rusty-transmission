@@ -1,0 +1,49 @@
+
+running 28 tests
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_RW31_bridgeTiesFireInStartOrder ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_RW31_sameIntervalFiresInStartOrder ... ok
+test tests::timer_test::TimerTest_BUG43a_fireAfterOwnerMutCall ... ok
+test tests::timer_test::TimerTest_RW31_staleQueueEntriesAreCompacted ... ok
+test tests::timer_test::TimerTest_RW31_earlierDeadlineFiresFirst ... ok
+test tests::timer_test::TimerTest_RW31_setIntervalWhileRunningRearms ... ok
+test tests::timer_test::TimerTest_RW31_fdWatchLevelTriggeredDispatchAndDrop ... ok
+test tests::timer_test::TimerTest_RW31_stopAndRestartFromInsideOwnCallback ... ok
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_RW31_timerStartedOnAnotherThreadFiresOnTheLoopThread ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ok
+test tests::timer_test::TimerTest_RW31_stopThenRestart ... ok
+test tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback ... FAILED
+test tests::timer_test::TimerTest_RW31_dropFromAnotherThreadWaitsForTheRunningCallback ... ok
+test tests::timer_test::TimerTest_RW31_dropLastFdWatchWhileLoopRunsCallback ... ok
+test tests::timer_test::TimerTest_RW31_dropLastArmedTimerWhileLoopRunsCallback ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ok
+test tests::timer_test::TimerTest_RW31_repeatingAndSingleShotInterleave ... ok
+
+failures:
+
+---- tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback stdout ----
+
+thread 'tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback' (4498) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+crates/libtransmission/src/tests/timer_test.rs:844: Failure
+Expected: (vec!["a", "b", "a"]) == (log.borrow().clone()), actual: ["a", "b", "a"] vs ["a", "a", "b"]
+
+[  FAILED  ] TimerTest.RW31_timerSetFromInsideCallback (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback
+
+test result: FAILED. 25 passed; 1 failed; 2 ignored; 0 measured; 1210 filtered out; finished in 1.35s
+
+[2026-11-20T04:29:37.113+0000] timer_ev.rs:207: EvTimer: the timer has no event base; not started

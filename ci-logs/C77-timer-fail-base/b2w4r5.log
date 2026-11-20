@@ -1,0 +1,38 @@
+
+running 14 tests
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_BUG43a_fireAfterOwnerMutCall ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... FAILED
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ok
+
+failures:
+
+---- tests::timer_test::TimerTest_destroyedTimersStop stdout ----
+
+thread 'tests::timer_test::TimerTest_destroyedTimersStop' (1579) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/timer_test.rs:649: Failure
+Expected: (0usize) == (n_calls.get()), actual: 0 vs 1
+
+crates/libtransmission/src/tests/timer_test.rs:658: Failure
+Expected: (0usize) == (n_calls.get()), actual: 0 vs 1
+
+[  FAILED  ] TimerTest.destroyedTimersStop (2 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::timer_test::TimerTest_destroyedTimersStop
+
+test result: FAILED. 11 passed; 1 failed; 2 ignored; 0 measured; 1285 filtered out; finished in 0.81s
+
+[2026-11-20T04:36:40.061+0000] timer_ev.rs:220: EvTimer: the timer has no event base; not started
