@@ -590,6 +590,35 @@ def monitor(c, d, ihs, labels, deadline, want_all_done=True):
     return order, max_dl
 
 
+def settle_queue(c, d, ihs, polls=5, deadline=30):
+    """HK-21: wait until the download queue has settled, before a check reads which queued torrent started. Settled = the status
+    list of ihs identical for `polls` consecutive polls (0.2 s apart) AND exactly one torrent downloading and all the others
+    download_wait (queue size 1). It never decides the order: whatever order is stable is what the caller then reads and
+    compares. A queue that does not settle within `deadline` s is read as it is (logged), so a real fault still shows."""
+    t0, last, same = now(), None, 0
+    while True:
+        st = [tget(d, ih, ["status"])["status"] for ih in ihs]
+        ok = st.count(DOWNLOAD) == 1 and st.count(DL_WAIT) == len(st) - 1
+        same = same + 1 if (ok and st == last) else (1 if ok else 0)
+        last = st
+        if same >= polls:
+            return
+        if now() - t0 > deadline:
+            c.info("settle_queue", "not settled after %ss: %s" % (deadline, [SNAME.get(x, x) for x in st]))
+            return
+        time.sleep(0.2)
+
+
+def wait_checked(d, ih, deadline=30):
+    """HK-21: wait until torrent ih has left check_wait/check (its verification is done), so that the next torrent is added
+    behind it. Under load the verification of an earlier torrent can end after that of a later one; the daemon then
+    starts the later one first (a stable state, also in the reference), which no settle wait can undo. The caller still
+    expects the first-added torrent to be the one that starts. Times out silently: the state is then read as it is."""
+    t0 = now()
+    while tget(d, ih, ["status"])["status"] in (CHECK_WAIT, CHECK) and now() - t0 < deadline:
+        time.sleep(0.1)
+
+
 def body_queue(c):
     sw, d, peer = c.sw, c.dut, c.peer
     Ps = [sw.payload(PAYLOADS[k]()) for k in ("q1", "q2", "q3")]
@@ -607,6 +636,8 @@ def body_queue(c):
     ihs = []
     for P in Ps:
         ihs.append(d.add(metainfo=P.metainfo))
+        wait_checked(d, ihs[-1])
+    settle_queue(c, d, ihs)
     c.obs("A.positions_initial", ordered_pos(d, ihs))
     st = [SNAME[tget(d, ih, ["status"])["status"]] for ih in ihs]
     c.obs("A.statuses_initial", st)
@@ -630,8 +661,16 @@ def body_queue(c):
     for i, (m, k) in enumerate(steps):
         d.call(m, {"ids": [ihs[k]]})
         c.obs("B.pos_after_%d_%s_%s" % (i + 1, m, L[k]), ordered_pos(d, ihs))
+    # HK-21: verify the paused torrents first (they stay stopped) and wait for it, so that the start below does not race the
+    # verifications: under load the later torrent could finish checking first and take the only download slot
+    for ih in ihs:
+        d.action("torrent_verify", ih)
+    time.sleep(1)
+    for ih in ihs:
+        wait_checked(d, ih)
     d.call("torrent_start", {"ids": ihs})
     time.sleep(1)
+    settle_queue(c, d, ihs)
     c.obs("B.statuses_after_start", [SNAME[tget(d, ih, ["status"])["status"]] for ih in ihs])
     expect_order = [L[i] for i in sorted(range(3), key=lambda i: ordered_pos(d, ihs)[i])]
     order, max_dl = monitor(c, d, ihs, L, 150)
@@ -644,8 +683,12 @@ def body_queue(c):
     c.say("C: queue-move-top while the first downloads")
     peer_all()
     d.session_set(download_queue_enabled=True, download_queue_size=1)
-    ihs = [d.add(metainfo=P.metainfo) for P in Ps]
+    ihs = []
+    for P in Ps:
+        ihs.append(d.add(metainfo=P.metainfo))
+        wait_checked(d, ihs[-1])
     d.call("queue_move_top", {"ids": [ihs[2]]})
+    settle_queue(c, d, ihs)
     c.obs("C.positions", ordered_pos(d, ihs))
     c.obs("C.statuses", [SNAME[tget(d, ih, ["status"])["status"]] for ih in ihs])
     order, max_dl = monitor(c, d, ihs, L, 150)
@@ -657,8 +700,12 @@ def body_queue(c):
     c.say("D: torrent-start-now")
     peer_all()
     d.session_set(download_queue_enabled=True, download_queue_size=1)
-    ihs = [d.add(metainfo=Ps[i].metainfo) for i in (0, 1)]
+    ihs = []
+    for i in (0, 1):
+        ihs.append(d.add(metainfo=Ps[i].metainfo))
+        wait_checked(d, ihs[-1])
     time.sleep(1)
+    settle_queue(c, d, ihs)
     c.obs("D.statuses_before", [SNAME[tget(d, ih, ["status"])["status"]] for ih in ihs])
     d.call("torrent_start_now", {"ids": [ihs[1]]})
     try:
