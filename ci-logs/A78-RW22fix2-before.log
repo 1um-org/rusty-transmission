@@ -1,0 +1,43 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.91s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 5 tests
+test tests::rw22_regress::Rw22Test_GoldenDispatch ... ok
+test tests::rw22_regress::Rw22Test_GoldenSession ... ok
+test tests::rw22_regress::Rw22Test_GoldenTorrent ... ok
+test tests::rw22_regress::Rw22Test_GoldenTorrentGetKeySet ... ok
+test tests::rw22_regress::Rw22Test_GoldenTorrentGetRecentlyActive ... FAILED
+
+failures:
+
+---- tests::rw22_regress::Rw22Test_GoldenTorrentGetRecentlyActive stdout ----
+
+thread 'tests::rw22_regress::Rw22Test_GoldenTorrentGetRecentlyActive' (372) panicked at crates/libtransmission/src/tests/rw22_regress.rs:80:5:
+4 golden mismatch(es):
+request:  {"method":"torrent-get","arguments":{"ids":"recently-active"},"tag":41}
+expected: {"arguments":{"removed":[1]},"result":"no fields specified","tag":41}
+actual:   {"arguments":{},"result":"no fields specified","tag":41}
+
+request:  {"method":"torrent-get","arguments":{"ids":"recently-active","fields":[]},"tag":43}
+expected: {"arguments":{"removed":[1]},"result":"no fields specified","tag":43}
+actual:   {"arguments":{},"result":"no fields specified","tag":43}
+
+request:  {"jsonrpc":"2.0","method":"torrent_get","params":{"ids":"recently_active"},"id":45}
+expected: {"error":{"code":-32602,"data":{"error_string":"no fields specified","result":{"removed":[1]}},"message":"Invalid params"},"id":45,"jsonrpc":"2.0"}
+actual:   {"error":{"code":-32602,"data":{"error_string":"no fields specified"},"message":"Invalid params"},"id":45,"jsonrpc":"2.0"}
+
+request:  {"jsonrpc":"2.0","method":"torrent_get","params":{"ids":"recently_active","fields":["no_such_field"]},"id":46}
+expected: {"error":{"code":-32602,"data":{"error_string":"no fields specified","result":{"removed":[1]}},"message":"Invalid params"},"id":46,"jsonrpc":"2.0"}
+actual:   {"error":{"code":-32602,"data":{"error_string":"no fields specified"},"message":"Invalid params"},"id":46,"jsonrpc":"2.0"}
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw22_regress::Rw22Test_GoldenTorrentGetRecentlyActive
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 1308 filtered out; finished in 9.75s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
