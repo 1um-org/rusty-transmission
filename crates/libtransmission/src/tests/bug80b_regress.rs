@@ -16,25 +16,29 @@ TEST_F!(
         let sp = SessionPtr::new(this.session_);
         let caller = std::thread::spawn(move || {
             // SAFETY: the session is live for the call; the hook only reads the Weak and the session_thread_ field
-            unsafe { &*sp.get() }.rpc_server_.as_deref().unwrap().clone_weak_for_test();
+            unsafe { &*sp.get() }
+                .rpc_server_
+                .as_deref()
+                .unwrap()
+                .clone_weak_for_test();
         });
         EXPECT_TRUE!(caller.join().is_err());
     }
 );
 
 #[cfg(debug_assertions)]
-TEST_F!(
-    SessionTest,
-    bug80bUpgradeOffSessionThreadAsserts,
-    |this| {
-        let sp = SessionPtr::new(this.session_);
-        let caller = std::thread::spawn(move || {
-            // SAFETY: as above
-            unsafe { &*sp.get() }.rpc_server_.as_deref().unwrap().upgrade_weak_for_test();
-        });
-        EXPECT_TRUE!(caller.join().is_err());
-    }
-);
+TEST_F!(SessionTest, bug80bUpgradeOffSessionThreadAsserts, |this| {
+    let sp = SessionPtr::new(this.session_);
+    let caller = std::thread::spawn(move || {
+        // SAFETY: as above
+        unsafe { &*sp.get() }
+            .rpc_server_
+            .as_deref()
+            .unwrap()
+            .upgrade_weak_for_test();
+    });
+    EXPECT_TRUE!(caller.join().is_err());
+});
 
 // the normal path: clone and upgrade on the session thread do not assert; closing the session (fixture teardown) works
 TEST_F!(
