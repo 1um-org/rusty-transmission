@@ -1,0 +1,99 @@
+   Compiling tr-libevent-sys v0.1.0 (/src/B81-HK25/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/src/B81-HK25/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.14s
+     Running unittests src/lib.rs (/build/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 24 tests
+test tests::serializer_tests::SerializerTest_Bug19IntegerConvertersRejectOutOfRange ... ok
+test tests::serializer_tests::SerializerTest_fieldLoadIgnoresMissingKeys ... ok
+test tests::serializer_tests::SerializerTest_fieldLoadIgnoresNonMap ... ok
+test tests::serializer_tests::SerializerTest_fieldSaveLoad ... ok
+test tests::serializer_tests::SerializerTest_optionalRejectsWrongType ... ok
+test tests::serializer_tests::SerializerTest_usesBuiltins ... ok
+test tests::serializer_tests::SerializerTest_usesCustomTypes ... ok
+test tests::serializer_tests::SerializerTest_usesLists ... ok
+test tests::serializer_tests::SerializerTest_usesNestedVectors ... ok
+test tests::serializer_tests::SerializerTest_usesNullOptional ... ok
+test tests::serializer_tests::SerializerTest_usesOptional ... ok
+test tests::serializer_tests::SerializerTest_usesOptionalOfCustom ... ok
+test tests::serializer_tests::SerializerTest_usesVectors ... ok
+test tests::serializer_tests::SerializerTest_usesVectorsOfCustom ... ok
+test tests::serializer_tests::SerializerTest_vectorIsNondestructiveOnPartialFailure ... ok
+test tests::serializer_tests::SerializerTest_vectorRejectsWrongType ... ok
+test tests::serializer_tests::bug15b_converters_8_threads ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_add_on_builtin_type ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_container_converters ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_custom_converter_registry ... ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Unreg'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Unreg'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ok
+test tests::serializer_tests::rw06_golden::rw06_golden_enum_and_scalar_converter_tables ... ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No serializer registered for type 'u8'
+ok
+test tests::serializer_tests::rw06_golden::rw06_golden_field_tuple_load_save ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_rpc_and_alt_speed_settings_roundtrip ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_session_settings_roundtrip ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 1294 filtered out; finished in 0.01s
+
+rc=0
