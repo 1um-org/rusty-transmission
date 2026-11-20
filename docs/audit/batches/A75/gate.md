@@ -15,3 +15,7 @@ Previous gate stopped because `cargo fmt --all --check` failed only in crates/li
 
 ## Findings
 None new. Missing-test list and the 2 apparent ones above are interleaving artefacts. tracked ci-logs/*-p4* files rewritten by the gate scripts were restored with git checkout before committing.
+
+## COORD 75 checks
+- Missing-test check: `rw06_golden_custom_converter_registry` result line ci-A75.log:1141 'test ...' with its `ok` at :1147 directly after its own stderr lines and before the next test name; `flush_conflict_retries_at_most_once` :1833 with `ok` at :1835 (stderr 'The server rejected the session id twice; giving up' / 'Invalid port: abc' between). No base test missing.
+- Unsafe split (scripts/count-unsafe.sh, base 1866 -> 1862): BUG-80b +1 production (session-pointer read in the check) +4 test; RW-18 -13 production (session.rs 286 -> 273) +4 test; RW-15c -2 production (peer_mgr.rs 209 -> 207) +2 test. Production -14, test +10, net -4.
