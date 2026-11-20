@@ -125,7 +125,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### HK-22b open parts of HK-22 ASan timeouts (D-19006)
 - What: two open parts of HK-22 split off by D-19006. (1) tests/timer_test.rs timing assertion that failed in V66 under ASan at 0.91 s (a timing assertion, not a deadline; D-697; the file is held by C61, so do this after C61 lands). (2) the unexplained `pkg:difftest` rc 101 under the ASan run: find the cause (see the HK-22 diagnosis, target/sched/b74/HK-22-diagnosis.md).
 - Where: `tests/timer_test.rs`; the `pkg:difftest` ASan step in `scripts/asan.sh`.
-- Status: open, not worked in B74.
+- Status: done (C84, D-9002, D-9003); V66 occurrence not proven, mechanism shown.
 
 ### HK-23 GPe harness saves the input when the C++ reference crashes (D-19001)
 - What: `scripts/difftest-peer.sh` saves each C++ crash input (target/difftest-peer-crashes/, copied to ci-logs/) and `--replay <files...>` re-runs saved inputs through both drivers; a Rust teardown or between-record crash fails the gate, a C++ one is flagged. Lows open: retry-early can overwrite a culprit batch save; a Rust mid-record crash exits 0. Rule (D-8006): the fake drivers send no signals on the macOS host.

@@ -25,7 +25,8 @@ asan_allowed() { # group key: exit 0 when a row names this group and its site is
 # Prints the summary line plus one line per leak site it does not accept. Exit 0 pass, 1 fail.
 asan_verdict() {
   local f="$1" n="$2" rc="$3" kind=clean ok=1 bad=0 asan=0 leak=0 nres_fail nres_ok classes detail summ cls key
-  summ=$(grep "^test result" "$f" | tr '\n' ' ' | cut -c1-160); [ -n "$summ" ] || summ="no result line"
+  # HK-22b: counts summed over every "test result:" line (one per test executable), not the first 160 characters
+  summ=$(awk '/^test result:/ {p += $4; fl += $6; ig += $8; k++} END {if (k) printf "%d passed; %d failed; %d ignored (%d result lines)", p, fl, ig, k}' "$f"); [ -n "$summ" ] || summ="no result line"
   grep -q "ERROR: AddressSanitizer" "$f" && asan=1
   grep -q "ERROR: LeakSanitizer" "$f" && leak=1
   nres_fail=$(grep -cE "^test result: FAILED|panicked at|^failures:" "$f" || true)
@@ -140,6 +141,14 @@ test)
     esac
     # verdict lines go to the log; the group's exit status is the verdict (xargs exits 123 if any group fails)
     vo=$(asan_verdict "$f" "$n" "$rc"); v=$?
+    if [ "$v" -ne 0 ]; then
+      # HK-22b: keep the failing group's per-process output (the fixed-name file under $out is truncated by every rerun)
+      # next to $log (/w/ci-logs: the worktree, or the gate copy root; copy it out with the log), and name the first cause
+      kept="/w/ci-logs/asan-fail-${n//[:\/ ]/_}-$(date -u +%Y%m%dT%H%M%SZ).txt"
+      cp "$f" "$kept" 2>/dev/null && vo+=$'\n'"  kept $kept"
+      pan=$(grep -v "no library targets found" "$f" | grep -m1 -A1 -E "panicked at|^error(\[|:)|ERROR: (Address|Leak)Sanitizer" | tr '\n' ' ' | cut -c1-240)
+      [ -z "$pan" ] || vo+=$'\n'"  first panic: $pan"
+    fi
     printf '%s\n' "$vo" | tee -a "$log"
     return "$v"
   }

@@ -1,0 +1,4 @@
+# command: asan.sh test tests::quark_test with ASAN_TEST_TIMEOUT=1 (quark gets 3 s): the real run_group failure branch
+=== asan test 2026-11-20T18:49:28Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::quark_test	rc=124	timeout	no result line
+  kept /w/ci-logs/asan-fail-tests__quark_test-20261120T184931Z.txt

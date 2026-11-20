@@ -1,0 +1,163 @@
+# HK-22b stall injection, series 1 (scale default 5 as asan.sh), container C84-D-3, lib_regress tr_dht_020 --exact; SIGSTOP/SIGCONT inside the container
+# command: target/c84-scratch-D/run.sh series1 '' '50 100 200 500' '0.3 0.6 0.9 1.2 1.5 1.8 2.1 2.4'
+=== run 1 offset=0.3s stall=50ms scale=5 start 18:25:28 load=4.08
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.3s for 50ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.57s
+=== run 1 rc=0 offset=0.3s stall=50ms failing_line: - | -
+=== run 2 offset=0.6s stall=50ms scale=5 start 18:25:31 load=4.40
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.6s for 50ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.55s
+=== run 2 rc=0 offset=0.6s stall=50ms failing_line: - | -
+=== run 3 offset=0.9s stall=50ms scale=5 start 18:25:33 load=4.40
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.9s for 50ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.52s
+=== run 3 rc=0 offset=0.9s stall=50ms failing_line: - | -
+=== run 4 offset=1.2s stall=50ms scale=5 start 18:25:36 load=4.60
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.2s for 50ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.58s
+=== run 4 rc=0 offset=1.2s stall=50ms failing_line: - | -
+=== run 5 offset=1.5s stall=50ms scale=5 start 18:25:38 load=4.60
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.5s for 50ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.64s
+=== run 5 rc=0 offset=1.5s stall=50ms failing_line: - | -
+=== run 6 offset=1.8s stall=50ms scale=5 start 18:25:41 load=4.24
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.8s for 50ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.63s
+=== run 6 rc=0 offset=1.8s stall=50ms failing_line: - | -
+=== run 7 offset=2.1s stall=50ms scale=5 start 18:25:44 load=4.24
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 2.1s for 50ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.49s
+=== run 7 rc=0 offset=2.1s stall=50ms failing_line: - | -
+=== run 8 offset=2.4s stall=50ms scale=5 start 18:25:46 load=3.90
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 2.4s for 50ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.48s
+=== run 8 rc=0 offset=2.4s stall=50ms failing_line: - | -
+=== run 9 offset=0.3s stall=100ms scale=5 start 18:25:49 load=3.90
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.3s for 100ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.58s
+=== run 9 rc=0 offset=0.3s stall=100ms failing_line: - | -
+=== run 10 offset=0.6s stall=100ms scale=5 start 18:25:51 load=3.66
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.6s for 100ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.56s
+=== run 10 rc=0 offset=0.6s stall=100ms failing_line: - | -
+=== run 11 offset=0.9s stall=100ms scale=5 start 18:25:54 load=3.66
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.9s for 100ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.57s
+=== run 11 rc=0 offset=0.9s stall=100ms failing_line: - | -
+=== run 12 offset=1.2s stall=100ms scale=5 start 18:25:56 load=3.69
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.2s for 100ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.54s
+=== run 12 rc=0 offset=1.2s stall=100ms failing_line: - | -
+=== run 13 offset=1.5s stall=100ms scale=5 start 18:25:59 load=3.69
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.5s for 100ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.54s
+=== run 13 rc=0 offset=1.5s stall=100ms failing_line: - | -
+=== run 14 offset=1.8s stall=100ms scale=5 start 18:26:02 load=3.48
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.8s for 100ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.53s
+=== run 14 rc=0 offset=1.8s stall=100ms failing_line: - | -
+=== run 15 offset=2.1s stall=100ms scale=5 start 18:26:04 load=3.48
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 2.1s for 100ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.54s
+=== run 15 rc=0 offset=2.1s stall=100ms failing_line: - | -
+=== run 16 offset=2.4s stall=100ms scale=5 start 18:26:07 load=3.44
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 2.4s for 100ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.51s
+=== run 16 rc=0 offset=2.4s stall=100ms failing_line: - | -
+=== run 17 offset=0.3s stall=200ms scale=5 start 18:26:09 load=3.44
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.3s for 200ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.67s
+=== run 17 rc=0 offset=0.3s stall=200ms failing_line: - | -
+=== run 18 offset=0.6s stall=200ms scale=5 start 18:26:12 load=3.48
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.6s for 200ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.67s
+=== run 18 rc=0 offset=0.6s stall=200ms failing_line: - | -
+=== run 19 offset=0.9s stall=200ms scale=5 start 18:26:15 load=3.36
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.9s for 200ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.65s
+=== run 19 rc=0 offset=0.9s stall=200ms failing_line: - | -
+=== run 20 offset=1.2s stall=200ms scale=5 start 18:26:17 load=3.36
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.2s for 200ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.66s
+=== run 20 rc=0 offset=1.2s stall=200ms failing_line: - | -
+=== run 21 offset=1.5s stall=200ms scale=5 start 18:26:20 load=3.50
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.5s for 200ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.65s
+=== run 21 rc=0 offset=1.5s stall=200ms failing_line: - | -
+=== run 22 offset=1.8s stall=200ms scale=5 start 18:26:23 load=3.50
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.8s for 200ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.66s
+=== run 22 rc=0 offset=1.8s stall=200ms failing_line: - | -
+=== run 23 offset=2.1s stall=200ms scale=5 start 18:26:25 load=3.45
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 2.1s for 200ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.64s
+=== run 23 rc=0 offset=2.1s stall=200ms failing_line: - | -
+=== run 24 offset=2.4s stall=200ms scale=5 start 18:26:28 load=3.45
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 2.4s for 200ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.57s
+=== run 24 rc=101 offset=2.4s stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (450) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\r\n127.0.0.1 81\r\n": pinged [], C++ pinged ["127.0.0.1:80", "127.0.0.1:81"]
+=== run 25 offset=0.3s stall=500ms scale=5 start 18:26:31 load=3.26
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.3s for 500ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.94s
+=== run 25 rc=0 offset=0.3s stall=500ms failing_line: - | -
+=== run 26 offset=0.6s stall=500ms scale=5 start 18:26:34 load=3.26
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.6s for 500ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.97s
+=== run 26 rc=0 offset=0.6s stall=500ms failing_line: - | -
+=== run 27 offset=0.9s stall=500ms scale=5 start 18:26:37 load=3.32
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 0.9s for 500ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.98s
+=== run 27 rc=0 offset=0.9s stall=500ms failing_line: - | -
+=== run 28 offset=1.2s stall=500ms scale=5 start 18:26:40 load=3.13
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.2s for 500ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.96s
+=== run 28 rc=0 offset=1.2s stall=500ms failing_line: - | -
+=== run 29 offset=1.5s stall=500ms scale=5 start 18:26:43 load=3.13
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.5s for 500ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.99s
+=== run 29 rc=0 offset=1.5s stall=500ms failing_line: - | -
+=== run 30 offset=1.8s stall=500ms scale=5 start 18:26:46 load=3.04
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 1.8s for 500ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.94s
+=== run 30 rc=0 offset=1.8s stall=500ms failing_line: - | -
+=== run 31 offset=2.1s stall=500ms scale=5 start 18:26:49 load=3.04
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 2.1s for 500ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 3.03s
+=== run 31 rc=0 offset=2.1s stall=500ms failing_line: - | -
+=== run 32 offset=2.4s stall=500ms scale=5 start 18:26:52 load=2.96
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact (SIGSTOP at 2.4s for 500ms, then SIGCONT, sent from inside the container)
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 3.00s
+=== run 32 rc=0 offset=2.4s stall=500ms failing_line: - | -
+=== series done: runs=32 failures=1

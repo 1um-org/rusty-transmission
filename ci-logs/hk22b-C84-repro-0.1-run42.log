@@ -1,0 +1,11 @@
+
+running 6 tests
+test client_for_id_finds_bitlet_and_mainline ... ok
+test ping_addr_with_mismatched_family_is_not_parsed ... ok
+test remote_361_curlopt_httpauth_equals_curlauth_any ... ok
+test session_455_intervals_equal_upstream ... ok
+test tr_dht_020_bootstrap_port_parse_matches_libstdcxx ... ok
+test tr_strpercent_nan_prints_like_fmt ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.64s
+

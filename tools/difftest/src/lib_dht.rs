@@ -168,8 +168,16 @@ pub fn run(content: &[u8], lineno: usize) -> String {
     let n_lines = content.iter().filter(|&&c| c == b'\n').count() as u64 + 2;
     {
         let _dht = <dyn tr_dht>::create(Box::new(mediator), tr_port::from_host(909), 404, 418);
-        let deadline =
-            std::time::Instant::now() + std::time::Duration::from_millis(60 + n_lines * 12);
+        // HK-22b: the ping window is wall-clock; a descheduled process (asan.sh under load) can miss it entirely.
+        // Same env as the other tests' wait-for deadlines (unset = 1: the GL output is unchanged); read here
+        // because this file is #[path]-included in the difftest-lib bin, where tests/test_fixtures.rs does not exist.
+        let scale = std::env::var("TR_TEST_DEADLINE_SCALE")
+            .ok()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(1)
+            .clamp(1, 20);
+        let deadline = std::time::Instant::now()
+            + std::time::Duration::from_millis((60 + n_lines * 12) * scale);
         while std::time::Instant::now() < deadline {
             // SAFETY: evb is live.
             unsafe { event_base_loop(evb, (EVLOOP_ONCE | EVLOOP_NONBLOCK) as i32) };

@@ -1,0 +1,98 @@
+# HK-22b stall injection, series 5: deterministic stall in the first table-case ping window (stall starts DELAY ms after dht::run creates its dir, i.e. after the deadline is set), UNFIXED lib_dht.rs (git HEAD)
+# (an earlier attempt with delay 0 stalled before the deadline was computed: 6 runs rc 0, discarded, not logged)
+# commands: target/c84-scratch-D/run2.sh '' 200 3 10 ; target/c84-scratch-D/run2.sh 5 200 3 10  (scale 5 = asan.sh default; unfixed code ignores it)
+=== run 1 scale=unset stall=200ms delay=10ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:22 load=3.22
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 10ms, kill -STOP, sleep 200ms, kill -CONT
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.61s
+=== run 1 rc=0 scale=unset stall=200ms failing_line: - | -
+=== run 2 scale=unset stall=200ms delay=10ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:25 load=3.04
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 10ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 2 rc=101 scale=unset stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (31) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 3 scale=unset stall=200ms delay=10ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:26 load=3.04
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 10ms, kill -STOP, sleep 200ms, kill -CONT
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.56s
+=== run 3 rc=0 scale=unset stall=200ms failing_line: - | -
+=== series done: runs=3 failures=1
+=== run 1 scale=5 stall=200ms delay=10ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:28 load=3.04
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 10ms, kill -STOP, sleep 200ms, kill -CONT
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.57s
+=== run 1 rc=0 scale=5 stall=200ms failing_line: - | -
+=== run 2 scale=5 stall=200ms delay=10ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:31 load=2.88
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 10ms, kill -STOP, sleep 200ms, kill -CONT
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.57s
+=== run 2 rc=0 scale=5 stall=200ms failing_line: - | -
+=== run 3 scale=5 stall=200ms delay=10ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:34 load=2.88
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 10ms, kill -STOP, sleep 200ms, kill -CONT
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.61s
+=== run 3 rc=0 scale=5 stall=200ms failing_line: - | -
+=== series done: runs=3 failures=0
+
+# series 5b: delay 3 ms, 8 runs each, still UNFIXED
+# commands: target/c84-scratch-D/run2.sh '' 200 8 3 ; target/c84-scratch-D/run2.sh 5 200 8 3
+=== run 1 scale=unset stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:42 load=2.51
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 1 rc=101 scale=unset stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (12) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 2 scale=unset stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:43 load=2.51
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.81s
+=== run 2 rc=101 scale=unset stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (32) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 3 scale=unset stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:43 load=2.51
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 3 rc=101 scale=unset stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (52) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 4 scale=unset stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:44 load=2.51
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 4 rc=101 scale=unset stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (72) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 5 scale=unset stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:45 load=3.19
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.66s
+=== run 5 rc=0 scale=unset stall=200ms failing_line: - | -
+=== run 6 scale=unset stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:48 load=3.19
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 6 rc=101 scale=unset stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (111) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 7 scale=unset stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:49 load=3.19
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.83s
+=== run 7 rc=101 scale=unset stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (131) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 8 scale=unset stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:49 load=3.19
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 8 rc=101 scale=unset stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (151) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== series done: runs=8 failures=7
+=== run 1 scale=5 stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:51 load=3.57
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 1 rc=101 scale=5 stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (12) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 2 scale=5 stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:51 load=3.57
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.81s
+=== run 2 rc=101 scale=5 stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (32) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 3 scale=5 stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:52 load=3.57
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 2.58s
+=== run 3 rc=0 scale=5 stall=200ms failing_line: - | -
+=== run 4 scale=5 stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:55 load=3.37
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 4 rc=101 scale=5 stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (71) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 5 scale=5 stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:56 load=3.37
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 5 rc=101 scale=5 stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (91) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 6 scale=5 stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:57 load=3.37
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.82s
+=== run 6 rc=101 scale=5 stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (111) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 7 scale=5 stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:58 load=3.37
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.81s
+=== run 7 rc=101 scale=5 stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (131) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== run 8 scale=5 stall=200ms delay=3ms after the open of the FIRST table-case window (dir ...-1000) start 18:45:58 load=3.37
+cmd: /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/difftest/2f9e94c1df1ee059/out/lib_regress-2f9e94c1df1ee059 tr_dht_020_bootstrap_port_parse_matches_libstdcxx --exact; sidecar polls /tmp/u9a-dht-rs-$pid-1000, then sleep 3ms, kill -STOP, sleep 200ms, kill -CONT
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.87s
+=== run 8 rc=101 scale=5 stall=200ms failing_line: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (151) panicked at tools/difftest/tests/lib_regress.rs:88:9: | bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"]
+=== series done: runs=8 failures=7

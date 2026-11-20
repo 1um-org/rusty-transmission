@@ -1,0 +1,14 @@
+BEFORE (HEAD asan.sh):
+pkg:difftest	rc=0	clean	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.58s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+AFTER:
+pkg:difftest	rc=0	clean	6 passed; 0 failed (4 result lines)
+failure-path snippet test (host, synthetic failing file):
+  kept .../asan-fail-pkg_difftest-20261120T181959Z.txt
+  first panic: thread x panicked at foo.rs:3:4:
+
+synthetic re-check of the new failure block (cut from scripts/asan.sh): (1) a real stalled-failure output (rc 101) + the doc step's 'no library targets found' line; (2) rc 124 output; kept files in target/c84-scratch-D/syn
+pkg:difftest	rc=101	test-failed	0 passed; 1 failed; 0 ignored (1 result lines)
+  kept /Users/amartins/Desktop/1um/rusty-transmission/target/c84-scratch-D/syn/asan-fail-pkg_difftest-20261120T184949Z.txt
+  first panic: thread 'tr_dht_020_bootstrap_port_parse_matches_libstdcxx' (12) panicked at tools/difftest/tests/lib_regress.rs:88:9: bootstrap file "127.0.0.1 80\n": pinged [], C++ pinged ["127.0.0.1:80"] 
+tests::quark_test	rc=124	timeout	no result line
+  kept /Users/amartins/Desktop/1um/rusty-transmission/target/c84-scratch-D/syn/asan-fail-tests__quark_test-20261120T184949Z.txt

@@ -1,0 +1,40 @@
+== run 1
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.62s 
+== run 2
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.62s 
+== run 3
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.62s 
+== run 4
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.63s 
+== run 5
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.62s 
+== run 6
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 7
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.63s 
+== run 8
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 9
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 10
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 11
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 12
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.62s 
+== run 13
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 14
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 15
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 16
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 17
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 18
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 
+== run 19
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.62s 
+== run 20
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 27 passed; 0 failed; 2 ignored; 0 measured; 1330 filtered out; finished in 6.61s 

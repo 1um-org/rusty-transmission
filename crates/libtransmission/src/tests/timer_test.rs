@@ -258,7 +258,10 @@ TEST_F!(TimerTest, singleShotHonorsInterval, |this| {
 //|     auto const begin_time = currentTime();
     let begin_time = TimerTest::currentTime();
 //|     static auto constexpr Interval = 100ms;
-    const Interval: milliseconds = milliseconds(100);
+    // HK-22b: every timing value times TR_TEST_DEADLINE_SCALE (k, 5 under asan.sh, 1 by default); ratios, lower bounds and assertions unchanged, so the tolerated lateness grows with k.
+    let k = i64::from(test_deadline_scale());
+    #[allow(non_snake_case)]
+    let Interval = milliseconds(100 * k);
 //|     timer->start_single_shot(Interval);
     timer.as_mut().unwrap().start_single_shot(Interval);
 //|     EXPECT_FALSE(timer->is_repeating());
@@ -266,7 +269,7 @@ TEST_F!(TimerTest, singleShotHonorsInterval, |this| {
 //|     EXPECT_EQ(Interval, timer->interval());
     EXPECT_EQ!(Interval, timer.as_ref().unwrap().interval());
 //|     waitFor(evbase_.get(), [&called] { return called; });
-    waitFor__3(this.evbase_.get(), &mut || called.get(), milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || called.get(), milliseconds(5000 * k)); // default timeout: std::chrono::seconds{ 5 }
 //|     auto const end_time = currentTime();
     let end_time = TimerTest::currentTime();
 //|
@@ -305,7 +308,10 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //|     auto const begin_time = currentTime();
     let begin_time = TimerTest::currentTime();
 //|     static auto constexpr Interval = 100ms;
-    const Interval: milliseconds = milliseconds(100);
+    // HK-22b: every timing value times TR_TEST_DEADLINE_SCALE (k, 5 under asan.sh, 1 by default); ratios, lower bounds and assertions unchanged, so the tolerated lateness grows with k.
+    let k = i64::from(test_deadline_scale());
+    #[allow(non_snake_case)]
+    let Interval = milliseconds(100 * k);
 //|     static auto constexpr DesiredLoops = 3;
     const DesiredLoops: i32 = 3;
 //|     timer->start_repeating(Interval);
@@ -315,7 +321,7 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //|     EXPECT_EQ(Interval, timer->interval());
     EXPECT_EQ!(Interval, timer.as_ref().unwrap().interval());
 //|     waitFor(evbase_.get(), [&n_calls] { return n_calls >= DesiredLoops; });
-    waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= DesiredLoops as usize, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+    waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= DesiredLoops as usize, milliseconds(5000 * k)); // default timeout: std::chrono::seconds{ 5 }
 //|     auto const end_time = currentTime();
     let end_time = TimerTest::currentTime();
 //|
@@ -354,6 +360,8 @@ TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
 //|     auto const test = [this, &n_calls, &timer](auto interval)
 //|     {
 // [gap: generic lambda (auto parameter); translated with milliseconds parameter]
+    // HK-22b: every timing value times TR_TEST_DEADLINE_SCALE (k, 5 under asan.sh, 1 by default); ratios, lower bounds and assertions unchanged.
+    let k = i64::from(test_deadline_scale());
     let mut test = |interval: milliseconds| {
 //|         auto const next = n_calls + 1;
         let next = n_calls.get().wrapping_add(1);
@@ -362,7 +370,7 @@ TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
 //|         timer->start_single_shot(interval);
         timer.as_mut().unwrap().start_single_shot(interval);
 //|         waitFor(evbase_.get(), [&n_calls, next]() { return n_calls >= next; });
-        waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= next, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+        waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= next, milliseconds(5000 * k)); // default timeout: std::chrono::seconds{ 5 }
 //|         auto const end_time = currentTime();
         let end_time = TimerTest::currentTime();
 //|
@@ -372,11 +380,11 @@ TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
     };
 //|
 //|     test(200ms);
-    test(milliseconds(200));
+    test(milliseconds(200 * k));
 //|     test(400ms);
-    test(milliseconds(400));
+    test(milliseconds(400 * k));
 //|     test(200ms);
-    test(milliseconds(200));
+    test(milliseconds(200 * k));
 //| }
 });
 //|
@@ -407,6 +415,8 @@ TEST_F!(TimerTest, DISABLED_restartWithSameInterval, |this| {
 //|     auto const test = [this, &n_calls, &timer](auto interval)
 //|     {
 // [gap: generic lambda (auto parameter); translated with milliseconds parameter]
+    // HK-22b: every timing value times TR_TEST_DEADLINE_SCALE (k, 5 under asan.sh, 1 by default); ratios, lower bounds and assertions unchanged.
+    let k = i64::from(test_deadline_scale());
     let mut test = |interval: milliseconds| {
 //|         auto const next = n_calls + 1;
         let next = n_calls.get().wrapping_add(1);
@@ -415,7 +425,7 @@ TEST_F!(TimerTest, DISABLED_restartWithSameInterval, |this| {
 //|         timer->start_single_shot(interval);
         timer.borrow_mut().as_mut().unwrap().start_single_shot(interval);
 //|         waitFor(evbase_.get(), [&n_calls, next]() { return n_calls >= next; });
-        waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= next, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+        waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= next, milliseconds(5000 * k)); // default timeout: std::chrono::seconds{ 5 }
 //|         auto const end_time = currentTime();
         let end_time = TimerTest::currentTime();
 //|
@@ -424,6 +434,8 @@ TEST_F!(TimerTest, DISABLED_restartWithSameInterval, |this| {
 //|     };
     };
 //|
+    // HK-22b: the default interval (100 ms) is scaled by k, so the three restarts use the same scaled interval
+    timer.borrow_mut().as_mut().unwrap().set_interval(milliseconds(100 * k));
 //|     test(timer->interval());
     let interval_ = timer.borrow().as_ref().unwrap().interval();
     test(interval_);
@@ -586,7 +598,10 @@ TEST_F!(TimerTest, repeatingStop, |this| {
 //|
 //|     // start a repeating timer
 //|     static auto constexpr Interval = 200ms;
-    const Interval: milliseconds = milliseconds(200);
+    // HK-22b: every timing value times TR_TEST_DEADLINE_SCALE (k, 5 under asan.sh, 1 by default); ratios, lower bounds and assertions unchanged, so the tolerated lateness grows with k.
+    let k = i64::from(test_deadline_scale());
+    #[allow(non_snake_case)]
+    let Interval = milliseconds(200 * k);
 //|     timer->start_repeating(Interval);
     timer.as_mut().unwrap().start_repeating(Interval);
 //|     EXPECT_EQ(Interval, timer->interval());
@@ -636,7 +651,10 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
 //|
 //|     // start a repeating timer
 //|     static auto constexpr Interval = 200ms;
-    const Interval: milliseconds = milliseconds(200);
+    // HK-22b: every timing value times TR_TEST_DEADLINE_SCALE (k, 5 under asan.sh, 1 by default); ratios, lower bounds and assertions unchanged, so the tolerated lateness grows with k.
+    let k = i64::from(test_deadline_scale());
+    #[allow(non_snake_case)]
+    let Interval = milliseconds(200 * k);
 //|     timer->start_repeating(Interval);
     timer.as_mut().unwrap().start_repeating(Interval);
 //|     EXPECT_EQ(Interval, timer->interval());
