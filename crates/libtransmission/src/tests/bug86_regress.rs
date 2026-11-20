@@ -5,6 +5,7 @@
 // run them with `scripts/asan.sh test tests::bug86_regress` in the Linux container (heap-use-after-free on the base).
 // Never run them on the base on the macOS host (D-19004: a crash opens a report on the user's screen).
 use super::test_fixtures::*;
+use crate::peer_mgr::*;
 use crate::session::*;
 use crate::shim::gtest::*;
 use crate::torrent::*;
@@ -34,8 +35,14 @@ fn on_session<T: Send + 'static>(session: usize, f: impl FnOnce() -> T + Send + 
         .expect("session thread did not run the closure")
 }
 
-fn sess_mut<'a>(session: usize) -> &'a mut tr_session {
-    // SAFETY: session is the live fixture session; used on its thread inside one call, no other reference is live meanwhile.
+/// Test-only helper.
+///
+/// # Safety
+/// `session` is the address of the live fixture session, the call runs on the session thread, and no other reference to the
+/// session is live while the returned borrow is used (one call-scoped use per statement).
+// SAFETY: the caller upholds the `# Safety` contract above
+unsafe fn sess_mut<'a>(session: usize) -> &'a mut tr_session {
+    // SAFETY: the function's contract
     unsafe { &mut *(session as *mut tr_session) }
 }
 
@@ -106,16 +113,16 @@ TEST_F!(Bug86Test, bug86_ratio_callback_removes_torrent, |this| {
     RATIO_HITS.store(0, Ordering::SeqCst);
     on_session(session, move || {
         let tor = addr as *mut tr_torrent;
-        tr_sessionSetRatioLimitHitCallback(
-            sess_mut(session),
-            Some(on_ratio_hit),
-            std::ptr::null_mut(),
-        );
+        // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+        let sess = unsafe { sess_mut(session) };
+        tr_sessionSetRatioLimitHitCallback(sess, Some(on_ratio_hit), std::ptr::null_mut());
         tr_torrentSetRatioMode(torr_mut(tor), TR_RATIOLIMIT_SINGLE);
         tr_torrentSetRatioLimit(torr_mut(tor), 0.0);
         // SAFETY: session thread; tor is the live started torrent. The callback frees it before the call returns.
         unsafe { tr_torrent::stop_if_seed_limit_reached(tor) };
-        tr_sessionSetRatioLimitHitCallback(sess_mut(session), None, std::ptr::null_mut());
+        // SAFETY: as above
+        let sess = unsafe { sess_mut(session) };
+        tr_sessionSetRatioLimitHitCallback(sess, None, std::ptr::null_mut());
     });
     EXPECT_EQ!(1usize, RATIO_HITS.load(Ordering::SeqCst));
     EXPECT_TRUE!(poll(|| is_gone(this, id)));
@@ -129,11 +136,9 @@ TEST_F!(Bug86Test, bug86_idle_callback_removes_torrent, |this| {
     IDLE_HITS.store(0, Ordering::SeqCst);
     on_session(session, move || {
         let tor = addr as *mut tr_torrent;
-        tr_sessionSetIdleLimitHitCallback(
-            sess_mut(session),
-            Some(on_idle_hit),
-            std::ptr::null_mut(),
-        );
+        // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+        let sess = unsafe { sess_mut(session) };
+        tr_sessionSetIdleLimitHitCallback(sess, Some(on_idle_hit), std::ptr::null_mut());
         tr_torrentSetIdleMode(torr_mut(tor), TR_IDLELIMIT_SINGLE);
         tr_torrentSetIdleLimit(torr_mut(tor), 1);
         // the torrent has been idle for far longer than the one-minute limit (the limit cannot be 0 minutes)
@@ -141,7 +146,9 @@ TEST_F!(Bug86Test, bug86_idle_callback_removes_torrent, |this| {
         torr_mut(tor).date_active_ = 1;
         // SAFETY: session thread; tor is the live started torrent. The callback frees it before the call returns.
         unsafe { tr_torrent::stop_if_seed_limit_reached(tor) };
-        tr_sessionSetIdleLimitHitCallback(sess_mut(session), None, std::ptr::null_mut());
+        // SAFETY: as above
+        let sess = unsafe { sess_mut(session) };
+        tr_sessionSetIdleLimitHitCallback(sess, None, std::ptr::null_mut());
     });
     EXPECT_EQ!(1usize, IDLE_HITS.load(Ordering::SeqCst));
     EXPECT_TRUE!(poll(|| is_gone(this, id)));
@@ -161,14 +168,97 @@ TEST_F!(
         COMPLETENESS_HITS.store(0, Ordering::SeqCst);
         on_session(session, move || {
             let tor = addr as *mut tr_torrent;
-            tr_sessionSetCompletenessCallback(
-                sess_mut(session),
-                Some(on_completeness),
-                std::ptr::null_mut(),
-            );
+            // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, Some(on_completeness), std::ptr::null_mut());
             // file 0 holds the corrupted piece: not wanting it completes the wanted set
+            // The `&mut tr_torrent` of the public tr_torrentSetFileDLs is live across the synchronous callback by contract (a rest:
+            // BUG-55a / RW-19 give set_files_wanted a raw receiver); nothing reads the torrent after the call.
             tr_torrentSetFileDLs(torr_mut(tor), &[0], false);
-            tr_sessionSetCompletenessCallback(sess_mut(session), None, std::ptr::null_mut());
+            // SAFETY: as above
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
+        });
+        EXPECT_EQ!(1usize, COMPLETENESS_HITS.load(Ordering::SeqCst));
+        EXPECT_TRUE!(poll(|| is_gone(this, id)));
+    }
+);
+
+// tr_torrentSetDownloadDir -> set_download_dir -> recheck_completeness (torrent.cc set_download_dir, on_metainfo_completed): the
+// data is complete on disk and every file is older than the torrent, so the new-torrent path takes `set_has_all` +
+// `recheck_completeness`; the completeness callback removes the torrent, and the caller must neither write `date_done_` nor
+// read anything else of it (used to be a heap-use-after-free).
+TEST_F!(
+    Bug86Test,
+    bug86_set_download_dir_completeness_callback_removes_torrent,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        ASSERT_NE!(std::ptr::null_mut(), tor);
+        let id = tr_torrentId(torr(tor));
+        // move the data to a new directory and make every file older than the torrent (is_new_torrent_a_seed)
+        let old_dir = std::path::PathBuf::from(
+            String::from_utf8_lossy(torr(tor).download_dir().sv()).to_string(),
+        );
+        let new_dir =
+            std::path::PathBuf::from(String::from_utf8_lossy(&this.base.sandboxDir()).to_string())
+                .join("bug86-dl2");
+        std::fs::create_dir_all(&new_dir).unwrap();
+        std::fs::rename(
+            old_dir.join("files-filled-with-zeroes"),
+            new_dir.join("files-filled-with-zeroes"),
+        )
+        .unwrap();
+        let past = std::time::SystemTime::now() - Duration::from_secs(7200);
+        for f in ["1048576", "4096", "512"] {
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .open(new_dir.join("files-filled-with-zeroes").join(f))
+                .unwrap();
+            file.set_modified(past).unwrap();
+        }
+        let new_dir_c = std::ffi::CString::new(new_dir.to_string_lossy().as_bytes()).unwrap();
+        let (session, addr) = (this.session_ as usize, tor as usize);
+        COMPLETENESS_HITS.store(0, Ordering::SeqCst);
+        on_session(session, move || {
+            let tor = addr as *mut tr_torrent;
+            // the recheck must see a change of completeness
+            torr_mut(tor).completeness_ = TR_LEECH;
+            // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, Some(on_completeness), std::ptr::null_mut());
+            // The public API takes `&mut tr_torrent`; the callback frees the torrent inside the call and nothing reads it afterwards.
+            tr_torrentSetDownloadDir(torr_mut(tor), Some(new_dir_c.as_c_str()));
+            // SAFETY: as above
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
+        });
+        EXPECT_EQ!(1usize, COMPLETENESS_HITS.load(Ordering::SeqCst));
+        EXPECT_TRUE!(poll(|| is_gone(this, id)));
+    }
+);
+
+// The idle pulse (peer_mgr bandwidth_pulse -> do_idle_work_queued): `needs_completeness_check_` is set and the completeness
+// differs; the callback removes the torrent; neither do_idle_work_queued (is_stopping_) nor the pulse (emit) may read it.
+TEST_F!(
+    Bug86Test,
+    bug86_idle_pulse_completeness_callback_removes_torrent,
+    |this| {
+        let tor = started_seed(this);
+        let id = tr_torrentId(torr(tor));
+        let (session, addr) = (this.session_ as usize, tor as usize);
+        COMPLETENESS_HITS.store(0, Ordering::SeqCst);
+        on_session(session, move || {
+            let tor = addr as *mut tr_torrent;
+            torr_mut(tor).completeness_ = TR_LEECH;
+            torr_mut(tor).needs_completeness_check_ = true;
+            // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, Some(on_completeness), std::ptr::null_mut());
+            // SAFETY: session thread; the manager is the live manager of the fixture session and no reference to it is held
+            unsafe { tr_peerMgr::bandwidth_pulse((*(session as *mut tr_session)).peer_mgr_.ptr_) };
+            // SAFETY: as above
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
         });
         EXPECT_EQ!(1usize, COMPLETENESS_HITS.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));

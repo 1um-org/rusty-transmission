@@ -24,11 +24,13 @@
   (`init` -> `recheck_completeness`): their own `&mut self` is still live across the (now raw-called) recheck, so the formal
   Stacked Borrows protector remains for those callers; they need raw receivers all the way up (BUG-55a owns set_files_wanted's
   signature, rpcimpl.rs callers :962/:1097/:1128; RW-19). Home: RW-19 / BUG-55a.
+- `tr_torrentVerify` (torrent.rs ~:6574, inside `recheck_completeness_head_`) and `set_location` (~:6623): still re-enter under the
+  head's `&mut self`; the head is only the part before the client callback. The deviation comment on the head now says so. Home: RW-19.
 - Not needed: RW-15f (no peer_mgr facade change here).
 
 ## Unsafe (scripts/count-unsafe.sh, rc 0; baseline TOTAL 1752; before this commit, i.e. after BUG-86: 1759)
 - After: TOTAL 1778 (+19, all production, tests unchanged). torrent.rs 174 -> 193; peer_mgr.rs 202 -> 202.
-- Removed 0. Moved 1 (the callback `unsafe` of recheck_completeness_queued moved from `self` to the raw `this` fn). New 18: the three
+- Removed 0, moved/rewritten 2, new 19 (net +19). Moved/rewritten: the callback `unsafe` of recheck_completeness_queued (from `self` to the raw `this` fn) and the bandwidth_pulse call line. New: the three
   `unsafe fn` declarations (do_idle_work_queued, recheck_completeness_queued, stop_ptr, counted as unsafe), their raw call sites and
   call-scoped reborrows, the compat wrapper calls. No new `unsafe` without `// SAFETY:` (script rc 0). This unit trades unsafe sites
   for removing live `&mut tr_torrent` across re-entry (soundness, not count); the count falls when RW-19 turns the callers raw.

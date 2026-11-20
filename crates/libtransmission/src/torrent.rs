@@ -2920,14 +2920,19 @@ impl tr_torrent {
     pub fn set_files_wanted_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
         self.set_files_wanted__2_queued(files, n_files, wanted, false);
     }
-    pub fn recheck_completeness(&mut self) {
+    /// Returns true when a completeness callback inside the call removed the torrent (BUG-86): the caller must then return
+    /// at once and not touch `self` (nothing is drained either).
+    #[must_use]
+    pub fn recheck_completeness(&mut self) -> bool {
         // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
         let reg = self.registration();
         // SAFETY: self is live; compat wrapper for `&mut` callers (constructor paths), the live paths call the raw form
         unsafe { tr_torrent::recheck_completeness_queued(self as *mut tr_torrent) };
-        if !tr_torrent::registered_torrent_gone(reg) {
+        let gone = tr_torrent::registered_torrent_gone(reg);
+        if !gone {
             tr_torrent::emit_pending_signals(self as *mut tr_torrent);
         }
+        gone
     }
     pub fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
         self.set_file_priorities_queued(files, file_count, priority);
@@ -4771,7 +4776,8 @@ impl tr_torrent {
 //| void tr_torrent::on_metainfo_completed()
 //| {
 impl tr_torrent {
-    pub fn on_metainfo_completed(&mut self) {
+    // [deviation: torrent.590] BUG-86: returns true when a completeness callback removed the torrent (it is freed: the caller must not touch it)
+    pub fn on_metainfo_completed(&mut self) -> bool {
 //|     // we can look for files now that we know what files are in the torrent
 //|     refresh_current_dir();
         self.refresh_current_dir();
@@ -4793,7 +4799,10 @@ impl tr_torrent {
         } else {
         self.completion_.set_has_all();
 //|         completion_.set_has_all();
-        self.recheck_completeness();
+        if self.recheck_completeness() {
+            // [deviation: torrent.590] BUG-86: the completeness callback removed the torrent: nothing of it may be read or written
+            return true;
+        }
 //|         recheck_completeness();
         self.date_done_ = self.date_added_; // Must be after recheck_completeness()
 //|         date_done_ = date_added_; // Must be after recheck_completeness()
@@ -4813,7 +4822,7 @@ impl tr_torrent {
 //|         }
         }
 //|     }
-    } }
+    false } }
 //| }
 //|
 //| void tr_torrent::init(tr_ctor const& ctor)
@@ -5059,7 +5068,8 @@ impl tr_torrent {
 //|     {
         { let has_metainfo = self.has_metainfo(); if is_new_torrent && has_metainfo {
 //|         on_metainfo_completed();
-        self.on_metainfo_completed();
+        // [deviation: torrent.590] BUG-86: left open on the constructor path: `init` runs inside `tr_torrentNew` whose owning Box would be freed by a removing completeness callback (rest, home RW-19); the result is ignored here
+        let _gone = self.on_metainfo_completed();
 //|     }
         } else if self.start_when_stable_ {
 //|     else if (start_when_stable_)
@@ -5125,6 +5135,7 @@ impl tr_torrent {
         // SAFETY: as above (the session is the live session that owns this torrent, as upstream)
         unsafe { tr_session::onMetadataCompleted((*this).session, this) };
     }
+    // [deviation: torrent.590] BUG-86: returns early (skips on_announce_list_changed) when a completeness callback removed the torrent
     fn set_metainfo_finish_(&mut self) {
 //|     set_dirty();
         self.set_dirty(true);
@@ -5132,7 +5143,9 @@ impl tr_torrent {
         self.mark_edited();
 //|
 //|     on_metainfo_completed();
-        self.on_metainfo_completed();
+        if self.on_metainfo_completed() {
+            return;
+        }
 //|     this->on_announce_list_changed();
         self.on_announce_list_changed();
 //| }
@@ -6547,7 +6560,7 @@ impl tr_torrent {
 //| void tr_torrent::recheck_completeness()
 //| {
 impl tr_torrent {
-    // [deviation: torrent.557] RW-27: the first half of `recheck_completeness` (up to the session callback) runs under a call-scoped `&mut self`; `None` when nothing changed or the verify took over, else the `was_running` the callback gets and the lock the whole function holds.
+    // [deviation: torrent.557] RW-27: the first half of `recheck_completeness` (up to the session callback) runs under a call-scoped `&mut self`; `None` when nothing changed or the verify took over, else the `was_running` the callback gets and the lock the whole function holds. The head itself still re-enters under that `&mut self` through `tr_torrentVerify` and `set_location` (left as a rest, home RW-19); only the client callback is moved out of the `&mut`. The head itself still re-enters under that `&mut self` through `tr_torrentVerify` and `set_location` (left as a rest, home RW-19); only the client callback is moved out of the `&mut`.
     fn recheck_completeness_head_(&mut self) -> Option<(bool, shim::RecursiveRawGuard)> {
 //|     using namespace completeness_helpers;
 // [no-equivalent: using-directive]
@@ -7402,7 +7415,10 @@ else {
 //|             completion_.set_has_all();
 self.completion_.set_has_all();
 //|             recheck_completeness();
-self.recheck_completeness();
+if self.recheck_completeness() {
+    // [deviation: torrent.590] BUG-86: the completeness callback removed the torrent: nothing of it may be read or written
+    return;
+}
 //|             date_done_ = date_added_; // Must be after recheck_completeness()
 self.date_done_ = self.date_added_; // Must be after recheck_completeness()
 //|         }

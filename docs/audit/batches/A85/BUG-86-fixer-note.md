@@ -52,3 +52,32 @@ DEVIATIONS row: `| torrent.6xx | torrent.cc:488, :1857ff (stop_if_seed_limit_rea
 ratio/idle/completeness client callback the torrent is looked up again by id (`registration` / `registered_torrent_gone`) and the
 function returns when it is gone; upstream reads the freed torrent (UB). Behaviour differs only in that UB case | tests
 bug86_regress |` (code carries the existing tag [deviation: torrent.590]; the paperwork may allocate its own number).
+
+## Review fixes (worker 83-7, commit "A85 BUG-86: review fixes")
+Covered sites corrected: the callers of the `recheck_completeness()` wrapper also read the torrent after a removing callback.
+- `recheck_completeness(&mut self)` now returns `gone: bool` (`registered_torrent_gone`); `#[must_use]`.
+- `on_metainfo_completed` returns at once when gone (before `date_done_`, `start_when_stable_`, `is_running`) and returns `bool`;
+  `set_metainfo_finish_` returns before `on_announce_list_changed`; `set_metainfo_raw` reads nothing after it.
+- `set_download_dir(.., true)` returns at once when gone (before `date_done_`); its caller `tr_torrentSetDownloadDir` ends there.
+- Init path (`init_start_decision_` -> `on_metainfo_completed`): result ignored (`let _gone`), a REST: `init` runs inside
+  `tr_torrentNew` which owns the torrent as a `Box`; a removing completeness callback there frees it and the Box is then
+  returned/dropped (double free). Needs the constructor to return a raw pointer (RW-19). Also `set_metainfo` callers
+  (torrent_magnet.rs set_metadata_piece) hold a `&mut` over the call: not changed here.
+New tests (tests/bug86_regress.rs): `bug86_set_download_dir_completeness_callback_removes_torrent` (complete data moved to a new
+dir, files older than the torrent, `completeness_` forced to LEECH, `tr_torrentSetDownloadDir` with a removing callback) and
+`bug86_idle_pulse_completeness_callback_removes_torrent` (`needs_completeness_check_` + LEECH, `tr_peerMgr::bandwidth_pulse`).
+- ASan on 2f2195ec (container): set_download_dir test = heap-use-after-free at torrent.rs:7407 (write of `date_done_`) via
+  tr_torrentSetDownloadDir; the idle-pulse test already PASSES on 2f2195ec (RW-15e / RW-27 re-resolve and raw receivers cover it).
+  Log ci-logs/asan-A85-BUG86-before2.log. After: group tests::bug86_regress 5 passed, asan.sh rc 0 (ci-logs/asan-A85-BUG86-after2.log).
+- Existing test lines changed (bug86_regress.rs, none removed, same assertions): `sess_mut` is now `unsafe fn` with a `# Safety`
+  doc (review item 4); each call site binds `let sess = unsafe { sess_mut(session) }` with its `// SAFETY:` (before: safe call);
+  `use crate::peer_mgr::*;` added for the new pulse test. In the completeness test `tr_torrentSetFileDLs(torr_mut(tor), ..)`
+  keeps its `&mut` across the callback: the public API takes `&mut tr_torrent` as the argument, so the borrow cannot end earlier
+  (comment added; rest -> BUG-55a / RW-19).
+- Module tests (container): torrent peer_mgr rw15 rw27 bug86 c37 = 147 passed (145 + 2 new), ci-logs/unit-A85-BUG86-after2.log.
+  fmt --check, clippy --workspace --all-targets -D warnings, cargo check --workspace --all-targets clean; line-check torrent.rs OK.
+- Unsafe (count-unsafe): TOTAL 1790 (+12 vs 1778 after RW-27): production +0 (torrent.rs 193), tests +12 (bug86_regress.rs 4 -> 16:
+  the `sess_mut` fn, its call sites, the pulse call). Removed 0, moved 0. Every unsafe has `// SAFETY:` (rc 0).
+- Rests (corrected list): `&mut self` live across a removing callback in `set_files_wanted__2_queued`, the compat wrappers
+  `recheck_completeness` / `do_idle_work` and `tr_torrentSetFileDLs` -> RW-19 / BUG-55a; rpcimpl.rs:962/:1097/:1128
+  (`set_files_wanted_queued` then `emit_pending_signals(tor)`) -> proposed BUG-86b; the init path above -> RW-19.
