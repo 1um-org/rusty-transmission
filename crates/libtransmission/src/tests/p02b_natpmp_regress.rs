@@ -281,6 +281,9 @@ fn natpmp_bad_version_opcode_and_unexpected_type() {
     }
     // read_response returned 0 (private port 0 matches the zeroed pending request, natpmp.c:272) and the type check gave TRYAGAIN
     assert_eq!(response.kind, 2);
+    // public port and lifetime are written only at natpmp.c:274-276, i.e. only when read_response returned 0
+    assert_eq!(response.mapped_public_port, 2);
+    assert_eq!(response.lifetime, 3);
     assert_eq!(r, NATPMP_TRYAGAIN, "natpmp.c:325");
     // ... and the real answer then completes it
     gateway
