@@ -1,10 +1,13 @@
-// RW-15d golden tests (not translated from upstream; no line format, no ledger row). A child module of rw15b_regress
-// (declared at its end) so it reuses that file's remote-peer harness. They pin, from outside:
-// - on_got_port_duplicate_connection: two incoming peers announce the same listen port; the swarm keeps one connection
-//   to that address and disconnects the other, and the known pool counts the address once;
-// - the pulse's request timeouts give their blocks back to the wishlist before the same pulse picks new requests, so the
-//   re-requests leave in the same pulse as the Cancels (a drain moved after the pulse's requests delays them a pulse);
-// - the facade (`tr_peerMgr*` by `&tr_torrent`) and the peer-info pulse as seen through the stats.
+// RW-15d golden tests (not translated from upstream; no line format, no ledger row).
+// A child module of rw15b_regress (declared at its end) so it reuses that file's
+// remote-peer harness. They pin, from outside:
+// - on_got_port_duplicate_connection: two incoming peers announce the same listen
+//   port; the swarm keeps one connection to that address and disconnects the other,
+//   and the known pool counts the address once;
+// - the pulse's request timeouts give their blocks back to the wishlist before the
+//   same pulse picks new requests, so the re-requests leave in the same pulse as the
+//   Cancels (a drain moved after the pulse's requests delays them a pulse);
+// - the read facade (`tr_peerMgr*` by `&tr_torrent`) after a bitfield.
 // They pass unchanged before and after the RW-15d change.
 use super::*;
 
