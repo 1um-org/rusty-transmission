@@ -592,8 +592,8 @@ let tracker = tr_torrentTracker(tor, idx);
 let mut stats_map = tr_variant__Map::new__2(28);
 stats_map.try_emplace(TR_KEY_announce, tracker.announce);
 stats_map.try_emplace(TR_KEY_announce_state, tracker.announceState);
-stats_map.try_emplace(TR_KEY_download_count, tracker.downloadCount);
-stats_map.try_emplace(TR_KEY_downloader_count, tracker.downloader_count);
+stats_map.try_emplace(TR_KEY_download_count, tracker.downloadCount.unwrap_or(-1));
+stats_map.try_emplace(TR_KEY_downloader_count, tracker.downloader_count.unwrap_or(-1));
 stats_map.try_emplace(TR_KEY_has_announced, tracker.hasAnnounced);
 stats_map.try_emplace(TR_KEY_has_scraped, tracker.hasScraped);
 // [deviation: rpcimpl.151]
@@ -613,12 +613,12 @@ stats_map.try_emplace(TR_KEY_last_scrape_start_time, tracker.lastScrapeStartTime
 stats_map.try_emplace(TR_KEY_last_scrape_succeeded, tracker.lastScrapeSucceeded);
 stats_map.try_emplace(TR_KEY_last_scrape_time, tracker.lastScrapeTime);
 stats_map.try_emplace(TR_KEY_last_scrape_timed_out, tracker.lastScrapeTimedOut);
-stats_map.try_emplace(TR_KEY_leecher_count, tracker.leecherCount);
+stats_map.try_emplace(TR_KEY_leecher_count, tracker.leecherCount.unwrap_or(-1));
 stats_map.try_emplace(TR_KEY_next_announce_time, tracker.nextAnnounceTime);
 stats_map.try_emplace(TR_KEY_next_scrape_time, tracker.nextScrapeTime);
 stats_map.try_emplace(TR_KEY_scrape, tracker.scrape);
 stats_map.try_emplace(TR_KEY_scrape_state, tracker.scrapeState);
-stats_map.try_emplace(TR_KEY_seeder_count, tracker.seederCount);
+stats_map.try_emplace(TR_KEY_seeder_count, tracker.seederCount.unwrap_or(-1));
 // [deviation: rpcimpl.151]
 stats_map.try_emplace(TR_KEY_sitename, tracker.sitename.as_ptr() as *const std::ffi::c_char);
 stats_map.try_emplace(TR_KEY_tier, tracker.tier);
@@ -757,7 +757,7 @@ static TORRENT_FIELDS: std::sync::LazyLock<BTreeMap<tr_quark, TorrentField>> = s
         TR_KEY_labels => make_labels_vec(tor),
         TR_KEY_left_until_done => tr_variant::new__2(st.leftUntilDone),
         TR_KEY_magnet_link => tr_variant::new__2(tor.magnet()),
-        TR_KEY_manual_announce_time => tr_variant::new__2(tr_announcerNextManualAnnounce(tor)),
+        TR_KEY_manual_announce_time => tr_variant::new__2(tr_announcerNextManualAnnounce(tor).unwrap_or(-1)),
         TR_KEY_max_connected_peers => tr_variant::new__2(tor.peer_limit()),
         TR_KEY_metadata_percent_complete => tr_variant::new__2(st.metadataPercentComplete as f64), // [deviation: rpcimpl.200]
         TR_KEY_name => tr_variant::new__2(tor.name().as_slice()),

@@ -196,13 +196,13 @@ TEST_F!(SessionTest, rw20b_torrent_facing_lookups, |this| {
         for tier in rw20b_announcer(tor).tiers.iter_mut() {
             tier.isRunning = false;
         }
-        EXPECT_EQ!(-1, tr_announcerNextManualAnnounce(torr(tor)));
+        EXPECT_EQ!(None, tr_announcerNextManualAnnounce(torr(tor)));
         {
             let ta = rw20b_announcer(tor);
             ta.tiers[1].isRunning = true;
             ta.tiers[1].manualAnnounceAllowedAt = 4242;
         }
-        EXPECT_EQ!(4242, tr_announcerNextManualAnnounce(torr(tor)));
+        EXPECT_EQ!(Some(4242), tr_announcerNextManualAnnounce(torr(tor)));
         let can = tr_announcerCanManualAnnounce(torr(tor));
         EXPECT_EQ!(torr(tor).is_running(), can);
         rw20b_announcer(tor).tiers[1].isRunning = false;

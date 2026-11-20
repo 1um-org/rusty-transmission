@@ -504,12 +504,12 @@ TEST_F!(SessionTest, phase6_announcer_next_manual_announce_is_minimum, |this| {
     tiers[0].isRunning = false;
     tiers[0].manualAnnounceAllowedAt = 1;
     tiers[1].isRunning = false;
-    EXPECT_EQ!(-1, tr_announcerNextManualAnnounce(torr(tor)));
+    EXPECT_EQ!(None, tr_announcerNextManualAnnounce(torr(tor)));
     tiers[0].isRunning = true;
     tiers[0].manualAnnounceAllowedAt = 5000;
     tiers[1].isRunning = true;
     tiers[1].manualAnnounceAllowedAt = 3000;
-    EXPECT_EQ!(3000, tr_announcerNextManualAnnounce(torr(tor)));
+    EXPECT_EQ!(Some(3000), tr_announcerNextManualAnnounce(torr(tor)));
     tiers[0].isRunning = false;
     tiers[1].isRunning = false;
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
@@ -542,10 +542,10 @@ TEST_F!(SessionTest, phase6_announcer_tracker_view_saturates_counts, |this| {
     t.set_download_count(Some(3_000_000_000));
     t.set_downloader_count(Some(3_000_000_000));
     let view = rw20_view(tor, 0);
-    EXPECT_EQ!(i32::MAX, view.seederCount);
-    EXPECT_EQ!(i32::MAX, view.leecherCount);
-    EXPECT_EQ!(i32::MAX, view.downloadCount);
-    EXPECT_EQ!(i32::MAX, view.downloader_count);
+    EXPECT_EQ!(Some(i32::MAX), view.seederCount);
+    EXPECT_EQ!(Some(i32::MAX), view.leecherCount);
+    EXPECT_EQ!(Some(i32::MAX), view.downloadCount);
+    EXPECT_EQ!(Some(i32::MAX), view.downloader_count);
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });
 
@@ -763,10 +763,10 @@ TEST_F!(SessionTest, rw20_scrape_done_fields_and_events, |this| {
         EXPECT_EQ!((Some(11), Some(12), Some(13), Some(14)), (t.seeder_count(), t.leecher_count(), t.download_count(), t.downloader_count()));
     }
     let view = rw20_view(tor, 0);
-    EXPECT_EQ!(11, view.seederCount);
-    EXPECT_EQ!(12, view.leecherCount);
-    EXPECT_EQ!(13, view.downloadCount);
-    EXPECT_EQ!(14, view.downloader_count);
+    EXPECT_EQ!(Some(11), view.seederCount);
+    EXPECT_EQ!(Some(12), view.leecherCount);
+    EXPECT_EQ!(Some(13), view.downloadCount);
+    EXPECT_EQ!(Some(14), view.downloader_count);
     EXPECT_TRUE!(view.hasScraped);
     EXPECT_TRUE!(view.lastScrapeSucceeded);
     // scrape failure: error text kept, no event, tracker rotation on a one-tracker tier stays at 0
@@ -806,13 +806,13 @@ TEST_F!(SessionTest, rw20_tracker_view_fields_for_rpc, |this| {
     EXPECT_TRUE!(v0.hasAnnounced);
     EXPECT_TRUE!(v0.lastAnnounceSucceeded);
     EXPECT_EQ!(b"Success".to_vec(), rw20_cstr(&v0.lastAnnounceResult));
-    EXPECT_EQ!(2, v0.seederCount);
-    EXPECT_EQ!(3, v0.leecherCount);
+    EXPECT_EQ!(Some(2), v0.seederCount);
+    EXPECT_EQ!(Some(3), v0.leecherCount);
     EXPECT_FALSE!(v1.hasAnnounced);
-    EXPECT_EQ!(-1, v1.seederCount);
+    EXPECT_EQ!(None, v1.seederCount);
     // manualAnnounceTime: minimum over running tiers (tier 0 is running after the success above, tier 1 is not)
     let allowed = bug23_announcer(tor).tiers[0].manualAnnounceAllowedAt;
-    EXPECT_EQ!(allowed, tr_announcerNextManualAnnounce(torr(tor)));
+    EXPECT_EQ!(Some(allowed), tr_announcerNextManualAnnounce(torr(tor)));
     EXPECT_TRUE!(allowed > tr_time());
     tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 });

@@ -2102,7 +2102,7 @@ return tor_ref.is_running() && torrent_announcer_of(tor_ref).expect("torrent_ann
 //|
 //| time_t tr_announcerNextManualAnnounce(tr_torrent const* tor)
 //| {
-pub fn tr_announcerNextManualAnnounce(tor: &tr_torrent) -> i64 {
+pub fn tr_announcerNextManualAnnounce(tor: &tr_torrent) -> Option<i64> {
 //|     time_t ret = ~(time_t)0;
 // [deviation: announcer.655] ANNOUNCER-B3: start at the maximum, so the minimum over running tiers is returned
 let mut ret: i64 = i64::MAX;
@@ -2122,8 +2122,8 @@ ret = std::cmp::min(ret, tier.manualAnnounceAllowedAt);
 }
 //|
 //|     return ret;
-// [deviation: announcer.655] ANNOUNCER-B3: no running tier gives -1
-return if ret == i64::MAX { -1 } else { ret };
+// [deviation: announcer.655] ANNOUNCER-B3: no running tier gives None (the RPC layer maps it to -1)
+return if ret == i64::MAX { None } else { Some(ret) };
 //| }
 }
 //|
@@ -3773,13 +3773,13 @@ view.isBackup = !tier.currentTracker__2().is_some_and(|c| std::ptr::eq(tracker, 
 //|     view.lastScrapeStartTime = tier.lastScrapeStartTime;
 view.lastScrapeStartTime = tier.lastScrapeStartTime;
 //|     view.seederCount = tracker.seeder_count().value_or(-1);
-view.seederCount = saturate_count(tracker.seeder_count().unwrap_or(-1));
+view.seederCount = tracker.seeder_count().map(saturate_count);
 //|     view.leecherCount = tracker.leecher_count().value_or(-1);
-view.leecherCount = saturate_count(tracker.leecher_count().unwrap_or(-1));
+view.leecherCount = tracker.leecher_count().map(saturate_count);
 //|     view.downloadCount = tracker.download_count().value_or(-1);
-view.downloadCount = saturate_count(tracker.download_count().unwrap_or(-1));
+view.downloadCount = tracker.download_count().map(saturate_count);
 //|     view.downloader_count = tracker.downloader_count().value_or(-1);
-view.downloader_count = saturate_count(tracker.downloader_count().unwrap_or(-1));
+view.downloader_count = tracker.downloader_count().map(saturate_count);
 //|
 //|     if (view.isBackup)
 //|     {
@@ -4117,7 +4117,7 @@ drop(older);
 ///
 /// ```
 /// use libtransmission::{announcer::tr_announcerNextManualAnnounce, torrent::tr_torrent};
-/// fn f(tor: &tr_torrent) -> i64 {
+/// fn f(tor: &tr_torrent) -> Option<i64> {
 ///     tr_announcerNextManualAnnounce(tor)
 /// }
 /// ```
