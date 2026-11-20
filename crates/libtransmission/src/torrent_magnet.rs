@@ -397,7 +397,9 @@ impl tr_torrent {
 //| bool tr_torrent::use_metainfo_from_file(tr_torrent_metainfo const* metainfo, char const* filename_in, tr_error* error)
 //| {
 impl tr_torrent {
-    pub fn use_metainfo_from_file(&mut self, metainfo: &tr_torrent_metainfo, filename_in: *const c_char, error: Option<&mut tr_error>) -> bool {
+    // [deviation: torrent.590] BUG-86: `gone` is set when the metainfo's completeness callback removed (freed) the torrent; the function then touches nothing more
+    pub fn use_metainfo_from_file(&mut self, metainfo: &tr_torrent_metainfo, filename_in: *const c_char, error: Option<&mut tr_error>, gone: &mut bool) -> bool {
+        *gone = false;
 //|     // add .torrent file
 //|     if (!tr_sys_path_copy(filename_in, torrent_file().c_str(), error))
 //|     {
@@ -413,7 +415,10 @@ impl tr_torrent {
 //|
 //|     // tor should keep this metainfo
 //|     set_metainfo(*metainfo);
-        self.set_metainfo(metainfo.clone());
+        if self.set_metainfo(metainfo.clone()) {
+            *gone = true;
+            return true;
+        }
 //|
 //|     metadata_download_.reset();
         self.metadata_download_ = None;
@@ -515,7 +520,9 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //| {
 impl tr_torrent {
     // [deviation: torrent_magnet.106]
-    pub fn use_new_metainfo(&mut self, mut error: Option<&mut tr_error>) -> bool {
+    // [deviation: torrent.590] BUG-86: `gone` as for use_metainfo_from_file
+    pub fn use_new_metainfo(&mut self, mut error: Option<&mut tr_error>, gone: &mut bool) -> bool {
+    *gone = false;
 //|     using namespace set_metadata_piece_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -592,7 +599,10 @@ impl tr_torrent {
 //|
 //|     // tor should keep this metainfo
 //|     set_metainfo(metainfo);
-    self.set_metainfo(metainfo);
+    if self.set_metainfo(metainfo) {
+        *gone = true;
+        return true;
+    }
 //|
 //|     return true;
     return true;
@@ -616,7 +626,10 @@ impl tr_torrent {
 //|
 //|     if (auto error = tr_error{}; !use_new_metainfo(&error)) /* drat. */
 //|     {
-    { let mut error = tr_error::new(); if !self.use_new_metainfo(Some(&mut error)) {
+    { let mut error = tr_error::new(); let mut gone = false; let ok = self.use_new_metainfo(Some(&mut error), &mut gone);
+    // [deviation: torrent.590] BUG-86: the torrent was removed by a completeness callback: it is freed, touch nothing
+    if gone { return; }
+    if !ok {
 //|         auto msg = std::string_view{ error && !std::empty(error.message()) ? error.message() : "unknown error" };
         let mut msg: &[u8] = if error.operator_bool() && !error.message().is_empty() { error.message() } else { b"unknown error" };
 //|         tr_logAddWarnTor(

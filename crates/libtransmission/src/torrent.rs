@@ -3394,7 +3394,12 @@ pub fn tr_torrentSetMetainfoFromFile(tor: &mut tr_torrent, metainfo: &tr_torrent
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     tor->use_metainfo_from_file(metainfo, filename, &error);
-    tor.use_metainfo_from_file(metainfo, filename.as_ptr(), Some(&mut error));
+    let mut gone = false;
+    tor.use_metainfo_from_file(metainfo, filename.as_ptr(), Some(&mut error), &mut gone);
+    // [deviation: torrent.590] BUG-86: a completeness callback removed (freed) the torrent: `tor` is not touched
+    if gone {
+        return true;
+    }
 //|     if (error)
 //|     {
     if error.operator_bool() {
@@ -5062,14 +5067,18 @@ impl tr_torrent {
         }))) };
         is_new_torrent
     }
-    fn init_start_decision_(&mut self, is_new_torrent: bool, has_any_local_data: Option<bool>, now_sec: i64) {
+    // [deviation: torrent.590] BUG-86: returns true when a completeness callback removed (freed) the torrent; `init` and `tr_torrentNew` then touch nothing more
+    #[must_use]
+    fn init_start_decision_(&mut self, is_new_torrent: bool, has_any_local_data: Option<bool>, now_sec: i64) -> bool {
 //|
 //|     if (auto const has_metainfo = this->has_metainfo(); is_new_torrent && has_metainfo)
 //|     {
         { let has_metainfo = self.has_metainfo(); if is_new_torrent && has_metainfo {
 //|         on_metainfo_completed();
-        // [deviation: torrent.590] BUG-86: left open on the constructor path: `init` runs inside `tr_torrentNew` whose owning Box would be freed by a removing completeness callback (rest, home RW-19); the result is ignored here
-        let _gone = self.on_metainfo_completed();
+        // [deviation: torrent.590] BUG-86: a removing completeness callback freed the torrent: return before reading it; `tr_torrentNew` holds a raw pointer (not a Box) and returns null
+        if self.on_metainfo_completed() {
+            return true;
+        }
 //|     }
         } else if self.start_when_stable_ {
 //|     else if (start_when_stable_)
@@ -5096,12 +5105,14 @@ impl tr_torrent {
 //|     }
         }
 //| }
+        false
     }
-    pub fn init(&mut self, ctor: &tr_ctor) {
+    #[must_use]
+    pub fn init(&mut self, ctor: &tr_ctor) -> bool {
         let (_lock, now_sec) = self.init_dirs_(ctor);
         let has_any_local_data = self.init_load_resume_(ctor);
         let is_new_torrent = self.init_announcer_register_(ctor);
-        self.init_start_decision_(is_new_torrent, has_any_local_data, now_sec);
+        self.init_start_decision_(is_new_torrent, has_any_local_data, now_sec)
     }
 }
 //|
@@ -5136,7 +5147,8 @@ impl tr_torrent {
         unsafe { tr_session::onMetadataCompleted((*this).session, this) };
     }
     // [deviation: torrent.590] BUG-86: returns early (skips on_announce_list_changed) when a completeness callback removed the torrent
-    fn set_metainfo_finish_(&mut self) {
+    #[must_use]
+    fn set_metainfo_finish_(&mut self) -> bool {
 //|     set_dirty();
         self.set_dirty(true);
 //|     mark_edited();
@@ -5144,27 +5156,30 @@ impl tr_torrent {
 //|
 //|     on_metainfo_completed();
         if self.on_metainfo_completed() {
-            return;
+            return true;
         }
 //|     this->on_announce_list_changed();
         self.on_announce_list_changed();
+        false
 //| }
     }
     // The single entry point for a caller with a `&mut`: the signal is drained as in the raw form (the caller's `&mut` is live: DEFERRED to the callers, torrent_magnet.rs set_metadata_piece).
-    pub fn set_metainfo(&mut self, tm: tr_torrent_metainfo) {
+    #[must_use]
+    pub fn set_metainfo(&mut self, tm: tr_torrent_metainfo) -> bool {
         // SAFETY: self is the live torrent; the raw form derives call-scoped references from the pointer
         unsafe { tr_torrent::set_metainfo_raw(self as *mut Self, tm) }
     }
     // [deviation: torrent.590] RW-27: the raw entry: no `&mut tr_torrent` is live while `got_metainfo_` is emitted or `session->onMetadataCompleted` runs.
     // SAFETY: the caller passes a live torrent in a session and holds no reference to it
-    pub unsafe fn set_metainfo_raw(this: *mut tr_torrent, tm: tr_torrent_metainfo) {
+    #[must_use]
+    pub unsafe fn set_metainfo_raw(this: *mut tr_torrent, tm: tr_torrent_metainfo) -> bool {
         // SAFETY: this is live; each reborrow ends before the next raw step
         unsafe { (*this).set_metainfo_install_(tm) };
         tr_torrent::emit_pending_signals(this);
         // SAFETY: this is live and no reference to it is held
         unsafe { tr_torrent::set_metainfo_session_(this) };
         // SAFETY: this is live; the step ends before the function returns
-        unsafe { (*this).set_metainfo_finish_() };
+        unsafe { (*this).set_metainfo_finish_() }
     }
 }
 //|
@@ -5214,9 +5229,14 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
 //|     tor->verify_done_callback_ = ctor->steal_verify_done_callback();
         tor.verify_done_callback_ = ctor.steal_verify_done_callback();
 //|     tor->init(*ctor);
-        tor.init(ctor);
+        // [deviation: torrent.590] BUG-86: `init` registers the torrent in the session before its completeness callback can run, and the callback may remove (free) it; so `init` gets a raw pointer, and a freed torrent is not returned (null instead)
+        let tor = Box::into_raw(tor);
+        // SAFETY: tor is the live torrent just leaked from its Box; the `&mut` ends with the call
+        if unsafe { (*tor).init(ctor) } {
+            return std::ptr::null_mut();
+        }
 //|     return tor;
-        return Box::into_raw(tor);
+        return tor;
 //| }
 }
 //|
@@ -6560,7 +6580,7 @@ impl tr_torrent {
 //| void tr_torrent::recheck_completeness()
 //| {
 impl tr_torrent {
-    // [deviation: torrent.557] RW-27: the first half of `recheck_completeness` (up to the session callback) runs under a call-scoped `&mut self`; `None` when nothing changed or the verify took over, else the `was_running` the callback gets and the lock the whole function holds. The head itself still re-enters under that `&mut self` through `tr_torrentVerify` and `set_location` (left as a rest, home RW-19); only the client callback is moved out of the `&mut`. The head itself still re-enters under that `&mut self` through `tr_torrentVerify` and `set_location` (left as a rest, home RW-19); only the client callback is moved out of the `&mut`.
+    // [deviation: torrent.557] RW-27: the first half of `recheck_completeness` (up to the session callback) runs under a call-scoped `&mut self`; `None` when nothing changed or the verify took over, else the `was_running` the callback gets and the lock the whole function holds. The head itself still re-enters under that `&mut self` through `tr_torrentVerify` and `set_location` (left as a rest, home RW-19); only the client callback is moved out of the `&mut`.
     fn recheck_completeness_head_(&mut self) -> Option<(bool, shim::RecursiveRawGuard)> {
 //|     using namespace completeness_helpers;
 // [no-equivalent: using-directive]

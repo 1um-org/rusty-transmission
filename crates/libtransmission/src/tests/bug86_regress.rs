@@ -5,13 +5,16 @@
 // run them with `scripts/asan.sh test tests::bug86_regress` in the Linux container (heap-use-after-free on the base).
 // Never run them on the base on the macOS host (D-19004: a crash opens a report on the user's screen).
 use super::test_fixtures::*;
+use crate::error::tr_error;
 use crate::peer_mgr::*;
 use crate::session::*;
 use crate::shim::gtest::*;
 use crate::torrent::*;
+use crate::torrent_metainfo::tr_torrent_metainfo;
 use crate::transmission::*;
 use crate::*;
 use std::ffi::c_void;
+use std::os::raw::c_char;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -262,5 +265,136 @@ TEST_F!(
         });
         EXPECT_EQ!(1usize, COMPLETENESS_HITS.load(Ordering::SeqCst));
         EXPECT_TRUE!(poll(|| is_gone(this, id)));
+    }
+);
+
+static MAGNET_HITS: AtomicUsize = AtomicUsize::new(0);
+static NEW_HITS: AtomicUsize = AtomicUsize::new(0);
+
+// Own counters: the tests run in parallel and the shared COMPLETENESS_HITS would be reset by another test.
+fn on_completeness_magnet(
+    tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    MAGNET_HITS.fetch_add(1, Ordering::SeqCst);
+    remove_now(tor);
+}
+
+fn on_completeness_new(
+    tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    NEW_HITS.fetch_add(1, Ordering::SeqCst);
+    remove_now(tor);
+}
+
+// Fixture for the two tests below: a complete zero torrent whose data is aged (every file older than a torrent added now, so
+// `is_new_torrent_a_seed` holds), then removed with its data kept. Returns the .torrent bytes (the test adds the torrent again).
+fn aged_data_and_metainfo(this: &mut Bug86Test) -> Vec<u8> {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    assert!(!tor.is_null(), "fixture torrent not created");
+    let id = tr_torrentId(torr(tor));
+    let dir = std::path::PathBuf::from(
+        String::from_utf8_lossy(torr(tor).download_dir().sv()).to_string(),
+    );
+    let past = std::time::SystemTime::now() - Duration::from_secs(7200);
+    for f in ["1048576", "4096", "512"] {
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(dir.join("files-filled-with-zeroes").join(f))
+            .unwrap();
+        file.set_modified(past).unwrap();
+    }
+    let torrent_path = String::from_utf8_lossy(&torr(tor).torrent_file()).to_string();
+    let benc = std::fs::read(torrent_path).unwrap();
+    let (session, addr) = (this.session_ as usize, tor as usize);
+    on_session(session, move || {
+        remove_now(addr as *mut tr_torrent);
+    });
+    assert!(poll(|| is_gone(this, id)), "fixture torrent not removed");
+    benc
+}
+
+// Magnet torrent completes with the data complete on disk: tr_torrentSetMetainfoFromFile -> use_metainfo_from_file ->
+// set_metainfo -> set_metainfo_finish_ -> on_metainfo_completed -> recheck_completeness; the completeness callback removes the
+// torrent, and neither use_metainfo_from_file (`metadata_download_ = None`) nor tr_torrentSetMetainfoFromFile (`tor.error()`)
+// may touch it afterwards (used to be a heap-use-after-free).
+TEST_F!(
+    Bug86Test,
+    bug86_set_metainfo_from_file_completeness_callback_removes_torrent,
+    |this| {
+        let benc = aged_data_and_metainfo(this);
+        let file =
+            std::path::PathBuf::from(String::from_utf8_lossy(&this.base.sandboxDir()).to_string())
+                .join("bug86-magnet-source.torrent");
+        std::fs::write(&file, &benc).unwrap();
+        let file_c = std::ffi::CString::new(file.to_string_lossy().as_bytes()).unwrap();
+        let tor = this.zeroTorrentMagnetInit();
+        ASSERT_NE!(std::ptr::null_mut(), tor);
+        let id = tr_torrentId(torr(tor));
+        let (session, addr) = (this.session_ as usize, tor as usize);
+        MAGNET_HITS.store(0, Ordering::SeqCst);
+        on_session(session, move || {
+            let tor = addr as *mut tr_torrent;
+            let mut metainfo = tr_torrent_metainfo::new();
+            assert!(metainfo.parse_benc(&benc, None));
+            // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(
+                sess,
+                Some(on_completeness_magnet),
+                std::ptr::null_mut(),
+            );
+            // The public API takes `&mut tr_torrent`; the callback frees the torrent inside the call and nothing reads it afterwards.
+            let _ = tr_torrentSetMetainfoFromFile(torr_mut(tor), &metainfo, file_c.as_c_str());
+            // SAFETY: as above
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
+        });
+        EXPECT_EQ!(1usize, MAGNET_HITS.load(Ordering::SeqCst));
+        EXPECT_TRUE!(poll(|| is_gone(this, id)));
+    }
+);
+
+// tr_torrentNew (init path): `init_dirs_` registers the torrent before `init_start_decision_`; with complete aged data the
+// completeness callback fires inside `tr_torrentNew` and removes the torrent. `tr_torrentNew` must then return null, not the
+// freed pointer, and nothing after the callback may read the torrent.
+TEST_F!(
+    Bug86Test,
+    bug86_torrent_new_completeness_callback_removes_torrent,
+    |this| {
+        let benc = aged_data_and_metainfo(this);
+        let session = this.session_ as usize;
+        NEW_HITS.store(0, Ordering::SeqCst);
+        let returned_null = on_session(session, move || {
+            // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(
+                sess,
+                Some(on_completeness_new),
+                std::ptr::null_mut(),
+            );
+            let mut ctor = tr_ctorNew(session_ref(session as *mut tr_session));
+            let mut error = tr_error::new();
+            assert!(tr_ctorSetMetainfo(
+                &mut ctor,
+                benc.as_ptr() as *const c_char,
+                benc.len(),
+                Some(&mut error)
+            ));
+            tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+            let tor = tr_torrentNew(Some(&mut ctor), None);
+            tr_ctorFree(ctor);
+            // SAFETY: as above
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
+            tor.is_null()
+        });
+        EXPECT_EQ!(1usize, NEW_HITS.load(Ordering::SeqCst));
+        EXPECT_TRUE!(returned_null);
     }
 );

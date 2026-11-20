@@ -1,0 +1,3 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.47s
+OK crates/libtransmission/src/torrent.rs (2 sections, 4171 lines)
+OK crates/libtransmission/src/torrent_magnet.rs (2 sections, 467 lines)

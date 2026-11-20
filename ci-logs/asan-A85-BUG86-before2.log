@@ -5,3 +5,16 @@ tests::bug86_regress	rc=1	ASAN-ERROR	no result line
 ### base, test Bug86Test_bug86_idle_pulse alone (rc above)
 test tests::bug86_regress::Bug86Test_bug86_idle_pulse_completeness_callback_removes_torrent ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1360 filtered out; finished in 1.10s
+### before2 addendum (item 4): bug86_set_download_dir alone, torrent.rs of 2f2195ec, filtered trace
+test tests::bug86_regress::Bug86Test_bug86_set_download_dir_completeness_callback_removes_torrent ... =================================================================
+==6==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbf7ede0ec8 at pc 0xaaaad5943278 bp 0xfbff7bacc830 sp 0xfbff7bacc828
+    #0 0xaaaad5943274 in <libtransmission::torrent::tr_torrent>::set_download_dir /w/crates/libtransmission/src/torrent.rs:7407:19
+    #1 0xaaaad59532e4 in libtransmission::torrent::tr_torrentSetDownloadDir /w/crates/libtransmission/src/torrent.rs:5437:13
+    #2 0xaaaad40cedc4 in libtransmission::tests::bug86_regress::Bug86Test_bug86_set_download_dir_completeness_callback_removes_torrent::{closure#0}::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:233:13
+    #3 0xaaaad40cdb4c in libtransmission::tests::bug86_regress::on_session::<(), libtransmission::tests::bug86_regress::Bug86Test_bug86_set_download_dir_completeness_callback_removes_torrent::{closure#0}::{closure#0}>::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:32:33
+    #4 0xaaaad552c548 in <() as libtransmission::session_thread::tr_session_thread__Args<libtransmission::tests::bug86_regress::on_session<(), libtransmission::tests::bug86_regress::Bug86Test_bug86_set_download_dir_completeness_callback_removes_torrent::{closure#0}::{closure#0}>::{closure#0}>>::apply /w/crates/libtransmission/src/session_thread.rs:122:9
+    #5 0xaaaad44d7050 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::tests::bug86_regress::on_session<(), libtransmission::tests::bug86_regress::Bug86Test_bug86_set_download_dir_completeness_callback_removes_torrent::{closure#0}::{closure#0}>::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1958:87
+    #6 0xaaaad481ce54 in <<libtransmission::session::tr_session>::run_in_session_thread<libtransmission::tests::bug86_regress::on_session<(), libtransmission::tests::bug86_regress::Bug86Test_bug86_set_download_dir_completeness_callback_removes_torrent::{closure#0}::{closure#0}>::{closure#0}, ()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #4 0xaaaad3bad1ac in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::dealloc /w/crates/libtransmission/src/torrent.rs:8194:41
+    #5 0xaaaad3bad004 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:8187:96
+SUMMARY: AddressSanitizer: heap-use-after-free /w/crates/libtransmission/src/torrent.rs:7407:19 in <libtransmission::torrent::tr_torrent>::set_download_dir
