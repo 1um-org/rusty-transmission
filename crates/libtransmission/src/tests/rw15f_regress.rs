@@ -24,6 +24,15 @@ unsafe fn run_reconnect_pulse(session: *mut tr_session) {
     unsafe { tr_peerMgr::reconnect_pulse((*session).peer_mgr_.ptr_) };
 }
 
+// The AddPex call (one place to change: RW-15f item 4 changes tr_peerMgrAddPex's torrent argument to `&tr_torrent`).
+//
+// SAFETY: tor is a live torrent of the fixture session with a swarm; the caller runs on the session thread and holds
+// no reference to the torrent or its swarm.
+unsafe fn add_pex(tor: *mut tr_torrent, from: tr_peer_from, pex: &[tr_pex]) -> usize {
+    // SAFETY: the function's contract
+    unsafe { tr_peerMgrAddPex(tor, from, pex) }
+}
+
 /// Peers of the torrent's swarm, read where the caller is (the session thread).
 fn peer_count(tor: *mut tr_torrent) -> usize {
     tr_peerMgrPeerStats(torr(tor)).len()
@@ -230,7 +239,7 @@ TEST_F!(
             unsafe {
                 tr_sessionSetUTPEnabled(s, false);
                 tr_sessionSetEncryption(&mut *s, TR_CLEAR_PREFERRED);
-                tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex)
+                add_pex(tor, TR_PEER_FROM_LPD, &pex)
             }
         });
         EXPECT_EQ!(1usize, added);
