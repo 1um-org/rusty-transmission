@@ -1,0 +1,502 @@
+# swarm scenario u8-watch  2026-11-20T05:44:49Z  profile=release  log-level=info  udp-route=0
+# git bede0fa4  rs binary: 4675360 Nov 20 01:08
+# reference image sha256:1c38d3cb4e96  dev image sha256:578fa2a735e7
+ Network swa_swarm Creating 
+ Network swa_swarm Created 
+ Volume swa_ref1-cfg Creating 
+ Volume swa_ref1-cfg Created 
+ Volume swa_ref1-dl Creating 
+ Volume swa_ref1-dl Created 
+ Volume swa_ref2-cfg Creating 
+ Volume swa_ref2-cfg Created 
+ Volume swa_ref2-dl Creating 
+ Volume swa_ref2-dl Created 
+ Volume swa_rs1-cfg Creating 
+ Volume swa_rs1-cfg Created 
+ Volume swa_rs1-dl Creating 
+ Volume swa_rs1-dl Created 
+ Volume swa_rs2-cfg Creating 
+ Volume swa_rs2-cfg Created 
+ Volume swa_rs2-dl Creating 
+ Volume swa_rs2-dl Created 
+ Container swa-rs1-1 Creating 
+ Container swa-rs2-1 Creating 
+ Container swa-ref1-1 Creating 
+ Container swa-tracker-1 Creating 
+ Container swa-ref2-1 Creating 
+ Container swa-ref1-1 Created 
+ Container swa-ref2-1 Created 
+ Container swa-tracker-1 Created 
+ Container swa-rs2-1 Created 
+ Container swa-rs1-1 Created 
+ Container swa-ref1-1 Starting 
+ Container swa-tracker-1 Starting 
+ Container swa-rs1-1 Starting 
+ Container swa-ref2-1 Starting 
+ Container swa-rs2-1 Starting 
+ Container swa-ref1-1 Started 
+ Container swa-tracker-1 Started 
+ Container swa-rs1-1 Started 
+ Container swa-ref2-1 Started 
+ Container swa-rs2-1 Started 
+# network swa_swarm internal=true
+# ---- driver
+ Volume swa_work Creating 
+ Volume swa_work Created 
+ Container swa-webseed-1 Creating 
+ Container swa-tracker-1 Running 
+ Container swa-rs1-1 Running 
+ Container swa-ref2-1 Running 
+ Container swa-rs2-1 Running 
+ Container swa-ref1-1 Running 
+ Container swa-dhtlab-1 Creating 
+ Container swa-webseed-1 Created 
+ Container swa-dhtlab-1 Created 
+ Container swa-dhtlab-1 Starting 
+ Container swa-webseed-1 Starting 
+ Container swa-webseed-1 Started 
+ Container swa-dhtlab-1 Started 
+ Container swa-driver-run-58d3c6f91f8a Creating 
+ Container swa-driver-run-58d3c6f91f8a Created 
+05:44:50 daemons ready: {"ref1": "4.1.4 (0)", "ref2": "4.1.4 (0)", "rs1": "4.1.4 (0)", "rs2": "4.1.4 (0)"}
+05:44:50 === scenario u8-watch: daemon watch-dir: .torrent/.magnet/invalid/duplicate files, .added renaming, trash-original-torrent-files; needs a daemon restart (restart: always) (U8)
+05:44:50 [rs1] === u8-watch
+05:44:50 payload u8w1: generating 2 file(s), 1348582 bytes
+05:44:50 payload u8w2: generating 1 file(s), 500000 bytes
+05:44:50 payload u8w3: generating 1 file(s), 700000 bytes
+05:44:51 payload u8w4: generating 1 file(s), 400000 bytes
+05:44:51 [rs1] A: watch-dir enabled, trash-original-torrent-files=False
+05:44:52 [rs1] info rs1.restart_rpc_silence_seen = true
+05:44:52 [rs1] rs1: session id 5guwODle -> 5Lth5IwK
+05:44:52 [rs1] daemon restarted in 1.5s
+05:44:53 [rs1] obs A.watch_listing_after_add = ["p1.torrent.added"]
+05:45:05 [rs1] obs A.watch_listing_others = ["UPPER.TORRENT.added", "dup.torrent", "garbage.torrent", "notes.txt", "p1.torrent.added"]
+05:45:05 [rs1] obs A.torrent_names = ["u8w1", "u8w2.bin"]
+05:45:06 [rs1] obs A.magnet_added = true
+05:45:34 [rs1] obs A.magnet_completed = true
+05:45:35 [rs1] obs A.watch_listing_end = ["UPPER.TORRENT.added", "dup.torrent", "garbage.torrent", "m3.magnet.added", "notes.txt", "p1.torrent.added"]
+05:45:46 [rs1] B: watch-dir enabled, trash-original-torrent-files=True
+05:45:46 [rs1] info rs1.restart_rpc_silence_seen = true
+05:45:46 [rs1] rs1: session id 5Lth5IwK -> luGkE4LK
+05:45:46 [rs1] daemon restarted in 0.9s
+05:45:47 [rs1] obs B.watch_listing_after_trash_add = ["UPPER.TORRENT.added", "garbage.torrent", "m3.magnet.added", "notes.txt", "p1.torrent.added"]
+05:45:55 [rs1] obs B.watch_listing_after_dup = ["UPPER.TORRENT.added", "garbage.torrent", "m3.magnet.added", "notes.txt", "p1.torrent.added", "p4dup.torrent"]
+05:45:55 [rs1] obs B.torrent_names = ["u8w1", "u8w2.bin", "u8w3.bin", "u8w4.bin"]
+05:45:56 [ref1] === u8-watch
+05:45:57 [ref1] A: watch-dir enabled, trash-original-torrent-files=False
+05:45:58 [ref1] info ref1.restart_rpc_silence_seen = true
+05:45:58 [ref1] ref1: session id W81141ux -> sD1BJ3R3
+05:45:58 [ref1] daemon restarted in 1.5s
+05:45:59 [ref1] obs A.watch_listing_after_add = ["p1.torrent.added"]
+05:46:11 [ref1] obs A.watch_listing_others = ["UPPER.TORRENT.added", "dup.torrent", "garbage.torrent", "notes.txt", "p1.torrent.added"]
+05:46:11 [ref1] obs A.torrent_names = ["u8w1", "u8w2.bin"]
+05:46:12 [ref1] obs A.magnet_added = true
+05:46:39 [ref1] obs A.magnet_completed = true
+05:46:40 [ref1] obs A.watch_listing_end = ["UPPER.TORRENT.added", "dup.torrent", "garbage.torrent", "m3.magnet.added", "notes.txt", "p1.torrent.added"]
+05:46:51 [ref1] B: watch-dir enabled, trash-original-torrent-files=True
+05:46:52 [ref1] info ref1.restart_rpc_silence_seen = true
+05:46:52 [ref1] ref1: session id sD1BJ3R3 -> T7sZxA2c
+05:46:52 [ref1] daemon restarted in 0.9s
+05:46:53 [ref1] obs B.watch_listing_after_trash_add = ["UPPER.TORRENT.added", "garbage.torrent", "m3.magnet.added", "notes.txt", "p1.torrent.added"]
+05:47:01 [ref1] obs B.watch_listing_after_dup = ["UPPER.TORRENT.added", "garbage.torrent", "m3.magnet.added", "notes.txt", "p1.torrent.added", "p4dup.torrent"]
+05:47:01 [ref1] obs B.torrent_names = ["u8w1", "u8w2.bin", "u8w3.bin", "u8w4.bin"]
+05:47:02 RESULT scenario=u8-watch status=PASS rounds=3 passed=3 duration=132.0s
+# ---- container states (service status exit-code oom-killed restart-count finished-at)
+tracker running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref1 running exit=0 oom=false restarts=2 2026-11-20T05:46:52.464944763Z
+ref2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs1 running exit=0 oom=false restarts=2 2026-11-20T05:45:46.519394288Z
+rs2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+# ---- logs tracker
+05:44:49.935 tracker listening on tcp+udp 6969 config={"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+05:44:51.009 ADMIN config {"interval": 5, "min_interval": 5, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+05:44:52.848 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:44:54.061 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:44:57.448 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:44:59.456 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:00.345 SCRAPE proto=http torrents=2 1bbd785bcbbf:s1/c0/l0 b1ed1b74aea2:s1/c0/l0
+05:45:02.457 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:04.452 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:06.053 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:06.445 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=started left=9223372036854775807 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:07.350 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:09.456 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:10.346 SCRAPE proto=http torrents=1 395d66ef6849:s1/c0/l1
+05:45:10.567 SCRAPE proto=http torrents=1 395d66ef6849:s1/c0/l1
+05:45:11.348 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=none left=9223372036854775807 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:11.454 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:12.347 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:13.347 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=stopped left=700000 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+05:45:13.846 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=started left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:14.348 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:16.555 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:17.446 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:18.347 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=none left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:19.344 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:20.344 SCRAPE proto=http torrents=1 395d66ef6849:s1/c0/l1
+05:45:21.556 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:22.445 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:23.348 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=none left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:24.345 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:26.550 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:27.446 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:28.349 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=none left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:29.344 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:31.546 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:32.454 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:33.348 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=none left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:34.348 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:34.850 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=completed left=0 up=0 down=700000 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:35.552 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=started left=1348582 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:36.453 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=700559 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:37.452 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:39.451 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=700000 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:39.452 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:40.554 SCRAPE proto=http torrents=1 1bbd785bcbbf:s1/c0/l1
+05:45:40.555 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=none left=1348582 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:41.451 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=700559 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:42.445 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:44.449 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=700000 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:44.450 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:45.553 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=none left=1348582 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:45:46.447 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=700559 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:46.461 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:45:46.461 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=stopped left=0 up=0 down=700000 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+05:45:46.462 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=stopped left=0 up=1349661 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+05:45:46.948 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=completed left=0 up=0 down=1348582 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:47.501 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:47.502 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:47.503 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:47.503 ANNOUNCE proto=http ih=f9023c63dc25 peer=192.168.155.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:50.511 SCRAPE proto=http torrents=4 1bbd785bcbbf:s2/c1/l0 395d66ef6849:s2/c1/l0 b1ed1b74aea2:s1/c0/l0 f9023c63dc25:s1/c0/l0
+05:45:51.401 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:51.401 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:51.402 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:51.403 ANNOUNCE proto=http ih=f9023c63dc25 peer=192.168.155.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:51.549 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=1348582 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:51.550 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=700559 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:45:55.988 ADMIN config {"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+05:45:56.501 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.4:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+05:45:56.503 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.4:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:45:56.504 ANNOUNCE proto=http ih=f9023c63dc25 peer=192.168.155.4:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:45:56.504 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.4:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+05:45:56.552 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=stopped left=0 up=700559 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:45:56.554 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=stopped left=0 up=0 down=1348582 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:45:57.020 ADMIN config {"interval": 5, "min_interval": 5, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+05:45:58.906 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:45:59.793 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:00.292 SCRAPE proto=http torrents=2 1bbd785bcbbf:s1/c1/l0 b1ed1b74aea2:s1/c0/l0
+05:46:03.393 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:04.301 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:08.402 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:09.296 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:12.064 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:12.402 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=started left=9223372036854775807 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:13.298 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:14.296 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:17.414 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=none left=9223372036854775807 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:17.616 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:18.295 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:19.302 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=stopped left=700000 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+05:46:19.302 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:19.796 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=started left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:20.296 SCRAPE proto=http torrents=1 395d66ef6849:s1/c1/l1
+05:46:20.559 SCRAPE proto=http torrents=1 395d66ef6849:s1/c1/l1
+05:46:22.551 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:23.402 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:24.296 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=none left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:24.297 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:27.552 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:28.406 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:29.296 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=none left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:29.297 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:32.552 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:33.400 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:34.291 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=none left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:34.292 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:37.562 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:38.400 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:39.294 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=none left=700000 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:39.295 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:40.294 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=completed left=0 up=0 down=700000 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:41.548 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=started left=1348582 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:41.548 SCRAPE proto=http torrents=1 1bbd785bcbbf:s1/c1/l1
+05:46:42.450 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=700559 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:43.397 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:44.293 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:45.294 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=700000 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:46.557 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=none left=1348582 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:47.450 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=700559 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:48.399 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:49.294 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:50.307 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=700000 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:51.559 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=none left=1348582 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+05:46:52.419 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=stopped left=0 up=0 down=700000 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+05:46:52.420 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:46:52.419 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=stopped left=0 up=1349661 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+05:46:52.447 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=700559 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:52.948 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=completed left=0 up=0 down=1348582 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:53.260 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:53.261 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:53.263 ANNOUNCE proto=http ih=f9023c63dc25 peer=192.168.155.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:53.263 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:57.369 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:57.370 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:57.371 ANNOUNCE proto=http ih=f9023c63dc25 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:57.372 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+05:46:57.547 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=0 down=1348582 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:46:57.550 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=none left=0 up=700559 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+05:47:00.377 SCRAPE proto=http torrents=4 1bbd785bcbbf:s2/c2/l0 395d66ef6849:s2/c2/l0 b1ed1b74aea2:s1/c0/l0 f9023c63dc25:s1/c0/l0
+05:47:01.919 ADMIN config {"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+05:47:02.053 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.5:51413 id=-TR4140- event=stopped left=0 up=700559 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+05:47:02.054 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.5:51413 id=-TR4140- event=stopped left=0 up=0 down=1348582 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+05:47:02.361 ANNOUNCE proto=http ih=1bbd785bcbbf peer=192.168.155.2:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:47:02.361 ANNOUNCE proto=http ih=395d66ef6849 peer=192.168.155.2:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:47:02.362 ANNOUNCE proto=http ih=b1ed1b74aea2 peer=192.168.155.2:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+05:47:02.362 ANNOUNCE proto=http ih=f9023c63dc25 peer=192.168.155.2:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+# ---- logs ref1
+[2026-11-20T05:44:49.899+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:44:49.899+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-20T05:44:49.899+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-20T05:44:49.899+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T05:44:49.899+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T05:44:49.899+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T05:44:49.899+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T05:44:49.899+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-20T05:44:49.899+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-20T05:44:49.899+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-20T05:44:49.899+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-20T05:44:49.899+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-20T05:44:49.899+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-20T05:44:50.466+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T05:44:50.466+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T05:45:19.907+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:19.908+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:49.901+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:49.901+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:57.908+0000] inf session.cc:1523 Transmission version 4.1.4 (0) shutting down (session.cc:1523)
+[2026-11-20T05:45:57.908+0000] inf rpc-server.cc:852 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:852)
+Closing transmission session... done.
+[2026-11-20T05:45:58.291+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:58.291+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-20T05:45:58.291+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-20T05:45:58.291+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T05:45:58.291+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T05:45:58.291+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T05:45:58.291+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T05:45:58.291+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-20T05:45:58.291+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-20T05:45:58.291+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-20T05:45:58.291+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-20T05:45:58.291+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-20T05:45:58.291+0000] inf daemon.cc:967 Watching '/cfg/watch' for new torrent files (daemon.cc:967)
+[2026-11-20T05:45:58.292+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-20T05:45:59.583+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:45:59.583+0000] ERR daemon.cc:244 Couldn't add torrent file 'dup.torrent' (daemon.cc:244)
+[2026-11-20T05:46:04.587+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:09.590+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:14.596+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:18.948+0000] inf u8w3.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T05:46:19.604+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:24.607+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:28.298+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:46:28.298+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:46:29.614+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:34.622+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:39.631+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:44.631+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:49.635+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:52.303+0000] inf session.cc:1523 Transmission version 4.1.4 (0) shutting down (session.cc:1523)
+[2026-11-20T05:46:52.303+0000] inf rpc-server.cc:852 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:852)
+Closing transmission session... done.
+[2026-11-20T05:46:52.756+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:46:52.756+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-20T05:46:52.756+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-20T05:46:52.756+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T05:46:52.756+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T05:46:52.756+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T05:46:52.756+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T05:46:52.756+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-20T05:46:52.756+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-20T05:46:52.756+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-20T05:46:52.756+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-20T05:46:52.756+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-20T05:46:52.757+0000] inf daemon.cc:967 Watching '/cfg/watch' for new torrent files (daemon.cc:967)
+[2026-11-20T05:46:52.757+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:46:52.757+0000] inf daemon.cc:253 Removing torrent file 'dup.torrent' (daemon.cc:253)
+[2026-11-20T05:46:52.757+0000] inf session.cc:1604 Loaded 2 torrents (session.cc:1604)
+[2026-11-20T05:46:52.914+0000] inf daemon.cc:253 Removing torrent file 'p4.torrent' (daemon.cc:253)
+[2026-11-20T05:46:53.916+0000] ERR daemon.cc:244 Couldn't add torrent file 'p4dup.torrent' (daemon.cc:244)
+[2026-11-20T05:46:57.765+0000] ERR torrent-metainfo.cc:669 Malformed benc? invalid bencoded text (84) (torrent-metainfo.cc:669)
+[2026-11-20T05:47:01.921+0000] inf u8w1 Removing torrent (torrent.cc:800)
+[2026-11-20T05:47:01.921+0000] inf u8w1 Pausing torrent (torrent.cc:712)
+[2026-11-20T05:47:01.922+0000] inf u8w2.bin Removing torrent (torrent.cc:800)
+[2026-11-20T05:47:01.922+0000] inf u8w2.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T05:47:01.923+0000] inf u8w3.bin Removing torrent (torrent.cc:800)
+[2026-11-20T05:47:01.923+0000] inf u8w3.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T05:47:01.924+0000] inf u8w4.bin Removing torrent (torrent.cc:800)
+[2026-11-20T05:47:01.924+0000] inf u8w4.bin Pausing torrent (torrent.cc:712)
+# ---- logs ref2
+[2026-11-20T05:44:49.943+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:44:49.944+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-20T05:44:49.944+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-20T05:44:49.944+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T05:44:49.944+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T05:44:49.944+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T05:44:49.944+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T05:44:49.944+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-20T05:44:49.944+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-20T05:44:49.944+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-20T05:44:49.944+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-20T05:44:49.944+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-20T05:44:49.944+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-20T05:44:50.467+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T05:44:50.467+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T05:45:19.950+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:19.950+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:49.948+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:49.948+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:45:55.997+0000] inf u8w3.bin Removing torrent (torrent.cc:800)
+[2026-11-20T05:45:55.997+0000] inf u8w3.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T05:45:55.999+0000] inf u8w1 Removing torrent (torrent.cc:800)
+[2026-11-20T05:45:55.999+0000] inf u8w1 Pausing torrent (torrent.cc:712)
+[2026-11-20T05:46:19.946+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:46:19.946+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:46:49.947+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:46:49.947+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-20T05:47:01.926+0000] inf u8w3.bin Removing torrent (torrent.cc:800)
+[2026-11-20T05:47:01.926+0000] inf u8w3.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T05:47:01.927+0000] inf u8w1 Removing torrent (torrent.cc:800)
+[2026-11-20T05:47:01.927+0000] inf u8w1 Pausing torrent (torrent.cc:712)
+# ---- logs rs1
+[2026-11-20T05:44:49.927+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-20T05:44:49.927+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:44:49.927+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-20T05:44:49.927+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-20T05:44:49.927+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-20T05:44:49.927+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-20T05:44:49.927+0000] inf rpc_server.rs:2520 Added '127.0.0.1' to host whitelist (rpc_server.rs:2520)
+[2026-11-20T05:44:49.927+0000] inf rpc_server.rs:2520 Added '::1' to host whitelist (rpc_server.rs:2520)
+[2026-11-20T05:44:49.927+0000] inf rpc_server.rs:2801 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2801)
+[2026-11-20T05:44:49.927+0000] WRN rpc_server.rs:2827 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2827)
+[2026-11-20T05:44:49.927+0000] inf rpc_server.rs:2412 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2412)
+[2026-11-20T05:44:49.927+0000] inf daemon.rs:1770 Loading settings from '/cfg' (daemon.rs:1770)
+[2026-11-20T05:44:49.928+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-20T05:44:50.467+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-20T05:44:50.467+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-20T05:44:51.932+0000] inf session.rs:6789 Transmission version 4.1.4 (0) shutting down (session.rs:6789)
+[2026-11-20T05:44:51.932+0000] inf rpc_server.rs:2478 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2478)
+[2026-11-20T05:44:49.926+0000] web.rs:718: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-20T05:44:49.927+0000] web.rs:719: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-20T05:44:49.927+0000] web.rs:720: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-20T05:44:49.927+0000] rpc_server.rs:2520: Added '127.0.0.1' to host whitelist
+[2026-11-20T05:44:49.927+0000] rpc_server.rs:2520: Added '::1' to host whitelist
+Closing transmission session... done.
+[2026-11-20T05:44:52.341+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-20T05:44:52.341+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:44:52.342+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-20T05:44:52.342+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-20T05:44:52.342+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-20T05:44:52.342+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-20T05:44:52.342+0000] inf rpc_server.rs:2520 Added '127.0.0.1' to host whitelist (rpc_server.rs:2520)
+[2026-11-20T05:44:52.342+0000] inf rpc_server.rs:2520 Added '::1' to host whitelist (rpc_server.rs:2520)
+[2026-11-20T05:44:52.342+0000] inf rpc_server.rs:2801 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2801)
+[2026-11-20T05:44:52.342+0000] WRN rpc_server.rs:2827 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2827)
+[2026-11-20T05:44:52.342+0000] inf rpc_server.rs:2412 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2412)
+[2026-11-20T05:44:52.342+0000] inf daemon.rs:1770 Loading settings from '/cfg' (daemon.rs:1770)
+[2026-11-20T05:44:52.342+0000] inf daemon.rs:1915 Watching '/cfg/watch' for new torrent files (daemon.rs:1915)
+[2026-11-20T05:44:52.342+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-20T05:44:53.554+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:44:53.555+0000] ERR daemon.rs:551 Couldn't add torrent file 'dup.torrent' (daemon.rs:551)
+[2026-11-20T05:44:58.555+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:03.558+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:08.559+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:12.946+0000] inf u8w3.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T05:45:13.560+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:18.560+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:22.343+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:45:22.343+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:45:23.560+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:28.563+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:33.568+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:38.568+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:43.570+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:44:52.341+0000] web.rs:718: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-20T05:44:52.341+0000] web.rs:719: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-20T05:44:52.341+0000] web.rs:720: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-20T05:44:52.341+0000] rpc_server.rs:2520: Added '127.0.0.1' to host whitelist
+[2026-11-20T05:44:52.341+0000] rpc_server.rs:2520: Added '::1' to host whitelist
+Closing transmission session... done.
+[2026-11-20T05:45:46.355+0000] inf session.rs:6789 Transmission version 4.1.4 (0) shutting down (session.rs:6789)
+[2026-11-20T05:45:46.356+0000] inf rpc_server.rs:2478 Stopped listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2478)
+[2026-11-20T05:45:46.896+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-20T05:45:46.896+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:45:46.896+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-20T05:45:46.896+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-20T05:45:46.896+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-20T05:45:46.896+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-20T05:45:46.896+0000] inf rpc_server.rs:2520 Added '127.0.0.1' to host whitelist (rpc_server.rs:2520)
+[2026-11-20T05:45:46.896+0000] inf rpc_server.rs:2520 Added '::1' to host whitelist (rpc_server.rs:2520)
+[2026-11-20T05:45:46.896+0000] inf rpc_server.rs:2801 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2801)
+[2026-11-20T05:45:46.896+0000] WRN rpc_server.rs:2827 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2827)
+[2026-11-20T05:45:46.896+0000] inf rpc_server.rs:2412 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2412)
+[2026-11-20T05:45:46.896+0000] inf daemon.rs:1770 Loading settings from '/cfg' (daemon.rs:1770)
+[2026-11-20T05:45:46.896+0000] inf daemon.rs:1915 Watching '/cfg/watch' for new torrent files (daemon.rs:1915)
+[2026-11-20T05:45:46.897+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:46.897+0000] inf daemon.rs:566 Removing torrent file 'dup.torrent' (daemon.rs:566)
+[2026-11-20T05:45:46.897+0000] inf session.rs:6975 Loaded 2 torrents (session.rs:6975)
+[2026-11-20T05:45:46.977+0000] inf daemon.rs:566 Removing torrent file 'p4.torrent' (daemon.rs:566)
+[2026-11-20T05:45:47.979+0000] ERR daemon.rs:551 Couldn't add torrent file 'p4dup.torrent' (daemon.rs:551)
+[2026-11-20T05:45:51.898+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:45:55.991+0000] inf u8w1 Removing torrent (torrent.rs:4567)
+[2026-11-20T05:45:55.991+0000] inf u8w1 Pausing torrent (torrent.rs:4396)
+[2026-11-20T05:45:55.993+0000] inf u8w2.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T05:45:55.993+0000] inf u8w2.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T05:45:55.994+0000] inf u8w3.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T05:45:55.994+0000] inf u8w3.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T05:45:55.995+0000] inf u8w4.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T05:45:55.995+0000] inf u8w4.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T05:45:56.513+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-20T05:45:56.513+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-20T05:45:56.900+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:01.900+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:06.900+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:11.900+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:16.907+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:46:16.907+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:46:16.907+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:21.907+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:26.910+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:31.911+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:36.912+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:41.913+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:46.903+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:46:46.903+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:46:46.913+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:51.916+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:46:56.916+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+[2026-11-20T05:47:01.918+0000] ERR torrent_metainfo.rs:1084 Malformed benc? invalid bencoded text (84) (torrent_metainfo.rs:1084)
+# ---- logs rs2
+[2026-11-20T05:44:49.963+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-20T05:44:49.963+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:44:49.963+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-20T05:44:49.963+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-20T05:44:49.963+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-20T05:44:49.963+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-20T05:44:49.963+0000] inf rpc_server.rs:2520 Added '127.0.0.1' to host whitelist (rpc_server.rs:2520)
+[2026-11-20T05:44:49.963+0000] inf rpc_server.rs:2520 Added '::1' to host whitelist (rpc_server.rs:2520)
+[2026-11-20T05:44:49.963+0000] inf rpc_server.rs:2801 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2801)
+[2026-11-20T05:44:49.963+0000] WRN rpc_server.rs:2827 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2827)
+[2026-11-20T05:44:49.963+0000] inf rpc_server.rs:2412 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2412)
+[2026-11-20T05:44:49.963+0000] inf daemon.rs:1770 Loading settings from '/cfg' (daemon.rs:1770)
+[2026-11-20T05:44:49.964+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-20T05:44:50.468+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-20T05:44:50.468+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-20T05:45:19.965+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:45:19.965+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:45:49.964+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:45:49.964+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:46:19.967+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:46:19.967+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:46:49.965+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)
+[2026-11-20T05:46:49.965+0000] ERR ip_cache.rs:805 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:805)

@@ -1,0 +1,50 @@
+MUTATIONS M1 (cancel walk after on_got_block) + M3 (incoming_handshakes.remove dropped)
+ 0:30  up 79 days, 11:16, 4 users, load averages: 95.39 74.32 52.92
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.93s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 3 tests
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done ... FAILED
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_cancel_walk_sent_cancel_before_got_block ... FAILED
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests ... ok
+
+failures:
+
+---- tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done stdout ----
+
+thread 'tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done' (355) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw15c_regress.rs:192: Failure
+Value of: poll(|| incoming_handshakes(session) == 0)
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15c_incoming_handshake_destroyed_when_done (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_cancel_walk_sent_cancel_before_got_block stdout ----
+
+thread 'tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_cancel_walk_sent_cancel_before_got_block' (354) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw15c_regress.rs:109: Failure
+Value of: after.contains(&(1, 0, BLOCK))
+  Actual: true
+Expected: false
+
+crates/libtransmission/src/tests/rw15c_regress.rs:111: Failure
+Value of: poll(|| stat_of(tor, bport, |s| (s.cancelsToPeer, s.activeReqsToPeer)) ==
+Some((1, 7)))
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15c_cancel_walk_sent_cancel_before_got_block (2 failure(s))
+
+
+failures:
+    tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_cancel_walk_sent_cancel_before_got_block
+    tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 1299 filtered out; finished in 36.17s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

@@ -1,0 +1,86 @@
+MUTATION M2 (SentCancel no longer reaches wishlist.on_sent_cancel)
+ 0:31  up 79 days, 11:17, 4 users, load averages: 65.52 69.42 52.64
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.23s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 12 tests
+test tests::rw15a_regress::SessionTest_rw15a_new_torrent_has_empty_swarm ... ok
+test tests::rw15a_regress::SessionTest_rw15a_swarm_after_removal_starts_empty ... ok
+test tests::rw15a_regress::SessionTest_rw15a_wishlist_mediator_answers ... ok
+test tests::rw15a_regress::SessionTest_rw15a_two_swarms_independent_and_doomed_removal ... ok
+test tests::rw15b_regress::SessionTest_rw15b_handshake_done_ok_and_failures ... ok
+test tests::rw15b_regress::SessionTest_rw15b_error_events_disconnect_the_peer ... ok
+test tests::rw15b_regress::SessionTest_rw15b_ltep_port_event_sets_listen_port ... ok
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done ... ok
+test tests::rw15b_regress::SessionTest_rw15b_bitfield_have_choke_unchoke_piece ... ok
+test tests::rw15b_regress::SessionTest_rw15b_got_block_cancels_other_peers_request ... ok
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_cancel_walk_sent_cancel_before_got_block ... ok
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests has been running for over 60 seconds
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests ... FAILED
+
+failures:
+
+---- tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests stdout ----
+
+thread 'tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests' (337) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw15c_regress.rs:147: Failure
+Expected: (four) == (sorted(requests(&msgs))), actual: [(0, 0, 16384), (1, 0, 16384), (2, 0, 16384), (3, 0, 16384)] vs []
+
+crates/libtransmission/src/tests/rw15c_regress.rs:152: Failure
+Value of: at_request.is_some()
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15c_regress.rs:153: Failure
+Value of: at_cancel < at_request
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15c_regress.rs:152: Failure
+Value of: at_request.is_some()
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15c_regress.rs:153: Failure
+Value of: at_cancel < at_request
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15c_regress.rs:152: Failure
+Value of: at_request.is_some()
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15c_regress.rs:153: Failure
+Value of: at_cancel < at_request
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15c_regress.rs:152: Failure
+Value of: at_request.is_some()
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15c_regress.rs:153: Failure
+Value of: at_cancel < at_request
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15c_regress.rs:155: Failure
+Value of: poll(|| stat_of(tor, port, |s| (s.cancelsToPeer, s.activeReqsToPeer)) ==
+Some((4, 4)))
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15c_pulse_timeout_sent_cancel_rerequests (10 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests
+
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 1290 filtered out; finished in 86.82s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

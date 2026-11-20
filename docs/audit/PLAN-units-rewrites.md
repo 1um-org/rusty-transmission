@@ -126,6 +126,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `peer_mgr.rs:5375-6770`, facade fns.
 - High · as RW-15a · RW-15b, RW-17 · n · sonnet · L
 - Adds (A73, D-7930): peer_callback_bt drain and on_handshake_done from RW-15b; tests for the drained on_sent_cancel and the pulse timeout SentCancel (review gap).
+- Status (A75, D-8120): partial (golden tests rw15c 3/3 before and after, 3 mutations killed; GotPort path takes the publishing peer by `&mut`, on_got_port/on_got_port_duplicate_connection safe, peer_mgr.rs unsafe 209 -> 207, total 1866 -> 1866; no deferred event queue: no callback entry has a live swarm reference and every later drain point reorders against upstream; on_handshake_done unchanged (caller destruction safe on can_read/on_error via RW-12 Finish; timer path frees the executing timer closure: finding outside the file set); rest (Ctx pulses, facade, typed dispatch, callback type, on_handshake_done by `&mut`, duplicate-port test) -> RW-15d; note docs/audit/batches/A75/RW-15c-fixer-note.md). Opus review ACCEPT (D-8121); rest homed to RW-15d.
+
+### RW-15d peer_mgr pulses with `Ctx` + facade references, rest of RW-15c (stage 3 rest; PM-B9 step 2)
+- Design: as RW-15c (every pulse/entry `fn x(&mut self, ctx: &mut Ctx)`, facade by `&tr_torrent`/ids), plus the rest list of docs/audit/batches/A75/RW-15c-fixer-note.md items 1-6.
+- Where: `peer_mgr.rs` (pulses, facade fns, on_handshake_done).
+- High · as RW-15a · RW-15c, BUG-83 (before on_handshake_done) · n · opus · L
+- Adds (A75, D-8121): golden test for on_got_port_duplicate_connection (no test pins its order); a test that catches a timeout drain moved after the same pulse's new requests.
 
 ## Torrent, session, announcer
 
@@ -145,11 +152,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `let old = mem::replace(&mut self.settings_, new)`, then `apply_*(&mut self, &old, force) -> Vec<Deferred>` steps (log/dirs, bandwidth, listeners with BUG-14 order, udp, lpd/dht/utp, port forwarding), deferred re-entrant calls run after borrows end; one v4/v6 bind helper.
 - Where: `session.rs:5211-5483`.
 - Medium (side-effect order) · GS, GDC smoke, GRPC `session-set`, new table test applying each setting · RW-17, BUG-16b · n · sonnet · M
+- Status (A75, D-8130): done: field-only steps are `&mut self` helpers (swap_settings, apply_peer_port, emplace_listener via one v4/v6 `rebind_listener`, drop_listeners, udp/dht arg readers, apply_verify_and_bandwidth) between the raw re-entrant calls at their upstream positions (inline, no Deferred list); table test tests::rw18_regress pins the step order, unchanged before/after; session.rs 286 -> 273; rest to RW-19: set_blocklist_enabled `&mut` across the blocklists emit, raw receivers of setSettings/tr_sessionSet. Opus review ACCEPT (D-8131). The `apply_* -> Vec<Deferred>` form of the design is superseded: no `&mut` borrow is open at any re-entrant call, so a deferred list would re-encode the same inline order. `setSettings__2` stays a `pub unsafe fn` raw receiver; it and the raw receivers of setSettings, tr_sessionSet and set_in_session_thread are homed to RW-19.
 
 ### RW-19 session construction and ownership (session rewrite 3)
 - Design: subsystems receive their context per call (`&mut SessionCore` or a short-lived mediator) instead of storing `*mut tr_session`; thread-crossing callbacks carry one `SessionPtr`; mediators of web, ip_cache, port_forwarding, lpd, dht, announcer_udp, alt_speeds, torrent_queue updated; raw-receiver members (DEV session.553/.100/.101/.051/.052) become `&mut self` once notifications are queued.
 - Where: `session.rs:256-843, 2459-2577, 2906-3070, 4108-4382, 8016-8177`.
 - High (crosses A06/A10/A11; do last among session units) · full suite, GS, GDC, Miri on newly reachable parts · RW-18, BUG-43a, RW-09 · n · sonnet · L
+- Adds (A75, D-8131): raw receivers left by RW-18 (`setSettings__2`, setSettings, tr_sessionSet, set_in_session_thread); `set_blocklist_enabled` (session.rs ~5508) keeps `&mut tr_session`/`&mut Blocklists` alive across `changed_.emit`, whose peer_mgr observer `on_blocklists_changed` (peer_mgr.rs ~3736) reads through raw pointers (pre-existing, Stacked Borrows, read-only): queue the emit after the borrow.
 
 ### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
