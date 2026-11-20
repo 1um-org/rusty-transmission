@@ -1,0 +1,3 @@
+01:58:16 FAIL scenario=u8-queue payload=u8-queue[compare] check=obs A.completion_order: rs1 == ref1 detail=rs1: ["Q1", "Q2", "Q3"]  |  ref1: ["Q2", "Q1", "Q3"]
+01:58:16 FAIL scenario=u8-queue payload=u8-queue[compare] check=obs A.statuses_initial: rs1 == ref1 detail=rs1: ["download", "download_wait", "download_wait"]  |  ref1: ["download_wait", "download", "download_wait"]
+01:58:16 RESULT scenario=u8-queue status=FAIL rounds=3 passed=2 duration=377.4s

@@ -1,0 +1,5 @@
+03:17:14 FAIL scenario=u8-queue payload=u8-queue[compare] check=obs A.statuses_initial: rs1 == ref1 detail=rs1: ["download", "check_wait", "download_wait"]  |  ref1: ["download", "download_wait", "download_wait"]
+03:17:14 FAIL scenario=u8-queue payload=u8-queue[compare] check=obs D.both_downloading_after_start_now: rs1 == ref1 detail=rs1: false  |  ref1: true
+03:17:14 FAIL scenario=u8-queue payload=u8-queue[compare] check=obs D.max_downloading_at_once: rs1 == ref1 detail=rs1: 1  |  ref1: 2
+03:17:14 FAIL scenario=u8-queue payload=u8-queue[compare] check=obs D.statuses_before: rs1 == ref1 detail=rs1: ["download_wait", "download"]  |  ref1: ["download", "download_wait"]
+03:17:14 RESULT scenario=u8-queue status=FAIL rounds=3 passed=2 duration=391.7s
