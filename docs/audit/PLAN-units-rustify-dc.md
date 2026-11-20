@@ -40,6 +40,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - `StopKey` newtype, `Option` returns, `-1` → `Option` mapped at RPC, `Ordering` comparators, `strip_suffix`, `FetchOptions` constructor, `Handler` direct impl, `remove_at`, URL validation prelude, `#[derive(Default)]`, drop `#[repr(C)]`, dead items (`StopsCompare::operator_call`, unused `primary_ip`, `row_`).
 - Low · GS tracker-smoke(-utp), announcer_test, GRPC `trackerStats` · RW-20, RW-21 · y · sonnet · S
 - Status (B65, D-7101): done. Dropped `repr(C)` and derived `Default`; `StopKey` newtype for `stops_`; dead `StopsCompare::operator_call` and `AnnounceHandler::row_` removed; announce_list `find` returns `Option`. Skipped: `-1` to `Option` (rpcimpl, track A). Unsafe unchanged; 10 rs07_golden tests.
+- B83 (D-9130): `-1` -> Option done (tr_tracker_view counts Option<i32>, tr_announcerNextManualAnnounce Option<i64>, -1 only at RPC); golden tests::rs07b_trackerstats_golden
 
 ### RS-08 metainfo (review `metainfo.md`, non-rewritten modules)
 - Drop `#[repr(C)]`, enums (`BasenameFormat`), `Option`/`Result`, `for` loops, descriptive names for `__2` overloads, `is_power_of_two`/`clamp`, one migrate/remove helper over `BasenameFormat`, magnet `parseHash`/`&dn=`/`&tr=`/`&ws=` helpers, verify `BTreeSet::retain`, `parseMagnet` and `verify_torrent` hot spots.
