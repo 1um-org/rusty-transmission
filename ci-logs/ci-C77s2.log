@@ -1,0 +1,18 @@
+
+==> [a] cargo fmt --all --check
+Diff in /w/crates/libtransmission/src/tests/mod.rs:391:
+ pub mod bug72_regress;
+ pub mod bug80_regress;
+ pub mod bug80b_regress;
++pub mod bug84_regress;
+ pub mod bug85_regress;
+ pub mod c30_ses_regress;
+ pub mod c30_tor_regress;
+Diff in /w/crates/libtransmission/src/tests/mod.rs:398:
+ pub mod c40_regress;
+ pub mod rw10_webseed_golden;
+ pub mod rw15a_regress;
+-pub mod bug84_regress;
+ pub mod rw15b_regress;
+ pub mod rw18_regress;
+ pub mod rw20b_regress;
