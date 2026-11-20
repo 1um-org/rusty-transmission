@@ -4048,8 +4048,9 @@ pub unsafe fn tr_peerMgrFree(manager: *mut tr_peerMgr) {
 // [deviation: peer_mgr.670] RW-15f item 5: the body is `tr_peerMgrGetNextRequests_raw` (torrent and peer raw, the
 // webseed path); this safe form takes the torrent and the peer by reference (peer-msgs path)
 pub fn tr_peerMgrGetNextRequests(torrent: &tr_torrent, peer: &(dyn tr_peer__virtual + 'static), numwant: usize) -> Vec<tr_block_span_t> {
-    TR_ASSERT!(!torrent.swarm_ptr().is_null());
-    // SAFETY: torrent and peer are live references for the whole call; the torrent has a live swarm (asserted above:
+    // RW-15f review L2: an always-on guard (the TR_ASSERT is compiled out in release); valid input behaves the same
+    assert!(!torrent.swarm_ptr().is_null(), "the torrent has a swarm");
+    // SAFETY: torrent and peer are live references for the whole call; the torrent has a live swarm (checked above:
     // the torrent was added to the peer manager and is not doomed), as upstream requires
     unsafe { tr_peerMgrGetNextRequests_raw(torrent, peer, numwant) }
 }
@@ -4383,10 +4384,11 @@ pub fn tr_peerMgrAddPex(tor: &tr_torrent, from: tr_peer_from, pex: &[tr_pex]) ->
 //|     size_t n_used = 0;
     let mut n_used: usize = 0;
 //|     tr_swarm* s = tor->swarm;
-    TR_ASSERT!(!tor.swarm_ptr().is_null());
-    // SAFETY: tor is a live torrent that has a live swarm (added to the peer manager, not doomed; asserted above), as
+    // RW-15f review L2: an always-on guard (the TR_ASSERT is compiled out in release); valid input behaves the same
+    let swarm = std::ptr::NonNull::new(tor.swarm_ptr()).expect("the torrent has a swarm");
+    // SAFETY: tor is a live torrent that has a live swarm (added to the peer manager, not doomed; checked above), as
     // upstream requires; the pointer is a copy of the SwarmBox root and no other reference to the swarm is live here
-    let s: &mut tr_swarm = unsafe { &mut *tor.swarm_ptr() };
+    let s: &mut tr_swarm = unsafe { &mut *swarm.as_ptr() };
     let manager: *mut tr_peerMgr = s.manager;
 //|     auto const lock = s->manager->unique_lock();
     let lock = s.session_lock();
