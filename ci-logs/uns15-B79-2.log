@@ -1,0 +1,39 @@
+== pass run
+ 4:18  up 79 days, 15:04, 4 users, load averages: 8.74 8.47 10.24
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.38s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 1 test
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1307 filtered out; finished in 0.03s
+
+== deliberate break (03:43:20.123+0530 -> .124)
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1307 filtered out; finished in 0.02s
+== reverted run
+running 1 test
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1307 filtered out; finished in 0.03s
+
+== fmt
+fmt rc=0
+ 4:18  up 79 days, 15:04, 4 users, load averages: 8.89 8.50 10.23
+== deliberate break (second attempt; first sed did not match): .123 -> .124 in the XXX-5:30 assertion
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... FAILED
+thread 'log::time_str_tests::time_string_matches_upstream_fmt_format' (282) panicked at crates/libtransmission/src/log.rs:891:9:
+child with TZ=XXX-5:30 failed: ExitStatus(unix_wait_status(25856))
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1307 filtered out; finished in 0.00s
+thread 'log::time_str_tests::time_string_matches_upstream_fmt_format' (284) panicked at crates/libtransmission/src/log.rs:905:17:
+assertion `left == right` failed
+  left: "2023-11-15T03:43:20.123+0530"
+ right: "2023-11-15T03:43:20.124+0530"
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1307 filtered out; finished in 0.03s
+== reverted
+(revert run, after touch so cargo rebuilds; the first revert attempt kept an old mtime and reran the broken binary)
+test log::time_str_tests::time_string_matches_upstream_fmt_format ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1307 filtered out; finished in 0.02s
+fmt rc=0
+ 4:19  up 79 days, 15:04, 4 users, load averages: 17.42 10.74 10.97
