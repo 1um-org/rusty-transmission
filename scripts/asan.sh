@@ -74,6 +74,8 @@ export RUSTDOCFLAGS="-Zsanitizer=address"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 export ASAN_SYMBOLIZER_PATH=/usr/local/bin/llvm-symbolizer
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1}"
+# HK-22: ASan runs 2-15x slower and often under load: test wait-for deadlines (never intervals or asserted values) are scaled
+export TR_TEST_DEADLINE_SCALE="${TR_TEST_DEADLINE_SCALE:-5}"
 export LSAN_OPTIONS="${LSAN_OPTIONS:-report_objects=1:max_leaks=50}"
 cg() { cargo +"$NIGHTLY" "$@"; }
 say() { echo "$@" | tee -a "$log"; }
@@ -123,9 +125,11 @@ test)
     spec="$*"; sel="${spec%% -- *}"; flt=""; case "$spec" in *" -- "*) flt="${spec#* -- }";; esac
     idx=$(awk -F'\t' -v s="$sel" '$1 == s {print $2}' "$out/sel.tsv")
     : >"$f"; rc=0
+    # HK-22: quark_test is CPU-bound (100000 benc parses; 25-35 s quiet, over 500 s at load 40+): 3x the per-process timeout
+    tmo="$ASAN_TEST_TIMEOUT"; [ "$n" != tests::quark_test ] || tmo=$((ASAN_TEST_TIMEOUT * 3))
     while IFS="$(printf '\t')" read -r dir exe; do
       [ -n "$exe" ] || continue
-      (cd "$dir" && CARGO_MANIFEST_DIR="$dir" timeout "$ASAN_TEST_TIMEOUT" "$exe" $flt) >>"$f" 2>&1; r=$?
+      (cd "$dir" && CARGO_MANIFEST_DIR="$dir" timeout "$tmo" "$exe" $flt) >>"$f" 2>&1; r=$?
       [ "$rc" -ne 0 ] || rc=$r
     done <"$out/exes/$idx.tsv"
     case "$n" in pkg:*) # doc tests of the package (no test executable); a package without a lib has none
