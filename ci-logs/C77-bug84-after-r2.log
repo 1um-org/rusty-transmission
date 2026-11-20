@@ -1,0 +1,20 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.16s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::bug84_regress::SessionThreadTest_bug84DropDoesNotDeadlockPastDeadline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.01s
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1324 filtered out; finished in 6.01s
+10/10 repeat runs passed (plus first run)
