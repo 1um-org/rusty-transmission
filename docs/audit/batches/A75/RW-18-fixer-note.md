@@ -46,3 +46,9 @@ Also unchanged and outside this unit: `setSettings(&mut self, &tr_variant)` stil
 ## Rest
 - `set_blocklist_enabled` `&mut` across the blocklists emit (table row): RW-19.
 - Raw receivers of `setSettings(&mut self)` / `tr_sessionSet` / `set_in_session_thread`: RW-19.
+
+## Review (D-8131)
+- Opus review ACCEPT. The re-entrancy table was checked against the code; side-effect order equals `port` and upstream.
+- Unsafe 1866 -> 1857 (session.rs 286 -> 273), as recorded above.
+- Lows recorded, not fixed: (1) `set_blocklist_enabled` holds `&mut` across the blocklist changed emit (pre-existing; homed to RW-19). (2) The rw18 table test traces beside the call, not inside the callee, and asserts only `bound_ipv4_.is_some()`, so moving a call away from its trace line or dropping drop-before-bind in `emplace_listener` would not be caught.
+- The `Vec<Deferred>` form is superseded: no `&mut` is open at any re-entrant call.
