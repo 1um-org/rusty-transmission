@@ -104,7 +104,7 @@
 //|     {
 //|         return static_cast<utfchar16_t>(0xffff & oc);
 //|     }
-// [no-equivalent: namespace internal, the Unicode constants (the Rust uses the literal values in validate_next) and mask8/mask16 (bytes are already u8)]
+// [no-equivalent: namespace internal; LEAD_OFFSET, SURROGATE_OFFSET: UTF-16 only, not ported; the other Unicode constants (the Rust uses the literal values in validate_next); mask8/mask16 (bytes are already u8)]
 //|
 //|     template<typename octet_type>
 //|     inline bool is_trail(octet_type oc)
@@ -140,7 +140,7 @@ fn is_trail(b: u8) -> bool {
 //|     {
 //|         return cp < utfchar32_t(0x10000);
 //|     }
-// [no-equivalent: is_lead_surrogate, is_trail_surrogate, is_surrogate, is_code_point_valid, is_in_bmp: inlined as literals in validate_next and append]
+// [no-equivalent: is_lead_surrogate, is_trail_surrogate, is_in_bmp: UTF-16 only, not ported; is_surrogate, is_code_point_valid: inlined as literals in validate_next and append]
 //|
 //|     template <typename octet_iterator>
 //|     int sequence_length(octet_iterator lead_it)
@@ -378,7 +378,7 @@ fn validate_next(s: &[u8], start: usize) -> Result<usize, UtfError> {
         return Err(UtfError::InvalidCodePoint);
     }
     //|                 if (!utf8::internal::is_overlong_sequence(cp, length)){
-    // [gap: Rust-only] the Rust tests the overlong case with the branch inverted, after the surrogate/range test
+    // [gap: Rust-only] same order as C++ (core.h:283 is_code_point_valid outer, :284 overlong inner); only the overlong test is inverted (early return of the error) and the early returns replace the err variable
     if is_overlong_sequence(cp, length) {
         return Err(UtfError::OverlongSequence);
     }

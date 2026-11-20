@@ -8,7 +8,7 @@ use crate::shim::utf8::{utf8_replace_invalid, REPLACEMENT_MARKER};
 // (sizeof includes the terminating NUL).
 const INVALID_SEQUENCE: &[u8] = b"a\x80\xe0\xa0\xc0\xaf\xed\xa0\x80z";
 
-// negative.cpp:8, the 1-based lines of test_data/utf8_invalid.txt that are not valid UTF-8.
+// negative.cpp:10, the 1-based lines of test_data/utf8_invalid.txt that are not valid UTF-8.
 const INVALID_LINES: [usize; 68] = [
     75, 76, 83, 84, 85, 93, 102, 103, 105, 106, 107, 108, 109, 110, 114, 115, 116, 117, 124, 125,
     130, 135, 140, 145, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 169, 175, 176, 177, 207,
@@ -93,4 +93,59 @@ fn negative_test_data_lines() {
         }
     }
     assert_eq!(invalid_seen, INVALID_LINES.len());
+}
+
+// internal::append (core.h:454, ported as `append` in shim/utf8.rs) is private; it is reached through the replacement
+// argument of `replace_invalid`: a single invalid byte (0xff) is replaced by the UTF-8 encoding of `cp`.
+fn encode_via_replacement(cp: u32) -> Vec<u8> {
+    utf8_replace_invalid(b"\xff", cp)
+}
+
+// test_checked_api.h:12-48 CheckedAPITests.test_append, test_unchecked_api.h:11-41 UnCheckedAPITests.test_append,
+// test_cpp11.cpp:9-38 CPP11APITests.test_append (UTF-8 cases; the append16 / append32 cases are UTF-16 and not ported).
+#[test]
+fn append_api_tests_utf8_cases() {
+    assert_eq!(encode_via_replacement(0x0448), [0xd1, 0x88]); // test_checked_api.h:15-21, unchecked :14-20, cpp11 :12-14
+    assert_eq!(encode_via_replacement(0x65e5), [0xe6, 0x97, 0xa5]); // checked :23-28, unchecked :22-27, cpp11 :17-20
+    assert_eq!(encode_via_replacement(0x3044), [0xe3, 0x81, 0x84]); // checked :30-35, unchecked :29-34, cpp11 :23-26
+    assert_eq!(encode_via_replacement(0x10346), [0xf0, 0x90, 0x8d, 0x86]); // checked :37-42, unchecked :36-41, cpp11 :29-33
+    assert_eq!(encode_via_replacement('a' as u32), *b"a"); // test_checked_api.h:44-47 (`append('a', c)`)
+}
+
+// The "unchanged <=> valid" idiom of `negative_test_data_lines`: `replace_invalid` returns the input unchanged exactly
+// when it is valid. Index of the first changed byte = the first invalid position (`find_invalid`).
+fn first_invalid(b: &[u8]) -> Option<usize> {
+    let fixed = utf8_replace_invalid(b, '?' as u32);
+    if fixed == b {
+        None
+    } else {
+        fixed.iter().zip(b.iter()).position(|(x, y)| x != y)
+    }
+}
+
+// test_checked_api.h:200-206 test_find_invalid, test_cpp11.cpp:86-91, test_cpp17.cpp:42-47, test_cpp20.cpp:42-47:
+// "\xe6\x97\xa5\xd1\x88\xfa": first invalid at offset 5 (`EXPECT_EQ (invalid, utf_invalid + 5)` / `EXPECT_EQ (invalid, 5)`).
+#[test]
+fn find_invalid_api_tests() {
+    let utf_invalid: &[u8] = b"\xe6\x97\xa5\xd1\x88\xfa";
+    assert_eq!(first_invalid(utf_invalid), Some(5));
+    // the first 5 bytes are kept, then one replacement for the invalid lead 0xfa
+    assert_eq!(
+        utf8_replace_invalid(utf_invalid, '?' as u32),
+        b"\xe6\x97\xa5\xd1\x88?"
+    );
+}
+
+// test_checked_api.h:208-221 test_is_valid, test_cpp11.cpp:93-101, test_cpp17.cpp:49-57, test_cpp20.cpp:49-57.
+#[test]
+fn is_valid_api_tests() {
+    let utf_invalid: &[u8] = b"\xe6\x97\xa5\xd1\x88\xfa";
+    assert_ne!(utf8_replace_invalid(utf_invalid, '?' as u32), utf_invalid); // EXPECT_FALSE (bvalid)
+                                                                            // (the C++ name is misleading: the string holds a 4-byte sequence, valid)
+    let utf8_with_surrogates: &[u8] = b"\xe6\x97\xa5\xd1\x88\xf0\x9d\x84\x9e";
+    assert_eq!(
+        utf8_replace_invalid(utf8_with_surrogates, '?' as u32),
+        utf8_with_surrogates
+    ); // EXPECT_TRUE (bvalid)
+    assert_eq!(first_invalid(utf8_with_surrogates), None);
 }
