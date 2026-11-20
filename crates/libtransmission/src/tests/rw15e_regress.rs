@@ -209,8 +209,8 @@ TEST_F!(
             unsafe {
                 tr_sessionSetPexEnabled(s, false);
                 tr_torrentSetPeerLimit(&mut *tor, 2);
-                let added = tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex);
-                let readded = tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex);
+                let added = tr_peerMgrAddPex(&*tor, TR_PEER_FROM_LPD, &pex);
+                let readded = tr_peerMgrAddPex(&*tor, TR_PEER_FROM_LPD, &pex);
                 let before = peer_count(tor);
                 run_reconnect_pulse(s);
                 let after = peer_count(tor);

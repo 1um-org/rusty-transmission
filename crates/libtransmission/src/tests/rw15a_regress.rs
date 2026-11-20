@@ -85,8 +85,7 @@ fn on_session<T: Send + 'static>(session: usize, f: impl FnOnce() -> T + Send + 
 }
 
 fn next_requests(tor: *mut tr_torrent, peer: &FakePeer, numwant: usize) -> Vec<tr_block_span_t> {
-    // SAFETY: tor is a live, started torrent of the fixture session and peer outlives the call.
-    unsafe { tr_peerMgrGetNextRequests(tor, peer as *const dyn tr_peer__virtual, numwant) }
+    tr_peerMgrGetNextRequests(torr(tor), peer, numwant)
 }
 
 // A fresh torrent has an (empty) swarm: zero peers everywhere, no webseeds, empty peer list and stats.
@@ -127,11 +126,8 @@ TEST_F!(
             mk_pex(b"8.8.1.3:51413"),
         ];
         let pb = [mk_pex(b"9.9.1.1:51413"), mk_pex(b"9.9.1.2:51413")];
-        // SAFETY: a and b are live torrents of the fixture session.
-        unsafe {
-            EXPECT_EQ!(3usize, tr_peerMgrAddPex(a, TR_PEER_FROM_PEX, &pa));
-            EXPECT_EQ!(2usize, tr_peerMgrAddPex(b, TR_PEER_FROM_TRACKER, &pb));
-        }
+        EXPECT_EQ!(3usize, tr_peerMgrAddPex(torr(a), TR_PEER_FROM_PEX, &pa));
+        EXPECT_EQ!(2usize, tr_peerMgrAddPex(torr(b), TR_PEER_FROM_TRACKER, &pb));
         EXPECT_EQ!(3usize, known_total(a));
         EXPECT_EQ!(2usize, known_total(b));
         EXPECT_EQ!(
@@ -143,8 +139,7 @@ TEST_F!(
             tor_stat(b).knownPeersFrom[TR_PEER_FROM_TRACKER.0 as usize]
         );
         // adding the same entries again adds none to the known pool
-        // SAFETY: as above.
-        unsafe { tr_peerMgrAddPex(a, TR_PEER_FROM_PEX, &pa) };
+        tr_peerMgrAddPex(torr(a), TR_PEER_FROM_PEX, &pa);
         EXPECT_EQ!(3usize, known_total(a));
 
         let id_a = tr_torrentId(torr(a));
@@ -158,13 +153,10 @@ TEST_F!(
         let still_b = tr_torrentFindFromId(this.session(), id_b);
         ASSERT_TRUE!(still_b.is_some());
         EXPECT_EQ!(2usize, known_total(b));
-        // SAFETY: b is still live.
-        unsafe {
-            EXPECT_EQ!(
-                1usize,
-                tr_peerMgrAddPex(b, TR_PEER_FROM_DHT, &[mk_pex(b"9.9.2.1:51413")])
-            )
-        };
+        EXPECT_EQ!(
+            1usize,
+            tr_peerMgrAddPex(torr(b), TR_PEER_FROM_DHT, &[mk_pex(b"9.9.2.1:51413")])
+        );
         EXPECT_EQ!(3usize, known_total(b));
         tr_torrentRemove(torr_mut(b), false, None, std::ptr::null_mut());
         EXPECT_TRUE!(waitFor(
@@ -180,8 +172,7 @@ TEST_F!(
     rw15a_swarm_after_removal_starts_empty,
     |this| {
         let a = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
-        // SAFETY: a is live.
-        unsafe { tr_peerMgrAddPex(a, TR_PEER_FROM_PEX, &[mk_pex(b"8.8.1.1:51413")]) };
+        tr_peerMgrAddPex(torr(a), TR_PEER_FROM_PEX, &[mk_pex(b"8.8.1.1:51413")]);
         EXPECT_EQ!(1usize, known_total(a));
         tr_torrentRemove(torr_mut(a), false, None, std::ptr::null_mut());
         let b = other_magnet(

@@ -308,8 +308,8 @@ fn on_idle(core: &Arc<Core>) {
     }
     let peer = core.peer.load(Ordering::Acquire);
     // [deviation: webseed.011]
-    // SAFETY: tor is the torrent this webseed belongs to and outlives it, as upstream; the peer manager reads the peer through the pointer, which is why no `&mut` to the webseed is live here (D-089 R1)
-    let mut spans = unsafe { tr_peerMgrGetNextRequests(core.tor as *mut tr_torrent, peer as *const dyn crate::peer_common::tr_peer__virtual, max_blocks) };
+    // SAFETY: tor is the torrent this webseed belongs to and outlives it, as upstream; the peer manager reads the peer through the pointer, which is why no `&mut` to the webseed is live here (D-089 R1); the `_raw` form forms no reference to the torrent or the peer that lives across the call (RW-15f item 5)
+    let mut spans = unsafe { tr_peerMgrGetNextRequests_raw(core.tor as *const tr_torrent, peer as *const dyn crate::peer_common::tr_peer__virtual, max_blocks) };
     if spans.len() > max_spans {
         spans.resize(max_spans, Default::default());
     }
@@ -683,6 +683,11 @@ impl tr_peer__virtual for tr_webseed_impl {
 impl tr_webseed {
     pub fn create(torrent: *mut tr_torrent, url: &[u8], callback: tr_peer_callback_webseed, callback_data: *mut c_void) -> Option<Box<dyn tr_webseed__virtual>> {
         Some(tr_webseed_impl::new(torrent, url, callback, callback_data) as Box<dyn tr_webseed__virtual>)
+    }
+    /// RW-15f item 6: a webseed whose events go to `swarm` (a copy of the swarm's allocation root) through
+    /// `tr_swarm::peer_callback_webseed`; the pair cannot be mismatched. `Core` keeps the address as `usize`, as `create`.
+    pub fn create_for_swarm(torrent: *mut tr_torrent, url: &[u8], swarm: std::ptr::NonNull<tr_swarm>) -> Option<Box<dyn tr_webseed__virtual>> {
+        Self::create(torrent, url, Some(tr_swarm::peer_callback_webseed), swarm.as_ptr().cast::<c_void>())
     }
 }
 

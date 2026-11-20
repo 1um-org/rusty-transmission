@@ -151,9 +151,9 @@ TEST_F!(
         ];
         // SAFETY: tor is a live torrent of the fixture session; its swarm and manager are live while it is.
         unsafe {
-            EXPECT_EQ!(0usize, tr_peerMgrAddPex(tor, TR_PEER_FROM_PEX, &[]));
-            EXPECT_EQ!(3usize, tr_peerMgrAddPex(tor, TR_PEER_FROM_PEX, &pexes));
-            let stats = tr_swarmGetStats((*tor).swarm_ptr());
+            EXPECT_EQ!(0usize, tr_peerMgrAddPex(&*tor, TR_PEER_FROM_PEX, &[]));
+            EXPECT_EQ!(3usize, tr_peerMgrAddPex(&*tor, TR_PEER_FROM_PEX, &pexes));
+            let stats = tr_swarmGetStats(&*(*tor).swarm_ptr());
             EXPECT_EQ!(
                 3usize,
                 stats
@@ -165,7 +165,7 @@ TEST_F!(
             // entries from TR_PEER_FROM_INCOMING are not used
             EXPECT_EQ!(
                 0usize,
-                tr_peerMgrAddPex(tor, TR_PEER_FROM_INCOMING, &pexes[..1])
+                tr_peerMgrAddPex(&*tor, TR_PEER_FROM_INCOMING, &pexes[..1])
             );
         }
         tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());

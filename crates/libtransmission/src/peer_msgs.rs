@@ -75,6 +75,14 @@ use crate::peer_common::*;
 //|
 //| using tr_peer_callback_bt = void (*)(tr_peerMsgs* peer, tr_peer_event const& event, void* client_data);
 pub type tr_peer_callback_bt = Option<fn(*mut (dyn tr_peerMsgs__virtual + 'static), &tr_peer_event, *mut c_void)>;
+// [deviation: peer_msgs.477] RW-15f item 6: where a peer's events go. `Swarm` is the swarm that owns the peer (a copy of
+// its allocation root; `tr_swarm::peer_callback_bt` is the handler), `Raw` the upstream fn pointer and void* (tests,
+// difftest). One field replaces the callback_ / callback_data_ pair, so the swarm handler cannot get the wrong data.
+#[derive(Clone, Copy)]
+pub enum PeerSink {
+    Swarm(std::ptr::NonNull<crate::peer_mgr::tr_swarm>),
+    Raw(tr_peer_callback_bt, *mut c_void),
+}
 //|
 //| class tr_peerMsgs : public tr_peer
 //| {
@@ -1096,7 +1104,8 @@ type ReadResult = (ReadState, usize);
 //|         tr_peer_callback_bt callback,
 //|         void* callback_data)
 impl tr_peerMsgsImpl {
-    pub fn new(torrent_in: &mut tr_torrent, peer_info_in: PeerInfoPtr, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> Box<Self> {
+    // [deviation: peer_msgs.477] RW-15f item 6: the callback and its data come as one PeerSink
+    pub fn new(torrent_in: &mut tr_torrent, peer_info_in: PeerInfoPtr, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             client_sent_ltep_handshake_: false,
             desired_request_count_: 0,
@@ -1126,9 +1135,8 @@ impl tr_peerMsgsImpl {
 //|         , have_{ torrent_in.piece_count() }
             have_: tr_bitfield::new(torrent_in.piece_count() as usize),
 //|         , callback_{ callback }
-            callback_: callback,
 //|         , callback_data_{ callback_data }
-            callback_data_: callback_data,
+            sink_: sink,
             weak_this: shim::WeakPtr::new(),
         }));
 //|     {
@@ -1861,10 +1869,15 @@ impl tr_peerMsgsImpl {
     pub unsafe fn publish(this: *mut Self, peer_event: &tr_peer_event) {
 //|         if (callback_ != nullptr)
 //|         {
-        if let Some(callback) = (*this).callback_ {
+        // [deviation: peer_msgs.477] RW-15f item 6: the sink decides the handler (the swarm's, or the raw callback)
+        let (callback, callback_data): (tr_peer_callback_bt, *mut c_void) = match (*this).sink_ {
+            PeerSink::Swarm(swarm) => (Some(crate::peer_mgr::tr_swarm::peer_callback_bt), swarm.as_ptr().cast::<c_void>()),
+            PeerSink::Raw(callback, callback_data) => (callback, callback_data),
+        };
+        if let Some(callback) = callback {
 //|             (*callback_)(this, peer_event, callback_data_);
             // [deviation: peer_msgs.421]
-            callback(this as *mut (dyn tr_peerMsgs__virtual + 'static), peer_event, (*this).callback_data_);
+            callback(this as *mut (dyn tr_peerMsgs__virtual + 'static), peer_event, callback_data);
 //|         }
         }
 //|     }
@@ -1971,8 +1984,7 @@ pub struct tr_peerMsgsImpl {
     peer_reqq_: Option<usize>,
     pex_timer_: Option<Box<dyn Timer>>,
     have_: tr_bitfield,
-    callback_: tr_peer_callback_bt,
-    callback_data_: *mut c_void,
+    sink_: PeerSink,
     weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>,
 }
 impl tr_peerMsgs__virtual for tr_peerMsgsImpl {
@@ -2375,11 +2387,11 @@ impl tr_peerMsgsImpl {
                 Step::LtepTail(tail) => {
                     if let Some(compact) = tail.ipv4 {
                         let pex = (*this).ltep_pex(&compact, false);
-                        tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
+                        tr_peerMgrAddPex(&*(*this).tor_, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
                     }
                     if let Some(compact) = tail.ipv6 {
                         let pex = (*this).ltep_pex(&compact, true);
-                        tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
+                        tr_peerMgrAddPex(&*(*this).tor_, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
                     }
                     if let Some(reqq) = tail.reqq {
                         (*this).peer_reqq_ = Some(reqq);
@@ -2387,7 +2399,7 @@ impl tr_peerMsgsImpl {
                 }
                 Step::LtepReply => Self::reply_to_ltep_handshake(this),
                 Step::AddPex(pex) => {
-                    tr_peerMgrAddPex((*this).tor_, TR_PEER_FROM_PEX, &pex);
+                    tr_peerMgrAddPex(&*(*this).tor_, TR_PEER_FROM_PEX, &pex);
                 }
                 Step::StartMetadata(size) => (*(*this).tor_).maybe_start_metadata_transfer(size),
                 Step::MetadataPiece { piece, data } => (*(*this).tor_).set_metadata_piece(piece, data.as_ptr().cast(), data.len()),
@@ -4513,8 +4525,8 @@ impl tr_peerMsgsImpl {
 //|     if (auto const requests = tr_peerMgrGetNextRequests(&tor_, this, n_wanted); !std::empty(requests))
         {
         // [deviation: peer_msgs.461]
-        // SAFETY: tor_ outlives this peer and `this` is live; both go to peer-mgr as raw pointers, so no `&mut` to the torrent or the peer object is live across the call (D-089 R1, D-075(e)).
-        let requests = unsafe { tr_peerMgrGetNextRequests((*this).tor_, this as *const dyn crate::peer_common::tr_peer__virtual, n_wanted) };
+        // SAFETY: tor_ outlives this peer and `this` is live; no `&mut` to the torrent or the peer object is live across the call (D-089 R1, D-075(e)). RW-15f item 5: both go as shared references; the wishlist walk only reads them (has_piece, the wishlist mediator's torrent reads), and nothing on this path (peer pulse) writes them.
+        let requests = unsafe { tr_peerMgrGetNextRequests(&*(*this).tor_, &*this, n_wanted) };
         if !requests.is_empty() {
 //|     {
 //|         request_blocks(std::data(requests), std::size(requests));
@@ -5055,13 +5067,23 @@ impl dyn tr_peerMsgs__virtual {
     pub fn create(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
 //|     return std::make_shared<tr_peerMsgsImpl>(torrent, std::move(peer_info), std::move(io), peer_id, callback, callback_data);
         // [deviation: peer_msgs.303]
-        let msgs: Box<tr_peerMsgsImpl> = tr_peerMsgsImpl::new(torrent, peer_info, io, peer_id, callback, callback_data);
+        // RW-15f item 6: the body is create_with_sink (shared with create_for_swarm)
+        return Self::create_with_sink(torrent, peer_info, io, peer_id, PeerSink::Raw(callback, callback_data));
+//| }
+    }
+    /// RW-15f item 6: `create` for a peer of `swarm` (a copy of the swarm's allocation root): its events go to
+    /// `tr_swarm::peer_callback_bt` with that swarm (PeerSink::Swarm).
+    pub fn create_for_swarm(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, swarm: std::ptr::NonNull<crate::peer_mgr::tr_swarm>) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
+        Self::create_with_sink(torrent, peer_info, io, peer_id, PeerSink::Swarm(swarm))
+    }
+    /// RW-15f item 6: the body of `create` (moved here unchanged), for either sink.
+    fn create_with_sink(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
+        let msgs: Box<tr_peerMsgsImpl> = tr_peerMsgsImpl::new(torrent, peer_info, io, peer_id, sink);
         let ret: shim::SharedPtr<dyn tr_peerMsgs__virtual> = shim::SharedPtr::from_box(msgs as Box<dyn tr_peerMsgs__virtual>);
         // The raw pointer is derived from ret only after the object is at its final heap location (D-088, R4d-3 3).
         let msgs_ptr: *mut tr_peerMsgsImpl = ret.get_unsized() as *mut tr_peerMsgsImpl;
         // SAFETY: msgs_ptr is ret's pointee, kept alive by ret; nothing else references the object yet.
         unsafe { (*msgs_ptr).weak_this = ret.downgrade(); }
         return ret;
-//| }
     }
 }

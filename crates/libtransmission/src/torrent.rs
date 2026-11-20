@@ -489,8 +489,8 @@ impl tr_torrent {
     // UNS-07: `tr_peerMgrAddPex` for a torrent reached through `&mut`
     pub fn add_pex(&mut self, from: tr_peer_from, pex: &[tr_pex]) -> usize {
         TR_ASSERT!(!self.swarm_ptr().is_null());
-        // SAFETY: self is a live torrent with a non-null swarm (and its peer manager), reached through the only live reference; the caller holds the session thread
-        unsafe { tr_peerMgrAddPex(self as *mut tr_torrent, from, pex) }
+        // RW-15f item 4: tr_peerMgrAddPex takes the torrent by `&tr_torrent` (safe fn); self has a non-null swarm (asserted above)
+        tr_peerMgrAddPex(self, from, pex)
     }
 }
 //|
@@ -5595,7 +5595,7 @@ let now_sec = tr_time();
 //|
 //|     auto const swarm_stats = this->swarm != nullptr ? tr_swarmGetStats(this->swarm) : tr_swarm_stats{};
 // SAFETY: the swarm of a live torrent, checked non-null here (BUG-55b).
-let swarm_stats = if !self.swarm_ptr().is_null() { unsafe { tr_swarmGetStats(self.swarm_ptr() as *const tr_swarm) } } else { tr_swarm_stats::default() };
+let swarm_stats = if !self.swarm_ptr().is_null() { unsafe { tr_swarmGetStats(&*self.swarm_ptr()) } } else { tr_swarm_stats::default() };
 //|     auto const activity = this->activity();
 let activity = self.activity();
 //|     auto const idle_seconds = this->idle_seconds(now_sec);

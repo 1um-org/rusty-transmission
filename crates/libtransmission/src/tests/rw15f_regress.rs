@@ -30,7 +30,7 @@ unsafe fn run_reconnect_pulse(session: *mut tr_session) {
 // no reference to the torrent or its swarm.
 unsafe fn add_pex(tor: *mut tr_torrent, from: tr_peer_from, pex: &[tr_pex]) -> usize {
     // SAFETY: the function's contract
-    unsafe { tr_peerMgrAddPex(tor, from, pex) }
+    unsafe { tr_peerMgrAddPex(&*tor, from, pex) }
 }
 
 /// Peers of the torrent's swarm, read where the caller is (the session thread).

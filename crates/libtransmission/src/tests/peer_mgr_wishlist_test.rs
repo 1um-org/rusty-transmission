@@ -4152,13 +4152,13 @@ TEST_F!(SessionTest, a11_bug02_known_peer_from_count_after_prune, |this| {
             let addr = format!("8.8.{}.{}:51413", 1 + i / 15, 1 + i);
             let mut pex = tr_pex::new();
             pex.socket_address = crate::net::tr_socket_address::from_string(addr.as_bytes()).unwrap();
-            let n = tr_peerMgrAddPex(tor, sources[(i % 3) as usize], std::slice::from_ref(&pex));
+            let n = tr_peerMgrAddPex(&*tor, sources[(i % 3) as usize], std::slice::from_ref(&pex));
             ASSERT_EQ!(1usize, n);
         }
         let total = |s: &tr_swarm_stats| s.known_peer_from_count.iter().map(|&c| c as usize).sum::<usize>();
-        EXPECT_EQ!(45usize, total(&tr_swarmGetStats((*tor).swarm_ptr())));
+        EXPECT_EQ!(45usize, total(&tr_swarmGetStats(&*(*tor).swarm_ptr())));
         (*(*this.session_).peer_mgr_.ptr_).pulse_peer_info();
-        let after = tr_swarmGetStats((*tor).swarm_ptr());
+        let after = tr_swarmGetStats(&*(*tor).swarm_ptr());
         EXPECT_EQ!(15usize, total(&after));
         // pruning keeps entries of every source or none: no source may still count more than it holds
         for c in after.known_peer_from_count.iter() {

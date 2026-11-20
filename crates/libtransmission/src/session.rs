@@ -4181,7 +4181,7 @@ impl tr_session__DhtMediator {
 //|     {
 //|         tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex, n_pex);
             // SAFETY: tor is the non-null torrent just found in the session's torrents, on the session thread (BUG-55b).
-            unsafe { tr_peerMgrAddPex(tor, TR_PEER_FROM_DHT, pex) };
+            unsafe { tr_peerMgrAddPex(&*tor, TR_PEER_FROM_DHT, pex) };
 //|     }
         }
 //| }
@@ -4238,7 +4238,7 @@ impl tr_session__LpdMediator {
         let pex = tr_pex::new__2(socket_address, 0);
 //|     tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex, 1U);
         // SAFETY: tor is a live torrent of the session, passed by the LPD mediator on the session thread (BUG-55b).
-        unsafe { tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, std::slice::from_ref(&pex)) };
+        unsafe { tr_peerMgrAddPex(&*tor, TR_PEER_FROM_LPD, std::slice::from_ref(&pex)) };
 //|     tr_logAddDebugTor(tor, fmt::format("Found a local peer from LPD ({:s})", socket_address.display_name()));
         // [deviation: session.200]
         // SAFETY: tor is a live torrent of this session (as upstream)
@@ -8385,7 +8385,7 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
 impl tr_session {
 pub fn addIncoming(&mut self, socket: tr_peer_socket) {
     // SAFETY: peer_mgr_ is this session's live peer manager, used on the session thread (BUG-55b).
-    unsafe { tr_peerMgrAddIncoming(self.peer_mgr_.ptr_, socket) };
+    unsafe { (*self.peer_mgr_.ptr_).add_incoming(socket) };
 }
 //| void tr_session::addTorrent(tr_torrent* tor)
 //| {
