@@ -2880,6 +2880,7 @@ impl tr_torrent {
         (session, id, registered)
     }
     /// True when a torrent that was registered before a client callback is no longer in the session's table.
+    // [deviation: torrent.594] BUG-86: upstream has no such check; it reads the freed torrent after the callback (torrent.cc:488, :1857)
     fn registered_torrent_gone(reg: (*mut tr_session, tr_torrent_id_t, bool)) -> bool {
         let (session, id, registered) = reg;
         // SAFETY: session is the live session (it outlives its torrents); only the table is read
@@ -3970,6 +3971,7 @@ unsafe { tr_session::onIdleLimitHit((*this).session, this) };
     }
 }
 // [deviation: torrent.590] BUG-86: a callback above removed the torrent: nothing of it may be read any more
+// [deviation: torrent.594] BUG-86: upstream goes on reading the freed torrent here (torrent.cc:488)
 if tr_torrent::registered_torrent_gone(reg) {
     return;
 }
@@ -5230,6 +5232,7 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
         tor.verify_done_callback_ = ctor.steal_verify_done_callback();
 //|     tor->init(*ctor);
         // [deviation: torrent.590] BUG-86: `init` registers the torrent in the session before its completeness callback can run, and the callback may remove (free) it; so `init` gets a raw pointer, and a freed torrent is not returned (null instead)
+        // [deviation: torrent.594] BUG-86: user-visible outcomes when a completeness callback removes the torrent during creation (upstream returns a dangling pointer): rpcimpl.rs ~1368 torrent-add answers Error::CORRUPT_TORRENT (no TORRENT_ADDED notify); daemon.rs ~300 logs "Couldn't add torrent file" and leaves the watch file as is; session.rs ~6944/6954 the torrent is not counted in n_torrents
         let tor = Box::into_raw(tor);
         // SAFETY: tor is the live torrent just leaked from its Box; the `&mut` ends with the call
         if unsafe { (*tor).init(ctor) } {
@@ -6682,6 +6685,7 @@ impl tr_torrent {
         // SAFETY: session is live for the torrent's lifetime (upstream contract).
         unsafe { tr_session::onTorrentCompletenessChanged(session, this, completeness, was_running) };
         // [deviation: torrent.590] BUG-86: the torrent is gone: nothing of it may be read any more
+        // [deviation: torrent.594] BUG-86: upstream goes on reading the freed torrent here (torrent.cc:1857)
         if tr_torrent::registered_torrent_gone(reg) {
             return;
         }

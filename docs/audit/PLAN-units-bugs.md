@@ -540,6 +540,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Fix: each site re-resolves the torrent by id after the callback and returns when it is gone. Test: ratio, idle and completeness callbacks (and set_download_dir, idle pulse) that call tr_torrentRemove, run by `scripts/asan.sh` in the Linux container only (D-19004): heap-use-after-free before, clean after.
 - High · torrent tests, ASan · RW-15e · n · sonnet · S
 - Status: done (A85, D-8910): torrent part fixed, commits cc44e23a + 6b34de3d, evidence asan-A85-BUG86-before/after(2).log. Rests: init path (`tr_torrentNew` owns a Box) -> RW-19; `&mut self` across a removing callback in `set_files_wanted__2_queued`, compat wrappers `recheck_completeness` / `do_idle_work`, `tr_torrentSetFileDLs` -> RW-19 / BUG-55a; rpcimpl callers -> BUG-86b.
+- Status addendum: review rounds done (D-8912).
 
 ### BUG-86b rpcimpl continues on a torrent freed by a completeness callback (proposed, D-8911)
 - What: `rpcimpl.rs:962`, `:1097`, `:1128`: after `set_files_wanted_queued` (completeness callback) or the gated `set_file_dls` plus `emit_pending_signals(tor)`, `apply()` keeps using the same torrent pointer; a callback that calls tr_torrentRemove leaves it reading a freed torrent (same upstream defect as BUG-86, UB-torrent-001).

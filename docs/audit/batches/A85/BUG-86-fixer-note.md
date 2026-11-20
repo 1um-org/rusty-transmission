@@ -92,6 +92,9 @@ dir, files older than the torrent, `completeness_` forced to LEECH, `tr_torrentS
    (`Box::into_raw`) before `init`, and returns null when `init` reports gone (the torrent was removed by the callback; callers
    treat null as "not added": daemon.rs, session.rs, rpcimpl.rs:1367 already check null). No dangling pointer is returned and no
    rest is left on this path. Deviation comment (torrent.590) corrected.
+   User-visible outcomes when a completeness callback removes the torrent during creation (DEV torrent.594): rpcimpl.rs ~1368
+   torrent-add answers Error::CORRUPT_TORRENT (no TORRENT_ADDED notify); daemon.rs ~300 logs "Couldn't add torrent file" and leaves
+   the watch file as is; session.rs ~6944/6954 the torrent is not counted in n_torrents. Upstream returns a dangling pointer there.
 3. Duplicated sentence in the torrent.557 comment of `recheck_completeness_head_` removed.
 4. ci-logs/asan-A85-BUG86-before2.log: appended the heap-use-after-free trace of `bug86_set_download_dir` alone on the
    `torrent.rs` of 2f2195ec (set_download_dir torrent.rs:7407 write of `date_done_`, via tr_torrentSetDownloadDir :5437).
