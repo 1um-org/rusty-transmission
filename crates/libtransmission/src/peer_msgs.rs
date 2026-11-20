@@ -1105,8 +1105,8 @@ type ReadResult = (ReadState, usize);
 //|         void* callback_data)
 impl tr_peerMsgsImpl {
     // [deviation: peer_msgs.477] RW-15f item 6: the callback and its data come as one PeerSink
-    pub fn new(torrent_in: &mut tr_torrent, peer_info_in: PeerInfoPtr, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink) -> Box<Self> {
-        let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
+    pub fn new(torrent_in: &mut tr_torrent, peer_info_in: PeerInfoPtr, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink, weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>) -> Self {
+        let this = Self {
             client_sent_ltep_handshake_: false,
             desired_request_count_: 0,
             ut_pex_id_: 0,
@@ -1137,41 +1137,28 @@ impl tr_peerMsgsImpl {
 //|         , callback_{ callback }
 //|         , callback_data_{ callback_data }
             sink_: sink,
-            weak_this: shim::WeakPtr::new(),
-        }));
+            weak_this,
+        };
 //|     {
-        // SAFETY: this_ptr comes from Box::into_raw in this constructor and is consumed once at its end; the object stays alive until then
-        unsafe {
 //|         if (io_->supports_ltep())
-            if (*(*this_ptr).io_.get()).supports_ltep() {
 //|         {
 //|             send_ltep_handshake();
-                (*this_ptr).send_ltep_handshake();
 //|         }
-            }
 //|
 //|         protocol_send_bitfield();
-            (*this_ptr).protocol_send_bitfield();
 //|
 //|         if (session->allowsDHT() && io_->supports_dht())
-            if (*(*this_ptr).base.base.session).allowsDHT() && (*(*this_ptr).io_.get()).supports_dht() {
 //|         {
 //|             protocol_send_dht_port(session->udpPort());
-                (*this_ptr).protocol_send_dht_port((*(*this_ptr).base.base.session).udpPort());
 //|         }
-            }
 //|
 //|         io_->set_callbacks(can_read, did_write, got_error, this);
-            (*(*this_ptr).io_.get()).set_callbacks(Some(Self::can_read), Some(Self::did_write), Some(Self::got_error), this_ptr as *mut c_void);
 //|         update_desired_request_count();
-            (*this_ptr).update_desired_request_count();
 //|
 //|         update_active();
-            (*this_ptr).update_active();
 //|     }
-        }
-        // SAFETY: this_ptr came from Box::into_raw in this constructor and is consumed exactly once here
-        return unsafe { Box::from_raw(this_ptr) };
+        // the constructor body runs in create_with_sink, on the pointer derived from the final heap allocation (UNS-09b)
+        return this;
     }
 }
 //|
@@ -2648,12 +2635,20 @@ impl tr_peerMsgsImpl {
     unsafe fn reply_to_ltep_handshake(this: *mut Self) {
         (*this).send_ltep_handshake();
         if (*this).can_send_ut_pex() {
-            let this_ptr: *mut tr_peerMsgsImpl = this;
+            // UNS-09b: the timer holds a weak handle (no raw pointer outlives the peer); the call stays unsafe because
+            // send_ut_pex is a raw receiver.
+            let weak_this = (*this).weak_this.clone();
             let session = &mut *(*this).base.base.session;
             let timer = session
                 .timerMaker()
-                // SAFETY: the pointer used on the next line is owned by this peer and its timer dies with it.
-                .create__2(Box::new(move || unsafe { Self::send_ut_pex(this_ptr) }));
+                // SAFETY: the strong handle locked from weak_this keeps the peer alive for the call; the timer dies with the peer.
+                .create__2(Box::new(move || {
+                    let strong = weak_this.lock();
+                    if !strong.is_null() {
+                        // SAFETY: strong keeps the peer alive for this call; send_ut_pex is a raw receiver (D-088/D-089).
+                        unsafe { Self::send_ut_pex(strong.get_unsized() as *mut tr_peerMsgsImpl) }
+                    }
+                }));
             (*this).pex_timer_ = timer;
             (*this).pex_timer_.as_mut().unwrap().start_repeating(Self::SendPexInterval.into());
             Self::send_ut_pex(this);
@@ -5078,12 +5073,43 @@ impl dyn tr_peerMsgs__virtual {
     }
     /// RW-15f item 6: the body of `create` (moved here unchanged), for either sink.
     fn create_with_sink(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
-        let msgs: Box<tr_peerMsgsImpl> = tr_peerMsgsImpl::new(torrent, peer_info, io, peer_id, sink);
-        let ret: shim::SharedPtr<dyn tr_peerMsgs__virtual> = shim::SharedPtr::from_box(msgs as Box<dyn tr_peerMsgs__virtual>);
+        // weak_this is set while the object is built (`Arc::new_cyclic`, as peer_io.rs create; UNS-09b)
+        let ret: shim::SharedPtr<dyn tr_peerMsgs__virtual> = shim::SharedPtr::from_box_cyclic(|weak_this| {
+            let msgs = tr_peerMsgsImpl::new(torrent, peer_info, io, peer_id, sink, weak_this.clone());
+            Box::new(msgs) as Box<dyn tr_peerMsgs__virtual>
+        });
         // The raw pointer is derived from ret only after the object is at its final heap location (D-088, R4d-3 3).
-        let msgs_ptr: *mut tr_peerMsgsImpl = ret.get_unsized() as *mut tr_peerMsgsImpl;
-        // SAFETY: msgs_ptr is ret's pointee, kept alive by ret; nothing else references the object yet.
-        unsafe { (*msgs_ptr).weak_this = ret.downgrade(); }
+        let this_ptr: *mut tr_peerMsgsImpl = ret.get_unsized() as *mut tr_peerMsgsImpl;
+        // SAFETY: this_ptr is ret's pointee at its final heap address, kept alive by ret; nothing else references the object yet
+        unsafe {
+        // C++: if (io_->supports_ltep())
+            if (*(*this_ptr).io_.get()).supports_ltep() {
+        // C++: {
+        // C++: send_ltep_handshake();
+                (*this_ptr).send_ltep_handshake();
+        // C++: }
+            }
+
+        // C++: protocol_send_bitfield();
+            (*this_ptr).protocol_send_bitfield();
+
+        // C++: if (session->allowsDHT() && io_->supports_dht())
+            if (*(*this_ptr).base.base.session).allowsDHT() && (*(*this_ptr).io_.get()).supports_dht() {
+        // C++: {
+        // C++: protocol_send_dht_port(session->udpPort());
+                (*this_ptr).protocol_send_dht_port((*(*this_ptr).base.base.session).udpPort());
+        // C++: }
+            }
+
+        // C++: io_->set_callbacks(can_read, did_write, got_error, this);
+            (*(*this_ptr).io_.get()).set_callbacks(Some(tr_peerMsgsImpl::can_read), Some(tr_peerMsgsImpl::did_write), Some(tr_peerMsgsImpl::got_error), this_ptr as *mut c_void);
+        // C++: update_desired_request_count();
+            (*this_ptr).update_desired_request_count();
+
+        // C++: update_active();
+            (*this_ptr).update_active();
+        // C++: }
+        }
         return ret;
     }
 }
