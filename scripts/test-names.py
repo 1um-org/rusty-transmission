@@ -24,6 +24,11 @@ Policy:
 - unresolved: shim/strings.rs write_tests re-run the test binary as a child (--exact b11_child)
   that prints "test ...b11_child ... " and process::exit()s; the parent's "ok" lands on the
   child's line, so the two parent names have no status of their own. Present, not ok.
+- A line "ok     Running ..." (status then header) counts as status plus header; the header applies
+  after the current binary's "test result:" line.
+- Doc-test ordinals: doc-tests of one item that share a name after "(line N)" is dropped get "#n" by log
+  order; if the log order changes, two doc-tests of one item may pair wrongly (a NOT-OK warning at most,
+  no rc effect). Remove plus add on the same item is not detectable by a name check.
 - A glued status ("rpc.rs:280ok") only counts after a digit, ], * or ) and a standalone FAILED
   line before the next "test " line overrides it. A key with any FAILED is never ok.
 
@@ -35,6 +40,8 @@ import sys
 
 NAME_RE = re.compile(r"^test (.+?) \.\.\. (.*)$")
 STATUS_RE = re.compile(r"^(ok|FAILED|ignored(?:, .*)?|bench:.*)$")
+# A status directly followed by a header on one line: "ok     Running unittests src/lib.rs (...)".
+STATUS_HDR_RE = re.compile(r"^(ok|FAILED|ignored\S*)\s+(?:Running|Doc-tests) ")
 # A partial stderr line can end right where the status was written: "...280ok", "[2026ok".
 GLUED_RE = re.compile(r"[0-9\]*)](ok|FAILED)$")
 RESULT_RE = re.compile(r"^\s*test result: \S+\. (\d+) passed; (\d+) failed; (\d+) ignored;")
@@ -85,8 +92,13 @@ def parse(path):
                 name, rest = m.group(1), m.group(2).rstrip()
                 rec = [label, name, []]
                 recs.append(rec)
+                sh = STATUS_HDR_RE.match(rest)
                 if STATUS_RE.match(rest):
                     rec[2].append(short(rest))
+                elif sh:
+                    rec[2].append(short(sh.group(1)))
+                    # the header belongs to the next binary: applies after this one's result line
+                    pending = label_of(rm) if rm else "Doc-tests " + dm.group(1)
                 else:
                     g = GLUED_RE.search(rest)
                     if g:
@@ -98,9 +110,15 @@ def parse(path):
                             pending = label_of(rm)
                 continue
             st = line.strip()
+            hdr_done = False
             if stack:
                 g = GLUED_RE.search(line)
-                if STATUS_RE.match(st):
+                sh = STATUS_HDR_RE.match(st)
+                if sh:
+                    stack.pop()[2].append(short(sh.group(1)))
+                    pending = label_of(rm) if rm else "Doc-tests " + dm.group(1)
+                    hdr_done = True
+                elif STATUS_RE.match(st):
                     stack.pop()[2].append(short(st))
                 elif g:
                     last = stack.pop()
@@ -112,7 +130,7 @@ def parse(path):
             elif st == "FAILED" and last is not None:
                 last[2].append("FAILED")
                 last = None
-            if rm or dm:
+            if (rm or dm) and not hdr_done:
                 new = label_of(rm) if rm else "Doc-tests " + dm.group(1)
                 if stack:
                     pending = new
@@ -229,6 +247,16 @@ def self_test():
     check(final(get(r, "t::bad")) == "FAILED", "FAILED status on later line")
     check(final(get(r, "t::glued_then_failed")) == "FAILED", "bare FAILED overrides glued ok")
     check(final(get(r, "t::under_ok")) == "unresolved", "_ok / .is_ok text is not a status")
+    # fixture cut from ci-A78f.log:70-86 (+2 names); "ok     Running unittests ..." on one line
+    r, res = parse(os.path.join(d, "status-header.log"))
+    lr = "difftest/lib_regress [tests/lib_regress.rs]"
+    lt = "libtransmission/libtransmission [unittests src/lib.rs]"
+    check(final(r.get((lr, "tr_strpercent_nan_prints_like_fmt"), [])) == "ok",
+          "status followed by header on one line: ok in lib_regress")
+    check(final(r.get((lt, "tests::after_header_one"), [])) == "ok" and
+          final(r.get((lt, "tests::after_header_two"), [])) == "ok",
+          "tests after the glued header belong to libtransmission")
+    check(check_counts(r, res)[0] == [], "status-header fixture counts match")
     r, _ = parse(os.path.join(d, "spaces.log"))
     check(final(get(r, "shim::conc::tests::broken_promise - should panic")) == "ok", "should_panic name with spaces")
     check(final(get(r, "crates/x/src/a.rs - a::b - compile fail #1")) == "ok", "doc-test name with spaces")

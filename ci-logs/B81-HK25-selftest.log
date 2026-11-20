@@ -8,6 +8,9 @@ PASS no status stays unresolved
 PASS FAILED status on later line
 PASS bare FAILED overrides glued ok
 PASS _ok / .is_ok text is not a status
+PASS status followed by header on one line: ok in lib_regress
+PASS tests after the glued header belong to libtransmission
+PASS status-header fixture counts match
 PASS should_panic name with spaces
 PASS doc-test name with spaces
 PASS same name in two binaries stays separate
