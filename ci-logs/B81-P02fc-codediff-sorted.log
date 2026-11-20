@@ -1,8 +1,6 @@
 added non-comment lines (git diff -U0 port):      480  removed:      480
 sorted added == sorted removed (whitespace-trimmed): True
 whole file non-comment lines, sorted: port 2149 head 2149 EQUAL
-
---- moved items (script target/sched/b81/B81-P02fc/moved.py, longest in-order run of item signatures, port vs head) ---
 items compared (non-test part): 188 ; items outside the longest in-order run (= moved whole items):
   moved:  | enum ParseFlags
   moved:  | struct MemoryStream

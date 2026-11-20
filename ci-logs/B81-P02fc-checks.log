@@ -1,12 +1,10 @@
-clippy_rc=0
+== clippy
     Checking libtransmission v0.1.0 (/src/B81-P02fc/crates/libtransmission)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.10s
-fmt_rc=0
-checked 1806 DEV rows, 289 WITHDRAWN, active 1517, findings 0
-  a-id/dup/withdrawn: 0
-  b-category: 0
-  c-anchor: 0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.55s
+== fmt
+rc=0
+== devcheck
   d-orphan-tag: 0
   e-locator: 0
   f-reason: 0
-devcheck_rc=0
+rc=0

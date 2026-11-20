@@ -275,6 +275,7 @@
 +        Self::new()
 +    }
 +}
++
 +#[derive(Clone, Copy, Debug)]
 +struct ParseError {
 +    code: ParseErrorCode,
@@ -888,8 +889,6 @@
 +            max_decimal_places: K_DEFAULT_MAX_DECIMAL_PLACES,
 +            has_root: false,
 +            indent,
-+        }
-+    }
 +
 +    fn put_all(&mut self, bytes: &[u8]) {
 +        for &b in bytes {
@@ -1008,6 +1007,7 @@
 +        if pretty && (level.in_array || is_name) {
 +            self.os.Put(b'\n');
 +            self.write_indent();
++        }
 +        if is_name {
 +            debug_assert!(is_string, "object member name must be a string");
 +        }
@@ -1021,6 +1021,7 @@
 +            self.os.Flush();
 +        }
 +        ret
++    }
 -writer_impl!(Writer);
 +struct WriterBase<'a, OS: OutputStream> {
 +    os: &'a mut OS,

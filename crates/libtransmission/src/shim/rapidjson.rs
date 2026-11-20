@@ -3454,12 +3454,12 @@ pub trait Handler {
 //|         s.Take();
 //| }
 //|
-// [no-equivalent: SkipWhitespace (stream and pointer overloads): Rust in Reader::skip_ws (reader.h section, GenericReader part below; the impl block cannot be split)]
 //| inline const char* SkipWhitespace(const char* p, const char* end) {
 //|     while (p != end && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t'))
 //|         ++p;
 //|     return p;
 //| }
+// [no-equivalent: SkipWhitespace (stream and pointer overloads): Rust in Reader::skip_ws (reader.h section, GenericReader part below; the impl block cannot be split)]
 //|
 //| #ifdef RAPIDJSON_SSE42
 //| //! Skip whitespace with SSE 4.2 pcmpistrm instruction, testing 16 8-byte characters at once.
@@ -3719,7 +3719,7 @@ pub trait Handler {
 //|     \tparam StackAllocator Allocator type for stack.
 //| */
 // [no-equivalent: SIMD (SSE2, SSE4.2, NEON) SkipWhitespace overloads and their specialisations, GenericReader doc]
-// [gap: Rust-only] Default: the Rust trait for Reader::new (C has the one constructor, reader.h 541-548)
+// [gap: Rust-only] Default: the Rust trait for Reader::new (C has the one constructor, reader.h 547-548, 543-548 with its doc)
 impl Default for Reader {
     fn default() -> Self {
         Self::new()
@@ -3733,6 +3733,7 @@ struct ParseError {
     code: ParseErrorCode,
     offset: usize,
 }
+
 type Res<T = ()> = Result<T, ParseError>;
 
 //| template <typename SourceEncoding, typename TargetEncoding, typename StackAllocator = CrtAllocator>
@@ -3843,7 +3844,7 @@ impl Reader {
     ) -> bool {
         self.parse(is, handler, flags)
     }
-    // [gap: ports the body of Parse (reader.h 566-596): the Rust returns Result and `parse` records the code and offset]
+    // [gap: ports the body of Parse (reader.h 566-590): the Rust returns Result and `parse` records the code and offset]
     fn parse_inner<H: Handler>(
         &mut self,
         is: &mut AutoUTFInputStream<'_>,
@@ -5936,7 +5937,7 @@ fn is_digit(c: u32) -> bool {
     (0x30..=0x39).contains(&c)
 }
 
-// [gap: struct Number holds the locals of C ParseNumber (reader.h 1480-1489, 1551: d, i, i64, use64bit, useDouble, significandDigit, minus)]
+// [gap: struct Number holds the locals of C ParseNumber (reader.h 1480-1490, 1551: d, i, i64, use64bit, useDouble, significandDigit, minus)]
 /// What `parse_number` has read: the sign and the value in the narrowest form that holds it (`i`, `i64v`, `d`).
 struct Number {
     minus: bool,
@@ -5948,7 +5949,7 @@ struct Number {
     significand_digit: i32,
 }
 
-// [gap: impl Number: emit is the dispatch at the end of C ParseNumber (reader.h 1683-1745): Double, Int64/Uint64, Int/Uint]
+// [gap: impl Number: emit is the dispatch at the end of C ParseNumber (reader.h 1683-1747): Double, Int64/Uint64, Int/Uint]
 impl Number {
     /// Hands the number to `handler` as `Double` (scaled by `10^p`), `Int64`/`Uint64` or `Int`/`Uint`.
     fn emit<H: Handler>(mut self, handler: &mut H, p: i32, start_offset: usize) -> Res {
@@ -8225,13 +8226,13 @@ impl<'a, OS: OutputStream> WriterBase<'a, OS> {
                 self.os.Put(b',');
             } else {
                 self.os.Put(b':');
-                // [gap: PrettyPrefix, prettywriter.h 217 and 233: Put(' ') after the comma or colon]
+                // [gap: PrettyPrefix, prettywriter.h 233: Put(' ') after the colon; 217, the space after the comma of kFormatSingleLineArray, is not ported]
                 if pretty {
                     self.os.Put(b' ');
                 }
             }
         }
-        // [gap: PrettyPrefix, prettywriter.h 221-222 and 237-240: Put('\n') and WriteIndent before an array element or an object name]
+        // [gap: PrettyPrefix, prettywriter.h 221-222, 229 and 237-240: Put('\n') and WriteIndent before an array element or an object name]
         if pretty && (level.in_array || is_name) {
             self.os.Put(b'\n');
             self.write_indent();

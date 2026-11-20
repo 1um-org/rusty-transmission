@@ -5,22 +5,22 @@ Unit PORT-02f, branch B81-P02fc, file `crates/libtransmission/src/shim/rapidjson
 ## What changed
 `rapidjson.rs` now has 16 `//@ upstream:` sections, one per rapidjson header the Rust ports from. Every line of each header is either a `//|` line directly above its Rust counterpart or a `//|` block followed by `// [no-equivalent: <reason>]`. Rust with no C counterpart carries `// [gap: Rust-only] <reason>`, or `// [gap: <item> ports <C lines>]` where the Rust ports C lines that stand elsewhere (WriterBase::new, write_indent, the pretty branches of prefix and end, struct DigitGen, push, integral, trim_zeros, struct Number, impl Number, parse_inner, ParseError). C lines whose Rust sits in another section or item are no-equivalent with `Rust in <item> (<section>)` in the reason (no `[ported: ...]` notes remain). line-check accepts the file: 16 sections, rc 0.
 
-Section order = file order. Counts are C lines: mapped (directly above a Rust item) / no-equivalent (including those whose Rust is in another item, named in the tag).
+Section order = file order. Counts are C lines, recounted by the rule "a C line is mapped only if its next non-blank, non-note line is Rust code or a `[gap: ...]` tag of that Rust"; every other C line is no-equivalent (including those whose Rust is in another item, named in the tag).
 
 | header | mapped | no-equivalent |
 |---|---|---|
 | rapidjson.h | 1 | 740 |
 | error/error.h | 27 | 258 |
 | error/en.h | 29 | 147 |
-| memorystream.h | 16 | 55 |
+| memorystream.h | 15 | 56 |
 | encodings.h | 45 | 671 |
-| encodedstream.h | 69 | 230 |
+| encodedstream.h | 67 | 232 |
 | internal/pow10.h | 27 | 28 |
 | internal/strtod.h | 19 | 274 |
-| reader.h | 678 | 1568 |
+| reader.h | 674 | 1572 |
 | internal/ieee754.h | 0 | 78 |
-| internal/diyfp.h | 164 | 97 |
-| internal/dtoa.h | 177 | 72 |
+| internal/diyfp.h | 163 | 98 |
+| internal/dtoa.h | 176 | 73 |
 | stream.h | 5 | 218 |
 | stringbuffer.h | 4 | 117 |
 | writer.h | 314 | 407 |
@@ -31,7 +31,7 @@ Notes per header:
 - ieee754.h: class Double is not ported as such; the Rust uses plain float code (`== 0.0`, `is_sign_negative`) and the DP_* constants in the diyfp.h section. All 78 lines are no-equivalent.
 - writer.h and prettywriter.h share `WriterBase`, `JsonOut` and `writer_impl!`: the Handler methods of PrettyWriter (prettywriter.h 89-205), PrettyPrefix and WriteIndent (206-259) are no-equivalent tags that name the Rust (`writer_impl!`, `WriterBase::prefix`, `end`, `write_indent`); the pretty branches in `WriterBase::prefix` and `end` and `write_indent` carry `[gap: ...]` tags naming the prettywriter.h lines they port.
 - error.h: `ParseResult` (error.h 91-141) is the Rust `ParseError` (code and offset), placed before `impl Reader` in the reader.h section with a gap tag naming error.h 106-141.
-- reader.h: C 566-597 (body of Parse) is no-equivalent with `Rust in Reader::parse_inner`; `parse_inner` carries the gap tag; the kParseCommentsFlag lines of SkipWhitespaceAndComments are no-equivalent (skip_ws skips whitespace only).
+- reader.h: C 566-590 (body of Parse) is no-equivalent with `Rust in Reader::parse_inner`; `parse_inner` carries the gap tag; the kParseCommentsFlag lines of SkipWhitespaceAndComments are no-equivalent (skip_ws skips whitespace only).
 - **itoa.h is not ported**: `WriterBase::write_int` uses `to_string`. No section for it; the C lines WriteInt, WriteUint, WriteInt64, WriteUint64 are mapped above `write_int`, with a plain note.
 
 ## Moved items (whole items, byte-identical, forced by the C order)
