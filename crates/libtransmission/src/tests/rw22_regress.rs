@@ -367,7 +367,8 @@ TEST_F!(Rw22Test, GoldenTorrent, |this| {
 });
 
 // torrent-get with ids "recently-active" and no usable fields: the error carries the `removed` list the handler had built
-// (JSON-RPC `error.data.result`, Tr4 `arguments`)
+// (JSON-RPC `error.data.result`, Tr4 `arguments`). On the JSON-RPC path the id is the snake form "recently_active"
+// (kebab is converted only on the legacy Tr4 path); the kebab-id JSON-RPC cases below pin that it matches nothing.
 const RECENTLY_ACTIVE: &[(&str, &str)] = &[
     (
         r#"{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":"recently-active"},"id":40}"#,
@@ -384,6 +385,14 @@ const RECENTLY_ACTIVE: &[(&str, &str)] = &[
     (
         r#"{"method":"torrent-get","arguments":{"ids":"recently-active","fields":[]},"tag":43}"#,
         r#"{"arguments":{"removed":[1]},"result":"no fields specified","tag":43}"#,
+    ),
+    (
+        r#"{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":"recently_active"},"id":45}"#,
+        r#"{"error":{"code":-32602,"data":{"error_string":"no fields specified","result":{"removed":[1]}},"message":"Invalid params"},"id":45,"jsonrpc":"2.0"}"#,
+    ),
+    (
+        r#"{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":"recently_active","fields":["no_such_field"]},"id":46}"#,
+        r#"{"error":{"code":-32602,"data":{"error_string":"no fields specified","result":{"removed":[1]}},"message":"Invalid params"},"id":46,"jsonrpc":"2.0"}"#,
     ),
     (
         r#"{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":[999]},"id":44}"#,
