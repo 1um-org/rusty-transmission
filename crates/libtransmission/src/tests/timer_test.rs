@@ -833,18 +833,52 @@ TEST_F!(TimerTest, RW31_timerSetFromInsideCallback, |this| {
             calls.set(calls.get() + 1);
             log.borrow_mut().push("a");
             if calls.get() == 1 {
-                b.borrow_mut().start_single_shot(milliseconds(20));
+                // C77: timing scaled 10x (was 20 ms and 50 ms). The order breaks only if a1 runs later than a2's deadline minus
+                // b's delay: tolerated lateness 500 - 200 = 300 ms (was 30 ms); measured max 84.4 ms (ci-logs/C69-timer-compare.txt).
+                // Reasoning: target/sched/c77-1c-analysis.md (a2 is re-armed at the scheduled time + interval, b at now + delay).
+                b.borrow_mut().start_single_shot(milliseconds(200));
             } else {
                 // the repeating timer stops itself from its own callback
                 aw.upgrade().unwrap().borrow_mut().stop();
             }
         }));
     }
-    a.borrow_mut().start_repeating(milliseconds(50));
+    a.borrow_mut().start_repeating(milliseconds(500));
     waitFor__3(this.evbase_.get(), &mut || log.borrow().len() >= 3, milliseconds(5000));
     this.sleepMsec(milliseconds(150));
-    // a at 50 ms, b 20 ms later, a again at 100 ms and then stopped
+    // a at 500 ms, b 200 ms later, a again at 1000 ms and then stopped
     EXPECT_EQ!(vec!["a", "b", "a"], log.borrow().clone());
+    EXPECT_EQ!(2usize, calls.get());
+});
+
+// C77, DEV timer_ev.005: a relative timer armed inside a callback counts from the current time, not from the loop's cached wake time
+// (libevent). a repeats every 100 ms; its first callback takes 80 ms and then arms b for 40 ms. Bridge: b is due >= 120 ms after the
+// callback began, a2 is due 100 ms after a1's deadline, so a2 comes first whatever the load (libevent: b at wake + 40 ms, a, b, a).
+// Margin: a2 = T0 + 200 (or, if a1 ran > 100 ms late, fire's now + 100); b = callback start + 120 >= fire's now + 120. Either way b is
+// >= 20 ms after a2, and more lateness only moves b further out.
+TEST_F!(TimerTest, RW31_timerArmedInCallbackUsesCurrentTime, |this| {
+    let mut maker = EvTimerMaker::new(this.evbase_.get());
+    let log: Rw31Log = Default::default();
+    let b = std::rc::Rc::new(std::cell::RefCell::new(rw31_timer(&mut maker, &log, "b")));
+    let a = std::rc::Rc::new(std::cell::RefCell::new(maker.create().unwrap()));
+    let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    {
+        let (b, log, calls, aw) = (b.clone(), log.clone(), calls.clone(), std::rc::Rc::downgrade(&a));
+        a.borrow_mut().set_callback(Box::new(move || {
+            calls.set(calls.get() + 1);
+            log.borrow_mut().push("a");
+            if calls.get() == 1 {
+                std::thread::sleep(std::time::Duration::from_millis(80));
+                b.borrow_mut().start_single_shot(milliseconds(40));
+            } else {
+                aw.upgrade().unwrap().borrow_mut().stop();
+            }
+        }));
+    }
+    a.borrow_mut().start_repeating(milliseconds(100));
+    waitFor__3(this.evbase_.get(), &mut || log.borrow().len() >= 3, milliseconds(5000));
+    this.sleepMsec(milliseconds(150));
+    EXPECT_EQ!(vec!["a", "a", "b"], log.borrow().clone());
     EXPECT_EQ!(2usize, calls.get());
 });
 
