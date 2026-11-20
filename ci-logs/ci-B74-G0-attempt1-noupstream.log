@@ -1,0 +1,167 @@
+# G0 B74 at 4733137c 2026-11-20T05:11:26Z
+# uptime at start:  2:11  up 79 days, 12:57, 4 users, load averages: 7.04 8.12 8.20
+/dev/disk3s1s1   460Gi    15Gi    96Gi    14%    459k  1.0G    0%   /
+# base: ci-logs/ci-A73-B82.log (1495/0/12, unsafe 1866)
+
+==> [a] cargo fmt --all --check
+
+==> [b] cargo build --workspace --all-targets
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+error: failed to run custom build command for `tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/tr-miniupnpc-sys/5438d2cc8bb951dc/out/build_script_build` (exit status: 101)
+  --- stdout
+  cargo:rerun-if-changed=/w/crates/tr-miniupnpc-sys/../../upstream/third-party/miniupnp/miniupnpc/miniupnpcstrings.h.cmake
+
+  --- stderr
+
+  thread 'main' (40) panicked at crates/tr-miniupnpc-sys/build.rs:37:10:
+  read miniupnpcstrings.h.cmake: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+warning: build failed, waiting for other jobs to finish...
+warning: tr-libutp-sys@0.1.0: cc1plus: fatal error: /w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_api.cpp: No such file or directory
+warning: tr-libutp-sys@0.1.0: compilation terminated.
+error: failed to run custom build command for `tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/tr-libutp-sys/722e1e944600faaf/out/build_script_build` (exit status: 1)
+  --- stdout
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_api.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_callbacks.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_hash.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_internal.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_packedsockaddr.cpp
+  cargo:rerun-if-changed=/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_utils.cpp
+  cargo:rerun-if-env-changed=CC_FORCE_DISABLE
+  CC_FORCE_DISABLE = None
+  cargo:rerun-if-env-changed=CXX_aarch64-unknown-linux-gnu
+  CXX_aarch64-unknown-linux-gnu = None
+  cargo:rerun-if-env-changed=CXX_aarch64_unknown_linux_gnu
+  CXX_aarch64_unknown_linux_gnu = None
+  cargo:rerun-if-env-changed=HOST_CXX
+  HOST_CXX = None
+  cargo:rerun-if-env-changed=CXX
+  CXX = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:rerun-if-env-changed=CPATH
+  cargo:rerun-if-env-changed=C_INCLUDE_PATH
+  cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=COMPILER_PATH
+  cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+  cargo:rerun-if-env-changed=GCC_EXEC_PREFIX
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CXXFLAGS
+  CXXFLAGS = None
+  cargo:rerun-if-env-changed=HOST_CXXFLAGS
+  HOST_CXXFLAGS = None
+  cargo:rerun-if-env-changed=CXXFLAGS_aarch64_unknown_linux_gnu
+  CXXFLAGS_aarch64_unknown_linux_gnu = None
+  cargo:rerun-if-env-changed=CXXFLAGS_aarch64-unknown-linux-gnu
+  CXXFLAGS_aarch64-unknown-linux-gnu = None
+  CXXFLAGS = None
+  HOST_CXXFLAGS = None
+  CXXFLAGS_aarch64_unknown_linux_gnu = None
+  CXXFLAGS_aarch64-unknown-linux-gnu = None
+  cargo:warning=cc1plus: fatal error: /w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_api.cpp: No such file or directory
+  cargo:warning=compilation terminated.
+
+  --- stderr
+
+
+  error occurred in cc-rs: command did not execute successfully (status code exit status: 1): "c++" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-gdwarf-4" "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" "-std=c++17" "-I" "/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/include/libutp" "-I" "/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/include" "-w" "-DPOSIX" "-o" "/w/target/linux/debug/build/tr-libutp-sys/18263a1c99d1cd18/out/6e8ae2d409e486f5-utp_api.o" "-c" "/w/crates/tr-libutp-sys/../../upstream/third-party/libutp/utp_api.cpp"
+
+
+warning: tr-dht-sys@0.1.0: cc1: fatal error: /w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.c: No such file or directory
+warning: tr-dht-sys@0.1.0: compilation terminated.
+error: failed to run custom build command for `tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/tr-dht-sys/d187bfaa07432a63/out/build_script_build` (exit status: 1)
+  --- stdout
+  cargo:rerun-if-changed=/w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.c
+  cargo:rerun-if-changed=/w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.h
+  cargo:rerun-if-env-changed=CC_FORCE_DISABLE
+  CC_FORCE_DISABLE = None
+  cargo:rerun-if-env-changed=CC_aarch64-unknown-linux-gnu
+  CC_aarch64-unknown-linux-gnu = None
+  cargo:rerun-if-env-changed=CC_aarch64_unknown_linux_gnu
+  CC_aarch64_unknown_linux_gnu = None
+  cargo:rerun-if-env-changed=HOST_CC
+  HOST_CC = None
+  cargo:rerun-if-env-changed=CC
+  CC = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:rerun-if-env-changed=CPATH
+  cargo:rerun-if-env-changed=C_INCLUDE_PATH
+  cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=COMPILER_PATH
+  cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+  cargo:rerun-if-env-changed=GCC_EXEC_PREFIX
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CFLAGS
+  CFLAGS = None
+  cargo:rerun-if-env-changed=HOST_CFLAGS
+  HOST_CFLAGS = None
+  cargo:rerun-if-env-changed=CFLAGS_aarch64_unknown_linux_gnu
+  CFLAGS_aarch64_unknown_linux_gnu = None
+  cargo:rerun-if-env-changed=CFLAGS_aarch64-unknown-linux-gnu
+  CFLAGS_aarch64-unknown-linux-gnu = None
+  CFLAGS = None
+  HOST_CFLAGS = None
+  CFLAGS_aarch64_unknown_linux_gnu = None
+  CFLAGS_aarch64-unknown-linux-gnu = None
+  cargo:warning=cc1: fatal error: /w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.c: No such file or directory
+  cargo:warning=compilation terminated.
+
+  --- stderr
+
+
+  error occurred in cc-rs: command did not execute successfully (status code exit status: 1): "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-fPIC" "-g" "-gdwarf-4" "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" "-std=c11" "-I" "/w/crates/tr-dht-sys/../../upstream/third-party/dht" "-w" "-o" "/w/target/linux/debug/build/tr-dht-sys/3f14c82e3617c20f/out/d8f0da73e146ea5b-dht.o" "-c" "/w/crates/tr-dht-sys/../../upstream/third-party/dht/dht.c"
+
+
+error: failed to run custom build command for `tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/tr-libevent-sys/15c48f7801257223/out/build_script_build` (exit status: 101)
+  --- stdout
+  CMAKE_TOOLCHAIN_FILE_aarch64-unknown-linux-gnu = None
+  CMAKE_TOOLCHAIN_FILE_aarch64_unknown_linux_gnu = None
+  HOST_CMAKE_TOOLCHAIN_FILE = None
+  CMAKE_TOOLCHAIN_FILE = None
+  CMAKE_GENERATOR_aarch64-unknown-linux-gnu = None
+  CMAKE_GENERATOR_aarch64_unknown_linux_gnu = None
+  HOST_CMAKE_GENERATOR = None
+  CMAKE_GENERATOR = None
+  detected home dir change, cleaning out entire build directory
+  CMAKE_PREFIX_PATH_aarch64-unknown-linux-gnu = None
+  CMAKE_PREFIX_PATH_aarch64_unknown_linux_gnu = None
+  HOST_CMAKE_PREFIX_PATH = None
+  CMAKE_PREFIX_PATH = None
+  CMAKE_aarch64-unknown-linux-gnu = None
+  CMAKE_aarch64_unknown_linux_gnu = None
+  HOST_CMAKE = None
+  CMAKE = None
+
+  --- stderr
+  running: cd "/w/target/linux/debug/build/tr-libevent-sys/23c29a2db1054cca/out/build" && CMAKE_PREFIX_PATH="" LC_ALL="C" "cmake" "/w/crates/tr-libevent-sys/../../upstream/third-party/libevent" "-B" "/w/target/linux/debug/build/tr-libevent-sys/23c29a2db1054cca/out/build" "-DEVENT__DISABLE_OPENSSL=ON" "-DEVENT__DISABLE_MBEDTLS=ON" "-DEVENT__DISABLE_BENCHMARK=ON" "-DEVENT__DISABLE_TESTS=ON" "-DEVENT__DISABLE_REGRESS=ON" "-DEVENT__DISABLE_SAMPLES=ON" "-DEVENT__LIBRARY_TYPE=STATIC" "-DCMAKE_INSTALL_PREFIX=/w/target/linux/debug/build/tr-libevent-sys/23c29a2db1054cca/out" "-DCMAKE_C_FLAGS= -ffunction-sections -fdata-sections -fPIC -w" "-DCMAKE_C_COMPILER=/usr/bin/cc" "-DCMAKE_CXX_FLAGS= -ffunction-sections -fdata-sections -fPIC -w" "-DCMAKE_CXX_COMPILER=/usr/bin/c++" "-DCMAKE_ASM_FLAGS= -ffunction-sections -fdata-sections -fPIC -w" "-DCMAKE_ASM_COMPILER=/usr/bin/cc" "-DCMAKE_BUILD_TYPE=Release"
+  CMake Error: The source directory "/w/upstream/third-party/libevent" does not exist.
+  Specify --help for usage, or press the help button on the CMake GUI.
+
+  thread 'main' (42) panicked at /w/vendor/cmake/src/lib.rs:1132:5:
+
+  command did not execute successfully, got: exit status: 1
+
+  build script failed, must exit now
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace

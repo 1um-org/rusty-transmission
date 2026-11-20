@@ -1,0 +1,463 @@
+ 2:20  up 79 days, 13:06, 4 users, load averages: 18.95 21.91 17.56
+05:20:31 # commit=4733137c74fec1966127f11eaf4bee03ab0b67d4 dirty=clean source-hash=4f77c18aac2976a6cbe08551fc86a8a7086f6188373f8e42280174ad7e238808
+05:20:31 # docker-ci platforms=linux/arm64 linux/amd64 repo=rusty-transmission/transmission git=4733137c host=arm64
+05:20:32 == linux/arm64: build (commit=4733137c74fec1966127f11eaf4bee03ab0b67d4 source-hash=4f77c18aac2976a6cbe08551fc86a8a7086f6188373f8e42280174ad7e238808)
+== building linux/arm64 -> rusty-transmission/transmission:arm64 (log: ci-logs/docker-build-p5-arm64.log)
+docker-build: commit=4733137c74fec1966127f11eaf4bee03ab0b67d4 dirty=clean
+rusty-transmission/transmission:arm64 id=sha256:e5ba11aa76037b9e18389d688ceb917b3b6bbe7ba62985db35a5e62b21e62080 size=125801665 bytes (125.8 MB) build=35s
+latest -> rusty-transmission/transmission:arm64 (host-native arm64)
+05:21:08 image rusty-transmission/transmission:arm64 label-commit=4733137c74fec1966127f11eaf4bee03ab0b67d4 head=4733137c74fec1966127f11eaf4bee03ab0b67d4 image-source-hash=4f77c18aac2976a6cbe08551fc86a8a7086f6188373f8e42280174ad7e238808 host-source-hash=4f77c18aac2976a6cbe08551fc86a8a7086f6188373f8e42280174ad7e238808
+05:21:08 == linux/arm64: smoke
+05:21:08 # docker-smoke image=rusty-transmission/transmission:arm64 platform=linux/arm64 run=02210882974 git=4733137c
+05:21:08 # image id sha256:e5ba11aa7603 size 125801665 bytes; host arm64
+05:21:09 STEP 1 non-root user, architecture
+05:21:09 image Config.User=1000:1000 Architecture=arm64
+05:21:09 ok: docker run IMAGE id -> uid=1000 gid=1000
+05:21:09 ok: Config.User is 1000:1000
+05:21:10 ok: image architecture arm64 equals PLATFORM linux/arm64
+05:21:10 ok: uname -m inside the container: aarch64
+05:21:10 STEP 1b CycloneDX SBOM: file, label, content
+05:21:10 ok: label org.rusty-transmission.sbom-file=/usr/share/doc/transmission/sbom.cdx.json
+05:21:10 ok: SBOM file exists in the image (50121 bytes)
+05:21:10 ok: SBOM is CycloneDX 1.5 JSON
+05:21:10 ok: SBOM lists daemon and a dependency crate (libc)
+05:21:10 SBOM components: 30 Rust crates (incl. workspace), 105 Debian packages
+05:21:10 ok: SBOM component count plausible (crates >= 10, Debian packages >= 10)
+05:21:10 ok: all bom-refs are unique (keyed by package id)
+05:21:10 STEP 2 fresh run with /config /downloads /watch becomes healthy
+05:21:16 p5-smoke-02210882974-main healthy after ~6 s
+05:21:16 ok: step 2: healthy
+05:21:16 ok: running container: id -u = 1000
+05:21:16 ok: PID 1 (entrypoint/daemon) owned by uid 1000
+05:21:16 ok: settings.json written to /config
+05:21:16 STEP 3 web UI
+OK   GET http://p5-smoke-02210882974-main:9091/transmission/web/ -> 200 text/html (3715 bytes)
+OK   index.html is Transmission's web interface
+OK   index.html equals upstream/web/public_html/index.html
+OK   index.html references a JS asset
+OK   GET http://p5-smoke-02210882974-main:9091/transmission/web/transmission-app.js -> 200 application/javascript (113029 bytes)
+OK   JS content-type is 'application/javascript'
+OK   transmission-app.js equals upstream
+05:21:17 ok: step 3: web UI index.html and a JS asset served (200)
+05:21:17 STEP 4 transmission-remote
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+Sum:                 None                  0.0       0.0
+05:21:17 ok: in container: -l answers
+VERSION
+  Daemon version: 4.1.4 (0)
+  RPC version: 19
+  RPC minimum version: 14
+
+CONFIG
+  Configuration directory: /config
+  Download directory: /downloads/complete
+  Listen port: 51413
+  Port forwarding enabled: Yes
+  µTP enabled: Yes
+  Distributed hash table enabled: Yes
+05:21:17 ok: in container: -si answers
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+Sum:                 None                  0.0       0.0
+05:21:17 ok: second container: -l against p5-smoke-02210882974-main answers
+VERSION
+  Daemon version: 4.1.4 (0)
+  RPC version: 19
+  RPC minimum version: 14
+05:21:17 ok: second container: -si against p5-smoke-02210882974-main answers
+05:21:17 STEP 5 environment: TR_SETTING_*, TRANSMISSION_RPC_USERNAME/PASSWORD
+05:21:24 p5-smoke-02210882974-env healthy after ~6 s
+05:21:24 ok: step 5: env container healthy (authentication on)
+HTTP 401
+05:21:24 ok: unauthenticated RPC -> 401
+HTTP 401
+05:21:25 ok: wrong password -> 401
+HTTP 200
+05:21:25 ok: authenticated RPC -> 200
+05:21:25 ok: session-get speed-limit-down = 123
+05:21:25 ok: session-get peer-limit-global = 77
+05:21:26 ok: session-get dht-enabled = false
+05:21:26 ok: settings.json: rpc-authentication-required true, rpc-username smoke
+LIMITS
+  Peer limit: 77
+  Default seed ratio limit: Unlimited
+  Default idle seeding time limit: Unlimited
+05:21:26 ok: transmission-remote -ne -si works with credentials
+05:21:26 ok: transmission-remote without credentials is refused (401)
+05:21:26 ok: healthcheck.sh with the derived credentials exits 0
+05:21:26 ok: healthcheck.sh with a wrong password exits non-zero
+05:21:26 ok: healthcheck.sh with a wrong TR_AUTH exits non-zero
+05:21:26 ok: healthcheck.sh without credentials: 401 counts as alive
+05:21:26 ok: rpc-password is stored salted-hashed
+05:21:29 ok: still healthy
+05:21:29 STEP 5b wrong-typed env value, mounted settings.json, --user override
+05:21:30 ok: TR_SETTING_DHT_ENABLED=no: container refuses to start (exit 1, message names the variable)
+05:21:31 ok: TR_SETTING_PEER_LIMIT_GLOBAL=abc: container refuses to start (exit 1, message names the variable)
+05:21:38 p5-smoke-02210882974-mounted healthy after ~6 s
+05:21:38 ok: mounted settings.json with authentication in the file: healthy (401 counts as alive)
+05:21:38 ok: mounted settings.json: unauthenticated RPC -> 401
+05:21:38 ok: mounted settings.json: login from the file works, TR_SETTING_SPEED_LIMIT_DOWN (55) beats the file's 11
+05:21:45 p5-smoke-02210882974-user healthy after ~6 s
+05:21:45 ok: --user 4242:4242 with volumes owned by 4242: healthy
+05:21:45 ok: --user: runs as 4242, settings.json written
+05:21:46 STEP 5c PUID/PGID: different from the running user -> exit 1 pointing to --user; equal -> accepted
+05:21:46 ok: PUID=4242 PGID=4242 as the default user: exit 1, message points to --user
+05:21:52 p5-smoke-02210882974-puid healthy after ~6 s
+05:21:52 ok: PUID=1000 PGID=1000 (equal to the image user): healthy
+05:21:59 p5-smoke-02210882974-puid-user healthy after ~6 s
+05:21:59 ok: --user 4242:4242 with PUID=4242 PGID=4242: healthy
+05:21:59 STEP 6 clean stop, persistence, restart on the same volumes
+HTTP 200
+{}
+05:22:00 ok: session-set speed-limit-up=321
+05:22:00 docker stop: exit code 0, 0 s, oom=false
+05:22:00 ok: exit code 0 after docker stop
+05:22:00 ok: stopped within 10 s (0 s)
+05:22:00 ok: settings.json on the volume holds speed-limit-up 321 (enabled)
+05:22:07 p5-smoke-02210882974-again healthy after ~6 s
+05:22:07 ok: step 6: restarted on the same volumes, healthy
+HTTP 200
+321
+05:22:07 ok: restarted daemon reports speed-limit-up 321
+05:22:07 STEP 7 scripts/real-torrent.sh --local-selftest with this image (IMPL=both)
+05:22:11 # EXPECT_CHECKSUMS: 7 entries
+05:22:11 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+05:22:11 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://ua-tracker:6969/announce web seeds=1
+05:22:11 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+05:22:24 CHECK ok   reached-100-percent: in 12.2s (deadline 1800s)
+05:22:24 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+05:22:24 CHECK ok   verify-finished: seeding
+05:22:24 CHECK ok   percentDone=1: 1.0
+05:22:24 CHECK ok   haveValid=total: 31659427 of 31659427
+05:22:24 CHECK ok   error=0: 0 
+05:22:24 CHECK ok   corruptEver=0
+05:22:24 CHECK ok   rpc-file-count: 7 vs 7
+05:22:24 CHECK ok   rpc-files-complete
+05:22:24 CHECK ok   files-present: 7 of 7
+05:22:24 CHECK ok   file-sizes: all 7 match
+05:22:24 CHECK ok   no-leftover-files: extra files: none
+05:22:24 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+05:22:24 CHECK ok   torrent_stop: stopped
+05:22:24 RESULT impl=ref ok=True
+05:22:24 daemon ref exit code after SIGTERM: 0 (oom=false)
+05:22:25 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+05:22:25 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://ua-tracker:6969/announce web seeds=1
+05:22:25 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+05:22:37 CHECK ok   reached-100-percent: in 12.1s (deadline 1800s)
+05:22:37 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+05:22:37 CHECK ok   verify-finished: seeding
+05:22:37 CHECK ok   percentDone=1: 1.0
+05:22:37 CHECK ok   haveValid=total: 31659427 of 31659427
+05:22:37 CHECK ok   error=0: 0 
+05:22:37 CHECK ok   corruptEver=0
+05:22:37 CHECK ok   rpc-file-count: 7 vs 7
+05:22:37 CHECK ok   rpc-files-complete
+05:22:37 CHECK ok   files-present: 7 of 7
+05:22:37 CHECK ok   file-sizes: all 7 match
+05:22:37 CHECK ok   no-leftover-files: extra files: none
+05:22:37 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+05:22:38 CHECK ok   torrent_stop: stopped
+05:22:38 RESULT impl=rust ok=True
+05:22:38 daemon rust exit code after SIGTERM: 0 (oom=false)
+05:22:38 compared 7 files: SHA-256 identical between ref and rust
+REAL-TORRENT PASS
+05:22:41 ok: step 7: REAL-TORRENT PASS (log ci-logs/real-torrent-docker-smoke-p5-arm64.log)
+05:22:41 STEP 8 seed-on: reference leecher downloads from the image container only
+05:22:41 generated: {"infohash": "0bb38b28bee19cc156b837ac10094f1786519b38", "total": 31659427, "files": 7, "piece_length": 262144, "url_list": ["http://p5-smoke-02210882974-noweb.invalid/"]}
+05:22:49 p5-smoke-02210882974-seed healthy after ~6 s
+05:22:49 seeder p5-smoke-02210882974-seed version 4.1.4 (0)
+05:22:49 seeder ready: seeding 31659427 bytes, listed by the tracker
+05:22:50 ok: step 8: image daemon seeds the payload, tracker lists it
+05:22:50 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+05:22:50 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://p5-smoke-02210882974-tracker:6969/announce web seeds=0
+05:22:50 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+05:23:02 CHECK ok   reached-100-percent: in 12.2s (deadline 300s)
+05:23:02 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+05:23:02 CHECK ok   verify-finished: seeding
+05:23:02 CHECK ok   percentDone=1: 1.0
+05:23:02 CHECK ok   haveValid=total: 31659427 of 31659427
+05:23:02 CHECK ok   error=0: 0 
+05:23:02 CHECK ok   corruptEver=0
+05:23:02 CHECK ok   rpc-file-count: 7 vs 7
+05:23:02 CHECK ok   rpc-files-complete
+05:23:02 CHECK ok   files-present: 7 of 7
+05:23:02 CHECK ok   file-sizes: all 7 match
+05:23:02 CHECK ok   no-leftover-files: extra files: none
+05:23:02 SHA256 9ff7a05a8beeb6d4641cbfa6e864d871c5e64eb6cf7e71e1665a9f136e669cb9 a.bin (9437189 bytes)
+05:23:02 SHA256 9df721db00bb3f989c3bd6cdc18d9872dd946e917036d18eea71fc87383e53ee d.txt (1234567 bytes)
+05:23:02 SHA256 967c6e9c7ab5c65c32ce4ecfbeb58f938e58bc2c0f9009a325c1d83b33f4c346 e.bin (4999999 bytes)
+05:23:02 SHA256 1f184f101c67d585ba00d24cfde36863f747fbab9e84af7760ec771e9b36ca51 one.bin (1 bytes)
+05:23:02 SHA256 cba32f8b73a956d61e61bcdbbb13f2ce3353307f965e36a9133f1b8bf3083219 sub/b.bin (7654321 bytes)
+05:23:02 SHA256 61e10caff89504a57f75a091b86ab5cd5fe7e47bcb1a40df089b5130ec720e77 sub/deep/c.dat (5000017 bytes)
+05:23:02 SHA256 6313c6d9a81fa5223a8af6074841decb0bb8e1279c5a448656629fb26df1214c sub/odd name ü.bin (3333333 bytes)
+05:23:02 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+05:23:03 CHECK ok   torrent_stop: stopped
+05:23:03 RESULT impl=leecher ok=True
+05:23:03 ok: step 8: leecher reached 100 %, 7 files match the payload's SHA-256, verified
+05:23:04 image daemon torrent-get: {"torrents": [{"totalSize": 31659427, "uploadedEver": 31684556}]}
+05:23:04 ok: step 8: the image daemon uploaded the whole payload (uploadedEver >= totalSize)
+05:23:04 STEP 9 image leecher (own entrypoint, default settings, no overrides) downloads from the image seeder
+05:23:10 p5-smoke-02210882974-imgleech healthy after ~6 s
+05:23:11 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+05:23:11 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://p5-smoke-02210882974-tracker:6969/announce web seeds=0
+05:23:11 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+05:23:32 CHECK ok   reached-100-percent: in 20.8s (deadline 300s)
+05:23:32 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+05:23:32 CHECK ok   verify-finished: seeding
+05:23:32 CHECK ok   percentDone=1: 1.0
+05:23:32 CHECK ok   haveValid=total: 31659427 of 31659427
+05:23:32 CHECK ok   error=0: 0 
+05:23:32 CHECK ok   corruptEver=0
+05:23:32 CHECK ok   rpc-file-count: 7 vs 7
+05:23:32 CHECK ok   rpc-files-complete
+05:23:32 CHECK ok   files-present: 7 of 7
+05:23:32 CHECK ok   file-sizes: all 7 match
+05:23:32 CHECK ok   no-leftover-files: extra files: none
+05:23:32 SHA256 9ff7a05a8beeb6d4641cbfa6e864d871c5e64eb6cf7e71e1665a9f136e669cb9 a.bin (9437189 bytes)
+05:23:32 SHA256 9df721db00bb3f989c3bd6cdc18d9872dd946e917036d18eea71fc87383e53ee d.txt (1234567 bytes)
+05:23:32 SHA256 967c6e9c7ab5c65c32ce4ecfbeb58f938e58bc2c0f9009a325c1d83b33f4c346 e.bin (4999999 bytes)
+05:23:32 SHA256 1f184f101c67d585ba00d24cfde36863f747fbab9e84af7760ec771e9b36ca51 one.bin (1 bytes)
+05:23:32 SHA256 cba32f8b73a956d61e61bcdbbb13f2ce3353307f965e36a9133f1b8bf3083219 sub/b.bin (7654321 bytes)
+05:23:32 SHA256 61e10caff89504a57f75a091b86ab5cd5fe7e47bcb1a40df089b5130ec720e77 sub/deep/c.dat (5000017 bytes)
+05:23:32 SHA256 6313c6d9a81fa5223a8af6074841decb0bb8e1279c5a448656629fb26df1214c sub/odd name ü.bin (3333333 bytes)
+05:23:32 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+05:23:32 CHECK ok   torrent_stop: stopped
+05:23:32 RESULT impl=image-leecher ok=True
+05:23:32 ok: step 9: the image daemon (default settings) downloaded the payload from the image seeder, 7 files verified in /downloads/complete
+05:23:33 ok: downloaded files are owned by uid 1000
+05:23:33 ok: image leecher exit code 0 after docker stop
+05:23:33 ok: seeder container exit code 0 after docker stop
+05:23:33 # done: 0 failure(s)
+DOCKER-SMOKE PASS
+05:23:37 == linux/amd64: build (commit=4733137c74fec1966127f11eaf4bee03ab0b67d4 source-hash=4f77c18aac2976a6cbe08551fc86a8a7086f6188373f8e42280174ad7e238808)
+== building linux/amd64 -> rusty-transmission/transmission:amd64 (log: ci-logs/docker-build-p5-amd64.log)
+docker-build: commit=4733137c74fec1966127f11eaf4bee03ab0b67d4 dirty=clean
+rusty-transmission/transmission:amd64 id=sha256:7bddf0e3d5799ea1436f120a55074a30eacf872eb95db37165f846f532249aff size=103691232 bytes (103.7 MB) build=45s
+latest -> rusty-transmission/transmission:arm64 (host-native arm64)
+05:24:23 image rusty-transmission/transmission:amd64 label-commit=4733137c74fec1966127f11eaf4bee03ab0b67d4 head=4733137c74fec1966127f11eaf4bee03ab0b67d4 image-source-hash=4f77c18aac2976a6cbe08551fc86a8a7086f6188373f8e42280174ad7e238808 host-source-hash=4f77c18aac2976a6cbe08551fc86a8a7086f6188373f8e42280174ad7e238808
+05:24:23 == linux/amd64: smoke
+05:24:23 # docker-smoke image=rusty-transmission/transmission:amd64 platform=linux/amd64 run=02242386038 git=4733137c
+05:24:23 # image id sha256:7bddf0e3d579 size 103691232 bytes; host arm64
+05:24:23 STEP 1 non-root user, architecture
+05:24:23 image Config.User=1000:1000 Architecture=amd64
+05:24:24 ok: docker run IMAGE id -> uid=1000 gid=1000
+05:24:24 ok: Config.User is 1000:1000
+05:24:24 ok: image architecture amd64 equals PLATFORM linux/amd64
+05:24:24 ok: uname -m inside the container: x86_64
+05:24:24 STEP 1b CycloneDX SBOM: file, label, content
+05:24:24 ok: label org.rusty-transmission.sbom-file=/usr/share/doc/transmission/sbom.cdx.json
+05:24:24 ok: SBOM file exists in the image (50115 bytes)
+05:24:24 ok: SBOM is CycloneDX 1.5 JSON
+05:24:24 ok: SBOM lists daemon and a dependency crate (libc)
+05:24:24 SBOM components: 30 Rust crates (incl. workspace), 105 Debian packages
+05:24:24 ok: SBOM component count plausible (crates >= 10, Debian packages >= 10)
+05:24:24 ok: all bom-refs are unique (keyed by package id)
+05:24:24 STEP 2 fresh run with /config /downloads /watch becomes healthy
+05:24:31 p5-smoke-02242386038-main healthy after ~6 s
+05:24:31 ok: step 2: healthy
+05:24:31 ok: running container: id -u = 1000
+05:24:31 ok: PID 1 (entrypoint/daemon) owned by uid 1000
+05:24:31 ok: settings.json written to /config
+05:24:31 STEP 3 web UI
+OK   GET http://p5-smoke-02242386038-main:9091/transmission/web/ -> 200 text/html (3715 bytes)
+OK   index.html is Transmission's web interface
+OK   index.html equals upstream/web/public_html/index.html
+OK   index.html references a JS asset
+OK   GET http://p5-smoke-02242386038-main:9091/transmission/web/transmission-app.js -> 200 application/javascript (113029 bytes)
+OK   JS content-type is 'application/javascript'
+OK   transmission-app.js equals upstream
+05:24:31 ok: step 3: web UI index.html and a JS asset served (200)
+05:24:31 STEP 4 transmission-remote
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+Sum:                 None                  0.0       0.0
+05:24:32 ok: in container: -l answers
+VERSION
+  Daemon version: 4.1.4 (0)
+  RPC version: 19
+  RPC minimum version: 14
+
+CONFIG
+  Configuration directory: /config
+  Download directory: /downloads/complete
+  Listen port: 51413
+  Port forwarding enabled: Yes
+  µTP enabled: Yes
+  Distributed hash table enabled: Yes
+05:24:32 ok: in container: -si answers
+    ID    Done       Have  ETA              Up      Down  Ratio  Status       Name
+Sum:                 None                  0.0       0.0
+05:24:32 ok: second container: -l against p5-smoke-02242386038-main answers
+VERSION
+  Daemon version: 4.1.4 (0)
+  RPC version: 19
+  RPC minimum version: 14
+05:24:33 ok: second container: -si against p5-smoke-02242386038-main answers
+05:24:33 STEP 5 environment: TR_SETTING_*, TRANSMISSION_RPC_USERNAME/PASSWORD
+05:24:39 p5-smoke-02242386038-env healthy after ~6 s
+05:24:39 ok: step 5: env container healthy (authentication on)
+HTTP 401
+05:24:40 ok: unauthenticated RPC -> 401
+HTTP 401
+05:24:40 ok: wrong password -> 401
+HTTP 200
+05:24:41 ok: authenticated RPC -> 200
+05:24:41 ok: session-get speed-limit-down = 123
+05:24:42 ok: session-get peer-limit-global = 77
+05:24:42 ok: session-get dht-enabled = false
+05:24:42 ok: settings.json: rpc-authentication-required true, rpc-username smoke
+LIMITS
+  Peer limit: 77
+  Default seed ratio limit: Unlimited
+  Default idle seeding time limit: Unlimited
+05:24:42 ok: transmission-remote -ne -si works with credentials
+05:24:43 ok: transmission-remote without credentials is refused (401)
+05:24:43 ok: healthcheck.sh with the derived credentials exits 0
+05:24:43 ok: healthcheck.sh with a wrong password exits non-zero
+05:24:43 ok: healthcheck.sh with a wrong TR_AUTH exits non-zero
+05:24:43 ok: healthcheck.sh without credentials: 401 counts as alive
+05:24:43 ok: rpc-password is stored salted-hashed
+05:24:46 ok: still healthy
+05:24:47 STEP 5b wrong-typed env value, mounted settings.json, --user override
+05:24:47 ok: TR_SETTING_DHT_ENABLED=no: container refuses to start (exit 1, message names the variable)
+05:24:48 ok: TR_SETTING_PEER_LIMIT_GLOBAL=abc: container refuses to start (exit 1, message names the variable)
+05:24:55 p5-smoke-02242386038-mounted healthy after ~6 s
+05:24:55 ok: mounted settings.json with authentication in the file: healthy (401 counts as alive)
+05:24:55 ok: mounted settings.json: unauthenticated RPC -> 401
+05:24:55 ok: mounted settings.json: login from the file works, TR_SETTING_SPEED_LIMIT_DOWN (55) beats the file's 11
+05:25:03 p5-smoke-02242386038-user healthy after ~6 s
+05:25:03 ok: --user 4242:4242 with volumes owned by 4242: healthy
+05:25:03 ok: --user: runs as 4242, settings.json written
+05:25:03 STEP 5c PUID/PGID: different from the running user -> exit 1 pointing to --user; equal -> accepted
+05:25:03 ok: PUID=4242 PGID=4242 as the default user: exit 1, message points to --user
+05:25:10 p5-smoke-02242386038-puid healthy after ~6 s
+05:25:10 ok: PUID=1000 PGID=1000 (equal to the image user): healthy
+05:25:17 p5-smoke-02242386038-puid-user healthy after ~6 s
+05:25:17 ok: --user 4242:4242 with PUID=4242 PGID=4242: healthy
+05:25:17 STEP 6 clean stop, persistence, restart on the same volumes
+HTTP 200
+{}
+05:25:17 ok: session-set speed-limit-up=321
+05:25:18 docker stop: exit code 0, 1 s, oom=false
+05:25:18 ok: exit code 0 after docker stop
+05:25:18 ok: stopped within 10 s (1 s)
+05:25:18 ok: settings.json on the volume holds speed-limit-up 321 (enabled)
+05:25:24 p5-smoke-02242386038-again healthy after ~6 s
+05:25:24 ok: step 6: restarted on the same volumes, healthy
+HTTP 200
+321
+05:25:25 ok: restarted daemon reports speed-limit-up 321
+05:25:25 STEP 7 scripts/real-torrent.sh --local-selftest with this image (IMPL=both)
+05:25:28 # EXPECT_CHECKSUMS: 7 entries
+05:25:29 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+05:25:29 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://ua-tracker:6969/announce web seeds=1
+05:25:29 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+05:25:41 CHECK ok   reached-100-percent: in 12.2s (deadline 1800s)
+05:25:41 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+05:25:41 CHECK ok   verify-finished: seeding
+05:25:41 CHECK ok   percentDone=1: 1.0
+05:25:41 CHECK ok   haveValid=total: 31659427 of 31659427
+05:25:41 CHECK ok   error=0: 0 
+05:25:41 CHECK ok   corruptEver=0
+05:25:41 CHECK ok   rpc-file-count: 7 vs 7
+05:25:41 CHECK ok   rpc-files-complete
+05:25:41 CHECK ok   files-present: 7 of 7
+05:25:41 CHECK ok   file-sizes: all 7 match
+05:25:41 CHECK ok   no-leftover-files: extra files: none
+05:25:41 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+05:25:41 CHECK ok   torrent_stop: stopped
+05:25:41 RESULT impl=ref ok=True
+05:25:42 daemon ref exit code after SIGTERM: 0 (oom=false)
+05:25:43 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+05:25:43 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://ua-tracker:6969/announce web seeds=1
+05:25:43 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+05:25:55 CHECK ok   reached-100-percent: in 12.2s (deadline 1800s)
+05:25:55 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+05:25:55 CHECK ok   verify-finished: seeding
+05:25:55 CHECK ok   percentDone=1: 1.0
+05:25:55 CHECK ok   haveValid=total: 31659427 of 31659427
+05:25:55 CHECK ok   error=0: 0 
+05:25:55 CHECK ok   corruptEver=0
+05:25:55 CHECK ok   rpc-file-count: 7 vs 7
+05:25:55 CHECK ok   rpc-files-complete
+05:25:55 CHECK ok   files-present: 7 of 7
+05:25:55 CHECK ok   file-sizes: all 7 match
+05:25:55 CHECK ok   no-leftover-files: extra files: none
+05:25:55 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+05:25:55 CHECK ok   torrent_stop: stopped
+05:25:55 RESULT impl=rust ok=True
+05:25:56 daemon rust exit code after SIGTERM: 0 (oom=false)
+05:25:56 compared 7 files: SHA-256 identical between ref and rust
+REAL-TORRENT PASS
+05:25:58 ok: step 7: REAL-TORRENT PASS (log ci-logs/real-torrent-docker-smoke-p5-amd64.log)
+05:25:58 STEP 8 seed-on: reference leecher downloads from the image container only
+05:25:59 generated: {"infohash": "0bb38b28bee19cc156b837ac10094f1786519b38", "total": 31659427, "files": 7, "piece_length": 262144, "url_list": ["http://p5-smoke-02242386038-noweb.invalid/"]}
+05:26:06 p5-smoke-02242386038-seed healthy after ~6 s
+05:26:06 seeder p5-smoke-02242386038-seed version 4.1.4 (0)
+05:26:07 seeder ready: seeding 31659427 bytes, listed by the tracker
+05:26:08 ok: step 8: image daemon seeds the payload, tracker lists it
+05:26:08 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+05:26:08 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://p5-smoke-02242386038-tracker:6969/announce web seeds=0
+05:26:08 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+05:26:21 CHECK ok   reached-100-percent: in 12.2s (deadline 300s)
+05:26:21 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+05:26:21 CHECK ok   verify-finished: seeding
+05:26:21 CHECK ok   percentDone=1: 1.0
+05:26:21 CHECK ok   haveValid=total: 31659427 of 31659427
+05:26:21 CHECK ok   error=0: 0 
+05:26:21 CHECK ok   corruptEver=0
+05:26:21 CHECK ok   rpc-file-count: 7 vs 7
+05:26:21 CHECK ok   rpc-files-complete
+05:26:21 CHECK ok   files-present: 7 of 7
+05:26:21 CHECK ok   file-sizes: all 7 match
+05:26:21 CHECK ok   no-leftover-files: extra files: none
+05:26:21 SHA256 9ff7a05a8beeb6d4641cbfa6e864d871c5e64eb6cf7e71e1665a9f136e669cb9 a.bin (9437189 bytes)
+05:26:21 SHA256 9df721db00bb3f989c3bd6cdc18d9872dd946e917036d18eea71fc87383e53ee d.txt (1234567 bytes)
+05:26:21 SHA256 967c6e9c7ab5c65c32ce4ecfbeb58f938e58bc2c0f9009a325c1d83b33f4c346 e.bin (4999999 bytes)
+05:26:21 SHA256 1f184f101c67d585ba00d24cfde36863f747fbab9e84af7760ec771e9b36ca51 one.bin (1 bytes)
+05:26:21 SHA256 cba32f8b73a956d61e61bcdbbb13f2ce3353307f965e36a9133f1b8bf3083219 sub/b.bin (7654321 bytes)
+05:26:21 SHA256 61e10caff89504a57f75a091b86ab5cd5fe7e47bcb1a40df089b5130ec720e77 sub/deep/c.dat (5000017 bytes)
+05:26:21 SHA256 6313c6d9a81fa5223a8af6074841decb0bb8e1279c5a448656629fb26df1214c sub/odd name ü.bin (3333333 bytes)
+05:26:21 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+05:26:21 CHECK ok   torrent_stop: stopped
+05:26:21 RESULT impl=leecher ok=True
+05:26:22 ok: step 8: leecher reached 100 %, 7 files match the payload's SHA-256, verified
+05:26:22 image daemon torrent-get: {"torrents": [{"totalSize": 31659427, "uploadedEver": 31684556}]}
+05:26:22 ok: step 8: the image daemon uploaded the whole payload (uploadedEver >= totalSize)
+05:26:22 STEP 9 image leecher (own entrypoint, default settings, no overrides) downloads from the image seeder
+05:26:29 p5-smoke-02242386038-imgleech healthy after ~6 s
+05:26:29 CHECK ok   infohash: 0bb38b28bee19cc156b837ac10094f1786519b38 expected 0bb38b28bee19cc156b837ac10094f1786519b38
+05:26:29 CHECK ok   torrent: name='ua-selftest' files=7 total=31659427 bytes piece=262144 tracker=http://p5-smoke-02242386038-tracker:6969/announce web seeds=0
+05:26:29 CHECK ok   torrent_add: {'torrent_added': {'hash_string': '0bb38b28bee19cc156b837ac10094f1786519b38', 'id': 1, 'name': 'ua-selftest'}}
+05:26:49 CHECK ok   reached-100-percent: in 20.4s (deadline 300s)
+05:26:49 CHECK ok   verify-ran: status passed through checking (verify call 1 of at most 3)
+05:26:49 CHECK ok   verify-finished: seeding
+05:26:49 CHECK ok   percentDone=1: 1.0
+05:26:49 CHECK ok   haveValid=total: 31659427 of 31659427
+05:26:49 CHECK ok   error=0: 0 
+05:26:49 CHECK ok   corruptEver=0
+05:26:49 CHECK ok   rpc-file-count: 7 vs 7
+05:26:49 CHECK ok   rpc-files-complete
+05:26:49 CHECK ok   files-present: 7 of 7
+05:26:49 CHECK ok   file-sizes: all 7 match
+05:26:49 CHECK ok   no-leftover-files: extra files: none
+05:26:49 SHA256 9ff7a05a8beeb6d4641cbfa6e864d871c5e64eb6cf7e71e1665a9f136e669cb9 a.bin (9437189 bytes)
+05:26:49 SHA256 9df721db00bb3f989c3bd6cdc18d9872dd946e917036d18eea71fc87383e53ee d.txt (1234567 bytes)
+05:26:49 SHA256 967c6e9c7ab5c65c32ce4ecfbeb58f938e58bc2c0f9009a325c1d83b33f4c346 e.bin (4999999 bytes)
+05:26:49 SHA256 1f184f101c67d585ba00d24cfde36863f747fbab9e84af7760ec771e9b36ca51 one.bin (1 bytes)
+05:26:49 SHA256 cba32f8b73a956d61e61bcdbbb13f2ce3353307f965e36a9133f1b8bf3083219 sub/b.bin (7654321 bytes)
+05:26:49 SHA256 61e10caff89504a57f75a091b86ab5cd5fe7e47bcb1a40df089b5130ec720e77 sub/deep/c.dat (5000017 bytes)
+05:26:49 SHA256 6313c6d9a81fa5223a8af6074841decb0bb8e1279c5a448656629fb26df1214c sub/odd name ü.bin (3333333 bytes)
+05:26:49 CHECK ok   expected-checksums: 7 matched, 0 mismatched; 0 torrent files not in the list
+05:26:50 CHECK ok   torrent_stop: stopped
+05:26:50 RESULT impl=image-leecher ok=True
+05:26:50 ok: step 9: the image daemon (default settings) downloaded the payload from the image seeder, 7 files verified in /downloads/complete
+05:26:50 ok: downloaded files are owned by uid 1000
+05:26:50 ok: image leecher exit code 0 after docker stop
+05:26:51 ok: seeder container exit code 0 after docker stop
+05:26:51 # done: 0 failure(s)
+DOCKER-SMOKE PASS
+05:26:53 == summary
+05:26:53 PLATFORM       BUILD          SMOKE
+05:26:53 linux/arm64    ok (36s)       PASS (148s)
+05:26:53 linux/amd64    ok (45s)       PASS (150s)
+DOCKER-CI PASS
+ 2:26  up 79 days, 13:12, 4 users, load averages: 12.32 17.23 17.11
