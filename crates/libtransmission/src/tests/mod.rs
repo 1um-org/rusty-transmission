@@ -313,6 +313,7 @@ pub mod web_utils_test;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod p6_u16_regress;
+pub mod p02b_natpmp_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
