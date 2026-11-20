@@ -1,161 +1,194 @@
-# RW-15e design (A82, worker 82-1 opus, phase 1: golden tests + design; no production change)
+# RW-15e design (A82; round 1 worker 82-1, round 2 worker 82-2 opus; no production change)
 
-Base: `port` 14f52d22. Branch A82-RW15e. Rust line numbers below are of that base (`crates/libtransmission/src/`);
-C++ lines are of `upstream/libtransmission/peer-mgr.cc` unless another file is named.
+Base: `port` 14f52d22. Branch A82-RW15e. Rust lines are of that base (`crates/libtransmission/src/`); C++ lines are of
+`upstream/libtransmission/peer-mgr.cc` unless another file is named. Review: `RW-15e-design-review.md` (FIX, 3 BLOCKER,
+5 HIGH, 3 LOW). COORD rulings for round 2: D-8801 (freed torrent split; prefer a smaller safe unit; pin any unpinned order).
 
-## 0. Verdict
-- A pulse whose body calls code that re-enters the manager cannot hold `&mut tr_peerMgr` across that call (sec. 1, C1).
-  Every one of the three pulses has such a call between its pure steps, so none of them can be a single
-  `fn pulse_x(&mut self, ctx)` without moving those calls after the pulse, which reorders side effects that the
-  golden tests now pin (M1b, M3, M4 below).
-- What is sound and order-preserving: each pulse becomes a thin sequencer (entry keeps the manager root pointer)
-  that alternates **pure phases by `&mut self` + `Ctx`** (decisions, lists, swarm-local edits) with **raw callback
-  phases** (peer pulse, torrent upkeep and signals, seed-limit stop, peer close), in exactly the upstream order.
-  This removes the per-swarm and per-torrent derefs inside the pure parts; the raw phases keep one `unsafe` each.
-- Facade rest, callback type and the `manager` back-pointer convert cleanly (sec. 4-6). The `tor` back-pointer and the
-  pulse `torrents_` iteration during callbacks need a rule decision (sec. 7).
+## 0. Verdict (round 2)
+- The unit is narrowed to what can be argued line by line: **rechoke_pulse** (P phase by `&mut tr_swarm` built from the
+  swarm root with no manager reference live; `rechokeUploads`/`updateInterest` become safe fns) and **id snapshots with
+  re-resolve** in the rechoke and bandwidth loops (the peer_mgr part of the freed-torrent bug). Order: unchanged in every
+  execution where upstream is defined; pinned by five golden tests (sec. 3).
+- No method in this unit takes `&mut tr_peerMgr`. Everything that would need one across a handshake, torrent or swarm
+  creation (B1, H5, H6), the facade rest, the callback type and the back-pointers move to a proposed unit **RW-15f**
+  (entry text in sec. 6.1). The torrent.rs use-after-free sites go to a proposed **BUG-86** (sec. 6.2); the torrent.rs
+  `&mut tr_torrent` receivers kept across re-entry (B3) go to an **RW-27 add** (sec. 6.3).
 
-## 1. Shared constraints (apply to every conversion below)
-- C1 (aliasing). While a `&mut tr_peerMgr` is live (a fn argument is protected for the whole call), nothing may read
-  or write manager memory through another pointer. Routes that do, and that are reachable from the pulses:
-  (a) `tr_torrent::swarm_ptr()` -> `session.peer_mgr_.ptr_` -> `swarm_of(id)` reads `swarms_` (torrent.rs; used by
-  tr_peerMgrGetNextRequests, the read facade, pumpAllPeers, enforceSessionPeerLimit, AddPex);
-  (b) `tr_swarm.manager` back-pointer (5 uses: on_torrent_started `rechokeSoon` :4759, AddPex lock :4340, peer and
-  handshake creation);
-  (c) torrent removal from a session callback: tr_torrentRemove -> run_for_torrent_with (synchronous on the session
-  thread, torrent.rs:4524-4535) -> freeTorrent -> `remove_swarm`/`detach_swarm` mutate `swarms_`;
-  (d) tr_torrentStop from a callback -> `stop_now` -> swarm stop -> `remove_all_peers` (peer destructors) and
-  `outbound_candidates_`/rechoke via the manager;
-  (e) the session lock `unique_lock()` is a recursive mutex in the session (not manager memory): harmless.
-  The swarm itself is a separate heap object (`SwarmBox` NonNull from Box::into_raw), so a `&mut tr_peerMgr` does
-  not cover it; a `&mut tr_swarm` from `swarm_mut` does, for its own lifetime.
-- C2 (provenance). Pointers into the manager that outlive a call (the handshake mediator `&mut handshake_mediator_`
-  stored in each handshake, the `manager` back-pointer in each swarm, timer and blocklist closures) must be derived
-  from the `Box::into_raw` root (`this_ptr`, peer_mgr.rs:3669-3687), never from a `&mut self`: a later `&mut` taken
-  from the root pops the earlier `&mut` and every pointer derived from it (Stacked Borrows). A `&mut self` method that
-  creates handshakes or swarms therefore needs the root: proposed `root_: *mut tr_peerMgr` field set once in
-  `tr_peerMgr::new` from `this_ptr` (reading the field is fine; it is dereferenced only after the `&mut` has ended or
-  only to form `addr_of_mut!((*root).handshake_mediator_)` which is stored, not dereferenced, during the call).
-- C3 (list mutation). The pulses iterate `(*torrents_).iter()` live while callbacks may add or remove torrents
-  (C1 c). Upstream iterates `tr_torrents` by range-for in the same situation (iterator invalidation, UB upstream).
-  Proposal: iterate a snapshot of ids taken at the same point and re-resolve each id (skip a removed torrent). Same
-  order as upstream in every defined case; recorded as a deviation (`peer_mgr.6xx`, list snapshot). If the OWNER
-  rules this is an order change, the raw phases keep the live iteration (no unsafe gain lost, only C3 stays open).
-- C4 (event delivery stays synchronous): RW-15c table (A75 note) still holds: no peer callback runs under a live
-  swarm reference; no deferred queue is introduced.
+## 1. Round 1 -> 2 changes
+| review item | answer | where |
+|---|---|---|
+| B1 mediator inside the manager, `tr_handshake::new` derefs it at once (handshake.rs:224 `mediator_mut().timer_maker()`, :312 `mediator().torrent()`, `allows_dht`; field peer_mgr.rs:3862, built :3653; uses :4315, :6814) | Moved out. No `make_new_peer_connections(&mut self)` and no `add_incoming(&mut self)` in RW-15e: both stay raw as on the base (no `&mut tr_peerMgr` ever live, so the mediator deref is not under a protector). The round-1 `root_` field is dropped. RW-15f converts them only after the mediator is its own `Box::into_raw` heap object (NonNull field, freed in the manager's drop after `incoming_handshakes` and every swarm's outgoing handshakes) and after a check that no mediator method reads manager memory | sec. 6.1 items 1-2 |
+| B2 rechokeUploads reads the manager via the back-pointer (peer_mgr.rs:5495; also :2842) inside a planned `&mut` phase | Fixed. The P phase takes `s: &mut tr_swarm` made in `rechoke_pulse` (a raw `*const Self` sequencer, unchanged) from `(*tor).swarm_ptr()`, which returns `swarms_[id].0.as_ptr()`, the `Box::into_raw` root (:3895). `swarm_mut` (`&mut self` of the manager) is not used. No `&tr_peerMgr`/`&mut tr_peerMgr` is live in the pulse (the lock is `RecursiveRawGuard` = `Guard<Arc<RecursiveMutex>>`, shim/conc.rs:248, no borrow), so :5495 `(*(*s).manager).session` is a raw read with no protector over manager memory: kept 1:1, no deviation. Full `manager` use list in sec. 2 C1 b; :2842 (`on_torrent_doomed` -> `detach_swarm`) is reached only from R steps, where no manager reference is live | sec. 4.1 |
+| B3 R phases hold `&mut tr_torrent` across re-entry (torrent.rs:1886/1901, :6464/:6548, :4497) | Listed in the call tables (sec. 4.1, 4.2); moved out to an RW-27 add (entry text sec. 6.3): torrent.rs is not in this unit's files. The R-step SAFETY lines say "no peer-manager, swarm or torrent-table reference is live" and name the torrent receivers' own `&mut` as open (RW-27 add), never "no reference live" | sec. 2 C4, 6.3 |
+| H4 item-4 fix incomplete | Split per D-8801 (1). IN: snapshot + re-resolve at peer_mgr.rs:5706, :5723 (rechoke) and :6412, :6415, :6417 (bandwidth: re-resolve before idle work and again between idle work and emit; this also keeps the freed pointer away from torrent.rs:2824 for this caller). OUT: torrent.rs:3916, :6549ff, :2824 (other callers) as proposed BUG-86 with lines and an UPSTREAM_BUGS row text | sec. 4, 6.2 |
+| H5 `add_torrent(&mut self, tor: &mut tr_torrent)` provenance | Moved out (AddTorrent stays as on the base). RW-15f rule: the stored `tor` (swarm.tor, 12 observer closures peer_mgr.rs:2145-2190) is the session table's `*mut tr_torrent` (session.rs:8409), never derived from a `&mut tr_torrent` argument | sec. 6.1 item 3 |
+| H6 provenance of `PeerSink::Swarm` and pump handles | Callback type moved out to RW-15f with the rule: the swarm pointer is a copy of `swarms_[id].0` (:3895) or of a stored peer pointer (`get_unsized`), never derived from a `swarm_mut` reference. Pump handles: pumpAllPeers is unchanged (raw `get_unsized` copies, :6355) | sec. 2 C2, 6.1 item 6 |
+| H7 Ctx lifetime across R phases | No `Ctx` and no `&tr_torrents` is held across any R step: the snapshot is an owned `Vec<tr_torrent_id_t>` built in one statement at the loop head; each use re-resolves through `(*torrents_).get(id)` (torrents.rs:64, a call-scoped `&self`). This also ends the base's live `iter()` borrow of the table across the callbacks (:5706, :6412) | sec. 2 C3 |
+| H8 per-torrent interleave of rechoke not pinned | New golden test `rw15e_rechoke_per_torrent_interleave` (passes on base; killed by M5 = loop split). Reconnect's per-torrent interleave of remove_all_peers/close_bad_peers: reconnect_pulse is not changed by RW-15e, so no pin is needed now; RW-15f must add one before it splits that loop. Removal-in-callback behaviour: a container-ASan regression test belongs to BUG-86 (it cannot pass while torrent.rs:3916 stays, sec. 6.2) | sec. 3, 6.1, 6.2 |
+| L9 allocate entry incomplete | Corrected: `phase_one(TR_DOWN)` -> flush -> try_read runs handshake `can_read` -> on_done -> on_handshake_done (writes `incoming_handshakes`, creates peers in a swarm) and peer message handlers (GotBlock -> completion, signals). Stays R, unchanged | sec. 4.2 |
+| L10 `swarm_ptr` location and lines | Fixed: `tr_torrent::swarm_ptr` is defined at peer_mgr.rs:3920-3930 (reads `(*session).peer_mgr_.ptr_` -> `swarm_of`, :3894); rechoke's second `is_running` is :5723 | sec. 2 C1 a, 4.1 |
+| L11 `tr_peerMgrGetNextRequests(.., &dyn ..)` from webseed.rs:312 | Moved out with the facade rest; RW-15f rule: the webseed argument stays raw unless no `core.with_peer` on another thread can overlap the call (shown in the RW-15f design) | sec. 6.1 item 5 |
+| Item 5 (unsafe-to-convert parts) | Accepted as reviewed: peer-pulse loop and upkeep stay raw; `tr_swarm.tor` to RW-19; whole-pulse `&mut` rejected (M1b, M3, M4, M5) | sec. 5 |
 
-## 2. Golden tests (commit bc2a12e3, SAFETY line 85f455b7)
-`crates/libtransmission/src/tests/rw15e_regress.rs`, child module of `rw15b_regress.rs` (4 appended lines, no existing
-line changed; D-697: no existing test line changed). Deterministic: state set in one session-thread closure; the
-after-pulse state is read in a closure queued from inside the pulse (runs after the timer callback, before the next pulse).
+## 2. Shared constraints (revised)
+- C1 (aliasing). While a `&mut T` argument is live, nothing may touch `T`'s memory through another pointer. Routes into
+  manager memory reachable from the pulses: (a) `tr_torrent::swarm_ptr()` (peer_mgr.rs:3920-3930) -> `(*session).peer_mgr_.ptr_`
+  -> `swarm_of` (:3894) reads `swarms_`; (b) the `tr_swarm.manager` back-pointer, all uses: :2842 (`on_torrent_doomed`
+  -> `detach_swarm`, a `&mut tr_peerMgr` write, reached from freeTorrent), :4315 (incoming handshake mediator), :4342
+  (AddPex lock), :4759 (`rechokeSoon` in on_torrent_started), :5209, :5495 (rechokeUploads session), :6814 (outgoing
+  handshake mediator); (c) torrent removal from a client callback (tr_torrentRemove -> synchronous freeTorrent ->
+  `detach_swarm`/`remove_swarm`, `torrents().remove`, torrents.rs:431-443); (d) tr_torrentStop from a callback ->
+  stop_now -> swarm stop -> remove_all_peers; (e) the session lock (`Arc<RecursiveMutex>`): no borrow.
+  **RW-15e rule:** no function of this unit holds `&tr_peerMgr`, `&mut tr_peerMgr` or `&tr_torrents` across a call;
+  the only new long-lived reference is the rechoke P phase's `&mut tr_swarm`, and nothing it calls leaves the swarm's
+  own code (sec. 4.1, call table).
+- C2 (provenance). A pointer kept past a call is a copy of an allocation root, never derived from a reference: swarm
+  = `swarms_[id].0` (SwarmBox, from `Box::into_raw` in tr_swarm::new) or `swarm_ptr()`; peer = `get_unsized()` of the
+  stored peer; torrent = the session table's `*mut tr_torrent`; manager = the `Box::into_raw` result (:3669). In this
+  unit the `&mut tr_swarm` of the P phase is made from `swarm_ptr()` and dropped before the next R step; no pointer is
+  derived from it and stored (the `optimistic` field gets a `msgs_` copy of a stored peer pointer, as today).
+- C3 (list mutation). Each pulse loop iterates an owned id snapshot taken at the point where upstream's range-for
+  begins (`let ids: Vec<tr_torrent_id_t> = (*torrents_).iter().map(|&t| (*t).id()).collect();`, by_hash_ order as the
+  base, torrents.rs:258), and re-resolves `tor = (*torrents_).get(id)` (null after removal, torrents.rs:441; ids are
+  never reused, torrents.cc:74-75) before each use after a possible callback. Same order as upstream in every defined
+  execution (upstream's range-for over `torrents_` is invalidated by a removal, torrents.cc:86-87, or an insertion);
+  differs only in the UB case, which skips the removed torrent. Deviation row (sec. 8) and UPSTREAM_BUGS row (sec. 6.2).
+- C4 (event delivery stays synchronous; R-step wording). No deferred queue. R-step SAFETY lines read: "no peer-manager,
+  swarm or torrent-table reference is live; the torrent's own receiver may hold `&mut tr_torrent` across this
+  re-entry (torrent.rs:1886, :6464, :4497: open, RW-27 add)".
+
+## 3. Golden tests (bc2a12e3; round 2 adds test 5)
+`crates/libtransmission/src/tests/rw15e_regress.rs` (child module of rw15b_regress.rs). D-697: no existing test line
+changed in either round; round 2 appends 101 lines (test 5, its statics and its callback).
 | test | pins (upstream) | mutation (peer_mgr.rs, reverted) | result |
 |---|---|---|---|
-| `rw15e_bandwidth_done_signal_before_reconnect_close` | `done_` emitted inside `do_idle_work` with the seed peer still connected; reconnect_pulse after the upkeep closes it in the same pulse (2568, 2571; torrent.h:940-955) | M1 reconnect_pulse before the upkeep loop; M1b signals emitted after reconnect_pulse | M1: after peers=1; M1b: done peers=0 |
-| `rw15e_bandwidth_upkeep_per_torrent_in_list_order` | per torrent idle work + emit, list order, before the next torrent (2565-2569) | M2 upkeep loop reversed; (M1b also kills it) | M2: order [1,2] vs [2,1]; M1b: first sees second done |
-| `rw15e_reconnect_close_before_new_connections` | close_bad_peers (2415) before make_new_peer_connections (2432): the freed slot is used in the same pulse; tr_peerMgrAddPex returns 1 twice, pool +1 (1473) | M3 make_new_peer_connections first | M3: candidate not attempted |
-| `rw15e_rechoke_seed_limit_stop_before_choke` | per torrent stop_if_seed_limit_reached (2212) and its session callback before rechokeUploads (2219); a callback that stops the torrent skips the rechoke (second is_running, 2215) | M4 stop moved after rechokeUploads/updateInterest | M4: callback sees B unchoked |
-Logs: `ci-logs/test-A82-RW15e-before.log` (filters `rw15 peer_mgr peer_msgs torrent webseed`: 174/174, rw15 19/19,
-rw15e 4/4), `ci-logs/test-A82-RW15e-mutation-M1.log`, `-M1b`, `-M2`, `-M3`, `-M4` (diff + run each),
-`ci-logs/test-A82-RW15e-checks.log` (rustfmt --check rc 0 after rustfmt of the new file, clippy -p libtransmission
---all-targets -D warnings rc 0). Mutation runs were on the file before rustfmt (layout only).
-The test calls `tr_peerMgr::reconnect_pulse` once, in the helper `run_reconnect_pulse` (rw15e_regress.rs:80-83): the
-only test line the code change may touch (D-697: list it).
-Not pinned (not distinguishable from outside): pumpAllPeers before `allocate` (2563, 2567); enforceSwarmPeerLimit vs
-enforceSessionPeerLimit order. Both stay unchanged by the plan.
+| 1 `rw15e_bandwidth_done_signal_before_reconnect_close` | `done_` emitted in do_idle_work with the seed still connected; reconnect closes it in the same pulse (2568, 2571) | M1, M1b | killed (round 1) |
+| 2 `rw15e_bandwidth_upkeep_per_torrent_in_list_order` | idle work + emit per torrent, list order (2565-2569) | M2, M1b | killed (round 1) |
+| 3 `rw15e_reconnect_close_before_new_connections` | close_bad_peers before make_new_peer_connections (2415, 2432) | M3 | killed (round 1) |
+| 4 `rw15e_rechoke_seed_limit_stop_before_choke` | per torrent stop_if_seed_limit_reached + callback before rechokeUploads; second is_running (2212-2219) | M4 | killed (round 1) |
+| 5 `rw15e_rechoke_per_torrent_interleave` (new) | one pass per torrent in list order (2207-2223): the first torrent's rechokeUploads has unchoked its interested leecher B before the second torrent's ratio-limit callback runs (callback records `Some(true)`) | M5: loop split, every torrent's stop step first, then every rechoke | killed: `[Some(true)] vs [Some(false)]` |
+Logs: `ci-logs/test-A82-RW15e-r2-before.log` (base fd5deb42 + test 5; filters `rw15 peer_mgr peer_msgs torrent
+webseed`: 175/175, rw15e 5/5, rc 0; load 56 -> 21, no timeout), `ci-logs/test-A82-RW15e-mutation-M5.log` (diff + run,
+rc 101, only test 5 fails), `ci-logs/test-A82-RW15e-r2-checks.log` (M5 reverted; rustfmt applied to the new lines
+only, `--check` rc 0; clippy -p libtransmission --all-targets -D warnings rc 0; rw15e 5/5 after rustfmt). M5 ran on
+the file before rustfmt (layout only). Round-1 logs unchanged.
+The code phase changes no test line (reconnect_pulse keeps its signature, so `run_reconnect_pulse`, :81-84, stays).
 
-## 3. Pulses: call-by-call
-Legend: P = pure phase by `&mut self`/`&mut tr_swarm`; R = raw phase (no manager or swarm reference live).
-### 3.1 bandwidth_pulse (peer_mgr.rs:6390-6420; C++ 2553-2572)
-| call | C++ | re-enters / frees? (chain) | plan |
+## 4. In scope: call by call
+Legend: P = phase holding `s: &mut tr_swarm` (made from the root, sec. 2 C2); R = raw step (C4 wording).
+### 4.1 rechoke_pulse (peer_mgr.rs:5692-5745; C++ 2199-2226; torrent.cc:464-492)
+Shape: stays `pub unsafe fn rechoke_pulse(this: *const Self)` (called by `rechoke_pulse_marshall`, :3784-3790); body:
+| step | C++ | re-enters / frees? | plan |
 |---|---|---|---|
-| `unique_lock()` | 2557 | no (session recursive mutex) | keep, first |
-| pumpAllPeers list (6344-6360) | 2533-2541 | no | P: `fn pump_list(&mut self, ctx) -> Vec<PeerHandle>` (torrents in ctx order, `swarm_mut(id).peers`), shuffle with the same thread-local urbg |
-| `tr_peerMsgsImpl::pulse(peer)` (6375) | 2545-2549 | yes: maybe_send_block_requests -> tr_peerMgrGetNextRequests -> swarm_ptr (C1 a) + wishlist; SentRequest/SentCancel -> peer_callback_bt -> swarm; peer io write/error -> Error -> disconnect_soon (flag only, no free) | R: no manager borrow; handles as raw (upstream keeps raw `tr_peerMsgs*` too) |
-| `top_bandwidth_.allocate` (6402) | 2567 | session object; io flush may raise io errors -> Error -> disconnect_soon only | R, unchanged |
-| `do_idle_work_queued` + `emit_pending_signals` per torrent (6408-6413) | 2565-2569 | yes: completeness -> onTorrentCompletenessChanged (session callback), set_location, announcer; `is_stopping_` -> tr_torrentStop -> stop_now -> remove_all_peers (destructors); `done_`/`piece_completed_`/`got_bad_piece_` observers (swarm strikes, wishlist); a client callback may remove the torrent (C1 c) | R per torrent, idle then emit, list order (C3 snapshot); pinned by tests 1-2 |
-| `reconnect_pulse` (6416) | 2571 | see 3.2 | after the upkeep, pinned by test 1 |
-Cannot be `&mut self` as a whole: R phases (peer pulse, upkeep) re-enter by C1 a/c/d. Deferring them reorders (M1b).
-### 3.2 reconnect_pulse (6077-6137; C++ 2396-2433)
-| call | C++ | re-enters / frees? | plan |
+| `lock`, `now` | 2203-2204 | no | unchanged |
+| snapshot (replaces `for tor in (*torrents_).iter()` :5706) | 2207 | no | `ids: Vec<id>` (C3) |
+| per id: `tor = get(id)`; null -> continue | - | no | new (C3) |
+| `is_running` -> `stop_if_seed_limit_reached(tor)` (:5716; torrent.rs:3870) | 2209-2212 | yes: onRatioLimitHit/onIdleLimitHit client callback may tr_torrentStop (stop_now -> remove_all_peers: test 4) or tr_torrentRemove (frees tor, detaches the swarm via :2842); inside, torrent.rs:3916 re-borrows the torrent after the callback (BUG-86) | R, unchanged call |
+| re-resolve `tor = get(id)`; null -> continue | - | no | new: the peer_mgr part of the UAF (:5723 read of a freed torrent) |
+| second `is_running` (:5723), `swarm = swarm_ptr()`, `stats.borrow().peer_count > 0` (:5727-5729) | 2215-2217 | no | unchanged reads |
+| `let s = &mut *swarm;` then `rechokeUploads(s, now)`, `updateInterest(s)` (:5732, :5734) | 2219-2220 | no (below) | P; `s` dropped at the end of the block, before the next id |
+P phase body, every call checked: rechokeUploads (5480ff) reads `s.tor` (torrent: shared reads only, `client_can_upload`,
+`bandwidth().is_maxed_out`), `(*(*s).manager).session` (:5495, raw read, no manager reference live), session
+`uploadSlotsPerTorrent` (read), peers by `get_unsized` (stored peer pointers): `base_peer_msgs*` reads,
+`set_choke` (peer_msgs.rs:1371: fibrillation check, `set_peer_choked`, `protocol_send_choke` -> `protocol_send_message`
+:2516 -> `tr_peerIo::write` peer_io.rs:278 -> `write_bytes` :1881 buffers and calls `flush_outbuf_soon` (deferred),
+`reject_all_requests` :1614 (buffered rejects), `update_active__2` :1547 -> `set_active` :306 (field)), the salter and
+`optimistic` fields (swarm-local), `tr_swarm::unique_lock(s)` (:2127, reads `s.tor` -> session mutex `Arc`; becomes
+the existing safe `s.session_lock()`, UNS-02), `tr_rand_int`, sort. updateInterest (5299ff) reads `s.tor` (`is_done`, `client_can_download`,
+`piece_is_wanted`, `has_piece`, `piece_count`), peers (`is_seed`, `isPeerInteresting`) and calls `set_interested` (peer_msgs.rs:1434: buffered send, `update_active__2`). No
+path publishes a peer event, reaches `swarm_ptr`, the manager by `&`, or a torrent/session callback. Signatures:
+`pub fn updateInterest(s: &mut tr_swarm)`, `pub fn rechokeUploads(s: &mut tr_swarm, now: u64)` (lose `unsafe fn`; the
+torrent becomes one `let tor: &tr_torrent = unsafe { &*s.tor };` per fn; peer derefs stay, one block per loop body).
+Order: identical to the base per torrent (pinned by tests 4 and 5).
+
+### 4.2 bandwidth_pulse (peer_mgr.rs:6390-6423; C++ 2553-2572)
+Shape: stays `pub unsafe fn bandwidth_pulse(this: *mut Self)`.
+| step | C++ | re-enters / frees? | plan |
 |---|---|---|---|
-| per torrent `!is_running` -> `remove_all_peers` | 2409-2412 | frees peers: peer destructor (wishlist on_peer_disconnect via mediator: reads torrent and other peers through raw handles; bandwidth unlink; peer_io close; peer_info set_connected) | R per torrent |
-| else `get_peers_to_close` (5904-5925, pure on `&tr_swarm`) then `close_peer` each | 2413-2416 | decision pure; close frees (as above) | P decide(t) then R close(t), per torrent interleaved as upstream (deciding all torrents first would be equal today, as shouldPeerBeClosed reads only its own torrent and swarm, but a peer destructor may touch the wishlist/torrent, so keep the upstream interleave) |
-| enforceSwarmPeerLimit (5968) per running torrent | 2419-2426 | sort pure; close frees | P sort/pick, R close; per torrent |
-| enforceSessionPeerLimit (6014) | 2429 | list via swarm_ptr (C1 a); close frees | P list (via `swarm_mut`, not swarm_ptr), R close |
-| make_new_peer_connections (6835) | 2432, 2815-2840 | get_peer_candidates pure (reads torrents, swarms, pool; writes `outbound_candidates_`); initiate_connection: `tr_peerIo::new_outgoing` (socket/uTP connect: no synchronous callback), `start_handshake` (tr_handshake::new writes buffered, never fires on_done: RW-15c note), stores the mediator pointer (C2) | P by `&mut self` with `root_` for the mediator pointer (C2); after the closes, pinned by test 3 |
-### 3.3 rechoke_pulse (5692-5730; C++ 2199-2226; torrent.cc:464-492)
-| call | C++ | re-enters / frees? | plan |
-|---|---|---|---|
-| `stop_if_seed_limit_reached(tor)` (5716) | 2212 | yes: stop_soon (flag) then session `onRatioLimitHit`/`onIdleLimitHit` -> client callback: may tr_torrentStop (synchronous stop_now -> remove_all_peers; test 4 does this) or tr_torrentRemove (frees the torrent and detaches its swarm, C1 c) | R per torrent, before the rechoke of that torrent (test 4) |
-| second `is_running()` + `swarm.stats.peer_count` | 2215-2217 | no | R read after the callback (re-resolve the torrent by id: FINDING below) |
-| rechokeUploads (5480) + updateInterest (5299) | 2219-2220 | swarm-local: peer `set_choke`/`set_interested` -> `protocol_send_*` (buffered write, no publish: peer_msgs.rs:1371-1380); salter, optimistic fields; reads torrent and session upload slots | P: `fn rechoke(&mut tr_swarm, tor: &tr_torrent, now)` by `swarm_mut` (both fns lose `unsafe fn`); code phase re-checks that no `set_choke` path publishes |
-- FINDING (not fixed here, upstream shape): a ratio/idle callback that calls tr_torrentRemove frees the torrent
-  synchronously; rechoke_pulse then calls `(*tor).is_running()` on it (5721) - use after free, as upstream
-  (`tor->is_running()` after the callback). The id re-resolve of C3 closes it. No test exercises it (a removal
-  inside the pulse would need ASan in the container to show it); home: this unit's code phase with C3.
+| `lock` | 2557 | no | unchanged |
+| pumpAllPeers (6344-6385): list, shuffle, `tr_peerMsgsImpl::pulse` | 2533-2549 | yes: maybe_send_block_requests -> tr_peerMgrGetNextRequests -> swarm_ptr (C1 a); SentRequest/SentCancel -> swarm; io errors -> disconnect_soon (flag) | R, unchanged |
+| `top_bandwidth_.allocate` (:6406) | 2567 | yes (L9): phase_one(TR_DOWN) -> flush -> try_read -> handshake can_read -> on_done -> on_handshake_done (writes `incoming_handshakes`, creates peers in a swarm); peer message handlers (GotBlock -> completion, queued signals) | R, unchanged |
+| snapshot (replaces :6412) | 2565 | no | `ids` (C3), taken after allocate, where upstream's loop begins |
+| per id: `tor = get(id)`; null -> continue | - | no | new (an earlier torrent's callback may have removed it) |
+| `(*tor).do_idle_work_queued()` (:6415; torrent.rs:1886) | 2566 | yes: recheck_completeness_queued (torrent.rs:6464) -> onTorrentCompletenessChanged (:6548) client callback (stop/remove); `is_stopping_` -> tr_torrentStop(self) (:1901, :4497) -> stop_now -> remove_all_peers. B3: `&mut self` live across both (RW-27 add); torrent.rs:6549ff reads a freed torrent after a removal (BUG-86) | R, unchanged call |
+| re-resolve `tor = get(id)`; null -> continue | - | no | new: keeps a freed pointer from `emit_pending_signals` (torrent.rs:2824 reads `(*tor).session` first) |
+| `tr_torrent::emit_pending_signals(tor)` (:6417) | (2566, inline emits) | yes: observers (swarm strikes, wishlist, client); it re-looks itself up after each emit (torrent.rs:2818-2826) | R, unchanged call |
+| `reconnect_pulse(this)` (:6422) | 2571 | sec. 4.3 | unchanged, after the loop (test 1) |
+### 4.3 reconnect_pulse (6077-6137): unchanged in RW-15e. Its live `iter()` loops (:6093, :6121) call no client
+callback (peer destructors only), so C3 is not needed there; the decide/close split is RW-15f (sec. 6.1 item 7).
 
-## 4. Facade rest
-| fn (Rust line; C++) | today | plan | callers to touch |
-|---|---|---|---|
-| tr_peerMgrGetNextRequests (4010; 1313) | `unsafe fn (*mut tr_torrent, *const dyn tr_peer__virtual, n)` | `fn (tor: &tr_torrent, peer: &dyn tr_peer__virtual, n)`; body keeps one block for the swarm (`swarm_ptr`) and the wishlist `&mut`; re-entry: wishlist mediator reads only (shared) | peer_msgs.rs (maybe_send_block_requests), webseed.rs (request path), tests/peer_mgr_wishlist_test.rs call sites if any |
-| tr_swarmGetStats (4870; 1751) | `unsafe fn (*const tr_swarm)` | `fn (&tr_swarm)` (reads the `stats` RefCell only) | torrent.rs stats (callers already hold `&self`) |
-| tr_peerMgrAddPex (4335; 1473) | `unsafe fn (*mut tr_torrent, ..)` | `fn (&tr_torrent, from, &[tr_pex])`; ensure_info_exists is swarm-local (pool insert, counts); manager lock through the root | peer_msgs.rs (ut_pex), session.rs/torrent.rs (resume, LPD, DHT, tracker), resume.rs, tests |
-| tr_peerMgrAddTorrent (4783; 1710) | `unsafe fn (*mut tr_peerMgr, *mut tr_torrent)` | `fn add_torrent(&mut self, tor: &mut tr_torrent)` creating the swarm with `manager = self.root_` (C2); observer closures capture the swarm NonNull (root-derived, unchanged) | session.rs / torrent.rs init (1 line) |
-| tr_peerMgrAddIncoming (4269; 1445) | `unsafe fn (*mut tr_peerMgr, socket)` | `fn add_incoming(&mut self, socket)`: blocklist check, handshake with mediator from `root_` (C2), insert into `incoming_handshakes`; tr_handshake::new never fires on_done during the call (RW-15c) | session.rs `addIncoming` (1 line) |
-| tr_peerMgrNew/Free (3968/3980; 1286/1291) | raw root | owning newtype `PeerMgrOwner(NonNull<tr_peerMgr>)` in `tr_session__peer_mgr_unique_ptr`, Drop does `Box::from_raw`; the `unsafe` moves into Drop (D-685: not counted as removed) | session.rs (field and 2 call sites) |
-The read facade (GetPeers, availability, PeerStats, Webseed) was done in RW-15d; unchanged.
+## 5. Not convertible without an order change (unchanged from round 1, review item 5 accepted)
+Whole-pulse `&mut self` (M1b, M3, M4, M5 kill it); peer-pulse loop and upkeep stay raw until C1 a is gone (RW-19, with
+RW-27); `tr_swarm.tor` -> RW-19 (event arms have no torrent in hand); on_handshake_done waits for BUG-83.
 
-## 5. Callback type (item 3)
-- Today: `tr_peer_callback_bt = Option<fn(*mut dyn tr_peerMsgs__virtual, &tr_peer_event, *mut c_void)>` (peer_msgs.rs:77),
-  stored with `callback_data` (field :1994), built by peer_mgr.rs:4067 (`&tr_swarm::peer_callback_bt`, swarm as
-  `*mut c_void`) and by tools/difftest/src/bin/difftest_peer/session_modes.rs:450-451 (`Some(peer_callback), ctx_p as *mut c_void`).
-- Plan: store `enum PeerSink { Swarm(NonNull<tr_swarm>), Raw(fn(..), *mut c_void) }`; `publish` matches and calls
-  `tr_swarm::peer_callback_bt(self_ptr, event, swarm)` directly (typed; the `vs as *mut tr_swarm` cast and its block in
-  peer_callback_bt go) or the raw fn. Same call, same place, same order (synchronous, C4).
-  `tr_peerMsgs::create` keeps its raw-callback signature for the difftest caller; peer_mgr uses a new
-  `create_for_swarm(.., swarm)`: **no forced line in session_modes.rs needed**. Fallback if the reviewer wants a
-  single constructor: session_modes.rs:450-451 becomes one line `PeerSink::Raw(peer_callback, ctx_p as *mut c_void),`.
-  Webseed (`peer_callback_webseed`, peer_mgr.rs:3019; webseed.rs constructor) gets the same `Swarm` arm.
+## 6. Moved out (homes, entry texts for the COORD/OWNER)
+### 6.1 Proposed unit RW-15f "peer_mgr facade rest and handshake creation by `&mut`" (track A, opus, after RW-15e)
+- Design: (1) `handshake_mediator_` (peer_mgr.rs:3862, built :3653) becomes its own `Box::into_raw` object held by a
+  NonNull field, freed in the manager's drop after `incoming_handshakes` and all swarms; first prove that no
+  `HandshakeMediator` method reads manager memory (handshake.rs:224 `timer_maker`, :312 `torrent`, `allows_dht`,
+  `torrent_from_obfuscated`, `is_peer_known_seed`); then (2) `make_new_peer_connections` (6835; uses :6814) and
+  `tr_peerMgrAddIncoming` (4269; uses :4315) by `&mut self`, the on_done closures capturing the manager root (:3669),
+  never `self as *mut`. (3) `tr_peerMgrAddTorrent` (4783) as `add_torrent(&mut self, tor: *mut tr_torrent)` with the
+  session table's pointer (session.rs:8409) stored in `swarm.tor` and the observer closures (2145-2190), never one
+  derived from a `&mut tr_torrent` (review H5). (4) `tr_peerMgrAddPex` (4335) to `fn(&tr_torrent, ..)`, lock via
+  :4342. (5) `tr_peerMgrGetNextRequests` (4010) to `(&tr_torrent, peer, n)`; the webseed argument (webseed.rs:312)
+  stays raw unless no `core.with_peer` on another thread can overlap the call (review L11). (6) callback type
+  `PeerSink { Swarm(NonNull<tr_swarm>), Raw(fn, *mut c_void) }` (peer_msgs.rs:77, :1994, :5078; peer_mgr.rs:4067,
+  :3019; webseed.rs constructor); `create_for_swarm`, no line in session_modes.rs; the swarm pointer is a copy of
+  `swarms_[id].0` (:3895) or `swarm_ptr()`, never from `swarm_mut` (review H6). (7) reconnect_pulse decide/close split
+  and enforceSessionPeerLimit list without `swarm_ptr`; first a golden test pinning the per-torrent interleave of
+  remove_all_peers/close_bad_peers (review H8 LOW part). (8) `tr_swarmGetStats(&tr_swarm)` (4870; changes test lines
+  c40_regress.rs:156, peer_mgr_wishlist_test.rs:4159, :4161: list under D-697). (9) New/Free owner newtype (3968/3980;
+  unsafe moves into Drop, D-685). (10) `tr_swarm.manager` uses after (1)-(3): :4342, :4759, :5209, :6814, :4315.
+- Where: peer_mgr.rs 2145-2190, 3019, 3640-3700, 3862, 3968-4060, 4067, 4269-4380, 4783-4800, 4870-4890, 5209,
+  5839-6137, 6800-6880; handshake.rs (read only, unless the mediator type moves); peer_msgs.rs 77, 1994, 5078,
+  GetNextRequests/AddPex call sites; webseed.rs; session.rs 8409 and New/Free sites; resume.rs AddPex sites;
+  tests c40_regress.rs:156, peer_mgr_wishlist_test.rs:4159-4161.
+- High · rw15 golden tests, peer_mgr/peer_msgs/webseed tests, GPe, full ASan · RW-15e, BUG-83 (before item 2's
+  on_done path is touched) · n · opus · L
+### 6.2 Proposed unit BUG-86 "torrent read after a client callback removed it" (OWNER to rule; D-8801 (1))
+- Bug: a client callback run synchronously on the session thread (ratio/idle limit, completeness) may call
+  tr_torrentRemove, which frees the torrent at once (torrent.cc:780-789 -> session-thread.cc:214-222 ->
+  freeTorrent, torrent.cc:584-602); the caller then reads the freed torrent. Sites outside RW-15e: torrent.rs:3916
+  (`stop_if_seed_limit_reached`: `&mut *this` and `is_stopping_` after onRatioLimitHit/onIdleLimitHit, :3908;
+  upstream torrent.cc:488); torrent.rs:6549-6553ff (`recheck_completeness_queued` tail after
+  onTorrentCompletenessChanged :6548: `set_dirty`, `mark_changed`, ...; upstream torrent.cc:1857ff); torrent.rs:2824
+  (`emit_pending_signals` reads `(*tor).session` before its own registered check, for callers other than
+  bandwidth_pulse: e.g. peer_mgr.rs:3155). RW-15e closes peer_mgr.rs:5723 and :6417 (re-resolve by id).
+- Fix sketch: each site re-resolves the torrent by id (`session.torrents().get(id)`) after the callback and returns
+  when it is gone (the callers' raw receivers already allow it).
+- Test: `bug86_ratio_callback_removes_torrent` (ratio callback calls tr_torrentRemove inside rechoke_pulse) and a
+  completeness-callback variant, run only by `scripts/asan.sh` in the Linux container (no host crash): heap-use-after-free
+  before, clean after. It needs RW-15e's peer_mgr part too.
+- Where: torrent.rs 2818-2830, 3870-3925, 6464-6560. High · torrent tests, ASan · RW-15e · n · sonnet · S.
+- UPSTREAM_BUGS row text (COORD files it): `| UB-xx | libtransmission/torrent.cc:488, :1857ff; peer-mgr.cc:2215,
+  2565-2569 | A ratio/idle-limit or completeness callback that calls tr_torrentRemove frees the torrent synchronously
+  (run_in_session_thread runs inline on the session thread, session-thread.cc:214-222); torrent.cc then reads
+  is_stopping_ / sets dirty on the freed torrent, peer-mgr.cc reads tor->is_running() and keeps iterating torrents_
+  whose by_hash_ vector was erased from (torrents.cc:86-87): use after free and iterator invalidation | Port re-resolves
+  the torrent by id after each callback and walks an id snapshot (RW-15e peer_mgr part, BUG-86 torrent part) | open |`
+### 6.3 RW-27 add (B3; OWNER to rule): `&mut tr_torrent` live across synchronous re-entry
+- `do_idle_work_queued(&mut self)` (torrent.rs:1886) across `tr_torrentStop(self)` (:1901) -> stop_now (swarm stop,
+  remove_all_peers, wishlist reading the torrent by raw pointer); `recheck_completeness_queued(&mut self)` (:6464)
+  across onTorrentCompletenessChanged (:6548); `tr_torrentStop(tor: &mut tr_torrent)` (:4497) across the synchronous
+  `stop_now` (run_for_torrent_with :4267, session_thread.rs:584-587). Fix: raw receivers (as stop_if_seed_limit_reached,
+  DEV torrent.557) or end the borrow before the run. Stacked Borrows only; no upstream bug. Callers in peer_mgr.rs
+  (:6415) need no change.
 
-## 6. Back-pointers (item 6)
-- `tr_swarm.manager` (5 uses): replace by `session` + `(*session).peer_mgr_` root lookups is a pointer swap with no
-  safety gain; better: keep it but make it the root (C2) and document; the `rechokeSoon` use (on_torrent_started,
-  :4759) becomes a call through the root after no `&mut` is live (it is reached from torrent `started_` observers).
-- `tr_swarm.tor` (42 uses of `.tor`, every arm reading the torrent): replace by `tor_id` and pass `&tr_torrent`
-  from callers. P phases get the torrent from `Ctx`; event arms (peer_callback_bt -> handle) have no torrent in hand
-  and would look it up through the session by id each event (GotBlock per block): same unsafe count (one session
-  deref instead of one torrent deref), new lookup cost, gain only for doomed swarms (null instead of dangling,
-  already guarded by RW-15a detach). Judged not worth it inside RW-15e: home RW-19 (or new unit RW-15f "swarm
-  without torrent back-pointer"), after RW-27 settles the torrent receiver forms.
+## 7. Files and lines the code phase touches (base 14f52d22)
+- peer_mgr.rs: 5294-5352 (updateInterest: signature :5299, body derefs), 5480-5690 (rechokeUploads: signature :5480,
+  :5495 kept, `(*s).` -> `s.`, tor/peer blocks), 5692-5745 (rechoke_pulse: snapshot :5706, re-resolve after :5716,
+  `&mut` swarm at :5727-5734, SAFETY lines), 6408-6420 (bandwidth upkeep: snapshot :6412, re-resolve before :6415
+  and before :6417, SAFETY lines with the C4 wording).
+- No other file. Tests: none changed. Records (unit branch): DEVIATIONS peer_mgr.604 update (sequencer shape: P phase
+  by `&mut tr_swarm` inside the raw pulse) and a new peer_mgr.6xx (id snapshot + re-resolve); UPSTREAM_BUGS row (sec.
+  6.2, filed by the COORD); DECISIONS lines for the narrowing and the homes.
 
-## 7. Parts not convertible without an order change (and homes)
-1. A whole-pulse `&mut self` for bandwidth/reconnect/rechoke: needs the R phases deferred after the pulse; M1b, M3,
-   M4 show that reorders (signals vs reconnect close; closes vs new connections; seed-limit callback vs choke).
-   Not done by design; the sequencer shape (sec. 3) is the RW-15e target. Recorded as a deviation `peer_mgr.604` update.
-2. The peer pulse loop and torrent upkeep stay raw until C1 a is gone (swarm lookup not through manager memory, e.g.
-   the swarm table in the session or a torrent-held `NonNull<tr_swarm>` as upstream `tor->swarm`): home RW-19
-   (ownership rest), with RW-27 for the torrent side.
-3. `tr_swarm.tor` removal: RW-19 / RW-15f (sec. 6).
-4. on_handshake_done: out of scope (BUG-83 first).
-
-## 8. Files and lines the code phase touches (base 14f52d22)
-- peer_mgr.rs: fields/new 3640-3700 (`root_`), 3783-3790 (rechoke marshall), 3968-4000 (New/Free), 4010-4056
-  (GetNextRequests), 4067 (create_for_swarm), 4269-4334 (AddIncoming), 4335-4380 (AddPex), 4783-4800 (AddTorrent),
-  4870-4880 (GetStats), 5299-5480+ (updateInterest, rechokeUploads to `&mut tr_swarm`), 5692-5730 (rechoke), 5839,
-  5945-6060 (close/enforce split), 6077-6137 (reconnect), 6344-6420 (pump, bandwidth), 6835-6875 (make_new),
-  2436/3019/3104 (callback entry casts).
-- peer_msgs.rs: 77 (type kept), 1122/1994/5078 (sink), call sites of tr_peerMgrGetNextRequests and tr_peerMgrAddPex.
-- webseed.rs: constructor sink, tr_peerMgrGetNextRequests call site.
-- torrent.rs: tr_swarmGetStats call sites; resume.rs/session.rs: AddPex/AddTorrent/AddIncoming/New/Free call sites.
-- tests: rw15e_regress.rs:82 (`run_reconnect_pulse` body, if the pulse signature changes); peer_mgr_wishlist_test.rs
-  call-site lines only if a converted fn is called there. session_modes.rs: none (sec. 5).
-
-## 9. Unsafe count (scripts/count-unsafe.sh, ci-logs/unsafe-A82-RW15e-before.log)
-- Before (port 14f52d22): TOTAL 1820 (production 1324, tests 496); peer_mgr.rs 204, peer_msgs.rs 37, torrent.rs 171,
-  webseed.rs 13, session.rs 273. With the new test file: 1830 (rw15e_regress.rs +10, tests 506).
-- Plan (estimate from `unsafe` tokens in the touched ranges of peer_mgr.rs, about 79 today: pulses 32, facade 25,
-  rechokeUploads/updateInterest 16, callback entries): production about -30 to -40 in peer_mgr.rs (unsafe fn markers
-  of the pulses, facade and rechoke helpers; per-swarm/per-torrent derefs in P phases), +2 to +4 for the root pointer
-  and sink dispatch, New/Free unsafe moved into the owner's Drop (not counted as removed, D-685). Call sites in
-  peer_msgs/webseed/torrent/session lose their `unsafe {}` around converted facade calls (about -8). Tests: +0 except
-  if `run_reconnect_pulse` becomes safe (-1).
+## 8. Unsafe plan (scripts/count-unsafe.sh)
+- Before: port 14f52d22 TOTAL 1820 (production 1324, tests 496). With round-1 tests 1830; with test 5: **1833**
+  (rw15e_regress.rs 13; `ci-logs/unsafe-A82-RW15e-r2.log`; production 1324, tests 509), peer_mgr.rs 204.
+- Code phase estimate, peer_mgr.rs production: updateInterest 3 -> 2, rechokeUploads 14 -> 7-8 (`unsafe fn` gone;
+  `(*s)` derefs gone; `unique_lock` -> `session_lock`; manager read, tor, peer, `(*c)` and session blocks stay), rechoke_pulse 7 -> 7 (`&mut *swarm` and
+  re-resolve `get` replace live-iter and swarm derefs), bandwidth upkeep 3 -> 4-5 (re-resolve `get` calls). Net about
+  -5 to -7 (peer_mgr.rs 204 -> ~198). Nothing moved into a macro or helper (D-685: any such move is not counted as
+  removed). Tests: +0 in the code phase.
