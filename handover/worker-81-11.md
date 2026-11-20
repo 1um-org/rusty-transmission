@@ -1,0 +1,15 @@
+# worker 81-11 handover (B81-P02fc, rapidjson C lines)
+
+Read handover/worker-81-5.md first (toolchain in target/sched/b81/B81-P02fc/, same use). Additions by 81-11:
+- `hlp.py`: `rend(a)` = last Rust line (orig.rs numbering) of the item starting at `a` (docs/attrs included); `cend(hdr,n)` = first C line >= n that is `    }` (member function end). Spec files do `from hlp import *`.
+- `proof.sh`: sorted non-comment lines of port vs worktree file (prints EQUAL).
+- Spec order = file order: spec_a..spec_d done (reader.h = spec_d), `spec_e.py` is an EMPTY placeholder for ieee754.h (write it: C class Double 23-73; check whether Rust uses any of it: the Rust dtoa tests d == 0.0 and the sign itself, probably all [no-equivalent]/[gap]), `spec_f.py` = diyfp.h done, next `spec_g.py` dtoa.h, `spec_h.py` stream.h + stringbuffer.h (Rust: OutputStream trait 1581-1593 orig, impl for Vec<u8>), `spec_i.py` writer.h (Level, K_DEFAULT_MAX_DECIMAL_PLACES, WriterBase, JsonOut, writer_impl!, Writer) and prettywriter.h (PrettyWriter, SetIndent). itoa.h: Rust does not port it (write_int uses to_string): record it as not ported in the note, no section needed.
+- C dtoa.h order: GrisuRound 35, CountDecimalDigit32 44, DigitGen 60 (kPow10 inside: Rust POW10_U64 + struct DigitGen), Grisu2 116, WriteExponent 130, Prettify 154, dtoa 220. Rust orig.rs lines: grisu_round 1277, count_decimal_digit32 1294, POW10_U64 1316, DigitGen struct+impl 1339-1413, digit_gen 1415, grisu2 1435, write_exponent 1448, trim_zeros 1466, prettify_integer/point_inside/leading_zeros 1479-1525, prettify 1527, dtoa 1556. POW10_U64 and struct DigitGen must come inside/after the C DigitGen lines (C order forces moves; sorted proof covers).
+- Writer/PrettyWriter share WriterBase: use `// writer.h:N` reference notes (G/T lines) where one method needs C of both headers.
+
+## State
+Branch B81-P02fc, commits: reader.h done (e1744db1), diyfp.h done (see git log). 10 sections, line-check rc 0, fmt 0, sorted proof EQUAL (2149 = 2149 non-comment lines), tests NOT re-run yet at this head (comments and whole-item moves only; run cargo check).
+Lock heavyB5 released. Gotcha: fin.sh needs a lock (mkdir target/heavyB4.lock or B5).
+
+## Left
+spec_e (ieee754), spec_g (dtoa), spec_h (stream, stringbuffer), spec_i (writer, prettywriter); then closing items (a)-(e) of the task: codediff + sorted proof logs ci-logs/B81-P02fc-codediff*.log (moved items, orig order vs new: ParseFlags, reader getters/parse_value/consume/parse_container, Reader struct after impl, DiyFp impl before consts/struct, cached power tables after DiyFp struct, plus those listed in 81-5), before/after test counts (base worktree 18ad6163 detached, remove afterwards), unsafe grep split, clippy/fmt/devcheck/line-check, note docs/audit/batches/P02/B81-P02f-clines-note.md (mapped vs NE per header from build.py stats; reader.h [735 mapped, 1511 NE], diyfp.h [166, 95]; mapping is function-level for reader.h because the Rust parser is a restructured recursive parser). Delete target/sched/b81/B81-P02fc only at the very end (COORD deletes it).
