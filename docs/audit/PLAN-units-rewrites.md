@@ -195,6 +195,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Medium · announcer_udp_test (19, Miri-clean), GS (tracker-smoke-utp), `ut_udp.sh slow-announce`, wire-capture differential vs reference · BUG-25, UNS-10 · y (RW-20 different file) · sonnet · M
 - Status (B57, D-6320, D-6321): done except the parts of D-102(a)/(b) superseded for announcer_udp.rs (see D-6320); `TryFrom<u32>` for `tau_action_t` dropped; DNS stays on `getaddrinfo` (D-6321).
 - Adds (A78, D-19013): the `*const [u8]` sitename/scheme fields of rpcimpl.rs (UNS-18 rest).
+- Status adds (B83, D-9131): done; rpcimpl sitename/scheme read by address-offset sub-slice of the borrowed base, no unsafe (rpcimpl 30 -> 28, removed); magnet scheme falls back to empty (not a curl scheme, same wire); golden tests::rs07b_sitename_golden
 
 ## RPC and CLI
 
