@@ -59,3 +59,15 @@ Residuals: offline symbolization still runs with `--inlining=false` (inlined pro
 | real-output regression | 5bc917d1 vs new script over the same 119 leak-bearing saved outputs (60 B74-A + 59 main): 0 per-file output differences | `ci-logs/asan-leaks-real-compare-B74-A19f-1.log` (rc=0); real-tree scan inside the self-test: 297 files lex, 714 test attributes, problems 0 |
 
 Known residuals (review 3, not changed): item 3 (LOW): a container-resolved `(/lib/..so+0x..)` frame with file `??` makes `is_unknown` class the record `other`, so a test-body leak through an unnamed libc/ld.so frame can newly FAIL in the container; this is the safe side and the host compare cannot show it. Item 4 (LOW): `asan.sh` writes no source manifest (`ASAN_SRC_MANIFEST` stays optional); the gate classifies on the same tree it builds, within one run; follow-up for HK-22 is to write the manifest at build time (matters for `asan.sh verdict FILE` on old outputs). Test-change table: none.
+
+## Rework 4 (B74-A5, HK-19g)
+
+Finding: in the container a test-body `Box::leak(vec![7u8;4096].into_boxed_slice())` was classed `other` (failed): llvm-symbolizer gives no file for the std frame `alloc::raw_vec::RawVecInner::try_allocate_in` ahead of the first project frame, so the unknown-lead-frame guard fired.
+
+| Change | Evidence |
+|---|---|
+| `STD_FRAME` (name starts `alloc::`, `core::`, `std::`, `hashbrown::`, `<alloc::`/`<core::`/`<std::`/`<hashbrown::`, `__rust_*`, `__rustc::__rust_*`, `__rdl_*`, `__rg_*`) frames are skipped in the guard exactly like allocator frames, even without file. Skipping only moves to the next frame: the class is still decided by that frame's FILE:LINE; a std name never makes a project frame test. A file-less non-std frame (`??`, unknown module, project crate without file) still gives `other`. | fixture cases 354-362 (vec!/String/Box/HashMap lead in a test body -> harness-test; same via production fn -> rust-project; `??` lead -> other); self-test rc 0, 75 cases: `ci-logs/asan-leaks-selftest-B74-A5-1.log` |
+| Container, TEMPORARY edit (reverted, `git diff -- crates` empty): `Box::leak(vec![7u8;4096]..)` in tests::quark_test body | `ci-logs/asan-B74-A5-vecleak-test.log`: `tests::quark_test rc=1 LEAK-EXIT+LEAK(harness,harness-test:1)`, no UNALLOWED, docker rc=0; load 34.98 -> 15.82 |
+| Container, TEMPORARY edit (reverted): same leak at the top of production `tr_quark_new` | `ci-logs/asan-B74-A5-vecleak-prod.log`: `UNALLOWED rust-project: libtransmission::quark::tr_quark_new @ quark.rs:3046`, `LEAK(harness,rust-project)`, group fails (docker rc=123) |
+
+Note: the host has no llvm-symbolizer, so the host fixture cannot reproduce the file-less (`??`) form of the std frame (case 355 is the only one old code misclassed there); the container runs are the real check. Test-change table: none.

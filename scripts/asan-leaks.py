@@ -17,6 +17,9 @@ import re, sys, os, hashlib, collections, subprocess, shutil
 REC = re.compile(r'^(Direct|Indirect) leak of (\d+) byte\(s\) in (\d+) object\(s\) allocated from:\n((?:\s+#\d+ .*\n)+)', re.M)
 # allocator-forwarding frames (a #[global_allocator] wrapper, the __rust_alloc shims, alloc::alloc): never the allocation site
 ALLOC_FWD = re.compile(r'(<.* as core::alloc::global::GlobalAlloc>::(alloc|alloc_zeroed|realloc|dealloc)\b|^(__rustc::)?__rust_(alloc|alloc_zeroed|realloc|dealloc)\w*|^__rdl_\w+|^__rg_\w+|^alloc::alloc::|^std::alloc::|^<std::alloc::)')
+# Rust std / allocator frames (HK-19g): skipped as allocator-forwarding even when the symbolizer gives no file (vec!/String/Box/HashMap
+# growth paths such as alloc::raw_vec::RawVecInner::try_allocate_in). Skipping only moves to the next frame; a name never makes a frame test.
+STD_FRAME = re.compile(r'^(<)?(alloc|core|std|hashbrown)::|^(__rustc::)?__rust_\w+|^__rdl_\w+|^__rg_\w+')
 # ---- test/production decision by FILE:LINE only (HK-19e, option 1). Frame NAMES are never parsed for this decision. ----
 # pure fixture / shim files: harness.
 FIXTURE_FILE = re.compile(r'(/src/shim/gtest\.rs$|/src/tests/test_fixtures\.rs$|/src/tests/fixtures/|/src/tests/mod\.rs$)')
@@ -370,7 +373,7 @@ def classify(fr):
         # unsafe side (HK-19r): an unsymbolized / file-less project-binary frame ahead of the first project frame may hide
         # the real allocating (production) frame: class `other`, which fails without an allow row
         for f in fr[:fr.index(first)]:
-            if ALLOC_FWD.search(f[0]) or f[1].startswith(('/rustc/', '/usr/', '/lib')) or f[0] in LIBC_ALLOC:
+            if ALLOC_FWD.search(f[0]) or STD_FRAME.search(f[0].strip()) or f[1].startswith(('/rustc/', '/usr/', '/lib')) or f[0] in LIBC_ALLOC:
                 continue
             if is_unknown(f): return 'other', f
         return fc, first

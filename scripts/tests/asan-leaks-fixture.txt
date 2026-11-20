@@ -409,3 +409,66 @@ Direct leak of 353 byte(s) in 1 object(s) allocated from:
     #0 0x1000 in malloc (/w/x+0x1)
     #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
     #2 0x3ea in libtransmission::macrotail::x /w/crates/libtransmission/src/macrotail.rs:16:5
+
+# fixture case HK-19g 354
+Direct leak of 354 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in alloc::raw_vec::RawVecInner<alloc::alloc::Global>::try_allocate_in
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body354 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19g 355
+Direct leak of 355 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <alloc::string::String as core::clone::Clone>::clone
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body355 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19g 356
+Direct leak of 356 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in alloc::boxed::Box<T>::new
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body356 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19g 357
+Direct leak of 357 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in hashbrown::raw::RawTableInner::fallible_with_capacity
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body357 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19g 358
+Direct leak of 358 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in alloc::raw_vec::RawVecInner<alloc::alloc::Global>::try_allocate_in
+    #3 0x1003 in libtransmission::benc::Widget::new358 /w/crates/libtransmission/src/benc.rs:300:9
+
+# fixture case HK-19g 359
+Direct leak of 359 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <alloc::string::String as core::clone::Clone>::clone
+    #3 0x1003 in libtransmission::benc::Widget::new359 /w/crates/libtransmission/src/benc.rs:300:9
+
+# fixture case HK-19g 360
+Direct leak of 360 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in alloc::boxed::Box<T>::new
+    #3 0x1003 in libtransmission::benc::Widget::new360 /w/crates/libtransmission/src/benc.rs:300:9
+
+# fixture case HK-19g 361
+Direct leak of 361 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in hashbrown::raw::RawTableInner::fallible_with_capacity
+    #3 0x1003 in libtransmission::benc::Widget::new361 /w/crates/libtransmission/src/benc.rs:300:9
+
+# fixture case HK-19g 362
+Direct leak of 362 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in ??
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body362 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
