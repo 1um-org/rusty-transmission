@@ -6453,10 +6453,10 @@ const BANDWIDTH_MSEC: i64 = tr_peerMgr::BandwidthTimerPeriod.count();
                 continue;
             }
 //|         tor->do_idle_work();
-            // R step: no peer-manager, swarm or torrent-table reference is live; the torrent's own receiver may hold
-            // `&mut tr_torrent` across this re-entry (torrent.rs:1886, :6464, :4497: open, RW-27 add).
+            // R step: no peer-manager, swarm or torrent-table reference is live; the torrent's receiver is raw (RW-27 add),
+            // so no `&mut tr_torrent` is live across this re-entry.
             // SAFETY: tor is a live torrent of the list (just resolved by id), as upstream.
-            unsafe { (*tor).do_idle_work_queued() };
+            unsafe { tr_torrent::do_idle_work_queued(tor) };
             // RW-15e: the completeness callback inside the idle work may have removed the torrent; re-resolve it by id so
             // that emit_pending_signals never gets a freed pointer from this caller.
             // SAFETY: torrents_ is the manager's live torrent list; `get` borrows it for the call only

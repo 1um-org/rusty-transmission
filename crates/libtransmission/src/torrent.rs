@@ -1883,16 +1883,22 @@ impl tr_torrent {
 //|     void do_idle_work()
 //|     {
 impl tr_torrent {
-    pub fn do_idle_work_queued(&mut self) {
+    // [deviation: torrent.557] RW-27: the receiver is the raw `this: *mut tr_torrent` (peer_mgr.rs bandwidth_pulse calls it with the torrent pointer): the completeness recheck (client callback) and the stop (`stop_now` re-enters the swarm and the wishlist) run with no `&mut tr_torrent` live. The torrent's own fields are read through call-scoped reborrows.
+    // SAFETY: the caller passes a live torrent; no reference to it is live across the call
+    pub unsafe fn do_idle_work_queued(this: *mut tr_torrent) {
 //|         if (needs_completeness_check_)
 //|         {
-        if self.needs_completeness_check_ {
+        // SAFETY: this is the live torrent the caller passed; the reborrow ends with the statement.
+        if unsafe { (*this).needs_completeness_check_ } {
 //|             needs_completeness_check_ = false;
-            self.needs_completeness_check_ = false;
+            // SAFETY: as above
+            unsafe { (*this).needs_completeness_check_ = false };
 //|             recheck_completeness();
             // [deviation: torrent.590] BUG-86: the completeness callback may remove the torrent; see `registration`
-            let reg = self.registration();
-            self.recheck_completeness_queued();
+            // SAFETY: as above
+            let reg = unsafe { (*this).registration() };
+            // SAFETY: as above; the callee takes the raw pointer and re-derives its own call-scoped references
+            unsafe { tr_torrent::recheck_completeness_queued(this) };
             if tr_torrent::registered_torrent_gone(reg) {
                 return;
             }
@@ -1901,9 +1907,11 @@ impl tr_torrent {
 //|
 //|         if (is_stopping_)
 //|         {
-        if self.is_stopping_ {
+        // SAFETY: this is live (not removed, checked above); the reborrow ends with the statement.
+        if unsafe { (*this).is_stopping_ } {
 //|             tr_torrentStop(this);
-            tr_torrentStop(self);
+            // SAFETY: as above; stop_ptr takes the raw pointer
+            unsafe { tr_torrent::stop_ptr(this) };
 //|         }
         }
 //|     }
@@ -2488,7 +2496,8 @@ if !is_bootstrapping {
 //|             set_dirty();
 self.set_dirty(true);
 //|             recheck_completeness();
-self.recheck_completeness_queued();
+// SAFETY: self is live; this fn is `&mut self` (home RW-19 / BUG-55a for the raw form), so only the call-scoped part is raw
+unsafe { tr_torrent::recheck_completeness_queued(self as *mut tr_torrent) };
 //|         }
 }
 //|     }
@@ -2894,7 +2903,8 @@ impl tr_torrent {
     pub fn do_idle_work(&mut self) {
         // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
         let reg = self.registration();
-        self.do_idle_work_queued();
+        // SAFETY: self is live; this compat wrapper is for callers that hold a `&mut` (tests); the pulse calls the raw form
+        unsafe { tr_torrent::do_idle_work_queued(self as *mut tr_torrent) };
         if !tr_torrent::registered_torrent_gone(reg) {
             tr_torrent::emit_pending_signals(self as *mut tr_torrent);
         }
@@ -2913,7 +2923,8 @@ impl tr_torrent {
     pub fn recheck_completeness(&mut self) {
         // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
         let reg = self.registration();
-        self.recheck_completeness_queued();
+        // SAFETY: self is live; compat wrapper for `&mut` callers (constructor paths), the live paths call the raw form
+        unsafe { tr_torrent::recheck_completeness_queued(self as *mut tr_torrent) };
         if !tr_torrent::registered_torrent_gone(reg) {
             tr_torrent::emit_pending_signals(self as *mut tr_torrent);
         }
@@ -4358,7 +4369,8 @@ tor.create_empty_files();
 //|     recheck_completeness();
 // [deviation: torrent.590] BUG-86: the completeness callback may remove the torrent; see `registration`
 let reg = tor.registration();
-tor.recheck_completeness_queued();
+// SAFETY: this is the live torrent the caller passed; `tor` is not used until it is re-derived below
+unsafe { tr_torrent::recheck_completeness_queued(this) };
 if tr_torrent::registered_torrent_gone(reg) {
     return;
 }
@@ -4565,6 +4577,26 @@ let (session, id) = (tor.session, tor.id());
 // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
 run_for_torrent(session, id, |tor| unsafe { tr_torrent::stop_now(tor) });
 //| }
+}
+// [deviation: torrent.557] RW-27: `tr_torrentStop` for a caller that holds the raw torrent pointer (do_idle_work_queued): the `&mut tr_torrent` parameter of `tr_torrentStop` would be live across the synchronous `stop_now`. Same steps as `tr_torrentStop`; the public `&mut` form stays for its other callers (home RW-19).
+impl tr_torrent {
+    // SAFETY: the caller passes a live torrent; no reference to it is live across the call
+    pub(crate) unsafe fn stop_ptr(this: *mut tr_torrent) {
+        if !tr_isTorrent_ptr(this) {
+            return;
+        }
+        // SAFETY: this is a live torrent, as upstream
+        let _lock = unsafe { tr_torrent::unique_lock(this as *const tr_torrent) };
+        // SAFETY: this is live; the reborrow ends with the block.
+        let (session, id) = unsafe {
+            let tor = &mut *this;
+            tor.start_when_stable_ = false;
+            tor.set_dirty(true);
+            (tor.session, tor.id())
+        };
+        // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
+        run_for_torrent(session, id, |tor| unsafe { tr_torrent::stop_now(tor) });
+    }
 }
 //|
 //| void tr_torrentRemove(tr_torrent* tor, bool delete_flag, tr_fileFunc delete_func, void* delete_user_data)
@@ -6324,7 +6356,7 @@ impl tr_torrent__VerifyMediator {
                     // SAFETY: tor is live on the session thread (checked above).
                     let reg = unsafe { (*tor).registration() };
                     // SAFETY: tor is live on the session thread (checked above).
-                    unsafe { (*tor).recheck_completeness_queued() };
+                    unsafe { tr_torrent::recheck_completeness_queued(tor) };
                     if tr_torrent::registered_torrent_gone(reg) {
                         return;
                     }
@@ -6515,7 +6547,8 @@ impl tr_torrent {
 //| void tr_torrent::recheck_completeness()
 //| {
 impl tr_torrent {
-    pub fn recheck_completeness_queued(&mut self) {
+    // [deviation: torrent.557] RW-27: the first half of `recheck_completeness` (up to the session callback) runs under a call-scoped `&mut self`; `None` when nothing changed or the verify took over, else the `was_running` the callback gets and the lock the whole function holds.
+    fn recheck_completeness_head_(&mut self) -> Option<(bool, shim::RecursiveRawGuard)> {
 //|     using namespace completeness_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -6540,7 +6573,7 @@ impl tr_torrent {
 //|             tr_torrentVerify(this);
                 tr_torrentVerify(self);
 //|             return;
-                return;
+                return None;
 //|         }
             }
 //|
@@ -6597,32 +6630,46 @@ impl tr_torrent {
 //|         }
             }
 //|
+            // [deviation: torrent.557] RW-27: the head ends here; the callback below runs with no `&mut tr_torrent` live
+            return Some((was_running, lock));
+        }
+        None
+    }
+}
+impl tr_torrent {
+    // [deviation: torrent.557] RW-27: the receiver is the raw `this: *mut tr_torrent`: `onTorrentCompletenessChanged` takes `this` and the client may re-enter the torrent or remove it. The torrent's own state is touched through call-scoped reborrows that end before the callback.
+    // SAFETY: the caller passes a live torrent; no reference to it is live across the call
+    pub unsafe fn recheck_completeness_queued(this: *mut tr_torrent) {
+        // SAFETY: this is the live torrent the caller passed; the reborrow lasts for the head call only.
+        let Some((was_running, _lock)) = (unsafe { (*this).recheck_completeness_head_() }) else { return };
 //|         session->onTorrentCompletenessChanged(this, completeness_, was_running);
-            // [deviation: torrent.590] BUG-86: the callback may remove the torrent (tr_torrentRemove frees it at once); see `registration`
-            let reg = self.registration();
-            // SAFETY: session is live for the torrent's lifetime (upstream contract).
-            unsafe { tr_session::onTorrentCompletenessChanged(self.session, self as *mut tr_torrent, self.completeness_, was_running) };
-            // [deviation: torrent.590] BUG-86: the torrent is gone: nothing of it may be read any more
-            if tr_torrent::registered_torrent_gone(reg) {
-                return;
-            }
+        // [deviation: torrent.590] BUG-86: the callback may remove the torrent (tr_torrentRemove frees it at once); see `registration`
+        // SAFETY: this is live; the field reads end here.
+        let (session, completeness, reg) = unsafe { ((*this).session, (*this).completeness_, (*this).registration()) };
+        // SAFETY: session is live for the torrent's lifetime (upstream contract).
+        unsafe { tr_session::onTorrentCompletenessChanged(session, this, completeness, was_running) };
+        // [deviation: torrent.590] BUG-86: the torrent is gone: nothing of it may be read any more
+        if tr_torrent::registered_torrent_gone(reg) {
+            return;
+        }
+        // SAFETY: this is live (the session table still holds it); the callback has returned and no reference to it is live.
+        let tor = unsafe { &mut *this };
 //|
 //|         set_dirty();
-            self.set_dirty(true);
+        tor.set_dirty(true);
 //|         mark_changed();
-            self.mark_changed();
+        tor.mark_changed();
 //|
 //|         if (is_done())
 //|         {
-            if self.is_done() {
+        if tor.is_done() {
 //|             save_resume_file();
-                self.save_resume_file();
+            tor.save_resume_file();
 //|             callScriptIfEnabled(this, TR_SCRIPT_ON_TORRENT_DONE);
-                callScriptIfEnabled(self, TR_SCRIPT_ON_TORRENT_DONE);
+            callScriptIfEnabled(tor, TR_SCRIPT_ON_TORRENT_DONE);
 //|         }
-            }
-//|     }
         }
+//|     }
 //| }
     }
 }
