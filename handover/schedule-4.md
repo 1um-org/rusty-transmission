@@ -8,6 +8,7 @@ Paths drop `crates/libtransmission/src/`. Hot files: S `session.rs`, T `torrent.
 
 ## 1. Totals
 Units: schedule-3's 203 + HK-20..28 with HK-22b (10) + BUG-79..85 with BUG-80b (8) + RW-15d, RW-15e (2) + PORT-02 counted as PORT-02a..h (8 replace 1: +7) = 230. HK-20a..e are parts of HK-20. RW-17b (proposed, D-6931) not counted (§5).
+Total (D-19027): 233 units = the 230 above + RW-15f, BUG-86, UNS-06b. Cell A85 (COORD 83): RS-03 + BUG-86 + RW-27 add + BUG-54 rest; next track A cell: RW-15f + UNS-09b rest after BUG-83 (C84) is on `port`, then RW-19; UNS-09b rest moves to the RW-15f cell (D-19027).
 
 | Category | Units | Done | Closed as split (successor) | Partial | Gated, not on port | Open |
 |---|---|---|---|---|---|---|
@@ -33,15 +34,18 @@ Done since schedule-3: HK-20, 21, 23, 24; BUG-73, 78, 79, 80, 80b, 81, 82; UNS-1
 | BUG-83 | open | handshake timeout frees its running timer closure; defer drop (D-19008, D-8121) | C61 (timer_ev.rs) | handshake.rs, timer_ev.rs | | M |
 | BUG-84 | gated (C77-B84, fix+test+records D-8305) | rebase onto `port` after C61; gate record; then 100 rw13a runs on `port` (D-19007) | C61 | session_thread.rs, tests/bug84_regress.rs | | S |
 | BUG-85 | gated (A78-B85 records, D-8450) | none: records only (D-19014) | A78 lands | UPSTREAM_BUGS, DEVIATIONS variant_json.017, tests/bug85_regress.rs | | S |
+| BUG-86 | open (opened D-19027) | use after free when a ratio-limit, idle-limit or completeness callback calls `tr_torrentRemove` (torrent.rs:3916, :6549ff, :2824); re-resolve the torrent by id after each callback; ASan regression in the Linux container (D-19027) | – | torrent.rs, peer_mgr.rs, session.rs callers | | M |
 | UNS-03 | open | retire OutputIt/format_to_n: 41 OutputIt + 48 format_to_n hits; tr_urlPercentEncode (UNS-14 rest) | – | shim/iter.rs, shim/fmt.rs, net, web_utils, webseed, announcer_http, R, PM, show.rs, remote.rs, utils.rs | W | M |
 | UNS-07 rest | partial (A59, D-6511) | `tr_torrents` Box, session param on start/stop/init/set_location, rename void* | RW-15e, RW-19 | T, S, PM, PMsg | | M |
 | UNS-09b rest | partial (D-5801) | back-pointers (→ RW-15e item 6, D-19013), ctor into_raw, new_cyclic, AddPex/GetNextRequests signatures | RW-15e | PMsg, peer_io.rs, variant.rs, PM, T | | M |
 | UNS-18 rest | gated (A78) | left-over sites → RW-19, RW-21 (D-19013) | A78 lands | R, S, api_compat.rs | | M |
 | UNS-19 rest | partial (B54, D-6040) | daemon.rs raw receivers, libevent, FILE*, CtorGuard | RW-25 (C61) | crates/daemon/src/daemon.rs | | S |
+| UNS-06b | open (D-19027) | web.rs and webseed.rs rests of UNS-06: `tr_web::create` Option, FetchResponse user_data and 4-arg new, `tr_webGetResponseStr` `*const c_char`, webseed task raw pointer; cell B89 (D-19027) | UNS-06 (done) | web.rs, webseed.rs | | S |
 | RW-01 | open | `tr_strbuf<N>`, `c_str() -> &CStr`, one append; ~40 c_str users | UNS-03, UNS-07/19 rests | tr_strbuf.rs + ~51 files (S, T, R, RS, FX) | W | M |
 | RW-15a | partial by design (B64, D-7000) | `tr_swarm` tor/manager back-pointers = RW-15e item 6 (A78 plan) | RW-15e | PM, T | | L |
 | RW-15d | gated (A78, D-8410), closed as split → RW-15e (D-19013) | none on its own | A78 lands | PM | | L |
 | RW-15e | open (entry on A78 only) | bandwidth/reconnect/rechoke pulses by `&mut`; facade GetNextRequests, GetStats, AddPex/AddTorrent; callback type; back-pointers; on_handshake_done after BUG-83 | A78 lands, C61 (session_modes.rs), BUG-83 for on_handshake_done | PM, PMsg, webseed.rs, T, S (lines), tools/difftest/.../session_modes.rs | | L (opus) |
+| RW-15f | open (entry on A82 plan, D-8821; D-19027) | rest of RW-15e: handshake mediator as its own object, make_new_peer_connections and AddIncoming by `&mut`, AddTorrent, AddPex, GetNextRequests, PeerSink, reconnect pulse, GetStats (D-19027) | RW-15e, BUG-83 (C84, on port) | PM, PMsg, webseed.rs, T | | L (opus) |
 | RW-19 | open | session construction; takes RW-17 raw `unsafe fn` (34) and sess_set!/get! (D-6931), RW-18 receivers + set_blocklist_enabled (D-19008), announcer upkeep/onAnnounceDone/onScrapeDone + `announcer_udp_mediator_` (D-19011, D-19020), RW-22 Notify + UNS-18 rpcimpl sites (D-19013), BUG-11c rest | RW-15e; A78 | S, announcer.rs, R, PM (~3736) | W | L |
 | RW-22 | gated (A78, D-8420) | done as designed (D-19013) | A78 lands | R | | L |
 | RW-25 | gated (C61) | integrate via C77 (sigfd check D-698, timer margin, 4th rebase, D-19007, D-19018) | C77 | crates/daemon/src/{daemon,daemon_posix}.rs | | M |

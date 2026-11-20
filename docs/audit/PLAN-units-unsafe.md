@@ -27,6 +27,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: delete `OutputIt`/`BackInserter`/`copy_n`/`copy`/`transform`; 73 call sites use `extend_from_slice`/`collect` or a `&mut [u8]` cursor; `format_to_n(&mut [u8], ..)`; `tr_urlPercentEncode(&mut Vec<u8>, ..)`.
 - Where: `shim/iter.rs`; `shim/fmt.rs:8-65`; call sites in `net.rs`, `web_utils.rs:135-188`, `webseed.rs:1173-1180`, `announcer_http.rs:1407-1419`, `rpcimpl.rs`, `peer_mgr.rs:1790-1793, 6148, 6234`, `crates/utils/src/show.rs`, `remote.rs:1791`, `utils.rs:1267`.
 - Removes ~13 + most of the ~73 call-site blocks. Low-medium · G0, GP, GL, GRPC · BUG-41 · n (many files) · sonnet · M
+- Adds (D-19027): `tr_url_parsed_t<'a>` (the UNS-14 rest) -> UNS-03 (D-19027).
 
 ### UNS-04 `SharedPtr` funnel → owner-specific types (shim note; peer-wire item 5; U13)
 - What: session-thread-only objects (`tr_peer_info`, `tr_peerIo`, `tau_announce_data`, ip_cache, mediators) move from `SharedPtr` (`Arc<UnsafeCell>`) to `Rc<RefCell<T>>`; genuinely shared ones to `Arc<Mutex<T>>`; `make_shared_cyclic` via `Rc/Arc::new_cyclic` replaces `make_shared_esft` and the hand-copied pattern at `ip_cache.rs:507`; delete `SharedPtr` test-only extras in DC.
@@ -47,6 +48,12 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Removes ~11 (announcer_http) + ~27 (rpcimpl idle record, now an owned `Box<IdleData>`). Medium · G0, GRPC (torrent-add by URL, blocklist-update, port-test), GS (tracker-smoke, u7-ws-*) · BUG-40 · n (rpcimpl, web) · sonnet · M
 - Status (B54, D-6000): partial. Done: `FetchOptions` owned closure (`with_closure`, `done_func_user_data` removed), announcer_http `Arc<Mutex>` (SharedAnnounce)/`Box` state in `web::LeakUnrun` (unrun state leaked, as base), `with_closure` requires a `Send` closure (funnels deleted), rpcimpl owned idle `Box`, webseed task captured, ip_cache unchanged; unsafe 3332 -> 3286 (announcer_http 31 -> 9, rpcimpl 152 -> 128, ip_cache 24 -> 24); drop-once tests in bug40_regress.rs. Rest: `tr_web::create` Option and `FetchResponse::user_data`/4-arg `new` (held callers, RW-09 and UNS-19 rest), announcer.rs `*mut tr_session` (UNS-10), torrent.rs rename callback void* (UNS-07 rest), webseed task raw pointer.
 - Status (A82, D-8810): done, rests owed: `tr_web::create` Option and `FetchResponse` user_data/4-arg `new` -> no home yet (RW-09 is not open in schedule-4 §2; UNS-19 rest is daemon.rs only); announcer.rs `*mut tr_session` -> no home yet (UNS-10 has no open row in schedule-4); torrent.rs rename callback void* -> RW-15e, RW-19 (UNS-07 rest, schedule-4 §2); webseed task raw pointer -> no home yet. Evidence: `test tests::bug40_regress::uns06_done_closure_owns_its_state_and_drops_it_once_after_completion ... ok` (ci-logs/ci-A78f.log:507), `...uns06_unrun_announce_state_is_leaked_and_run_state_dropped_once ... ok` (:510), `...uns06_with_closure_requires_send ... ok` (:511).
+
+### UNS-06b web.rs and webseed.rs rests of UNS-06 (D-19027)
+- What: `tr_web::create` returns `Box`, not `Option`; `FetchResponse` drops `user_data` and `new` takes 4 args; `tr_webGetResponseStr` takes no `*const c_char` (web_utils.rs:263); the webseed task owns its state instead of a raw pointer (D-19027).
+- Where: `web.rs`, `webseed.rs`. Cell B89 (COORD 83 paperwork, D-19027).
+- Gates: G0, GRPC, GS (as UNS-06). Depends on UNS-06 (done). Size S (count set by the fixer).
+- Status: open (D-19027).
 
 ## Module-local removals
 

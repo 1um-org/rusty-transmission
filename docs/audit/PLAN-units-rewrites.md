@@ -174,6 +174,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Adds (A78, D-19013): the rpcimpl.rs session setters `sess_set!`/`sess_get!`/`session_ref`/`session_mut`, the rpcNotify sites and the getTorrents raw pointers (UNS-18 rest).
 - Adds (A82, D-8811): RW-17b of D-6931 (Mediator `timer_maker(&self)`, about 18 files, ~0 unsafe) is folded into RW-19 (D-19021 item 4). The announcer `unsafe fn` entries upkeep, onAnnounceDone and onScrapeDone (inline completion re-entry, D-19020) and the now-unused session field `announcer_udp_mediator_` (D-19011) go to RW-19. RW-18 receivers and `set_blocklist_enabled` (D-19008) are listed in the A75 line above. The UNS-18 rpcimpl rests (D-19013, D-8430) and the RW-22 Notify kind (`rpcNotify` raw pointer, D-8420) go to RW-19.
 - Adds (A82, D-8821): RW-15e leaves two peer_mgr items that need the swarm lookup off the session. (a) The back-pointer `tr_swarm.tor` (peer_mgr.rs:3372) and its readers: the peer event arms (`tor_of(&self.tor)` in `tr_swarm::handle`, the raw arms of peer_callback_bt), `tr_swarm::unique_lock` (:2127) and `session_lock`, and `s.tor` in rechokeUploads/updateInterest (shared reads after RW-15e). (b) The peer-pulse loop and upkeep stay raw: pumpAllPeers (:6344-6385) -> `tr_peerMsgsImpl::pulse` -> maybe_send_block_requests (peer_msgs.rs:4538) -> tr_peerMgrGetNextRequests -> `swarm_ptr()` (peer_mgr.rs:4017), which reads the manager through `(*session).peer_mgr_`. Precondition: the swarm lookup no longer reads through `session->peer_mgr_` (the torrent or the pulse gets its swarm handle by context), with RW-27 for the torrent receivers. Tests: rw15 golden tests (rw15a-e), GPe, full ASan (lines of port 14f52d22; design docs/audit/batches/A82/RW-15e-design.md sec. 5).
+- Adds (D-19027): announcer `*mut tr_session` (the UNS-06 rest) -> RW-19 (D-19027).
 
 ### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
@@ -230,6 +231,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: std `fs`/`env` helpers returning `Result`, one `wait_until(deadline, pump)`, verify notifier `Arc<(Mutex<Vec<_>>, Condvar)>`, `Option<&mut Map>` settings; `//|` lines kept where line-check requires.
 - Where: `tests/test_fixtures.rs` (48 unsafe).
 - Low · whole libtransmission suite · BUG-50c, UNS-16 · n (every test file imports it: run alone) · sonnet · M
+- Adds (D-19027): test_fixtures `depthFirstWalk`, `rimraf`, `blockingFileWrite` and `sync()` (the UNS-16 rests) -> RW-29 (D-19027).
 
 ### RW-30 `scripts/soak-long.sh` (tools R1)
 - Design: `soak.sh` takes `PROJ`, data root, image tags, `SOAK_TIMEOUT` from env; `soak-long.sh` is a ~10-line wrapper that snapshots images/binary/tools; compose parametrised by env (no sed).

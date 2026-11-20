@@ -62,6 +62,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### RS-12 dht-udp leftovers (review `dht-udp.md`)
 - Enums for state newtypes, counts struct returns, `Option<tr_socket_t>`, `BufRead::split` + `parse_port`, tr_lpd `sort_unstable_by_key`, `for` over families, plain `if` instead of the `if constexpr` glue, `create` returns `Box`, drop `#[repr(C)]`, DRY v4/v6 twins (`open_udp_socket(family)`), YAGNI constants, test fixture helpers. Hot spots `tr_udp_core::new`, `event_callback`, `get_nodes_from_bootstrap_file`, `parseAnnounceMsg`, `onCanRead`, `announceUpkeep`, `init_state`.
 - Low · GS u7-dht/lpd/utp, GL dht, dht/lpd/timer tests · RW-31f · y · sonnet · M
+- Adds (D-19027): ip_cache libc socket FFI and `from_sockaddr` (the UNS-14 rest) -> RS-12 (D-19027).
 
 ### RS-13 core-utils (review `core-utils.md`)
 - `Option` sentinels, `tr_strv_sep` returns, `tr_compare_3way -> Ordering` (26 callers), `Result` file helpers, log level enum and macro, `error.rs` `Default`/naming, `digest(parts)` instead of variadic emulation, `Iterator` for salt shaker, drop `Copy` on RNG buffers, clients `fn` formatter/`partition_point`, bitfield ops traits and `set_span` single pass, `platform` `env_nonempty`, curl init in `call_once`, history `fold`. Hot spots `tr_file_move`, `tr_file_save`, `decodeShad0wClient`, `tr_logAddMessage`, `tr_getWebClientDir`.
@@ -76,6 +77,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### RS-15 utils and daemon leftovers (review `utils-daemon.md`)
 - `fn main() -> ExitCode` with the getopt wrapper, single C stdio helper (if any remains after UNS-16), `Duration` for lock patience, `wait_for_config_lock`, `let else`, `for … enumerate`, named constants instead of literal TR_* integers, `numarg` returns `Result`, `#[cfg(target_os = "linux")]` + `compile_error!` for daemon_posix, dead `SPEED_K_STR`/`MEM_M_STR`, create/show helpers, `compareSecondField` once; strengthen `p6_u18_utils.rs:206-217`, `p6_ud_edit.rs:58`, `run_transmission_show.rs:52-63,145-148`, shared `tests/common` `run_edit`. Hot spots `showInfo`, create `tr_main`.
 - Low · GL lib-remote, utils binary tests, GDC smoke · RW-24, RW-25, RW-26 · y · sonnet · M
+- Adds (D-19027): tr_getopt.rs:104 (the UNS-16 rest) -> RS-15 (D-19027).
 
 ### RS-16 tools, scripts, Docker (review `tools-sys-infra.md` Rustification + Simplification)
 - `scripts/lib.sh` (`bounded`, run-detached/wait-healthy/logs/die, difftest arg setup), compose YAML anchors and the duplicate `/cfg/<daemon>` mount, `cap_add` least privilege, fold `daemon-entry.u8.sh`, small script fixes listed (`difftest-parsers.sh` `bs()`/`$work`, `disk-compat.sh` helper and dead `cleanup()`, `soak.sh` dead lines, `swarm.sh` duplicates, `asan.sh $tgt`, shared crate walk, `rpc-diff.sh` `docker create` fn, `real-torrent.sh` start helper), sys build scripts derive defines once and drop dead allowlist entries, `tools/difftest/src/common.rs` (esc, hex, panic capture, STATUS ERR, DH setup), line-check `run` split. Do NOT edit `scripts/real-torrent.sh` behaviour (user acceptance test); refactors there must keep CLI and output identical.
@@ -87,6 +89,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Low · G0 (test count and names identical; per-test pass list diff empty) · RS-02..RS-15 · y · haiku · M
 
 ---
+- Adds (D-19027): blocklist_test raw `session_` (the UNS-14 rest) -> RS-17 (D-19027).
 
 ## Portability (D-5080; 32-bit is not a built target; PORT.md)
 
