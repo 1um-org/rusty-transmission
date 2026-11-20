@@ -7,9 +7,25 @@ its status, which then lands on a later line. A per-line grep for
 "^test .* ... ok" loses such names. This tool pairs each name with the next
 status line instead.
 
-  test-names.py LOG                       print "STATUS NAME" per test
-  test-names.py --base LOG --new LOG      print base names missing in new; rc 1 if any
+Keys are (binary, name): the binary comes from the "Running ..." / "Doc-tests ..."
+header (hash stripped), so equal names in different binaries do not collide.
+Names may contain spaces ("... - should panic", doc-tests "(line N) - compile fail").
+
+  test-names.py LOG                       print "STATUS BINARY NAME" per test, then per-binary
+                                          count check against each "test result:" line and totals
+  test-names.py --base LOG --new LOG      print base keys missing in new; rc 1 if any missing
   test-names.py --self-test               run against tools/test-names fixtures
+
+Policy:
+- rc reflects MISSING names only. Test failures are cargo's rc, not this tool's.
+- NOT-OK lines (no rc effect) list new keys that are FAILED, unresolved ("present but no
+  status in the log"), conflicting (ok and ignored for one key), or ok/ignored in the base but
+  ignored/FAILED/unresolved in new.
+- unresolved: shim/strings.rs write_tests re-run the test binary as a child (--exact b11_child)
+  that prints "test ...b11_child ... " and process::exit()s; the parent's "ok" lands on the
+  child's line, so the two parent names have no status of their own. Present, not ok.
+- A glued status ("rpc.rs:280ok") only counts after a digit, ], * or ) and a standalone FAILED
+  line before the next "test " line overrides it. A key with any FAILED is never ok.
 
 Run as: python3 -I scripts/test-names.py ...
 """
@@ -17,67 +33,176 @@ import os
 import re
 import sys
 
-NAME_RE = re.compile(r"^test (\S+) \.\.\. (.*)$")
+NAME_RE = re.compile(r"^test (.+?) \.\.\. (.*)$")
 STATUS_RE = re.compile(r"^(ok|FAILED|ignored(?:, .*)?|bench:.*)$")
-# A partial stderr line can end right where the status was written: "...280ok".
-GLUED_RE = re.compile(r"[^A-Za-z\s](ok|FAILED)$")
-RESULT_RE = re.compile(r"^\s*test result: ")
+# A partial stderr line can end right where the status was written: "...280ok", "[2026ok".
+GLUED_RE = re.compile(r"[0-9\]*)](ok|FAILED)$")
+RESULT_RE = re.compile(r"^\s*test result: \S+\. (\d+) passed; (\d+) failed; (\d+) ignored;")
+RUN_RE = re.compile(r"\bRunning (.+?)(?: \((.*?)\))?\s*$")
+DOC_RE = re.compile(r"\bDoc-tests (\S+)")
+HASH_RE = re.compile(r"-[0-9a-f]{16}$")
+
+
+def label_of(m):
+    desc, path = m.group(1), m.group(2)
+    if path:
+        b = HASH_RE.sub("", path.rstrip("/").split("/")[-1])
+        pm = re.search(r"/build/([^/]+)/[^/]+/out/", path)
+        return (pm.group(1) + "/" if pm else "") + b + " [" + desc + "]"
+    return desc
+
+
+def short(st):
+    return st.split(",")[0].split(":")[0]
+
+
+LINE_RE = re.compile(r" \(line \d+\)")
 
 
 def parse(path):
-    """Return {name: [statuses in log order]}. A name never given a status gets 'unresolved'."""
-    res = {}
-    stack = []  # names waiting for a status (nested test runs print the same name again)
+    """Return (statuses, results): statuses {(binary, name): [status...]}, results
+    {binary: [passed, failed, ignored]} summed from the "test result:" lines.
+
+    The binary of a test is the last "Running"/"Doc-tests" header before it. A header
+    that arrives while a test still waits for its status (cargo's stderr overtaking the
+    buffered stdout of the binary that is finishing) belongs to the NEXT binary and only
+    applies after the current binary's "test result:" line.
+    Doc-test names lose "(line N)" (lines move between commits) and get an ordinal."""
+    recs = []  # [label, name, [statuses]]
+    results = {}
+    stack = []  # recs waiting for a status (nested test runs print the same name again)
+    label = ""
+    pending = None  # header seen while a status was outstanding
+    last = None  # rec whose status was glued; a following bare FAILED overrides it
     with open(path, encoding="utf-8", errors="replace") as f:
         for raw in f:
             line = raw.rstrip("\r\n")
+            rm = RUN_RE.search(line)
+            dm = DOC_RE.search(line)
             m = NAME_RE.match(line)
             if m:
+                last = None
                 name, rest = m.group(1), m.group(2).rstrip()
+                rec = [label, name, []]
+                recs.append(rec)
                 if STATUS_RE.match(rest):
-                    res.setdefault(name, []).append(rest.split(",")[0].split(":")[0])
+                    rec[2].append(short(rest))
                 else:
-                    res.setdefault(name, [])
                     g = GLUED_RE.search(rest)
                     if g:
-                        res[name].append(g.group(1))
+                        rec[2].append(g.group(1))
+                        last = rec
                     else:
-                        stack.append(name)
+                        stack.append(rec)
+                        if rm:
+                            pending = label_of(rm)
                 continue
+            st = line.strip()
             if stack:
-                st = line.strip()
                 g = GLUED_RE.search(line)
                 if STATUS_RE.match(st):
-                    res[stack.pop()].append(st.split(",")[0].split(":")[0])
+                    stack.pop()[2].append(short(st))
                 elif g:
-                    res[stack.pop()].append(g.group(1))
+                    last = stack.pop()
+                    last[2].append(g.group(1))
                 elif RESULT_RE.match(line):
-                    for name in stack:
-                        res[name].append("unresolved")
+                    for rec in stack:
+                        rec[2].append("unresolved")
                     stack = []
-    for name in stack:
-        res[name].append("unresolved")
-    return res
+            elif st == "FAILED" and last is not None:
+                last[2].append("FAILED")
+                last = None
+            if rm or dm:
+                new = label_of(rm) if rm else "Doc-tests " + dm.group(1)
+                if stack:
+                    pending = new
+                else:
+                    label = new
+            r = RESULT_RE.match(line)
+            if r:
+                c = results.setdefault(label, [0, 0, 0])
+                for i in range(3):
+                    c[i] += int(r.group(i + 1))
+                if pending is not None:
+                    label, pending = pending, None
+    for rec in stack:
+        rec[2].append("unresolved")
+    res = {}
+    seen = {}
+    for label, name, st in recs:
+        if label.startswith("Doc-tests"):
+            base = LINE_RE.sub("", name)
+            n = seen[(label, base)] = seen.get((label, base), 0) + 1
+            name = base if n == 1 and LINE_RE.search(name) is None else f"{base} #{n}"
+        res.setdefault((label, name), []).extend(st)
+    return res, results
 
 
 def final(statuses):
-    if "FAILED" in statuses:
+    s = set(statuses)
+    if "FAILED" in s:
         return "FAILED"
-    if "ok" in statuses:
+    if "ok" in s and "ignored" in s:
+        return "conflict"
+    if "ok" in s:
         return "ok"
+    if "ignored" in s:
+        return "ignored"
     return statuses[-1] if statuses else "unresolved"
 
 
+def check_counts(res, results):
+    """Per binary: tool counts vs the 'test result:' line. Returns (mismatch lines, totals)."""
+    cnt = {}
+    for (label, _), st in res.items():
+        c = cnt.setdefault(label, {"ok": 0, "FAILED": 0, "ignored": 0})
+        f = final(st)
+        if f in c:
+            c[f] += 1
+    out, tot = [], [0, 0, 0]
+    for label in sorted(set(cnt) | set(results)):
+        c = cnt.get(label, {"ok": 0, "FAILED": 0, "ignored": 0})
+        r = results.get(label, [0, 0, 0])
+        tool = [c["ok"], c["FAILED"], c["ignored"]]
+        for i in range(3):
+            tot[i] += tool[i]
+        if tool != r:
+            out.append(f"MISMATCH {label}: tool ok/failed/ignored={tool} result-line={r}")
+    return out, tot
+
+
+def report_counts(res, results):
+    mm, tot = check_counts(res, results)
+    for line in mm:
+        print(line)
+    rt = [sum(r[i] for r in results.values()) for i in range(3)]
+    print(f"totals tool ok/failed/ignored={tot} result-lines passed/failed/ignored={rt} mismatched_binaries={len(mm)}")
+
+
 def compare(base, new):
-    b, n = parse(base), parse(new)
+    (b, _), (n, _) = parse(base), parse(new)
     missing = sorted(set(b) - set(n))
-    for name in missing:
-        print("MISSING", name)
-    bad = sorted(k for k in n if final(n[k]) in ("FAILED", "unresolved"))
-    for name in bad:
-        print("NOT-OK", final(n[name]), name)
+    for label, name in missing:
+        print("MISSING", label, name)
+    bad = []
+    for k in sorted(n):
+        fn = final(n[k])
+        fb = final(b[k]) if k in b else None
+        if fn in ("FAILED", "unresolved", "conflict") or (fb in ("ok", "ignored") and fn != fb):
+            bad.append((fn, k))
+    for fn, (label, name) in bad:
+        print("NOT-OK", fn, label, name)
     print(f"base={len(b)} new={len(n)} missing={len(missing)} not_ok={len(bad)}")
     return 1 if missing else 0
+
+
+def get(r, name):
+    """Statuses of NAME in any binary (self-test helper)."""
+    out = []
+    for (_, n), st in r.items():
+        if n == name:
+            out += st
+    return out
 
 
 def self_test():
@@ -89,23 +214,36 @@ def self_test():
         print(("PASS " if cond else "FAIL ") + msg)
         ok = ok and cond
 
-    r = parse(os.path.join(d, "g0b-serializer.log"))
-    check(final(r.get("tests::serializer_tests::rw06_golden::rw06_golden_custom_converter_registry", [])) == "ok",
+    r, _ = parse(os.path.join(d, "g0b-serializer.log"))
+    check(final(get(r, "tests::serializer_tests::rw06_golden::rw06_golden_custom_converter_registry")) == "ok",
           "stderr between name and ok (serializer)")
-    check(final(r.get("tests::serializer_tests::rw06_golden::rw06_golden_enum_and_scalar_converter_tables", [])) == "ok",
+    check(final(get(r, "tests::serializer_tests::rw06_golden::rw06_golden_enum_and_scalar_converter_tables")) == "ok",
           "second interleaved name")
-    check(final(r.get("tests::serializer_tests::SerializerTest_usesVectors", [])) == "ok", "plain line")
-    r = parse(os.path.join(d, "a78p-interleaved.log"))
-    check(final(r.get("tests::scaffold_rejects_missing_path", [])) == "ok", "interleaved scaffold name")
-    check(final(r.get("remote::tests::missing_tr_auth_exits_with_failure", [])) == "ok", "nested run, same name twice")
-    r = parse(os.path.join(d, "unresolved.log"))
-    check(final(r.get("t::glued", [])) == "ok", "status glued to stderr text")
-    check(final(r.get("t::never", [])) == "unresolved", "no status stays unresolved")
-    check(final(r.get("t::bad", [])) == "FAILED", "FAILED status on later line")
-    rc = compare(os.path.join(d, "a78p-interleaved.log"), os.path.join(d, "a78p-interleaved.log"))
-    check(rc == 0, "compare identical rc 0")
-    rc = compare(os.path.join(d, "a78p-interleaved.log"), os.path.join(d, "g0b-serializer.log"))
-    check(rc == 1, "compare reports missing rc 1")
+    check(final(get(r, "tests::serializer_tests::SerializerTest_usesVectors")) == "ok", "plain line")
+    r, _ = parse(os.path.join(d, "a78p-interleaved.log"))
+    check(final(get(r, "tests::scaffold_rejects_missing_path")) == "ok", "interleaved scaffold name")
+    check(final(get(r, "remote::tests::missing_tr_auth_exits_with_failure")) == "ok", "nested run, same name twice")
+    r, _ = parse(os.path.join(d, "unresolved.log"))
+    check(final(get(r, "t::glued")) == "ok", "status glued to stderr text")
+    check(final(get(r, "t::never")) == "unresolved", "no status stays unresolved")
+    check(final(get(r, "t::bad")) == "FAILED", "FAILED status on later line")
+    check(final(get(r, "t::glued_then_failed")) == "FAILED", "bare FAILED overrides glued ok")
+    check(final(get(r, "t::under_ok")) == "unresolved", "_ok / .is_ok text is not a status")
+    r, _ = parse(os.path.join(d, "spaces.log"))
+    check(final(get(r, "shim::conc::tests::broken_promise - should panic")) == "ok", "should_panic name with spaces")
+    check(final(get(r, "crates/x/src/a.rs - a::b - compile fail #1")) == "ok", "doc-test name with spaces")
+    r, res = parse(os.path.join(d, "collision.log"))
+    ka = [k for k in r if k[1] == "help_to_full_device_fails"]
+    check(len(ka) == 2 and sorted(final(r[k]) for k in ka) == ["ignored", "ok"], "same name in two binaries stays separate")
+    check(final(["ok", "ignored"]) == "conflict", "ok+ignored on one key is not ok")
+    check(final(["ok", "FAILED"]) == "FAILED", "ok+FAILED is FAILED")
+    mm, tot = check_counts(r, res)
+    check(mm == [] and tot == [1, 0, 1], "per-binary counts match result lines")
+    a = os.path.join(d, "a78p-interleaved.log")
+    check(compare(a, a) == 0, "compare identical rc 0")
+    check(compare(a, os.path.join(d, "g0b-serializer.log")) == 1, "compare reports missing rc 1")
+    check(compare(os.path.join(d, "collision.log"), os.path.join(d, "collision-ignored.log")) == 0,
+          "ok in base, ignored in new: NOT-OK, rc unchanged")
     return 0 if ok else 1
 
 
@@ -115,8 +253,10 @@ def main(argv):
     if len(argv) == 4 and argv[0] == "--base" and argv[2] == "--new":
         return compare(argv[1], argv[3])
     if len(argv) == 1 and not argv[0].startswith("-"):
-        for name, st in sorted(parse(argv[0]).items()):
-            print(final(st), name)
+        res, results = parse(argv[0])
+        for (label, name), st in sorted(res.items()):
+            print(final(st), label, name)
+        report_counts(res, results)
         return 0
     print(__doc__, file=sys.stderr)
     return 2
