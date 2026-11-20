@@ -211,6 +211,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Low · G0; local Docker repro of case (d) from shutdown-timing.md before/after; GS · HK-08, BUG-40 · y · sonnet · M
 - Status (A82, D-8810): done, rests owed: local Docker repro of case (d) (not in ci-A78f.log, only the in-process test ran) -> no home yet. Evidence: `test tests::bug54_regress::SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker ... ok` (ci-logs/ci-A78f.log:512) and `test tests::bug54_regress::bug54_web_deadline_releases_is_idle_with_a_silent_tracker ... ok` (:513); fix at session.rs:4442 (deviation session.601, D-3212).
 - Adds (D-19027): rest (Docker repro of case (d)) -> cell A85 (D-19027).
+- Status (A85, D-8940): rest done (A85): `tools/bug54/run.sh` repeats case (d) in Docker with a PASS/FAIL bound; Rust 11.20 s and 10.37 s PASS, C++ reference 15.70 s FAIL (expected); head evidence at the A85 gate.
 
 ## Announcer, net, DHT/UDP
 
