@@ -687,7 +687,7 @@ impl Config {
 struct EvState {
     httpd: evhttp_unique_ptr,
     /// the `Weak::into_raw` argument registered with `evhttp_set_gencb` (null while there is no listener); stop_server reclaims it
-    gencb_arg: *const Inner,
+    gencb_arg: *const GencbArg,
     start_retry_timer: Option<Box<dyn Timer>>,
 }
 
@@ -706,7 +706,7 @@ struct Inner {
 }
 
 /// A `Weak<Inner>` that is shared with the session thread through an `Arc`. Other threads (tr_sessionSetRPCEnabled/Port) only clone and drop the `Arc`, whose count is atomic; the `Weak` itself is only upgraded on the session thread. Its own drop happens with the last `Arc`: on the session thread when a queued closure holds the last one, otherwise when the server is destroyed (no closure pending, no reply token alive). A closure still queued when the session thread shuts down is dropped by `tr_session_thread_impl::drop` (session_thread.rs ~532-537) on the closing thread, after `thread_.join()`, so nothing runs concurrently. The test hook `weak_count_for_test` (~:443) reads the count off-thread only while the session thread is parked behind an mpsc handshake.
-struct SessionWeak(Weak<Inner>);
+struct SessionWeak(Weak<Inner>, *mut tr_session);
 // SAFETY: a thread that is not the session thread never calls a method of the Weak (no clone, upgrade or count change through it); the only access is the session thread's `upgrade`, which, like the raw server pointer the old code queued, runs where the server's non-atomic state lives. A shared reference is therefore only used on one thread.
 unsafe impl Send for SessionWeak {}
 // SAFETY: see Send: `&SessionWeak` is only dereferenced on the session thread.
@@ -714,28 +714,51 @@ unsafe impl Sync for SessionWeak {}
 impl SessionWeak {
     // A method (not a field read) so that a closure captures the whole `SessionWeak`, which is `Send`.
     fn upgrade(&self) -> Option<Rc<Inner>> {
-        let server = self.0.upgrade();
-        // BUG-80b: the check needs the server's session pointer, so it runs on the upgraded server (a dead server has no state to race on)
-        if let Some(server) = &server {
-            server.debug_assert_on_session_thread();
-        }
-        server
+        // BUG-80b: checked before the upgrade (it changes the non-atomic strong count), with the session pointer stored next to the Weak
+        debug_assert_session_thread(self.1);
+        self.0.upgrade()
     }
 }
 
 /// What a reply closure holds instead of the server: it cannot reach the request or the server once either is gone.
 struct ReplyToken {
     server: Weak<Inner>,
+    /// BUG-80b: for the check before the upgrade (debug builds)
+    session: *mut tr_session,
     generation: u64,
 }
 
 impl ReplyToken {
     /// The server, when it is still alive and still in the start that accepted the request.
     fn server(&self) -> Option<Rc<Inner>> {
+        debug_assert_session_thread(self.session);
         let server = self.server.upgrade()?;
-        server.debug_assert_on_session_thread();
         (server.generation.get() == self.generation).then_some(server)
     }
+}
+
+/// BUG-80b: run-time check (debug builds only) of the invariant behind `unsafe impl Sync for SessionWeak`: the server's `Weak` is cloned and upgraded only on the session thread. It takes the session pointer, so it runs BEFORE the count-changing call. Checked only when `session` is non-null (a server without a session, in unit tests, is not) and the session's `session_thread_` is `Some`. It is never `None` in practice (the field is only dropped with the session), so after the join at shutdown it is still `Some` and the check would fail there: no code that clones or upgrades the `Weak` runs after the join (see the BUG-80b note).
+#[inline]
+fn debug_assert_session_thread(session: *mut tr_session) {
+    #[cfg(debug_assertions)]
+    {
+        if session.is_null() {
+            return;
+        }
+        // SAFETY: the session owns the server and outlives every holder of this pointer on the session thread; only the `session_thread_` field is read, through a shared place
+        let thread = unsafe { (*session).session_thread_.as_deref() };
+        if let Some(thread) = thread {
+            debug_assert!(thread.am_in_session_thread(), "BUG-80b: the rpc server's Weak was used off the session thread");
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = session;
+}
+
+/// What `evhttp_set_gencb` holds (leaked `Box`, reclaimed by stop_server): the `Weak` and the session pointer for the check before the upgrade.
+struct GencbArg {
+    weak: Weak<Inner>,
+    session: *mut tr_session,
 }
 
 impl Inner {
@@ -743,7 +766,7 @@ impl Inner {
     fn new(session: *mut tr_session, web_client_dir: Vec<u8>) -> Rc<Inner> {
         Rc::new_cyclic(|weak| Inner {
             session,
-            weak_self: Arc::new(SessionWeak(weak.clone())),
+            weak_self: Arc::new(SessionWeak(weak.clone(), session)),
             cfg: Mutex::new(Config {
                 salted_password_c_: vec![0],
                 username_c_: vec![0],
@@ -766,30 +789,14 @@ impl Inner {
         self.cfg.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// BUG-80b: run-time check (debug builds only) of the invariant behind `unsafe impl Sync for SessionWeak`: the server's `Weak` is cloned and upgraded only on the session thread. Not checked, because no session thread can be running: a server without a session (unit tests) and a session whose thread is already gone (`session_thread_` taken after the join at shutdown).
-    #[inline]
-    fn debug_assert_on_session_thread(&self) {
-        #[cfg(debug_assertions)]
-        {
-            if self.session.is_null() {
-                return;
-            }
-            // SAFETY: the session owns the server and outlives it; only the `session_thread_` field is read, through a shared place
-            let thread = unsafe { (*self.session).session_thread_.as_deref() };
-            if let Some(thread) = thread {
-                debug_assert!(thread.am_in_session_thread(), "BUG-80b: the rpc server's Weak was used off the session thread");
-            }
-        }
-    }
-
     /// A new `Weak` of the server (session thread only: it changes the non-atomic weak count).
     fn weak(&self) -> Weak<Inner> {
-        self.debug_assert_on_session_thread();
+        debug_assert_session_thread(self.session);
         self.weak_self.0.clone()
     }
 
     fn reply_token(&self) -> ReplyToken {
-        ReplyToken { server: self.weak(), generation: self.generation.get() }
+        ReplyToken { server: self.weak(), session: self.session, generation: self.generation.get() }
     }
 
     fn invalidate_replies(&self) {
@@ -1895,13 +1902,13 @@ let Some((remote_host, _remote_port)) = peer else {
 //|
 //|     auto* server = static_cast<tr_rpc_server*>(arg);
 // [deviation: rpc_server.158] arg is the Weak<Inner> that start_server leaked into the evhttp callback (RW-23); it is borrowed, not consumed
-// SAFETY: arg is the pointer Weak::into_raw gave start_server; ManuallyDrop leaves that weak count to stop_server, which reclaims it after the evhttp is freed
-let weak = std::mem::ManuallyDrop::new(unsafe { Weak::from_raw(arg as *const Inner) });
-let Some(server_rc) = weak.upgrade() else {
+// SAFETY: arg is the pointer Box::into_raw gave start_server (a GencbArg); it is only borrowed here, and stop_server reclaims it after the evhttp is freed
+let gencb: &GencbArg = unsafe { &*(arg as *const GencbArg) };
+debug_assert_session_thread(gencb.session);
+let Some(server_rc) = gencb.weak.upgrade() else {
     send_simple_response(req, 503, b"");
     return;
 };
-server_rc.debug_assert_on_session_thread();
 let server: &Inner = &server_rc;
 //|
 //| #if LIBEVENT_VERSION_NUMBER >= 0x02020001
@@ -2199,8 +2206,9 @@ fn start_retry(&self) -> milliseconds {
 if self.ev.borrow().start_retry_timer.is_none() {
 //|         server->start_retry_timer = server->session->timerMaker().create([server]() { start_server(server); });
 let weak = self.weak();
+let session = self.session;
 // SAFETY: the session is live (it owns the server); the closure holds only a Weak, so it never reaches a stopped or dropped server
-let timer = unsafe { (*self.session).timerMaker().create__2(Box::new(move || { if let Some(server) = weak.upgrade() { server.debug_assert_on_session_thread(); server.start_server(); } })) };
+let timer = unsafe { (*self.session).timerMaker().create__2(Box::new(move || { debug_assert_session_thread(session); if let Some(server) = weak.upgrade() { server.start_server(); } })) };
 self.ev.borrow_mut().start_retry_timer = timer;
 //|     }
 }
@@ -2386,8 +2394,8 @@ if httpd.is_null() {
 //|     else
 //|     {
 //|         evhttp_set_gencb(httpd, handle_request, server);
-        let gencb_arg = Weak::into_raw(self.weak());
-        // SAFETY: httpd is the live evhttp created above; handle_request has the generic-callback signature; gencb_arg is the Weak::into_raw pointer, which self.ev keeps until stop_server frees the evhttp and reclaims it
+        let gencb_arg = Box::into_raw(Box::new(GencbArg { weak: self.weak(), session: self.session })) as *const GencbArg;
+        // SAFETY: httpd is the live evhttp created above; handle_request has the generic-callback signature; gencb_arg is the Box::into_raw pointer, which self.ev keeps until stop_server frees the evhttp and reclaims it
         unsafe { tr_libevent_sys::evhttp_set_gencb(httpd, Some(handle_request), gencb_arg as *mut c_void) };
 //|         server->httpd.reset(httpd);
         {
@@ -2444,8 +2452,8 @@ fn stop_server(&self) {
 //|     httpd.reset();
     drop(httpd);
     if !gencb_arg.is_null() {
-        // SAFETY: gencb_arg is the Weak::into_raw pointer start_server registered with this evhttp, which is freed above, so libevent cannot call the trampoline with it again; it is reclaimed exactly once
-        drop(unsafe { Weak::from_raw(gencb_arg) });
+        // SAFETY: gencb_arg is the Box::into_raw pointer start_server registered with this evhttp, which is freed above, so libevent cannot call the trampoline with it again; it is reclaimed exactly once. This drop of the Weak is on the session thread (stop_server runs there) or after the join (server destroyed with the session)
+        drop(unsafe { Box::from_raw(gencb_arg as *mut GencbArg) });
     }
 //|
 //|     if (server->bind_address_->is_unix_addr())
