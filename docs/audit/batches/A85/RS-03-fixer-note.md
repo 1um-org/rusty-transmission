@@ -14,7 +14,7 @@ Module tests before/after (filters peer_io peer_msgs bandwidth peer_mse peer_soc
 - peer_socket: `tr_peer_socket__Type` (unused newtype) is a real enum (None, Tcp, Utp; the old consts were TCP/UTP) with `tr_peer_socket__handle::socket_type()`. The handle enum and try_read/try_write Result were already done by UNS-09a.
 
 ## Behaviour notes (paths no test or caller reaches)
-- read_uintN out-parameter wrappers (kept for handshake.rs) now leave `setme` untouched and consume nothing when the buffer is short; before, u16/u32 consumed the partial bytes and set a zero-padded value. All callers (handshake.rs 504-696, peer_msgs) check read_buffer_size() first.
+- read_uintN out-parameter wrappers (review fix, round 2): upstream semantics RESTORED. On a short buffer read_uint16/32 consume the partial bytes and write ntoh(zero-padded tmp) (`from_be_bytes` of the zero-initialised array); read_uint8 is the original `read_bytes(from_mut(setme))` again. Only the new `read_u8/16/32` keep the Option form (None, nothing consumed).
 - `clamp`: band fields read under one lock acquisition instead of up to three (the same value unless another thread changes the limit between the reads).
 
 ## Skipped (with reason and proposed home)
@@ -32,9 +32,16 @@ Module tests before/after (filters peer_io peer_msgs bandwidth peer_mse peer_soc
 None. No test removed, no assertion touched. `tests/mod.rs` gets one new `pub mod` line.
 
 ## Unsafe (scripts/count-unsafe.sh, production, before -> after)
-peer_io 45 -> 42 (3 removed: the four event_add/event_del blocks became one `unsafe` in `poll_event`; none moved), peer_msgs 37 -> 37, bandwidth 4 -> 4, peer_socket 2 -> 2, peer_mse 0 -> 0. TOTAL 1755 -> 1752 (script total includes the baseline's test sites); no offenders (`SAFETY` check rc 0). `//|` and `//@` lines: `git diff 90ef7f0e | grep '^[-+] *//[|@]'` is empty.
+peer_io 45 -> 42 (3 removed, 1 moved into `poll_event`: the four event_add/event_del blocks became one `unsafe` in `poll_event`, so 3 sites are gone and 1 is the old site relocated), peer_msgs 37 -> 37, bandwidth 4 -> 4, peer_socket 2 -> 2, peer_mse 0 -> 0. TOTAL 1755 -> 1752 (script total includes the baseline's test sites); no offenders (`SAFETY` check rc 0). `//|` and `//@` lines: `git diff 90ef7f0e | grep '^[-+] *//[|@]'` is empty.
 
 ## Record row proposals
 - DEVIATIONS: none new; tags kept: bandwidth.001 (moved to the match default arm), peer_io.113 (now in `poll_event`), peer_msgs.468/469/470/472/474, peer_mse.003/004 (inside `wi`).
 - DECISIONS: RS-03 partial: enum ReadState and peer_socket Type done, tr_preferred_transport/closures/log names homed (see Skipped).
 - LEDGER: none.
+
+## Review fixes (round 2), new tests (all in `src/tests/rs03_peer_wire_golden.rs`; no existing test changed or removed)
+- `bandwidth.rs`: the priority fall-through match moved into the pure `priority_lists(p) -> (bool, bool, bool)` (assert/default arm and `[deviation: bandwidth.001]` kept). Test `rs03_bandwidth_priority_lists_fall_through`: HIGH=(t,t,t), NORMAL=(f,t,t), LOW=(f,f,t). Flipping NORMAL to (t,t,t) makes it fail (log `ci-logs/gr-A85-RS03-after2.log`), restored afterwards.
+- `peer_io.rs`: `#[cfg(test)] pending_events()` getter. Test `rs03_peer_io_set_enabled_toggles_pending_events`: set_enabled(TR_DOWN,true) sets EV_READ, repeat is a no-op, false clears (and repeat); same for TR_UP/EV_WRITE; the other direction's bit never changes.
+- Test `rs03_peer_io_out_param_reads_on_a_short_buffer`: read_uint32 on 3 bytes [1,2,3] consumes all and gives 0x01020300; read_uint16 on 1 byte 0x7A gives 0x7A00; on an empty buffer read_uint8 leaves the value, read_uint16/32 write 0.
+- Test helper: `feed_io` now delegates to `feed_io_with(this, wire, cb)` (the same body, callback as parameter; assertions of the existing test unchanged).
+- Unsafe: no change from round 2 (the new test code has none beyond the pattern of the existing test, each with SAFETY).

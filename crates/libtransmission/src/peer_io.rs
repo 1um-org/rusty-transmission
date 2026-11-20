@@ -243,10 +243,7 @@ self.drain(n_bytes);
 impl tr_peerIo {
     pub fn read_uint8(&mut self, setme: &mut u8) {
 //|         read_bytes(setme, sizeof(uint8_t));
-        // the out-parameter form kept for handshake.rs: an empty buffer leaves `setme` as it was
-        if let Some(v) = self.read_u8() {
-            *setme = v;
-        }
+self.read_bytes(std::slice::from_mut(setme));
 //|     }
     }
 }
@@ -1759,6 +1756,10 @@ impl tr_peerIo {
 // RS-03: the one body of the four read/write enable/disable blocks above. Starts (`enable`) or stops polling for `flag`
 // (EV_READ or EV_WRITE) when `event` names it and the pending state differs, and logs the change.
 impl tr_peerIo {
+    #[cfg(test)]
+    pub fn pending_events(&self) -> i16 {
+        self.pending_events_
+    }
     fn poll_event(&mut self, event: i16, flag: i16, enable: bool, need_events: bool) {
         let is_pending = (self.pending_events_ & flag) != 0;
         if (event & flag) == 0 || is_pending == enable {
@@ -2008,13 +2009,12 @@ impl tr_peerIo {
 impl tr_peerIo {
     pub fn read_uint16(&mut self, setme: &mut u16) {
 //|     auto tmp = uint16_t{};
-        let tmp = self.read_u16();
+        let mut raw = [0u8; 2];
 //|     read_bytes(&tmp, sizeof(tmp));
+        self.read_bytes(&mut raw);
 //|     *setme = ntohs(tmp);
-        // the out-parameter form kept for handshake.rs: a short buffer leaves `setme` as it was and consumes nothing
-        if let Some(v) = tmp {
-            *setme = v;
-        }
+        // the bytes read are the network-order value; a short buffer consumes what is there and zero-pads (as before RS-03)
+        *setme = u16::from_be_bytes(raw);
 //| }
     }
 }
@@ -2024,13 +2024,12 @@ impl tr_peerIo {
 impl tr_peerIo {
     pub fn read_uint32(&mut self, setme: &mut u32) {
 //|     auto tmp = uint32_t{};
-        let tmp = self.read_u32();
+        let mut raw = [0u8; 4];
 //|     read_bytes(&tmp, sizeof(tmp));
+        self.read_bytes(&mut raw);
 //|     *setme = ntohl(tmp);
-        // the out-parameter form kept for handshake.rs: a short buffer leaves `setme` as it was and consumes nothing
-        if let Some(v) = tmp {
-            *setme = v;
-        }
+        // the bytes read are the network-order value; a short buffer consumes what is there and zero-pads (as before RS-03)
+        *setme = u32::from_be_bytes(raw);
 //| }
     }
 }

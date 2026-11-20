@@ -991,16 +991,7 @@ impl tr_bandwidth {
 //|         switch (io->priority())
 //|         {
             // the C++ switch falls through from high to normal to low: which of the three arrays the io joins
-            let (to_high, to_normal, to_low) = match peer.priority() {
-                TR_PRI_HIGH => (true, true, true),
-                TR_PRI_NORMAL => (false, true, true),
-                TR_PRI_LOW => (false, false, true),
-                _ => {
-                    // [deviation: bandwidth.001]
-                    TR_ASSERT_MSG!(false, b"invalid priority");
-                    (false, false, false)
-                }
-            };
+            let (to_high, to_normal, to_low) = priority_lists(peer.priority());
 //|         case TR_PRI_HIGH:
 //|             high.push_back(io.get());
                 if to_high { high.push(io.get()); }
@@ -1264,5 +1255,19 @@ mod p6_bandwidth_tests {
         torrent.set_parent_shared(Some(&top));
         assert_eq!(group.child_count(), 0);
         assert_eq!(top.child_count(), 2);
+    }
+}
+
+// RS-03: which of the (high, normal, low) arrays an io of priority `p` joins; the C++ switch falls through from high to normal to low.
+pub fn priority_lists(p: tr_priority_t) -> (bool, bool, bool) {
+    match p {
+        TR_PRI_HIGH => (true, true, true),
+        TR_PRI_NORMAL => (false, true, true),
+        TR_PRI_LOW => (false, false, true),
+        _ => {
+            // [deviation: bandwidth.001]
+            TR_ASSERT_MSG!(false, b"invalid priority");
+            (false, false, false)
+        }
     }
 }

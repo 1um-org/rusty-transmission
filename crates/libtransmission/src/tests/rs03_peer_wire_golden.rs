@@ -16,6 +16,7 @@ use crate::*;
 use std::ffi::c_void;
 use std::sync::mpsc;
 use std::sync::Mutex;
+use tr_libevent_sys::{EV_READ, EV_WRITE};
 
 fn byps(n: u64) -> tr_bandwidth__Speed {
     tr_bandwidth__Speed::new__2(n, SpeedUnits::Byps)
@@ -261,6 +262,12 @@ fn parse_cb(io: *mut tr_peerIo, _user: *mut c_void, piece: &mut usize) -> ReadSt
 }
 
 fn feed_io(this: &mut SessionTest, wire: Vec<u8>) -> Vec<String> {
+    feed_io_with(this, wire, parse_cb)
+}
+
+type CanReadCb = fn(*mut tr_peerIo, *mut c_void, &mut usize) -> ReadState;
+
+fn feed_io_with(this: &mut SessionTest, wire: Vec<u8>, cb: CanReadCb) -> Vec<String> {
     use std::io::Write;
     use std::os::fd::IntoRawFd;
     let (ours, mut peer_end) = std::os::unix::net::UnixStream::pair().unwrap();
@@ -281,7 +288,7 @@ fn feed_io(this: &mut SessionTest, wire: Vec<u8>) -> Vec<String> {
                     let socket = tr_peer_socket::new__2(&*session, &addr, fd);
                     let io =
                         tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
-                    (*io.get()).set_callbacks(Some(parse_cb), None, None, std::ptr::null_mut());
+                    (*io.get()).set_callbacks(Some(cb), None, None, std::ptr::null_mut());
                     let _ = (*io.get()).flush(TR_DOWN, 3000);
                 }
                 tx.send(()).unwrap();
@@ -330,3 +337,109 @@ const GOLDEN_SECRET: &str = "134654a5d684336c6077e53df18fb9d331822beba07c295d362
 const GOLDEN_CIPHER_A_TO_B: &str = "27a049fa2fa203f7e383a3594998511e03b4e49313c9d640d2c5863de620dd5868ef4fb3aa4ea586ee3f3a8dd561726e5fa9c8d99b4a2878eb126e6e3fcf2e36";
 const GOLDEN_CIPHER_AFTER_SKIP: &str = "a95347965b";
 const GOLDEN_CIPHER_B_TO_A: &str = "9c7ca8f783283d35";
+
+// ---- review fixes (round 2)
+
+#[test]
+fn rs03_bandwidth_priority_lists_fall_through() {
+    // the C++ switch falls through high -> normal -> low
+    assert_eq!(priority_lists(TR_PRI_HIGH), (true, true, true));
+    assert_eq!(priority_lists(TR_PRI_NORMAL), (false, true, true));
+    assert_eq!(priority_lists(TR_PRI_LOW), (false, false, true));
+}
+
+fn short_cb(io: *mut tr_peerIo, _user: *mut c_void, _piece: &mut usize) -> ReadState {
+    // SAFETY: io is the live io that is calling back, on the session thread.
+    let io = unsafe { &mut *io };
+    let mut seen = SEEN.lock().unwrap();
+    let n = io.read_buffer_size();
+    // out-parameter forms on a short buffer: they consume what is there and write ntoh(zero-padded tmp)
+    if n == 3 {
+        let mut v32 = 0xFFFF_FFFFu32;
+        io.read_uint32(&mut v32);
+        seen.push(format!("u32 {v32:#x} left {}", io.read_buffer_size()));
+    } else if n == 1 {
+        let mut v16 = 0xFFFFu16;
+        io.read_uint16(&mut v16);
+        seen.push(format!("u16 {v16:#x} left {}", io.read_buffer_size()));
+    } else if n == 0 {
+        // empty buffer: u8 leaves the value as it was, u16 and u32 write zero
+        let (mut a, mut b, mut c) = (0x55u8, 0xFFFFu16, 0xFFFF_FFFFu32);
+        io.read_uint8(&mut a);
+        io.read_uint16(&mut b);
+        io.read_uint32(&mut c);
+        seen.push(format!("empty {a:#x} {b:#x} {c:#x}"));
+    }
+    ReadState::Break
+}
+
+TEST_F!(
+    SessionTest,
+    rs03_peer_io_out_param_reads_on_a_short_buffer,
+    |this| {
+        let got = feed_io_with(this, vec![0x01, 0x02, 0x03], short_cb);
+        EXPECT_EQ!(vec!["u32 0x1020300 left 0".to_string()], got);
+        let got = feed_io_with(this, vec![0x7A], short_cb);
+        EXPECT_EQ!(vec!["u16 0x7a00 left 0".to_string()], got);
+    }
+);
+
+TEST_F!(
+    SessionTest,
+    rs03_peer_io_set_enabled_toggles_pending_events,
+    |this| {
+        let session_ptr = SessionPtr::new(this.session_);
+        let (tx, rx) = mpsc::channel::<Vec<i16>>();
+        // SAFETY: session is live for the whole test; the closure runs on its session thread.
+        unsafe {
+            tr_session::run_in_session_thread(
+                this.session_,
+                move || {
+                    use std::os::fd::IntoRawFd;
+                    let session = session_ptr.get();
+                    let (ours, _peer_end) = std::os::unix::net::UnixStream::pair().unwrap();
+                    let addr = tr_socket_address::from_string(b"127.0.0.1:51413").unwrap();
+                    let mut seen = Vec::new();
+                    // SAFETY: session is live; the fd is our end of the socket pair, owned by the io from here on.
+                    unsafe {
+                        let socket = tr_peer_socket::new__2(&*session, &addr, ours.into_raw_fd());
+                        let io = tr_peerIo::new_incoming(
+                            session,
+                            Some(&(*session).top_bandwidth_),
+                            socket,
+                        );
+                        let io = &mut *io.get();
+                        for (dir, flag) in [(TR_DOWN, EV_READ as i16), (TR_UP, EV_WRITE as i16)] {
+                            let before = io.pending_events();
+                            io.set_enabled(dir, true);
+                            let on = io.pending_events();
+                            io.set_enabled(dir, true);
+                            let on_again = io.pending_events();
+                            io.set_enabled(dir, false);
+                            let off = io.pending_events();
+                            io.set_enabled(dir, false);
+                            let off_again = io.pending_events();
+                            seen.extend([
+                                before & flag,
+                                on & flag,
+                                on_again & flag,
+                                off & flag,
+                                off_again & flag,
+                            ]);
+                            // the other direction's bit is never touched
+                            seen.push((on ^ before) & !flag);
+                        }
+                    }
+                    tx.send(seen).unwrap();
+                },
+                (),
+            );
+        }
+        let seen = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("closure ran on the session thread");
+        let (r, w) = (EV_READ as i16, EV_WRITE as i16);
+        // per direction: before, on, repeat, off, repeat off, other-bits-changed
+        EXPECT_EQ!(vec![0, r, r, 0, 0, 0, 0, w, w, 0, 0, 0], seen);
+    }
+);
