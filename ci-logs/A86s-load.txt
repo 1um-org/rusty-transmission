@@ -1,2 +1,8 @@
 prechecks 19:53:43 19:53  up 80 days,  6:39, 3 users, load averages: 16.83 15.95 13.07
 G0 start 19:53:48 19:53  up 80 days,  6:39, 3 users, load averages: 15.96 15.79 13.03
+19:54  up 80 days,  6:40, 3 users, load averages: 19.50 16.67 13.55
+19:57  up 80 days,  6:43, 3 users, load averages: 10.66 13.63 12.78
+G0 start 19:57  up 80 days,  6:43, 3 users, load averages: 10.66 13.63 12.78
+20:12  up 80 days,  6:58, 3 users, load averages: 3.02 3.53 6.77
+asan start 20:13  up 80 days,  6:58, 3 users, load averages: 2.94 3.46 6.64
+20:17  up 80 days,  7:03, 3 users, load averages: 9.43 7.74 7.78
