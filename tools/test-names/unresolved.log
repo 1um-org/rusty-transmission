@@ -1,0 +1,6 @@
+test t::never ... stray text
+
+test result: ok.
+test t::bad ... noise
+FAILED
+test t::glued ... [x] rpc.rs:280ok

@@ -1,0 +1,4 @@
+NOT-OK unresolved shim::strings::write_tests::full_device_write_is_an_error
+NOT-OK unresolved shim::strings::write_tests::writes_to_a_regular_file_succeed
+base=1458 new=1468 missing=0 not_ok=2
+rc=0

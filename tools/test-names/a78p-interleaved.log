@@ -1,0 +1,19 @@
+test tests::parse_reports_original_before_section ... ok
+test tests::scaffold_output_passes_checker ... ok
+test tests::scaffold_rejects_missing_path ...      Running unittests src/main.rs (target/linux/debug/build/line-check/63b19fa4b660e9f0/out/line_check-63b19fa4b660e9f0)
+ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64 ... ok
+test remote::tests::file_list_tolerates_short_priority_and_wanted_arrays ... ok
+test remote::tests::flush_conflict_retries_at_most_once ... ok
+test remote::tests::host_and_port_parsing_handles_brackets_and_bad_ports ... ok
+test remote::tests::missing_tr_auth_exits_with_failure ... The server rejected the session id twice; giving up
+Invalid port: abc
+
+running 1 test
+test remote::tests::missing_tr_auth_exits_with_failure ... The TR_AUTH environment variable is not set
+ok
+test remote::tests::ratio_filter_parses_or_rejects ... ok
+test remote::tests::server_integers_do_not_overflow_or_go_negative ... ok
+test remote::tests::ssl_verify_opt_out_only_for_exact_one ... ok

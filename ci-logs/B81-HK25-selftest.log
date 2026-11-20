@@ -1,0 +1,24 @@
+PASS stderr between name and ok (serializer)
+PASS second interleaved name
+PASS plain line
+PASS interleaved scaffold name
+PASS nested run, same name twice
+PASS status glued to stderr text
+PASS no status stays unresolved
+PASS FAILED status on later line
+base=11 new=11 missing=0 not_ok=0
+PASS compare identical rc 0
+MISSING remote::tests::availability_pct_exact_when_partial_sum_exceeds_i64
+MISSING remote::tests::file_list_tolerates_short_priority_and_wanted_arrays
+MISSING remote::tests::flush_conflict_retries_at_most_once
+MISSING remote::tests::host_and_port_parsing_handles_brackets_and_bad_ports
+MISSING remote::tests::missing_tr_auth_exits_with_failure
+MISSING remote::tests::ratio_filter_parses_or_rejects
+MISSING remote::tests::server_integers_do_not_overflow_or_go_negative
+MISSING remote::tests::ssl_verify_opt_out_only_for_exact_one
+MISSING tests::parse_reports_original_before_section
+MISSING tests::scaffold_output_passes_checker
+MISSING tests::scaffold_rejects_missing_path
+base=11 new=10 missing=11 not_ok=0
+PASS compare reports missing rc 1
+rc=0
