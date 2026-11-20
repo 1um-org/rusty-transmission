@@ -389,8 +389,23 @@ fn getTorrents(session: *mut tr_session, args: &tr_variant__Map) -> Vec<*mut tr_
     }
     torrents_vec
 }
-fn notifyBatchQueueChange(session: *mut tr_session, torrents: &Vec<*mut tr_torrent>) {
-    for tor in torrents.iter().copied() {
+// [deviation: rpcimpl.509] BUG-86c: the walkers below turn the `getTorrents` list into ids and look each id up at the start of its turn;
+// an id that no longer resolves (a repeated id or an id+hash alias whose first turn removed the torrent, or a torrent an rpc callback removed)
+// is skipped (upstream keeps the raw pointers and reads the freed torrent). No dedupe: a live repeated id is handled twice, as upstream.
+fn getTorrentIds(session: *mut tr_session, args: &tr_variant__Map) -> Vec<tr_torrent_id_t> {
+    ids_of(&getTorrents(session, args))
+}
+fn ids_of(torrents: &[*mut tr_torrent]) -> Vec<tr_torrent_id_t> {
+    torrents.iter().map(|&t| torrent_ref(t).id()).collect()
+}
+fn find_live_torrent(session: *mut tr_session, id: tr_torrent_id_t) -> Option<*mut tr_torrent> {
+    tr_torrentFindFromId(session_ref(session), id).map(|t| t as *mut tr_torrent)
+}
+fn notifyBatchQueueChange(session: *mut tr_session, ids: &[tr_torrent_id_t]) {
+    for &id in ids {
+        let Some(tor) = find_live_torrent(session, id) else {
+            continue;
+        };
         // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
         unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
     }
@@ -401,7 +416,7 @@ fn notifyBatchQueueChange(session: *mut tr_session, torrents: &Vec<*mut tr_torre
 fn queue_move(session: *mut tr_session, args_in: &tr_variant__Map, move_fn: fn(&[*mut tr_torrent])) -> RpcResult {
     let torrents = getTorrents(session, args_in);
     move_fn(&torrents);
-    notifyBatchQueueChange(session, &torrents);
+    notifyBatchQueueChange(session, &ids_of(&torrents));
     Ok(tr_variant__Map::new())
 }
 fn queueMoveTop(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
@@ -424,7 +439,10 @@ fn start_torrents(session: *mut tr_session, args_in: &tr_variant__Map, start_fn:
         else if tr_torrent::CompareQueuePosition.operator_call(*b, *a) { std::cmp::Ordering::Greater }
         else { std::cmp::Ordering::Equal }
     });
-    for tor in torrents.iter().copied() {
+    for id in ids_of(&torrents) {
+        let Some(tor) = find_live_torrent(session, id) else {
+            continue;
+        };
         if !torrent_ref(tor).is_running() {
             start_fn(torrent_mut(tor));
             // SAFETY: session is the live session of this call; rpcNotify takes the raw receiver (no `&mut tr_session` is live across it)
@@ -440,7 +458,10 @@ fn torrentStartNow(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcRe
     start_torrents(session, args_in, tr_torrentStartNow)
 }
 fn torrentStop(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
-    for tor in getTorrents(session, args_in) {
+    for id in getTorrentIds(session, args_in) {
+        let Some(tor) = find_live_torrent(session, id) else {
+            continue;
+        };
         if torrent_ref(tor).activity() != TR_STATUS_STOPPED {
             torrent_mut(tor).stop_soon();
             // SAFETY: session is the live session of this call; rpcNotify takes the raw receiver (no `&mut tr_session` is live across it)
@@ -452,17 +473,26 @@ fn torrentStop(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult
 fn torrentRemove(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
     let delete_flag = args_in.value_if::<bool>(TR_KEY_delete_local_data).unwrap_or(false);
     let r#type = if delete_flag { TR_RPC_TORRENT_TRASHING } else { TR_RPC_TORRENT_REMOVING };
-    for tor in getTorrents(session, args_in) {
+    for id in getTorrentIds(session, args_in) {
+        let Some(tor) = find_live_torrent(session, id) else {
+            continue;
+        };
         // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
         let status = unsafe { tr_session::rpcNotify(session, r#type, tor) };
         if (status.0 & TR_RPC_NOREMOVE.0) == 0 {
-            tr_torrentRemove(torrent_mut(tor), delete_flag, None, std::ptr::null_mut());
+            // the notification callback may have removed the torrent itself (BUG-86c)
+            if let Some(tor) = find_live_torrent(session, id) {
+                tr_torrentRemove(torrent_mut(tor), delete_flag, None, std::ptr::null_mut());
+            }
         }
     }
     Ok(tr_variant__Map::new())
 }
 fn torrentReannounce(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
-    for tor in getTorrents(session, args_in) {
+    for id in getTorrentIds(session, args_in) {
+        let Some(tor) = find_live_torrent(session, id) else {
+            continue;
+        };
         if tr_torrentCanManualUpdate(torrent_ref(tor)) {
             tr_torrentManualUpdate(torrent_mut(tor));
             // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
@@ -472,7 +502,10 @@ fn torrentReannounce(session: *mut tr_session, args_in: &tr_variant__Map) -> Rpc
     Ok(tr_variant__Map::new())
 }
 fn torrentVerify(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
-    for tor in getTorrents(session, args_in) {
+    for id in getTorrentIds(session, args_in) {
+        let Some(tor) = find_live_torrent(session, id) else {
+            continue;
+        };
         tr_torrentVerify(torrent_mut(tor));
         // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
         unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
@@ -1182,9 +1215,9 @@ fn torrentSet(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult 
     let mut first: Result<(), RpcError> = Ok(());
     // [deviation: rpcimpl.508] BUG-86b: the list is turned into ids first and each id is looked up at the start of its turn; a torrent removed
     // by an earlier turn's callback (or an earlier duplicate id) no longer resolves and is skipped (upstream reads the freed torrent)
-    let ids: Vec<tr_torrent_id_t> = getTorrents(session, args_in).into_iter().map(|t| torrent_ref(t).id()).collect();
+    let ids = getTorrentIds(session, args_in);
     for id in ids {
-        let Some(tor) = tr_torrentFindFromId(session_ref(session), id).map(|t| t as *mut tr_torrent) else {
+        let Some(tor) = find_live_torrent(session, id) else {
             continue;
         };
         let (res, gone) = args.apply(session, tor);
@@ -1208,7 +1241,10 @@ fn torrentSetLocation(session: *mut tr_session, args_in: &tr_variant__Map) -> Rp
         return Err(RpcError::new(Error::PATH_NOT_ABSOLUTE, b"new location path is not absolute".to_vec()));
     }
     let move_flag = args_in.value_if::<bool>(TR_KEY_move).unwrap_or(false);
-    for tor in getTorrents(session, args_in) {
+    for id in getTorrentIds(session, args_in) {
+        let Some(tor) = find_live_torrent(session, id) else {
+            continue;
+        };
         torrent_from_ptr_mut(tor).set_location(location, move_flag, None);
         // SAFETY: session is the live session (raw receiver, D-115 a1)
         unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_MOVED, tor) };

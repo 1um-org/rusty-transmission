@@ -513,3 +513,205 @@ TEST_F!(
         EXPECT_TRUE!(ok; "{}", text);
     }
 );
+
+// BUG-86c (B83, D-9150): rpcimpl list walkers (torrent-remove, -start, -stop, -verify, -reannounce, -set-location, queue-move-*).
+// `getTorrents` hands out raw torrent pointers; a turn that frees a torrent (torrent-remove with a repeated id, or the same torrent named
+// by id and by hash; or an rpc callback that calls tr_torrentRemove from a notification) left a later turn reading the freed torrent.
+// The walkers now turn the list into ids and look each id up at the start of its turn (an id that no longer resolves is skipped, the
+// result stays success, no new error string). Used to read freed memory: container ASan only (D-19004).
+// Per-test counters (tests run in parallel; the rpc callback's user data is the index into RPC_HITS).
+static RPC_HITS: [AtomicUsize; 8] = [
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
+];
+
+// A client rpc callback: reads the notified torrent as any client does, and removes it at the first notification.
+fn on_rpc_remove_first(
+    _s: *mut tr_session,
+    _t: tr_rpc_callback_type,
+    tor: *mut tr_torrent,
+    ud: *mut c_void,
+) -> tr_rpc_callback_status {
+    if !tor.is_null() {
+        let _ = tr_torrentId(torr(tor));
+        if RPC_HITS[ud as usize].fetch_add(1, Ordering::SeqCst) == 0 {
+            remove_now(tor);
+        }
+    }
+    TR_RPC_OK
+}
+
+// Runs one JSON-RPC request on the session thread (the caller is not the session thread); true when it answered success.
+fn rpc_success(session: usize, req: String, cb_slot: Option<usize>) -> (bool, String) {
+    on_session(session, move || {
+        if let Some(slot) = cb_slot {
+            // SAFETY: session thread; the live fixture session; the callback is cleared again below
+            unsafe {
+                tr_sessionSetRPCCallback(
+                    session as *mut tr_session,
+                    Some(on_rpc_remove_first),
+                    slot as *mut c_void,
+                )
+            };
+        }
+        let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = Default::default();
+        let out2 = out.clone();
+        tr_rpc_request_exec__2(
+            session as *mut tr_session,
+            req.as_bytes(),
+            Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+                let mut serde_tmp = tr_variant_serde::json();
+                let serde = serde_tmp.inplace();
+                *out2.borrow_mut() = serde.to_string(&resp);
+            })),
+        );
+        if cb_slot.is_some() {
+            // SAFETY: as above
+            unsafe {
+                tr_sessionSetRPCCallback(session as *mut tr_session, None, std::ptr::null_mut())
+            };
+        }
+        let text = String::from_utf8_lossy(&out.borrow()).to_string();
+        (
+            text.contains("\"result\"") && !text.contains("\"error\""),
+            text,
+        )
+    })
+}
+
+fn rpc_req(method: &str, params: &str) -> String {
+    format!(r#"{{"jsonrpc":"2.0","method":"{method}","params":{{{params}}},"id":1}}"#)
+}
+
+// `ids` repeats the torrent; the rpc callback removes it at the first notification; the second turn must find nothing.
+fn dup_id_callback_case(
+    this: &mut Bug86Test,
+    slot: usize,
+    running: bool,
+    method: &str,
+    extra: &str,
+) {
+    let tor = if running {
+        started_seed(this)
+    } else {
+        this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete)
+    };
+    ASSERT_NE!(std::ptr::null_mut(), tor);
+    let id = tr_torrentId(torr(tor));
+    RPC_HITS[slot].store(0, Ordering::SeqCst);
+    let (ok, text) = rpc_success(
+        this.session_ as usize,
+        rpc_req(method, &format!(r#""ids":[{id},{id}]{extra}"#)),
+        Some(slot),
+    );
+    EXPECT_EQ!(1usize, RPC_HITS[slot].load(Ordering::SeqCst));
+    EXPECT_TRUE!(poll(|| is_gone(this, id)));
+    EXPECT_TRUE!(ok; "{}", text);
+}
+
+TEST_F!(Bug86Test, bug86c_torrent_remove_duplicate_id, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    ASSERT_NE!(std::ptr::null_mut(), tor);
+    let id = tr_torrentId(torr(tor));
+    let (ok, text) = rpc_success(
+        this.session_ as usize,
+        rpc_req("torrent_remove", &format!(r#""ids":[{id},{id}]"#)),
+        None,
+    );
+    EXPECT_TRUE!(poll(|| is_gone(this, id)));
+    EXPECT_TRUE!(ok; "{}", text);
+});
+
+TEST_F!(Bug86Test, bug86c_torrent_remove_id_and_hash_alias, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    ASSERT_NE!(std::ptr::null_mut(), tor);
+    let id = tr_torrentId(torr(tor));
+    let hash = String::from_utf8_lossy(torr(tor).info_hash_string().sv()).to_string();
+    let (ok, text) = rpc_success(
+        this.session_ as usize,
+        rpc_req("torrent_remove", &format!(r#""ids":[{id},"{hash}"]"#)),
+        None,
+    );
+    EXPECT_TRUE!(poll(|| is_gone(this, id)));
+    EXPECT_TRUE!(ok; "{}", text);
+});
+
+// The removing notification itself is the callback that frees the torrent: tr_torrentRemove must not run on the freed torrent.
+TEST_F!(
+    Bug86Test,
+    bug86c_torrent_remove_callback_removes_in_notify,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        ASSERT_NE!(std::ptr::null_mut(), tor);
+        let id = tr_torrentId(torr(tor));
+        RPC_HITS[0].store(0, Ordering::SeqCst);
+        let (ok, text) = rpc_success(
+            this.session_ as usize,
+            rpc_req("torrent_remove", &format!(r#""ids":[{id}]"#)),
+            Some(0),
+        );
+        EXPECT_EQ!(1usize, RPC_HITS[0].load(Ordering::SeqCst));
+        EXPECT_TRUE!(poll(|| is_gone(this, id)));
+        EXPECT_TRUE!(ok; "{}", text);
+    }
+);
+
+TEST_F!(
+    Bug86Test,
+    bug86c_torrent_verify_duplicate_id_callback_removes,
+    |this| {
+        dup_id_callback_case(this, 1, false, "torrent_verify", "");
+    }
+);
+
+TEST_F!(
+    Bug86Test,
+    bug86c_torrent_stop_duplicate_id_callback_removes,
+    |this| {
+        dup_id_callback_case(this, 2, true, "torrent_stop", "");
+    }
+);
+
+TEST_F!(
+    Bug86Test,
+    bug86c_torrent_start_duplicate_id_callback_removes,
+    |this| {
+        dup_id_callback_case(this, 3, false, "torrent_start", "");
+    }
+);
+
+TEST_F!(
+    Bug86Test,
+    bug86c_torrent_reannounce_duplicate_id_callback_removes,
+    |this| {
+        dup_id_callback_case(this, 4, true, "torrent_reannounce", "");
+    }
+);
+
+TEST_F!(
+    Bug86Test,
+    bug86c_torrent_set_location_duplicate_id_callback_removes,
+    |this| {
+        dup_id_callback_case(
+            this,
+            5,
+            false,
+            "torrent_set_location",
+            r#","location":"/tmp","move":false"#,
+        );
+    }
+);
+
+TEST_F!(
+    Bug86Test,
+    bug86c_queue_move_top_duplicate_id_callback_removes,
+    |this| {
+        dup_id_callback_case(this, 6, false, "queue_move_top", "");
+    }
+);

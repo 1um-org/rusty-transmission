@@ -1,0 +1,10 @@
+=== filter rpc_test
+test result: ok. 36 passed; 0 failed; 2 ignored; 0 measured; 1442 filtered out; finished in 9.43s
+=== filter rw22_regress
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1475 filtered out; finished in 1.78s
+=== filter rs06
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1470 filtered out; finished in 1.00s
+=== filter rs07b
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1478 filtered out; finished in 0.94s
+=== filter rpcimpl::
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1478 filtered out; finished in 0.00s

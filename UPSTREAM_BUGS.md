@@ -1122,3 +1122,12 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - why-bug: use after free and iterator invalidation.
 - translated-as: the port re-resolves the torrent by id after each callback and returns when it is gone (RW-15e peer_mgr part with an id snapshot, D-8820; BUG-86 torrent part, D-8910). Differs from upstream only in the UB case.
 - status: fixed in port (BUG-86) for the torrent part; peer_mgr part fixed in RW-15e; open remainder: rpcimpl.rs set_files_wanted_queued callers (BUG-86b proposed, D-8911)
+
+## UB-rpcimpl-remove-001
+- upstream: libtransmission/rpcimpl.cc:409-413 (torrentRemove; the same loop shape in torrentStart, torrentStop, torrentVerify, torrentReannounce, torrentSetLocation and the queue-move notifications, rpcimpl.cc:307-442, :1261, :1423)
+- rust: crates/libtransmission/src/rpcimpl.rs (torrentRemove and the walkers; golden tests::bug86_regress bug86c_*)
+- kind: memory
+- what: getTorrents returns raw torrent pointers with no dedupe and no id snapshot. torrent-remove with a repeated id (`[3,3]`), or the same torrent named by id and by hash string, calls tr_torrentRemove twice; the first call frees the torrent synchronously on the session thread (run_in_session_thread runs inline, session-thread.cc:214-222), the second reads the freed torrent (tr_isTorrent). A client rpc callback that removes the torrent from a notification does the same to the later turns of every list walker, and to tr_torrentRemove right after the REMOVING notification.
+- why-bug: use after free reachable by any RPC client with a duplicate id (no client callback needed).
+- translated-as: the port turns the list into ids and looks each id up at the start of its turn; an id that no longer resolves is skipped, result stays success (DEV rpcimpl.509, BUG-86c, D-9150). Differs from upstream only in the UB case.
+- status: fixed in port (BUG-86c)
