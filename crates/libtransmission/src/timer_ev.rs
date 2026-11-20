@@ -603,7 +603,7 @@ impl Bridge {
         st
     }
     // ---- timers ----
-    // arm timer `id` to fire `delay` from now, then every `repeat` (None: once); replaces an earlier arming of the same id
+    // [deviation: timer_ev.005] armed from Instant::now(), not the cached loop-wake time; arm timer `id` to fire `delay` from now, then every `repeat` (None: once); replaces an earlier arming of the same id
     pub(crate) fn arm(&self, id: u64, timer: usize, delay: std::time::Duration, repeat: Option<std::time::Duration>) {
         let mut st = lk(&self.state);
         st.arm_at(id, timer, std::time::Instant::now() + delay, repeat);
