@@ -523,3 +523,7 @@ TEST_F!(
         remove(this, tor);
     }
 );
+
+// RW-15c golden tests: a child module, so they reuse the harness above (A75, D-8120).
+#[path = "rw15c_regress.rs"]
+mod rw15c_regress;
