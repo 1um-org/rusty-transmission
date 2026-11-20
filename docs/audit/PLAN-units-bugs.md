@@ -209,6 +209,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: trace both implementations with a paused tracker; if the cause is a defect (e.g. tasks killed after 10 s but `is_idle`/announcer_udp/ip_cache stays non-idle), fix it as a deliberate deviation so close returns at ~10 s; if it is by design, record that in DECISIONS with evidence. No timeout change otherwise (shutdown-timing §5 rejects shortening `tr_sessionClose`).
 - Where: `session.rs:6445-6581`; `web.rs:1887-1965` (`startShutdown`), `announcer_udp.rs` `is_idle`, `ip_cache.rs` `try_shutdown`.
 - Low · G0; local Docker repro of case (d) from shutdown-timing.md before/after; GS · HK-08, BUG-40 · y · sonnet · M
+- Status (A82, D-8810): done, rests owed: local Docker repro of case (d) (not in ci-A78f.log, only the in-process test ran) -> no home yet. Evidence: `test tests::bug54_regress::SessionTest_bug54SessionCloseReturnsAtWebDeadlineWithSilentTracker ... ok` (ci-logs/ci-A78f.log:512) and `test tests::bug54_regress::bug54_web_deadline_releases_is_idle_with_a_silent_tracker ... ok` (:513); fix at session.rs:4442 (deviation session.601, D-3212).
 
 ## Announcer, net, DHT/UDP
 

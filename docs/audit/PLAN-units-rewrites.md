@@ -114,6 +114,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `peer_mgr.rs:2183-2857, 3656-3909`; `torrent.rs` swarm field.
 - High · GS (all), GRPC (`peers`, `peersFrom`), tr_peer_info_test, torrents_test, trace-log diff of rechoke/reconnect/pex decisions · RW-14, BUG-11c, UNS-04 · n · sonnet · L
 - Status (B64, D-7000): partial (manager owns the swarms by torrent id, `SwarmBox` in `tr_peerMgr`, torrent finds its swarm by id via `swarm_ptr`; BUG-11c rest done, the wishlist mediator is a borrowed view; `tr_swarm` `tor`/`manager` back-pointers stay for RW-15b/c; peer_mgr.rs unsafe 215 -> 209, torrent.rs 170 -> 170; golden tests `rw15a_regress` 4/4 before and after; reviewed, FIX round fixed in 327184cb).
+- Status (A82, D-8812): closed as split -> RW-15e (D-19021 item 5); back-pointers are RW-15e item 6.
 
 ### RW-15b peer_mgr event queue drain (stage 2)
 - Design: peer events returned/queued (`Vec<PeerEvent>` from RW-13b) and drained by `Swarm::handle(event, ctx)`; no re-entrant callback.
@@ -165,6 +166,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - High (crosses A06/A10/A11; do last among session units) · full suite, GS, GDC, Miri on newly reachable parts · RW-18, BUG-43a, RW-09 · n · sonnet · L
 - Adds (A75, D-8131): raw receivers left by RW-18 (`setSettings__2`, setSettings, tr_sessionSet, set_in_session_thread); `set_blocklist_enabled` (session.rs ~5508) keeps `&mut tr_session`/`&mut Blocklists` alive across `changed_.emit`, whose peer_mgr observer `on_blocklists_changed` (peer_mgr.rs ~3736) reads through raw pointers (pre-existing, Stacked Borrows, read-only): queue the emit after the borrow.
 - Adds (A78, D-19013): the rpcimpl.rs session setters `sess_set!`/`sess_get!`/`session_ref`/`session_mut`, the rpcNotify sites and the getTorrents raw pointers (UNS-18 rest).
+- Adds (A82, D-8811): RW-17b of D-6931 (Mediator `timer_maker(&self)`, about 18 files, ~0 unsafe) is folded into RW-19 (D-19021 item 4). The announcer `unsafe fn` entries upkeep, onAnnounceDone and onScrapeDone (inline completion re-entry, D-19020) and the now-unused session field `announcer_udp_mediator_` (D-19011) go to RW-19. RW-18 receivers and `set_blocklist_enabled` (D-19008) are listed in the A75 line above. The UNS-18 rpcimpl rests (D-19013, D-8430) and the RW-22 Notify kind (`rpcNotify` raw pointer, D-8420) go to RW-19.
 
 ### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
