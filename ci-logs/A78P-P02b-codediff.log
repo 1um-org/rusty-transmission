@@ -1,0 +1,108 @@
+# fix1: sorted non-comment lines added vs removed vs 80308da4 (empty diff = equal)
+diff rc=0
+# vs e245bc16, non-comment +/- lines:
+-pub(crate) const NATPMP_PROTOCOL_TCP: i32 = 2;
++pub(crate) struct natpmp_client {
++    socket: Option<UdpSocket>,
++    gateway: Ipv4Addr,
++    has_pending_request: bool,
++    pending_request: [u8; 12],
++    pending_request_len: usize,
++    try_number: u32,
++    retry_time: Instant,
++}
++
++#[derive(Clone, Copy, Debug)]
++pub(crate) struct natpmp_response {
++    pub(crate) kind: u16,
++    pub(crate) public_address: Ipv4Addr,
++    pub(crate) private_port: u16,
++    pub(crate) mapped_public_port: u16,
++    pub(crate) lifetime: u32,
++}
++
++impl Default for natpmp_response {
++    fn default() -> Self {
++        Self { kind: 0, public_address: Ipv4Addr::UNSPECIFIED, private_port: 0, mapped_public_port: 0, lifetime: 0 }
++    }
++}
++
++pub(crate) const NATPMP_PROTOCOL_TCP: i32 = 2;
+-pub(crate) const NATPMP_TRYAGAIN: i32 = -100;
++const NATPMP_ERR_CLOSEERR: i32 = -4;
++const NATPMP_ERR_GETTIMEOFDAYERR: i32 = -12;
+-const NATPMP_ERR_CLOSEERR: i32 = -4;
+-const NATPMP_ERR_GETTIMEOFDAYERR: i32 = -12;
++pub(crate) const NATPMP_TRYAGAIN: i32 = -100;
+-pub(crate) fn strnatpmperr(r: i32) -> &'static str {
+-    match r {
+-        NATPMP_ERR_INVALIDARGS => "invalid arguments",
+-        NATPMP_ERR_SOCKETERROR => "socket() failed",
+-        NATPMP_ERR_CANNOTGETGATEWAY => "cannot get default gateway ip address",
+-        NATPMP_ERR_CLOSEERR => "close() failed",
+-        NATPMP_ERR_RECVFROM => "recvfrom() failed",
+-        NATPMP_ERR_NOPENDINGREQ => "no pending request",
+-        NATPMP_ERR_NOGATEWAYSUPPORT => "the gateway does not support nat-pmp",
+-        NATPMP_ERR_CONNECTERR => "connect() failed",
+-        NATPMP_ERR_WRONGPACKETSOURCE => "packet not received from the default gateway",
+-        NATPMP_ERR_SENDERR => "send() failed",
+-        NATPMP_ERR_FCNTLERROR => "fcntl() failed",
+-        NATPMP_ERR_GETTIMEOFDAYERR => "gettimeofday() failed",
+-        NATPMP_ERR_UNSUPPORTEDVERSION => "unsupported nat-pmp version error from server",
+-        NATPMP_ERR_UNSUPPORTEDOPCODE => "unsupported nat-pmp opcode error from server",
+-        NATPMP_ERR_UNDEFINEDERROR => "undefined nat-pmp server error",
+-        NATPMP_ERR_NOTAUTHORIZED => "not authorized",
+-        NATPMP_ERR_NETWORKFAILURE => "network failure",
+-        NATPMP_ERR_OUTOFRESOURCES => "nat-pmp server out of resources",
+-        _ => "Unknown libnatpmp error",
+-    }
+-}
+-#[derive(Clone, Copy, Debug)]
+-pub(crate) struct natpmp_response {
+-    pub(crate) kind: u16,
+-    pub(crate) public_address: Ipv4Addr,
+-    pub(crate) private_port: u16,
+-    pub(crate) mapped_public_port: u16,
+-    pub(crate) lifetime: u32,
+-}
+-
+-impl Default for natpmp_response {
+-    fn default() -> Self {
+-        Self { kind: 0, public_address: Ipv4Addr::UNSPECIFIED, private_port: 0, mapped_public_port: 0, lifetime: 0 }
+-    }
+-}
+-
+-pub(crate) struct natpmp_client {
+-    socket: Option<UdpSocket>,
+-    gateway: Ipv4Addr,
+-    has_pending_request: bool,
+-    pending_request: [u8; 12],
+-    pending_request_len: usize,
+-    try_number: u32,
+-    retry_time: Instant,
+-}
+-
++pub(crate) fn strnatpmperr(r: i32) -> &'static str {
++    match r {
++        NATPMP_ERR_INVALIDARGS => "invalid arguments",
++        NATPMP_ERR_SOCKETERROR => "socket() failed",
++        NATPMP_ERR_CANNOTGETGATEWAY => "cannot get default gateway ip address",
++        NATPMP_ERR_CLOSEERR => "close() failed",
++        NATPMP_ERR_RECVFROM => "recvfrom() failed",
++        NATPMP_ERR_NOPENDINGREQ => "no pending request",
++        NATPMP_ERR_NOGATEWAYSUPPORT => "the gateway does not support nat-pmp",
++        NATPMP_ERR_CONNECTERR => "connect() failed",
++        NATPMP_ERR_WRONGPACKETSOURCE => "packet not received from the default gateway",
++        NATPMP_ERR_SENDERR => "send() failed",
++        NATPMP_ERR_FCNTLERROR => "fcntl() failed",
++        NATPMP_ERR_GETTIMEOFDAYERR => "gettimeofday() failed",
++        NATPMP_ERR_UNSUPPORTEDVERSION => "unsupported nat-pmp version error from server",
++        NATPMP_ERR_UNSUPPORTEDOPCODE => "unsupported nat-pmp opcode error from server",
++        NATPMP_ERR_UNDEFINEDERROR => "undefined nat-pmp server error",
++        NATPMP_ERR_NOTAUTHORIZED => "not authorized",
++        NATPMP_ERR_NETWORKFAILURE => "network failure",
++        NATPMP_ERR_OUTOFRESOURCES => "nat-pmp server out of resources",
++        _ => "Unknown libnatpmp error",
++    }
++}
+(end)
