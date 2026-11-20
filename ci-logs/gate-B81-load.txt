@@ -15,3 +15,12 @@
 11:01:50 ASan start (heavyB5 slot; heavyB4 held since 10:12, >30 min, reported not removed): 11:01  up 79 days, 21:47, 3 users, load averages: 32.34 43.01 51.04
 11:11:02 ASan end: 11:11  up 79 days, 21:56, 3 users, load averages: 61.36 57.81 54.81
 heavyB4.lock: held by another worker since 10:12, not removed (report)
+GS start 11:16 16.88 36.96 46.75
+GS wait cap 30 min reached, start anyway 11:51 80.24 78.23 72.67
+GS restart on merged head 566a5762 (port C61 merged), earlier rows in swarm-B81-summary-premerge-f01e3f9c.txt; release build ok 12:08 48.29 52.62 59.69
+GS helper: from 12:20 no further wait (30-min cap used at first start, load stayed 50-60); each scenario records load at start
+12:40:23 pre-G0 wait check: 12:40  up 79 days, 23:26, 3 users, load averages: 76.46 68.96 66.45
+13:10:06 G0 start (30-min cap reached since 12:40, starting anyway; heavyB4 slot): 13:10  up 79 days, 23:55, 3 users, load averages: 20.47 48.33 69.22
+13:27:38 G0 end: 13:27  up 80 days, 13 mins, 3 users, load averages: 13.28 19.59 34.55
+13:27:45 ASan start (heavyB4): 13:27  up 80 days, 13 mins, 3 users, load averages: 12.77 19.38 34.39
+13:30:54 ASan end: 13:30  up 80 days, 16 mins, 3 users, load averages: 20.17 19.85 31.52
