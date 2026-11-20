@@ -658,7 +658,7 @@ impl tr_rpc_server {
 //| };
 // [gap: ownership] RW-23: `tr_rpc_server` is the session-owned handle around an `Rc<Inner>`. The configuration and the evhttp state live in
 // `RefCell`s that are never borrowed across a libevent call; the counters are `Cell`s. The only pointer libevent holds is the
-// `Weak::into_raw` trampoline argument of `evhttp_set_gencb`, and the reply closures and the retry timer capture a `Weak`, so none of them
+// `Box<GencbArg>` (`Box::into_raw`) trampoline argument of `evhttp_set_gencb`, and the reply closures and the retry timer capture a `Weak`, so none of them
 // can touch a server that was stopped or dropped. C++'s `this` is `Inner`.
 pub struct tr_rpc_server {
     inner: Rc<Inner>,
@@ -686,7 +686,7 @@ impl Config {
 /// The libevent side: the listener, the pointer libevent holds, and the retry timer.
 struct EvState {
     httpd: evhttp_unique_ptr,
-    /// the `Weak::into_raw` argument registered with `evhttp_set_gencb` (null while there is no listener); stop_server reclaims it
+    /// the `Box<GencbArg>` (`Box::into_raw`) argument registered with `evhttp_set_gencb` (null while there is no listener); stop_server frees the evhttp, then reclaims it with `Box::from_raw`
     gencb_arg: *const GencbArg,
     start_retry_timer: Option<Box<dyn Timer>>,
 }
@@ -1901,7 +1901,7 @@ let Some((remote_host, _remote_port)) = peer else {
 };
 //|
 //|     auto* server = static_cast<tr_rpc_server*>(arg);
-// [deviation: rpc_server.158] arg is the Weak<Inner> that start_server leaked into the evhttp callback (RW-23); it is borrowed, not consumed
+// [deviation: rpc_server.158] arg is the Box<GencbArg> that start_server leaked (Box::into_raw) into the evhttp callback (RW-23); it is borrowed, not consumed
 // SAFETY: arg is the pointer Box::into_raw gave start_server (a GencbArg); it is only borrowed here, and stop_server reclaims it after the evhttp is freed
 let gencb: &GencbArg = unsafe { &*(arg as *const GencbArg) };
 debug_assert_session_thread(gencb.session);

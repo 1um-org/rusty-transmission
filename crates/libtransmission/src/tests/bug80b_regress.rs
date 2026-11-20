@@ -1,6 +1,6 @@
 // BUG-80b regression tests (not translated from upstream; no line format, no ledger row): `unsafe impl Sync for SessionWeak`
 // relies on the server's `Weak` being cloned and upgraded only on the session thread. Debug builds now assert it
-// (`Inner::debug_assert_on_session_thread`). The off-thread tests expect a Rust panic (caught by `join`), never a signal.
+// (`debug_assert_session_thread`, rpc_server.rs). The off-thread tests expect a Rust panic (caught by `join`), never a signal.
 use super::test_fixtures::*;
 use crate::session::*;
 use crate::shim::gtest::*;
