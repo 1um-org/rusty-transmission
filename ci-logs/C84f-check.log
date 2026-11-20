@@ -1,0 +1,67 @@
+== cargo fmt --all --check
+fmt rc=0
+== cargo test -p libtransmission --no-run
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.15
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling cc v1.11.2
+   Compiling cfg-if v1.0.5
+   Compiling glob v0.3.4
+   Compiling prettyplease v0.2.37
+   Compiling clang-sys v1.9.1
+   Compiling libc v0.2.191
+   Compiling syn v2.0.119
+   Compiling memchr v2.8.3
+   Compiling regex-syntax v0.8.11
+   Compiling minimal-lexical v0.2.1
+   Compiling nom v7.1.3
+   Compiling regex-automata v0.4.18
+   Compiling libloading v0.8.9
+   Compiling bindgen v0.72.1
+   Compiling bitflags v2.13.2
+   Compiling either v1.19.0
+   Compiling itertools v0.13.0
+   Compiling cexpr v0.6.0
+   Compiling regex v1.13.1
+   Compiling shlex v1.3.0
+   Compiling log v0.4.35
+   Compiling rustc-hash v2.1.3
+   Compiling pkg-config v0.3.34
+   Compiling vcpkg v0.2.15
+   Compiling curl-sys v0.4.91+curl-8.22.0
+   Compiling libz-sys v1.1.33
+   Compiling openssl-sys v0.9.118
+   Compiling cmake v0.1.58
+   Compiling crc32fast v1.5.5
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling curl v0.4.51
+   Compiling foreign-types-shared v0.1.1
+   Compiling paste v1.0.15
+   Compiling openssl v0.10.82
+   Compiling foreign-types v0.3.2
+   Compiling miniz_oxide v0.9.1
+   Compiling socket2 v0.6.5
+   Compiling openssl-macros v0.1.1
+   Compiling flate2 v1.1.11
+   Compiling mio v1.2.5
+   Compiling base64 v0.22.1
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 14s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+  Executable unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/0139396179162908/out/subprocess_test-0139396179162908)
+  Executable tests/log_queue.rs (target/linux/debug/build/libtransmission/16e2ffdfd5a14fa6/out/log_queue-16e2ffdfd5a14fa6)
+no-run rc=0
