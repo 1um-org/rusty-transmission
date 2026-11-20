@@ -415,6 +415,7 @@ pub mod rs03_peer_wire_golden;
 pub mod rs06_rpcimpl_golden;
 pub mod rs07b_sitename_golden;
 pub mod rs07b_trackerstats_golden;
+pub mod rs06_server_api_compat;
 pub mod rw10_webseed_golden;
 pub mod rw15a_regress;
 pub mod rw15b_regress;

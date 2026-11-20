@@ -93,22 +93,8 @@ impl tr_rpc_server__Settings {
 //|         {
 impl tr_rpc_server__Settings {
     pub fn new__2(src: &tr_variant) -> Self {
-        let mut this = Self {
-            authentication_required: false,
-            is_anti_brute_force_enabled: false,
-            is_enabled: false,
-            is_host_whitelist_enabled: true,
-            is_whitelist_enabled: true,
-            anti_brute_force_limit: 100,
-            bind_address_str: b"0.0.0.0".to_vec(),
-            host_whitelist_str: Vec::new(),
-            salted_password: Vec::new(),
-            url: TR_DEFAULT_RPC_URL_STR.to_vec(),
-            username: Vec::new(),
-            whitelist_str: TR_DEFAULT_RPC_WHITELIST.to_vec(),
-            socket_mode: 0o750,
-            port: tr_port::from_host(TrDefaultRpcPort as u16),
-        };
+        // RS-06: the defaults are written once, in `new`
+        let mut this = Self::new();
 //|             load(src);
         this.load(src);
 //|         }
@@ -223,159 +209,37 @@ impl tr_rpc_server__Settings {
         Field { key: TR_KEY_rpc_whitelist_enabled, _phantom: std::marker::PhantomData },
     );
 }
-struct tr_rpc_server__Settings__is_anti_brute_force_enabled;
-impl Field__MemberPtr for tr_rpc_server__Settings__is_anti_brute_force_enabled {
-    type Owner = tr_rpc_server__Settings;
-    type T = bool;
-    fn member(owner: &tr_rpc_server__Settings) -> &bool {
-        &owner.is_anti_brute_force_enabled
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut bool {
-        &mut owner.is_anti_brute_force_enabled
-    }
+// RS-06: the 14 `Field__MemberPtr` impls of the settings, one macro row each (struct name `tr_rpc_server__Settings__<member>`)
+macro_rules! settings_member_ptr {
+    ($($member:ident: $ty:ty => $name:ident),* $(,)?) => {$(
+        struct $name;
+        impl Field__MemberPtr for $name {
+            type Owner = tr_rpc_server__Settings;
+            type T = $ty;
+            fn member(owner: &tr_rpc_server__Settings) -> &$ty {
+                &owner.$member
+            }
+            fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut $ty {
+                &mut owner.$member
+            }
+        }
+    )*};
 }
-struct tr_rpc_server__Settings__anti_brute_force_limit;
-impl Field__MemberPtr for tr_rpc_server__Settings__anti_brute_force_limit {
-    type Owner = tr_rpc_server__Settings;
-    type T = usize;
-    fn member(owner: &tr_rpc_server__Settings) -> &usize {
-        &owner.anti_brute_force_limit
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut usize {
-        &mut owner.anti_brute_force_limit
-    }
-}
-struct tr_rpc_server__Settings__authentication_required;
-impl Field__MemberPtr for tr_rpc_server__Settings__authentication_required {
-    type Owner = tr_rpc_server__Settings;
-    type T = bool;
-    fn member(owner: &tr_rpc_server__Settings) -> &bool {
-        &owner.authentication_required
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut bool {
-        &mut owner.authentication_required
-    }
-}
-struct tr_rpc_server__Settings__bind_address_str;
-impl Field__MemberPtr for tr_rpc_server__Settings__bind_address_str {
-    type Owner = tr_rpc_server__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_rpc_server__Settings) -> &Vec<u8> {
-        &owner.bind_address_str
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut Vec<u8> {
-        &mut owner.bind_address_str
-    }
-}
-struct tr_rpc_server__Settings__is_enabled;
-impl Field__MemberPtr for tr_rpc_server__Settings__is_enabled {
-    type Owner = tr_rpc_server__Settings;
-    type T = bool;
-    fn member(owner: &tr_rpc_server__Settings) -> &bool {
-        &owner.is_enabled
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut bool {
-        &mut owner.is_enabled
-    }
-}
-struct tr_rpc_server__Settings__host_whitelist_str;
-impl Field__MemberPtr for tr_rpc_server__Settings__host_whitelist_str {
-    type Owner = tr_rpc_server__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_rpc_server__Settings) -> &Vec<u8> {
-        &owner.host_whitelist_str
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut Vec<u8> {
-        &mut owner.host_whitelist_str
-    }
-}
-struct tr_rpc_server__Settings__is_host_whitelist_enabled;
-impl Field__MemberPtr for tr_rpc_server__Settings__is_host_whitelist_enabled {
-    type Owner = tr_rpc_server__Settings;
-    type T = bool;
-    fn member(owner: &tr_rpc_server__Settings) -> &bool {
-        &owner.is_host_whitelist_enabled
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut bool {
-        &mut owner.is_host_whitelist_enabled
-    }
-}
-struct tr_rpc_server__Settings__port;
-impl Field__MemberPtr for tr_rpc_server__Settings__port {
-    type Owner = tr_rpc_server__Settings;
-    type T = tr_port;
-    fn member(owner: &tr_rpc_server__Settings) -> &tr_port {
-        &owner.port
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut tr_port {
-        &mut owner.port
-    }
-}
-struct tr_rpc_server__Settings__salted_password;
-impl Field__MemberPtr for tr_rpc_server__Settings__salted_password {
-    type Owner = tr_rpc_server__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_rpc_server__Settings) -> &Vec<u8> {
-        &owner.salted_password
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut Vec<u8> {
-        &mut owner.salted_password
-    }
-}
-struct tr_rpc_server__Settings__socket_mode;
-impl Field__MemberPtr for tr_rpc_server__Settings__socket_mode {
-    type Owner = tr_rpc_server__Settings;
-    type T = tr_mode_t;
-    fn member(owner: &tr_rpc_server__Settings) -> &tr_mode_t {
-        &owner.socket_mode
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut tr_mode_t {
-        &mut owner.socket_mode
-    }
-}
-struct tr_rpc_server__Settings__url;
-impl Field__MemberPtr for tr_rpc_server__Settings__url {
-    type Owner = tr_rpc_server__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_rpc_server__Settings) -> &Vec<u8> {
-        &owner.url
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut Vec<u8> {
-        &mut owner.url
-    }
-}
-struct tr_rpc_server__Settings__username;
-impl Field__MemberPtr for tr_rpc_server__Settings__username {
-    type Owner = tr_rpc_server__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_rpc_server__Settings) -> &Vec<u8> {
-        &owner.username
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut Vec<u8> {
-        &mut owner.username
-    }
-}
-struct tr_rpc_server__Settings__whitelist_str;
-impl Field__MemberPtr for tr_rpc_server__Settings__whitelist_str {
-    type Owner = tr_rpc_server__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_rpc_server__Settings) -> &Vec<u8> {
-        &owner.whitelist_str
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut Vec<u8> {
-        &mut owner.whitelist_str
-    }
-}
-struct tr_rpc_server__Settings__is_whitelist_enabled;
-impl Field__MemberPtr for tr_rpc_server__Settings__is_whitelist_enabled {
-    type Owner = tr_rpc_server__Settings;
-    type T = bool;
-    fn member(owner: &tr_rpc_server__Settings) -> &bool {
-        &owner.is_whitelist_enabled
-    }
-    fn member_mut(owner: &mut tr_rpc_server__Settings) -> &mut bool {
-        &mut owner.is_whitelist_enabled
-    }
+settings_member_ptr! {
+    is_anti_brute_force_enabled: bool => tr_rpc_server__Settings__is_anti_brute_force_enabled,
+    anti_brute_force_limit: usize => tr_rpc_server__Settings__anti_brute_force_limit,
+    authentication_required: bool => tr_rpc_server__Settings__authentication_required,
+    bind_address_str: Vec<u8> => tr_rpc_server__Settings__bind_address_str,
+    is_enabled: bool => tr_rpc_server__Settings__is_enabled,
+    host_whitelist_str: Vec<u8> => tr_rpc_server__Settings__host_whitelist_str,
+    is_host_whitelist_enabled: bool => tr_rpc_server__Settings__is_host_whitelist_enabled,
+    port: tr_port => tr_rpc_server__Settings__port,
+    salted_password: Vec<u8> => tr_rpc_server__Settings__salted_password,
+    socket_mode: tr_mode_t => tr_rpc_server__Settings__socket_mode,
+    url: Vec<u8> => tr_rpc_server__Settings__url,
+    username: Vec<u8> => tr_rpc_server__Settings__username,
+    whitelist_str: Vec<u8> => tr_rpc_server__Settings__whitelist_str,
+    is_whitelist_enabled: bool => tr_rpc_server__Settings__is_whitelist_enabled,
 }
 //|     };
 #[repr(C)]
@@ -986,14 +850,18 @@ const TrUnixAddrStrLen: usize = std::mem::size_of::<libc::sockaddr_un>().wrappin
 //|
 //| enum tr_rpc_address_type : uint8_t
 //| {
-//|     TR_RPC_INET_ADDR,
-pub const TR_RPC_INET_ADDR: tr_rpc_address_type = tr_rpc_address_type(0);
-//|     TR_RPC_UNIX_ADDR
-pub const TR_RPC_UNIX_ADDR: tr_rpc_address_type = tr_rpc_address_type(1);
-//| };
-#[repr(transparent)]
+#[allow(non_camel_case_types)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct tr_rpc_address_type(pub u8);
+#[repr(u8)]
+pub enum tr_rpc_address_type {
+//|     TR_RPC_INET_ADDR,
+    #[default]
+    TR_RPC_INET_ADDR,
+//|     TR_RPC_UNIX_ADDR
+    TR_RPC_UNIX_ADDR,
+//| };
+}
+pub use tr_rpc_address_type::{TR_RPC_INET_ADDR, TR_RPC_UNIX_ADDR};
 //|
 //| class tr_unix_addr
 //| {
@@ -1046,20 +914,9 @@ return true;
 //|     std::string unix_socket_path_;
 // [no-equivalent: field; see struct tr_unix_addr below]
 //| };
-#[repr(C)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct tr_unix_addr {
     unix_socket_path_: Vec<u8>,
-}
-impl tr_unix_addr {
-    fn new() -> Self {
-        Self { unix_socket_path_: Vec::new() }
-    }
-}
-impl Default for tr_unix_addr {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 //| } // namespace
 // [no-equivalent: anonymous namespace; items are private]
@@ -1073,7 +930,7 @@ impl Default for tr_unix_addr {
 //|     {
 impl tr_rpc_address {
 pub fn new() -> Self {
-let mut this = Self { type_: TR_RPC_INET_ADDR, inet_addr_: tr_address::any(TR_AF_INET), unix_addr_: tr_unix_addr::new() };
+let mut this = Self { type_: TR_RPC_INET_ADDR, inet_addr_: tr_address::any(TR_AF_INET), unix_addr_: tr_unix_addr::default() };
 //|     }
 this
 } }
@@ -1342,7 +1199,8 @@ fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
 }
 //| void send_simple_response(struct evhttp_request* req, int code, char const* text = nullptr)
 //| {
-fn send_simple_response(req: EvRequest, code: i32, text: &[u8]) {
+fn send_simple_response(req: EvRequest, status: HttpStatus, text: &[u8]) {
+let code = status.code();
 //|     char const* code_text = tr_webGetResponseStr(code);
 // SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
 let code_text = unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) };
@@ -1497,7 +1355,7 @@ fn serve_file(req: EvRequest, filename: &[u8]) {
 //|         evhttp_add_header(output_headers, "Allow", "GET");
 req.add_header(c"Allow", b"GET");
 //|         send_simple_response(req, HTTP_BADMETHOD);
-send_simple_response(req, HTTP_BADMETHOD, b"");
+send_simple_response(req, HttpStatus::BadMethod, b"");
 //|         return;
 return;
 //|     }
@@ -1511,7 +1369,7 @@ let mut content: Vec<u8> = Vec::new();
 { let mut error = tr_error::new(); if !tr_file_read(filename, &mut content, Some(&mut error)) {
 //|         send_simple_response(req, HTTP_NOTFOUND, fmt::format("{} ({})", filename, error.message()).c_str());
 // [deviation: rpc_server.102] fmt::format("{} ({})") becomes bformat! with positional arguments (the filename and error text as shim::B).
-send_simple_response(req, HTTP_NOTFOUND, &bformat!("{} ({})", shim::B(filename), shim::B(error.message())));
+send_simple_response(req, HttpStatus::NotFound, &bformat!("{} ({})", shim::B(filename), shim::B(error.message())));
 //|         return;
 return;
 //|     }
@@ -1553,7 +1411,7 @@ if web_client_dir.is_empty() {
 //|             "<p>Package Builders: to set a custom default at compile time, "
 //|             "#define PACKAGE_DATA_DIR in libtransmission/platform.c "
 //|             "or tweak tr_getClutchDir() by hand.</p>");
-send_simple_response(req, HTTP_NOTFOUND, c"<p>Couldn't find Transmission's web interface files!</p><p>Users: to tell Transmission where to look, set the TRANSMISSION_WEB_HOME environment variable to the folder where the web interface's index.html is located.</p><p>Package Builders: to set a custom default at compile time, #define PACKAGE_DATA_DIR in libtransmission/platform.c or tweak tr_getClutchDir() by hand.</p>".to_bytes());
+send_simple_response(req, HttpStatus::NotFound, c"<p>Couldn't find Transmission's web interface files!</p><p>Users: to tell Transmission where to look, set the TRANSMISSION_WEB_HOME environment variable to the folder where the web interface's index.html is located.</p><p>Package Builders: to set a custom default at compile time, #define PACKAGE_DATA_DIR in libtransmission/platform.c or tweak tr_getClutchDir() by hand.</p>".to_bytes());
 //|         return;
 return;
 //|     }
@@ -1606,11 +1464,11 @@ if tr_strv_contains(subpath, sv!("..")) {
 //|                     fmt::runtime(_("Rejected request from {host} (possible directory traversal attack)")),
 //|                     fmt::arg("host", remote_host)));
 // [deviation: rpc_server.103] fmt::format(fmt::runtime(_(..)), named arg) becomes shim::fmt_runtime with the `__!` NLS identity; the C host string is shown through shim::B.
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (possible directory traversal attack)"), &[("host", &shim::B(&remote_host))]));
+log_rejected(__!(b"Rejected request from {host} (possible directory traversal attack)"), &remote_host);
 //|         }
 } }
 //|         send_simple_response(req, HTTP_NOTFOUND);
-send_simple_response(req, HTTP_NOTFOUND, b"");
+send_simple_response(req, HttpStatus::NotFound, b"");
 //|     }
 } else {
 //|     else
@@ -1679,16 +1537,33 @@ return;
 } }
 //|
 //|     send_simple_response(req, HTTP_BADMETHOD);
-send_simple_response(req, HTTP_BADMETHOD, b"");
+send_simple_response(req, HttpStatus::BadMethod, b"");
 //| }
 }
 //|
 // [deviation: rpc_server.250] the libevent HTTP_* status macros are not in the generated tr-libevent-sys bindings (they are #defines outside its VARS list), so the values used here are module constants
-const HTTP_OK: i32 = 200;
-const HTTP_NOCONTENT: i32 = 204;
-const HTTP_MOVEPERM: i32 = 301;
-const HTTP_NOTFOUND: i32 = 404;
-const HTTP_BADMETHOD: i32 = 405;
+// RS-06: one enum names every status the server sends (the two literals 409 and 421 included); the `evhttp_send_reply` wrapper calls still take the number
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[repr(i32)]
+enum HttpStatus {
+    Ok = 200,
+    NoContent = 204,
+    MovePerm = 301,
+    Unauthorized = 401,
+    Forbidden = 403,
+    NotFound = 404,
+    BadMethod = 405,
+    Conflict = 409,
+    MisdirectedRequest = 421,
+    ServiceUnavailable = 503,
+}
+impl HttpStatus {
+    const fn code(self) -> i32 {
+        self as i32
+    }
+}
+const HTTP_OK: i32 = HttpStatus::Ok.code();
+const HTTP_NOCONTENT: i32 = HttpStatus::NoContent.code();
 //| bool is_address_allowed(tr_rpc_server const* server, char const* address)
 //| {
 fn is_address_allowed(server: &Inner, address: &[u8]) -> bool {
@@ -1870,14 +1745,18 @@ return cfg.settings_.username.as_slice() == username && tr_ssha1_matches(&cfg.se
 //| }
 }
 //|
+// RS-06: the "Rejected request" warning, one helper for the five reasons (the message id stays a literal at each call site for the NLS extraction)
+fn log_rejected(message: &[u8], remote_host: &[u8]) {
+    tr_logAddWarn!(shim::fmt_runtime(message, &[("host", &shim::B(remote_host))]));
+}
 //| void handle_request(struct evhttp_request* req, void* arg)
 //| {
 extern "C" fn handle_request(req_raw: *mut evhttp_request, arg: *mut c_void) {
 //|     auto constexpr HttpErrorUnauthorized = 401;
 //|     auto constexpr HttpErrorForbidden = 403;
-const HttpErrorUnauthorized: i32 = 401;
+const HttpErrorUnauthorized: HttpStatus = HttpStatus::Unauthorized;
 //|
-const HttpErrorForbidden: i32 = 403;
+const HttpErrorForbidden: HttpStatus = HttpStatus::Forbidden;
 //|     if (req == nullptr)
 //|     {
 //|         return;
@@ -1902,7 +1781,7 @@ let Some((remote_host, _remote_port)) = peer else {
 let gencb: &GencbArg = unsafe { &*(arg as *const GencbArg) };
 debug_assert_session_thread(gencb.session);
 let Some(server_rc) = gencb.weak.upgrade() else {
-    send_simple_response(req, 503, b"");
+    send_simple_response(req, HttpStatus::ServiceUnavailable, b"");
     return;
 };
 let server: &Inner = &server_rc;
@@ -1935,7 +1814,7 @@ if abf_enabled && server.login_attempts_.load(Ordering::Relaxed) >= abf_limit {
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (brute force protection active)")),
 //|                 fmt::arg("host", remote_host)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (brute force protection active)"), &[("host", &shim::B(&remote_host))])); // [deviation: rpc_server.151]
+log_rejected(__!(b"Rejected request from {host} (brute force protection active)"), &remote_host); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
 send_simple_response(req, HttpErrorForbidden, b"");
 //|         return;
@@ -1948,7 +1827,7 @@ return;
 if !is_address_allowed(server, &remote_host) {
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (IP not whitelisted)")), fmt::arg("host", remote_host)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (IP not whitelisted)"), &[("host", &shim::B(&remote_host))])); // [deviation: rpc_server.151]
+log_rejected(__!(b"Rejected request from {host} (IP not whitelisted)"), &remote_host); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HttpErrorForbidden);
 send_simple_response(req, HttpErrorForbidden, b"");
 //|         return;
@@ -1962,7 +1841,7 @@ let cmd = req.command();
 //|     {
 if cmd == evhttp_cmd_type_EVHTTP_REQ_OPTIONS {
 //|         send_simple_response(req, HTTP_OK);
-send_simple_response(req, HTTP_OK, b"");
+send_simple_response(req, HttpStatus::Ok, b"");
 //|         return;
 return;
 //|     }
@@ -1975,7 +1854,7 @@ if !is_authorized(server, req.input_header(c"Authorization").as_deref()) {
 //|             fmt::format(
 //|                 fmt::runtime(_("Rejected request from {host} (failed authentication)")),
 //|                 fmt::arg("host", remote_host)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (failed authentication)"), &[("host", &shim::B(&remote_host))])); // [deviation: rpc_server.151]
+log_rejected(__!(b"Rejected request from {host} (failed authentication)"), &remote_host); // [deviation: rpc_server.151]
 //|         evhttp_add_header(output_headers, "WWW-Authenticate", "Basic realm=\"" MY_REALM "\"");
 req.add_header(c"WWW-Authenticate", b"Basic realm=\"Transmission\"");
 //|         if (server->is_anti_brute_force_enabled())
@@ -2013,7 +1892,7 @@ new_location.extend_from_slice(b"web/"); // [deviation: rpc_server.152]
 //|         evhttp_add_header(output_headers, "Location", new_location.c_str());
 req.add_header(c"Location", &new_location);
 //|         send_simple_response(req, HTTP_MOVEPERM, nullptr);
-send_simple_response(req, HTTP_MOVEPERM, b"");
+send_simple_response(req, HttpStatus::MovePerm, b"");
 //|     }
 //|     else if (tr_strv_starts_with(location, "web/"sv))
 //|     {
@@ -2038,9 +1917,9 @@ handle_web_client(req, server);
 const Body: &std::ffi::CStr = c"<p>Transmission received your request, but the hostname was unrecognized.</p><p>To fix this, choose one of the following options:<ul><li>Enable password authentication, then any hostname is allowed.</li><li>Add the hostname you want to use to the whitelist in settings.</li></ul></p><p>If you're editing settings.json, see the 'rpc_host_whitelist' and 'rpc_host_whitelist_enabled' entries.</p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/DNS_rebinding\">DNS Rebinding</a> attacks.</p>"; // [deviation: rpc_server.152]
 //|         tr_logAddWarn(
 //|             fmt::format(fmt::runtime(_("Rejected request from {host} (Host not whitelisted)")), fmt::arg("host", remote_host)));
-tr_logAddWarn!(shim::fmt_runtime(__!(b"Rejected request from {host} (Host not whitelisted)"), &[("host", &shim::B(&remote_host))])); // [deviation: rpc_server.151]
+log_rejected(__!(b"Rejected request from {host} (Host not whitelisted)"), &remote_host); // [deviation: rpc_server.151]
 //|         send_simple_response(req, 421, Body);
-send_simple_response(req, 421, Body.to_bytes());
+send_simple_response(req, HttpStatus::MisdirectedRequest, Body.to_bytes());
 //|     }
 //| #ifdef REQUIRE_SESSION_ID
 // [no-equivalent: #ifdef REQUIRE_SESSION_ID (defined at upstream line 60): branch kept]
@@ -2069,7 +1948,7 @@ req.add_header(c"X-Transmission-Session-Id", &session_id);
 //|         evhttp_add_header(output_headers, TR_RPC_RPC_VERSION_HEADER, std::data(TrRpcVersionSemver));
 req.add_header(c"X-Transmission-Rpc-Version", TrRpcVersionSemver.as_bytes());
 //|         send_simple_response(req, 409, body.c_str());
-send_simple_response(req, 409, &body);
+send_simple_response(req, HttpStatus::Conflict, &body);
 //|     }
 //| #endif
 // [no-equivalent: #endif]
@@ -2089,7 +1968,7 @@ handle_rpc(req, server);
 //|                 fmt::arg("uri", uri_sv)));
 tr_logAddWarn!(shim::fmt_runtime(__!(b"Unknown URI from {host}: '{uri}'"), &[("host", &shim::B(&remote_host)), ("uri", &shim::B(uri_sv))])); // [deviation: rpc_server.151]
 //|         send_simple_response(req, HTTP_NOTFOUND, uri);
-send_simple_response(req, HTTP_NOTFOUND, uri_sv);
+send_simple_response(req, HttpStatus::NotFound, uri_sv);
 //|     }
 }
 //| }
@@ -3021,5 +2900,72 @@ mod rw23_tests {
         buf.add(b"abc");
         // SAFETY: the buffer is live until buf drops.
         assert_eq!(unsafe { evbuffer_get_length(buf.0.as_ptr()) }, 3);
+    }
+}
+
+#[cfg(test)]
+mod rs06_tests {
+    use super::*;
+
+    // RS-06b golden tests (B83), written against the unchanged code (port 25902279) and kept unmodified across the cleanup,
+    // except `status_codes` (the one place that names the status constants).
+    fn status_codes() -> [i32; 7] {
+        [HttpStatus::Ok, HttpStatus::NoContent, HttpStatus::MovePerm, HttpStatus::NotFound, HttpStatus::BadMethod, HttpStatus::Conflict, HttpStatus::MisdirectedRequest].map(HttpStatus::code)
+    }
+
+    #[test]
+    fn rs06_http_status_codes_and_phrases() {
+        let want: [(i32, &str); 7] = [
+            (200, "OK"),
+            (204, "No Content"),
+            (301, "Moved Permanently"),
+            (404, "Not Found"),
+            (405, "Method Not Allowed"),
+            (409, "Conflict"),
+            (421, "Misdirected Request"),
+        ];
+        let got = status_codes();
+        for (i, &(code, phrase)) in want.iter().enumerate() {
+            assert_eq!(got[i], code);
+            // SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
+            let text = unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) }.to_bytes();
+            assert_eq!(text, phrase.as_bytes(), "phrase of {code}");
+            let body = simple_response_body(code, text, b"");
+            assert_eq!(body, format!("<h1>{code}: {phrase}</h1>").into_bytes());
+        }
+    }
+
+    // added with the HttpStatus enum (401 and 403 were function-local consts of handle_request): value and phrase
+    #[test]
+    fn rs06_http_status_unauthorized_and_forbidden() {
+        for (status, code, phrase) in [(HttpStatus::Unauthorized, 401, "Unauthorized"), (HttpStatus::Forbidden, 403, "Forbidden")] {
+            assert_eq!(status.code(), code);
+            // SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
+            assert_eq!(unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) }.to_bytes(), phrase.as_bytes());
+        }
+        assert_eq!(HttpStatus::ServiceUnavailable.code(), 503);
+    }
+
+    #[test]
+    fn rs06_address_type_round_trip() {
+        let mut a = tr_rpc_address::new();
+        assert!(a.is_inet_addr() && !a.is_unix_addr());
+        assert!(a.from_string(b"127.0.0.1"));
+        assert!(a.is_inet_addr() && !a.is_unix_addr());
+        assert_eq!(a.to_string(tr_port::default()), b"127.0.0.1".to_vec());
+        assert!(a.from_string(b"unix:/tmp/rs06.sock"));
+        assert!(a.is_unix_addr() && !a.is_inet_addr());
+        assert_eq!(a.to_string(tr_port::default()), b"unix:/tmp/rs06.sock".to_vec());
+        // a failed parse leaves the state alone
+        assert!(!a.from_string(b"not an address"));
+        assert!(a.is_unix_addr());
+        let mut long = b"unix:/".to_vec();
+        long.resize(TrUnixAddrStrLen, b'x');
+        assert!(!a.from_string(&long));
+        assert_eq!(a.to_string(tr_port::default()), b"unix:/tmp/rs06.sock".to_vec());
+        assert!(a.from_string(b"::1"));
+        assert!(a.is_inet_addr());
+        assert_eq!(a.to_string(tr_port::from_host(9091)), b"[::1]:9091".to_vec());
+        assert_eq!(tr_rpc_address::new().to_string(tr_port::default()), b"0.0.0.0".to_vec());
     }
 }

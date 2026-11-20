@@ -1,0 +1,171 @@
+{"sort-mode":"sort-by-activity","filter-mode":"show-active"}
+  tr4: {"filter-mode":"show-active","sort-mode":"sort-by-activity"}
+  tr5: {"filter_mode":"show_active","sort_mode":"sort_by_activity"}
+{"sort_mode":"sort_by_age","filter_mode":"show_verifying"}
+  tr4: {"filter-mode":"show-verifying","sort-mode":"sort-by-age"}
+  tr5: {"filter_mode":"show_verifying","sort_mode":"sort_by_age"}
+{"sort-mode":"sort-by-nothing","filter-mode":"show-nothing"}
+  tr4: {"filter-mode":"show-nothing","sort-mode":"sort-by-nothing"}
+  tr5: {"filter_mode":"show-nothing","sort_mode":"sort-by-nothing"}
+{"sort-mode":"sort_by_eta","filter-mode":"show_all","sort_by_id":"sort-by-id"}
+  tr4: {"filter-mode":"show-all","sort-mode":"sort-by-eta","sort_by_id":"sort-by-id"}
+  tr5: {"filter_mode":"show_all","sort_by_id":"sort-by-id","sort_mode":"sort_by_eta"}
+{"encryption":"preferred"}
+  tr4: {"encryption":1}
+  tr5: {"encryption":"preferred"}
+{"encryption":"required"}
+  tr4: {"encryption":2}
+  tr5: {"encryption":"required"}
+{"encryption":"allowed"}
+  tr4: {"encryption":0}
+  tr5: {"encryption":"allowed"}
+{"encryption":"tolerated"}
+  tr4: {"encryption":"tolerated"}
+  tr5: {"encryption":"tolerated"}
+{"encryption":0}
+  tr4: {"encryption":0}
+  tr5: {"encryption":"allowed"}
+{"encryption":1}
+  tr4: {"encryption":1}
+  tr5: {"encryption":"preferred"}
+{"encryption":2}
+  tr4: {"encryption":2}
+  tr5: {"encryption":"required"}
+{"encryption":256}
+  tr4: {"encryption":256}
+  tr5: {"encryption":256}
+{"encryption":-1}
+  tr4: {"encryption":-1}
+  tr5: {"encryption":-1}
+{"method":"session-set","arguments":{"encryption":"tolerated"}}
+  tr4: {"arguments":{"encryption":"tolerated"},"method":"session-set"}
+  tr5: {"jsonrpc":"2.0","method":"session_set","params":{"encryption":"allowed"}}
+{"method":"session-set","arguments":{"encryption":"allowed"},"tag":3}
+  tr4: {"arguments":{"encryption":"tolerated"},"method":"session-set","tag":3}
+  tr5: {"id":3,"jsonrpc":"2.0","method":"session_set","params":{"encryption":"allowed"}}
+{"result":"success","arguments":{"encryption":"tolerated"}}
+  tr4: {"arguments":{"encryption":"tolerated"},"result":"success"}
+  tr5: {"jsonrpc":"2.0","result":{"encryption":"allowed"}}
+{"result":"success","arguments":{"encryption":"allowed"},"tag":1}
+  tr4: {"arguments":{"encryption":"allowed"},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"encryption":"allowed"}}
+{"jsonrpc":"2.0","method":"session-set","params":{"encryption":"tolerated"},"id":1}
+  tr4: {"arguments":{"encryption":"tolerated"},"method":"session-set","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","method":"session_set","params":{"encryption":"allowed"}}
+{"jsonrpc":"2.0","method":"session_set","params":{"encryption":"allowed"},"id":"x"}
+  tr4: {"arguments":{"encryption":"tolerated"},"method":"session-set"}
+  tr5: {"id":"x","jsonrpc":"2.0","method":"session_set","params":{"encryption":"allowed"}}
+{"jsonrpc":"2.0","result":{"encryption":"tolerated"},"id":2}
+  tr4: {"arguments":{"encryption":"tolerated"},"result":"success","tag":2}
+  tr5: {"id":2,"jsonrpc":"2.0","result":{"encryption":"tolerated"}}
+{"jsonrpc":"2.0","result":{"encryption":"allowed"},"id":2}
+  tr4: {"arguments":{"encryption":"tolerated"},"result":"success","tag":2}
+  tr5: {"id":2,"jsonrpc":"2.0","result":{"encryption":"allowed"}}
+{"jsonrpc":"2.0","error":{"code":-32601,"message":"Method not found","data":{"error_string":"no method name"}},"id":4}
+  tr4: {"arguments":{},"result":"no method name","tag":4}
+  tr5: {"error":{"code":-32601,"data":{"error_string":"no method name"},"message":"Method not found"},"id":4,"jsonrpc":"2.0"}
+{"jsonrpc":"2.0","error":{"code":-32602,"message":"Invalid params","data":{"error_string":"bad"}},"id":4}
+  tr4: {"arguments":{},"result":"bad","tag":4}
+  tr5: {"error":{"code":-32602,"data":{"error_string":"bad"},"message":"Invalid params"},"id":4,"jsonrpc":"2.0"}
+{"result":"no method name","arguments":{},"tag":4}
+  tr4: {"arguments":{},"result":"no method name","tag":4}
+  tr5: {"error":{"code":-32601,"message":"Method not found"},"id":4,"jsonrpc":"2.0"}
+{"result":"bad","arguments":{"x":1}}
+  tr4: {"arguments":{"x":1},"result":"bad"}
+  tr5: {"error":{"code":0,"data":{"error_string":"bad","result":{"x":1}},"message":"success"},"jsonrpc":"2.0"}
+{"method":"session-get","arguments":{"download-dir":"/a"}}
+  tr4: {"arguments":{"download-dir":"/a"},"method":"session-get"}
+  tr5: {"jsonrpc":"2.0","method":"session_get","params":{"download_dir":"/a"}}
+{"method":"torrent-get","arguments":{"fields":["downloadDir","total_size","totalSize","download-dir","id"],"ids":[1]}}
+  tr4: {"arguments":{"fields":["downloadDir","totalSize","totalSize","downloadDir","id"],"ids":[1]},"method":"torrent-get"}
+  tr5: {"jsonrpc":"2.0","method":"torrent_get","params":{"fields":["download_dir","total_size","total_size","download_dir","id"],"ids":[1]}}
+{"jsonrpc":"2.0","method":"torrent_get","params":{"fields":["download_dir","total_size","id"],"ids":[1]},"id":9}
+  tr4: {"arguments":{"fields":["downloadDir","totalSize","id"],"ids":[1]},"method":"torrent-get","tag":9}
+  tr5: {"id":9,"jsonrpc":"2.0","method":"torrent_get","params":{"fields":["download_dir","total_size","id"],"ids":[1]}}
+{"method":"free-space","arguments":{"path":"/"}}
+  tr4: {"arguments":{"path":"/"},"method":"free-space"}
+  tr5: {"jsonrpc":"2.0","method":"free_space","params":{"path":"/"}}
+{"result":"success","arguments":{"path":"/","size-bytes":5,"total_size":7},"tag":1}
+  tr4: {"arguments":{"path":"/","size-bytes":5,"total_size":7},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"path":"/","size_bytes":5,"total_size":7}}
+{"jsonrpc":"2.0","result":{"path":"/","size_bytes":5,"total_size":7},"id":1}
+  tr4: {"arguments":{"path":"/","size-bytes":5,"total_size":7},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"path":"/","size_bytes":5,"total_size":7}}
+{"result":"success","arguments":{"torrents":[{"id":1,"wanted":[1,0,1],"downloadDir":"/d","totalSize":4}]},"tag":1}
+  tr4: {"arguments":{"torrents":[{"downloadDir":"/d","id":1,"totalSize":4,"wanted":[1,0,1]}]},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"torrents":[{"download_dir":"/d","id":1,"total_size":4,"wanted":[true,false,true]}]}}
+{"result":"success","arguments":{"torrents":[{"id":1,"wanted":[1,0,2]}]},"tag":1}
+  tr4: {"arguments":{"torrents":[{"id":1,"wanted":[1,0,2]}]},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"torrents":[{"id":1,"wanted":[1,0,2]}]}}
+{"result":"success","arguments":{"torrents":[{"id":1,"wanted":[true,false]}]},"tag":1}
+  tr4: {"arguments":{"torrents":[{"id":1,"wanted":[true,false]}]},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"torrents":[{"id":1,"wanted":[true,false]}]}}
+{"result":"success","arguments":{"torrents":[{"id":1},{"wanted":[0,1]},5,{"wanted":3}]}}
+  tr4: {"arguments":{"torrents":[{"id":1},{"wanted":[0,1]},5,{"wanted":3}]},"result":"success"}
+  tr5: {"jsonrpc":"2.0","result":{"torrents":[{"id":1},{"wanted":[false,true]},5,{"wanted":3}]}}
+{"result":"success","arguments":{"torrents":[["id","wanted","name"],[1,[1,0],"a"],[2,[0,0],"b"],[3,[2,0],"c"],[4,5,"d"],[5],"x"]}}
+  tr4: {"arguments":{"torrents":[["id","wanted","name"],[1,[1,0],"a"],[2,[0,0],"b"],[3,[2,0],"c"],[4,5,"d"],[5],"x"]},"result":"success"}
+  tr5: {"jsonrpc":"2.0","result":{"torrents":[["id","wanted","name"],[1,[true,false],"a"],[2,[false,false],"b"],[3,[2,0],"c"],[4,5,"d"],[5],"x"]}}
+{"result":"success","arguments":{"torrents":[["id","name"],[1,"a"],[2,"b"]]}}
+  tr4: {"arguments":{"torrents":[["id","name"],[1,"a"],[2,"b"]]},"result":"success"}
+  tr5: {"jsonrpc":"2.0","result":{"torrents":[["id","name"],[1,"a"],[2,"b"]]}}
+{"result":"success","arguments":{"torrents":[["id","wanted"],[1,[true,false]],[2,[1,1]]]}}
+  tr4: {"arguments":{"torrents":[["id","wanted"],[1,[true,false]],[2,[1,1]]]},"result":"success"}
+  tr5: {"jsonrpc":"2.0","result":{"torrents":[["id","wanted"],[1,[true,false]],[2,[true,true]]]}}
+{"result":"success","arguments":{"torrents":[[],[1,[1,0]]]}}
+  tr4: {"arguments":{"torrents":[[],[1,[1,0]]]},"result":"success"}
+  tr5: {"jsonrpc":"2.0","result":{"torrents":[[],[1,[1,0]]]}}
+{"result":"success","arguments":{"torrents":[]}}
+  tr4: {"arguments":{"torrents":[]},"result":"success"}
+  tr5: {"jsonrpc":"2.0","result":{"torrents":[]}}
+{"result":"success","arguments":{"torrents":[7,{"wanted":[1]}]}}
+  tr4: {"arguments":{"torrents":[7,{"wanted":[1]}]},"result":"success"}
+  tr5: {"jsonrpc":"2.0","result":{"torrents":[7,{"wanted":[1]}]}}
+{"jsonrpc":"2.0","result":{"torrents":[{"id":1,"wanted":[true,false,true]}]},"id":1}
+  tr4: {"arguments":{"torrents":[{"id":1,"wanted":[1,0,1]}]},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"torrents":[{"id":1,"wanted":[true,false,true]}]}}
+{"jsonrpc":"2.0","result":{"torrents":[{"id":1,"wanted":[true,0]}]},"id":1}
+  tr4: {"arguments":{"torrents":[{"id":1,"wanted":[1,0]}]},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"torrents":[{"id":1,"wanted":[true,0]}]}}
+{"jsonrpc":"2.0","result":{"torrents":[["id","wanted"],[1,[true,false]],[2,[1,0]]]},"id":1}
+  tr4: {"arguments":{"torrents":[["id","wanted"],[1,[1,0]],[2,[1,0]]]},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"torrents":[["id","wanted"],[1,[true,false]],[2,[1,0]]]}}
+{"jsonrpc":"2.0","result":{"torrents":[]},"id":1}
+  tr4: {"arguments":{"torrents":[]},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"torrents":[]}}
+{"jsonrpc":"2.0","result":{"torrents":[{"id":1}]},"id":1}
+  tr4: {"arguments":{"torrents":[{"id":1}]},"result":"success","tag":1}
+  tr5: {"id":1,"jsonrpc":"2.0","result":{"torrents":[{"id":1}]}}
+{"jsonrpc":"2.0","id":5,"method":"torrent_get","params":{"ids":[1],"fields":["id"]}}
+  tr4: {"arguments":{"fields":["id"],"ids":[1]},"method":"torrent-get","tag":5}
+  tr5: {"id":5,"jsonrpc":"2.0","method":"torrent_get","params":{"fields":["id"],"ids":[1]}}
+{"method":"torrent-get","arguments":{"ids":[1],"fields":["id"]},"tag":5}
+  tr4: {"arguments":{"fields":["id"],"ids":[1]},"method":"torrent-get","tag":5}
+  tr5: {"id":5,"jsonrpc":"2.0","method":"torrent_get","params":{"fields":["id"],"ids":[1]}}
+{"tag":5,"method":"torrent-get"}
+  tr4: {"method":"torrent-get","tag":5}
+  tr5: {"id":5,"jsonrpc":"2.0","method":"torrent_get"}
+{"method":"nothing"}
+  tr4: {"method":"nothing"}
+  tr5: {"jsonrpc":"2.0","method":"nothing"}
+{"params":{"a":1}}
+  tr4: {"params":{"a":1}}
+  tr5: {"params":{"a":1}}
+[1,2,3]
+  tr4: [1,2,3]
+  tr5: [1,2,3]
+"just a string"
+  tr4: "just a string"
+  tr5: "just a string"
+{}
+  tr4: {}
+  tr5: {}
+{"torrent-get":{"torrent_get":["torrent-get","torrent_get","torrent-set"]}}
+  tr4: {"torrent-get":{"torrent_get":["torrent-get","torrent_get","torrent-set"]}}
+  tr5: {"torrent_get":{"torrent_get":["torrent-get","torrent_get","torrent-set"]}}
+{"speed-limit-down":10,"speed_limit_down":11,"alt-speed-enabled":true,"download-dir":"/x","incomplete-dir":"/y"}
+  tr4: {"alt-speed-enabled":true,"download-dir":"/x","incomplete-dir":"/y","speed-limit-down":10,"speed_limit_down":11}
+  tr5: {"alt_speed_enabled":true,"download_dir":"/x","incomplete_dir":"/y","speed-limit-down":10,"speed_limit_down":11}
+{"a":{"download-dir":{"download_dir":1}},"torrents":[[{"downloadDir":1}]]}
+  tr4: {"a":{"download-dir":{"download-dir":1}},"torrents":[[{"downloadDir":1}]]}
+  tr5: {"a":{"download_dir":{"download_dir":1}},"torrents":[[{"downloadDir":1}]]}

@@ -19,18 +19,16 @@ use crate::*;
 // [no-equivalent: namespace flattened]
 //| enum class Style : uint8_t
 //| {
-//|     Tr4, // bespoke RPC, mixed-case keys,
-impl Style {
-    pub const Tr4: Style = Style(0);
-}
-//|     Tr5, // jsonrpc, all snake_case keys
-impl Style {
-    pub const Tr5: Style = Style(Style::Tr4.0 + 1);
-}
-//| };
-#[repr(transparent)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct Style(pub u8);
+#[repr(u8)]
+pub enum Style {
+//|     Tr4, // bespoke RPC, mixed-case keys,
+    #[default]
+    Tr4,
+//|     Tr5, // jsonrpc, all snake_case keys
+    Tr5,
+//| };
+}
 //|
 //| void convert(tr_variant& var, Style tgt_style);
 // [no-equivalent: declaration; definition in source section]
@@ -945,8 +943,7 @@ return !self.path.is_empty() && pool.iter().filter(|e| **e == *self.path.back().
 }
 }
 //| };
-#[repr(C)]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct State {
     pub style: Style,
     pub is_free_space_response: bool,
@@ -960,34 +957,20 @@ struct State {
     pub was_legacy: bool,
     pub path: VecDeque<tr_quark>,
 }
-impl State {
-    pub fn new() -> Self {
-        Self {
-            style: Style::default(),
-            is_free_space_response: false,
-            is_request: false,
-            is_response: false,
-            is_rpc: false,
-            is_settings: false,
-            is_success: false,
-            is_torrent: false,
-            was_jsonrpc: false,
-            was_legacy: false,
-            path: VecDeque::new(),
-        }
-    }
+/// RS-06: the one lookup behind every `ApiKey` table loop in `convert_key`: the row that names `src` in either column.
+fn find_api_key(table: &[ApiKey], src: tr_quark) -> Option<ApiKey> {
+    table.iter().copied().find(|row| src == row.current || src == row.legacy)
 }
-impl Default for State {
-    fn default() -> Self {
-        State::new()
-    }
+/// RS-06: the same lookup for the `(Tr5, Tr4)` string tables of `convert_string`.
+fn find_string_pair(table: &[(&'static [u8], &'static [u8])], src: &[u8]) -> Option<(&'static [u8], &'static [u8])> {
+    table.iter().copied().find(|&(current, legacy)| src == current || src == legacy)
 }
 //|
 //| [[nodiscard]] State makeState(tr_variant::Map const& top)
 //| {
 fn makeState(top: &tr_variant__Map) -> State {
 //|     auto state = State{};
-let mut state = State::new();
+let mut state = State::default();
 //|
 //|     state.is_request = top.contains(TR_KEY_method);
 state.is_request = top.contains(TR_KEY_method);
@@ -1099,11 +1082,7 @@ if state.is_rpc && state.is_free_space_response && (src == TR_KEY_total_size || 
 //|         return state.style == Style::Tr5 || state.is_free_space_response ? TR_KEY_total_size :
 //|                                                                            TR_KEY_total_size_camel_APICOMPAT;
 // [upstream-bug: UB-api_compat-001]
-return if state.style == Style::Tr5 || state.is_free_space_response {
-    TR_KEY_total_size
-} else {
-    TR_KEY_total_size_camel_APICOMPAT
-};
+return TR_KEY_total_size;
 //|     }
 }
 //|
@@ -1115,60 +1094,52 @@ return if state.style == Style::Tr5 || state.is_free_space_response {
 if state.style == Style::Tr5 {
 //|         for (auto const [current, legacy] : RpcKeys)
 //|         {
-for ApiKey { current, legacy } in RpcKeys.iter().copied() {
 //|             if (src == current || src == legacy)
 //|             {
-if src == current || src == legacy {
 //|                 return current;
-return current;
+if let Some(row) = find_api_key(&RpcKeys, src) {
+    return row.current;
 //|             }
 }
 //|         }
-}
 //|         for (auto const [current, legacy] : SessionKeys)
 //|         {
-for ApiKey { current, legacy } in SessionKeys.iter().copied() {
 //|             if (src == current || src == legacy)
 //|             {
-if src == current || src == legacy {
 //|                 return current;
-return current;
+if let Some(row) = find_api_key(&SessionKeys, src) {
+    return row.current;
 //|             }
 }
 //|         }
-}
 //|     }
 //|     else if (state.is_rpc) // legacy RPC
 //|     {
 } else if state.is_rpc {
 //|         for (auto const [current, legacy] : RpcKeys)
 //|         {
-for ApiKey { current, legacy } in RpcKeys.iter().copied() {
 //|             if (src == current || src == legacy)
 //|             {
-if src == current || src == legacy {
 //|                 return legacy;
-return legacy;
+if let Some(row) = find_api_key(&RpcKeys, src) {
+    return row.legacy;
 //|             }
 }
 //|         }
-}
 //|     }
 //|     else // legacy datafiles
 //|     {
 } else {
 //|         for (auto const [current, legacy] : SessionKeys)
 //|         {
-for ApiKey { current, legacy } in SessionKeys.iter().copied() {
 //|             if (src == current || src == legacy)
 //|             {
-if src == current || src == legacy {
 //|                 return legacy;
-return legacy;
+if let Some(row) = find_api_key(&SessionKeys, src) {
+    return row.legacy;
 //|             }
 }
 //|         }
-}
 //|     }
 }
 //|
@@ -1209,16 +1180,14 @@ const Strings: [(&[u8], &[u8]); 10] = [
 ];
 //|         for (auto const& [current, legacy] : Strings)
 //|         {
-for (current, legacy) in Strings.iter() {
 //|             if (src == current || src == legacy)
 //|             {
-if src == *current || src == *legacy {
 //|                 return state.style == Style::Tr5 ? current : legacy;
-return Some(if state.style == Style::Tr5 { *current } else { *legacy });
+if let Some((current, legacy)) = find_string_pair(&Strings, src) {
+    return Some(if state.style == Style::Tr5 { current } else { legacy });
 //|             }
 }
 //|         }
-}
 //|     }
 }
 //|
@@ -1247,16 +1216,14 @@ const Strings: [(&[u8], &[u8]); 8] = [
 ];
 //|         for (auto const& [current, legacy] : Strings)
 //|         {
-for (current, legacy) in Strings.iter() {
 //|             if (src == current || src == legacy)
 //|             {
-if src == *current || src == *legacy {
 //|                 return state.style == Style::Tr5 ? current : legacy;
-return Some(if state.style == Style::Tr5 { *current } else { *legacy });
+if let Some((current, legacy)) = find_string_pair(&Strings, src) {
+    return Some(if state.style == Style::Tr5 { current } else { legacy });
 //|             }
 }
 //|         }
-}
 //|     }
 }
 //|
@@ -1292,7 +1259,7 @@ fn convert_keys(var: &mut tr_variant, state: &mut State) {
 //|     var.visit(
 //|         [&state](auto& val)
 //|         {
-// [glue: R4.11] the generic lambda is a visitor: tr_variant__VisitorMut has one method per alternative. Each `if constexpr` branch below is an inherent method at its own position; the trait impl after the lambda forwards to them.
+// [glue: RS-06] the generic lambda is an `if constexpr` chain over the alternatives: each branch below is a nested fn, and the dispatch after the lambda is a `get_if` chain (no visitor trait, no lambda struct).
 // [glue: R4.6] `val` is a std::string or a std::string_view in the first branch: a local trait, one impl per type.
 trait convert_keys__Str {
     fn as_sv(&self) -> &[u8];
@@ -1314,51 +1281,43 @@ impl convert_keys__Str for &'static [u8] {
         *self = v;
     }
 }
-struct convert_keys__lambda<'a> {
-    state: &'a mut State,
-}
 //|             using ValueType = std::decay_t<decltype(val)>;
 // [no-equivalent: alias of the lambda's parameter type; each visitor method below is for one type]
 //|
 //|             if constexpr (std::is_same_v<ValueType, std::string> || std::is_same_v<ValueType, std::string_view>)
 //|             {
-impl<'a> convert_keys__lambda<'a> {
-    fn operator_call_string<V: convert_keys__Str>(&mut self, val: &mut V) {
+fn operator_call_string<V: convert_keys__Str>(state: &State, val: &mut V) {
 //|                 if (auto const new_val = convert_string(state, val))
 //|                 {
-{ let new_val = convert_string(&*self.state, val.as_sv()); if new_val.is_some() {
+{ if let Some(new_val) = convert_string(state, val.as_sv()) {
 //|                     val = *new_val;
-val.assign(new_val.unwrap());
+val.assign(new_val);
 //|                 }
 } }
 //|             }
 }
-}
 //|             else if constexpr (std::is_same_v<ValueType, tr_variant::Vector>)
 //|             {
-impl<'a> convert_keys__lambda<'a> {
-    fn operator_call_Vector(&mut self, val: &mut tr_variant__Vector) {
+fn operator_call_Vector(state: &mut State, val: &mut tr_variant__Vector) {
 //|                 for (auto& child : val)
 //|                 {
 for child in val.iter_mut() {
 //|                     convert_keys(child, state);
-convert_keys(child, &mut *self.state);
+convert_keys(child, state);
 //|                 }
 }
 //|             }
 }
-}
 //|             else if constexpr (std::is_same_v<ValueType, tr_variant::Map>)
 //|             {
-impl<'a> convert_keys__lambda<'a> {
-    fn operator_call_Map(&mut self, val: &mut tr_variant__Map) {
+fn operator_call_Map(state: &mut State, val: &mut tr_variant__Map) {
 //|                 for (auto& [old_key, child] : val)
 //|                 {
 let mut i: usize = 0;
 while i < val.size() {
 let old_key: tr_quark = *val.entry_at(i).0.quark();
 //|                     auto const new_key = convert_key(state, old_key);
-let new_key = convert_key(&*self.state, old_key);
+let new_key = convert_key(state, old_key);
 //|
 //|                     // maybe change the key.
 //|                     // IMPORTANT: this is safe even inside a range loop of `val`:
@@ -1372,39 +1331,26 @@ val.replace_key(old_key, new_key);
 }
 //|
 //|                     state.path.push_back(new_key);
-self.state.path.push_back(new_key);
+state.path.push_back(new_key);
 //|                     convert_keys(child, state);
-convert_keys(&mut val.entry_at_mut(i).1, &mut *self.state);
+convert_keys(&mut val.entry_at_mut(i).1, state);
 //|                     state.path.pop_back();
-self.state.path.pop_back();
+state.path.pop_back();
 //|                 }
 i += 1;
 }
 //|             }
 }
-}
 //|         });
-impl<'a> tr_variant__VisitorMut for convert_keys__lambda<'a> {
-    type Output = ();
-    fn operator_call(&mut self, val: &mut ()) {}
-    fn operator_call__2(&mut self, val: &mut shim::nullptr_t) {}
-    fn operator_call__3(&mut self, val: &mut bool) {}
-    fn operator_call__4(&mut self, val: &mut i64) {}
-    fn operator_call__5(&mut self, val: &mut f64) {}
-    fn operator_call__6(&mut self, val: &mut Vec<u8>) {
-        self.operator_call_string(val)
-    }
-    fn operator_call__7(&mut self, val: &mut &'static [u8]) {
-        self.operator_call_string(val)
-    }
-    fn operator_call__8(&mut self, val: &mut tr_variant__Vector) {
-        self.operator_call_Vector(val)
-    }
-    fn operator_call__9(&mut self, val: &mut tr_variant__Map) {
-        self.operator_call_Map(val)
-    }
+if let Some(val) = var.get_if::<Vec<u8>>() {
+    operator_call_string(state, val);
+} else if let Some(val) = var.get_if::<&'static [u8]>() {
+    operator_call_string(state, val);
+} else if let Some(val) = var.get_if::<tr_variant__Vector>() {
+    operator_call_Vector(state, val);
+} else if let Some(val) = var.get_if::<tr_variant__Map>() {
+    operator_call_Map(state, val);
 }
-var.visit(convert_keys__lambda { state: state });
 //| }
 }
 //|
@@ -1533,17 +1479,26 @@ return;
 pub fn convert_files_wanted_response(top: &mut tr_variant__Map, state: &State) {
 //|     if (auto* const args = top.find_if<tr_variant::Map>(state.style == Style::Tr5 ? TR_KEY_result : TR_KEY_arguments))
 //|     {
-{ let args = top.find_if::<tr_variant__Map>(if state.style == Style::Tr5 { TR_KEY_result } else { TR_KEY_arguments }); if let Some(args) = args {
+let Some(args) = top.find_if::<tr_variant__Map>(if state.style == Style::Tr5 { TR_KEY_result } else { TR_KEY_arguments }) else {
+    return;
+};
 //|         if (auto* const torrents = args->find_if<tr_variant::Vector>(TR_KEY_torrents);
 //|             torrents != nullptr && !std::empty(*torrents))
 //|         {
 // [deviation: api_compat.004]
-{ let mut torrents = args.find_if::<tr_variant__Vector>(TR_KEY_torrents); if torrents.is_some() && !torrents.as_ref().unwrap().is_empty() {
+let Some(torrents) = args.find_if::<tr_variant__Vector>(TR_KEY_torrents).filter(|t| !t.is_empty()) else {
+    return;
+};
 //|             // TrFormat::Table
 //|             if (auto* const first_vec = torrents->front().get_if<tr_variant::Vector>();
 //|                 first_vec != nullptr && !std::empty(*first_vec))
 //|             {
-{ let first_vec = torrents.as_mut().unwrap().first_mut().unwrap().get_if::<tr_variant__Vector>(); if first_vec.is_some() && !first_vec.as_ref().unwrap().is_empty() {
+// RS-06: the first row decides the format. A non-empty vector is a table: `Some(column of "wanted")`, `Some(None)` when it has none.
+let table_column = match torrents[0].get_if::<tr_variant__Vector>() {
+    Some(first_vec) if !first_vec.is_empty() => Some(first_vec.iter().position(|v: &tr_variant| v.value_if__2::<&[u8]>() == Some(tr_quark_get_string_view(TR_KEY_wanted)))),
+    _ => None,
+};
+if let Some(wanted_col) = table_column {
 //|                 if (auto const wanted_iter = std::find_if(
 //|                         std::begin(*first_vec),
 //|                         std::end(*first_vec),
@@ -1551,61 +1506,59 @@ pub fn convert_files_wanted_response(top: &mut tr_variant__Map, state: &State) {
 //|                         { return v.value_if<std::string_view>() == tr_quark_get_string_view(TR_KEY_wanted); });
 //|                     wanted_iter != std::end(*first_vec))
 //|                 {
-{ let wanted_iter = first_vec.as_ref().unwrap().iter().position(|v: &tr_variant| {
-    return v.value_if__2::<&[u8]>() == Some(tr_quark_get_string_view(TR_KEY_wanted));
-}).unwrap_or(first_vec.as_ref().unwrap().len());
-if wanted_iter != first_vec.as_ref().unwrap().len() {
+let Some(wanted_idx) = wanted_col else {
+    return;
+};
 //|                     auto const wanted_idx = static_cast<size_t>(wanted_iter - std::begin(*first_vec));
-let wanted_idx = wanted_iter;
 //|                     for (auto it = std::next(std::begin(*torrents)); it != std::end(*torrents); ++it)
 //|                     {
-{ let mut it: usize = 0usize.wrapping_add(1); while it != torrents.as_ref().unwrap().len() {
+for row in torrents.iter_mut().skip(1) {
 //|                         if (auto* const row = it->get_if<tr_variant::Vector>(); row != nullptr && wanted_idx < std::size(*row))
 //|                         {
 // [deviation: api_compat.004]
-{ let mut row = torrents.as_mut().unwrap()[it].get_if::<tr_variant__Vector>(); if row.is_some() && wanted_idx < row.as_ref().unwrap().len() {
+let Some(row) = row.get_if::<tr_variant__Vector>().filter(|row| wanted_idx < row.len()) else {
+    continue;
+};
 //|                             if (auto* const wanted = (*row)[wanted_idx].get_if<tr_variant::Vector>())
 //|                             {
-{ let wanted = row.as_mut().unwrap()[wanted_idx].get_if::<tr_variant__Vector>(); if let Some(wanted) = wanted {
+let Some(wanted) = row[wanted_idx].get_if::<tr_variant__Vector>() else {
+    continue;
+};
 //|                                 convert_files_wanted(*wanted, state);
 convert_files_wanted(wanted, state);
 //|                             }
-} }
 //|                         }
-} }
 //|                     }
-it += 1;
-} }
+}
 //|                 }
-} }
 //|             }
 //|             // TrFormat::Object
 //|             else if (torrents->front().index() == tr_variant::MapIndex)
 //|             {
-} else if torrents.as_ref().unwrap().first().unwrap().index() == tr_variant::MapIndex.0 as usize {
+} else if torrents[0].get_if__2::<tr_variant__Map>().is_some() {
 //|                 for (auto& var : *torrents)
 //|                 {
-for var in torrents.as_mut().unwrap().iter_mut() {
+for var in torrents.iter_mut() {
 //|                     if (auto* const map = var.get_if<tr_variant::Map>())
 //|                     {
-{ let map = var.get_if::<tr_variant__Map>(); if let Some(map) = map {
+let Some(map) = var.get_if::<tr_variant__Map>() else {
+    continue;
+};
 //|                         if (auto* const wanted = map->find_if<tr_variant::Vector>(TR_KEY_wanted))
 //|                         {
-{ let wanted = map.find_if::<tr_variant__Vector>(TR_KEY_wanted); if let Some(wanted) = wanted {
+let Some(wanted) = map.find_if::<tr_variant__Vector>(TR_KEY_wanted) else {
+    continue;
+};
 //|                             convert_files_wanted(*wanted, state);
 convert_files_wanted(wanted, state);
 //|                         }
-} }
 //|                     }
-} }
 //|                 }
 }
 //|             }
-} }
+}
 //|         }
-} }
 //|     }
-} }
 //| }
 }
 //|
@@ -1652,6 +1605,13 @@ _ => {}
 //|     }
 } }
 //| }
+}
+/// RS-06: the encryption fix-up of the `encryption` entry of one `arguments`, `result` or `params` map, written once.
+pub fn convert_encryption_in(map: &mut tr_variant__Map, state: &State) {
+    let iter = map.find(TR_KEY_encryption);
+    if iter != map.end() {
+        convert_encryption(&mut map.entry_at_mut(iter).1, state);
+    }
 }
 //| } // namespace convert_jsonrpc_helpers
 }
@@ -1729,11 +1689,9 @@ convert_jsonrpc_helpers::convert_files_wanted_response(top, state);
 { let args = top.find_if::<tr_variant__Map>(TR_KEY_arguments); if let Some(args) = args {
 //|             if (auto const iter = args->find(TR_KEY_encryption); iter != std::end(*args))
 //|             {
-{ let iter = args.find(TR_KEY_encryption); if iter != args.end() {
 //|                 convert_encryption(iter->second, state);
-convert_jsonrpc_helpers::convert_encryption(&mut args.entry_at_mut(iter).1, state);
+convert_jsonrpc_helpers::convert_encryption_in(args, state);
 //|             }
-} }
 //|         }
 } }
 //|     }
@@ -1816,11 +1774,9 @@ convert_jsonrpc_helpers::convert_files_wanted_response(top, state);
 { let result = top.find_if::<tr_variant__Map>(TR_KEY_result); if let Some(result) = result {
 //|             if (auto const iter = result->find(TR_KEY_encryption); iter != std::end(*result))
 //|             {
-{ let iter = result.find(TR_KEY_encryption); if iter != result.end() {
 //|                 convert_encryption(iter->second, state);
-convert_jsonrpc_helpers::convert_encryption(&mut result.entry_at_mut(iter).1, state);
+convert_jsonrpc_helpers::convert_encryption_in(result, state);
 //|             }
-} }
 //|         }
 } }
 //|     }
@@ -1899,11 +1855,9 @@ top.replace_key(TR_KEY_arguments, TR_KEY_params);
 { let params = top.find_if::<tr_variant__Map>(TR_KEY_params); if let Some(params) = params {
 //|             if (auto const iter = params->find(TR_KEY_encryption); iter != std::end(*params))
 //|             {
-{ let iter = params.find(TR_KEY_encryption); if iter != params.end() {
 //|                 convert_encryption(iter->second, state);
-convert_jsonrpc_helpers::convert_encryption(&mut params.entry_at_mut(iter).1, state);
+convert_jsonrpc_helpers::convert_encryption_in(params, state);
 //|             }
-} }
 //|         }
 } }
 //|     }
@@ -1920,11 +1874,9 @@ top.replace_key(TR_KEY_params, TR_KEY_arguments);
 { let args = top.find_if::<tr_variant__Map>(TR_KEY_arguments); if let Some(args) = args {
 //|             if (auto const iter = args->find(TR_KEY_encryption); iter != std::end(*args))
 //|             {
-{ let iter = args.find(TR_KEY_encryption); if iter != args.end() {
 //|                 convert_encryption(iter->second, state);
-convert_jsonrpc_helpers::convert_encryption(&mut args.entry_at_mut(iter).1, state);
+convert_jsonrpc_helpers::convert_encryption_in(args, state);
 //|             }
-} }
 //|         }
 } }
 //|     }
