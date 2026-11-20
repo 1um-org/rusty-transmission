@@ -828,25 +828,25 @@ pub fn make_torrent_field(tor: &tr_torrent, st: &tr_stat, key: tr_quark) -> tr_v
 }
 fn make_torrent_info_map(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_variant {
     let field_count = fields.len();
-    // SAFETY: `tor` is a live torrent owned by the session; the stat record and torrent are read only.
-    let st: &tr_stat = unsafe { &*tr_torrentStat(torrent_mut(tor)) };
+    // UNS-18: the stat record is built by value (`tr_torrentStat` returned a pointer to the copy it keeps in `stats_`).
+    let st: tr_stat = torrent_ref(tor).stats();
     let tor_ref: &tr_torrent = torrent_ref(tor);
     let mut info_map = tr_variant__Map::new__2(field_count);
     for &field in fields {
-        info_map.try_emplace(field, make_torrent_field(tor_ref, st, field));
+        info_map.try_emplace(field, make_torrent_field(tor_ref, &st, field));
     }
     tr_variant::new__2(info_map)
 }
 fn make_torrent_info_vec(tor: *mut tr_torrent, fields: &[tr_quark]) -> tr_variant {
     let field_count = fields.len();
-    // SAFETY: tor is the live torrent passed by torrentGet; the stat record is read only here.
-    let st: &tr_stat = unsafe { &*tr_torrentStat(torrent_mut(tor)) };
+    // UNS-18: the stat record is built by value (`tr_torrentStat` returned a pointer to the copy it keeps in `stats_`).
+    let st: tr_stat = torrent_ref(tor).stats();
     let tor_ref: &tr_torrent = torrent_ref(tor);
     // (d) R5f-2 11: reserve pair kept as Vec::new + reserve
     let mut info_vec: tr_variant__Vector = Vec::new();
     info_vec.reserve(field_count);
     for &field in fields {
-        info_vec.push(make_torrent_field(tor_ref, st, field));
+        info_vec.push(make_torrent_field(tor_ref, &st, field));
     }
     tr_variant::new__2(info_vec)
 }
@@ -1442,40 +1442,46 @@ fn isCurlURL(url: &[u8]) -> bool {
     // SAFETY: pointer is live for the duration of this RPC call (as upstream)
     return parsed.is_some_and(|p| Schemes.contains(&unsafe { &*p.scheme }));
 }
-fn file_list_from_list(idx_vec: &tr_variant__Vector) -> Vec<tr_file_index_t> {
-    let n_files = idx_vec.len();
-    let mut files: Vec<tr_file_index_t> = Vec::new();
-    files.reserve(n_files);
-    for idx_var in idx_vec.iter() {
-        if let Some(val) = idx_var.value_if__2::<i64>() {
-            if let Ok(i) = tr_file_index_t::try_from(val) {
-                files.push(i); // out-of-range values are rejected by torrent_add_check_args
-            }
-        }
-    }
-    files
+// [deviation: rpcimpl.503] BUG-19 (A05-B3): the numeric torrent-add arguments are parsed and range-checked once, before a torrent is created.
+// Check order (the first bad value is the one reported): peer_limit, bandwidth_priority, sequential_download_from_piece, then the
+// file-index lists files_unwanted, files_wanted, priority_low, priority_normal, priority_high (non-integer list items are skipped).
+struct TorrentAddArgs {
+    peer_limit: Option<u16>,
+    bandwidth_priority: Option<tr_priority_t>,
+    sequential_download_from_piece: Option<tr_piece_index_t>,
+    files_unwanted: Option<Vec<tr_file_index_t>>,
+    files_wanted: Option<Vec<tr_file_index_t>>,
+    priority_low: Option<Vec<tr_file_index_t>>,
+    priority_normal: Option<Vec<tr_file_index_t>>,
+    priority_high: Option<Vec<tr_file_index_t>>,
 }
-// [deviation: rpcimpl.503] BUG-19 (A05-B3): numeric torrent-add arguments are range-checked before a torrent is created.
-fn torrent_add_check_args(args: &tr_variant__Map) -> Result<(), RpcError> {
-    if let Some(v) = args.value_if::<i64>(TR_KEY_peer_limit) {
-        arg::<u16>(v, TR_KEY_peer_limit)?;
+impl TorrentAddArgs {
+    fn parse(args: &tr_variant__Map) -> Result<Self, RpcError> {
+        let peer_limit = args.value_if::<i64>(TR_KEY_peer_limit).map(|v| arg::<u16>(v, TR_KEY_peer_limit)).transpose()?;
+        let bandwidth_priority = args.value_if::<i64>(TR_KEY_bandwidth_priority).map(|v| arg_priority(v, TR_KEY_bandwidth_priority)).transpose()?;
+        let sequential_download_from_piece = args
+            .value_if::<i64>(TR_KEY_sequential_download_from_piece)
+            .map(|v| arg::<tr_piece_index_t>(v, TR_KEY_sequential_download_from_piece))
+            .transpose()?;
+        let files_unwanted = Self::file_list(args, TR_KEY_files_unwanted)?;
+        let files_wanted = Self::file_list(args, TR_KEY_files_wanted)?;
+        let priority_low = Self::file_list(args, TR_KEY_priority_low)?;
+        let priority_normal = Self::file_list(args, TR_KEY_priority_normal)?;
+        let priority_high = Self::file_list(args, TR_KEY_priority_high)?;
+        Ok(Self { peer_limit, bandwidth_priority, sequential_download_from_piece, files_unwanted, files_wanted, priority_low, priority_normal, priority_high })
     }
-    if let Some(v) = args.value_if::<i64>(TR_KEY_bandwidth_priority) {
-        arg_priority(v, TR_KEY_bandwidth_priority)?;
-    }
-    if let Some(v) = args.value_if::<i64>(TR_KEY_sequential_download_from_piece) {
-        arg::<tr_piece_index_t>(v, TR_KEY_sequential_download_from_piece)?;
-    }
-    for key in [TR_KEY_files_unwanted, TR_KEY_files_wanted, TR_KEY_priority_low, TR_KEY_priority_normal, TR_KEY_priority_high] {
-        if let Some(vec) = args.find_if__2::<tr_variant__Vector>(key) {
-            for item in vec.iter() {
-                if let Some(v) = item.value_if__2::<i64>() {
-                    arg::<tr_file_index_t>(v, key)?;
-                }
+    fn file_list(args: &tr_variant__Map, key: tr_quark) -> Result<Option<Vec<tr_file_index_t>>, RpcError> {
+        let Some(vec) = args.find_if__2::<tr_variant__Vector>(key) else {
+            return Ok(None);
+        };
+        let mut files = Vec::with_capacity(vec.len());
+        for item in vec.iter() {
+            if let Some(v) = item.value_if__2::<i64>() {
+                files.push(arg::<tr_file_index_t>(v, key)?);
             }
         }
+        Ok(Some(files))
     }
-    Ok(())
 }
 
 fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Box<Pending>) {
@@ -1483,15 +1489,18 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Bo
     let filename = args_in.value_if::<&[u8]>(TR_KEY_filename).unwrap_or(&[]);
     let metainfo_base64 = args_in.value_if::<&[u8]>(TR_KEY_metainfo).unwrap_or(&[]);
     // [deviation: rpcimpl.503] the numeric arguments are range-checked here too (one error path, one tr_rpc_idle_done call)
-    let bad_args = if filename.is_empty() && metainfo_base64.is_empty() {
-        Some(RpcError::new(Error::INVALID_PARAMS, b"no filename or metainfo specified".to_vec()))
+    let parsed = if filename.is_empty() && metainfo_base64.is_empty() {
+        Err(RpcError::new(Error::INVALID_PARAMS, b"no filename or metainfo specified".to_vec()))
     } else {
-        torrent_add_check_args(args_in).err()
+        TorrentAddArgs::parse(args_in)
     };
-    if let Some(e) = bad_args {
-        idle_data.reply(Err(e));
-        return;
-    }
+    let add_args = match parsed {
+        Ok(a) => a,
+        Err(e) => {
+            idle_data.reply(Err(e));
+            return;
+        }
+    };
     let download_dir = args_in.value_if::<&[u8]>(TR_KEY_download_dir);
     if download_dir.is_some_and(|d| tr_sys_path_is_relative(d)) {
         tr_rpc_idle_done(idle_data, Error::PATH_NOT_ABSOLUTE, b"download directory path is not absolute");
@@ -1506,31 +1515,26 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Bo
     if let Some(val) = args_in.value_if::<bool>(TR_KEY_paused) {
         ctor.set_paused(TR_FORCE, val);
     }
-    if let Some(val) = args_in.value_if::<i64>(TR_KEY_peer_limit) {
-        ctor.set_peer_limit(TR_FORCE, u16::try_from(val).unwrap_or_default()); // validated by torrent_add_check_args
+    if let Some(val) = add_args.peer_limit {
+        ctor.set_peer_limit(TR_FORCE, val);
     }
-    if let Some(val) = args_in.value_if::<i64>(TR_KEY_bandwidth_priority) {
-        ctor.set_bandwidth_priority(tr_priority_t(i8::try_from(val).unwrap_or_default())); // validated by torrent_add_check_args
+    if let Some(val) = add_args.bandwidth_priority {
+        ctor.set_bandwidth_priority(val);
     }
-    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_unwanted) {
-        let files = file_list_from_list(val);
-        ctor.set_files_wanted(&files, false);
+    if let Some(files) = &add_args.files_unwanted {
+        ctor.set_files_wanted(files, false);
     }
-    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_files_wanted) {
-        let files = file_list_from_list(val);
-        ctor.set_files_wanted(&files, true);
+    if let Some(files) = &add_args.files_wanted {
+        ctor.set_files_wanted(files, true);
     }
-    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_low) {
-        let files = file_list_from_list(val);
-        ctor.set_file_priorities(&files, TR_PRI_LOW);
+    if let Some(files) = &add_args.priority_low {
+        ctor.set_file_priorities(files, TR_PRI_LOW);
     }
-    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_normal) {
-        let files = file_list_from_list(val);
-        ctor.set_file_priorities(&files, TR_PRI_NORMAL);
+    if let Some(files) = &add_args.priority_normal {
+        ctor.set_file_priorities(files, TR_PRI_NORMAL);
     }
-    if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_priority_high) {
-        let files = file_list_from_list(val);
-        ctor.set_file_priorities(&files, TR_PRI_HIGH);
+    if let Some(files) = &add_args.priority_high {
+        ctor.set_file_priorities(files, TR_PRI_HIGH);
     }
     if let Some(val) = args_in.find_if__2::<tr_variant__Vector>(TR_KEY_labels) {
         match make_labels(val) {
@@ -1544,8 +1548,8 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Bo
     if let Some(val) = args_in.value_if::<bool>(TR_KEY_sequential_download) {
         ctor.set_sequential_download(TR_FORCE, val);
     }
-    if let Some(val) = args_in.value_if::<i64>(TR_KEY_sequential_download_from_piece) {
-        ctor.set_sequential_download_from_piece(TR_FORCE, tr_piece_index_t::try_from(val).unwrap_or_default()); // validated by torrent_add_check_args
+    if let Some(val) = add_args.sequential_download_from_piece {
+        ctor.set_sequential_download_from_piece(TR_FORCE, val);
     }
     // [deviation: rpcimpl.301]
     tr_logAddTrace!(bformat!("torrentAdd: filename is '{}'", shim::B(filename)));
