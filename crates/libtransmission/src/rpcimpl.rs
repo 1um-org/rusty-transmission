@@ -175,7 +175,7 @@ pub fn blocklist_decompress(body: &[u8]) -> Result<Vec<u8>, ()> {
 }
 // A failed handler (RW-22): the JSON-RPC code, the message (sent as `error.data.error_string`, or as the legacy
 // `result` string; empty = none) and the result map the handler had built before it failed (upstream sends it as
-// `error.data.result`; only free-space fills it).
+// `error.data.result`; free-space and torrent-get without usable fields (its `removed` list) fill it).
 pub struct RpcError {
     pub code: Error::Code,
     pub message: Vec<u8>,
@@ -891,7 +891,8 @@ fn torrentGet(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult 
         }
     }
     if keys.is_empty() {
-        return Err(RpcError::new(Error::INVALID_PARAMS, b"no fields specified".to_vec()));
+        // keeps the `removed` list built above (the Tr4 reply carries it in `arguments`)
+        return Err(RpcError { code: Error::INVALID_PARAMS, message: b"no fields specified".to_vec(), data: args_out });
     }
     if format == TrFormat::Table {
         // first entry is an array of property names

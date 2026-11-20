@@ -397,7 +397,9 @@ TEST_F!(Rw22Test, GoldenTorrentGetRecentlyActive, |this| {
     let id = crate::torrent::torrent_from_ptr(tor).id();
     let r = exec(
         this.session_,
-        &format!(r#"{{"jsonrpc":"2.0","method":"torrent_remove","params":{{"ids":[{id}]}},"id":39}}"#),
+        &format!(
+            r#"{{"jsonrpc":"2.0","method":"torrent_remove","params":{{"ids":[{id}]}},"id":39}}"#
+        ),
     );
     assert_eq!(r, r#"{"id":39,"jsonrpc":"2.0","result":{}}"#);
     // the removal is applied on the session thread: wait until the list shows it
