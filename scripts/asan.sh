@@ -21,7 +21,7 @@ asan_allowed() { # group key: exit 0 when a row names this group and its site is
 }
 # asan_verdict FILE GROUP RC: verdict for one test process. Fails on a sanitizer error, a timeout, a
 # non-zero exit that LeakSanitizer does not explain alone, and on any leak class other than the accepted
-# harness / c-library / intentional-static (rust-project, other) unless the site is in ASAN_ALLOW.
+# harness / harness-test / c-library / intentional-static (rust-project, other) unless the site is in ASAN_ALLOW.
 # Prints the summary line plus one line per leak site it does not accept. Exit 0 pass, 1 fail.
 asan_verdict() {
   local f="$1" n="$2" rc="$3" kind=clean ok=1 bad=0 asan=0 leak=0 nres_fail nres_ok classes detail summ cls key
@@ -39,9 +39,10 @@ asan_verdict() {
   fi
   if [ "$leak" -eq 1 ]; then
     python3 -I "$root/scripts/asan-leaks.py" "$f" >"$f.leaks" 2>&1
-    classes=$(grep '^== ' "$f.leaks" | sed 's/^== //; s/:.*//' | tr '\n' ',' | sed 's/,$//')
+    # class list; harness-test carries its leaked object count (LEAK(harness-test:N)), it is accepted but never hidden (HK-19)
+    classes=$(awk '/^== /{c=$2; sub(/:$/,"",c); if (!(c in seen)) {seen[c]=1; order[++k]=c} next} /^ *[0-9][0-9]* obj/{n[c]+=$1} END{for(i=1;i<=k;i++){c=order[i]; printf "%s%s%s", (i>1?",":""), c, (c=="harness-test" ? ":" n[c] : "")}}' "$f.leaks")
     [ -n "$classes" ] || { ok=0; kind="$kind+LEAK-UNCLASSIFIED"; }
-    detail=$(awk '/^== /{c=$2; sub(/:$/,"",c); next} /^ *[0-9][0-9]* obj/{ if (c!="harness" && c!="c-library" && c!="intentional-static") { k=$0; sub(/^.*file\(s\) +/,"",k); print c "\t" k } }' "$f.leaks")
+    detail=$(awk '/^== /{c=$2; sub(/:$/,"",c); next} /^ *[0-9][0-9]* obj/{ if (c!="harness" && c!="harness-test" && c!="c-library" && c!="intentional-static") { k=$0; sub(/^.*file\(s\) +/,"",k); print c "\t" k } }' "$f.leaks")
     while IFS="$(printf '\t')" read -r cls key; do
       [ -n "$cls" ] || continue
       if asan_allowed "$n" "$key"; then echo "  allowed $cls (asan-allow.txt): $key"
@@ -73,6 +74,8 @@ export RUSTDOCFLAGS="-Zsanitizer=address"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-4}"
 export ASAN_SYMBOLIZER_PATH=/usr/local/bin/llvm-symbolizer
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1}"
+# HK-22: ASan runs 2-15x slower and often under load: test wait-for deadlines (never intervals or asserted values) are scaled
+export TR_TEST_DEADLINE_SCALE="${TR_TEST_DEADLINE_SCALE:-5}"
 export LSAN_OPTIONS="${LSAN_OPTIONS:-report_objects=1:max_leaks=50}"
 cg() { cargo +"$NIGHTLY" "$@"; }
 say() { echo "$@" | tee -a "$log"; }
@@ -122,9 +125,12 @@ test)
     spec="$*"; sel="${spec%% -- *}"; flt=""; case "$spec" in *" -- "*) flt="${spec#* -- }";; esac
     idx=$(awk -F'\t' -v s="$sel" '$1 == s {print $2}' "$out/sel.tsv")
     : >"$f"; rc=0
+    # HK-22: quark_test is CPU-bound (100000 benc parses; 25-35 s quiet, over 500 s at load 40+): 3x the per-process timeout
+    tmo="$ASAN_TEST_TIMEOUT"
+    if [ "$n" = tests::quark_test ]; then tmo=$((ASAN_TEST_TIMEOUT * 3)); [ "$tmo" -le 1500 ] || tmo=1500; fi # capped: a raised ASAN_TEST_TIMEOUT cannot compound
     while IFS="$(printf '\t')" read -r dir exe; do
       [ -n "$exe" ] || continue
-      (cd "$dir" && CARGO_MANIFEST_DIR="$dir" timeout "$ASAN_TEST_TIMEOUT" "$exe" $flt) >>"$f" 2>&1; r=$?
+      (cd "$dir" && CARGO_MANIFEST_DIR="$dir" timeout "$tmo" "$exe" $flt) >>"$f" 2>&1; r=$?
       [ "$rc" -ne 0 ] || rc=$r
     done <"$out/exes/$idx.tsv"
     case "$n" in pkg:*) # doc tests of the package (no test executable); a package without a lib has none
@@ -169,7 +175,10 @@ for l in sys.stdin:
     try: m = json.loads(l)
     except Exception: continue
     if m.get("reason") == "compiler-artifact" and m.get("profile", {}).get("test") and m.get("executable"):
-        print(os.path.dirname(m["manifest_path"]) + "\t" + m["executable"])' >"$out/exes/$i.tsv"
+        # HK-19: the whole-lib group (--bins --tests) runs bins and integration tests only; the lib unit-test
+        # executable (kind lib) is run by the per-module groups (--lib -- <module>::)
+        if "--bins" in sys.argv[1] and "lib" in m.get("target", {}).get("kind", []): continue
+        print(os.path.dirname(m["manifest_path"]) + "\t" + m["executable"])' "$sel" >"$out/exes/$i.tsv"
     [ -s "$out/exes/$i.tsv" ] || say "no test executables for selection: $sel"
     printf '%s\t%s\n' "$sel" "$i" >>"$out/sel.tsv"
   done < <(tr '\0' '\n' <"$out/groups.bin" | paste - - | cut -f2 | sed 's/ -- .*//' | sort -u)

@@ -1,0 +1,39 @@
+19:35  up 79 days,  6:21, 4 users, load averages: 25.06 20.31 15.82
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.90s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+run 1: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 2: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 3: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.29s
+run 4: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.32s
+run 5: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 6: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 7: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 8: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.25s
+run 9: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 10: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 11: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 12: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 13: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 14: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 15: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 16: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 17: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 18: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 19: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.29s
+run 20: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 21: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 2.86s
+run 22: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.29s
+run 23: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.32s
+run 24: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 25: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.31s
+run 26: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.30s
+run 27: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.29s
+run 28: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.29s
+run 29: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.29s
+run 30: test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 1.29s
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 33.39s
+fmt rc=0
+rc=0
+19:37  up 79 days,  6:22, 4 users, load averages: 20.20 19.93 16.12

@@ -100,7 +100,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - What: two fixes in the ASan harness. (1) `scripts/asan-leaks.py` `classify()` calls a leak a harness leak only when its first project frame is a fixture path (`shim/gtest.rs`, `/tests/`, `test_fixtures`); a leak allocated by production code but made from a test function (for example `ip_cache.rs:498` under `mod uns14_unrun_leak_tests`, `ip_cache.rs:1013`) is classed rust-project and needs an ASAN_ALLOW row. Add a `harness-test` class: any project frame whose file is test code or whose function sits in a test module (`tests::`, `*_tests::`, `*_test::`) is reported in its own `== harness-test` section, counted and listed, never hidden; `scripts/asan.sh` (`asan_verdict`, line 44 accepted-class list) accepts it like `harness`. (2) `scripts/asan.sh:154` builds the non-lib group with `-p libtransmission --bins --tests`, and `--tests` includes the lib unit-test binary, which the per-module groups already run (`--lib -- <module>::`, line 146). The prebuilt-exe list (lines 165-175) must drop the target whose kind is `lib`, so the non-lib group runs only bins and integration tests. The groups run in parallel through `xargs -P` (line 176); the parallel re-run is removed by (2), not by serialising.
 - Where: `scripts/asan-leaks.py:47-52` (classify), `scripts/asan.sh:44` (accepted classes), `scripts/asan.sh:146-176` (group selection and xargs). Evidence of the current behaviour: `ci-logs/asan-A68f-full.log:14` and `:150` (`ip_cache` leak allowed as rust-project), `:151` (non-lib group, `LEAK(harness,rust-project)`).
 - Low · full `scripts/asan.sh test` rc 0 with the same pass/fail groups as `ci-logs/asan-A68f-full.log`; leak report shows the harness/harness-test split · none · y · sonnet · S
-- Status: open (D-693).
+- Status: done in B74 (D-8001): leaks classed by first project frame file:line, harness-test class added, non-lib group no longer runs the lib exe.
 
 ### HK-20 Baseline test audit, tag port-1to1-baseline vs port (D-698)
 - What: every test of tag `port-1to1-baseline` (31c323be) compared with `port` (17f79ca0); each changed assertion or expectation tied to a decision or deviation row, or listed as unexplained. Totals: 752 tests at BASE (U 458, C 234, A 58, R 2, X 2); findings 5 (c 1, d 2, X 2).
@@ -112,11 +112,31 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - HK-20d tests/bitfield_test.rs `Bitfield.bitwiseAnd` stricter `EXPECT_NEAR` on b (c, D-7703, no row): a record row for the stricter assert, or revert to the baseline line. Holder: A63 (tests/bitfield_test.rs in its file list). STATUS: done on B72f (D-7804): kept as a stricter-only assert, decision row written, no test change; A63 left it untouched.
 - HK-20e (observation D-7704) tests/peer_mgr_wishlist_test.rs: RW-14 (75849437) removed the upstream `//|` C++ comment lines from the baseline file. The OWNER decides whether PORT-02 or a new HK item restores them. Holder: free; OWNER ruling first. STATUS: done on B72-E (D-7801): 2625 `//|` lines restored, comments only.
 
+### HK-21 swarm `u8-queue` start-order flake (D-19000, D-7990)
+- What: the swarm `u8-queue` speed check needs a settle wait before it measures; the C++ reference flips too, and commit 26b3f20 fails it under today's load. A73 gate: GS 50/51, u8-queue failed once and passed 3/3 on re-run at load 11.7.
+- Where: evidence `ci-logs/swarm-A73-u8-queue-rerun.log`, `docs/audit/batches/A73/gate2.md`.
+- Status: done in B74 (D-8007); evidence docs/audit/batches/B74/hk21-lowload.md.
+
+### HK-22 ASan timeouts under load in peer_msgs_test, timer, handshake, quark and difftest (D-19000)
+- What: wait-for deadlines are scaled by env `TR_TEST_DEADLINE_SCALE` (1..20, default 1; asan.sh exports 5) in `test_deadline()`; quark group timeout is min(3x ASAN_TEST_TIMEOUT, 1500). Open: the timer_test V66 failure at 0.91 s is a timing assertion, not a deadline (unchanged, D-697); the pkg:difftest rc 101 cause is unknown and not reproduced.
+- Where: `tests/test_fixtures.rs` (`test_deadline()`), `scripts/asan.sh`.
+- Status: done in B74 (D-8002); commits a75b1fc5 ed99db22; open part as above.
+
+### HK-22b open parts of HK-22 ASan timeouts (D-19006)
+- What: two open parts of HK-22 split off by D-19006. (1) tests/timer_test.rs timing assertion that failed in V66 under ASan at 0.91 s (a timing assertion, not a deadline; D-697; the file is held by C61, so do this after C61 lands). (2) the unexplained `pkg:difftest` rc 101 under the ASan run: find the cause (see the HK-22 diagnosis, target/sched/b74/HK-22-diagnosis.md).
+- Where: `tests/timer_test.rs`; the `pkg:difftest` ASan step in `scripts/asan.sh`.
+- Status: open, not worked in B74.
+
+### HK-23 GPe harness saves the input when the C++ reference crashes (D-19001)
+- What: `scripts/difftest-peer.sh` saves each C++ crash input (target/difftest-peer-crashes/, copied to ci-logs/) and `--replay <files...>` re-runs saved inputs through both drivers; a Rust teardown or between-record crash fails the gate, a C++ one is flagged. Lows open: retry-early can overwrite a culprit batch save; a Rust mid-record crash exits 0. Rule (D-8006): the fake drivers send no signals on the macOS host.
+- Where: `scripts/difftest-peer.sh`, `tools/difftest/run_driver.py`.
+- Status: done in B74 (D-8003); commits 159a92fa fcf185df 0069db64.
+
 ### HK-24 bug15a polling test assumes the getter runs before the toggler ends (D-7890)
 - What: test-only: the getter signals its first poll (e.g. via a channel or Barrier) before the toggler starts, so `polls > 0` holds under any load; no assertion removed.
 - Where: `crates/libtransmission/src/tests/bug15a_regress.rs:95-124`.
-- Status: open.
-- Holder: free.
+- Status: done in B74 (D-8004); commit 5dfbe2b1. Low open: `ready_rx.recv()` has no timeout.
+- Holder: B74.
 
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.

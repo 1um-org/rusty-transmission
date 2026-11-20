@@ -1,0 +1,22 @@
+=== asan test 2026-11-20T00:18:39Z: 20 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::test_fixtures	rc=0	clean	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1292 filtered out; finished in 0.00s 
+pkg:daemon	rc=0	clean	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-dht-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libevent-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+tests::timer_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 12 passed; 0 failed; 2 ignored; 0 measured; 1279 filtered out; finished in 0.83s 
+pkg:tr-libutp-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-crcany-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libb64-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libdeflate-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libnatpmp-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-libpsl-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-openssl-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:tr-wildmat-sys	rc=0	clean	test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+tests::handshake_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 1276 filtered out; finished in 2.82s 
+pkg:tr-miniupnpc-sys	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.01s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:line-check	rc=0	clean	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 fil
+pkg:difftest	rc=0	clean	test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.57s test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filt
+pkg:utils	rc=0	clean	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 fil
+tests::quark_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1283 filtered out; finished in 104.43s 
+tests::peer_msgs_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 1258 filtered out; finished in 194.16s 
+rc=0

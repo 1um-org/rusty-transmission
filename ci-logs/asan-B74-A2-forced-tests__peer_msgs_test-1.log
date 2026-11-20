@@ -1,0 +1,99 @@
+
+running 35 tests
+test tests::peer_msgs_test::PeerMsgs_boundsMetadataPieceNoOverflow ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsLtepPortAndExtId ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsBlockRangeInPiece ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsHaveIndexCapWithoutMetainfo ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsPieceIndexInRange ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsRequestEndNoWrap ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMessageLenCapped ... ok
+test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+
+thread 'tests::peer_msgs_test::SessionTest_bug04_entry_have_huge_without_metainfo' (491) panicked at crates/libtransmission/src/tests/peer_msgs_test.rs:338:122:
+probe ran: Timeout
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread '<unnamed>' (542) panicked at crates/libtransmission/src/tests/peer_msgs_test.rs:332:76:
+called `Result::unwrap()` on an `Err` value: SendError { .. }
+
+thread '<unnamed>' (542) panicked at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panicking.rs:225:5:
+panic in a function that cannot unwind
+stack backtrace:
+   0:     0xaaaaca978a9c - std[257038b7c149d8ef]::backtrace_rs::backtrace::libunwind::trace
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/../../backtrace/src/backtrace/libunwind.rs:117:9
+   1:     0xaaaaca978a9c - std[257038b7c149d8ef]::backtrace_rs::backtrace::trace_unsynchronized::<std[257038b7c149d8ef]::sys::backtrace::_print_fmt::{closure#1}>
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/../../backtrace/src/backtrace/mod.rs:66:14
+   2:     0xaaaaca978a9c - std[257038b7c149d8ef]::sys::backtrace::_print_fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:74:9
+   3:     0xaaaaca978a9c - <<std[257038b7c149d8ef]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[44dfec7bd2879798]::fmt::Display>::fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:44:26
+   4:     0xaaaaca991974 - <core[44dfec7bd2879798]::fmt::rt::Argument>::fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/fmt/rt.rs:152:76
+   5:     0xaaaaca991974 - core[44dfec7bd2879798]::fmt::write
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/fmt/mod.rs:1687:22
+   6:     0xaaaaca97f330 - core[44dfec7bd2879798]::io::write::default_write_fmt::<std[257038b7c149d8ef]::sys::stdio::unix::Stderr>
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/io/write.rs:402:11
+   7:     0xaaaaca97f330 - <std[257038b7c149d8ef]::sys::stdio::unix::Stderr as core[44dfec7bd2879798]::io::write::Write>::write_fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/io/write.rs:335:13
+   8:     0xaaaaca9566b0 - <std[257038b7c149d8ef]::sys::backtrace::BacktraceLock>::print
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:47:9
+   9:     0xaaaaca9566b0 - std[257038b7c149d8ef]::panicking::default_hook::{closure#0}
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:289:27
+  10:     0xaaaaca96ef20 - std[257038b7c149d8ef]::panicking::default_hook
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:316:9
+  11:     0xaaaaca81976c - <alloc[1fac762689bcab68]::boxed::Box<dyn for<'a, 'b> core[44dfec7bd2879798]::ops::function::Fn<(&'a std[257038b7c149d8ef]::panic::PanicHookInfo<'b>,), Output = ()> + core[44dfec7bd2879798]::marker::Send + core[44dfec7bd2879798]::marker::Sync> as core[44dfec7bd2879798]::ops::function::Fn<(&std[257038b7c149d8ef]::panic::PanicHookInfo,)>>::call
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2480:9
+  12:     0xaaaaca81976c - test[2153b8aa83e476f0]::test_main_inner::{closure#0}
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:137:21
+  13:     0xaaaaca96f2a4 - <alloc[1fac762689bcab68]::boxed::Box<dyn for<'a, 'b> core[44dfec7bd2879798]::ops::function::Fn<(&'a std[257038b7c149d8ef]::panic::PanicHookInfo<'b>,), Output = ()> + core[44dfec7bd2879798]::marker::Send + core[44dfec7bd2879798]::marker::Sync> as core[44dfec7bd2879798]::ops::function::Fn<(&std[257038b7c149d8ef]::panic::PanicHookInfo,)>>::call
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2480:9
+  14:     0xaaaaca96f2a4 - std[257038b7c149d8ef]::panicking::panic_with_hook
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:819:13
+  15:     0xaaaaca956774 - std[257038b7c149d8ef]::panicking::panic_handler::{closure#0}
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:678:13
+  16:     0xaaaaca950214 - std[257038b7c149d8ef]::sys::backtrace::__rust_end_short_backtrace::<std[257038b7c149d8ef]::panicking::panic_handler::{closure#0}, !>
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:182:18
+  17:     0xaaaaca9578e4 - __rustc[9784dc657943ec8f]::rust_begin_unwind
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:676:5
+  18:     0xaaaac864e6b4 - core[44dfec7bd2879798]::panicking::panic_nounwind_fmt::runtime
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panicking.rs:122:22
+  19:     0xaaaac864e6b4 - core[44dfec7bd2879798]::panicking::panic_nounwind_fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/intrinsics/mod.rs:2531:9
+  20:     0xaaaac864e63c - core[44dfec7bd2879798]::panicking::panic_nounwind
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panicking.rs:225:5
+  21:     0xaaaac864e794 - core[44dfec7bd2879798]::panicking::panic_cannot_unwind
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panicking.rs:350:5
+  22:     0xaaaac94414ec - <libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::on_work_available_static
+                               at /w/crates/libtransmission/src/session_thread.rs:679:5
+  23:     0xaaaaca925100 - event_process_active_single_queue
+  24:     0xaaaaca9271ac - event_base_loop
+  25:     0xaaaac94413e4 - <libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::session_thread_func
+                               at /w/crates/libtransmission/src/session_thread.rs:657:18
+  26:     0xaaaaca044b24 - <libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}
+                               at /w/crates/libtransmission/src/session_thread.rs:475:13
+  27:     0xaaaac943faac - std[257038b7c149d8ef]::sys::backtrace::__rust_begin_short_backtrace::<<libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>
+                               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+  28:     0xaaaaca6bd68c - std[257038b7c149d8ef]::thread::lifecycle::spawn_unchecked::<<libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}
+                               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:70:13
+  29:     0xaaaac9d129e4 - <core[44dfec7bd2879798]::panic::unwind_safe::AssertUnwindSafe<std[257038b7c149d8ef]::thread::lifecycle::spawn_unchecked<<libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}> as core[44dfec7bd2879798]::ops::function::FnOnce<()>>::call_once
+                               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+  30:     0xaaaaca1ff8e8 - std[257038b7c149d8ef]::panicking::catch_unwind::do_call::<core[44dfec7bd2879798]::panic::unwind_safe::AssertUnwindSafe<std[257038b7c149d8ef]::thread::lifecycle::spawn_unchecked<<libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>, ()>
+                               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+  31:     0xaaaaca6d83a0 - __rust_try
+  32:     0xaaaaca68c344 - std[257038b7c149d8ef]::panicking::catch_unwind::<(), core[44dfec7bd2879798]::panic::unwind_safe::AssertUnwindSafe<std[257038b7c149d8ef]::thread::lifecycle::spawn_unchecked<<libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>>
+                               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+  33:     0xaaaaca68c344 - std[257038b7c149d8ef]::panic::catch_unwind::<core[44dfec7bd2879798]::panic::unwind_safe::AssertUnwindSafe<std[257038b7c149d8ef]::thread::lifecycle::spawn_unchecked<<libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>, ()>
+                               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+  34:     0xaaaaca68c344 - std[257038b7c149d8ef]::thread::lifecycle::spawn_unchecked::<<libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}
+                               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:68:26
+  35:     0xaaaac98cea90 - <std[257038b7c149d8ef]::thread::lifecycle::spawn_unchecked<<libtransmission[f7082f85a60f104]::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1} as core[44dfec7bd2879798]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+                               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+  36:     0xaaaaca976ff0 - <alloc[1fac762689bcab68]::boxed::Box<dyn core[44dfec7bd2879798]::ops::function::FnOnce<(), Output = ()> + core[44dfec7bd2879798]::marker::Send> as core[44dfec7bd2879798]::ops::function::FnOnce<()>>::call_once
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+  37:     0xaaaaca976ff0 - <std[257038b7c149d8ef]::sys::thread::unix::Thread>::new::thread_start
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+  38:     0xaaaac86def58 - _ZL17asan_thread_startPv
+  39:     0xffffa2f361d8 - <unknown>
+  40:     0xffffa2f9deec - <unknown>
+  41:                0x0 - <unknown>
+thread caused non-unwinding panic. aborting.

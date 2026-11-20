@@ -1,0 +1,28 @@
+# HK-23 review 1 (R-23, COORD 74 track B)
+
+Commit 159a92fa (B74-D), scripts/difftest-peer.sh only (+ logs, fixer note). Read-only review; nothing built or run.
+
+## Verdict: ACCEPT (findings 1-3 are follow-up work, mostly in run_driver.py, which this unit may not change; 4-8 are cheap fixes in the same file, optional for this cell)
+
+What I checked:
+- Every `STATUS CRASH` record that run_driver.py writes (signal, non-zero exit, timeout, "early" blame, incomplete record) is saved: the parser keys on `== name` then `STATUS CRASH`, which matches run_driver.py:57 and :64. Inputs are always corpus files written by gen_corpus_peer.py, including the generated msgs/handshake cases, so "generated rather than read" is covered: the generated file itself is saved.
+- (4) The summary rows of ci-logs/difftest-peer-B74-D-4.log are identical to ci-logs/difftest-peer-B72.log (I ran the diff myself: it is empty). The commit does not touch tools/, crates/ or lib.sh. The save step is read-only on out/ and corpus/, and the compare input is unchanged.
+- --replay writes only under target/ (build) and exits before the corpus is regenerated. A missing binary gives `exit status: 127` and `|| true`, so it is handled.
+
+## Findings
+
+1. **Medium, tools/difftest/run_driver.py:60-67 (pre-existing; affects item 1).** If the process crashes or hangs *after* the last `END` (for example, session_teardown / tr_sessionClose in msgs or handshake mode, driver_peer.cc:587-590), then every record is complete, `why` is set and done == len(chunk). The code takes the else branch and only advances. No `STATUS CRASH` is written, cpp_crash stays 0 and nothing is saved, so the crash disappears without a trace. Fix (follow-up HK unit, since run_driver.py is outside this unit): when `why` is set and every record is complete, write a synthetic record (for example `== <chunk[-1]>` with a `STATUS CRASH teardown-<why>` note), or log it to stderr and count it, and have the script save the entire chunk.
+
+2. **Medium, scripts/difftest-peer.sh:54-61, 104 (item 2).** The fixer's caveat ("a crashed batch loses its buffered stdout, so every unfinished record is blamed") is wrong for the real driver. driver_peer.cc:537-538 and :584-585 fflush after `== name` and after `END`, so the record that has a header but no END is the culprit, and the only one blamed. Innocent members are blamed only when the crash comes before the first header (session_setup → chunk[0]). The forced-crash evidence shows 8 blames per mode only because the wrapper killed the whole batch before any output; it does not show what the real driver does. The real gap in batch blame: msgs/handshake share one session across up to 100 inputs (driver_peer.cc:528-533). A crash caused by state that earlier inputs built up is blamed on the input that triggers it, and single-file `--replay` may then not reproduce it. Fix: correct the caveat in the .txt (line 104) and in the note. For session modes, also write the names of the preceding inputs of the same batch to the .txt, and let --replay accept several files in order (or add a `--replay-batch` that feeds the prefix).
+
+3. **Medium, scripts/difftest-peer.sh:85 (item 3).** target/difftest-peer-crashes is in an ignored directory of the copy root and is removed at wave end, so the saved bytes do not outlive the gate. The printed relative path refers to a root that no longer exists. Reproduction is still possible from the log alone, because the header prints count, session-count and seed, the generator is deterministic and the case name is printed. That depends on gen_corpus_peer.py staying unchanged. Fix: also copy each saved input and its .txt to `ci-logs/difftest-peer-crashes/<mode>/` (inputs are small; there are none on a clean run), or print a hex dump of the input on the SAVED line. Until then, the gate worker must copy the directory before cleanup.
+
+4. **Low, scripts/difftest-peer.sh:104.** The .txt records the seed but not `--count`/`--session-count`, and the corpus file names depend on both. Fix: add `count=` and `session_count=` (pass $count and $scount to the heredoc).
+
+5. **Low, scripts/difftest-peer.sh:85.** target/difftest-peer-crashes is never cleared, so files from earlier runs (other seed or count) stay next to the new ones and look current. A same-name file from another corpus is silently overwritten. Fix: `rm -rf` it before the C++ run (next to line 66), or use a per-run subdirectory `<seed>-<count>-<scount>`.
+
+6. **Low, scripts/difftest-peer.sh:58, 60 (item 5).** `$rmode` and `$rel` are interpolated unquoted into `sh -c` strings, so a path with spaces or shell metacharacters breaks or injects (local use only). `-v "$root":/w` is quoted correctly. Fix: pass the values as positional arguments: `sh -c '/w/"$1"/cpp-driver-peer "$2" /w/"$3"; echo "exit status: $?"' _ "$work" "$rmode" "$rel"`.
+
+7. **Low, scripts/difftest-peer.sh:56.** With the default (multi-mode) `--modes`, a replay file not inside a `<mode>/` directory gives mode `.` or a wrong mode with no error. Fix: check `rmode` against the mode list and exit 2. Also, `--replay` without `--no-build` runs both full builds first. That is acceptable, but the usage line should say so.
+
+8. **Low, scripts/difftest-peer.sh:85-108 (item 5).** Under `set -e`, an exception in the save step (a corpus file missing, disk full) aborts the gate before the Rust run, which changes the gate result for a reason unrelated to the comparison. That is acceptable if intended (it fails loudly); otherwise wrap each copy in try/except, print `C++ CRASH SAVE FAILED: ...` and continue. The script has no pipelines, so pipefail does not apply. `|| true` on the replay commands is correct.

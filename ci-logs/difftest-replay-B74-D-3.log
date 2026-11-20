@@ -1,0 +1,23 @@
+==> replay target/difftest-peer-crashes/msgs/00007_s7_f24.bin mode=msgs: C++ reference
+exit status: 139
+forced crash
+Segmentation fault
+==> replay target/difftest-peer-crashes/msgs/00007_s7_f24.bin mode=msgs: Rust
+== 00007_s7_f24.bin
+STATUS OK
+OUT 0 
+EVENT type=14 piece=0 offset=0 length=0 err=90 port=0
+MSGS choked=1 interested=0 peer_choked=1 peer_interested=0 disc=0 up=0 down=0 ua=Xtorrent 0.0 (1
+HAVE size=33 count=0 all=0 none=1 valid=1 empty=0 pct=00000000 raw=0000000000 tests=000000000 c=0,0,0
+INFO seed=0 upload_only=0 utp=- enc=- holepunch=- connectable=- port=0 pexflags=0 prio=0
+TOR has_metainfo=1 pieces=33 known_connectable=0
+POOL4
+N 0
+POOL6
+N 0
+END
+exit status: 0
+1:==> replay target/difftest-peer-crashes/msgs/00006_s6_f0.bin mode=msgs: C++ reference
+15:exit status: 0
+16:==> replay target/difftest-peer-crashes/msgs/00006_s6_f0.bin mode=msgs: Rust
+30:exit status: 0

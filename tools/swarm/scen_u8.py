@@ -570,24 +570,86 @@ def ordered_pos(d, ihs):
     return [tget(d, ih, ["queue_position"])["queue_position"] for ih in ihs]
 
 
-def monitor(c, d, ihs, labels, deadline, want_all_done=True):
-    """Poll until every torrent in ihs is complete; returns (completion order of labels, max torrents downloading at once)."""
-    order, max_dl, t0 = [], 0, now()
+def snapshot(d, ihs, fields):
+    """HK-21b: all torrents of ihs in ONE torrent-get (one session-thread pass: a consistent snapshot), in ihs order."""
+    res = d.call("torrent_get", {"ids": list(ihs), "fields": list(fields) + ["hash_string"], "format": "objects"})
+    by = {t["hash_string"]: t for t in res.get("torrents", [])}
+    out = []
+    for ih in ihs:
+        if ih not in by:
+            raise SwarmError("%s: torrent %s vanished" % (d.name, ih[:12]))
+        out.append(by[ih])
+    return out
+
+
+def monitor(c, d, ihs, labels, deadline, want_all_done=True, trace=None):
+    """Poll until every torrent in ihs is complete; returns (completion order of labels, max torrents downloading at once).
+    HK-21b: one torrent-get per poll for all torrents, so the count is of one instant (no false overlap at a hand-over).
+    trace (optional list): gets (time, statuses) whenever the status list changes, for logging."""
+    order, max_dl, t0, last = [], 0, now(), None
     while len(order) < len(ihs):
         n = 0
-        for ih, lab in zip(ihs, labels):
-            t = tget(d, ih, ["status", "percent_done", "left_until_done", "error", "error_string"])
+        snap = snapshot(d, ihs, ["status", "percent_done", "left_until_done", "error", "error_string"])
+        for t, lab in zip(snap, labels):
             if t["error"]:
                 raise SwarmError("%s torrent error %s %s" % (lab, t["error"], t["error_string"]))
             if t["status"] == DOWNLOAD:
                 n += 1
             if t["percent_done"] == 1 and lab not in order:
                 order.append(lab)
+        if trace is not None:
+            st = [SNAME.get(t["status"], t["status"]) for t in snap]
+            if st != last:
+                trace.append((round(now() - t0, 2), st))
+                last = st
         max_dl = max(max_dl, n)
         if now() - t0 > deadline:
             raise SwarmError("queue run: deadline %ss, done so far %s" % (deadline, order))
         time.sleep(0.2)
     return order, max_dl
+
+
+def settle_queue(c, d, ihs, polls=5, deadline=30):
+    """HK-21: wait until the download queue has settled, before a check reads which queued torrent started. Settled = the status
+    list of ihs identical for `polls` consecutive polls (0.2 s apart) AND exactly one torrent downloading and all the others
+    download_wait (queue size 1). It never decides the order: whatever order is stable is what the caller then reads and
+    compares. A queue that does not settle within `deadline` s is read as it is (logged), so a real fault still shows."""
+    t0, last, same, max_dl = now(), None, 0, 0
+    while True:
+        st = [t["status"] for t in snapshot(d, ihs, ["status"])]
+        max_dl = max(max_dl, st.count(DOWNLOAD))
+        ok = st.count(DOWNLOAD) == 1 and st.count(DL_WAIT) == len(st) - 1
+        same = same + 1 if (ok and st == last) else (1 if ok else 0)
+        last = st
+        if same >= polls or now() - t0 > deadline:
+            if same < polls:
+                c.info("settle_queue", "not settled after %ss: %s" % (deadline, [SNAME.get(x, x) for x in st]))
+            if max_dl > 1:   # HK-21b: the add/settle window is not in monitor; report (info only, not compared) what it saw
+                c.info("settle_queue.max_downloading_seen", max_dl)
+            return max_dl
+        time.sleep(0.2)
+
+
+def wait_checked(d, ih, deadline=30, c=None):
+    """HK-21: wait until torrent ih has left check_wait/check (its verification is done), so that the next torrent is added
+    behind it. Under load the verification of an earlier torrent can end after that of a later one; the daemon then
+    starts the later one first (a stable state, also in the reference), which no settle wait can undo. The caller still
+    expects the first-added torrent to be the one that starts.
+    HK-21b: does not return before verification was seen (check_wait/check seen at least once) or the torrent is already
+    queued/downloading; a torrent that never shows a check state (a stopped one that was not verified) returns after 5 s.
+    A timeout is logged through c.info (when c is given); the state is then read as it is."""
+    t0, seen = now(), False
+    while True:
+        st = tget(d, ih, ["status"])["status"]
+        if st in (CHECK_WAIT, CHECK):
+            seen = True
+        elif seen or st in (DOWNLOAD, DL_WAIT) or now() - t0 > 5:
+            return
+        if now() - t0 > deadline:
+            if c is not None:
+                c.info("wait_checked", "%s still checking after %ss" % (ih[:12], deadline))
+            return
+        time.sleep(0.1)
 
 
 def body_queue(c):
@@ -607,6 +669,8 @@ def body_queue(c):
     ihs = []
     for P in Ps:
         ihs.append(d.add(metainfo=P.metainfo))
+        wait_checked(d, ihs[-1], c=c)
+    settle_queue(c, d, ihs)
     c.obs("A.positions_initial", ordered_pos(d, ihs))
     st = [SNAME[tget(d, ih, ["status"])["status"]] for ih in ihs]
     c.obs("A.statuses_initial", st)
@@ -630,8 +694,16 @@ def body_queue(c):
     for i, (m, k) in enumerate(steps):
         d.call(m, {"ids": [ihs[k]]})
         c.obs("B.pos_after_%d_%s_%s" % (i + 1, m, L[k]), ordered_pos(d, ihs))
+    # HK-21: verify the paused torrents first (they stay stopped) and wait for it, so that the start below does not race the
+    # verifications: under load the later torrent could finish checking first and take the only download slot
+    for ih in ihs:
+        d.action("torrent_verify", ih)
+    time.sleep(1)
+    for ih in ihs:
+        wait_checked(d, ih, c=c)
     d.call("torrent_start", {"ids": ihs})
     time.sleep(1)
+    settle_queue(c, d, ihs)
     c.obs("B.statuses_after_start", [SNAME[tget(d, ih, ["status"])["status"]] for ih in ihs])
     expect_order = [L[i] for i in sorted(range(3), key=lambda i: ordered_pos(d, ihs)[i])]
     order, max_dl = monitor(c, d, ihs, L, 150)
@@ -644,8 +716,12 @@ def body_queue(c):
     c.say("C: queue-move-top while the first downloads")
     peer_all()
     d.session_set(download_queue_enabled=True, download_queue_size=1)
-    ihs = [d.add(metainfo=P.metainfo) for P in Ps]
+    ihs = []
+    for P in Ps:
+        ihs.append(d.add(metainfo=P.metainfo))
+        wait_checked(d, ihs[-1], c=c)
     d.call("queue_move_top", {"ids": [ihs[2]]})
+    settle_queue(c, d, ihs)
     c.obs("C.positions", ordered_pos(d, ihs))
     c.obs("C.statuses", [SNAME[tget(d, ih, ["status"])["status"]] for ih in ihs])
     order, max_dl = monitor(c, d, ihs, L, 150)
@@ -657,8 +733,12 @@ def body_queue(c):
     c.say("D: torrent-start-now")
     peer_all()
     d.session_set(download_queue_enabled=True, download_queue_size=1)
-    ihs = [d.add(metainfo=Ps[i].metainfo) for i in (0, 1)]
+    ihs = []
+    for i in (0, 1):
+        ihs.append(d.add(metainfo=Ps[i].metainfo))
+        wait_checked(d, ihs[-1], c=c)
     time.sleep(1)
+    settle_queue(c, d, ihs)
     c.obs("D.statuses_before", [SNAME[tget(d, ih, ["status"])["status"]] for ih in ihs])
     d.call("torrent_start_now", {"ids": [ihs[1]]})
     try:
@@ -708,6 +788,70 @@ def body_queue(c):
 @scenario("u8-queue", "download-queue-size 1 with 3 torrents, queue-move-*, start-now, seed queue, Rust vs reference (U8)")
 def u8_queue(sw):
     return run_pair(sw, "u8-queue", body_queue)
+
+
+def body_queue_verify_race(c):
+    """HK-21b: the ORIGINAL (pre-HK-21) flow of u8-queue A and B: torrents added with no verification wait, start-all while
+    verification may still be pending. Invariants that hold on both daemons are asserted (queue size 1: at most one
+    downloading in any single snapshot; every torrent completes; once verification is done the rest run in queue-position
+    order). Which torrent starts first is racy on both (the reference flips too): recorded with c.info, never asserted."""
+    d, peer = c.dut, c.peer
+    Ps = [c.sw.payload(PAYLOADS[k]()) for k in ("q1", "q2", "q3")]
+    L = ["Q1", "Q2", "Q3"]
+    def peer_all():
+        for P in Ps:
+            c.peer_seed(P, None)
+        peer.session_set(speed_limit_up=1500, speed_limit_up_enabled=True)
+
+    def run(tag, ihs, trace0):
+        pos = ordered_pos(d, ihs)
+        trace = []
+        order, max_dl = monitor(c, d, ihs, L, 150, trace=trace)
+        first = next((st for _, st in trace if DOWNLOAD_N in st), None)
+        c.info("%s.positions_at_start" % tag, pos)
+        c.info("%s.first_snapshot_statuses" % tag, trace0)
+        c.info("%s.first_download_snapshot" % tag, first)
+        c.info("%s.first_started" % tag, order[0] if order else None)
+        c.info("%s.status_trace" % tag, trace[:12])
+        c.info("%s.max_downloading_at_once" % tag, max_dl)
+        c.check("%s: at most one torrent downloading in any snapshot" % tag, max_dl <= 1, "max=%d trace=%s" % (max_dl, trace[:12]))
+        c.check("%s: every torrent completed" % tag, sorted(order) == sorted(L), "order=%s" % order)
+        c.obs("%s.all_completed_and_single_download" % tag, sorted(order) == sorted(L) and max_dl <= 1)   # the compared invariant
+        rest = [L[i] for i in sorted(range(3), key=lambda i: pos[i]) if L[i] != order[0]]
+        c.check("%s: after the first, the rest ran in queue-position order" % tag, order[1:] == rest,
+                "order=%s positions=%s expected tail=%s" % (order, pos, rest))
+        for P in Ps:
+            probs = verify_files(P, d.dl)
+            c.check("%s: %s intact" % (tag, P.name), not probs, "; ".join(probs[:3]))
+
+    DOWNLOAD_N = SNAME[DOWNLOAD]
+
+    # A: adds without any wait
+    c.say("A: download-queue-size 1, adds with no verification wait")
+    peer_all()
+    d.session_set(download_queue_enabled=True, download_queue_size=1)
+    ihs = [d.add(metainfo=P.metainfo) for P in Ps]
+    t0 = [SNAME[t["status"]] for t in snapshot(d, ihs, ["status"])]
+    run("A", ihs, t0)
+    c.reset()
+
+    # B: paused adds, queue moves, torrent-start of all right away (verification of the three may be pending)
+    c.say("B: queue-move-*, then start all with no verification wait")
+    peer_all()
+    d.session_set(download_queue_enabled=True, download_queue_size=1)
+    ihs = [d.add(metainfo=P.metainfo, paused=True) for P in Ps]
+    for m, k in [("queue_move_down", 0), ("queue_move_bottom", 1), ("queue_move_up", 1), ("queue_move_top", 2),
+                 ("queue_move_up", 2), ("queue_move_down", 2)]:
+        d.call(m, {"ids": [ihs[k]]})
+    d.call("torrent_start", {"ids": ihs})
+    t0 = [SNAME[t["status"]] for t in snapshot(d, ihs, ["status"])]
+    run("B", ihs, t0)
+    c.reset()
+
+
+@scenario("u8-queue-verify-race", "the original u8-queue add/start-all flow with no verification waits: invariants only, first-start order logged (HK-21b)")
+def u8_queue_verify_race(sw):
+    return run_pair(sw, "u8-queue-verify-race", body_queue_verify_race)
 
 
 # ================================================================================================ speed limits

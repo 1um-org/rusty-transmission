@@ -1,0 +1,6 @@
+# GS part 2 (u8-speed-down, u8-speed-up; defined via speed_scenario() so missed by the first list) B74 at 4733137c 2026-11-20T06:48:43Z
+# uptime at start:  3:48  up 79 days, 14:34, 4 users, load averages: 6.74 15.06 16.11
+/dev/disk3s1s1   460Gi    15Gi    86Gi    16%    459k  898M    0%   /
+06:51:46 RESULT scenario=u8-speed-down status=PASS rounds=3 passed=3 duration=181.6s
+06:54:50 RESULT scenario=u8-speed-up status=PASS rounds=3 passed=3 duration=180.2s
+# uptime at end:  3:54  up 79 days, 14:40, 4 users, load averages: 11.64 17.03 17.22

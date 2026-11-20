@@ -1,0 +1,25 @@
+== harness: 1 distinct sites, 96 bytes
+      3 obj       96 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:605
+== harness-test: 5 distinct sites, 4930 bytes
+      1 obj     4096 B  in  1 file(s)  libtransmission::tests::foo_test::leaky_body @ tests/foo_test.rs:42
+      test: libtransmission::tests::foo_test::leaky_body
+      1 obj      210 B  in  1 file(s)  <libtransmission::tests::foo_test::H as libtransmission::benc::Handler>::int64 @ tests/foo_test.rs:70
+      test: <libtransmission::tests::foo_test::H as libtransmission::benc::Handler>::int64
+      1 obj      209 B  in  1 file(s)  libtransmission::widget::uns99_leak_tests::direct @ widget.rs:310
+      test: libtransmission::widget::uns99_leak_tests::direct
+      1 obj      208 B  in  1 file(s)  libtransmission::tests::foo_test::helper::<u8> @ tests/foo_test.rs:60
+      test: libtransmission::tests::foo_test::helper::<u8>
+      1 obj      207 B  in  1 file(s)  libtransmission::tests::foo_test::body::{closure#0} @ tests/foo_test.rs:50
+      test: libtransmission::tests::foo_test::body::{closure#0}
+== other: 1 distinct sites, 211 bytes
+      1 obj      211 B  in  1 file(s)  ? @ /w/target/x/lt-abc:
+== rust-project: 7 distinct sites, 1349 bytes
+      1 obj      206 B  in  1 file(s)  libtransmission::utils::remote::print_port_test::{shim:vtable#0} @ utils/remote.rs:99
+      1 obj      205 B  in  1 file(s)  libtransmission::crypto_utils::tr_ssha1_test @ crypto_utils.rs:200
+      1 obj      204 B  in  1 file(s)  libtransmission::crypto_utils::tr_ssha1_test::{closure#0} @ crypto_utils.rs:210
+      1 obj      203 B  in  1 file(s)  <libtransmission::cache::Cache<libtransmission::tests::cache_test::Key> as core::default:: @ cache.rs:55
+      1 obj      202 B  in  1 file(s)  <libtransmission::web::tr_web__Mediator>::default_method::<libtransmission::tests::bug40_r @ web.rs:410
+      1 obj      201 B  in  1 file(s)  libtransmission::benc::parse::<0, libtransmission::tests::benc_test::ContextHandler> @ benc.rs:300
+      1 obj      128 B  in  1 file(s)  libtransmission::widget::Widget::new @ widget.rs:77
+asan-leaks selftest ok
+rc=0

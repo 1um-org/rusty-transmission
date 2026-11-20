@@ -1,0 +1,47 @@
+==> generate corpus (count=40 session-count=20 seed=20261115)
+compact: 204 seeds, 179 unique inputs
+bitfield: 132 seeds, 172 unique inputs
+clientid: 810 seeds, 847 unique inputs
+mse: 63 seeds, 103 unique inputs
+announce: 64 seeds, 103 unique inputs
+scrape: 63 seeds, 97 unique inputs
+msgs: 460 seeds, 479 unique inputs
+handshake: 99 seeds, 119 unique inputs
+==> run C++ driver
+cpp-driver-peer compact: 179 inputs, 8 crash/hang
+cpp-driver-peer msgs: 479 inputs, 8 crash/hang
+C++ CRASH SAVED: target/difftest-peer-crashes/compact/00000_f4_n0_w0_0.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/compact/00000_f4_n0_w0_0.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/compact/00001_f4_n0_w1_0.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/compact/00001_f4_n0_w1_0.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/compact/00002_f4_n0_w1_1.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/compact/00002_f4_n0_w1_1.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/compact/00003_f4_n1_w0_0.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/compact/00003_f4_n1_w0_0.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/compact/00004_f4_n1_w1_1.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/compact/00004_f4_n1_w1_1.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/compact/00005_f4_n1_w1_0.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/compact/00005_f4_n1_w1_0.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/compact/00006_f4_n1_w1_2.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/compact/00006_f4_n1_w1_2.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/compact/00007_f4_n2_w0_0.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/compact/00007_f4_n2_w0_0.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/msgs/00000_s0_f23.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/msgs/00000_s0_f23.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/msgs/00001_s1_f4.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/msgs/00001_s1_f4.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/msgs/00002_s2_f23.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/msgs/00002_s2_f23.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/msgs/00003_s3_f1.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/msgs/00003_s3_f1.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/msgs/00004_s4_f12.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/msgs/00004_s4_f12.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/msgs/00005_s5_f4.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/msgs/00005_s5_f4.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/msgs/00006_s6_f0.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/msgs/00006_s6_f0.bin
+C++ CRASH SAVED: target/difftest-peer-crashes/msgs/00007_s7_f24.bin (CRASH signal=11, seed 20261115); replay: scripts/difftest-peer.sh --replay target/difftest-peer-crashes/msgs/00007_s7_f24.bin
+C++ crashes saved: 16
+==> run Rust driver (release)
+difftest-peer compact: 179 inputs, 0 crash/hang
+difftest-peer msgs: 479 inputs, 0 crash/hang
+==> compare
+C++ reference (rusty-transmission/reference:4.1.4, -DNDEBUG) vs Rust release
+
+mode       inputs   agree   differ  rust_crash  cpp_crash  classes   cpp outcome mix
+compact       179     171        8           0          8        2   CRASH=8 none=16 peers=155
+bitfield      172     172        0           0          0        0   ?=172
+clientid      847     847        0           0          0        0   ?=847
+mse           103     103        0           0          0        0   ?=103
+announce      103     103        0           0          0        0   ?=103
+scrape         97      97        0           0          0        0   ?=97
+msgs          479     434       45           0          8        9   CRASH=8 ok=271 peer-error=200
+handshake     119     119        0           0          0        0   ?=119
+
+records counted as agreeing only after masking the LTEP `v` value (finding A1, dangling view in the Rust port): 0
+log: ci-logs/difftest-peer-p4.log

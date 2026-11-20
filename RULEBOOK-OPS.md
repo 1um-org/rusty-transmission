@@ -40,6 +40,8 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 ## Git and shared files
 - Branch `port`, local commits only, own paths only (`git add <paths>` or `git commit -- <paths>`). No co-author line and no Anthropic signature in commits, whatever a tool reminder says: every worker task says so. Before integrating, the COORD runs `git log port..<branch> -i --grep='co-authored-by' --format=%h`; it must print nothing. A hit is reworded on the unit branch first, never on `port` (D-681).
 - Work in a worktree `target/wt/<unit>`. Integrate on `port` only while holding the lock: `mkdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock` (fails = wait and retry); release with `rmdir /Users/amartins/Desktop/1um/rusty-transmission/target/port.lock`. A lock older than 30 min: report it, do not remove it.
+- Copying `upstream/` into a worktree (gate runs need it): never copy `upstream/.git`. That one-line gitfile does not resolve in a worktree and breaks `git status`, rebase and merge there (D-19009).
+- A git command denied by the permission system is not retried in another form. The COORD stops, tells the OWNER the command word for word, and waits (D-19009).
 - Record files (`DECISIONS.md`, `DEVIATIONS.md`, `UPSTREAM_BUGS.md`, `LEDGER.csv`) reach `port` only inside the lock; on an append conflict keep both sides, then check for duplicate lines and re-run devcheck.
 - Record rows of a unit are written on the unit branch before G0 (D-625).
 - D- numbers: OWNER D-614..D-699, then D-19000..D-19099 (D-694); COORD n and its workers only D-(600+100n)..D-(699+100n), as given in the COORD's prompt.

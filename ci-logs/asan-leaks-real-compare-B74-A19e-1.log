@@ -1,0 +1,14 @@
+## B74-A (first fixer, 60 leak-bearing): 79 files
+## main target/linux-asan (review-2 set): 78 files
+files with leak records: 119
+site-class totals old (1bf2830a): {'harness': 218, 'harness-test': 3, 'rust-project': 1, 'other': 42}
+site-class totals new (HK-19e): {'harness': 218, 'harness-test': 3, 'rust-project': 1, 'other': 42}
+class changes (site keys that differ in class or presence): 0
+changes into rust-project/other (would need an allow row; allowed = row matches group+site): 0
+rc=0
+
+## default mapping check (no ASAN_SRC_ROOT: SRC_ROOT = parent of scripts/, as in the container where it is /w): ip_cache
+== rust-project: 1 distinct sites, 184 bytes
+      1 obj      184 B  in  1 file(s)  <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:498
+rc=0
+## note: 60+59 outputs; ~60 of them carry unsymbolized (module+0x..) frames, unresolvable on the host (no llvm-symbolizer): they are class other in old and new alike, so they do not test the new rule; sources = this worktree (b6458e0c code + script commits)

@@ -1,0 +1,1 @@
+LITERAL (non-comment +/- lines, git diff -U0 port):      142 lines =       71 removed +       71 added: the function wildmat_do_match moved unchanged from before tr_wildmat to the wildmat.c section at the end of the file (line-check allows one section per upstream file, so the wildmat.c lines cannot sit inside the utils.cc section)

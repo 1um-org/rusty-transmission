@@ -67,12 +67,12 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
                 HELD_MSGS.with(|h| h.borrow_mut().insert(key, msgs));
                 tx.send(()).unwrap();
     });
-    rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs created on the session thread");
+    rx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("peer msgs created on the session thread");
 
     // read the first length-prefixed message off the other end of the socket pair
     test_end.set_read_timeout(Some(std::time::Duration::from_millis(100))).unwrap();
     let mut got: Vec<u8> = Vec::new();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + test_deadline(std::time::Duration::from_secs(10));
     let mut v: Vec<u8> = Vec::new();
     while std::time::Instant::now() < deadline {
         let mut buf = [0u8; 4096];
@@ -113,7 +113,7 @@ fn ltep_handshake_v_via_socketpair(this: &mut SessionTest, tor: *mut tr_torrent)
             done_tx.send(()).unwrap();
         }, ());
     }
-    done_rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs dropped on the session thread");
+    done_rx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("peer msgs dropped on the session thread");
     drop(test_end);
     v
 }
@@ -300,7 +300,7 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
                 HELD_MSGS.with(|h| h.borrow_mut().insert(id, msgs));
                 tx.send(()).unwrap();
     });
-    rx.recv_timeout(std::time::Duration::from_secs(10)).expect("peer msgs created on the session thread");
+    rx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("peer msgs created on the session thread");
     (&ours).write_all(wire).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(900));
     if !matches!(post, Rw13aAct::None) {
@@ -315,7 +315,7 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
             });
             ptx.send(()).unwrap();
         });
-        prx.recv_timeout(std::time::Duration::from_secs(10)).expect("post step ran");
+        prx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("post step ran");
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
 
@@ -335,7 +335,7 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
             (),
         );
     }
-    let (have_count, active_left, ut_pex_sendable) = orx.recv_timeout(std::time::Duration::from_secs(10)).expect("probe ran");
+    let (have_count, active_left, ut_pex_sendable) = orx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("probe ran");
     let events = BUG04_SEEN.get_or_init(Default::default).lock().unwrap().remove(&id).unwrap_or_default();
     let rich = RW13B_SEEN.get_or_init(Default::default).lock().unwrap().remove(&id).unwrap_or_default();
     // everything the peer wrote (the socket pair holds it after the drop; our end is non-blocking for the drain)

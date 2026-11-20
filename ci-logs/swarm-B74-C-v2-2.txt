@@ -1,0 +1,11 @@
+# run after-2 (load container B74-C-load, 6 yes loops, running for the whole run)
+uptime before: 21:40  up 79 days,  8:26, 4 users, load averages: 8.86 17.94 41.37
+uptime mid: 21:41  up 79 days,  8:27, 4 users, load averages: 8.40 16.18 39.11
+uptime mid: 21:42  up 79 days,  8:28, 4 users, load averages: 8.69 14.84 37.05
+uptime mid: 21:43  up 79 days,  8:29, 4 users, load averages: 8.70 13.72 35.12
+uptime mid: 21:44  up 79 days,  8:30, 4 users, load averages: 16.32 14.60 33.97
+uptime mid: 21:45  up 79 days,  8:31, 4 users, load averages: 21.23 16.81 33.50
+uptime mid: 21:46  up 79 days,  8:32, 4 users, load averages: 13.57 15.42 31.84
+00:47:08 RESULT scenario=u8-queue status=PASS rounds=3 passed=3 duration=382.6s
+rc=0
+uptime after: 21:47  up 79 days,  8:32, 4 users, load averages: 11.89 14.83 31.06

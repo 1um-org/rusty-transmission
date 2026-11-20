@@ -1,0 +1,5 @@
+# run before-1
+uptime before: 19:42  up 79 days,  6:28, 4 users, load averages: 21.71 22.96 18.92
+22:48:53 RESULT scenario=u8-queue status=PASS rounds=3 passed=3 duration=379.5s
+rc=0
+uptime after: 19:48  up 79 days,  6:34, 4 users, load averages: 15.11 18.07 18.08

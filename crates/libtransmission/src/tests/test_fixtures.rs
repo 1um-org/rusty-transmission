@@ -138,11 +138,40 @@ func(path);
 //| }
 }
 //|
+// HK-22: wait-for deadlines (the longest a test waits for an event) are multiplied by TR_TEST_DEADLINE_SCALE
+// (integer 1..=20, default 1; scripts/asan.sh exports 5). Never used for intervals, timer periods,
+// expected elapsed times, tolerances or asserted values. Not in upstream: test harness only.
+// waitFor/waitFor__2 are scaled; waitFor__3 (event-loop pump) is NOT: callers also use it as an exact sleep (timer_test sleepMsec, dht_test waitFor).
+pub fn test_deadline_scale() -> u32 {
+    static SCALE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *SCALE.get_or_init(|| {
+        parse_deadline_scale(std::env::var("TR_TEST_DEADLINE_SCALE").ok().as_deref())
+    })
+}
+fn parse_deadline_scale(v: Option<&str>) -> u32 {
+    v.and_then(|v| v.trim().parse::<u32>().ok()).map_or(1, |n| n.clamp(1, 20))
+}
+#[test]
+fn hk22_deadline_scale_parse() {
+    assert_eq!(parse_deadline_scale(None), 1);
+    assert_eq!(parse_deadline_scale(Some("5")), 5);
+    assert_eq!(parse_deadline_scale(Some(" 3 ")), 3);
+    assert_eq!(parse_deadline_scale(Some("garbage")), 1);
+    assert_eq!(parse_deadline_scale(Some("0")), 1);
+    assert_eq!(parse_deadline_scale(Some("-2")), 1);
+    assert_eq!(parse_deadline_scale(Some("999")), 20);
+}
+pub fn test_deadline(d: std::time::Duration) -> std::time::Duration {
+    d * test_deadline_scale()
+}
+pub fn test_deadline_ms(m: milliseconds) -> milliseconds {
+    m * i64::from(test_deadline_scale())
+}
 //| inline bool waitFor(std::function<bool()> const& test, std::chrono::milliseconds msec)
 //| {
 pub fn waitFor(test: &mut dyn FnMut() -> bool, msec: milliseconds) -> bool {
 //|     auto const deadline = std::chrono::steady_clock::now() + msec;
-let deadline = steady_clock::now() + msec;
+let deadline = steady_clock::now() + test_deadline_ms(msec); // HK-22
 //|
 //|     for (;;)
 //|     {
@@ -732,8 +761,8 @@ impl SessionTest {
         EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
-        if !self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting) {
-            panic!("verify did not finish in 20 s");
+        if !self.verified_cv_.wait_for(&mut verified_lock, seconds(20 * i64::from(test_deadline_scale())), stop_waiting) {
+            panic!("verify did not finish in {} s", 20 * test_deadline_scale());
         }
 //|         return tor;
         return tor;
@@ -977,7 +1006,7 @@ impl SessionTest {
         tr_torrentVerify(torr_mut(tor));
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
-        ASSERT_TRUE!(self.verified_cv_.wait_for(&mut verified_lock, seconds(20), stop_waiting); "verify did not finish in 20 s");
+        ASSERT_TRUE!(self.verified_cv_.wait_for(&mut verified_lock, seconds(20 * i64::from(test_deadline_scale())), stop_waiting); "verify did not finish in {} s", 20 * test_deadline_scale());
 //|     }
     }
 }

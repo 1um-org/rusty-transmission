@@ -1,0 +1,15 @@
+# BEFORE (old scripts/asan-leaks.py on the same ASan output)
+== harness: 4 distinct sites, 4232 bytes
+      1 obj     4096 B  in  1 file(s)  libtransmission::tests::quark_test::bug34_concurrent_new_quark_is_consistent @ tests/quark_test.rs:79
+      2 obj       64 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:640
+      2 obj       52 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:642
+      2 obj       20 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:641
+
+# AFTER
+== harness: 3 distinct sites, 136 bytes
+      2 obj       64 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:640
+      2 obj       52 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:642
+      2 obj       20 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:641
+== harness-test: 1 distinct sites, 4096 bytes
+      1 obj     4096 B  in  1 file(s)  libtransmission::tests::quark_test::bug34_concurrent_new_quark_is_consistent @ tests/quark_test.rs:79
+      test: libtransmission::tests::quark_test::bug34_concurrent_new_quark_is_consistent::{closure#0}

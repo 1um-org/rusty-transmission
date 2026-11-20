@@ -96,6 +96,9 @@ TEST_F!(SessionTest, bug15aPollingGetterVersusToggler, |this| {
     let sp = SessionPtr::new(this.session_);
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let done2 = done.clone();
+    // the getter signals once its first poll is done; the toggler starts only after that, so the getter has
+    // polled at least once whatever the scheduler does (BUG-15a stays covered: polling continues while it toggles)
+    let (ready_tx, ready_rx) = mpsc::channel::<()>();
     let getter = std::thread::spawn(move || {
         let mut n = 0u64;
         while !done2.load(std::sync::atomic::Ordering::SeqCst) {
@@ -104,9 +107,13 @@ TEST_F!(SessionTest, bug15aPollingGetterVersusToggler, |this| {
             // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
             let _ = unsafe { tr_sessionGetPeerPort(sp.get() as *const tr_session) };
             n += 1;
+            if n == 1 {
+                let _ = ready_tx.send(());
+            }
         }
         n
     });
+    ready_rx.recv().unwrap();
     let toggler = std::thread::spawn(move || {
         for i in 0..2000 {
             // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
