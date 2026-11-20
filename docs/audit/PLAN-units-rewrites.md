@@ -145,6 +145,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `let old = mem::replace(&mut self.settings_, new)`, then `apply_*(&mut self, &old, force) -> Vec<Deferred>` steps (log/dirs, bandwidth, listeners with BUG-14 order, udp, lpd/dht/utp, port forwarding), deferred re-entrant calls run after borrows end; one v4/v6 bind helper.
 - Where: `session.rs:5211-5483`.
 - Medium (side-effect order) · GS, GDC smoke, GRPC `session-set`, new table test applying each setting · RW-17, BUG-16b · n · sonnet · M
+- Status (A75, D-8130): done: field-only steps are `&mut self` helpers (swap_settings, apply_peer_port, emplace_listener via one v4/v6 `rebind_listener`, drop_listeners, udp/dht arg readers, apply_verify_and_bandwidth) between the raw re-entrant calls at their upstream positions (inline, no Deferred list); table test tests::rw18_regress pins the step order, unchanged before/after; session.rs 286 -> 273; rest to RW-19: set_blocklist_enabled `&mut` across the blocklists emit, raw receivers of setSettings/tr_sessionSet.
 
 ### RW-19 session construction and ownership (session rewrite 3)
 - Design: subsystems receive their context per call (`&mut SessionCore` or a short-lived mediator) instead of storing `*mut tr_session`; thread-crossing callbacks carry one `SessionPtr`; mediators of web, ip_cache, port_forwarding, lpd, dht, announcer_udp, alt_speeds, torrent_queue updated; raw-receiver members (DEV session.553/.100/.101/.051/.052) become `&mut self` once notifications are queued.
