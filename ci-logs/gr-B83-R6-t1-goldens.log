@@ -1,0 +1,9 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 2 tests
+test tests::rs06_rpcimpl_golden::Rs06RpcimplTest_GoldenHandlers ... ok
+test tests::rs07b_sitename_golden::Rs07bSitenameTest_GoldenSitenameAndScheme ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1441 filtered out; finished in 1.03s
+

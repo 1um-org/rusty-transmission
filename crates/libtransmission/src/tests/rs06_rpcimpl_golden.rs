@@ -222,8 +222,9 @@ TEST_F!(Rs06RpcimplTest, GoldenHandlers, |this| {
             .open(path)
             .unwrap();
         f.write_all(dump.as_bytes()).unwrap();
-        return;
     }
+    // remove the fixture torrent before the assert so a mismatch does not leak it
+    crate::torrent::tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
     assert!(
         failures.is_empty(),
         "{} golden mismatch(es):\n{}",

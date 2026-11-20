@@ -25,3 +25,15 @@ Scope: crates/libtransmission/src/rpcimpl.rs and tests/rpc_test.rs (review rpc.m
 - 13 blocks of `let response_rc = Rc::new(RefCell::new(tr_variant::new())); let response_cb = ..; tr_rpc_request_exec(S, R, Some(Box::new(..{ *response_cb.borrow_mut() = resp; }))); response = response_rc.take();` (tests EmptyRequest-alike makeRequest, and the Tr4/JSON-RPC request tests in the file) -> `response = exec_sync(S, R);`. Reason: review item 13/RS-06 `exec_sync`; same callback body. The one block using `tr_rpc_request_exec__2` (bytes request) is unchanged.
 - 6 lines `tr_torrentRemove(torr_mut(tor), false, None, null_mut());` -> `drop(tor_guard);` plus one added line `let tor_guard = RemoveTorrentGuard(tor);` after each `zeroTorrentInit`: a failed ASSERT no longer leaks the torrent; same remove call, now in `Drop`.
 - New helper fns and struct before `//| struct tr_session;`. tests/mod.rs: one line added.
+
+## Fix round 1 (review RS-06a-review1, fixer 85-6)
+- F1: tests/rs06_rpcimpl_golden.rs: with `RS06_DUMP` set the test now writes the dump and still runs the assert (no early `return`). Checked: `RS06_DUMP=... rs06_rpcimpl` passes on the current code (ci-logs/gr-B83-R6-t1-rs06-dump.log).
+- F2: same test now removes the fixture torrent (`tr_torrentRemove(torr_mut(tor), false, None, null_mut())`) before the assert, so a mismatch does not leak it.
+- Logs: ci-logs/gr-B83-R6-t1-after.log (rpc_test/api_compat_test/phase6/rw22/uns18/rpcimpl:: 51 passed, 0 failed, 2 ignored), ci-logs/gr-B83-R6-t1-goldens.log (rs06 + rs07b goldens, 2 passed).
+- F3 homes (DC-03 = the dead-code/test-only cleanup units, the next place that touches these files):
+  - `Error::Code(i16)` -> `#[repr(i16)] enum`: DC-03 (needs api_compat.rs and rpc_server.rs, held by B83-S in this cell).
+  - `is_none()` + `unwrap()` in `tr_rpc_request_exec_impl` (`map`, `params`, `callback`, rpcimpl.rs ~2186-2252): DC-03.
+  - rpc_test `assert_error(map, code, msg)` helper and the two `switch (request_id.index())` matches (`index()` compares): DC-03 (1:1 port, D-695: the asserts and matches sit one per `//|` C line; a helper breaks the pairing).
+- F4: every changed line of existing tests in tests/rpc_test.rs (assertions unchanged; reason in brackets):
+  - `exec_sync` replaces the response-capture block (Rc<RefCell> + callback + `take()`), same callback body [review item 13]: lines 102, 187, 253, 331, 422, 486, 705, 781, 841, 949, 1169, 1395, 1466 (13 blocks; the `tr_rpc_request_exec__2` block is unchanged).
+  - `tr_torrentRemove(torr_mut(tor), false, None, null_mut());` replaced by `drop(tor_guard);` and `let tor_guard = RemoveTorrentGuard(tor);` added after `zeroTorrentInit` [a failed ASSERT no longer leaks the torrent; same remove call, now in `Drop`]: guard add/drop at 527/618, 629/683, 717/757, 1148/1353, 1362/1428, 1437/1499.
