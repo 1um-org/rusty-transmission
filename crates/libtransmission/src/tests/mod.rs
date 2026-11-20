@@ -412,6 +412,7 @@ pub mod p02f_rapidjson_writertest;
 pub mod p02g_utf8_regress;
 pub mod port02c_net_regress;
 pub mod rs03_peer_wire_golden;
+pub mod rs06_rpcimpl_golden;
 pub mod rw10_webseed_golden;
 pub mod rw15a_regress;
 pub mod rw15b_regress;

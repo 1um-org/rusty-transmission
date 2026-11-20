@@ -38,6 +38,23 @@ use crate::shim::gtest::*;
 use crate::quark::*;
 //| #include "test-fixtures.h"
 use super::test_fixtures::*;
+// RS-06a: shared test helpers (rpc_test is a 1:1 port; the C++ lambdas that fill `response` are replaced by `exec_sync`).
+/// Runs one request and returns the response the callback received (the handlers reply synchronously for the requests used here).
+fn exec_sync(session: *mut tr_session, request: &mut tr_variant) -> tr_variant {
+    let response = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+    let response_cb = response.clone();
+    tr_rpc_request_exec(session, request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
+        *response_cb.borrow_mut() = resp;
+    })));
+    response.take()
+}
+/// Removes the torrent when it goes out of scope, so a failed ASSERT (an early return) does not leak it.
+struct RemoveTorrentGuard(*mut crate::torrent::tr_torrent);
+impl Drop for RemoveTorrentGuard {
+    fn drop(&mut self) {
+        tr_torrentRemove(torr_mut(self.0), false, None, std::ptr::null_mut());
+    }
+}
 //|
 //| struct tr_session;
 // [no-equivalent: forward declaration]
@@ -82,12 +99,7 @@ let mut response = tr_variant::new();
 //|         session,
 //|         *request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(session, request.as_mut().unwrap(), Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(session, request.as_mut().unwrap());
 //|
 //|     return serde.to_string(response);
 return serde.to_string(&response);
@@ -172,12 +184,7 @@ let mut response = tr_variant::new();
 //|             session_,
 //|             req,
 //|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, req, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, req);
 //|
 //|         auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -243,12 +250,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -326,12 +328,7 @@ let mut response = tr_variant::new();
 //|             session_,
 //|             request,
 //|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|         auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -422,12 +419,7 @@ let mut response = tr_variant::new();
 //|             session_,
 //|             request,
 //|             [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|         auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -491,12 +483,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -537,6 +524,7 @@ ids.push(tr_variant::new__2(shim::nullptr_t));
 for request_id in ids.iter() {
 //|         auto* tor = zeroTorrentInit(ZeroTorrentState::Complete);
 let mut tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+let tor_guard = RemoveTorrentGuard(tor);
 //|         EXPECT_NE(nullptr, tor);
 EXPECT_NE!(std::ptr::null_mut(), tor);
 //|
@@ -627,7 +615,7 @@ _ => {
 //|
 //|         // cleanup
 //|         tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+drop(tor_guard);
 //|     }
 }
 //| }
@@ -638,6 +626,7 @@ tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 TEST_F!(RpcTest, tagAsyncLegacy, |this| {
 //|     auto* tor = zeroTorrentInit(ZeroTorrentState::Complete);
 let mut tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+let tor_guard = RemoveTorrentGuard(tor);
 //|     EXPECT_NE(nullptr, tor);
 EXPECT_NE!(std::ptr::null_mut(), tor);
 //|
@@ -691,7 +680,7 @@ EXPECT_EQ!(tag.unwrap(), 12345);
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+drop(tor_guard);
 //| }
 });
 //|
@@ -713,12 +702,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     EXPECT_FALSE(response.has_value());
 EXPECT_FALSE!(response.has_value());
@@ -730,6 +714,7 @@ EXPECT_FALSE!(response.has_value());
 TEST_F!(RpcTest, NotificationAsync, |this| {
 //|     auto* tor = zeroTorrentInit(ZeroTorrentState::Complete);
 let mut tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+let tor_guard = RemoveTorrentGuard(tor);
 //|     EXPECT_NE(nullptr, tor);
 EXPECT_NE!(std::ptr::null_mut(), tor);
 //|
@@ -769,7 +754,7 @@ EXPECT_FALSE!(response.has_value());
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+drop(tor_guard);
 //| }
 });
 //|
@@ -793,12 +778,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -858,12 +838,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -971,12 +946,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     auto* const response_vec_ptr = response.get_if<tr_variant::Vector>();
 let response_vec_ptr = response.get_if::<tr_variant__Vector>();
@@ -1175,6 +1145,7 @@ EXPECT_TRUE!(id_null.is_some());
 TEST_F!(RpcTest, sessionGet, |this| {
 //|     auto* tor = zeroTorrentInit(ZeroTorrentState::NoFiles);
 let mut tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+let tor_guard = RemoveTorrentGuard(tor);
 //|     EXPECT_NE(nullptr, tor);
 EXPECT_NE!(std::ptr::null_mut(), tor);
 //|
@@ -1195,12 +1166,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     auto* response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -1384,7 +1350,7 @@ EXPECT_EQ!(Vec::<tr_quark>::new(), unexpected_keys);
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+drop(tor_guard);
 //| }
 });
 //|
@@ -1393,6 +1359,7 @@ tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 TEST_F!(RpcTest, torrentGet, |this| {
 //|     auto* tor = zeroTorrentInit(ZeroTorrentState::NoFiles);
 let mut tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+let tor_guard = RemoveTorrentGuard(tor);
 //|     EXPECT_NE(nullptr, tor);
 EXPECT_NE!(std::ptr::null_mut(), tor);
 //|
@@ -1425,12 +1392,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     auto* response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -1463,7 +1425,7 @@ EXPECT_EQ!(1, first_torrent_id.unwrap());
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+drop(tor_guard);
 //| }
 });
 //|
@@ -1472,6 +1434,7 @@ tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
 TEST_F!(RpcTest, torrentGetLegacy, |this| {
 //|     auto* tor = zeroTorrentInit(ZeroTorrentState::NoFiles);
 let mut tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+let tor_guard = RemoveTorrentGuard(tor);
 //|     EXPECT_NE(nullptr, tor);
 EXPECT_NE!(std::ptr::null_mut(), tor);
 //|
@@ -1500,12 +1463,7 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
-let response_cb = response_rc.clone();
-tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
-})));
-response = response_rc.take();
+response = exec_sync(this.session_, &mut request);
 //|
 //|     auto* response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -1538,7 +1496,7 @@ EXPECT_EQ!(1, first_torrent_id.unwrap());
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, false, nullptr, nullptr);
-tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+drop(tor_guard);
 //| }
 });
 //|

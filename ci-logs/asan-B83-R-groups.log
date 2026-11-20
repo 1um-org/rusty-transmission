@@ -1,0 +1,18 @@
+=== asan build 2026-11-20T18:55:08Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 51s
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 23s
+test binaries: 51
+=== asan test 2026-11-20T18:58:25Z: 7 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+rpcimpl	rc=0	clean	test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1440 filtered out; finished in 0.02s 
+tests::api_compat_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1439 filtered out; finished in 0.05s 
+tests::phase6_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1438 filtered out; finished in 1.19s 
+tests::rs06_rpcimpl_golden	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1441 filtered out; finished in 1.20s 
+tests::rw22_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1437 filtered out; finished in 1.26s 
+tests::uns18_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1441 filtered out; finished in 1.06s 
+tests::rpc_test	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 36 passed; 0 failed; 2 ignored; 0 measured; 1404 filtered out; finished in 7.79s 
