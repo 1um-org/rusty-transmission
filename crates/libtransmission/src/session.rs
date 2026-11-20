@@ -5256,6 +5256,31 @@ impl tr_session {
     }
 }
 //|
+// [RW-18 test hook] (A75, D-8130): test builds record the side effects of setSettings__2, in order, for the
+// table test tests/rw18_regress.rs (sessions whose config dir contains "rw18-" only); other builds expand to nothing.
+macro_rules! rw18_trace {
+    ($tag:expr, $($fmt:tt)*) => {
+        #[cfg(test)]
+        rw18_trace::push(&$tag, format!($($fmt)*));
+    };
+}
+#[cfg(test)]
+pub(crate) mod rw18_trace {
+    use std::sync::Mutex;
+    static TRACE: Mutex<Vec<(Vec<u8>, String)>> = Mutex::new(Vec::new());
+    pub(crate) fn push(config_dir: &[u8], step: String) {
+        if config_dir.windows(5).any(|w| w == b"rw18-") {
+            TRACE.lock().unwrap_or_else(|e| e.into_inner()).push((config_dir.to_vec(), step));
+        }
+    }
+    // the steps recorded for the session with this config dir since the last take
+    pub(crate) fn take(config_dir: &[u8]) -> Vec<String> {
+        let mut all = TRACE.lock().unwrap_or_else(|e| e.into_inner());
+        let (mine, rest): (Vec<_>, Vec<_>) = all.drain(..).partition(|(d, _)| d == config_dir);
+        *all = rest;
+        mine.into_iter().map(|(_, s)| s).collect()
+    }
+}
 //| void tr_session::setSettings(tr_variant const& settings, bool force)
 //| {
 impl tr_session {
@@ -5305,10 +5330,16 @@ impl tr_session {
 //|
 //|     std::swap(settings_, settings_in);
         // [deviation: session.302] the copies (session.400, session.401) follow the new settings.
+        #[cfg(test)]
+        let rw18_tag: Vec<u8>;
         // SAFETY: `this` is the live session (see the function note); the `&mut` borrows end within this block, before any re-entrant call
         unsafe {
             std::mem::swap(&mut (*this).settings_, &mut settings_in);
             (*this).refresh_c_str_copies();
+            #[cfg(test)]
+            {
+                rw18_tag = (*this).config_dir_.clone();
+            }
         }
 //|     auto const& new_settings = settings_;
 //|     auto const& old_settings = settings_in;
@@ -5325,6 +5356,7 @@ impl tr_session {
 //|         tr_logSetLevel(val);
 //|     }
         if force || new_settings.log_level != old_settings.log_level {
+            rw18_trace!(rw18_tag, "log_level={}", new_settings.log_level.0);
             tr_logSetLevel(new_settings.log_level);
         }
 //|
@@ -5337,6 +5369,7 @@ impl tr_session {
         #[cfg(not(windows))]
         {
             if force || new_settings.umask != old_settings.umask {
+                rw18_trace!(rw18_tag, "umask={:o}", new_settings.umask);
                 // SAFETY: umask has no memory-safety preconditions
                 unsafe { libc::umask(new_settings.umask as libc::mode_t) };
             }
@@ -5347,6 +5380,7 @@ impl tr_session {
 //|         tr_sessionSetCacheLimit_MB(this, val);
 //|     }
         if force || new_settings.cache_size_mbytes != old_settings.cache_size_mbytes {
+            rw18_trace!(rw18_tag, "cache_mb={}", new_settings.cache_size_mbytes);
             tr_sessionSetCacheLimit_MB(this, new_settings.cache_size_mbytes);
         }
 //|
@@ -5357,6 +5391,7 @@ impl tr_session {
         if force || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
             // SAFETY: `this` is the live session (raw receiver); the cache is a shared handle with no &mut held across the fetch, so the fetch may re-enter.
             let ip_cache = unsafe { &(*this).ip_cache_ }.clone().expect("ip_cache_");
+            rw18_trace!(rw18_tag, "ip_cache4");
             ip_cache.update_addr(TR_AF_INET);
         }
 //|     if (auto const& val = new_settings.bind_address_ipv6; force || val != old_settings.bind_address_ipv6)
@@ -5366,6 +5401,7 @@ impl tr_session {
         if force || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
             // SAFETY: `this` is the live session (raw receiver); the cache is a shared handle with no &mut held across the fetch, so the fetch may re-enter.
             let ip_cache = unsafe { &(*this).ip_cache_ }.clone().expect("ip_cache_");
+            rw18_trace!(rw18_tag, "ip_cache6");
             ip_cache.update_addr(TR_AF_INET6);
         }
 //|
@@ -5374,6 +5410,7 @@ impl tr_session {
 //|         setDefaultTrackers(val);
 //|     }
         if force || new_settings.default_trackers_str != old_settings.default_trackers_str {
+            rw18_trace!(rw18_tag, "trackers={}", String::from_utf8_lossy(&new_settings.default_trackers_str));
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { tr_session::setDefaultTrackers__raw(this, &new_settings.default_trackers_str) };
         }
@@ -5384,6 +5421,7 @@ impl tr_session {
 //|     set_blocklist_enabled(new_settings.blocklist_enabled);
         // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
         unsafe { (*this).set_blocklist_enabled(new_settings.blocklist_enabled) };
+        rw18_trace!(rw18_tag, "blocklist={}", new_settings.blocklist_enabled);
 //|
 //|     auto local_peer_port = force && settings_.peer_port_random_on_start ? randomPort() : new_settings.peer_port;
         // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
@@ -5409,6 +5447,7 @@ impl tr_session {
             unsafe { (*this).advertised_peer_port_ = local_peer_port };
             port_changed = true;
         }
+        rw18_trace!(rw18_tag, "peer_port={} changed={}", local_peer_port.host(), port_changed);
 //|
 //|     bool addr_changed = false;
         let mut addr_changed = false;
@@ -5438,6 +5477,7 @@ impl tr_session {
                     tr_session::onIncomingPeerConnection,
                     this as *mut c_void,
                 )) };
+                rw18_trace!(rw18_tag, "bind4={}", port.host());
                 addr_changed = true;
             }
 //|
@@ -5464,6 +5504,7 @@ impl tr_session {
                     tr_session::onIncomingPeerConnection,
                     this as *mut c_void,
                 )) };
+                rw18_trace!(rw18_tag, "bind6={}", port.host());
                 addr_changed = true;
             }
 //|     }
@@ -5478,6 +5519,7 @@ impl tr_session {
             unsafe { (*this).bound_ipv4_ = None };
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { (*this).bound_ipv6_ = None };
+            rw18_trace!(rw18_tag, "unbind");
             addr_changed = true;
         }
 //|
@@ -5486,6 +5528,7 @@ impl tr_session {
 //|         tr_sessionSetPortForwardingEnabled(this, val);
 //|     }
         if force || new_settings.port_forwarding_enabled != old_settings.port_forwarding_enabled {
+            rw18_trace!(rw18_tag, "pf_enabled={}", new_settings.port_forwarding_enabled);
             tr_sessionSetPortForwardingEnabled(this, new_settings.port_forwarding_enabled);
         }
 //|
@@ -5494,6 +5537,7 @@ impl tr_session {
 //|         port_forwarding_->local_port_changed();
 //|     }
         if port_changed {
+            rw18_trace!(rw18_tag, "pf_local_port_changed");
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { (*this).port_forwarding_.as_deref_mut().unwrap().local_port_changed() };
         }
@@ -5508,6 +5552,7 @@ impl tr_session {
             let port = unsafe { (*this).udpPort() };
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { (*this).udp_core_ = Some(Box::new(tr_session__tr_udp_core::new(this, port))) };
+            rw18_trace!(rw18_tag, "udp={}", port.host());
         }
 //|
 //|     // Sends out announce messages with advertisedPeerPort(), so this
@@ -5529,9 +5574,11 @@ impl tr_session {
                 let ev_base = unsafe { (*this).event_base() };
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
                 unsafe { (*this).lpd_ = <dyn tr_lpd>::create(Box::new(tr_session__LpdMediator::new(this)), ev_base) };
+                rw18_trace!(rw18_tag, "lpd=on");
             } else {
                 // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
                 unsafe { (*this).lpd_ = None };
+                rw18_trace!(rw18_tag, "lpd=off");
             }
         }
 //|
@@ -5542,6 +5589,7 @@ impl tr_session {
         if !new_settings.dht_enabled {
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { (*this).dht_ = None };
+            rw18_trace!(rw18_tag, "dht=off");
 //|     else if (force || !dht_ || port_changed || addr_changed || new_settings.dht_enabled != old_settings.dht_enabled)
 //|     {
 //|         dht_ = tr_dht::create(dht_mediator_, advertisedPeerPort(), udp_core_->socket4(), udp_core_->socket6());
@@ -5555,6 +5603,7 @@ impl tr_session {
             let (sock4, sock6) = (udp_core.socket4(), udp_core.socket6());
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { (*this).dht_ = <dyn tr_dht>::create(Box::new(tr_session__DhtMediator::new(this)), port, sock4, sock6) };
+            rw18_trace!(rw18_tag, "dht=on port={}", port.host());
         }
 //|
 //|     if (auto const& val = new_settings.sleep_per_seconds_during_verify;
@@ -5563,6 +5612,7 @@ impl tr_session {
 //|         verifier_->set_sleep_per_seconds_during_verify(val);
 //|     }
         if force || new_settings.sleep_per_seconds_during_verify != old_settings.sleep_per_seconds_during_verify {
+            rw18_trace!(rw18_tag, "verify_sleep={:?}", new_settings.sleep_per_seconds_during_verify);
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { (*this).verifier_.as_deref().unwrap().set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify) };
         }
@@ -5575,6 +5625,7 @@ impl tr_session {
         unsafe { (*this).update_bandwidth(TR_UP) };
         // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
         unsafe { (*this).update_bandwidth(TR_DOWN) };
+        rw18_trace!(rw18_tag, "bandwidth");
 //| }
     }
 }
