@@ -138,6 +138,12 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Status: done in B74 (D-8004); commit 5dfbe2b1. Low open: `ready_rx.recv()` has no timeout.
 - Holder: B74.
 
+### HK-25 G0 name check loses a test when stderr interleaves with its result line (D-19014)
+- What: the G0 "no base test missing" check loses `rw06_golden_custom_converter_registry` when its stderr text ("ERROR: No serializer registered ...", serializer.rs:35, deviation serializer.002) interleaves with its result line; make the check or the test's output robust.
+- Where: `scripts/test-names.py` (new), `tools/test-names/`.
+- Evidence: `docs/audit/batches/B81/HK-25-note.md`, `ci-logs/B81-HK25-*.log`.
+- Status: done in B81 (D-8703); commits 4949cd33 eb204ede d5e7ddc1 eeb7841d.
+
 ### HK-26 swarm stack start: ref2 addroute.py DNS race (D-19016)
 - What: on the first B79 GS run, u7-dht-rs-to-rs failed because ref2's `addroute.py` resolved a peer name before the stack's DNS had it (`socket.gaierror: Temporary failure in name resolution`, then "no result line"); it passed on re-run. Fix the harness: wait/retry for name resolution at stack start, not a retry of the scenario.
 - Where: `tools/swarm/addroute.py` (runs in the ref2 container as `/swarm/addroute.py`); `tools/swarm` stack start.
