@@ -366,6 +366,54 @@ TEST_F!(Rw22Test, GoldenTorrent, |this| {
     run_cases(this.session_, Some(id), TORRENT);
 });
 
+// torrent-get with ids "recently-active" and no usable fields: the error carries the `removed` list the handler had built
+// (JSON-RPC `error.data.result`, Tr4 `arguments`)
+const RECENTLY_ACTIVE: &[(&str, &str)] = &[
+    (
+        r#"{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":"recently-active"},"id":40}"#,
+        r#"{"error":{"code":-32602,"data":{"error_string":"no fields specified"},"message":"Invalid params"},"id":40,"jsonrpc":"2.0"}"#,
+    ),
+    (
+        r#"{"method":"torrent-get","arguments":{"ids":"recently-active"},"tag":41}"#,
+        r#"{"arguments":{"removed":[1]},"result":"no fields specified","tag":41}"#,
+    ),
+    (
+        r#"{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":"recently-active","fields":["no_such_field"]},"id":42}"#,
+        r#"{"error":{"code":-32602,"data":{"error_string":"no fields specified"},"message":"Invalid params"},"id":42,"jsonrpc":"2.0"}"#,
+    ),
+    (
+        r#"{"method":"torrent-get","arguments":{"ids":"recently-active","fields":[]},"tag":43}"#,
+        r#"{"arguments":{"removed":[1]},"result":"no fields specified","tag":43}"#,
+    ),
+    (
+        r#"{"jsonrpc":"2.0","method":"torrent_get","params":{"ids":[999]},"id":44}"#,
+        r#"{"error":{"code":-32602,"data":{"error_string":"no fields specified"},"message":"Invalid params"},"id":44,"jsonrpc":"2.0"}"#,
+    ),
+];
+
+TEST_F!(Rw22Test, GoldenTorrentGetRecentlyActive, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    assert!(!tor.is_null());
+    let id = crate::torrent::torrent_from_ptr(tor).id();
+    let r = exec(
+        this.session_,
+        &format!(r#"{{"jsonrpc":"2.0","method":"torrent_remove","params":{{"ids":[{id}]}},"id":39}}"#),
+    );
+    assert_eq!(r, r#"{"id":39,"jsonrpc":"2.0","result":{}}"#);
+    // the removal is applied on the session thread: wait until the list shows it
+    for _ in 0..500 {
+        let r = exec(
+            this.session_,
+            r#"{"method":"torrent-get","arguments":{"ids":"recently-active"},"tag":38}"#,
+        );
+        if r.contains("\"removed\":[1]") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    run_cases(this.session_, None, RECENTLY_ACTIVE);
+});
+
 // the supported torrent-get keys (one per call, object format) answer with exactly that key; an unknown key is dropped
 TEST_F!(Rw22Test, GoldenTorrentGetKeySet, |this| {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
