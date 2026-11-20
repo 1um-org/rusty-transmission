@@ -1,0 +1,22 @@
+diff --git a/crates/libtransmission/src/tests/test_fixtures.rs b/crates/libtransmission/src/tests/test_fixtures.rs
+index 1788cacf..727bea28 100644
+--- a/crates/libtransmission/src/tests/test_fixtures.rs
++++ b/crates/libtransmission/src/tests/test_fixtures.rs
+@@ -633,7 +633,7 @@ pub struct SandboxedTest {
+ }
+ impl Fixture for SandboxedTest {
+     fn __new() -> Self {
+-        SandboxedTest { base: TransmissionTest::__new(), verbose_: false, sandbox_: Sandbox::new() }
++        SandboxedTest { base: TransmissionTest::__new(), verbose_: true, sandbox_: Sandbox::new() }
+     }
+     fn SetUpTestSuite() { TransmissionTest::SetUpTestSuite() }
+     fn SetUp(&mut self) { self.base.SetUp() }
+@@ -1043,7 +1043,7 @@ impl SessionTest {
+ //|         settings_map.try_emplace(TR_KEY_dht_enabled, false);
+         settings_map.try_emplace(TR_KEY_dht_enabled as tr_quark, false);
+ //|         settings_map.try_emplace(TR_KEY_message_level, verbose_ ? TR_LOG_DEBUG : TR_LOG_ERROR);
+-        settings_map.try_emplace(TR_KEY_message_level as tr_quark, (if self.base.verbose_ { TR_LOG_DEBUG } else { TR_LOG_ERROR }).0 as i64);
++        settings_map.try_emplace(TR_KEY_message_level as tr_quark, (if self.base.verbose_ { TR_LOG_TRACE } else { TR_LOG_ERROR }).0 as i64);
+ //|     }
+     }
+ }

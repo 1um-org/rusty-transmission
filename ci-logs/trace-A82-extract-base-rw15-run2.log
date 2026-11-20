@@ -1,0 +1,84 @@
+## tests::rw15a_regress::SessionTest_rw15a_new_torrent_has_empty_swarm (bandwidth 0, decision-related 1, fragments 0)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+## tests::rw15a_regress::SessionTest_rw15a_swarm_after_removal_starts_empty (bandwidth 16, decision-related 1, fragments 1)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+## tests::rw15a_regress::SessionTest_rw15a_two_swarms_independent_and_doomed_removal (bandwidth 1, decision-related 1, fragments 1)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+## tests::rw15a_regress::SessionTest_rw15a_wishlist_mediator_answers (bandwidth 12, decision-related 1, fragments 0)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+## tests::rw15b_regress::SessionTest_rw15b_bitfield_have_choke_unchoke_piece (bandwidth 225, decision-related 8, fragments 0)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+rw15b-c: ADDR [-RW15B-0]: sending 'unchoke'
+rw15b-c: ADDR [-RW15B-0]: got peer msg 'unchoke' (1) with payload len 0
+rw15b-c: ADDR [-RW15B-0]: got Unchoke
+rw15b-c: ADDR [-RW15B-0]: got peer msg 'choke' (0) with payload len 0
+rw15b-c: ADDR [-RW15B-0]: got Choke
+rw15b-c: ADDR [-RW15B-0]: got peer msg 'unchoke' (1) with payload len 0
+rw15b-c: ADDR [-RW15B-0]: got Unchoke
+## tests::rw15b_regress::SessionTest_rw15b_error_events_disconnect_the_peer (bandwidth 89, decision-related 5, fragments 0)
+ADDR: in tr_peerIo destructor
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+rw15b-e: purging peer ADDR because its is_disconnecting_ flag is set
+rw15b-e: removing bad peer ADDR
+ADDR: in tr_peerIo destructor
+## tests::rw15b_regress::SessionTest_rw15b_got_block_cancels_other_peers_request (bandwidth 248, decision-related 9, fragments 0)
+rw15b-e: purging peer ADDR because its is_disconnecting_ flag is set
+rw15b-e: removing bad peer ADDR
+ADDR: in tr_peerIo destructor
+ADDR: in tr_peerIo destructor
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+rw15b-d: ADDR [-RW15B-0]: got peer msg 'unchoke' (1) with payload len 0
+rw15b-d: ADDR [-RW15B-0]: got Unchoke
+ADDR: in tr_peerIo destructor
+ADDR: in tr_peerIo destructor
+## tests::rw15b_regress::SessionTest_rw15b_handshake_done_ok_and_failures (bandwidth 30, decision-related 4, fragments 0)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+ADDR: in tr_peerIo destructor
+ADDR: in tr_peerIo destructor
+ADDR: in tr_peerIo destructor
+## tests::rw15b_regress::SessionTest_rw15b_ltep_port_event_sets_listen_port (bandwidth 10, decision-related 5, fragments 0)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+rw15b-f: ADDR [-RW15B-0]: msgs->ut_pex is 1
+rw15b-f: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 1, added 1, dropped 0
+rw15b-f: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+ADDR: in tr_peerIo destructor
+## tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_cancel_walk_sent_cancel_before_got_block (bandwidth 330, decision-related 3, fragments 0)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+rw15c-a: ADDR [-RW15B-0]: got peer msg 'unchoke' (1) with payload len 0
+rw15c-a: ADDR [-RW15B-0]: got Unchoke
+## tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done (bandwidth 31, decision-related 6, fragments 1)
+ADDR: in tr_peerIo destructor
+ADDR: in tr_peerIo destructor
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+ADDR: in tr_peerIo destructor
+ADDR: in tr_peerIo destructor
+ADDR: in tr_peerIo destructor
+## tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests (bandwidth 722, decision-related 5, fragments 0)
+ADDR: in tr_peerIo destructor
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+rw15c-b: ADDR [-RW15B-0]: got peer msg 'unchoke' (1) with payload len 0
+rw15c-b: ADDR [-RW15B-0]: got Unchoke
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+## tests::rw15b_regress::rw15d_regress::SessionTest_rw15d_facade_reads_after_bitfield (bandwidth 208, decision-related 2, fragments 0)
+ADDR: in tr_peerIo destructor
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+## tests::rw15b_regress::rw15d_regress::SessionTest_rw15d_got_port_duplicate_connection_disconnects_one (bandwidth 48, decision-related 13, fragments 0)
+rw15d-c: ADDR [-RW15B-0]: sending 'unchoke'
+ADDR: in tr_peerIo destructor
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+rw15d-a: ADDR [-RW15B-0]: msgs->ut_pex is 1
+rw15d-a: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 2, added 2, dropped 0
+rw15d-a: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+rw15d-a: ADDR [-RW15B-0]: msgs->ut_pex is 1
+rw15d-a: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 2, added 2, dropped 0
+rw15d-a: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+rw15d-a: purging peer ADDR because its is_disconnecting_ flag is set
+rw15d-a: removing bad peer ADDR
+ADDR: in tr_peerIo destructor
+ADDR: in tr_peerIo destructor
+## tests::rw15b_regress::rw15d_regress::SessionTest_rw15d_pulse_timeout_rerequests_in_same_pulse (bandwidth 719, decision-related 5, fragments 2)
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+rw15d-b: ADDR [-RW15B-0]: got peer msg 'unchoke' (1) with payload len 0
+rw15d-b: ADDR [-RW15B-0]: got Unchoke
+ip_cache.rs: Couldn't obtain source IPv6 address: Network is unreachable (101)
+ADDR: in tr_peerIo destructor

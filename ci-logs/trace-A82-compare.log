@@ -1,0 +1,271 @@
+== filter rw15: tests base 15 head 20
+SessionTest_rw15a_new_torrent_has_empty_swarm: decision lines b1/b2/h1/h2 1/1/1/1; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+SessionTest_rw15a_swarm_after_removal_starts_empty: decision lines b1/b2/h1/h2 1/1/1/1; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 12/16/16/17; bandwidth distinct-template sets equal True
+SessionTest_rw15a_two_swarms_independent_and_doomed_removal: decision lines b1/b2/h1/h2 1/1/1/1; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/1/1/0; bandwidth distinct-template sets equal True
+SessionTest_rw15a_wishlist_mediator_answers: decision lines b1/b2/h1/h2 1/1/1/1; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 18/12/12/12; bandwidth distinct-template sets equal True
+SessionTest_rw15b_bitfield_have_choke_unchoke_piece: decision lines b1/b2/h1/h2 8/8/8/9; noise(run1 vs run2) base False head True; base==head ordered: run1 True run2 False; bandwidth lines b1/b2/h1/h2 225/225/225/251; bandwidth distinct-template sets equal True
+   diff ('head', 1) vs ('head', 2):
+     @@ -8,0 +9 @@
+     +ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -8,0 +9 @@
+     +ADDR: in tr_peerIo destructor
+SessionTest_rw15b_error_events_disconnect_the_peer: decision lines b1/b2/h1/h2 5/5/5/4; noise(run1 vs run2) base False head True; base==head ordered: run1 True run2 False; bandwidth lines b1/b2/h1/h2 89/89/89/67; bandwidth distinct-template sets equal True
+   diff ('head', 1) vs ('head', 2):
+     @@ -1 +0,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -1 +0,0 @@
+     -ADDR: in tr_peerIo destructor
+SessionTest_rw15b_got_block_cancels_other_peers_request: decision lines b1/b2/h1/h2 7/9/9/7; noise(run1 vs run2) base True head True; base==head ordered: run1 False run2 False; bandwidth lines b1/b2/h1/h2 248/248/248/252; bandwidth distinct-template sets equal True
+   diff ('base', 1) vs ('base', 2):
+     @@ -7,0 +8,2 @@
+     +ADDR: in tr_peerIo destructor
+     +ADDR: in tr_peerIo destructor
+   diff ('head', 1) vs ('head', 2):
+     @@ -8,2 +7,0 @@
+     -ADDR: in tr_peerIo destructor
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 1) vs ('head', 1):
+     @@ -7,0 +8,2 @@
+     +ADDR: in tr_peerIo destructor
+     +ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -8,2 +7,0 @@
+     -ADDR: in tr_peerIo destructor
+     -ADDR: in tr_peerIo destructor
+SessionTest_rw15b_handshake_done_ok_and_failures: decision lines b1/b2/h1/h2 5/4/4/5; noise(run1 vs run2) base True head True; base==head ordered: run1 False run2 False; bandwidth lines b1/b2/h1/h2 30/30/30/32; bandwidth distinct-template sets equal True
+   diff ('base', 1) vs ('base', 2):
+     @@ -1 +0,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('head', 1) vs ('head', 2):
+     @@ -0,0 +1,2 @@
+     +ADDR: in tr_peerIo destructor
+     +ADDR: in tr_peerIo destructor
+     @@ -4 +5,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 1) vs ('head', 1):
+     @@ -1 +0,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -0,0 +1,2 @@
+     +ADDR: in tr_peerIo destructor
+     +ADDR: in tr_peerIo destructor
+     @@ -4 +5,0 @@
+     -ADDR: in tr_peerIo destructor
+SessionTest_rw15b_ltep_port_event_sets_listen_port: decision lines b1/b2/h1/h2 4/5/5/2; noise(run1 vs run2) base True head True; base==head ordered: run1 False run2 False; bandwidth lines b1/b2/h1/h2 10/10/10/11; bandwidth distinct-template sets equal True
+   diff ('base', 1) vs ('base', 2):
+     @@ -4,0 +5 @@
+     +ADDR: in tr_peerIo destructor
+   diff ('head', 1) vs ('head', 2):
+     @@ -0,0 +1 @@
+     +ADDR: in tr_peerIo destructor
+     @@ -2,4 +2,0 @@
+     -rw15b-f: ADDR [-RW15B-0]: msgs->ut_pex is 1
+     -rw15b-f: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 1, added 1, dropped 0
+     -rw15b-f: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 1) vs ('head', 1):
+     @@ -4,0 +5 @@
+     +ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -0,0 +1 @@
+     +ADDR: in tr_peerIo destructor
+     @@ -2,4 +2,0 @@
+     -rw15b-f: ADDR [-RW15B-0]: msgs->ut_pex is 1
+     -rw15b-f: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 1, added 1, dropped 0
+     -rw15b-f: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+     -ADDR: in tr_peerIo destructor
+SessionTest_rw15c_cancel_walk_sent_cancel_before_got_block: decision lines b1/b2/h1/h2 4/3/3/7; noise(run1 vs run2) base True head True; base==head ordered: run1 False run2 False; bandwidth lines b1/b2/h1/h2 328/330/330/319; bandwidth distinct-template sets equal True
+   diff ('base', 1) vs ('base', 2):
+     @@ -1 +0,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('head', 1) vs ('head', 2):
+     @@ -0,0 +1,4 @@
+     +rw15b-f: ADDR [-RW15B-0]: msgs->ut_pex is 1
+     +rw15b-f: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 1, added 1, dropped 0
+     +rw15b-f: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+     +ADDR: in tr_peerIo destructor
+   diff ('base', 1) vs ('head', 1):
+     @@ -1 +0,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -0,0 +1,4 @@
+     +rw15b-f: ADDR [-RW15B-0]: msgs->ut_pex is 1
+     +rw15b-f: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 1, added 1, dropped 0
+     +rw15b-f: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+     +ADDR: in tr_peerIo destructor
+SessionTest_rw15c_incoming_handshake_destroyed_when_done: decision lines b1/b2/h1/h2 5/6/6/5; noise(run1 vs run2) base True head True; base==head ordered: run1 False run2 False; bandwidth lines b1/b2/h1/h2 34/31/32/38; bandwidth distinct-template sets equal True
+   diff ('base', 1) vs ('base', 2):
+     @@ -5,0 +6 @@
+     +ADDR: in tr_peerIo destructor
+   diff ('head', 1) vs ('head', 2):
+     @@ -6 +5,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 1) vs ('head', 1):
+     @@ -5,0 +6 @@
+     +ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -6 +5,0 @@
+     -ADDR: in tr_peerIo destructor
+SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests: decision lines b1/b2/h1/h2 6/5/5/6; noise(run1 vs run2) base True head True; base==head ordered: run1 False run2 False; bandwidth lines b1/b2/h1/h2 722/722/722/722; bandwidth distinct-template sets equal True
+   diff ('base', 1) vs ('base', 2):
+     @@ -1 +0,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('head', 1) vs ('head', 2):
+     @@ -0,0 +1 @@
+     +ADDR: in tr_peerIo destructor
+   diff ('base', 1) vs ('head', 1):
+     @@ -1 +0,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -0,0 +1 @@
+     +ADDR: in tr_peerIo destructor
+SessionTest_rw15d_facade_reads_after_bitfield: decision lines b1/b2/h1/h2 2/2/2/3; noise(run1 vs run2) base False head True; base==head ordered: run1 True run2 False; bandwidth lines b1/b2/h1/h2 208/208/208/204; bandwidth distinct-template sets equal True
+   diff ('head', 1) vs ('head', 2):
+     @@ -2,0 +3 @@
+     +rw15d-c: ADDR [-RW15B-0]: sending 'unchoke'
+   diff ('base', 2) vs ('head', 2):
+     @@ -2,0 +3 @@
+     +rw15d-c: ADDR [-RW15B-0]: sending 'unchoke'
+SessionTest_rw15d_got_port_duplicate_connection_disconnects_one: decision lines b1/b2/h1/h2 13/13/13/5; noise(run1 vs run2) base False head True; base==head ordered: run1 True run2 False; bandwidth lines b1/b2/h1/h2 48/48/48/32; bandwidth distinct-template sets equal True
+   diff ('head', 1) vs ('head', 2):
+     @@ -1 +0,0 @@
+     -rw15d-c: ADDR [-RW15B-0]: sending 'unchoke'
+     @@ -7,7 +5,0 @@
+     -rw15d-a: ADDR [-RW15B-0]: msgs->ut_pex is 1
+     -rw15d-a: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 2, added 2, dropped 0
+     -rw15d-a: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+     -rw15d-a: purging peer ADDR because its is_disconnecting_ flag is set
+     -rw15d-a: removing bad peer ADDR
+     -ADDR: in tr_peerIo destructor
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -1 +0,0 @@
+     -rw15d-c: ADDR [-RW15B-0]: sending 'unchoke'
+     @@ -7,7 +5,0 @@
+     -rw15d-a: ADDR [-RW15B-0]: msgs->ut_pex is 1
+     -rw15d-a: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 2, added 2, dropped 0
+     -rw15d-a: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+     -rw15d-a: purging peer ADDR because its is_disconnecting_ flag is set
+     -rw15d-a: removing bad peer ADDR
+     -ADDR: in tr_peerIo destructor
+     -ADDR: in tr_peerIo destructor
+SessionTest_rw15d_pulse_timeout_rerequests_in_same_pulse: decision lines b1/b2/h1/h2 5/5/4/11; noise(run1 vs run2) base False head True; base==head ordered: run1 False run2 False; bandwidth lines b1/b2/h1/h2 720/719/709/717; bandwidth distinct-template sets equal True
+   diff ('head', 1) vs ('head', 2):
+     @@ -0,0 +1,7 @@
+     +rw15d-a: ADDR [-RW15B-0]: msgs->ut_pex is 1
+     +rw15d-a: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 2, added 2, dropped 0
+     +rw15d-a: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+     +rw15d-a: purging peer ADDR because its is_disconnecting_ flag is set
+     +rw15d-a: removing bad peer ADDR
+     +ADDR: in tr_peerIo destructor
+     +ADDR: in tr_peerIo destructor
+   diff ('base', 1) vs ('head', 1):
+     @@ -5 +4,0 @@
+     -ADDR: in tr_peerIo destructor
+   diff ('base', 2) vs ('head', 2):
+     @@ -0,0 +1,7 @@
+     +rw15d-a: ADDR [-RW15B-0]: msgs->ut_pex is 1
+     +rw15d-a: ADDR [-RW15B-0]: pex: old IPv4 peer count 0, new peer count 2, added 2, dropped 0
+     +rw15d-a: ADDR [-RW15B-0]: pex: old IPv6 peer count 0, new peer count 0, added 0, dropped 0
+     +rw15d-a: purging peer ADDR because its is_disconnecting_ flag is set
+     +rw15d-a: removing bad peer ADDR
+     +ADDR: in tr_peerIo destructor
+     +ADDR: in tr_peerIo destructor
+     @@ -5 +11,0 @@
+     -ADDR: in tr_peerIo destructor
+SessionTest_rw15e_bandwidth_done_signal_before_reconnect_close: HEAD-ONLY decision lines h1/h2 6/4; seq-equal run1 vs run2 False; bandwidth lines 251/246
+SessionTest_rw15e_bandwidth_upkeep_per_torrent_in_list_order: HEAD-ONLY decision lines h1/h2 5/7; seq-equal run1 vs run2 False; bandwidth lines 563/556
+SessionTest_rw15e_rechoke_per_torrent_interleave: HEAD-ONLY decision lines h1/h2 7/11; seq-equal run1 vs run2 False; bandwidth lines 572/594
+SessionTest_rw15e_rechoke_seed_limit_stop_before_choke: HEAD-ONLY decision lines h1/h2 9/3; seq-equal run1 vs run2 False; bandwidth lines 258/244
+SessionTest_rw15e_reconnect_close_before_new_connections: HEAD-ONLY decision lines h1/h2 7/9; seq-equal run1 vs run2 False; bandwidth lines 255/244
+== filter peer_mgr: tests base 43 head 43
+PeerMgrWishlistTest_doesNotRequestBlockAfterBlockCompleted: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_doesNotRequestPieceAfterPieceCompleted: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_doesNotRequestPiecesThatAreNotWanted: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_doesNotRequestPiecesThatClientHas: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_doesNotRequestSameBlockTwice: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_doesNotRequestTooManyBlocks: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_gotBadPieceResetsPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_gotBitfieldIncrementsReplication: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_gotBlockResortsPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_gotChokeResetsRequestedBlocks: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_gotHaveAllDoesNotAffectOrder: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_gotHaveIncrementsReplication: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_gotRejectResetsBlock: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_gotRejectResortsPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_onlyRequestBlocksThePeerHas: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_peerDisconnectDecrementsReplication: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_prefersHighPriorityPieces: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_prefersNearlyCompletePieces: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_prefersRarerPieces: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_sentCancelResetsBlocks: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_sentRequestsResortsPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_sequentialDownload: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_sequentialDownloadFromPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_sequentialDownloadFromPieceResortsCandidates: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAdd: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAddHad: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_setFileWantedUpdatesCandidateListRemove: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_settingPriorityResortsCandidates: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_settingSequentialDownloadResortsCandidates: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrent: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentDeselected2ConsecutivePieces: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentDeselectedPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentGot2ConsectutiveBadPieces: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentGotBadPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentGotBadPieceSurroundingCompleted: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentPartiallyCompleted: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentPartiallyCompletedPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentPartiallyWanted: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentPreviouslyCompletedPieceCorrupted: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentSelected2ConsecutivePieces: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+PeerMgrWishlistTest_unalignedTorrentSelectedPiece: decision lines b1/b2/h1/h2 0/0/0/0; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 0/0/0/0; bandwidth distinct-template sets equal True
+SessionTest_a11_bug02_known_peer_from_count_after_prune: decision lines b1/b2/h1/h2 1/1/1/1; noise(run1 vs run2) base False head False; base==head ordered: run1 True run2 True; bandwidth lines b1/b2/h1/h2 12/6/12/6; bandwidth distinct-template sets equal True
+
+== STREAM comparison, rw15a..rw15d (common) tests concatenated in run order (cross-test teardown bleed removed)
+('base', 1): decision lines 68
+('base', 2): decision lines 69
+('head', 1): decision lines 68
+('head', 2): decision lines 68
+('base', 1) vs ('base', 2): ordered-equal False; category-count-equal False
+('head', 1) vs ('head', 2): ordered-equal True; category-count-equal True
+('base', 1) vs ('head', 1): ordered-equal False; category-count-equal True
+('base', 2) vs ('head', 2): ordered-equal False; category-count-equal False
+('base', 1) vs ('head', 2): ordered-equal False; category-count-equal True
+('base', 2) vs ('head', 1): ordered-equal False; category-count-equal False
+categories (base1 / base2 / head1 / head2):
+  20/21/20/20  ADDR: in tr_peerIo destructor
+  17/17/17/17  ip_cache.rs: Couldn't obtain source IPvN address: Network is unreachable (N)
+  1/1/1/1  rwNb-c: ADDR [-RWNB-N]: got Choke
+  2/2/2/2  rwNb-c: ADDR [-RWNB-N]: got Unchoke
+  1/1/1/1  rwNb-c: ADDR [-RWNB-N]: got peer msg 'choke' (N) with payload len N
+  2/2/2/2  rwNb-c: ADDR [-RWNB-N]: got peer msg 'unchoke' (N) with payload len N
+  1/1/1/1  rwNb-c: ADDR [-RWNB-N]: sending 'unchoke'
+  1/1/1/1  rwNb-d: ADDR [-RWNB-N]: got Unchoke
+  1/1/1/1  rwNb-d: ADDR [-RWNB-N]: got peer msg 'unchoke' (N) with payload len N
+  2/2/2/2  rwNb-e: purging peer ADDR because its is_disconnecting_ flag is set
+  2/2/2/2  rwNb-e: removing bad peer ADDR
+  1/1/1/1  rwNb-f: ADDR [-RWNB-N]: msgs->ut_pex is N
+  2/2/2/2  rwNb-f: ADDR [-RWNB-N]: pex: old IPvN peer count N, new peer count N, added N, dropped N
+  1/1/1/1  rwNc-a: ADDR [-RWNB-N]: got Unchoke
+  1/1/1/1  rwNc-a: ADDR [-RWNB-N]: got peer msg 'unchoke' (N) with payload len N
+  1/1/1/1  rwNc-b: ADDR [-RWNB-N]: got Unchoke
+  1/1/1/1  rwNc-b: ADDR [-RWNB-N]: got peer msg 'unchoke' (N) with payload len N
+  2/2/2/2  rwNd-a: ADDR [-RWNB-N]: msgs->ut_pex is N
+  4/4/4/4  rwNd-a: ADDR [-RWNB-N]: pex: old IPvN peer count N, new peer count N, added N, dropped N
+  1/1/1/1  rwNd-a: purging peer ADDR because its is_disconnecting_ flag is set
+  1/1/1/1  rwNd-a: removing bad peer ADDR
+  1/1/1/1  rwNd-b: ADDR [-RWNB-N]: got Unchoke
+  1/1/1/1  rwNd-b: ADDR [-RWNB-N]: got peer msg 'unchoke' (N) with payload len N
+  1/1/1/1  rwNd-c: ADDR [-RWNB-N]: sending 'unchoke'
+bandwidth line classes (timer driven, counts vary with wall clock): 
+  792/792/789/788  bandwidth.rs: N peers to go round-robin for download
+  792/791/788/790  bandwidth.rs: N peers to go round-robin for upload
+  1108/1106/1103/1096  bandwidth.rs: peer #I of N used B bytes in this pass
+without destructor lines: ('base', 1) vs ('base', 2) ordered-equal True
+without destructor lines: ('head', 1) vs ('head', 2) ordered-equal True
+without destructor lines: ('base', 1) vs ('head', 1) ordered-equal True
+without destructor lines: ('base', 2) vs ('head', 2) ordered-equal True
