@@ -1,0 +1,27 @@
+ Network swa_net Creating 
+ Network swa_net Created 
+ Volume swa_cfg Creating 
+ Volume swa_cfg Created 
+ Volume swa_dl Creating 
+ Volume swa_dl Created 
+ Container A85-B54-tracker Creating 
+ Container A85-B54-daemon Creating 
+ Container A85-B54-driver Creating 
+ Container A85-B54-tracker Created 
+ Container A85-B54-driver Created 
+ Container A85-B54-daemon Created 
+ Container A85-B54-tracker Starting 
+ Container A85-B54-driver Starting 
+ Container A85-B54-daemon Starting 
+ Container A85-B54-driver Started 
+ Container A85-B54-tracker Started 
+ Container A85-B54-daemon Started 
+default route via tracker (192.168.148.3) installed
+prepared: seeding, tracker saw announce, hash cc9f1bdb33372e1cb3207502ba59c0ef82efc4eb
+session_close sent
+BUG-54 case (d) [rust]: daemon close took 10.36 s (exit code 0), bound < 13 s: PASS
+rc=0
+--- further runs (tools/bug54/run.sh, load average about 15, Docker VM, arm64) ---
+BUG-54 case (d) [ref]: daemon close took 15.88 s (exit code 0), bound < 13 s: FAIL   (C++ 4.1.4, original defect UB-session-553)
+BUG-54 case (d) [rust]: daemon close took 11.31 s (exit code 0), bound < 13 s: PASS
+BUG-54 case (d) [ref]: daemon close took 15.73 s (exit code 0), bound < 13 s: FAIL

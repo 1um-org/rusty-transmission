@@ -1,0 +1,41 @@
+# BUG-54 case (d) repro (A85): one tracker, one daemon under test, one long-lived driver, all on an internal network.
+# Run through tools/bug54/run.sh (project swa, container names A85-B54-*). Local only; nothing leaves the network.
+name: swa
+services:
+  tracker:
+    image: rusty-transmission/reference:4.1.4
+    container_name: A85-B54-tracker
+    entrypoint: ["python3", "/swarm/tracker.py"]
+    networks: [net]
+    stop_grace_period: 3s
+    volumes:
+      - ../swarm:/swarm:ro
+  daemon:
+    image: ${DAEMON_IMAGE}
+    container_name: A85-B54-daemon
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /cfg && cp /swarm/settings.json /cfg/settings.json && exec /usr/local/bin/transmission-daemon -f -g /cfg --log-level=info"]
+    networks: [net]
+    stop_grace_period: 40s
+    volumes:
+      - cfg:/cfg
+      - dl:/dl
+      - ../../docker/swarm/settings.json:/swarm/settings.json:ro
+  driver:
+    image: rusty-transmission/reference:4.1.4
+    container_name: A85-B54-driver
+    entrypoint: ["sleep", "3600"]
+    networks: [net]
+    working_dir: /work
+    environment:
+      PYTHONPATH: /swarm
+    volumes:
+      - ../swarm:/swarm:ro
+      - ./driver.py:/bug54/driver.py:ro
+      - dl:/dl
+networks:
+  net:
+    internal: true
+volumes:
+  cfg:
+  dl:
