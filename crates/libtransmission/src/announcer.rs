@@ -674,25 +674,12 @@ impl Drop for tr_announcer_impl {
 //|     void startShutdown() override
 //|     {
 impl tr_announcer_impl {
-    // [gap: Rust-only] RW-20 rest (B79): an outermost entry (see CompletionGate): pointer form, as the root and the tests call
-    // it; one scoped `&mut` for the body, then the drain with no borrow live
-    /// # Safety
-    /// `this` is the live announcer and no reference to it is live.
-    // SAFETY: the contract is documented above
-    pub unsafe fn startShutdown(this: *mut Self) {
-        // SAFETY: per the contract no other reference to the announcer is live; this one is last used before the drain
-        let me = unsafe { &mut *this };
-        let gate = me.gate_.clone();
-        {
-            let _busy = gate.enter();
+    pub fn startShutdown(&mut self) {
 //|         is_shutting_down_ = true;
-            me.is_shutting_down_ = true;
+        self.is_shutting_down_ = true;
 //|         flushCloseMessages();
-            me.flushCloseMessages();
-        }
+        self.flushCloseMessages();
 //|     }
-        // SAFETY: as above; the borrow `me` is not used again
-        unsafe { Self::drain(this, &gate) };
     } }
 // [gap: Rust-only] RW-20 rest (B79, D-691 as ruled by COORD 79: no timer, no event-loop turn): a transport completion that
 // arrives while a `&mut tr_announcer_impl` is live (the HTTP completion that DEV web.610 runs inline inside `announce` /
@@ -1076,8 +1063,8 @@ impl tr_announcer for tr_announcer_root {
         self.inner.as_ptr()
     }
     fn startShutdown(&self) {
-        // SAFETY: inner is the live announcer and no reference to it is live here (the session calls this from its close path, outside every announcer method); the entry takes the root pointer
-        unsafe { tr_announcer_impl::startShutdown(self.inner.as_ptr()) }
+        // SAFETY: inner is the live announcer and no reference to it is live here (the session calls this from its close path, outside every announcer method)
+        unsafe { (*self.inner.as_ptr()).startShutdown() }
     }
     fn upkeep(&self) {
         // SAFETY: inner is the live announcer and no reference to it is live here (called from the session, outside every announcer method); the entry takes the root pointer

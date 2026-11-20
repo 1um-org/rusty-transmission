@@ -16,11 +16,13 @@ Base 82f22f91; branch B79-RW20 (step 1 commit 5da8dda6: design revised after rev
   pointer (`self_ptr_`, the `Box::into_raw` pointer; a pointer derived from `&mut self` would die with the borrow) and the
   gate; they call `onAnnounceDone_gated`/`onScrapeDone_gated` (742/754), which queue while the gate is busy and otherwise
   run the entry at once (the upstream point). `drain` (766) runs queued completions oldest first while depth is 0.
-- **Outermost entries** keep their names and `*mut Self` first parameter, so no existing test line changes (D-697):
-  `startShutdown` (682), `onAnnounceDone` (2515), `onScrapeDone` (3101), `upkeep` (3693). Each makes one scoped `&mut`,
-  calls the `&mut self` body under a gate scope, delivers with no borrow live, then drains. `upkeep` keeps A:1611-1627 in
-  order: lock, flush, walk (one `&mut`, one gate scope), drain, `announcer_udp_.upkeep()` with no announcer borrow live
-  (UDP completions inline, as upstream), lock dropped last.
+- **Outermost entries** `onAnnounceDone`, `onScrapeDone` and `upkeep` keep their names and `*mut Self` first parameter, so no
+  existing test line changes for them (D-697). Each makes one scoped `&mut`, calls the `&mut self` body under a gate scope,
+  delivers with no borrow live, then drains. `upkeep` keeps A:1611-1627 in order: lock, flush, walk (one `&mut`, one gate
+  scope), drain, `announcer_udp_.upkeep()` with no announcer borrow live (UDP completions inline, as upstream), lock dropped
+  last. `startShutdown` is NOT one of them (review B79-R3): it is `pub fn startShutdown(&mut self)` (announcer.rs:677), no
+  gate scope and no drain; the root calls it through its one `unsafe { (*self.inner.as_ptr()).startShutdown() }`
+  (announcer.rs:1078, SAFETY comment above it).
 - **Finding 1**: `publish_helpers::has_callback` (session → root → impl lookup) and `dispatch` are gone. The helpers take
   `&mut tr_tracker_events { has_callback, list }`; `has_callback` comes from the same `torrents_` entry as the tier. The
   Peers/Counts debug logs stay inside `if has_callback`, as upstream. Audit: no `torrent_announcer_of`/`_ptr`/
@@ -37,14 +39,21 @@ Base 82f22f91; branch B79-RW20 (step 1 commit 5da8dda6: design revised after rev
 
 ## Raw receivers left (file:line, home)
 
-The four outermost entries above (announcer.rs:682, 2515, 3101, 3693) keep `this: *mut Self`: the timer closure
-(announcer.rs:632) and the transport closures hold the announcer pointer, as upstream's lambdas hold `this`/`announcer`,
-and the existing tests call these four by that shape (announcer_test.rs:614, 624, 840, 843; rw20b_regress.rs:48; rw20c
-helpers). Their bodies hold only the scoped borrow, the gate and the drain. The internal steps `onAnnounceDone_now` (2530),
-`onScrapeDone_now` (3117), `drain` (766), `deliver` (786), `*_gated` (742, 754) are `unsafe fn` over the same pointer.
-Home: RW-19 (session-owned announcer handle; once the session hands out the announcer through a safe owner, the entries
-become methods on that owner and the tests move with it). Not left: any raw walk, raw tier/tracker lookup, or
-session → root → impl lookup under `&mut self`.
+`upkeep` (announcer.rs:3680), `onAnnounceDone` (2502) and `onScrapeDone` (3088) stay `unsafe fn` entries over `this: *mut Self`
+BY NECESSITY (review B79-R3): a completion re-enters the announcer inline at the upstream point (UDP upkeep, a transport
+callback), so a protected `&mut self` cannot span the call that delivers it; the gate (`*_gated`, 742, 754) decides at the
+moment of arrival whether the entry may run. The timer closure (announcer.rs:632) and the transport closures hold the
+announcer pointer, as upstream's lambdas hold `this`/`announcer`, and the existing tests call these entries by that shape
+(announcer_test.rs:614, 624; rw20b_regress.rs:48; rw20c helpers). The internal steps `onAnnounceDone_now`, `onScrapeDone_now`,
+`drain` (766), `deliver` (786), `*_gated` (742, 754) are `unsafe fn` over the same pointer. Home: RW-19 (session-owned
+announcer handle). Not left: any raw walk, raw tier/tracker lookup, or session -> root -> impl lookup under `&mut self`.
+
+Gate coverage of the root: the root's add/start/stop/reset/remove run WITHOUT a gate guard (design §4 said otherwise); none of
+them reaches a transport (add/start/stop/reset/remove only queue or update state; the stop message is sent by
+`flushCloseMessages` from `startShutdown` or by the upkeep). `startShutdown` now runs without a gate scope as well; a
+transport completion that DEV web.610 would run inline inside its `flushCloseMessages` is not queued there. No test covers
+the DEV web.610 inline HTTP completion end to end (tracker URLs are validated on add, so a failing inline completion cannot
+be produced through the public API).
 
 ## Sentences for paperwork (do not edit the record files here)
 
@@ -55,7 +64,7 @@ session → root → impl lookup under `&mut self`.
 - DEV announcer.660, qualify "no event-order change" as: "no event-order change, except that a torrent callback that
   re-enters the announcer sees the tier after the update (upstream: before); the delivery is done by
   `tr_announcer_impl::deliver` right after the body returns."
-- DEV announcer.600 (raw receiver): no method carries it any more; the four outermost entries are `[gap: Rust-only]` with
+- DEV announcer.600 (raw receiver): no method carries it any more; the three outermost entries (upkeep, onAnnounceDone, onScrapeDone) are `[gap: Rust-only]` with
   the reason above. Paperwork retires or rewords the row.
 - DECISIONS (COORD): the no-timer reading of D-691 (accepted by COORD 79).
 
@@ -71,6 +80,8 @@ post-change 7b `rw20c_gate_fifo_and_outermost_drain`, 7c `rw20c_callback_removes
 | file:line | old | new | reason |
 |---|---|---|---|
 | (none in step 2) | | | the goldens of step 1 pass unchanged |
+| tests/announcer_test.rs:840 | `tr_announcer_impl::startShutdown(announcer);` | `(*announcer).startShutdown();` | call form only (startShutdown is a `&mut self` method, review B79-R3); same call, same assertions |
+| tests/announcer_test.rs:843 | `tr_announcer_impl::startShutdown(announcer);` | `(*announcer).startShutdown();` | call form only, as :840 |
 
 ## Runs (dev container, warm target/linux)
 
@@ -101,7 +112,7 @@ Nothing moved into a macro or a safe helper: the removed unsafe are raw receiver
 re-derivations, dispatch, has_callback). Diff of announcer.rs (keywords outside comments; a rewritten line counts on both
 sides): 50 removed, 39 added. The added ones are the entries' scoped borrows, the gate's `unsafe fn`s (`*_gated`, `drain`,
 `deliver`, `*_now`), the session/torrent-list reads and the UDP calls that remain, each with its own SAFETY line. That is above design §7's estimate (about 8-12 added,
-82 → about 45): §7 assumed the entries become `&mut self` and the call shapes of the tests change; under D-697 the four
+82 → about 45): §7 assumed the entries become `&mut self` and the call shapes of the tests change; under D-697 the three
 entries keep the pointer form and their internal steps stay `unsafe fn`.
 
 ## Timer and event API calls used
