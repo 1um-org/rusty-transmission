@@ -532,3 +532,17 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `crates/libtransmission/src/session_thread.rs` (`drop`), `crates/libtransmission/src/tests/bug84_regress.rs` (new), `crates/libtransmission/src/tests/mod.rs`.
 - Fix: release the guard right after the `wait_for` and before the loopexit and the join (DEV session_thread.013, UPSTREAM_BUGS BUG-84). Test `SessionThreadTest_bug84DropDoesNotDeadlockPastDeadline` (a queued callback holds the loop past the deadline; fails by a bounded timeout before the fix, passes after; about 6 s).
 - Status: done in C77.
+
+### BUG-86 torrent read after a client callback removed it (use after free; D-19027)
+- What: a client callback run synchronously on the session thread (ratio/idle limit, completeness) may call tr_torrentRemove, which frees the torrent at once (torrent.cc:780-789 -> session-thread.cc:214-222 -> freeTorrent, torrent.cc:584-602); the caller then reads the freed torrent. Sites: torrent.rs `stop_if_seed_limit_reached` (`is_stopping_` after onRatioLimitHit/onIdleLimitHit; upstream torrent.cc:488), `recheck_completeness_queued` tail after onTorrentCompletenessChanged (`set_dirty`, `mark_changed`, ...; upstream torrent.cc:1857ff), `emit_pending_signals` for callers other than bandwidth_pulse (e.g. peer_mgr.rs:3155). RW-15e closed the peer_mgr reads (re-resolve by id).
+- Where: `crates/libtransmission/src/torrent.rs`, `crates/libtransmission/src/tests/bug86_regress.rs` (new), `crates/libtransmission/src/tests/mod.rs`, `docs/audit/batches/A85/BUG-86-fixer-note.md`.
+- Fix: each site re-resolves the torrent by id after the callback and returns when it is gone. Test: ratio, idle and completeness callbacks (and set_download_dir, idle pulse) that call tr_torrentRemove, run by `scripts/asan.sh` in the Linux container only (D-19004): heap-use-after-free before, clean after.
+- High · torrent tests, ASan · RW-15e · n · sonnet · S
+- Status: done (A85, D-8910): torrent part fixed, commits cc44e23a + 6b34de3d, evidence asan-A85-BUG86-before/after(2).log. Rests: init path (`tr_torrentNew` owns a Box) -> RW-19; `&mut self` across a removing callback in `set_files_wanted__2_queued`, compat wrappers `recheck_completeness` / `do_idle_work`, `tr_torrentSetFileDLs` -> RW-19 / BUG-55a; rpcimpl callers -> BUG-86b.
+
+### BUG-86b rpcimpl continues on a torrent freed by a completeness callback (proposed, D-8911)
+- What: `rpcimpl.rs:962`, `:1097`, `:1128`: after `set_files_wanted_queued` (completeness callback) or the gated `set_file_dls` plus `emit_pending_signals(tor)`, `apply()` keeps using the same torrent pointer; a callback that calls tr_torrentRemove leaves it reading a freed torrent (same upstream defect as BUG-86, UB-torrent-001).
+- Where: `crates/libtransmission/src/rpcimpl.rs`; test in `tests/bug86_regress.rs` (container ASan only, D-19004).
+- Fix idea: re-resolve the torrent by id after each gated call and stop applying when it is gone. Needs an OWNER ruling on the per-torrent RPC result (success or an error).
+- Medium · rpcimpl tests, GRPC, ASan · BUG-86 · n · sonnet · S
+- Status: proposed (not scheduled; OWNER to rule).

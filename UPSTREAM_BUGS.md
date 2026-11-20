@@ -1113,3 +1113,12 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - why-bug: a negative speed limit is meaningless and should be rejected as an invalid argument; instead it becomes a huge limit.
 - translated-as: faithful behaviour (parity kept, BUG-85, D-19014). Above i64::MAX the Rust port reads back 0 where the reference reads 18446744073709552, by DEV variant_json.017 (kept). Evidence: ci-logs/A78-BUG85-reference.log.
 - status: confirmed-upstream
+
+## UB-torrent-001
+- upstream: libtransmission/torrent.cc:488, :1857ff; libtransmission/peer-mgr.cc:2215, 2565-2569
+- rust: crates/libtransmission/src/torrent.rs (stop_if_seed_limit_reached, recheck_completeness_queued and callers; tests::bug86_regress); crates/libtransmission/src/peer_mgr.rs (rechoke_pulse, bandwidth_pulse, RW-15e)
+- kind: memory
+- what: a ratio-limit, idle-limit or completeness callback that calls tr_torrentRemove frees the torrent synchronously (run_in_session_thread runs inline on the session thread, session-thread.cc:214-222); torrent.cc then reads is_stopping_ and sets dirty on the freed torrent, and peer-mgr.cc reads tor->is_running() and keeps iterating torrents_ whose by_hash_ vector was erased from (torrents.cc:86-87).
+- why-bug: use after free and iterator invalidation.
+- translated-as: the port re-resolves the torrent by id after each callback and returns when it is gone (RW-15e peer_mgr part with an id snapshot, D-8820; BUG-86 torrent part, D-8910). Differs from upstream only in the UB case.
+- status: fixed in port (BUG-86) for the torrent part; peer_mgr part fixed in RW-15e; open remainder: rpcimpl.rs set_files_wanted_queued callers (BUG-86b proposed, D-8911)
