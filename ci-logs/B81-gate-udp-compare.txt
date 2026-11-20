@@ -1,0 +1,59 @@
+# B81 gate: ut_udp comparison (head = B81 after HK-27 merge 8c5566f3, debug daemon, KINDS=rs UT_PREFIX=swb-ut, default options, 3 serial runs per mode)
+# Rows = +/- lines of difflib on the normalised event lines (ut_udp_compare.py, B79 method). Each cell is a count of rows.
+
+## (a) head vs head (r1-r2, r1-r3, r2-r3)
+mode | r1-r2 | r1-r3 | r2-r3
+normal | 0 | 0 | 0
+slow-announce_20 | 0 | 0 | 0
+slow-announce_35 | 0 | 0 | 0
+slow-announce_50 | 0 | 0 | 0
+slow-connect_25 | 2 | 0 | 2
+slow-connect_35 | 0 | 0 | 0
+drop-connect_1 | 0 | 0 | 0
+late-connid_5 | 0 | 0 | 0
+error | 0 | 0 | 0
+conn-trailing | 0 | 0 | 0
+other-port | 0 | 0 | 0
+
+## (b) head vs HK-27 rs base (v2 runs, port 18ad6163 code, before C61; pairs r1, r2, r3)
+mode | r1 | r2 | r3
+normal | 0 | 0 | 0
+slow-announce_20 | 0 | 0 | 0
+slow-announce_35 | 0 | 0 | 0
+slow-announce_50 | 0 | 0 | 0
+slow-connect_25 | 0 | 2 | 0
+slow-connect_35 | 0 | 0 | 0
+drop-connect_1 | 0 | 0 | 0
+late-connid_5 | 0 | 0 | 0
+error | 0 | 0 | 0
+conn-trailing | 0 | 0 | 0
+other-port | 0 | 0 | 0
+
+## (c) head vs ref (reference daemon; pairs r1, r2, r3) next to the HK-27 v2 rs-vs-ref figures (note)
+mode | head-vs-ref r1 | r2 | r3 | HK-27 note v2 rs-vs-ref (r1/r2/r3)
+normal | 4 | 4 | 4 | 4/4/4
+slow-announce_20 | 4 | 4 | 6 | 4/4/6
+slow-announce_35 | 20 | 20 | 20 | 20/20/20
+slow-announce_50 | 18 | 18 | 14 | 18/18/14
+slow-connect_25 | 4 | 6 | 4 | 4/4/4
+slow-connect_35 | 19 | 19 | 19 | 19/19/19
+drop-connect_1 | 16 | 16 | 16 | 16/16/16
+late-connid_5 | 4 | 4 | 4 | 4/4/4
+error | 4 | 8 | 4 | 4/8/4
+conn-trailing | 16 | 16 | 16 | 16/16/16
+other-port | 4 | 4 | 4 | 4/4/4
+
+## Tracker request multiset (proxy, not the B79 sig.py method: ut/sig.py is not in this tree)
+Multiset = Counter of normalised 'live ...' lines (CONNECT, ANNOUNCE with event/len/connid_ok, SCRAPE, and the reply action/bytes), timestamps, tid, peer tuple and port masked. 'same' = all six logs (head r1-r3, ref r1-r3) give one identical multiset.
+mode | head-vs-ref multiset | head r1-r3 identical to each other | ref r1-r3 identical to each other
+normal | same | yes | yes
+slow-announce_20 | same | yes | yes
+slow-announce_35 | differs (0/9 head-ref run pairs equal) | yes | yes
+slow-announce_50 | differs (0/9 head-ref run pairs equal) | yes | yes
+slow-connect_25 | same | yes | yes
+slow-connect_35 | differs (0/9 head-ref run pairs equal) | yes | yes
+drop-connect_1 | differs (0/9 head-ref run pairs equal) | yes | yes
+late-connid_5 | same | yes | yes
+error | same | yes | yes
+conn-trailing | differs (0/9 head-ref run pairs equal) | yes | yes
+other-port | same | yes | yes

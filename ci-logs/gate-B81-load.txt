@@ -27,3 +27,5 @@ GS helper: from 12:20 no further wait (30-min cap used at first start, load stay
 13:31 ASan2 pre-start check (heavyB4 slot taken; wait cap 30 min): 13:31  up 80 days, 17 mins, 3 users, load averages: 20.38 19.75 30.61
 13:34 ASan2 start (heavyB4; load 15.23 at 13:34): 13:34  up 80 days, 19 mins, 3 users, load averages: 14.83 18.38 28.54
 13:37 ASan2 end (rc 0, 174 groups, build step fresh: libtransmission binaries built 13:28 after merge sources 12:07; tr-libevent-sys rebuilt 13:34): 13:37  up 80 days, 22 mins, 3 users, load averages: 21.11 20.43 27.42
+B81 gate UDP start 14:22 14:22  up 80 days,  1:07, 3 users, load averages: 2.17 2.41 3.78  (heavy slot heavyB4 taken for the whole UDP series; load below 20, no wait)
+B81 gate UDP end 15:14 15:14  up 80 days, 2 hrs, 3 users, load averages: 21.19 21.27 17.23  (33 runs, rc 0 each run; the one stray normal run r4 was deleted, not in the table)
