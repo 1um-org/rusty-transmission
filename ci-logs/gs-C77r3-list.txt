@@ -1,0 +1,52 @@
+limit-ref-seed narrowing: ref1 seeds with an upload limit (4000 kB/s) to rs1 and rs2
+limit-rs-rs    narrowing: rs1 seeds with an upload limit (4000 kB/s) to rs2 only
+limit-rs-rs-light narrowing: as limit-rs-rs but the driver polls only progress fields (no rates, no peers)
+limit-rs-seed  narrowing: rs1 seeds with an upload limit (4000 kB/s) to ref1 and ref2
+mixed          one seeder of each kind (rs1, ref1), one leecher of each kind (rs2, ref2); seeders upload-limited so that both deliver pieces to both leechers
+mixed-nolimit  as mixed but without the seeders' upload limit (works around F-U5-1); both seeders must still deliver to both leechers (observed through bytes_to_client sampled every 0.2 s)
+ref-to-ref     control: reference seeds, reference leeches
+ref-to-rs      reference seeds, Rust leeches (TCP, HTTP tracker)
+rs-to-ref      Rust seeds, reference leeches (TCP, HTTP tracker)
+rs-to-rs       control: Rust seeds, Rust leeches
+tracker-smoke  smoke test of the tracker itself: 1 MiB over a udp:// announce URL and over the non-compact HTTP endpoint, every daemon kind on both sides (not part of the U5 pass list)
+tracker-smoke-utp as tracker-smoke but with uTP enabled on every daemon (the UDP tracker answer is the point)
+u7-dht-daemons-only U7 DHT, literal variant: no lab, the daemons bootstrap from each other only (ref1>ref2, then rs1>rs2): libtransmission never announces with fewer than 9 nodes, so no peer is found (same for both implementations)
+u7-dht-ref-to-ref U7 DHT control: reference seeds, reference leeches; local DHT lab
+u7-dht-ref-to-rs U7 DHT: reference seeds, Rust leeches; no tracker; local DHT lab
+u7-dht-rs-to-ref U7 DHT: Rust seeds, reference leeches; no tracker; DHT bootstrapped from the local dhtlab nodes
+u7-dht-rs-to-rs U7 DHT control: Rust seeds, Rust leeches; local DHT lab
+u7-enc-control U7 encryption control: the same 3x3 modes, leecher dials; ref1>ref2 and rs1>rs2 concurrently
+u7-enc-control-seeddial U7 encryption control: as u7-enc-control but the seeder dials out
+u7-enc-mixed   U7 encryption: 3x3 modes (seeder x leecher), leecher dials; rs1>ref1 and ref2>rs2 concurrently; allowed-initiator vs required-responder must not connect
+u7-enc-mixed-seeddial U7 encryption: as u7-enc-mixed but the seeder dials out (allowed-initiator seeder vs required leecher must not connect)
+u7-lpd-ref-to-ref U7 LPD control: reference seeds, reference leeches
+u7-lpd-ref-to-rs U7 LPD: reference seeds, Rust leeches; no tracker, no DHT
+u7-lpd-rs-to-ref U7 LPD: Rust seeds, reference leeches; no tracker, no DHT; peers found by multicast on the bridge
+u7-lpd-rs-to-rs U7 LPD control: Rust seeds, Rust leeches
+u7-magnet-ref-to-ref U7 magnet control: reference seeds, reference leecher with only the magnet link
+u7-magnet-ref-to-rs U7 magnet: reference seeds, Rust leecher has only the magnet link (ut_metadata, TCP)
+u7-magnet-rs-to-ref U7 magnet: Rust seeds, reference leecher has only the magnet link (ut_metadata, TCP)
+u7-magnet-rs-to-rs U7 magnet control: Rust seeds, Rust leecher with only the magnet link
+u7-pex-ref-sends-rs-found U7 PEX: reference B tells Rust L about a Rust S (S=rs1, B=ref1, L=rs2)
+u7-pex-rs-found U7 PEX: Rust is the seeder S that is found only through PEX (S=rs1, B=ref1, L=ref2), and all-Rust (S=rs1, B=rs2, L=ref1)
+u7-pex-rs-receives U7 PEX: Rust is the PEX receiver L (S=ref1, B=ref2, L=rs1)
+u7-pex-rs-sends U7 PEX: Rust is the PEX source B (S=ref1, B=rs1, L=ref2); L learns S only through B
+u7-transport-control U7 transport control: the same 3x3, ref1>ref2 and rs1>rs2 concurrently
+u7-transport-mixed U7 transport: 3x3 (tcp, utp, both) seeder x leecher, rs1>ref1 and ref2>rs2 concurrently; same outcomes as the reference control
+u7-trk-ref-to-ref U7 trackers control: reference seeds, reference leeches
+u7-trk-ref-to-rs U7 trackers: reference seeds, Rust leeches; UDP (BEP 15), HTTP compact, HTTP non-compact
+u7-trk-rs-to-ref U7 trackers: Rust seeds, reference leeches; UDP (BEP 15), HTTP compact, HTTP non-compact
+u7-trk-rs-to-rs U7 trackers control: Rust seeds, Rust leeches
+u7-ws-control  U7 web seeds control: web seed + peer for reference<-reference and Rust<-Rust
+u7-ws-ref      U7 web seeds: reference leecher completes from the web seed alone and from web seed + Rust peer
+u7-ws-rs       U7 web seeds: Rust leecher completes from the web seed alone and from web seed + reference peer
+u8-blocklist   blocklist with the peer's address: not connected / dropped; disabled: connects; blocklist-size (U8)
+u8-move        torrent-set-location move true/false while seeding and downloading, Rust vs reference (U8)
+u8-queue       download-queue-size 1 with 3 torrents, queue-move-*, start-now, seed queue, Rust vs reference (U8)
+u8-queue-verify-race the original u8-queue add/start-all flow with no verification waits: invariants only, first-start order logged (HK-21b)
+u8-remove      torrent-remove with and without delete-local-data while downloading and seeding, Rust vs reference (U8)
+u8-rename      torrent-rename-path of a file and of the top dir, complete and partial, Rust vs reference (U8)
+u8-speed-down  download limits on the DUT: session, per torrent, alt-speed, bandwidth group; measured rate vs limit (U8)
+u8-speed-up    upload limits on the DUT: session, per torrent, alt-speed, bandwidth group; measured rate vs limit (U8)
+u8-verify      damage completed data on disk, torrent-verify, bad pieces re-downloaded from a peer, Rust vs reference (U8)
+u8-watch       daemon watch-dir: .torrent/.magnet/invalid/duplicate files, .added renaming, trash-original-torrent-files; needs a daemon restart (restart: always) (U8)
