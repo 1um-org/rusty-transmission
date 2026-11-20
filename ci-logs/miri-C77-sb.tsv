@@ -1,0 +1,51 @@
+tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_BUG43a_fireAfterOwnerMutCall	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_DISABLED_restartWithSameInterval	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_BUG16a_restartFromCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot	ignored
+tests::timer_test::TimerTest_RW31_dropLastFdWatchWhileLoopRunsCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_dropLastArmedTimerWhileLoopRunsCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_dropFromAnotherThreadWaitsForTheRunningCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_bridgeTiesFireInStartOrder	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_earlierDeadlineFiresFirst	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_DISABLED_singleShotStop	ignored
+tests::timer_test::TimerTest_RW31_setIntervalWhileRunningRearms	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_fdWatchLevelTriggeredDispatchAndDrop	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_repeatingAndSingleShotInterleave	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_sameIntervalFiresInStartOrder	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_staleQueueEntriesAreCompacted	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_stopAndRestartFromInsideOwnCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_canInstantiate	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_timerStartedOnAnotherThreadFiresOnTheLoopThread	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_timerArmedInCallbackUsesCurrentTime	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_stopThenRestart	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_destroyedTimersStop	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_singleShotCallsCallback	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_repeatingHonorsInterval	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_singleShotHonorsInterval	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_repeatingStop	unsupported: calling a function pointer through the FFI boundary
+tests::timer_test::TimerTest_repeatingCallsCallback	unsupported: calling a function pointer through the FFI boundary
+tests::lpd_test::LpdTest_DISABLED_CanAnnounceAndRead	ignored
+tests::lpd_test::LpdTest_DISABLED_canMultiAnnounce	ignored
+tests::lpd_test::LpdTest_DISABLED_DoesNotReannounceTooSoon	ignored
+tr_udp::p6_u13_tests::bug43b_event_add_failure_closes_and_resets_the_socket	clean
+tr_udp::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen	test-failed
+tr_udp::p6_u13_tests::bug43b_sendto_failed_message_names_the_given_errno	clean
+tr_udp::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen	unsupported: cannot receive from udp socket
+tr_udp::p6_u13_tests::socket_options_and_bind_wrappers_work_and_buffers_read_back	unsupported: setsockopt: option 0x8 is unsupported for level SOL_SOCKET
+tr_udp::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address	unsupported: cannot send to udp socket
+tr_udp::p6_u13_tests::sys_sendto_delivers_a_datagram_to_the_given_sockaddr_bytes	unsupported: cannot send to udp socket
+tr_udp::p6_u13_tests::sys_event_add_ignores_a_null_event_and_strerror_sv_names_the_errno	test-failed
+tests::lpd_test::LpdTest_HelloWorld	unsupported: fcntl: unsupported command 0x25
+tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen	unsupported: cannot receive from udp socket
+tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen	test-failed
+tr_lpd::p6_u13_tests::copy_sockaddr_copies_the_address_and_port	clean
+tr_lpd::p6_u13_tests::announce_message_round_trips_through_borrowed_parse	clean
+tr_lpd::p6_u13_tests::parse_rejects_truncated_and_accepts_empty_cookie	clean
+tr_lpd::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address	unsupported: cannot send to udp socket
+tr_lpd::p6_u13_tests::sys_event_add_ignores_a_null_event	clean
+tr_lpd::p6_u13_tests::sys_sendto_delivers_a_datagram_to_a_sockaddr_in	unsupported: cannot send to udp socket
+tr_lpd::p6_u13_tests::strerror_sv_names_the_errno	test-failed
+tr_lpd::p6_u13_tests::sys_setsockopt_and_bind_work_on_a_fresh_socket	unsupported: setsockopt: level 0x3039 is unsupported, only SOL_SOCKET and IPPROTO_IP are allowed
