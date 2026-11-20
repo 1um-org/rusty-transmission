@@ -21,6 +21,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### RS-03 peer-wire (review `peer-wire.md`)
 - Real enums (`ReadState`, `tr_preferred_transport`, socket type), boxed closures for Rust-to-Rust callback triples, `read_uint* -> Option`, std min/saturating, `peer_mse` no `Copy/Debug` on key material, `&'static str` log names, bandwidth/peer_io/peer_msgs DRY helpers, hot spots `parse_ltep_handshake`, `read_handshake`, `read_piece_data`; document `update_interest` as intentional (do not delete the call).
 - Low · GPe, GS · RW-13b, RW-12 · y · sonnet · M
+- Status (A85, D-8930): partial: ReadState, poll_event, read_u* Option, bandwidth/peer_msgs/peer_mse helpers, socket Type enum done; rests: tr_preferred_transport -> RS-05; set_callbacks closures and read_handshake -> track C handshake unit; Filter Copy drop (bug08_regress.rs:57, :70 .clone()) -> RS-03 rest in DC; &'static str log names -> log.rs unit; process_peer_message split and remaining DRY -> proposed RS-03b.
 
 ### RS-04 torrent (review `torrent.md`)
 - Enums for verify state, ctor mode, priority, idle/ratio limits, completeness; `Option` sentinels; `Result` out-params; slices; queue move helper with direction (S6); one log macro (S7); setters helper (S4); merge duplicate pairs (S5); `mem::take`; tests fixture helpers (S11). Hot spots `stats`, `start`, `activity`, `renameTorrentFileString`, `on_tracker_response`, `recheck_completeness`, `set_location_in_session_thread`, `set_download_dir`.
