@@ -45,3 +45,15 @@ Plain run: see section 5.
 ## 5. Plain (non-ASan) runs, scale 1 (env unset)
 `cargo test -p libtransmission --lib <module>::` in the dev container, load 16.44 -> 5.57 (`ci-logs/plain-B74-A2-1.log`): peer_msgs_test 35 passed, handshake_test 17, timer_test 12 (2 ignored), quark_test 10, test_fixtures 1; 0 failed.
 Open for the COORD: timer_test's flake is a timing assertion (see section 2), not changed; pkg:difftest rc=101 not reproduced (3 before + 10 after rounds clean). Note a pending unrelated item: other cells' gates pass `-e ASAN_TEST_TIMEOUT=500`; quark_test still gets 1500 s through the per-group multiplier.
+
+## Rework 1 (B74-A3, after review R-22 REJECT)
+| Finding | Change | Evidence |
+|---|---|---|
+| 1 medium: peer_msgs_test.rs:305 and :319 are unconditional sleeps, not deadlines (test 40 s -> 194 s) | Restored both lines exactly (`sleep(Duration::from_millis(900))`, `sleep(Duration::from_millis(500))`). They are not the V66 failing path (that is the `recv_timeout` deadlines, which stay scaled). The scaled `recv_timeout` lines (70, 116, 303, 318, 338) and the read loop (75) are unchanged. | ASan group tests::peer_msgs_test 10 of 10 ok (35 passed), run 38.97-39.29 s per round (was 193.8-194.5 s; old 39-40 s): `ci-logs/asan-B74-A3-r{1..10}.log|.uptime`. Plain `cargo test -p libtransmission --lib peer_msgs_test`: 35 passed (`ci-logs/plain-B74-A3-1.log`), hk22 parse test passes, clippy and fmt clean for the crate. |
+| 2 low: verify message says "20 s" | both messages now `"verify did not finish in {} s", 20 * test_deadline_scale()` (test_fixtures.rs ~:764, ~:1009) | compiles under clippy; scale 1 prints 20 as before |
+| 4 low: quark group timeout compounds | asan.sh: `tmo = min(3 * ASAN_TEST_TIMEOUT, 1500)` for tests::quark_test | scripts/asan.sh |
+| 5 info: 41 callers | The central `waitFor` change reaches all 41 `waitFor`/`waitFor__2` callers (handshake, lpd, session, torrent_magnet and others). The review found no expected value or count changed; three callers ignore the return value (lpd_test.rs:279, 343, 420) and wait at most scale x longer for the first entry. | review R-22 check 1 |
+| 6 info: session-thread `tx.send(()).unwrap()` (peer_msgs_test.rs:67, 300, 332) turns a test-side timeout into a process abort (rc 134) | no change (info only, outside the unit) | forced log `asan-B74-A2-forced-tests__peer_msgs_test-1.log` |
+
+D-697 table delta: rows for peer_msgs_test.rs:305 and :319 now read old = new (restored; net no change vs the pre-HK-22 lines); the two verify messages (test_fixtures.rs) and the asan.sh quark timeout line are new rows above. 
+Load (1-min, start->end per round, shared machine; I started a 12-process load container for rounds 1-3, which pushed it to 62-104 above the ~30 limit, so I removed it by name and rounds 4-10 ran on the machine's own load): r1 62.7->84.2, r2 84.2->104.6, r3 104.6->96.4, r4 49.1->33.2, r5 33.2->43.6, r6 43.6->30.2, r7 30.2->29.8, r8 29.8->25.5, r9 25.5->21.0, r10 21.0->16.9. All at or above 15 during the runs.

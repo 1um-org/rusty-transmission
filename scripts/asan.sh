@@ -126,7 +126,8 @@ test)
     idx=$(awk -F'\t' -v s="$sel" '$1 == s {print $2}' "$out/sel.tsv")
     : >"$f"; rc=0
     # HK-22: quark_test is CPU-bound (100000 benc parses; 25-35 s quiet, over 500 s at load 40+): 3x the per-process timeout
-    tmo="$ASAN_TEST_TIMEOUT"; [ "$n" != tests::quark_test ] || tmo=$((ASAN_TEST_TIMEOUT * 3))
+    tmo="$ASAN_TEST_TIMEOUT"
+    if [ "$n" = tests::quark_test ]; then tmo=$((ASAN_TEST_TIMEOUT * 3)); [ "$tmo" -le 1500 ] || tmo=1500; fi # capped: a raised ASAN_TEST_TIMEOUT cannot compound
     while IFS="$(printf '\t')" read -r dir exe; do
       [ -n "$exe" ] || continue
       (cd "$dir" && CARGO_MANIFEST_DIR="$dir" timeout "$tmo" "$exe" $flt) >>"$f" 2>&1; r=$?

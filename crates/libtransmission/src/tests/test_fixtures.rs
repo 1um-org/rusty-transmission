@@ -762,7 +762,7 @@ impl SessionTest {
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
         if !self.verified_cv_.wait_for(&mut verified_lock, seconds(20 * i64::from(test_deadline_scale())), stop_waiting) {
-            panic!("verify did not finish in 20 s");
+            panic!("verify did not finish in {} s", 20 * test_deadline_scale());
         }
 //|         return tor;
         return tor;
@@ -1006,7 +1006,7 @@ impl SessionTest {
         tr_torrentVerify(torr_mut(tor));
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
-        ASSERT_TRUE!(self.verified_cv_.wait_for(&mut verified_lock, seconds(20 * i64::from(test_deadline_scale())), stop_waiting); "verify did not finish in 20 s");
+        ASSERT_TRUE!(self.verified_cv_.wait_for(&mut verified_lock, seconds(20 * i64::from(test_deadline_scale())), stop_waiting); "verify did not finish in {} s", 20 * test_deadline_scale());
 //|     }
     }
 }

@@ -302,7 +302,7 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
     });
     rx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("peer msgs created on the session thread");
     (&ours).write_all(wire).unwrap();
-    std::thread::sleep(test_deadline(std::time::Duration::from_millis(900)));
+    std::thread::sleep(std::time::Duration::from_millis(900));
     if !matches!(post, Rw13aAct::None) {
         // the post step runs on the session thread; its bytes are flushed by the event loop before the peer is dropped
         let (ptx, prx) = mpsc::channel::<()>();
@@ -316,7 +316,7 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
             ptx.send(()).unwrap();
         });
         prx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("post step ran");
-        std::thread::sleep(test_deadline(std::time::Duration::from_millis(500)));
+        std::thread::sleep(std::time::Duration::from_millis(500));
     }
 
     let (otx, orx) = mpsc::channel::<(usize, bool, bool)>();
