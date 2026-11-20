@@ -1,0 +1,17 @@
+== devcheck
+error: package(s) `devcheck` not found in workspace `/w`
+rc=101
+== line-check
+OK crates/libtransmission/src/torrent.rs (2 sections, 4171 lines)
+rc=0
+== fmt
+rc=0
+== devcheck (python3 -I tools/devcheck/devcheck.py, as scripts/ci-inner.sh; 'cargo run -p devcheck' is not a package)
+checked 1812 DEV rows, 289 WITHDRAWN, active 1523, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+rc=0
