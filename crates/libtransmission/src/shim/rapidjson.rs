@@ -32,92 +32,1330 @@
 
 #![allow(nonstandard_style)]
 
+//@ upstream: third-party/rapidjson/include/rapidjson/rapidjson.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_RAPIDJSON_H_
+//| #define RAPIDJSON_RAPIDJSON_H_
+//|
+//| /*!\file rapidjson.h
+//|     \brief common definitions and configuration
+//|
+//|     \see RAPIDJSON_CONFIG
+//|  */
+//|
+//| /*! \defgroup RAPIDJSON_CONFIG RapidJSON configuration
+//|     \brief Configuration macros for library features
+//|
+//|     Some RapidJSON features are configurable to adapt the library to a wide
+//|     variety of platforms, environments and usage scenarios.  Most of the
+//|     features can be configured in terms of overridden or predefined
+//|     preprocessor macros at compile-time.
+//|
+//|     Some additional customization is available in the \ref RAPIDJSON_ERRORS APIs.
+//|
+//|     \note These macros should be given on the compiler command-line
+//|           (where applicable)  to avoid inconsistent values when compiling
+//|           different translation units of a single application.
+//|  */
+//|
+//| #include <cstdlib>  // malloc(), realloc(), free(), size_t
+//| #include <cstring>  // memset(), memcpy(), memmove(), memcmp()
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_VERSION_STRING
+//| //
+//| // ALWAYS synchronize the following 3 macros with corresponding variables in /CMakeLists.txt.
+//| //
+//|
+//| //!@cond RAPIDJSON_HIDDEN_FROM_DOXYGEN
+//| // token stringification
+//| #define RAPIDJSON_STRINGIFY(x) RAPIDJSON_DO_STRINGIFY(x)
+//| #define RAPIDJSON_DO_STRINGIFY(x) #x
+//|
+//| // token concatenation
+//| #define RAPIDJSON_JOIN(X, Y) RAPIDJSON_DO_JOIN(X, Y)
+//| #define RAPIDJSON_DO_JOIN(X, Y) RAPIDJSON_DO_JOIN2(X, Y)
+//| #define RAPIDJSON_DO_JOIN2(X, Y) X##Y
+//| //!@endcond
+//|
+//| /*! \def RAPIDJSON_MAJOR_VERSION
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief Major version of RapidJSON in integer.
+//| */
+//| /*! \def RAPIDJSON_MINOR_VERSION
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief Minor version of RapidJSON in integer.
+//| */
+//| /*! \def RAPIDJSON_PATCH_VERSION
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief Patch version of RapidJSON in integer.
+//| */
+//| /*! \def RAPIDJSON_VERSION_STRING
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief Version of RapidJSON in "<major>.<minor>.<patch>" string format.
+//| */
+//| #define RAPIDJSON_MAJOR_VERSION 1
+//| #define RAPIDJSON_MINOR_VERSION 1
+//| #define RAPIDJSON_PATCH_VERSION 0
+//| #define RAPIDJSON_VERSION_STRING \
+//|     RAPIDJSON_STRINGIFY(RAPIDJSON_MAJOR_VERSION.RAPIDJSON_MINOR_VERSION.RAPIDJSON_PATCH_VERSION)
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_NAMESPACE_(BEGIN|END)
+//| /*! \def RAPIDJSON_NAMESPACE
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief   provide custom rapidjson namespace
+//|
+//|     In order to avoid symbol clashes and/or "One Definition Rule" errors
+//|     between multiple inclusions of (different versions of) RapidJSON in
+//|     a single binary, users can customize the name of the main RapidJSON
+//|     namespace.
+//|
+//|     In case of a single nesting level, defining \c RAPIDJSON_NAMESPACE
+//|     to a custom name (e.g. \c MyRapidJSON) is sufficient.  If multiple
+//|     levels are needed, both \ref RAPIDJSON_NAMESPACE_BEGIN and \ref
+//|     RAPIDJSON_NAMESPACE_END need to be defined as well:
+//|
+//|     \code
+//|     // in some .cpp file
+//|     #define RAPIDJSON_NAMESPACE my::rapidjson
+//|     #define RAPIDJSON_NAMESPACE_BEGIN namespace my { namespace rapidjson {
+//|     #define RAPIDJSON_NAMESPACE_END   } }
+//|     #include "rapidjson/..."
+//|     \endcode
+//|
+//|     \see rapidjson
+//|  */
+//| /*! \def RAPIDJSON_NAMESPACE_BEGIN
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief   provide custom rapidjson namespace (opening expression)
+//|     \see RAPIDJSON_NAMESPACE
+//| */
+//| /*! \def RAPIDJSON_NAMESPACE_END
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief   provide custom rapidjson namespace (closing expression)
+//|     \see RAPIDJSON_NAMESPACE
+//| */
+//| #ifndef RAPIDJSON_NAMESPACE
+//| #define RAPIDJSON_NAMESPACE rapidjson
+//| #endif
+//| #ifndef RAPIDJSON_NAMESPACE_BEGIN
+//| #define RAPIDJSON_NAMESPACE_BEGIN namespace RAPIDJSON_NAMESPACE {
+//| #endif
+//| #ifndef RAPIDJSON_NAMESPACE_END
+//| #define RAPIDJSON_NAMESPACE_END }
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // __cplusplus macro
+//|
+//| //!@cond RAPIDJSON_HIDDEN_FROM_DOXYGEN
+//|
+//| #if defined(_MSC_VER)
+//| #define RAPIDJSON_CPLUSPLUS _MSVC_LANG
+//| #else
+//| #define RAPIDJSON_CPLUSPLUS __cplusplus
+//| #endif
+//|
+//| //!@endcond
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_HAS_STDSTRING
+//|
+//| #ifndef RAPIDJSON_HAS_STDSTRING
+//| #ifdef RAPIDJSON_DOXYGEN_RUNNING
+//| #define RAPIDJSON_HAS_STDSTRING 1 // force generation of documentation
+//| #else
+//| #define RAPIDJSON_HAS_STDSTRING 0 // no std::string support by default
+//| #endif
+//| /*! \def RAPIDJSON_HAS_STDSTRING
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief Enable RapidJSON support for \c std::string
+//|
+//|     By defining this preprocessor symbol to \c 1, several convenience functions for using
+//|     \ref rapidjson::GenericValue with \c std::string are enabled, especially
+//|     for construction and comparison.
+//|
+//|     \hideinitializer
+//| */
+//| #endif // !defined(RAPIDJSON_HAS_STDSTRING)
+//|
+//| #if RAPIDJSON_HAS_STDSTRING
+//| #include <string>
+//| #endif // RAPIDJSON_HAS_STDSTRING
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_USE_MEMBERSMAP
+//|
+//| /*! \def RAPIDJSON_USE_MEMBERSMAP
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief Enable RapidJSON support for object members handling in a \c std::multimap
+//|
+//|     By defining this preprocessor symbol to \c 1, \ref rapidjson::GenericValue object
+//|     members are stored in a \c std::multimap for faster lookup and deletion times, a
+//|     trade off with a slightly slower insertion time and a small object allocat(or)ed
+//|     memory overhead.
+//|
+//|     \hideinitializer
+//| */
+//| #ifndef RAPIDJSON_USE_MEMBERSMAP
+//| #define RAPIDJSON_USE_MEMBERSMAP 0 // not by default
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_NO_INT64DEFINE
+//|
+//| /*! \def RAPIDJSON_NO_INT64DEFINE
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief Use external 64-bit integer types.
+//|
+//|     RapidJSON requires the 64-bit integer types \c int64_t and  \c uint64_t types
+//|     to be available at global scope.
+//|
+//|     If users have their own definition, define RAPIDJSON_NO_INT64DEFINE to
+//|     prevent RapidJSON from defining its own types.
+//| */
+//| #ifndef RAPIDJSON_NO_INT64DEFINE
+//| //!@cond RAPIDJSON_HIDDEN_FROM_DOXYGEN
+//| #if defined(_MSC_VER) && (_MSC_VER < 1800) // Visual Studio 2013
+//| #include "msinttypes/stdint.h"
+//| #include "msinttypes/inttypes.h"
+//| #else
+//| // Other compilers should have this.
+//| #include <stdint.h>
+//| #include <inttypes.h>
+//| #endif
+//| //!@endcond
+//| #ifdef RAPIDJSON_DOXYGEN_RUNNING
+//| #define RAPIDJSON_NO_INT64DEFINE
+//| #endif
+//| #endif // RAPIDJSON_NO_INT64TYPEDEF
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_FORCEINLINE
+//|
+//| #ifndef RAPIDJSON_FORCEINLINE
+//| //!@cond RAPIDJSON_HIDDEN_FROM_DOXYGEN
+//| #if defined(_MSC_VER) && defined(NDEBUG)
+//| #define RAPIDJSON_FORCEINLINE __forceinline
+//| #elif defined(__GNUC__) && __GNUC__ >= 4 && defined(NDEBUG)
+//| #define RAPIDJSON_FORCEINLINE __attribute__((always_inline))
+//| #else
+//| #define RAPIDJSON_FORCEINLINE
+//| #endif
+//| //!@endcond
+//| #endif // RAPIDJSON_FORCEINLINE
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_ENDIAN
+//| #define RAPIDJSON_LITTLEENDIAN  0   //!< Little endian machine
+//| #define RAPIDJSON_BIGENDIAN     1   //!< Big endian machine
+//|
+//| //! Endianness of the machine.
+//| /*!
+//|     \def RAPIDJSON_ENDIAN
+//|     \ingroup RAPIDJSON_CONFIG
+//|
+//|     GCC 4.6 provided macro for detecting endianness of the target machine. But other
+//|     compilers may not have this. User can define RAPIDJSON_ENDIAN to either
+//|     \ref RAPIDJSON_LITTLEENDIAN or \ref RAPIDJSON_BIGENDIAN.
+//|
+//|     Default detection implemented with reference to
+//|     \li https://gcc.gnu.org/onlinedocs/gcc-4.6.0/cpp/Common-Predefined-Macros.html
+//|     \li http://www.boost.org/doc/libs/1_42_0/boost/detail/endian.hpp
+//| */
+//| #ifndef RAPIDJSON_ENDIAN
+//| // Detect with GCC 4.6's macro
+//| #  ifdef __BYTE_ORDER__
+//| #    if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+//| #      define RAPIDJSON_ENDIAN RAPIDJSON_LITTLEENDIAN
+//| #    elif __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+//| #      define RAPIDJSON_ENDIAN RAPIDJSON_BIGENDIAN
+//| #    else
+//| #      error Unknown machine endianness detected. User needs to define RAPIDJSON_ENDIAN.
+//| #    endif // __BYTE_ORDER__
+//| // Detect with GLIBC's endian.h
+//| #  elif defined(__GLIBC__)
+//| #    include <endian.h>
+//| #    if (__BYTE_ORDER == __LITTLE_ENDIAN)
+//| #      define RAPIDJSON_ENDIAN RAPIDJSON_LITTLEENDIAN
+//| #    elif (__BYTE_ORDER == __BIG_ENDIAN)
+//| #      define RAPIDJSON_ENDIAN RAPIDJSON_BIGENDIAN
+//| #    else
+//| #      error Unknown machine endianness detected. User needs to define RAPIDJSON_ENDIAN.
+//| #   endif // __GLIBC__
+//| // Detect with _LITTLE_ENDIAN and _BIG_ENDIAN macro
+//| #  elif defined(_LITTLE_ENDIAN) && !defined(_BIG_ENDIAN)
+//| #    define RAPIDJSON_ENDIAN RAPIDJSON_LITTLEENDIAN
+//| #  elif defined(_BIG_ENDIAN) && !defined(_LITTLE_ENDIAN)
+//| #    define RAPIDJSON_ENDIAN RAPIDJSON_BIGENDIAN
+//| // Detect with architecture macros
+//| #  elif defined(__sparc) || defined(__sparc__) || defined(_POWER) || defined(__powerpc__) || defined(__ppc__) || defined(__ppc64__) || defined(__hpux) || defined(__hppa) || defined(_MIPSEB) || defined(_POWER) || defined(__s390__)
+//| #    define RAPIDJSON_ENDIAN RAPIDJSON_BIGENDIAN
+//| #  elif defined(__i386__) || defined(__alpha__) || defined(__ia64) || defined(__ia64__) || defined(_M_IX86) || defined(_M_IA64) || defined(_M_ALPHA) || defined(__amd64) || defined(__amd64__) || defined(_M_AMD64) || defined(__x86_64) || defined(__x86_64__) || defined(_M_X64) || defined(__bfin__)
+//| #    define RAPIDJSON_ENDIAN RAPIDJSON_LITTLEENDIAN
+//| #  elif defined(_MSC_VER) && (defined(_M_ARM) || defined(_M_ARM64))
+//| #    define RAPIDJSON_ENDIAN RAPIDJSON_LITTLEENDIAN
+//| #  elif defined(RAPIDJSON_DOXYGEN_RUNNING)
+//| #    define RAPIDJSON_ENDIAN
+//| #  else
+//| #    error Unknown machine endianness detected. User needs to define RAPIDJSON_ENDIAN.
+//| #  endif
+//| #endif // RAPIDJSON_ENDIAN
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_64BIT
+//|
+//| //! Whether using 64-bit architecture
+//| #ifndef RAPIDJSON_64BIT
+//| #if defined(__LP64__) || (defined(__x86_64__) && defined(__ILP32__)) || defined(_WIN64) || defined(__EMSCRIPTEN__)
+//| #define RAPIDJSON_64BIT 1
+//| #else
+//| #define RAPIDJSON_64BIT 0
+//| #endif
+//| #endif // RAPIDJSON_64BIT
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_ALIGN
+//|
+//| //! Data alignment of the machine.
+//| /*! \ingroup RAPIDJSON_CONFIG
+//|     \param x pointer to align
+//|
+//|     Some machines require strict data alignment. The default is 8 bytes.
+//|     User can customize by defining the RAPIDJSON_ALIGN function macro.
+//| */
+//| #ifndef RAPIDJSON_ALIGN
+//| #define RAPIDJSON_ALIGN(x) (((x) + static_cast<size_t>(7u)) & ~static_cast<size_t>(7u))
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_UINT64_C2
+//|
+//| //! Construct a 64-bit literal by a pair of 32-bit integer.
+//| /*!
+//|     64-bit literal with or without ULL suffix is prone to compiler warnings.
+//|     UINT64_C() is C macro which cause compilation problems.
+//|     Use this macro to define 64-bit constants by a pair of 32-bit integer.
+//| */
+//| #ifndef RAPIDJSON_UINT64_C2
+//| #define RAPIDJSON_UINT64_C2(high32, low32) ((static_cast<uint64_t>(high32) << 32) | static_cast<uint64_t>(low32))
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_48BITPOINTER_OPTIMIZATION
+//|
+//| //! Use only lower 48-bit address for some pointers.
+//| /*!
+//|     \ingroup RAPIDJSON_CONFIG
+//|
+//|     This optimization uses the fact that current X86-64 architecture only implement lower 48-bit virtual address.
+//|     The higher 16-bit can be used for storing other data.
+//|     \c GenericValue uses this optimization to reduce its size form 24 bytes to 16 bytes in 64-bit architecture.
+//| */
+//| #ifndef RAPIDJSON_48BITPOINTER_OPTIMIZATION
+//| #if defined(__amd64__) || defined(__amd64) || defined(__x86_64__) || defined(__x86_64) || defined(_M_X64) || defined(_M_AMD64)
+//| #define RAPIDJSON_48BITPOINTER_OPTIMIZATION 1
+//| #else
+//| #define RAPIDJSON_48BITPOINTER_OPTIMIZATION 0
+//| #endif
+//| #endif // RAPIDJSON_48BITPOINTER_OPTIMIZATION
+//|
+//| #if RAPIDJSON_48BITPOINTER_OPTIMIZATION == 1
+//| #if RAPIDJSON_64BIT != 1
+//| #error RAPIDJSON_48BITPOINTER_OPTIMIZATION can only be set to 1 when RAPIDJSON_64BIT=1
+//| #endif
+//| #define RAPIDJSON_SETPOINTER(type, p, x) (p = reinterpret_cast<type *>((reinterpret_cast<uintptr_t>(p) & static_cast<uintptr_t>(RAPIDJSON_UINT64_C2(0xFFFF0000, 0x00000000))) | reinterpret_cast<uintptr_t>(reinterpret_cast<const void*>(x))))
+//| #define RAPIDJSON_GETPOINTER(type, p) (reinterpret_cast<type *>(reinterpret_cast<uintptr_t>(p) & static_cast<uintptr_t>(RAPIDJSON_UINT64_C2(0x0000FFFF, 0xFFFFFFFF))))
+//| #else
+//| #define RAPIDJSON_SETPOINTER(type, p, x) (p = (x))
+//| #define RAPIDJSON_GETPOINTER(type, p) (p)
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_SSE2/RAPIDJSON_SSE42/RAPIDJSON_NEON/RAPIDJSON_SIMD
+//|
+//| /*! \def RAPIDJSON_SIMD
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief Enable SSE2/SSE4.2/Neon optimization.
+//|
+//|     RapidJSON supports optimized implementations for some parsing operations
+//|     based on the SSE2, SSE4.2 or NEon SIMD extensions on modern Intel
+//|     or ARM compatible processors.
+//|
+//|     To enable these optimizations, three different symbols can be defined;
+//|     \code
+//|     // Enable SSE2 optimization.
+//|     #define RAPIDJSON_SSE2
+//|
+//|     // Enable SSE4.2 optimization.
+//|     #define RAPIDJSON_SSE42
+//|     \endcode
+//|
+//|     // Enable ARM Neon optimization.
+//|     #define RAPIDJSON_NEON
+//|     \endcode
+//|
+//|     \c RAPIDJSON_SSE42 takes precedence over SSE2, if both are defined.
+//|
+//|     If any of these symbols is defined, RapidJSON defines the macro
+//|     \c RAPIDJSON_SIMD to indicate the availability of the optimized code.
+//| */
+//| #if defined(RAPIDJSON_SSE2) || defined(RAPIDJSON_SSE42) \
+//|     || defined(RAPIDJSON_NEON) || defined(RAPIDJSON_DOXYGEN_RUNNING)
+//| #define RAPIDJSON_SIMD
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_NO_SIZETYPEDEFINE
+//|
+//| #ifndef RAPIDJSON_NO_SIZETYPEDEFINE
+//| /*! \def RAPIDJSON_NO_SIZETYPEDEFINE
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \brief User-provided \c SizeType definition.
+//|
+//|     In order to avoid using 32-bit size types for indexing strings and arrays,
+//|     define this preprocessor symbol and provide the type rapidjson::SizeType
+//|     before including RapidJSON:
+//|     \code
+//|     #define RAPIDJSON_NO_SIZETYPEDEFINE
+//|     namespace rapidjson { typedef ::std::size_t SizeType; }
+//|     #include "rapidjson/..."
+//|     \endcode
+//|
+//|     \see rapidjson::SizeType
+//| */
+//| #ifdef RAPIDJSON_DOXYGEN_RUNNING
+//| #define RAPIDJSON_NO_SIZETYPEDEFINE
+//| #endif
+//| RAPIDJSON_NAMESPACE_BEGIN
+//| //! Size type (for string lengths, array sizes, etc.)
+//| /*! RapidJSON uses 32-bit array/string indices even on 64-bit platforms,
+//|     instead of using \c size_t. Users may override the SizeType by defining
+//|     \ref RAPIDJSON_NO_SIZETYPEDEFINE.
+//| */
+// [no-equivalent: licence, include guards, platform and compiler macros, assertion, SIMD and library configuration: not ported (Rust needs none)]
+//| typedef unsigned SizeType;
 pub type SizeType = u32;
-
-// ---------------------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------------------
-
+//| RAPIDJSON_NAMESPACE_END
+//| #endif
+//|
+//| // always import std::size_t to rapidjson namespace
+//| RAPIDJSON_NAMESPACE_BEGIN
+//| using std::size_t;
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_ASSERT
+//|
+//| //! Assertion.
+//| /*! \ingroup RAPIDJSON_CONFIG
+//|     By default, rapidjson uses C \c assert() for internal assertions.
+//|     User can override it by defining RAPIDJSON_ASSERT(x) macro.
+//|
+//|     \note Parsing errors are handled and can be customized by the
+//|           \ref RAPIDJSON_ERRORS APIs.
+//| */
+//| #ifndef RAPIDJSON_ASSERT
+//| #include <cassert>
+//| #define RAPIDJSON_ASSERT(x) assert(x)
+//| #endif // RAPIDJSON_ASSERT
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_STATIC_ASSERT
+//|
+//| // Prefer C++11 static_assert, if available
+//| #ifndef RAPIDJSON_STATIC_ASSERT
+//| #if RAPIDJSON_CPLUSPLUS >= 201103L || ( defined(_MSC_VER) && _MSC_VER >= 1800 )
+//| #define RAPIDJSON_STATIC_ASSERT(x) \
+//|    static_assert(x, RAPIDJSON_STRINGIFY(x))
+//| #endif // C++11
+//| #endif // RAPIDJSON_STATIC_ASSERT
+//|
+//| // Adopt C++03 implementation from boost
+//| #ifndef RAPIDJSON_STATIC_ASSERT
+//| #ifndef __clang__
+//| //!@cond RAPIDJSON_HIDDEN_FROM_DOXYGEN
+//| #endif
+//| RAPIDJSON_NAMESPACE_BEGIN
+//| template <bool x> struct STATIC_ASSERTION_FAILURE;
+//| template <> struct STATIC_ASSERTION_FAILURE<true> { enum { value = 1 }; };
+//| template <size_t x> struct StaticAssertTest {};
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #if defined(__GNUC__) || defined(__clang__)
+//| #define RAPIDJSON_STATIC_ASSERT_UNUSED_ATTRIBUTE __attribute__((unused))
+//| #else
+//| #define RAPIDJSON_STATIC_ASSERT_UNUSED_ATTRIBUTE
+//| #endif
+//| #ifndef __clang__
+//| //!@endcond
+//| #endif
+//|
+//| /*! \def RAPIDJSON_STATIC_ASSERT
+//|     \brief (Internal) macro to check for conditions at compile-time
+//|     \param x compile-time condition
+//|     \hideinitializer
+//|  */
+//| #define RAPIDJSON_STATIC_ASSERT(x) \
+//|     typedef ::RAPIDJSON_NAMESPACE::StaticAssertTest< \
+//|       sizeof(::RAPIDJSON_NAMESPACE::STATIC_ASSERTION_FAILURE<bool(x) >)> \
+//|     RAPIDJSON_JOIN(StaticAssertTypedef, __LINE__) RAPIDJSON_STATIC_ASSERT_UNUSED_ATTRIBUTE
+//| #endif // RAPIDJSON_STATIC_ASSERT
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_LIKELY, RAPIDJSON_UNLIKELY
+//|
+//| //! Compiler branching hint for expression with high probability to be true.
+//| /*!
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \param x Boolean expression likely to be true.
+//| */
+//| #ifndef RAPIDJSON_LIKELY
+//| #if defined(__GNUC__) || defined(__clang__)
+//| #define RAPIDJSON_LIKELY(x) __builtin_expect(!!(x), 1)
+//| #else
+//| #define RAPIDJSON_LIKELY(x) (x)
+//| #endif
+//| #endif
+//|
+//| //! Compiler branching hint for expression with low probability to be true.
+//| /*!
+//|     \ingroup RAPIDJSON_CONFIG
+//|     \param x Boolean expression unlikely to be true.
+//| */
+//| #ifndef RAPIDJSON_UNLIKELY
+//| #if defined(__GNUC__) || defined(__clang__)
+//| #define RAPIDJSON_UNLIKELY(x) __builtin_expect(!!(x), 0)
+//| #else
+//| #define RAPIDJSON_UNLIKELY(x) (x)
+//| #endif
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // Helpers
+//|
+//| //!@cond RAPIDJSON_HIDDEN_FROM_DOXYGEN
+//|
+//| #define RAPIDJSON_MULTILINEMACRO_BEGIN do {
+//| #define RAPIDJSON_MULTILINEMACRO_END \
+//| } while((void)0, 0)
+//|
+//| // adopted from Boost
+//| #define RAPIDJSON_VERSION_CODE(x,y,z) \
+//|   (((x)*100000) + ((y)*100) + (z))
+//|
+//| #if defined(__has_builtin)
+//| #define RAPIDJSON_HAS_BUILTIN(x) __has_builtin(x)
+//| #else
+//| #define RAPIDJSON_HAS_BUILTIN(x) 0
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_DIAG_PUSH/POP, RAPIDJSON_DIAG_OFF
+//|
+//| #if defined(__GNUC__)
+//| #define RAPIDJSON_GNUC \
+//|     RAPIDJSON_VERSION_CODE(__GNUC__,__GNUC_MINOR__,__GNUC_PATCHLEVEL__)
+//| #endif
+//|
+//| #if defined(__clang__) || (defined(RAPIDJSON_GNUC) && RAPIDJSON_GNUC >= RAPIDJSON_VERSION_CODE(4,2,0))
+//|
+//| #define RAPIDJSON_PRAGMA(x) _Pragma(RAPIDJSON_STRINGIFY(x))
+//| #define RAPIDJSON_DIAG_PRAGMA(x) RAPIDJSON_PRAGMA(GCC diagnostic x)
+//| #define RAPIDJSON_DIAG_OFF(x) \
+//|     RAPIDJSON_DIAG_PRAGMA(ignored RAPIDJSON_STRINGIFY(RAPIDJSON_JOIN(-W,x)))
+//|
+//| // push/pop support in Clang and GCC>=4.6
+//| #if defined(__clang__) || (defined(RAPIDJSON_GNUC) && RAPIDJSON_GNUC >= RAPIDJSON_VERSION_CODE(4,6,0))
+//| #define RAPIDJSON_DIAG_PUSH RAPIDJSON_DIAG_PRAGMA(push)
+//| #define RAPIDJSON_DIAG_POP  RAPIDJSON_DIAG_PRAGMA(pop)
+//| #else // GCC >= 4.2, < 4.6
+//| #define RAPIDJSON_DIAG_PUSH /* ignored */
+//| #define RAPIDJSON_DIAG_POP /* ignored */
+//| #endif
+//|
+//| #elif defined(_MSC_VER)
+//|
+//| // pragma (MSVC specific)
+//| #define RAPIDJSON_PRAGMA(x) __pragma(x)
+//| #define RAPIDJSON_DIAG_PRAGMA(x) RAPIDJSON_PRAGMA(warning(x))
+//|
+//| #define RAPIDJSON_DIAG_OFF(x) RAPIDJSON_DIAG_PRAGMA(disable: x)
+//| #define RAPIDJSON_DIAG_PUSH RAPIDJSON_DIAG_PRAGMA(push)
+//| #define RAPIDJSON_DIAG_POP  RAPIDJSON_DIAG_PRAGMA(pop)
+//|
+//| #else
+//|
+//| #define RAPIDJSON_DIAG_OFF(x) /* ignored */
+//| #define RAPIDJSON_DIAG_PUSH   /* ignored */
+//| #define RAPIDJSON_DIAG_POP    /* ignored */
+//|
+//| #endif // RAPIDJSON_DIAG_*
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // C++11 features
+//|
+//| #ifndef RAPIDJSON_HAS_CXX11
+//| #define RAPIDJSON_HAS_CXX11 (RAPIDJSON_CPLUSPLUS >= 201103L)
+//| #endif
+//|
+//| #ifndef RAPIDJSON_HAS_CXX11_RVALUE_REFS
+//| #if RAPIDJSON_HAS_CXX11
+//| #define RAPIDJSON_HAS_CXX11_RVALUE_REFS 1
+//| #elif defined(__clang__)
+//| #if __has_feature(cxx_rvalue_references) && \
+//|     (defined(_MSC_VER) || defined(_LIBCPP_VERSION) || defined(__GLIBCXX__) && __GLIBCXX__ >= 20080306)
+//| #define RAPIDJSON_HAS_CXX11_RVALUE_REFS 1
+//| #else
+//| #define RAPIDJSON_HAS_CXX11_RVALUE_REFS 0
+//| #endif
+//| #elif (defined(RAPIDJSON_GNUC) && (RAPIDJSON_GNUC >= RAPIDJSON_VERSION_CODE(4,3,0)) && defined(__GXX_EXPERIMENTAL_CXX0X__)) || \
+//|       (defined(_MSC_VER) && _MSC_VER >= 1600) || \
+//|       (defined(__SUNPRO_CC) && __SUNPRO_CC >= 0x5140 && defined(__GXX_EXPERIMENTAL_CXX0X__))
+//|
+//| #define RAPIDJSON_HAS_CXX11_RVALUE_REFS 1
+//| #else
+//| #define RAPIDJSON_HAS_CXX11_RVALUE_REFS 0
+//| #endif
+//| #endif // RAPIDJSON_HAS_CXX11_RVALUE_REFS
+//|
+//| #if RAPIDJSON_HAS_CXX11_RVALUE_REFS
+//| #include <utility> // std::move
+//| #endif
+//|
+//| #ifndef RAPIDJSON_HAS_CXX11_NOEXCEPT
+//| #if RAPIDJSON_HAS_CXX11
+//| #define RAPIDJSON_HAS_CXX11_NOEXCEPT 1
+//| #elif defined(__clang__)
+//| #define RAPIDJSON_HAS_CXX11_NOEXCEPT __has_feature(cxx_noexcept)
+//| #elif (defined(RAPIDJSON_GNUC) && (RAPIDJSON_GNUC >= RAPIDJSON_VERSION_CODE(4,6,0)) && defined(__GXX_EXPERIMENTAL_CXX0X__)) || \
+//|     (defined(_MSC_VER) && _MSC_VER >= 1900) || \
+//|     (defined(__SUNPRO_CC) && __SUNPRO_CC >= 0x5140 && defined(__GXX_EXPERIMENTAL_CXX0X__))
+//| #define RAPIDJSON_HAS_CXX11_NOEXCEPT 1
+//| #else
+//| #define RAPIDJSON_HAS_CXX11_NOEXCEPT 0
+//| #endif
+//| #endif
+//| #ifndef RAPIDJSON_NOEXCEPT
+//| #if RAPIDJSON_HAS_CXX11_NOEXCEPT
+//| #define RAPIDJSON_NOEXCEPT noexcept
+//| #else
+//| #define RAPIDJSON_NOEXCEPT throw()
+//| #endif // RAPIDJSON_HAS_CXX11_NOEXCEPT
+//| #endif
+//|
+//| // no automatic detection, yet
+//| #ifndef RAPIDJSON_HAS_CXX11_TYPETRAITS
+//| #if (defined(_MSC_VER) && _MSC_VER >= 1700)
+//| #define RAPIDJSON_HAS_CXX11_TYPETRAITS 1
+//| #else
+//| #define RAPIDJSON_HAS_CXX11_TYPETRAITS 0
+//| #endif
+//| #endif
+//|
+//| #ifndef RAPIDJSON_HAS_CXX11_RANGE_FOR
+//| #if defined(__clang__)
+//| #define RAPIDJSON_HAS_CXX11_RANGE_FOR __has_feature(cxx_range_for)
+//| #elif (defined(RAPIDJSON_GNUC) && (RAPIDJSON_GNUC >= RAPIDJSON_VERSION_CODE(4,6,0)) && defined(__GXX_EXPERIMENTAL_CXX0X__)) || \
+//|       (defined(_MSC_VER) && _MSC_VER >= 1700) || \
+//|       (defined(__SUNPRO_CC) && __SUNPRO_CC >= 0x5140 && defined(__GXX_EXPERIMENTAL_CXX0X__))
+//| #define RAPIDJSON_HAS_CXX11_RANGE_FOR 1
+//| #else
+//| #define RAPIDJSON_HAS_CXX11_RANGE_FOR 0
+//| #endif
+//| #endif // RAPIDJSON_HAS_CXX11_RANGE_FOR
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // C++17 features
+//|
+//| #ifndef RAPIDJSON_HAS_CXX17
+//| #define RAPIDJSON_HAS_CXX17 (RAPIDJSON_CPLUSPLUS >= 201703L)
+//| #endif
+//|
+//| #if RAPIDJSON_HAS_CXX17
+//| # define RAPIDJSON_DELIBERATE_FALLTHROUGH [[fallthrough]]
+//| #elif defined(__has_cpp_attribute)
+//| # if __has_cpp_attribute(clang::fallthrough)
+//| #  define RAPIDJSON_DELIBERATE_FALLTHROUGH [[clang::fallthrough]]
+//| # elif __has_cpp_attribute(fallthrough)
+//| #  define RAPIDJSON_DELIBERATE_FALLTHROUGH __attribute__((fallthrough))
+//| # else
+//| #  define RAPIDJSON_DELIBERATE_FALLTHROUGH
+//| # endif
+//| #else
+//| # define RAPIDJSON_DELIBERATE_FALLTHROUGH
+//| #endif
+//|
+//| //!@endcond
+//|
+//| //! Assertion (in non-throwing contexts).
+//|  /*! \ingroup RAPIDJSON_CONFIG
+//|     Some functions provide a \c noexcept guarantee, if the compiler supports it.
+//|     In these cases, the \ref RAPIDJSON_ASSERT macro cannot be overridden to
+//|     throw an exception.  This macro adds a separate customization point for
+//|     such cases.
+//|
+//|     Defaults to C \c assert() (as \ref RAPIDJSON_ASSERT), if \c noexcept is
+//|     supported, and to \ref RAPIDJSON_ASSERT otherwise.
+//|  */
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_NOEXCEPT_ASSERT
+//|
+//| #ifndef RAPIDJSON_NOEXCEPT_ASSERT
+//| #ifdef RAPIDJSON_ASSERT_THROWS
+//| #include <cassert>
+//| #define RAPIDJSON_NOEXCEPT_ASSERT(x) assert(x)
+//| #else
+//| #define RAPIDJSON_NOEXCEPT_ASSERT(x) RAPIDJSON_ASSERT(x)
+//| #endif // RAPIDJSON_ASSERT_THROWS
+//| #endif // RAPIDJSON_NOEXCEPT_ASSERT
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // malloc/realloc/free
+//|
+//| #ifndef RAPIDJSON_MALLOC
+//| ///! customization point for global \c malloc
+//| #define RAPIDJSON_MALLOC(size) std::malloc(size)
+//| #endif
+//| #ifndef RAPIDJSON_REALLOC
+//| ///! customization point for global \c realloc
+//| #define RAPIDJSON_REALLOC(ptr, new_size) std::realloc(ptr, new_size)
+//| #endif
+//| #ifndef RAPIDJSON_FREE
+//| ///! customization point for global \c free
+//| #define RAPIDJSON_FREE(ptr) std::free(ptr)
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // new/delete
+//|
+//| #ifndef RAPIDJSON_NEW
+//| ///! customization point for global \c new
+//| #define RAPIDJSON_NEW(TypeName) new TypeName
+//| #endif
+//| #ifndef RAPIDJSON_DELETE
+//| ///! customization point for global \c delete
+//| #define RAPIDJSON_DELETE(x) delete x
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // Type
+//|
+//| /*! \namespace rapidjson
+//|     \brief main RapidJSON namespace
+//|     \see RAPIDJSON_NAMESPACE
+//| */
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| //! Type of JSON value
+//| enum Type {
+//|     kNullType = 0,      //!< null
+//|     kFalseType = 1,     //!< false
+//|     kTrueType = 2,      //!< true
+//|     kObjectType = 3,    //!< object
+//|     kArrayType = 4,     //!< array
+//|     kStringType = 5,    //!< string
+//|     kNumberType = 6     //!< number
+//| };
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #endif // RAPIDJSON_RAPIDJSON_H_
+// [no-equivalent: rest of rapidjson.h: Allocator/Stream/Handler concept doc, type-trait macros, UNLIKELY, helpers; not ported]
+//@ upstream: third-party/rapidjson/include/rapidjson/error/error.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_ERROR_ERROR_H_
+//| #define RAPIDJSON_ERROR_ERROR_H_
+//|
+//| #include "../rapidjson.h"
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(padded)
+//| #endif
+//|
+//| /*! \file error.h */
+//|
+//| /*! \defgroup RAPIDJSON_ERRORS RapidJSON error handling */
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_ERROR_CHARTYPE
+//|
+//| //! Character type of error messages.
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|     The default character type is \c char.
+//|     On Windows, user can define this macro as \c TCHAR for supporting both
+//|     unicode/non-unicode settings.
+//| */
+//| #ifndef RAPIDJSON_ERROR_CHARTYPE
+//| #define RAPIDJSON_ERROR_CHARTYPE char
+//| #endif
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // RAPIDJSON_ERROR_STRING
+//|
+//| //! Macro for converting string literal to \ref RAPIDJSON_ERROR_CHARTYPE[].
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|     By default this conversion macro does nothing.
+//|     On Windows, user can define this macro as \c _T(x) for supporting both
+//|     unicode/non-unicode settings.
+//| */
+//| #ifndef RAPIDJSON_ERROR_STRING
+//| #define RAPIDJSON_ERROR_STRING(x) x
+//| #endif
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // ParseErrorCode
+//|
+//| //! Error code of parsing.
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|     \see GenericReader::Parse, GenericReader::GetParseErrorCode
+//| */
+// [no-equivalent: licence, include guards, includes, doc comment]
+//| enum ParseErrorCode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum ParseErrorCode {
+    //|     kParseErrorNone = 0,                        //!< No error.
     kParseErrorNone = 0,
+    //|
+    //|     kParseErrorDocumentEmpty,                   //!< The document is empty.
     kParseErrorDocumentEmpty,
+    //|     kParseErrorDocumentRootNotSingular,         //!< The document root must not follow by other values.
     kParseErrorDocumentRootNotSingular,
+    //|
+    //|     kParseErrorValueInvalid,                    //!< Invalid value.
     kParseErrorValueInvalid,
+    //|
+    //|     kParseErrorObjectMissName,                  //!< Missing a name for object member.
     kParseErrorObjectMissName,
+    //|     kParseErrorObjectMissColon,                 //!< Missing a colon after a name of object member.
     kParseErrorObjectMissColon,
+    //|     kParseErrorObjectMissCommaOrCurlyBracket,   //!< Missing a comma or '}' after an object member.
     kParseErrorObjectMissCommaOrCurlyBracket,
+    //|
+    //|     kParseErrorArrayMissCommaOrSquareBracket,   //!< Missing a comma or ']' after an array element.
     kParseErrorArrayMissCommaOrSquareBracket,
+    //|
+    //|     kParseErrorStringUnicodeEscapeInvalidHex,   //!< Incorrect hex digit after \\u escape in string.
     kParseErrorStringUnicodeEscapeInvalidHex,
+    //|     kParseErrorStringUnicodeSurrogateInvalid,   //!< The surrogate pair in string is invalid.
     kParseErrorStringUnicodeSurrogateInvalid,
+    //|     kParseErrorStringEscapeInvalid,             //!< Invalid escape character in string.
     kParseErrorStringEscapeInvalid,
+    //|     kParseErrorStringMissQuotationMark,         //!< Missing a closing quotation mark in string.
     kParseErrorStringMissQuotationMark,
+    //|     kParseErrorStringInvalidEncoding,           //!< Invalid encoding in string.
     kParseErrorStringInvalidEncoding,
+    //|
+    //|     kParseErrorNumberTooBig,                    //!< Number too big to be stored in double.
     kParseErrorNumberTooBig,
+    //|     kParseErrorNumberMissFraction,              //!< Miss fraction part in number.
     kParseErrorNumberMissFraction,
+    //|     kParseErrorNumberMissExponent,              //!< Miss exponent in number.
     kParseErrorNumberMissExponent,
+    //|
+    //|     kParseErrorTermination,                     //!< Parsing was terminated.
     kParseErrorTermination,
+    //|     kParseErrorUnspecificSyntaxError            //!< Unspecific syntax error.
     kParseErrorUnspecificSyntaxError,
+    //| };
 }
 use ParseErrorCode::*;
-
+//|
+//| //! Result of parsing (wraps ParseErrorCode)
+//| /*!
+//|     \ingroup RAPIDJSON_ERRORS
+//|     \code
+//|         Document doc;
+//|         ParseResult ok = doc.Parse("[42]");
+//|         if (!ok) {
+//|             fprintf(stderr, "JSON parse error: %s (%u)",
+//|                     GetParseError_En(ok.Code()), ok.Offset());
+//|             exit(EXIT_FAILURE);
+//|         }
+//|     \endcode
+//|     \see GenericReader::Parse, GenericDocument::Parse
+//| */
+//| struct ParseResult {
+//|     //!! Unspecified boolean type
+//|     typedef bool (ParseResult::*BooleanType)() const;
+//| public:
+//|     //! Default constructor, no error.
+//|     ParseResult() : code_(kParseErrorNone), offset_(0) {}
+//|     //! Constructor to set an error.
+//|     ParseResult(ParseErrorCode code, size_t offset) : code_(code), offset_(offset) {}
+//|
+//|     //! Get the error code.
+//|     ParseErrorCode Code() const { return code_; }
+//|     //! Get the error offset, if \ref IsError(), 0 otherwise.
+//|     size_t Offset() const { return offset_; }
+//|
+//|     //! Explicit conversion to \c bool, returns \c true, iff !\ref IsError().
+//|     operator BooleanType() const { return !IsError() ? &ParseResult::IsError : NULL; }
+//|     //! Whether the result is an error.
+//|     bool IsError() const { return code_ != kParseErrorNone; }
+//|
+//|     bool operator==(const ParseResult& that) const { return code_ == that.code_; }
+//|     bool operator==(ParseErrorCode code) const { return code_ == code; }
+//|     friend bool operator==(ParseErrorCode code, const ParseResult & err) { return code == err.code_; }
+//|
+//|     bool operator!=(const ParseResult& that) const { return !(*this == that); }
+//|     bool operator!=(ParseErrorCode code) const { return !(*this == code); }
+//|     friend bool operator!=(ParseErrorCode code, const ParseResult & err) { return err != code; }
+//|
+//|     //! Reset error code.
+//|     void Clear() { Set(kParseErrorNone); }
+//|     //! Update error code and offset.
+//|     void Set(ParseErrorCode code, size_t offset = 0) { code_ = code; offset_ = offset; }
+//|
+//| private:
+//|     ParseErrorCode code_;
+//|     size_t offset_;
+//| };
+//|
+//| //! Function pointer type of GetParseError().
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|
+//|     This is the prototype for \c GetParseError_X(), where \c X is a locale.
+//|     User can dynamically change locale in runtime, e.g.:
+//| \code
+//|     GetParseErrorFunc GetParseError = GetParseError_En; // or whatever
+//|     const RAPIDJSON_ERROR_CHARTYPE* s = GetParseError(document.GetParseErrorCode());
+//| \endcode
+//| */
+//| typedef const RAPIDJSON_ERROR_CHARTYPE* (*GetParseErrorFunc)(ParseErrorCode);
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // ValidateErrorCode
+//|
+//| //! Error codes when validating.
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|     \see GenericSchemaValidator
+//| */
+//| enum ValidateErrorCode {
+//|     kValidateErrors    = -1,                   //!< Top level error code when kValidateContinueOnErrorsFlag set.
+//|     kValidateErrorNone = 0,                    //!< No error.
+//|
+//|     kValidateErrorMultipleOf,                  //!< Number is not a multiple of the 'multipleOf' value.
+//|     kValidateErrorMaximum,                     //!< Number is greater than the 'maximum' value.
+//|     kValidateErrorExclusiveMaximum,            //!< Number is greater than or equal to the 'maximum' value.
+//|     kValidateErrorMinimum,                     //!< Number is less than the 'minimum' value.
+//|     kValidateErrorExclusiveMinimum,            //!< Number is less than or equal to the 'minimum' value.
+//|
+//|     kValidateErrorMaxLength,                   //!< String is longer than the 'maxLength' value.
+//|     kValidateErrorMinLength,                   //!< String is longer than the 'maxLength' value.
+//|     kValidateErrorPattern,                     //!< String does not match the 'pattern' regular expression.
+//|
+//|     kValidateErrorMaxItems,                    //!< Array is longer than the 'maxItems' value.
+//|     kValidateErrorMinItems,                    //!< Array is shorter than the 'minItems' value.
+//|     kValidateErrorUniqueItems,                 //!< Array has duplicate items but 'uniqueItems' is true.
+//|     kValidateErrorAdditionalItems,             //!< Array has additional items that are not allowed by the schema.
+//|
+//|     kValidateErrorMaxProperties,               //!< Object has more members than 'maxProperties' value.
+//|     kValidateErrorMinProperties,               //!< Object has less members than 'minProperties' value.
+//|     kValidateErrorRequired,                    //!< Object is missing one or more members required by the schema.
+//|     kValidateErrorAdditionalProperties,        //!< Object has additional members that are not allowed by the schema.
+//|     kValidateErrorPatternProperties,           //!< See other errors.
+//|     kValidateErrorDependencies,                //!< Object has missing property or schema dependencies.
+//|
+//|     kValidateErrorEnum,                        //!< Property has a value that is not one of its allowed enumerated values.
+//|     kValidateErrorType,                        //!< Property has a type that is not allowed by the schema.
+//|
+//|     kValidateErrorOneOf,                       //!< Property did not match any of the sub-schemas specified by 'oneOf'.
+//|     kValidateErrorOneOfMatch,                  //!< Property matched more than one of the sub-schemas specified by 'oneOf'.
+//|     kValidateErrorAllOf,                       //!< Property did not match all of the sub-schemas specified by 'allOf'.
+//|     kValidateErrorAnyOf,                       //!< Property did not match any of the sub-schemas specified by 'anyOf'.
+//|     kValidateErrorNot,                         //!< Property matched the sub-schema specified by 'not'.
+//|
+//|     kValidateErrorReadOnly,                    //!< Property is read-only but has been provided when validation is for writing
+//|     kValidateErrorWriteOnly                    //!< Property is write-only but has been provided when validation is for reading
+//| };
+//|
+//| //! Function pointer type of GetValidateError().
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|
+//|     This is the prototype for \c GetValidateError_X(), where \c X is a locale.
+//|     User can dynamically change locale in runtime, e.g.:
+//| \code
+//|     GetValidateErrorFunc GetValidateError = GetValidateError_En; // or whatever
+//|     const RAPIDJSON_ERROR_CHARTYPE* s = GetValidateError(validator.GetInvalidSchemaCode());
+//| \endcode
+//| */
+//| typedef const RAPIDJSON_ERROR_CHARTYPE* (*GetValidateErrorFunc)(ValidateErrorCode);
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // SchemaErrorCode
+//|
+//| //! Error codes when validating.
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|     \see GenericSchemaValidator
+//| */
+//| enum SchemaErrorCode {
+//|     kSchemaErrorNone = 0,                      //!< No error.
+//|
+//|     kSchemaErrorStartUnknown,                  //!< Pointer to start of schema does not resolve to a location in the document
+//|     kSchemaErrorRefPlainName,                  //!< $ref fragment must be a JSON pointer
+//|     kSchemaErrorRefInvalid,                    //!< $ref must not be an empty string
+//|     kSchemaErrorRefPointerInvalid,             //!< $ref fragment is not a valid JSON pointer at offset
+//|     kSchemaErrorRefUnknown,                    //!< $ref does not resolve to a location in the target document
+//|     kSchemaErrorRefCyclical,                   //!< $ref is cyclical
+//|     kSchemaErrorRefNoRemoteProvider,           //!< $ref is remote but there is no remote provider
+//|     kSchemaErrorRefNoRemoteSchema,             //!< $ref is remote but the remote provider did not return a schema
+//|     kSchemaErrorRegexInvalid,                  //!< Invalid regular expression in 'pattern' or 'patternProperties'
+//|     kSchemaErrorSpecUnknown,                   //!< JSON schema draft or OpenAPI version is not recognized
+//|     kSchemaErrorSpecUnsupported,               //!< JSON schema draft or OpenAPI version is not supported
+//|     kSchemaErrorSpecIllegal,                   //!< Both JSON schema draft and OpenAPI version found in document
+//|     kSchemaErrorReadOnlyAndWriteOnly           //!< Property must not be both 'readOnly' and 'writeOnly'
+//| };
+//|
+//| //! Function pointer type of GetSchemaError().
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|
+//|     This is the prototype for \c GetSchemaError_X(), where \c X is a locale.
+//|     User can dynamically change locale in runtime, e.g.:
+//| \code
+//|     GetSchemaErrorFunc GetSchemaError = GetSchemaError_En; // or whatever
+//|     const RAPIDJSON_ERROR_CHARTYPE* s = GetSchemaError(validator.GetInvalidSchemaCode());
+//| \endcode
+//| */
+//| typedef const RAPIDJSON_ERROR_CHARTYPE* (*GetSchemaErrorFunc)(SchemaErrorCode);
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // PointerParseErrorCode
+//|
+//| //! Error code of JSON pointer parsing.
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|     \see GenericPointer::GenericPointer, GenericPointer::GetParseErrorCode
+//| */
+//| enum PointerParseErrorCode {
+//|     kPointerParseErrorNone = 0,                     //!< The parse is successful
+//|
+//|     kPointerParseErrorTokenMustBeginWithSolidus,    //!< A token must begin with a '/'
+//|     kPointerParseErrorInvalidEscape,                //!< Invalid escape
+//|     kPointerParseErrorInvalidPercentEncoding,       //!< Invalid percent encoding in URI fragment
+//|     kPointerParseErrorCharacterMustPercentEncode    //!< A character must percent encoded in URI fragment
+//| };
+//|
+//| //! Function pointer type of GetPointerParseError().
+//| /*! \ingroup RAPIDJSON_ERRORS
+//|
+//|     This is the prototype for \c GetPointerParseError_X(), where \c X is a locale.
+//|     User can dynamically change locale in runtime, e.g.:
+//| \code
+//|     GetPointerParseErrorFunc GetPointerParseError = GetPointerParseError_En; // or whatever
+//|     const RAPIDJSON_ERROR_CHARTYPE* s = GetPointerParseError(pointer.GetParseErrorCode());
+//| \endcode
+//| */
+//| typedef const RAPIDJSON_ERROR_CHARTYPE* (*GetPointerParseErrorFunc)(PointerParseErrorCode);
+//|
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #endif // RAPIDJSON_ERROR_ERROR_H_
+// [no-equivalent: ParseResult, ValidateErrorCode, schema error codes, error callbacks: not ported (the Rust Reader keeps code and offset itself)]
+//@ upstream: third-party/rapidjson/include/rapidjson/error/en.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_ERROR_EN_H_
+//| #define RAPIDJSON_ERROR_EN_H_
+//|
+//| #include "error.h"
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(switch-enum)
+//| RAPIDJSON_DIAG_OFF(covered-switch-default)
+//| #endif
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| //! Maps error code of parsing into error message.
+//| /*!
+//|     \ingroup RAPIDJSON_ERRORS
+//|     \param parseErrorCode Error code obtained in parsing.
+//|     \return the error message.
+//|     \note User can make a copy of this function for localization.
+//|         Using switch-case is safer for future modification of error codes.
+//| */
+// [no-equivalent: licence, include guards, includes, doc comment]
+//| inline const RAPIDJSON_ERROR_CHARTYPE* GetParseError_En(ParseErrorCode parseErrorCode) {
 /// `rapidjson::GetParseError_En`.
 pub fn GetParseError_En(code: ParseErrorCode) -> &'static str {
     match code {
+        //|     switch (parseErrorCode) {
+        //|         case kParseErrorNone:                           return RAPIDJSON_ERROR_STRING("No error.");
         kParseErrorNone => "No error.",
+        //|
+        //|         case kParseErrorDocumentEmpty:                  return RAPIDJSON_ERROR_STRING("The document is empty.");
         kParseErrorDocumentEmpty => "The document is empty.",
+        //|         case kParseErrorDocumentRootNotSingular:        return RAPIDJSON_ERROR_STRING("The document root must not be followed by other values.");
         kParseErrorDocumentRootNotSingular => {
             "The document root must not be followed by other values."
         }
+        //|
+        //|         case kParseErrorValueInvalid:                   return RAPIDJSON_ERROR_STRING("Invalid value.");
         kParseErrorValueInvalid => "Invalid value.",
+        //|
+        //|         case kParseErrorObjectMissName:                 return RAPIDJSON_ERROR_STRING("Missing a name for object member.");
         kParseErrorObjectMissName => "Missing a name for object member.",
+        //|         case kParseErrorObjectMissColon:                return RAPIDJSON_ERROR_STRING("Missing a colon after a name of object member.");
         kParseErrorObjectMissColon => "Missing a colon after a name of object member.",
+        //|         case kParseErrorObjectMissCommaOrCurlyBracket:  return RAPIDJSON_ERROR_STRING("Missing a comma or '}' after an object member.");
         kParseErrorObjectMissCommaOrCurlyBracket => {
             "Missing a comma or '}' after an object member."
         }
+        //|
+        //|         case kParseErrorArrayMissCommaOrSquareBracket:  return RAPIDJSON_ERROR_STRING("Missing a comma or ']' after an array element.");
         kParseErrorArrayMissCommaOrSquareBracket => {
             "Missing a comma or ']' after an array element."
         }
+        //|
+        //|         case kParseErrorStringUnicodeEscapeInvalidHex:  return RAPIDJSON_ERROR_STRING("Incorrect hex digit after \\u escape in string.");
         kParseErrorStringUnicodeEscapeInvalidHex => {
             "Incorrect hex digit after \\u escape in string."
         }
+        //|         case kParseErrorStringUnicodeSurrogateInvalid:  return RAPIDJSON_ERROR_STRING("The surrogate pair in string is invalid.");
         kParseErrorStringUnicodeSurrogateInvalid => "The surrogate pair in string is invalid.",
+        //|         case kParseErrorStringEscapeInvalid:            return RAPIDJSON_ERROR_STRING("Invalid escape character in string.");
         kParseErrorStringEscapeInvalid => "Invalid escape character in string.",
+        //|         case kParseErrorStringMissQuotationMark:        return RAPIDJSON_ERROR_STRING("Missing a closing quotation mark in string.");
         kParseErrorStringMissQuotationMark => "Missing a closing quotation mark in string.",
+        //|         case kParseErrorStringInvalidEncoding:          return RAPIDJSON_ERROR_STRING("Invalid encoding in string.");
         kParseErrorStringInvalidEncoding => "Invalid encoding in string.",
+        //|
+        //|         case kParseErrorNumberTooBig:                   return RAPIDJSON_ERROR_STRING("Number too big to be stored in double.");
         kParseErrorNumberTooBig => "Number too big to be stored in double.",
+        //|         case kParseErrorNumberMissFraction:             return RAPIDJSON_ERROR_STRING("Miss fraction part in number.");
         kParseErrorNumberMissFraction => "Miss fraction part in number.",
+        //|         case kParseErrorNumberMissExponent:             return RAPIDJSON_ERROR_STRING("Miss exponent in number.");
         kParseErrorNumberMissExponent => "Miss exponent in number.",
+        //|
+        //|         case kParseErrorTermination:                    return RAPIDJSON_ERROR_STRING("Terminate parsing due to Handler error.");
         kParseErrorTermination => "Terminate parsing due to Handler error.",
+        //|         case kParseErrorUnspecificSyntaxError:          return RAPIDJSON_ERROR_STRING("Unspecific syntax error.");
         kParseErrorUnspecificSyntaxError => "Unspecific syntax error.",
+        //|
+        //|         default:                                        return RAPIDJSON_ERROR_STRING("Unknown error.");
+        // [no-equivalent: default arm: the Rust match over the enum is exhaustive]
+        //|     }
+        //| }
     }
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ParseFlags {
-    Default,
-    StopWhenDone,
-}
-
-// ---------------------------------------------------------------------------------------
-// Input streams
-// ---------------------------------------------------------------------------------------
-
-/// `rapidjson::MemoryStream`.
-#[derive(Clone, Copy, Debug)]
-pub struct MemoryStream<'a> {
-    data: &'a [u8],
-    src: usize,
-}
-
+//|
+//| //! Maps error code of validation into error message.
+//| /*!
+//|     \ingroup RAPIDJSON_ERRORS
+//|     \param validateErrorCode Error code obtained from validator.
+//|     \return the error message.
+//|     \note User can make a copy of this function for localization.
+//|         Using switch-case is safer for future modification of error codes.
+//| */
+//| inline const RAPIDJSON_ERROR_CHARTYPE* GetValidateError_En(ValidateErrorCode validateErrorCode) {
+//|     switch (validateErrorCode) {
+//|         case kValidateErrors:                           return RAPIDJSON_ERROR_STRING("One or more validation errors have occurred");
+//|         case kValidateErrorNone:                        return RAPIDJSON_ERROR_STRING("No error.");
+//|
+//|         case kValidateErrorMultipleOf:                  return RAPIDJSON_ERROR_STRING("Number '%actual' is not a multiple of the 'multipleOf' value '%expected'.");
+//|         case kValidateErrorMaximum:                     return RAPIDJSON_ERROR_STRING("Number '%actual' is greater than the 'maximum' value '%expected'.");
+//|         case kValidateErrorExclusiveMaximum:            return RAPIDJSON_ERROR_STRING("Number '%actual' is greater than or equal to the 'exclusiveMaximum' value '%expected'.");
+//|         case kValidateErrorMinimum:                     return RAPIDJSON_ERROR_STRING("Number '%actual' is less than the 'minimum' value '%expected'.");
+//|         case kValidateErrorExclusiveMinimum:            return RAPIDJSON_ERROR_STRING("Number '%actual' is less than or equal to the 'exclusiveMinimum' value '%expected'.");
+//|
+//|         case kValidateErrorMaxLength:                   return RAPIDJSON_ERROR_STRING("String '%actual' is longer than the 'maxLength' value '%expected'.");
+//|         case kValidateErrorMinLength:                   return RAPIDJSON_ERROR_STRING("String '%actual' is shorter than the 'minLength' value '%expected'.");
+//|         case kValidateErrorPattern:                     return RAPIDJSON_ERROR_STRING("String '%actual' does not match the 'pattern' regular expression.");
+//|
+//|         case kValidateErrorMaxItems:                    return RAPIDJSON_ERROR_STRING("Array of length '%actual' is longer than the 'maxItems' value '%expected'.");
+//|         case kValidateErrorMinItems:                    return RAPIDJSON_ERROR_STRING("Array of length '%actual' is shorter than the 'minItems' value '%expected'.");
+//|         case kValidateErrorUniqueItems:                 return RAPIDJSON_ERROR_STRING("Array has duplicate items at indices '%duplicates' but 'uniqueItems' is true.");
+//|         case kValidateErrorAdditionalItems:             return RAPIDJSON_ERROR_STRING("Array has an additional item at index '%disallowed' that is not allowed by the schema.");
+//|
+//|         case kValidateErrorMaxProperties:               return RAPIDJSON_ERROR_STRING("Object has '%actual' members which is more than 'maxProperties' value '%expected'.");
+//|         case kValidateErrorMinProperties:               return RAPIDJSON_ERROR_STRING("Object has '%actual' members which is less than 'minProperties' value '%expected'.");
+//|         case kValidateErrorRequired:                    return RAPIDJSON_ERROR_STRING("Object is missing the following members required by the schema: '%missing'.");
+//|         case kValidateErrorAdditionalProperties:        return RAPIDJSON_ERROR_STRING("Object has an additional member '%disallowed' that is not allowed by the schema.");
+//|         case kValidateErrorPatternProperties:           return RAPIDJSON_ERROR_STRING("Object has 'patternProperties' that are not allowed by the schema.");
+//|         case kValidateErrorDependencies:                return RAPIDJSON_ERROR_STRING("Object has missing property or schema dependencies, refer to following errors.");
+//|
+//|         case kValidateErrorEnum:                        return RAPIDJSON_ERROR_STRING("Property has a value that is not one of its allowed enumerated values.");
+//|         case kValidateErrorType:                        return RAPIDJSON_ERROR_STRING("Property has a type '%actual' that is not in the following list: '%expected'.");
+//|
+//|         case kValidateErrorOneOf:                       return RAPIDJSON_ERROR_STRING("Property did not match any of the sub-schemas specified by 'oneOf', refer to following errors.");
+//|         case kValidateErrorOneOfMatch:                  return RAPIDJSON_ERROR_STRING("Property matched more than one of the sub-schemas specified by 'oneOf', indices '%matches'.");
+//|         case kValidateErrorAllOf:                       return RAPIDJSON_ERROR_STRING("Property did not match all of the sub-schemas specified by 'allOf', refer to following errors.");
+//|         case kValidateErrorAnyOf:                       return RAPIDJSON_ERROR_STRING("Property did not match any of the sub-schemas specified by 'anyOf', refer to following errors.");
+//|         case kValidateErrorNot:                         return RAPIDJSON_ERROR_STRING("Property matched the sub-schema specified by 'not'.");
+//|
+//|         case kValidateErrorReadOnly:                    return RAPIDJSON_ERROR_STRING("Property is read-only but has been provided when validation is for writing.");
+//|         case kValidateErrorWriteOnly:                   return RAPIDJSON_ERROR_STRING("Property is write-only but has been provided when validation is for reading.");
+//|
+//|         default:                                        return RAPIDJSON_ERROR_STRING("Unknown error.");
+//|     }
+//| }
+//|
+//| //! Maps error code of schema document compilation into error message.
+//| /*!
+//|     \ingroup RAPIDJSON_ERRORS
+//|     \param schemaErrorCode Error code obtained from compiling the schema document.
+//|     \return the error message.
+//|     \note User can make a copy of this function for localization.
+//|         Using switch-case is safer for future modification of error codes.
+//| */
+//|   inline const RAPIDJSON_ERROR_CHARTYPE* GetSchemaError_En(SchemaErrorCode schemaErrorCode) {
+//|       switch (schemaErrorCode) {
+//|           case kSchemaErrorNone:                        return RAPIDJSON_ERROR_STRING("No error.");
+//|
+//|           case kSchemaErrorStartUnknown:                return RAPIDJSON_ERROR_STRING("Pointer '%value' to start of schema does not resolve to a location in the document.");
+//|           case kSchemaErrorRefPlainName:                return RAPIDJSON_ERROR_STRING("$ref fragment '%value' must be a JSON pointer.");
+//|           case kSchemaErrorRefInvalid:                  return RAPIDJSON_ERROR_STRING("$ref must not be an empty string.");
+//|           case kSchemaErrorRefPointerInvalid:           return RAPIDJSON_ERROR_STRING("$ref fragment '%value' is not a valid JSON pointer at offset '%offset'.");
+//|           case kSchemaErrorRefUnknown:                  return RAPIDJSON_ERROR_STRING("$ref '%value' does not resolve to a location in the target document.");
+//|           case kSchemaErrorRefCyclical:                 return RAPIDJSON_ERROR_STRING("$ref '%value' is cyclical.");
+//|           case kSchemaErrorRefNoRemoteProvider:         return RAPIDJSON_ERROR_STRING("$ref is remote but there is no remote provider.");
+//|           case kSchemaErrorRefNoRemoteSchema:           return RAPIDJSON_ERROR_STRING("$ref '%value' is remote but the remote provider did not return a schema.");
+//|           case kSchemaErrorRegexInvalid:                return RAPIDJSON_ERROR_STRING("Invalid regular expression '%value' in 'pattern' or 'patternProperties'.");
+//|           case kSchemaErrorSpecUnknown:                 return RAPIDJSON_ERROR_STRING("JSON schema draft or OpenAPI version is not recognized.");
+//|           case kSchemaErrorSpecUnsupported:             return RAPIDJSON_ERROR_STRING("JSON schema draft or OpenAPI version is not supported.");
+//|           case kSchemaErrorSpecIllegal:                 return RAPIDJSON_ERROR_STRING("Both JSON schema draft and OpenAPI version found in document.");
+//|           case kSchemaErrorReadOnlyAndWriteOnly:        return RAPIDJSON_ERROR_STRING("Property must not be both 'readOnly' and 'writeOnly'.");
+//|
+//|           default:                                      return RAPIDJSON_ERROR_STRING("Unknown error.");
+//|     }
+//|   }
+//|
+//| //! Maps error code of pointer parse into error message.
+//| /*!
+//|     \ingroup RAPIDJSON_ERRORS
+//|     \param pointerParseErrorCode Error code obtained from pointer parse.
+//|     \return the error message.
+//|     \note User can make a copy of this function for localization.
+//|         Using switch-case is safer for future modification of error codes.
+//| */
+//| inline const RAPIDJSON_ERROR_CHARTYPE* GetPointerParseError_En(PointerParseErrorCode pointerParseErrorCode) {
+//|     switch (pointerParseErrorCode) {
+//|         case kPointerParseErrorNone:                       return RAPIDJSON_ERROR_STRING("No error.");
+//|
+//|         case kPointerParseErrorTokenMustBeginWithSolidus:  return RAPIDJSON_ERROR_STRING("A token must begin with a '/'.");
+//|         case kPointerParseErrorInvalidEscape:              return RAPIDJSON_ERROR_STRING("Invalid escape.");
+//|         case kPointerParseErrorInvalidPercentEncoding:     return RAPIDJSON_ERROR_STRING("Invalid percent encoding in URI fragment.");
+//|         case kPointerParseErrorCharacterMustPercentEncode: return RAPIDJSON_ERROR_STRING("A character must be percent encoded in a URI fragment.");
+//|
+//|         default:                                           return RAPIDJSON_ERROR_STRING("Unknown error.");
+//|     }
+//| }
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #endif // RAPIDJSON_ERROR_EN_H_
+// [no-equivalent: GetValidateError_En, GetSchemaError_En, GetPointerParseError_En and the closing guards: not ported]
+//@ upstream: third-party/rapidjson/include/rapidjson/memorystream.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_MEMORYSTREAM_H_
+//| #define RAPIDJSON_MEMORYSTREAM_H_
+//|
+//| #include "stream.h"
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(unreachable-code)
+//| RAPIDJSON_DIAG_OFF(missing-noreturn)
+//| #endif
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| //! Represents an in-memory input byte stream.
+//| /*!
+//|     This class is mainly for being wrapped by EncodedInputStream or AutoUTFInputStream.
+//|
+//|     It is similar to FileReadBuffer but the source is an in-memory buffer instead of a file.
+//|
+//|     Differences between MemoryStream and StringStream:
+//|     1. StringStream has encoding but MemoryStream is a byte stream.
+//|     2. MemoryStream needs size of the source buffer and the buffer don't need to be null terminated. StringStream assume null-terminated string as source.
+//|     3. MemoryStream supports Peek4() for encoding detection. StringStream is specified with an encoding so it should not have Peek4().
+//|     \note implements Stream concept
+//| */
+// [no-equivalent: licence, include guards, clang diagnostics, doc comment]
+//| struct MemoryStream {
+//|     typedef char Ch; // byte
+//|
+// [no-equivalent: typedef char Ch: the Rust stream is bytes (u8)]
+//|     MemoryStream(const Ch *src, size_t size) : src_(src), begin_(src), end_(src + size), size_(size) {}
 impl<'a> MemoryStream<'a> {
     pub fn new(data: &'a [u8]) -> Self {
         Self { data, src: 0 }
     }
+
+    //|
+    //|     Ch Peek() const { return RAPIDJSON_UNLIKELY(src_ == end_) ? '\0' : *src_; }
     pub fn Peek(&self) -> u8 {
         self.data.get(self.src).copied().unwrap_or(0)
     }
+    //|     Ch Take() { return RAPIDJSON_UNLIKELY(src_ == end_) ? '\0' : *src_++; }
     pub fn Take(&mut self) -> u8 {
         match self.data.get(self.src) {
             Some(&b) => {
@@ -127,9 +1365,22 @@ impl<'a> MemoryStream<'a> {
             None => 0,
         }
     }
+    //|     size_t Tell() const { return static_cast<size_t>(src_ - begin_); }
     pub fn Tell(&self) -> usize {
         self.src
     }
+
+    //|
+    //|     Ch* PutBegin() { RAPIDJSON_ASSERT(false); return 0; }
+    //|     void Put(Ch) { RAPIDJSON_ASSERT(false); }
+    //|     void Flush() { RAPIDJSON_ASSERT(false); }
+    //|     size_t PutEnd(Ch*) { RAPIDJSON_ASSERT(false); return 0; }
+    //|
+    // [no-equivalent: PutBegin, Put, Flush, PutEnd: assert(false) stubs, the Rust input stream has no output methods]
+    //|     // For encoding detection only.
+    //|     const Ch* Peek4() const {
+    //|         return Tell() + 4 <= size_ ? src_ : 0;
+    //|     }
     fn Peek4(&self) -> Option<[u8; 4]> {
         self.data
             .get(self.src..self.src + 4)
@@ -137,24 +1388,979 @@ impl<'a> MemoryStream<'a> {
     }
 }
 
+//|
+//|     const Ch* src_;     //!< Current read position.
+//|     const Ch* begin_;   //!< Original head of the string.
+//|     const Ch* end_;     //!< End of stream.
+//|     size_t size_;       //!< Size of the stream.
+/// `rapidjson::MemoryStream`.
+#[derive(Clone, Copy, Debug)]
+pub struct MemoryStream<'a> {
+    data: &'a [u8],
+    src: usize,
+    // [gap: Rust-only] src_ is `src`; begin_, end_ and size_ are the slice `data`
+    //| };
+}
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #endif // RAPIDJSON_MEMORYBUFFER_H_
+// [no-equivalent: closing guards]
+
+//@ upstream: third-party/rapidjson/include/rapidjson/encodings.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_ENCODINGS_H_
+//| #define RAPIDJSON_ENCODINGS_H_
+//|
+//| #include "rapidjson.h"
+//|
+//| #if defined(_MSC_VER) && !defined(__clang__)
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(4244) // conversion from 'type1' to 'type2', possible loss of data
+//| RAPIDJSON_DIAG_OFF(4702)  // unreachable code
+//| #elif defined(__GNUC__)
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(effc++)
+//| RAPIDJSON_DIAG_OFF(overflow)
+//| #endif
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // Encoding
+//|
+//| /*! \class rapidjson::Encoding
+//|     \brief Concept for encoding of Unicode characters.
+//|
+//| \code
+//| concept Encoding {
+//|     typename Ch;    //! Type of character. A "character" is actually a code unit in unicode's definition.
+//|
+//|     enum { supportUnicode = 1 }; // or 0 if not supporting unicode
+//|
+//|     //! \brief Encode a Unicode codepoint to an output stream.
+//|     //! \param os Output stream.
+//|     //! \param codepoint An unicode codepoint, ranging from 0x0 to 0x10FFFF inclusively.
+//|     template<typename OutputStream>
+//|     static void Encode(OutputStream& os, unsigned codepoint);
+//|
+//|     //! \brief Decode a Unicode codepoint from an input stream.
+//|     //! \param is Input stream.
+//|     //! \param codepoint Output of the unicode codepoint.
+//|     //! \return true if a valid codepoint can be decoded from the stream.
+//|     template <typename InputStream>
+//|     static bool Decode(InputStream& is, unsigned* codepoint);
+//|
+//|     //! \brief Validate one Unicode codepoint from an encoded stream.
+//|     //! \param is Input stream to obtain codepoint.
+//|     //! \param os Output for copying one codepoint.
+//|     //! \return true if it is valid.
+//|     //! \note This function just validating and copying the codepoint without actually decode it.
+//|     template <typename InputStream, typename OutputStream>
+//|     static bool Validate(InputStream& is, OutputStream& os);
+//|
+//|     // The following functions are deal with byte streams.
+//|
+//|     //! Take a character from input byte stream, skip BOM if exist.
+//|     template <typename InputByteStream>
+//|     static CharType TakeBOM(InputByteStream& is);
+//|
+//|     //! Take a character from input byte stream.
+//|     template <typename InputByteStream>
+//|     static Ch Take(InputByteStream& is);
+//|
+//|     //! Put BOM to output byte stream.
+//|     template <typename OutputByteStream>
+//|     static void PutBOM(OutputByteStream& os);
+//|
+//|     //! Put a character to output byte stream.
+//|     template <typename OutputByteStream>
+//|     static void Put(OutputByteStream& os, Ch c);
+//| };
+//| \endcode
+//| */
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // UTF8
+//|
+//| //! UTF-8 encoding.
+//| /*! http://en.wikipedia.org/wiki/UTF-8
+//|     http://tools.ietf.org/html/rfc3629
+//|     \tparam CharType Code unit for storing 8-bit UTF-8 data. Default is char.
+//|     \note implements Encoding concept
+//| */
+//| template<typename CharType = char>
+//| struct UTF8 {
+//|     typedef CharType Ch;
+//|
+//|     enum { supportUnicode = 1 };
+//|
+// [no-equivalent: licence, guards, includes, Encoding concept doc, UTF8 struct head (typedef, supportUnicode)]
+//|     template<typename OutputStream>
+//|     static void Encode(OutputStream& os, unsigned codepoint) {
+fn utf8_encode(out: &mut Vec<u8>, cp: u32) {
+    //|         if (codepoint <= 0x7F)
+    if cp <= 0x7F {
+        //|             os.Put(static_cast<Ch>(codepoint & 0xFF));
+        out.push((cp & 0xFF) as u8);
+    //|         else if (codepoint <= 0x7FF) {
+    } else if cp <= 0x7FF {
+        //|             os.Put(static_cast<Ch>(0xC0 | ((codepoint >> 6) & 0xFF)));
+        out.push((0xC0 | ((cp >> 6) & 0xFF)) as u8);
+        //|             os.Put(static_cast<Ch>(0x80 | ((codepoint & 0x3F))));
+        out.push((0x80 | (cp & 0x3F)) as u8);
+    //|         }
+    //|         else if (codepoint <= 0xFFFF) {
+    } else if cp <= 0xFFFF {
+        //|             os.Put(static_cast<Ch>(0xE0 | ((codepoint >> 12) & 0xFF)));
+        out.push((0xE0 | ((cp >> 12) & 0xFF)) as u8);
+        //|             os.Put(static_cast<Ch>(0x80 | ((codepoint >> 6) & 0x3F)));
+        out.push((0x80 | ((cp >> 6) & 0x3F)) as u8);
+        //|             os.Put(static_cast<Ch>(0x80 | (codepoint & 0x3F)));
+        out.push((0x80 | (cp & 0x3F)) as u8);
+    //|         }
+    //|         else {
+    } else {
+        //|             RAPIDJSON_ASSERT(codepoint <= 0x10FFFF);
+        // [no-equivalent: RAPIDJSON_ASSERT (debug only)]
+        //|             os.Put(static_cast<Ch>(0xF0 | ((codepoint >> 18) & 0xFF)));
+        out.push((0xF0 | ((cp >> 18) & 0xFF)) as u8);
+        //|             os.Put(static_cast<Ch>(0x80 | ((codepoint >> 12) & 0x3F)));
+        out.push((0x80 | ((cp >> 12) & 0x3F)) as u8);
+        //|             os.Put(static_cast<Ch>(0x80 | ((codepoint >> 6) & 0x3F)));
+        out.push((0x80 | ((cp >> 6) & 0x3F)) as u8);
+        //|             os.Put(static_cast<Ch>(0x80 | (codepoint & 0x3F)));
+        out.push((0x80 | (cp & 0x3F)) as u8);
+        //|         }
+    }
+    //|     }
+}
+
+//|
+//|     template<typename OutputStream>
+//|     static void EncodeUnsafe(OutputStream& os, unsigned codepoint) {
+//|         if (codepoint <= 0x7F)
+//|             PutUnsafe(os, static_cast<Ch>(codepoint & 0xFF));
+//|         else if (codepoint <= 0x7FF) {
+//|             PutUnsafe(os, static_cast<Ch>(0xC0 | ((codepoint >> 6) & 0xFF)));
+//|             PutUnsafe(os, static_cast<Ch>(0x80 | ((codepoint & 0x3F))));
+//|         }
+//|         else if (codepoint <= 0xFFFF) {
+//|             PutUnsafe(os, static_cast<Ch>(0xE0 | ((codepoint >> 12) & 0xFF)));
+//|             PutUnsafe(os, static_cast<Ch>(0x80 | ((codepoint >> 6) & 0x3F)));
+//|             PutUnsafe(os, static_cast<Ch>(0x80 | (codepoint & 0x3F)));
+//|         }
+//|         else {
+//|             RAPIDJSON_ASSERT(codepoint <= 0x10FFFF);
+//|             PutUnsafe(os, static_cast<Ch>(0xF0 | ((codepoint >> 18) & 0xFF)));
+//|             PutUnsafe(os, static_cast<Ch>(0x80 | ((codepoint >> 12) & 0x3F)));
+//|             PutUnsafe(os, static_cast<Ch>(0x80 | ((codepoint >> 6) & 0x3F)));
+//|             PutUnsafe(os, static_cast<Ch>(0x80 | (codepoint & 0x3F)));
+//|         }
+//|     }
+//|
+// [no-equivalent: UTF8::EncodeUnsafe: not ported (the Rust parser only needs Encode)]
+// [ported: UTF8::Decode is AutoUTFInputStream::decode_utf8; the Rust is in the encodedstream.h section because the impl block cannot be split]
+//|     template <typename InputStream>
+//|     static bool Decode(InputStream& is, unsigned* codepoint) {
+//| #define RAPIDJSON_COPY() c = is.Take(); *codepoint = (*codepoint << 6) | (static_cast<unsigned char>(c) & 0x3Fu)
+//| #define RAPIDJSON_TRANS(mask) result &= ((GetRange(static_cast<unsigned char>(c)) & mask) != 0)
+//| #define RAPIDJSON_TAIL() RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x70)
+//|         typename InputStream::Ch c = is.Take();
+//|         if (!(c & 0x80)) {
+//|             *codepoint = static_cast<unsigned char>(c);
+//|             return true;
+//|         }
+//|
+//|         unsigned char type = GetRange(static_cast<unsigned char>(c));
+//|         if (type >= 32) {
+//|             *codepoint = 0;
+//|         } else {
+//|             *codepoint = (0xFFu >> type) & static_cast<unsigned char>(c);
+//|         }
+//|         bool result = true;
+//|         switch (type) {
+//|         case 2: RAPIDJSON_TAIL(); return result;
+//|         case 3: RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); return result;
+//|         case 4: RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x50); RAPIDJSON_TAIL(); return result;
+//|         case 5: RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x10); RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); return result;
+//|         case 6: RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); return result;
+//|         case 10: RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x20); RAPIDJSON_TAIL(); return result;
+//|         case 11: RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x60); RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); return result;
+//|         default: return false;
+//|         }
+//| #undef RAPIDJSON_COPY
+//| #undef RAPIDJSON_TRANS
+//| #undef RAPIDJSON_TAIL
+//|     }
+//|
+//|     template <typename InputStream, typename OutputStream>
+//|     static bool Validate(InputStream& is, OutputStream& os) {
+//| #define RAPIDJSON_COPY() if (c != '\0') os.Put(c = is.Take())
+//| #define RAPIDJSON_TRANS(mask) result &= ((GetRange(static_cast<unsigned char>(c)) & mask) != 0)
+//| #define RAPIDJSON_TAIL() RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x70)
+//|         Ch c = static_cast<Ch>(-1);
+//|         RAPIDJSON_COPY();
+//|         if (!(c & 0x80))
+//|             return true;
+//|
+//|         bool result = true;
+//|         switch (GetRange(static_cast<unsigned char>(c))) {
+//|         case 2: RAPIDJSON_TAIL(); return result;
+//|         case 3: RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); return result;
+//|         case 4: RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x50); RAPIDJSON_TAIL(); return result;
+//|         case 5: RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x10); RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); return result;
+//|         case 6: RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); return result;
+//|         case 10: RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x20); RAPIDJSON_TAIL(); return result;
+//|         case 11: RAPIDJSON_COPY(); RAPIDJSON_TRANS(0x60); RAPIDJSON_TAIL(); RAPIDJSON_TAIL(); return result;
+//|         default: return false;
+//|         }
+//| #undef RAPIDJSON_COPY
+//| #undef RAPIDJSON_TRANS
+//| #undef RAPIDJSON_TAIL
+//|     }
+//|
+// [no-equivalent: UTF8::Validate: not ported (the Reader has no validate flag)]
+//|     static unsigned char GetRange(unsigned char c) {
+fn utf8_get_range(c: u8) -> u8 {
+    //|         // Referring to DFA of http://bjoern.hoehrmann.de/utf-8/decoder/dfa/
+    //|         // With new mapping 1 -> 0x10, 7 -> 0x20, 9 -> 0x40, such that AND operation can test multiple types.
+    //|         static const unsigned char type[] = {
+    const TYPE: [u8; 256] = {
+        //|             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        //|             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        //|             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        //|             0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+        //|             0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,0x10,
+        //|             0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,0x40,
+        //|             0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,
+        //|             0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,0x20,
+        //|             8,8,2,2,2,2,2,2,2,2,2,2,2,2,2,2,  2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
+        //|             10,3,3,3,3,3,3,3,3,3,3,3,3,4,3,3, 11,6,6,6,5,8,8,8,8,8,8,8,8,8,8,8,
+        let mut t = [0u8; 256];
+        let mut i = 0x80;
+        while i < 0x90 {
+            t[i] = 0x10;
+            i += 1;
+        }
+        while i < 0xA0 {
+            t[i] = 0x40;
+            i += 1;
+        }
+        while i < 0xC0 {
+            t[i] = 0x20;
+            i += 1;
+        }
+        // 0xC0, 0xC1
+        t[0xC0] = 8;
+        t[0xC1] = 8;
+        i = 0xC2;
+        while i < 0xE0 {
+            t[i] = 2;
+            i += 1;
+        }
+        t[0xE0] = 10;
+        i = 0xE1;
+        while i < 0xED {
+            t[i] = 3;
+            i += 1;
+        }
+        t[0xED] = 4;
+        t[0xEE] = 3;
+        t[0xEF] = 3;
+        t[0xF0] = 11;
+        t[0xF1] = 6;
+        t[0xF2] = 6;
+        t[0xF3] = 6;
+        t[0xF4] = 5;
+        i = 0xF5;
+        while i < 0x100 {
+            t[i] = 8;
+            i += 1;
+        }
+        t
+        //|         };
+    };
+    //|         return type[c];
+    TYPE[c as usize]
+    //|     }
+}
+
+//|
+//|     template <typename InputByteStream>
+//|     static CharType TakeBOM(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         typename InputByteStream::Ch c = Take(is);
+//|         if (static_cast<unsigned char>(c) != 0xEFu) return c;
+//|         c = is.Take();
+//|         if (static_cast<unsigned char>(c) != 0xBBu) return c;
+//|         c = is.Take();
+//|         if (static_cast<unsigned char>(c) != 0xBFu) return c;
+//|         c = is.Take();
+//|         return c;
+//|     }
+//|
+//|     template <typename InputByteStream>
+//|     static Ch Take(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         return static_cast<Ch>(is.Take());
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void PutBOM(OutputByteStream& os) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xEFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xBBu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xBFu));
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void Put(OutputByteStream& os, Ch c) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(c));
+//|     }
+//| };
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // UTF16
+//|
+//| //! UTF-16 encoding.
+//| /*! http://en.wikipedia.org/wiki/UTF-16
+//|     http://tools.ietf.org/html/rfc2781
+//|     \tparam CharType Type for storing 16-bit UTF-16 data. Default is wchar_t. C++11 may use char16_t instead.
+//|     \note implements Encoding concept
+//|
+//|     \note For in-memory access, no need to concern endianness. The code units and code points are represented by CPU's endianness.
+//|     For streaming, use UTF16LE and UTF16BE, which handle endianness.
+//| */
+//| template<typename CharType = wchar_t>
+//| struct UTF16 {
+//|     typedef CharType Ch;
+//|     RAPIDJSON_STATIC_ASSERT(sizeof(Ch) >= 2);
+//|
+//|     enum { supportUnicode = 1 };
+//|
+//|     template<typename OutputStream>
+//|     static void Encode(OutputStream& os, unsigned codepoint) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputStream::Ch) >= 2);
+//|         if (codepoint <= 0xFFFF) {
+//|             RAPIDJSON_ASSERT(codepoint < 0xD800 || codepoint > 0xDFFF); // Code point itself cannot be surrogate pair
+//|             os.Put(static_cast<typename OutputStream::Ch>(codepoint));
+//|         }
+//|         else {
+//|             RAPIDJSON_ASSERT(codepoint <= 0x10FFFF);
+//|             unsigned v = codepoint - 0x10000;
+//|             os.Put(static_cast<typename OutputStream::Ch>((v >> 10) | 0xD800));
+//|             os.Put(static_cast<typename OutputStream::Ch>((v & 0x3FF) | 0xDC00));
+//|         }
+//|     }
+//|
+//|
+//|     template<typename OutputStream>
+//|     static void EncodeUnsafe(OutputStream& os, unsigned codepoint) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputStream::Ch) >= 2);
+//|         if (codepoint <= 0xFFFF) {
+//|             RAPIDJSON_ASSERT(codepoint < 0xD800 || codepoint > 0xDFFF); // Code point itself cannot be surrogate pair
+//|             PutUnsafe(os, static_cast<typename OutputStream::Ch>(codepoint));
+//|         }
+//|         else {
+//|             RAPIDJSON_ASSERT(codepoint <= 0x10FFFF);
+//|             unsigned v = codepoint - 0x10000;
+//|             PutUnsafe(os, static_cast<typename OutputStream::Ch>((v >> 10) | 0xD800));
+//|             PutUnsafe(os, static_cast<typename OutputStream::Ch>((v & 0x3FF) | 0xDC00));
+//|         }
+//|     }
+//|
+//|     template <typename InputStream>
+//|     static bool Decode(InputStream& is, unsigned* codepoint) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputStream::Ch) >= 2);
+//|         typename InputStream::Ch c = is.Take();
+//|         if (c < 0xD800 || c > 0xDFFF) {
+//|             *codepoint = static_cast<unsigned>(c);
+//|             return true;
+//|         }
+//|         else if (c <= 0xDBFF) {
+//|             *codepoint = (static_cast<unsigned>(c) & 0x3FF) << 10;
+//|             c = is.Take();
+//|             *codepoint |= (static_cast<unsigned>(c) & 0x3FF);
+//|             *codepoint += 0x10000;
+//|             return c >= 0xDC00 && c <= 0xDFFF;
+//|         }
+//|         return false;
+//|     }
+//|
+//|     template <typename InputStream, typename OutputStream>
+//|     static bool Validate(InputStream& is, OutputStream& os) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputStream::Ch) >= 2);
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputStream::Ch) >= 2);
+//|         typename InputStream::Ch c;
+//|         os.Put(static_cast<typename OutputStream::Ch>(c = is.Take()));
+//|         if (c < 0xD800 || c > 0xDFFF)
+//|             return true;
+//|         else if (c <= 0xDBFF) {
+//|             os.Put(c = is.Take());
+//|             return c >= 0xDC00 && c <= 0xDFFF;
+//|         }
+//|         return false;
+//|     }
+//| };
+//|
+//| //! UTF-16 little endian encoding.
+//| template<typename CharType = wchar_t>
+//| struct UTF16LE : UTF16<CharType> {
+//|     template <typename InputByteStream>
+//|     static CharType TakeBOM(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         CharType c = Take(is);
+//|         return static_cast<uint16_t>(c) == 0xFEFFu ? Take(is) : c;
+//|     }
+//|
+//|     template <typename InputByteStream>
+//|     static CharType Take(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         unsigned c = static_cast<uint8_t>(is.Take());
+//|         c |= static_cast<unsigned>(static_cast<uint8_t>(is.Take())) << 8;
+//|         return static_cast<CharType>(c);
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void PutBOM(OutputByteStream& os) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xFEu));
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void Put(OutputByteStream& os, CharType c) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(static_cast<unsigned>(c) & 0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>((static_cast<unsigned>(c) >> 8) & 0xFFu));
+//|     }
+//| };
+//|
+//| //! UTF-16 big endian encoding.
+//| template<typename CharType = wchar_t>
+//| struct UTF16BE : UTF16<CharType> {
+//|     template <typename InputByteStream>
+//|     static CharType TakeBOM(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         CharType c = Take(is);
+//|         return static_cast<uint16_t>(c) == 0xFEFFu ? Take(is) : c;
+//|     }
+//|
+//|     template <typename InputByteStream>
+//|     static CharType Take(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         unsigned c = static_cast<unsigned>(static_cast<uint8_t>(is.Take())) << 8;
+//|         c |= static_cast<unsigned>(static_cast<uint8_t>(is.Take()));
+//|         return static_cast<CharType>(c);
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void PutBOM(OutputByteStream& os) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xFEu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xFFu));
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void Put(OutputByteStream& os, CharType c) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>((static_cast<unsigned>(c) >> 8) & 0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(static_cast<unsigned>(c) & 0xFFu));
+//|     }
+//| };
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // UTF32
+//|
+//| //! UTF-32 encoding.
+//| /*! http://en.wikipedia.org/wiki/UTF-32
+//|     \tparam CharType Type for storing 32-bit UTF-32 data. Default is unsigned. C++11 may use char32_t instead.
+//|     \note implements Encoding concept
+//|
+//|     \note For in-memory access, no need to concern endianness. The code units and code points are represented by CPU's endianness.
+//|     For streaming, use UTF32LE and UTF32BE, which handle endianness.
+//| */
+//| template<typename CharType = unsigned>
+//| struct UTF32 {
+//|     typedef CharType Ch;
+//|     RAPIDJSON_STATIC_ASSERT(sizeof(Ch) >= 4);
+//|
+//|     enum { supportUnicode = 1 };
+//|
+//|     template<typename OutputStream>
+//|     static void Encode(OutputStream& os, unsigned codepoint) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputStream::Ch) >= 4);
+//|         RAPIDJSON_ASSERT(codepoint <= 0x10FFFF);
+//|         os.Put(codepoint);
+//|     }
+//|
+//|     template<typename OutputStream>
+//|     static void EncodeUnsafe(OutputStream& os, unsigned codepoint) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputStream::Ch) >= 4);
+//|         RAPIDJSON_ASSERT(codepoint <= 0x10FFFF);
+//|         PutUnsafe(os, codepoint);
+//|     }
+//|
+//|     template <typename InputStream>
+//|     static bool Decode(InputStream& is, unsigned* codepoint) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputStream::Ch) >= 4);
+//|         Ch c = is.Take();
+//|         *codepoint = c;
+//|         return c <= 0x10FFFF;
+//|     }
+//|
+//|     template <typename InputStream, typename OutputStream>
+//|     static bool Validate(InputStream& is, OutputStream& os) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputStream::Ch) >= 4);
+//|         Ch c;
+//|         os.Put(c = is.Take());
+//|         return c <= 0x10FFFF;
+//|     }
+//| };
+//|
+//| //! UTF-32 little endian enocoding.
+//| template<typename CharType = unsigned>
+//| struct UTF32LE : UTF32<CharType> {
+//|     template <typename InputByteStream>
+//|     static CharType TakeBOM(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         CharType c = Take(is);
+//|         return static_cast<uint32_t>(c) == 0x0000FEFFu ? Take(is) : c;
+//|     }
+//|
+//|     template <typename InputByteStream>
+//|     static CharType Take(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         unsigned c = static_cast<uint8_t>(is.Take());
+//|         c |= static_cast<unsigned>(static_cast<uint8_t>(is.Take())) << 8;
+//|         c |= static_cast<unsigned>(static_cast<uint8_t>(is.Take())) << 16;
+//|         c |= static_cast<unsigned>(static_cast<uint8_t>(is.Take())) << 24;
+//|         return static_cast<CharType>(c);
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void PutBOM(OutputByteStream& os) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xFEu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0x00u));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0x00u));
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void Put(OutputByteStream& os, CharType c) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(c & 0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>((c >> 8) & 0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>((c >> 16) & 0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>((c >> 24) & 0xFFu));
+//|     }
+//| };
+//|
+//| //! UTF-32 big endian encoding.
+//| template<typename CharType = unsigned>
+//| struct UTF32BE : UTF32<CharType> {
+//|     template <typename InputByteStream>
+//|     static CharType TakeBOM(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         CharType c = Take(is);
+//|         return static_cast<uint32_t>(c) == 0x0000FEFFu ? Take(is) : c;
+//|     }
+//|
+//|     template <typename InputByteStream>
+//|     static CharType Take(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         unsigned c = static_cast<unsigned>(static_cast<uint8_t>(is.Take())) << 24;
+//|         c |= static_cast<unsigned>(static_cast<uint8_t>(is.Take())) << 16;
+//|         c |= static_cast<unsigned>(static_cast<uint8_t>(is.Take())) << 8;
+//|         c |= static_cast<unsigned>(static_cast<uint8_t>(is.Take()));
+//|         return static_cast<CharType>(c);
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void PutBOM(OutputByteStream& os) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0x00u));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0x00u));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xFEu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(0xFFu));
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void Put(OutputByteStream& os, CharType c) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>((c >> 24) & 0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>((c >> 16) & 0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>((c >> 8) & 0xFFu));
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(c & 0xFFu));
+//|     }
+//| };
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // ASCII
+//|
+//| //! ASCII encoding.
+//| /*! http://en.wikipedia.org/wiki/ASCII
+//|     \tparam CharType Code unit for storing 7-bit ASCII data. Default is char.
+//|     \note implements Encoding concept
+//| */
+//| template<typename CharType = char>
+//| struct ASCII {
+//|     typedef CharType Ch;
+//|
+//|     enum { supportUnicode = 0 };
+//|
+//|     template<typename OutputStream>
+//|     static void Encode(OutputStream& os, unsigned codepoint) {
+//|         RAPIDJSON_ASSERT(codepoint <= 0x7F);
+//|         os.Put(static_cast<Ch>(codepoint & 0xFF));
+//|     }
+//|
+//|     template<typename OutputStream>
+//|     static void EncodeUnsafe(OutputStream& os, unsigned codepoint) {
+//|         RAPIDJSON_ASSERT(codepoint <= 0x7F);
+//|         PutUnsafe(os, static_cast<Ch>(codepoint & 0xFF));
+//|     }
+//|
+//|     template <typename InputStream>
+//|     static bool Decode(InputStream& is, unsigned* codepoint) {
+//|         uint8_t c = static_cast<uint8_t>(is.Take());
+//|         *codepoint = c;
+//|         return c <= 0X7F;
+//|     }
+//|
+//|     template <typename InputStream, typename OutputStream>
+//|     static bool Validate(InputStream& is, OutputStream& os) {
+//|         uint8_t c = static_cast<uint8_t>(is.Take());
+//|         os.Put(static_cast<typename OutputStream::Ch>(c));
+//|         return c <= 0x7F;
+//|     }
+//|
+//|     template <typename InputByteStream>
+//|     static CharType TakeBOM(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         uint8_t c = static_cast<uint8_t>(Take(is));
+//|         return static_cast<Ch>(c);
+//|     }
+//|
+//|     template <typename InputByteStream>
+//|     static Ch Take(InputByteStream& is) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//|         return static_cast<Ch>(is.Take());
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void PutBOM(OutputByteStream& os) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         (void)os;
+//|     }
+//|
+//|     template <typename OutputByteStream>
+//|     static void Put(OutputByteStream& os, Ch c) {
+//|         RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//|         os.Put(static_cast<typename OutputByteStream::Ch>(c));
+//|     }
+//| };
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // AutoUTF
+//|
+// [no-equivalent: UTF8 BOM and Put helpers; UTF16, UTF16LE/BE, UTF32, UTF32LE/BE and ASCII classes: only their Decode (306-322, 438-444) and Take (350-356, 383-389, 465-473, 504-512) are ported, as AutoUTFInputStream::decode and take_unit (encodedstream.h section)]
+//| //! Runtime-specified UTF encoding type of a stream.
+//| enum UTFType {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UTFType {
+    //|     kUTF8 = 0,      //!< UTF-8.
     kUTF8 = 0,
+    //|     kUTF16LE = 1,   //!< UTF-16 little endian.
     kUTF16LE,
+    //|     kUTF16BE = 2,   //!< UTF-16 big endian.
     kUTF16BE,
+    //|     kUTF32LE = 3,   //!< UTF-32 little endian.
     kUTF32LE,
+    //|     kUTF32BE = 4    //!< UTF-32 big endian.
     kUTF32BE,
+    //| };
 }
 
-/// `rapidjson::AutoUTFInputStream<unsigned, MemoryStream>`. Yields code units (as `u32`).
-#[derive(Clone, Debug)]
-pub struct AutoUTFInputStream<'a> {
-    is: MemoryStream<'a>,
-    type_: UTFType,
-    current: u32,
-    has_bom: bool,
-}
+//|
+//| //! Dynamically select encoding according to stream's runtime-specified UTF encoding type.
+//| /*! \note This class can be used with AutoUTFInputtStream and AutoUTFOutputStream, which provides GetType().
+//| */
+//| template<typename CharType>
+//| struct AutoUTF {
+//|     typedef CharType Ch;
+//|
+//|     enum { supportUnicode = 1 };
+//|
+//| #define RAPIDJSON_ENCODINGS_FUNC(x) UTF8<Ch>::x, UTF16LE<Ch>::x, UTF16BE<Ch>::x, UTF32LE<Ch>::x, UTF32BE<Ch>::x
+//|
+//|     template<typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE void Encode(OutputStream& os, unsigned codepoint) {
+//|         typedef void (*EncodeFunc)(OutputStream&, unsigned);
+//|         static const EncodeFunc f[] = { RAPIDJSON_ENCODINGS_FUNC(Encode) };
+//|         (*f[os.GetType()])(os, codepoint);
+//|     }
+//|
+//|     template<typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE void EncodeUnsafe(OutputStream& os, unsigned codepoint) {
+//|         typedef void (*EncodeFunc)(OutputStream&, unsigned);
+//|         static const EncodeFunc f[] = { RAPIDJSON_ENCODINGS_FUNC(EncodeUnsafe) };
+//|         (*f[os.GetType()])(os, codepoint);
+//|     }
+//|
+// [no-equivalent: AutoUTF struct head, Encode, EncodeUnsafe]
+// [ported: AutoUTF::Decode is AutoUTFInputStream::decode, in the encodedstream.h section]
+//|     template <typename InputStream>
+//|     static RAPIDJSON_FORCEINLINE bool Decode(InputStream& is, unsigned* codepoint) {
+//|         typedef bool (*DecodeFunc)(InputStream&, unsigned*);
+//|         static const DecodeFunc f[] = { RAPIDJSON_ENCODINGS_FUNC(Decode) };
+//|         return (*f[is.GetType()])(is, codepoint);
+//|     }
+//|
+//|     template <typename InputStream, typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE bool Validate(InputStream& is, OutputStream& os) {
+//|         typedef bool (*ValidateFunc)(InputStream&, OutputStream&);
+//|         static const ValidateFunc f[] = { RAPIDJSON_ENCODINGS_FUNC(Validate) };
+//|         return (*f[is.GetType()])(is, os);
+//|     }
+//|
+//| #undef RAPIDJSON_ENCODINGS_FUNC
+//| };
+//|
+//| ///////////////////////////////////////////////////////////////////////////////
+//| // Transcoder
+//|
+//| //! Encoding conversion.
+//| template<typename SourceEncoding, typename TargetEncoding>
+//| struct Transcoder {
+//|     //! Take one Unicode codepoint from source encoding, convert it to target encoding and put it to the output stream.
+//|     template<typename InputStream, typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE bool Transcode(InputStream& is, OutputStream& os) {
+//|         unsigned codepoint;
+//|         if (!SourceEncoding::Decode(is, &codepoint))
+//|             return false;
+//|         TargetEncoding::Encode(os, codepoint);
+//|         return true;
+//|     }
+//|
+//|     template<typename InputStream, typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE bool TranscodeUnsafe(InputStream& is, OutputStream& os) {
+//|         unsigned codepoint;
+//|         if (!SourceEncoding::Decode(is, &codepoint))
+//|             return false;
+//|         TargetEncoding::EncodeUnsafe(os, codepoint);
+//|         return true;
+//|     }
+//|
+//|     //! Validate one Unicode codepoint from an encoded stream.
+//|     template<typename InputStream, typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE bool Validate(InputStream& is, OutputStream& os) {
+//|         return Transcode(is, os);   // Since source/target encoding is different, must transcode.
+//|     }
+//| };
+//|
+//| // Forward declaration.
+//| template<typename Stream>
+//| inline void PutUnsafe(Stream& stream, typename Stream::Ch c);
+//|
+//| //! Specialization of Transcoder with same source and target encoding.
+//| template<typename Encoding>
+//| struct Transcoder<Encoding, Encoding> {
+//|     template<typename InputStream, typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE bool Transcode(InputStream& is, OutputStream& os) {
+//|         os.Put(is.Take());  // Just copy one code unit. This semantic is different from primary template class.
+//|         return true;
+//|     }
+//|
+//|     template<typename InputStream, typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE bool TranscodeUnsafe(InputStream& is, OutputStream& os) {
+//|         PutUnsafe(os, is.Take());  // Just copy one code unit. This semantic is different from primary template class.
+//|         return true;
+//|     }
+//|
+//|     template<typename InputStream, typename OutputStream>
+//|     static RAPIDJSON_FORCEINLINE bool Validate(InputStream& is, OutputStream& os) {
+//|         return Encoding::Validate(is, os);  // source/target encoding are the same
+//|     }
+//| };
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #if defined(__GNUC__) || (defined(_MSC_VER) && !defined(__clang__))
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #endif // RAPIDJSON_ENCODINGS_H_
+// [no-equivalent: AutoUTF::Validate, Transcoder, closing guards: not ported]
 
+//@ upstream: third-party/rapidjson/include/rapidjson/encodedstream.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_ENCODEDSTREAM_H_
+//| #define RAPIDJSON_ENCODEDSTREAM_H_
+//|
+//| #include "stream.h"
+//| #include "memorystream.h"
+//|
+//| #ifdef __GNUC__
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(effc++)
+//| #endif
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(padded)
+//| #endif
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//|
+//| //! Input byte stream wrapper with a statically bound encoding.
+//| /*!
+//|     \tparam Encoding The interpretation of encoding of the stream. Either UTF8, UTF16LE, UTF16BE, UTF32LE, UTF32BE.
+//|     \tparam InputByteStream Type of input byte stream. For example, FileReadStream.
+//| */
+//| template <typename Encoding, typename InputByteStream>
+//| class EncodedInputStream {
+//|     RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//| public:
+//|     typedef typename Encoding::Ch Ch;
+//|
+//|     EncodedInputStream(InputByteStream& is) : is_(is) {
+//|         current_ = Encoding::TakeBOM(is_);
+//|     }
+//|
+//|     Ch Peek() const { return current_; }
+//|     Ch Take() { Ch c = current_; current_ = Encoding::Take(is_); return c; }
+//|     size_t Tell() const { return is_.Tell(); }
+//|
+//|     // Not implemented
+//|     void Put(Ch) { RAPIDJSON_ASSERT(false); }
+//|     void Flush() { RAPIDJSON_ASSERT(false); }
+//|     Ch* PutBegin() { RAPIDJSON_ASSERT(false); return 0; }
+//|     size_t PutEnd(Ch*) { RAPIDJSON_ASSERT(false); return 0; }
+//|
+//| private:
+//|     EncodedInputStream(const EncodedInputStream&);
+//|     EncodedInputStream& operator=(const EncodedInputStream&);
+//|
+//|     InputByteStream& is_;
+//|     Ch current_;
+//| };
+//|
+//| //! Specialized for UTF8 MemoryStream.
+//| template <>
+//| class EncodedInputStream<UTF8<>, MemoryStream> {
+//| public:
+//|     typedef UTF8<>::Ch Ch;
+//|
+//|     EncodedInputStream(MemoryStream& is) : is_(is) {
+//|         if (static_cast<unsigned char>(is_.Peek()) == 0xEFu) is_.Take();
+//|         if (static_cast<unsigned char>(is_.Peek()) == 0xBBu) is_.Take();
+//|         if (static_cast<unsigned char>(is_.Peek()) == 0xBFu) is_.Take();
+//|     }
+//|     Ch Peek() const { return is_.Peek(); }
+//|     Ch Take() { return is_.Take(); }
+//|     size_t Tell() const { return is_.Tell(); }
+//|
+//|     // Not implemented
+//|     void Put(Ch) {}
+//|     void Flush() {}
+//|     Ch* PutBegin() { return 0; }
+//|     size_t PutEnd(Ch*) { return 0; }
+//|
+//|     MemoryStream& is_;
+//|
+//| private:
+//|     EncodedInputStream(const EncodedInputStream&);
+//|     EncodedInputStream& operator=(const EncodedInputStream&);
+//| };
+//|
+//| //! Output byte stream wrapper with statically bound encoding.
+//| /*!
+//|     \tparam Encoding The interpretation of encoding of the stream. Either UTF8, UTF16LE, UTF16BE, UTF32LE, UTF32BE.
+//|     \tparam OutputByteStream Type of input byte stream. For example, FileWriteStream.
+//| */
+//| template <typename Encoding, typename OutputByteStream>
+//| class EncodedOutputStream {
+//|     RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//| public:
+//|     typedef typename Encoding::Ch Ch;
+//|
+//|     EncodedOutputStream(OutputByteStream& os, bool putBOM = true) : os_(os) {
+//|         if (putBOM)
+//|             Encoding::PutBOM(os_);
+//|     }
+//|
+//|     void Put(Ch c) { Encoding::Put(os_, c);  }
+//|     void Flush() { os_.Flush(); }
+//|
+//|     // Not implemented
+//|     Ch Peek() const { RAPIDJSON_ASSERT(false); return 0;}
+//|     Ch Take() { RAPIDJSON_ASSERT(false); return 0;}
+//|     size_t Tell() const { RAPIDJSON_ASSERT(false);  return 0; }
+//|     Ch* PutBegin() { RAPIDJSON_ASSERT(false); return 0; }
+//|     size_t PutEnd(Ch*) { RAPIDJSON_ASSERT(false); return 0; }
+//|
+//| private:
+//|     EncodedOutputStream(const EncodedOutputStream&);
+//|     EncodedOutputStream& operator=(const EncodedOutputStream&);
+//|
+//|     OutputByteStream& os_;
+//| };
+//|
+//| #define RAPIDJSON_ENCODINGS_FUNC(x) UTF8<Ch>::x, UTF16LE<Ch>::x, UTF16BE<Ch>::x, UTF32LE<Ch>::x, UTF32BE<Ch>::x
+//|
+//| //! Input stream wrapper with dynamically bound encoding and automatic encoding detection.
+//| /*!
+//|     \tparam CharType Type of character for reading.
+//|     \tparam InputByteStream type of input byte stream to be wrapped.
+//| */
+// [no-equivalent: licence, guards, includes, EncodedInputStream, EncodedOutputStream, AutoUTFOutputStream, macro]
+//| template <typename CharType, typename InputByteStream>
+//| class AutoUTFInputStream {
+//|     RAPIDJSON_STATIC_ASSERT(sizeof(typename InputByteStream::Ch) == 1);
+//| public:
+//|     typedef CharType Ch;
+//|
+// [no-equivalent: static assert and Ch typedef (the Rust stream yields u32)]
+//|     //! Constructor.
+//|     /*!
+//|         \param is input stream to be wrapped.
+//|         \param type UTF encoding type if it is not detected from the stream.
+//|     */
+//|     AutoUTFInputStream(InputByteStream& is, UTFType type = kUTF8) : is_(&is), type_(type), hasBOM_(false) {
 impl<'a> AutoUTFInputStream<'a> {
     pub fn new(is: MemoryStream<'a>) -> Self {
         let mut s = Self {
@@ -163,49 +2369,97 @@ impl<'a> AutoUTFInputStream<'a> {
             current: 0,
             has_bom: false,
         };
+        //|         RAPIDJSON_ASSERT(type >= kUTF8 && type <= kUTF32BE);
+        //|         DetectType();
         s.detect_type();
+        //|         static const TakeFunc f[] = { RAPIDJSON_ENCODINGS_FUNC(Take) };
+        //|         takeFunc_ = f[type_];
+        // [no-equivalent: takeFunc_ selection: the Rust matches on type_ in take_unit]
+        //|         current_ = takeFunc_(*is_);
         s.current = s.take_unit();
+        //|     }
         s
     }
 
+    //|
+    //|     UTFType GetType() const { return type_; }
     pub fn GetType(&self) -> UTFType {
         self.type_
     }
+    //|     bool HasBOM() const { return hasBOM_; }
     pub fn HasBOM(&self) -> bool {
         self.has_bom
     }
+    //|
+    //|     Ch Peek() const { return current_; }
     pub fn Peek(&self) -> u32 {
         self.current
     }
+    //|     Ch Take() { Ch c = current_; current_ = takeFunc_(*is_); return c; }
     pub fn Take(&mut self) -> u32 {
         let c = self.current;
         self.current = self.take_unit();
         c
     }
+    //|     size_t Tell() const { return is_->Tell(); }
     pub fn Tell(&self) -> usize {
         self.is.Tell()
     }
 
+    //|
+    //|     // Not implemented
+    //|     void Put(Ch) { RAPIDJSON_ASSERT(false); }
+    //|     void Flush() { RAPIDJSON_ASSERT(false); }
+    //|     Ch* PutBegin() { RAPIDJSON_ASSERT(false); return 0; }
+    //|     size_t PutEnd(Ch*) { RAPIDJSON_ASSERT(false); return 0; }
+    //|
+    //| private:
+    //|     AutoUTFInputStream(const AutoUTFInputStream&);
+    //|     AutoUTFInputStream& operator=(const AutoUTFInputStream&);
+    // [no-equivalent: Put, Flush, PutBegin, PutEnd stubs and the private copy constructor]
+    //|
+    //|     // Detect encoding type with BOM or RFC 4627
+    //|     void DetectType() {
     fn detect_type(&mut self) {
+        //|         // BOM (Byte Order Mark):
+        //|         // 00 00 FE FF  UTF-32BE
+        //|         // FF FE 00 00  UTF-32LE
+        //|         // FE FF        UTF-16BE
+        //|         // FF FE        UTF-16LE
+        //|         // EF BB BF     UTF-8
+        //|
+        //|         const unsigned char* c = reinterpret_cast<const unsigned char *>(is_->Peek4());
+        //|         if (!c)
+        //|             return;
         let Some(c) = self.is.Peek4() else { return };
+        //|
+        //|         unsigned bom = static_cast<unsigned>(c[0] | (c[1] << 8) | (c[2] << 16) | (c[3] << 24));
         let bom = u32::from_le_bytes(c);
+        //|         hasBOM_ = false;
         self.has_bom = false;
+        // [gap: Rust-only] `skip` counts the bytes of the BOM that C takes inside each branch of the chain
         let mut skip = 0;
+        //|         if (bom == 0xFFFE0000)                  { type_ = kUTF32BE; hasBOM_ = true; is_->Take(); is_->Take(); is_->Take(); is_->Take(); }
         if bom == 0xFFFE0000 {
             self.type_ = UTFType::kUTF32BE;
             skip = 4;
+        //|         else if (bom == 0x0000FEFF)             { type_ = kUTF32LE; hasBOM_ = true; is_->Take(); is_->Take(); is_->Take(); is_->Take(); }
         } else if bom == 0x0000FEFF {
             self.type_ = UTFType::kUTF32LE;
             skip = 4;
+        //|         else if ((bom & 0xFFFF) == 0xFFFE)      { type_ = kUTF16BE; hasBOM_ = true; is_->Take(); is_->Take();                           }
         } else if (bom & 0xFFFF) == 0xFFFE {
             self.type_ = UTFType::kUTF16BE;
             skip = 2;
+        //|         else if ((bom & 0xFFFF) == 0xFEFF)      { type_ = kUTF16LE; hasBOM_ = true; is_->Take(); is_->Take();                           }
         } else if (bom & 0xFFFF) == 0xFEFF {
             self.type_ = UTFType::kUTF16LE;
             skip = 2;
+        //|         else if ((bom & 0xFFFFFF) == 0xBFBBEF)  { type_ = kUTF8;    hasBOM_ = true; is_->Take(); is_->Take(); is_->Take();              }
         } else if (bom & 0xFFFFFF) == 0xBFBBEF {
             self.type_ = UTFType::kUTF8;
             skip = 3;
+            // the hasBOM_ = true and the is_->Take() calls of the five branches above are done once here
         }
         if skip > 0 {
             self.has_bom = true;
@@ -213,21 +2467,52 @@ impl<'a> AutoUTFInputStream<'a> {
                 self.is.Take();
             }
         }
+        //|
+        //|         // RFC 4627: Section 3
+        //|         // "Since the first two characters of a JSON text will always be ASCII
+        //|         // characters [RFC0020], it is possible to determine whether an octet
+        //|         // stream is UTF-8, UTF-16 (BE or LE), or UTF-32 (BE or LE) by looking
+        //|         // at the pattern of nulls in the first four octets."
+        //|         // 00 00 00 xx  UTF-32BE
+        //|         // 00 xx 00 xx  UTF-16BE
+        //|         // xx 00 00 00  UTF-32LE
+        //|         // xx 00 xx 00  UTF-16LE
+        //|         // xx xx xx xx  UTF-8
+        //|
+        //|         if (!hasBOM_) {
         if !self.has_bom {
+            //|             int pattern = (c[0] ? 1 : 0) | (c[1] ? 2 : 0) | (c[2] ? 4 : 0) | (c[3] ? 8 : 0);
             let pattern = (c[0] != 0) as u32
                 | ((c[1] != 0) as u32) << 1
                 | ((c[2] != 0) as u32) << 2
                 | ((c[3] != 0) as u32) << 3;
+            //|             switch (pattern) {
             match pattern {
+                //|             case 0x08: type_ = kUTF32BE; break;
                 0x08 => self.type_ = UTFType::kUTF32BE,
+                //|             case 0x0A: type_ = kUTF16BE; break;
                 0x0A => self.type_ = UTFType::kUTF16BE,
+                //|             case 0x01: type_ = kUTF32LE; break;
                 0x01 => self.type_ = UTFType::kUTF32LE,
+                //|             case 0x05: type_ = kUTF16LE; break;
                 0x05 => self.type_ = UTFType::kUTF16LE,
+                //|             case 0x0F: type_ = kUTF8;    break;
                 0x0F => self.type_ = UTFType::kUTF8,
+                //|             default: break; // Use type defined by user.
+                //|             }
+                //|         }
                 _ => {}
             }
         }
+        //|
+        //|         // Runtime check whether the size of character type is sufficient. It only perform checks with assertion.
+        //|         if (type_ == kUTF16LE || type_ == kUTF16BE) RAPIDJSON_ASSERT(sizeof(Ch) >= 2);
+        //|         if (type_ == kUTF32LE || type_ == kUTF32BE) RAPIDJSON_ASSERT(sizeof(Ch) >= 4);
+        // [no-equivalent: Ch size checks (assert only)]
+        //|     }
     }
+
+    // encodings.h Take of UTF8/UTF16LE/UTF16BE/UTF32LE/UTF32BE, reached in C through takeFunc_
 
     fn take_unit(&mut self) -> u32 {
         let is = &mut self.is;
@@ -240,6 +2525,7 @@ impl<'a> AutoUTFInputStream<'a> {
         }
     }
 
+    // encodings.h AutoUTF::Decode and UTF8/UTF16/UTF32::Decode (see the encodings.h section)
     /// `AutoUTF<unsigned>::Decode`: one code point from code units. false = invalid.
     fn decode(&mut self) -> (bool, u32) {
         match self.type_ {
@@ -337,71 +2623,518 @@ impl<'a> AutoUTFInputStream<'a> {
     }
 }
 
-fn utf8_get_range(c: u8) -> u8 {
-    const TYPE: [u8; 256] = {
-        let mut t = [0u8; 256];
-        let mut i = 0x80;
-        while i < 0x90 {
-            t[i] = 0x10;
-            i += 1;
-        }
-        while i < 0xA0 {
-            t[i] = 0x40;
-            i += 1;
-        }
-        while i < 0xC0 {
-            t[i] = 0x20;
-            i += 1;
-        }
-        // 0xC0, 0xC1
-        t[0xC0] = 8;
-        t[0xC1] = 8;
-        i = 0xC2;
-        while i < 0xE0 {
-            t[i] = 2;
-            i += 1;
-        }
-        t[0xE0] = 10;
-        i = 0xE1;
-        while i < 0xED {
-            t[i] = 3;
-            i += 1;
-        }
-        t[0xED] = 4;
-        t[0xEE] = 3;
-        t[0xEF] = 3;
-        t[0xF0] = 11;
-        t[0xF1] = 6;
-        t[0xF2] = 6;
-        t[0xF3] = 6;
-        t[0xF4] = 5;
-        i = 0xF5;
-        while i < 0x100 {
-            t[i] = 8;
-            i += 1;
-        }
-        t
-    };
-    TYPE[c as usize]
+//|
+//|     typedef Ch (*TakeFunc)(InputByteStream& is);
+// [no-equivalent: TakeFunc typedef]
+//|     InputByteStream* is_;
+/// `rapidjson::AutoUTFInputStream<unsigned, MemoryStream>`. Yields code units (as `u32`).
+#[derive(Clone, Debug)]
+pub struct AutoUTFInputStream<'a> {
+    is: MemoryStream<'a>,
+    //|     UTFType type_;
+    type_: UTFType,
+    //|     Ch current_;
+    current: u32,
+    //|     TakeFunc takeFunc_;
+    // [no-equivalent: takeFunc_ field]
+    //|     bool hasBOM_;
+    has_bom: bool,
+    //| };
 }
+//|
+//| //! Output stream wrapper with dynamically bound encoding and automatic encoding detection.
+//| /*!
+//|     \tparam CharType Type of character for writing.
+//|     \tparam OutputByteStream type of output byte stream to be wrapped.
+//| */
+//| template <typename CharType, typename OutputByteStream>
+//| class AutoUTFOutputStream {
+//|     RAPIDJSON_STATIC_ASSERT(sizeof(typename OutputByteStream::Ch) == 1);
+//| public:
+//|     typedef CharType Ch;
+//|
+//|     //! Constructor.
+//|     /*!
+//|         \param os output stream to be wrapped.
+//|         \param type UTF encoding type.
+//|         \param putBOM Whether to write BOM at the beginning of the stream.
+//|     */
+//|     AutoUTFOutputStream(OutputByteStream& os, UTFType type, bool putBOM) : os_(&os), type_(type) {
+//|         RAPIDJSON_ASSERT(type >= kUTF8 && type <= kUTF32BE);
+//|
+//|         // Runtime check whether the size of character type is sufficient. It only perform checks with assertion.
+//|         if (type_ == kUTF16LE || type_ == kUTF16BE) RAPIDJSON_ASSERT(sizeof(Ch) >= 2);
+//|         if (type_ == kUTF32LE || type_ == kUTF32BE) RAPIDJSON_ASSERT(sizeof(Ch) >= 4);
+//|
+//|         static const PutFunc f[] = { RAPIDJSON_ENCODINGS_FUNC(Put) };
+//|         putFunc_ = f[type_];
+//|
+//|         if (putBOM)
+//|             PutBOM();
+//|     }
+//|
+//|     UTFType GetType() const { return type_; }
+//|
+//|     void Put(Ch c) { putFunc_(*os_, c); }
+//|     void Flush() { os_->Flush(); }
+//|
+//|     // Not implemented
+//|     Ch Peek() const { RAPIDJSON_ASSERT(false); return 0;}
+//|     Ch Take() { RAPIDJSON_ASSERT(false); return 0;}
+//|     size_t Tell() const { RAPIDJSON_ASSERT(false); return 0; }
+//|     Ch* PutBegin() { RAPIDJSON_ASSERT(false); return 0; }
+//|     size_t PutEnd(Ch*) { RAPIDJSON_ASSERT(false); return 0; }
+//|
+//| private:
+//|     AutoUTFOutputStream(const AutoUTFOutputStream&);
+//|     AutoUTFOutputStream& operator=(const AutoUTFOutputStream&);
+//|
+//|     void PutBOM() {
+//|         typedef void (*PutBOMFunc)(OutputByteStream&);
+//|         static const PutBOMFunc f[] = { RAPIDJSON_ENCODINGS_FUNC(PutBOM) };
+//|         f[type_](*os_);
+//|     }
+//|
+//|     typedef void (*PutFunc)(OutputByteStream&, Ch);
+//|
+//|     OutputByteStream* os_;
+//|     UTFType type_;
+//|     PutFunc putFunc_;
+//| };
+//|
+//| #undef RAPIDJSON_ENCODINGS_FUNC
+//|
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #ifdef __clang__
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #ifdef __GNUC__
+//| RAPIDJSON_DIAG_POP
+//| #endif
+//|
+//| #endif // RAPIDJSON_FILESTREAM_H_
+// [no-equivalent: Put/Flush stubs of other streams, AutoUTFOutputStream, closing guards]
+//@ upstream: third-party/rapidjson/include/rapidjson/internal/pow10.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_POW10_
+//| #define RAPIDJSON_POW10_
+//|
+//| #include "../rapidjson.h"
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//| namespace internal {
+//|
+// [no-equivalent: licence, include guards, namespace]
+//| //! Computes integer powers of 10 in double (10.0^n).
+//| /*! This function uses lookup table for fast and accurate results.
+//|     \param n non-negative exponent. Must <= 308.
+//|     \return 10.0^n
+//| */
+//| inline double Pow10(int n) {
+//|     static const double e[] = { // 1e-0...1e308: 309 * 8 bytes = 2472 bytes
+//|         1e+0,
+//|         1e+1,  1e+2,  1e+3,  1e+4,  1e+5,  1e+6,  1e+7,  1e+8,  1e+9,  1e+10, 1e+11, 1e+12, 1e+13, 1e+14, 1e+15, 1e+16, 1e+17, 1e+18, 1e+19, 1e+20,
+//|         1e+21, 1e+22, 1e+23, 1e+24, 1e+25, 1e+26, 1e+27, 1e+28, 1e+29, 1e+30, 1e+31, 1e+32, 1e+33, 1e+34, 1e+35, 1e+36, 1e+37, 1e+38, 1e+39, 1e+40,
+//|         1e+41, 1e+42, 1e+43, 1e+44, 1e+45, 1e+46, 1e+47, 1e+48, 1e+49, 1e+50, 1e+51, 1e+52, 1e+53, 1e+54, 1e+55, 1e+56, 1e+57, 1e+58, 1e+59, 1e+60,
+//|         1e+61, 1e+62, 1e+63, 1e+64, 1e+65, 1e+66, 1e+67, 1e+68, 1e+69, 1e+70, 1e+71, 1e+72, 1e+73, 1e+74, 1e+75, 1e+76, 1e+77, 1e+78, 1e+79, 1e+80,
+//|         1e+81, 1e+82, 1e+83, 1e+84, 1e+85, 1e+86, 1e+87, 1e+88, 1e+89, 1e+90, 1e+91, 1e+92, 1e+93, 1e+94, 1e+95, 1e+96, 1e+97, 1e+98, 1e+99, 1e+100,
+//|         1e+101,1e+102,1e+103,1e+104,1e+105,1e+106,1e+107,1e+108,1e+109,1e+110,1e+111,1e+112,1e+113,1e+114,1e+115,1e+116,1e+117,1e+118,1e+119,1e+120,
+//|         1e+121,1e+122,1e+123,1e+124,1e+125,1e+126,1e+127,1e+128,1e+129,1e+130,1e+131,1e+132,1e+133,1e+134,1e+135,1e+136,1e+137,1e+138,1e+139,1e+140,
+//|         1e+141,1e+142,1e+143,1e+144,1e+145,1e+146,1e+147,1e+148,1e+149,1e+150,1e+151,1e+152,1e+153,1e+154,1e+155,1e+156,1e+157,1e+158,1e+159,1e+160,
+//|         1e+161,1e+162,1e+163,1e+164,1e+165,1e+166,1e+167,1e+168,1e+169,1e+170,1e+171,1e+172,1e+173,1e+174,1e+175,1e+176,1e+177,1e+178,1e+179,1e+180,
+//|         1e+181,1e+182,1e+183,1e+184,1e+185,1e+186,1e+187,1e+188,1e+189,1e+190,1e+191,1e+192,1e+193,1e+194,1e+195,1e+196,1e+197,1e+198,1e+199,1e+200,
+//|         1e+201,1e+202,1e+203,1e+204,1e+205,1e+206,1e+207,1e+208,1e+209,1e+210,1e+211,1e+212,1e+213,1e+214,1e+215,1e+216,1e+217,1e+218,1e+219,1e+220,
+//|         1e+221,1e+222,1e+223,1e+224,1e+225,1e+226,1e+227,1e+228,1e+229,1e+230,1e+231,1e+232,1e+233,1e+234,1e+235,1e+236,1e+237,1e+238,1e+239,1e+240,
+//|         1e+241,1e+242,1e+243,1e+244,1e+245,1e+246,1e+247,1e+248,1e+249,1e+250,1e+251,1e+252,1e+253,1e+254,1e+255,1e+256,1e+257,1e+258,1e+259,1e+260,
+//|         1e+261,1e+262,1e+263,1e+264,1e+265,1e+266,1e+267,1e+268,1e+269,1e+270,1e+271,1e+272,1e+273,1e+274,1e+275,1e+276,1e+277,1e+278,1e+279,1e+280,
+//|         1e+281,1e+282,1e+283,1e+284,1e+285,1e+286,1e+287,1e+288,1e+289,1e+290,1e+291,1e+292,1e+293,1e+294,1e+295,1e+296,1e+297,1e+298,1e+299,1e+300,
+//|         1e+301,1e+302,1e+303,1e+304,1e+305,1e+306,1e+307,1e+308
+//|     };
+/// `10^0 ..= 10^308` as the exact doubles `"1eN".parse::<f64>()` gives (a unit test compares every entry).
+const POW10: [f64; 309] = [
+    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
+    1e17, 1e18, 1e19, 1e20, 1e21, 1e22, 1e23, 1e24, 1e25, 1e26, 1e27, 1e28, 1e29, 1e30, 1e31, 1e32,
+    1e33, 1e34, 1e35, 1e36, 1e37, 1e38, 1e39, 1e40, 1e41, 1e42, 1e43, 1e44, 1e45, 1e46, 1e47, 1e48,
+    1e49, 1e50, 1e51, 1e52, 1e53, 1e54, 1e55, 1e56, 1e57, 1e58, 1e59, 1e60, 1e61, 1e62, 1e63, 1e64,
+    1e65, 1e66, 1e67, 1e68, 1e69, 1e70, 1e71, 1e72, 1e73, 1e74, 1e75, 1e76, 1e77, 1e78, 1e79, 1e80,
+    1e81, 1e82, 1e83, 1e84, 1e85, 1e86, 1e87, 1e88, 1e89, 1e90, 1e91, 1e92, 1e93, 1e94, 1e95, 1e96,
+    1e97, 1e98, 1e99, 1e100, 1e101, 1e102, 1e103, 1e104, 1e105, 1e106, 1e107, 1e108, 1e109, 1e110,
+    1e111, 1e112, 1e113, 1e114, 1e115, 1e116, 1e117, 1e118, 1e119, 1e120, 1e121, 1e122, 1e123,
+    1e124, 1e125, 1e126, 1e127, 1e128, 1e129, 1e130, 1e131, 1e132, 1e133, 1e134, 1e135, 1e136,
+    1e137, 1e138, 1e139, 1e140, 1e141, 1e142, 1e143, 1e144, 1e145, 1e146, 1e147, 1e148, 1e149,
+    1e150, 1e151, 1e152, 1e153, 1e154, 1e155, 1e156, 1e157, 1e158, 1e159, 1e160, 1e161, 1e162,
+    1e163, 1e164, 1e165, 1e166, 1e167, 1e168, 1e169, 1e170, 1e171, 1e172, 1e173, 1e174, 1e175,
+    1e176, 1e177, 1e178, 1e179, 1e180, 1e181, 1e182, 1e183, 1e184, 1e185, 1e186, 1e187, 1e188,
+    1e189, 1e190, 1e191, 1e192, 1e193, 1e194, 1e195, 1e196, 1e197, 1e198, 1e199, 1e200, 1e201,
+    1e202, 1e203, 1e204, 1e205, 1e206, 1e207, 1e208, 1e209, 1e210, 1e211, 1e212, 1e213, 1e214,
+    1e215, 1e216, 1e217, 1e218, 1e219, 1e220, 1e221, 1e222, 1e223, 1e224, 1e225, 1e226, 1e227,
+    1e228, 1e229, 1e230, 1e231, 1e232, 1e233, 1e234, 1e235, 1e236, 1e237, 1e238, 1e239, 1e240,
+    1e241, 1e242, 1e243, 1e244, 1e245, 1e246, 1e247, 1e248, 1e249, 1e250, 1e251, 1e252, 1e253,
+    1e254, 1e255, 1e256, 1e257, 1e258, 1e259, 1e260, 1e261, 1e262, 1e263, 1e264, 1e265, 1e266,
+    1e267, 1e268, 1e269, 1e270, 1e271, 1e272, 1e273, 1e274, 1e275, 1e276, 1e277, 1e278, 1e279,
+    1e280, 1e281, 1e282, 1e283, 1e284, 1e285, 1e286, 1e287, 1e288, 1e289, 1e290, 1e291, 1e292,
+    1e293, 1e294, 1e295, 1e296, 1e297, 1e298, 1e299, 1e300, 1e301, 1e302, 1e303, 1e304, 1e305,
+    1e306, 1e307, 1e308,
+];
 
-fn utf8_encode(out: &mut Vec<u8>, cp: u32) {
-    if cp <= 0x7F {
-        out.push((cp & 0xFF) as u8);
-    } else if cp <= 0x7FF {
-        out.push((0xC0 | ((cp >> 6) & 0xFF)) as u8);
-        out.push((0x80 | (cp & 0x3F)) as u8);
-    } else if cp <= 0xFFFF {
-        out.push((0xE0 | ((cp >> 12) & 0xFF)) as u8);
-        out.push((0x80 | ((cp >> 6) & 0x3F)) as u8);
-        out.push((0x80 | (cp & 0x3F)) as u8);
+//|     RAPIDJSON_ASSERT(n >= 0 && n <= 308);
+// [no-equivalent: RAPIDJSON_ASSERT(n >= 0 && n <= 308): the slice index panics out of range]
+//|     return e[n];
+fn pow10(n: i32) -> f64 {
+    POW10[n as usize]
+    //| }
+}
+//|
+//| } // namespace internal
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #endif // RAPIDJSON_POW10_
+// [no-equivalent: closing namespaces and guard]
+
+//@ upstream: third-party/rapidjson/include/rapidjson/internal/strtod.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_STRTOD_
+//| #define RAPIDJSON_STRTOD_
+//|
+//| #include "ieee754.h"
+//| #include "biginteger.h"
+//| #include "diyfp.h"
+//| #include "pow10.h"
+//| #include <climits>
+//| #include <limits>
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//| namespace internal {
+//|
+// [no-equivalent: licence, include guards, includes, namespace]
+//| inline double FastPath(double significand, int exp) {
+fn fast_path(significand: f64, exp: i32) -> f64 {
+    //|     if (exp < -308)
+    if exp < -308 {
+        //|         return 0.0;
+        0.0
+    //|     else if (exp >= 0)
+    } else if exp >= 0 {
+        //|         return significand * internal::Pow10(exp);
+        significand * pow10(exp)
+    //|     else
     } else {
-        out.push((0xF0 | ((cp >> 18) & 0xFF)) as u8);
-        out.push((0x80 | ((cp >> 12) & 0x3F)) as u8);
-        out.push((0x80 | ((cp >> 6) & 0x3F)) as u8);
-        out.push((0x80 | (cp & 0x3F)) as u8);
+        //|         return significand / internal::Pow10(-exp);
+        significand / pow10(-exp)
+        //| }
     }
 }
+
+//|
+//| inline double StrtodNormalPrecision(double d, int p) {
+fn strtod_normal_precision(mut d: f64, p: i32) -> f64 {
+    //|     if (p < -308) {
+    if p < -308 {
+        //|         // Prevent expSum < -308, making Pow10(p) = 0
+        //|         d = FastPath(d, -308);
+        d = fast_path(d, -308);
+        //|         d = FastPath(d, p + 308);
+        d = fast_path(d, p + 308);
+    //|     }
+    //|     else
+    } else {
+        //|         d = FastPath(d, p);
+        d = fast_path(d, p);
+    }
+    //|     return d;
+    d
+    //| }
+}
+//|
+//| template <typename T>
+//| inline T Min3(T a, T b, T c) {
+//|     T m = a;
+//|     if (m > b) m = b;
+//|     if (m > c) m = c;
+//|     return m;
+//| }
+//|
+//| inline int CheckWithinHalfULP(double b, const BigInteger& d, int dExp) {
+//|     const Double db(b);
+//|     const uint64_t bInt = db.IntegerSignificand();
+//|     const int bExp = db.IntegerExponent();
+//|     const int hExp = bExp - 1;
+//|
+//|     int dS_Exp2 = 0, dS_Exp5 = 0, bS_Exp2 = 0, bS_Exp5 = 0, hS_Exp2 = 0, hS_Exp5 = 0;
+//|
+//|     // Adjust for decimal exponent
+//|     if (dExp >= 0) {
+//|         dS_Exp2 += dExp;
+//|         dS_Exp5 += dExp;
+//|     }
+//|     else {
+//|         bS_Exp2 -= dExp;
+//|         bS_Exp5 -= dExp;
+//|         hS_Exp2 -= dExp;
+//|         hS_Exp5 -= dExp;
+//|     }
+//|
+//|     // Adjust for binary exponent
+//|     if (bExp >= 0)
+//|         bS_Exp2 += bExp;
+//|     else {
+//|         dS_Exp2 -= bExp;
+//|         hS_Exp2 -= bExp;
+//|     }
+//|
+//|     // Adjust for half ulp exponent
+//|     if (hExp >= 0)
+//|         hS_Exp2 += hExp;
+//|     else {
+//|         dS_Exp2 -= hExp;
+//|         bS_Exp2 -= hExp;
+//|     }
+//|
+//|     // Remove common power of two factor from all three scaled values
+//|     int common_Exp2 = Min3(dS_Exp2, bS_Exp2, hS_Exp2);
+//|     dS_Exp2 -= common_Exp2;
+//|     bS_Exp2 -= common_Exp2;
+//|     hS_Exp2 -= common_Exp2;
+//|
+//|     BigInteger dS = d;
+//|     dS.MultiplyPow5(static_cast<unsigned>(dS_Exp5)) <<= static_cast<unsigned>(dS_Exp2);
+//|
+//|     BigInteger bS(bInt);
+//|     bS.MultiplyPow5(static_cast<unsigned>(bS_Exp5)) <<= static_cast<unsigned>(bS_Exp2);
+//|
+//|     BigInteger hS(1);
+//|     hS.MultiplyPow5(static_cast<unsigned>(hS_Exp5)) <<= static_cast<unsigned>(hS_Exp2);
+//|
+//|     BigInteger delta(0);
+//|     dS.Difference(bS, &delta);
+//|
+//|     return delta.Compare(hS);
+//| }
+//|
+//| inline bool StrtodFast(double d, int p, double* result) {
+//|     // Use fast path for string-to-double conversion if possible
+//|     // see http://www.exploringbinary.com/fast-path-decimal-to-floating-point-conversion/
+//|     if (p > 22  && p < 22 + 16) {
+//|         // Fast Path Cases In Disguise
+//|         d *= internal::Pow10(p - 22);
+//|         p = 22;
+//|     }
+//|
+//|     if (p >= -22 && p <= 22 && d <= 9007199254740991.0) { // 2^53 - 1
+//|         *result = FastPath(d, p);
+//|         return true;
+//|     }
+//|     else
+//|         return false;
+//| }
+//|
+//| // Compute an approximation and see if it is within 1/2 ULP
+//| template<typename Ch>
+//| inline bool StrtodDiyFp(const Ch* decimals, int dLen, int dExp, double* result) {
+//|     uint64_t significand = 0;
+//|     int i = 0;   // 2^64 - 1 = 18446744073709551615, 1844674407370955161 = 0x1999999999999999
+//|     for (; i < dLen; i++) {
+//|         if (significand  >  RAPIDJSON_UINT64_C2(0x19999999, 0x99999999) ||
+//|             (significand == RAPIDJSON_UINT64_C2(0x19999999, 0x99999999) && decimals[i] >= Ch('5')))
+//|             break;
+//|         significand = significand * 10u + static_cast<unsigned>(decimals[i] - Ch('0'));
+//|     }
+//|
+//|     if (i < dLen && decimals[i] >= Ch('5')) // Rounding
+//|         significand++;
+//|
+//|     int remaining = dLen - i;
+//|     const int kUlpShift = 3;
+//|     const int kUlp = 1 << kUlpShift;
+//|     int64_t error = (remaining == 0) ? 0 : kUlp / 2;
+//|
+//|     DiyFp v(significand, 0);
+//|     v = v.Normalize();
+//|     error <<= -v.e;
+//|
+//|     dExp += remaining;
+//|
+//|     int actualExp;
+//|     DiyFp cachedPower = GetCachedPower10(dExp, &actualExp);
+//|     if (actualExp != dExp) {
+//|         static const DiyFp kPow10[] = {
+//|             DiyFp(RAPIDJSON_UINT64_C2(0xa0000000, 0x00000000), -60),  // 10^1
+//|             DiyFp(RAPIDJSON_UINT64_C2(0xc8000000, 0x00000000), -57),  // 10^2
+//|             DiyFp(RAPIDJSON_UINT64_C2(0xfa000000, 0x00000000), -54),  // 10^3
+//|             DiyFp(RAPIDJSON_UINT64_C2(0x9c400000, 0x00000000), -50),  // 10^4
+//|             DiyFp(RAPIDJSON_UINT64_C2(0xc3500000, 0x00000000), -47),  // 10^5
+//|             DiyFp(RAPIDJSON_UINT64_C2(0xf4240000, 0x00000000), -44),  // 10^6
+//|             DiyFp(RAPIDJSON_UINT64_C2(0x98968000, 0x00000000), -40)   // 10^7
+//|         };
+//|         int adjustment = dExp - actualExp;
+//|         RAPIDJSON_ASSERT(adjustment >= 1 && adjustment < 8);
+//|         v = v * kPow10[adjustment - 1];
+//|         if (dLen + adjustment > 19) // has more digits than decimal digits in 64-bit
+//|             error += kUlp / 2;
+//|     }
+//|
+//|     v = v * cachedPower;
+//|
+//|     error += kUlp + (error == 0 ? 0 : 1);
+//|
+//|     const int oldExp = v.e;
+//|     v = v.Normalize();
+//|     error <<= oldExp - v.e;
+//|
+//|     const int effectiveSignificandSize = Double::EffectiveSignificandSize(64 + v.e);
+//|     int precisionSize = 64 - effectiveSignificandSize;
+//|     if (precisionSize + kUlpShift >= 64) {
+//|         int scaleExp = (precisionSize + kUlpShift) - 63;
+//|         v.f >>= scaleExp;
+//|         v.e += scaleExp;
+//|         error = (error >> scaleExp) + 1 + kUlp;
+//|         precisionSize -= scaleExp;
+//|     }
+//|
+//|     DiyFp rounded(v.f >> precisionSize, v.e + precisionSize);
+//|     const uint64_t precisionBits = (v.f & ((uint64_t(1) << precisionSize) - 1)) * kUlp;
+//|     const uint64_t halfWay = (uint64_t(1) << (precisionSize - 1)) * kUlp;
+//|     if (precisionBits >= halfWay + static_cast<unsigned>(error)) {
+//|         rounded.f++;
+//|         if (rounded.f & (DiyFp::kDpHiddenBit << 1)) { // rounding overflows mantissa (issue #340)
+//|             rounded.f >>= 1;
+//|             rounded.e++;
+//|         }
+//|     }
+//|
+//|     *result = rounded.ToDouble();
+//|
+//|     return halfWay - static_cast<unsigned>(error) >= precisionBits || precisionBits >= halfWay + static_cast<unsigned>(error);
+//| }
+//|
+//| template<typename Ch>
+//| inline double StrtodBigInteger(double approx, const Ch* decimals, int dLen, int dExp) {
+//|     RAPIDJSON_ASSERT(dLen >= 0);
+//|     const BigInteger dInt(decimals, static_cast<unsigned>(dLen));
+//|     Double a(approx);
+//|     int cmp = CheckWithinHalfULP(a.Value(), dInt, dExp);
+//|     if (cmp < 0)
+//|         return a.Value();  // within half ULP
+//|     else if (cmp == 0) {
+//|         // Round towards even
+//|         if (a.Significand() & 1)
+//|             return a.NextPositiveDouble();
+//|         else
+//|             return a.Value();
+//|     }
+//|     else // adjustment
+//|         return a.NextPositiveDouble();
+//| }
+//|
+//| template<typename Ch>
+//| inline double StrtodFullPrecision(double d, int p, const Ch* decimals, size_t length, size_t decimalPosition, int exp) {
+//|     RAPIDJSON_ASSERT(d >= 0.0);
+//|     RAPIDJSON_ASSERT(length >= 1);
+//|
+//|     double result = 0.0;
+//|     if (StrtodFast(d, p, &result))
+//|         return result;
+//|
+//|     RAPIDJSON_ASSERT(length <= INT_MAX);
+//|     int dLen = static_cast<int>(length);
+//|
+//|     RAPIDJSON_ASSERT(length >= decimalPosition);
+//|     RAPIDJSON_ASSERT(length - decimalPosition <= INT_MAX);
+//|     int dExpAdjust = static_cast<int>(length - decimalPosition);
+//|
+//|     RAPIDJSON_ASSERT(exp >= INT_MIN + dExpAdjust);
+//|     int dExp = exp - dExpAdjust;
+//|
+//|     // Make sure length+dExp does not overflow
+//|     RAPIDJSON_ASSERT(dExp <= INT_MAX - dLen);
+//|
+//|     // Trim leading zeros
+//|     while (dLen > 0 && *decimals == '0') {
+//|         dLen--;
+//|         decimals++;
+//|     }
+//|
+//|     // Trim trailing zeros
+//|     while (dLen > 0 && decimals[dLen - 1] == '0') {
+//|         dLen--;
+//|         dExp++;
+//|     }
+//|
+//|     if (dLen == 0) { // Buffer only contains zeros.
+//|         return 0.0;
+//|     }
+//|
+//|     // Trim right-most digits
+//|     const int kMaxDecimalDigit = 767 + 1;
+//|     if (dLen > kMaxDecimalDigit) {
+//|         dExp += dLen - kMaxDecimalDigit;
+//|         dLen = kMaxDecimalDigit;
+//|     }
+//|
+//|     // If too small, underflow to zero.
+//|     // Any x <= 10^-324 is interpreted as zero.
+//|     if (dLen + dExp <= -324)
+//|         return 0.0;
+//|
+//|     // If too large, overflow to infinity.
+//|     // Any x >= 10^309 is interpreted as +infinity.
+//|     if (dLen + dExp > 309)
+//|         return std::numeric_limits<double>::infinity();
+//|
+//|     if (StrtodDiyFp(decimals, dLen, dExp, &result))
+//|         return result;
+//|
+//|     // Use approximation from StrtodDiyFp and make adjustment with BigInteger comparison
+//|     return StrtodBigInteger(result, decimals, dLen, dExp);
+//| }
+//|
+//| } // namespace internal
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #endif // RAPIDJSON_STRTOD_
+// [no-equivalent: Min3, CheckWithinHalfULP, StrtodFast, StrtodDiyFp, StrtodBigInteger, StrtodFullPrecision (full precision parsing is not ported: the Reader uses normal precision only), closing guards]
+
+// ---------------------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParseFlags {
+    Default,
+    StopWhenDone,
+}
+
+// ---------------------------------------------------------------------------------------
+// Input streams
+// ---------------------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------------------
 // Reader
@@ -448,57 +3181,6 @@ pub trait Handler {
     fn EndArray(&mut self, _element_count: SizeType) -> bool {
         true
     }
-}
-
-/// `10^0 ..= 10^308` as the exact doubles `"1eN".parse::<f64>()` gives (a unit test compares every entry).
-const POW10: [f64; 309] = [
-    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
-    1e17, 1e18, 1e19, 1e20, 1e21, 1e22, 1e23, 1e24, 1e25, 1e26, 1e27, 1e28, 1e29, 1e30, 1e31, 1e32,
-    1e33, 1e34, 1e35, 1e36, 1e37, 1e38, 1e39, 1e40, 1e41, 1e42, 1e43, 1e44, 1e45, 1e46, 1e47, 1e48,
-    1e49, 1e50, 1e51, 1e52, 1e53, 1e54, 1e55, 1e56, 1e57, 1e58, 1e59, 1e60, 1e61, 1e62, 1e63, 1e64,
-    1e65, 1e66, 1e67, 1e68, 1e69, 1e70, 1e71, 1e72, 1e73, 1e74, 1e75, 1e76, 1e77, 1e78, 1e79, 1e80,
-    1e81, 1e82, 1e83, 1e84, 1e85, 1e86, 1e87, 1e88, 1e89, 1e90, 1e91, 1e92, 1e93, 1e94, 1e95, 1e96,
-    1e97, 1e98, 1e99, 1e100, 1e101, 1e102, 1e103, 1e104, 1e105, 1e106, 1e107, 1e108, 1e109, 1e110,
-    1e111, 1e112, 1e113, 1e114, 1e115, 1e116, 1e117, 1e118, 1e119, 1e120, 1e121, 1e122, 1e123,
-    1e124, 1e125, 1e126, 1e127, 1e128, 1e129, 1e130, 1e131, 1e132, 1e133, 1e134, 1e135, 1e136,
-    1e137, 1e138, 1e139, 1e140, 1e141, 1e142, 1e143, 1e144, 1e145, 1e146, 1e147, 1e148, 1e149,
-    1e150, 1e151, 1e152, 1e153, 1e154, 1e155, 1e156, 1e157, 1e158, 1e159, 1e160, 1e161, 1e162,
-    1e163, 1e164, 1e165, 1e166, 1e167, 1e168, 1e169, 1e170, 1e171, 1e172, 1e173, 1e174, 1e175,
-    1e176, 1e177, 1e178, 1e179, 1e180, 1e181, 1e182, 1e183, 1e184, 1e185, 1e186, 1e187, 1e188,
-    1e189, 1e190, 1e191, 1e192, 1e193, 1e194, 1e195, 1e196, 1e197, 1e198, 1e199, 1e200, 1e201,
-    1e202, 1e203, 1e204, 1e205, 1e206, 1e207, 1e208, 1e209, 1e210, 1e211, 1e212, 1e213, 1e214,
-    1e215, 1e216, 1e217, 1e218, 1e219, 1e220, 1e221, 1e222, 1e223, 1e224, 1e225, 1e226, 1e227,
-    1e228, 1e229, 1e230, 1e231, 1e232, 1e233, 1e234, 1e235, 1e236, 1e237, 1e238, 1e239, 1e240,
-    1e241, 1e242, 1e243, 1e244, 1e245, 1e246, 1e247, 1e248, 1e249, 1e250, 1e251, 1e252, 1e253,
-    1e254, 1e255, 1e256, 1e257, 1e258, 1e259, 1e260, 1e261, 1e262, 1e263, 1e264, 1e265, 1e266,
-    1e267, 1e268, 1e269, 1e270, 1e271, 1e272, 1e273, 1e274, 1e275, 1e276, 1e277, 1e278, 1e279,
-    1e280, 1e281, 1e282, 1e283, 1e284, 1e285, 1e286, 1e287, 1e288, 1e289, 1e290, 1e291, 1e292,
-    1e293, 1e294, 1e295, 1e296, 1e297, 1e298, 1e299, 1e300, 1e301, 1e302, 1e303, 1e304, 1e305,
-    1e306, 1e307, 1e308,
-];
-
-fn pow10(n: i32) -> f64 {
-    POW10[n as usize]
-}
-
-fn fast_path(significand: f64, exp: i32) -> f64 {
-    if exp < -308 {
-        0.0
-    } else if exp >= 0 {
-        significand * pow10(exp)
-    } else {
-        significand / pow10(-exp)
-    }
-}
-
-fn strtod_normal_precision(mut d: f64, p: i32) -> f64 {
-    if p < -308 {
-        d = fast_path(d, -308);
-        d = fast_path(d, p + 308);
-    } else {
-        d = fast_path(d, p);
-    }
-    d
 }
 
 /// `rapidjson::GenericReader<AutoUTF<unsigned>, UTF8<char>>`.
