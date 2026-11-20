@@ -11,12 +11,14 @@ All `assert_eq!` expected strings are byte-identical; they only moved into the c
 | file:line | old | new | reason |
 |---|---|---|---|
 | log.rs:868-870 | `extern "C" { fn tzset(); }` | removed | FFI no longer needed |
-| log.rs:878-897 | (none) | consts `CHILD_MARKER`, `TEST_PATH`, fn `run_child_with_tz` | spawn the child |
-| log.rs:900 (old 880-881) | `let _tz = EnvGuard::set("TZ","XXX-5:30");` + `// SAFETY` + `unsafe { tzset() };` | `match std::env::var(CHILD_MARKER)` branch `Ok("XXX-5:30")`; TZ comes from the child env | no env mutation, no tzset |
-| log.rs:904-906 | 3 asserts at fn top level | same 3 asserts inside the `"XXX-5:30"` arm | run in the child |
-| old 888-891 | `let _utc = EnvGuard::set("TZ","UTC");` + `unsafe { tzset() };` | `Ok("UTC")` arm | as above |
-| log.rs:909 | `assert_eq!(render(1_700_000_000_000), "2023-11-14T22:13:20.000+0000");` | same, in the `"UTC"` arm | run in the child |
-| log.rs:911-913 (old 892-899) | two-arg-form checks inline | unchanged lines, moved into `fn time_str_two_arg_form()` called from the UTC arm | keep them in the child (so they still run) |
+| log.rs:878-898 | (none) | consts `CHILD_MARKER`, `TEST_PATH`, fn `run_child_with_tz` | spawn the child |
+| log.rs:902 (old 885-887) | `let _tz = EnvGuard::set("TZ","XXX-5:30");` + `// SAFETY` + `unsafe { tzset() };` | `match std::env::var(CHILD_MARKER)` branch `Ok("XXX-5:30")` (line 903); TZ comes from the child env | no env mutation, no tzset |
+| log.rs:905-907 (old 889-891) | 3 asserts at fn top level | same 3 asserts inside the `"XXX-5:30"` arm | run in the child |
+| log.rs:909 (old 892-894) | `let _utc = EnvGuard::set("TZ","UTC");` + `unsafe { tzset() };` | `Ok("UTC")` arm (line 909) | as above |
+| log.rs:910 (old 895) | `assert_eq!(render(1_700_000_000_000), "2023-11-14T22:13:20.000+0000");` | same, in the `"UTC"` arm | run in the child |
+| log.rs:911 (old 896 comment) | (none; two-arg-form checks were inline at old 896-901) | call `time_str_two_arg_form();` in the `"UTC"` arm | keep the checks in the child (so they still run) |
+| log.rs:913 | (none) | `Ok(other) => panic!("unexpected child marker {other}")` | fail on unknown marker value |
+| log.rs:921-928 (old 896-901) | two-arg-form checks inline | unchanged lines, moved into `fn time_str_two_arg_form()` | keep them in the child (so they still run) |
 | log.rs:914-917 | (none) | `Err(_)` arm: parent runs both children | driver |
 
 ## Runs
