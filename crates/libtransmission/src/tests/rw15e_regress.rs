@@ -66,6 +66,7 @@ fn seed_from_remote(this: &mut SessionTest, name: &[u8], port: u16) -> (*mut tr_
 ///
 /// # Safety
 /// `tor` is a live torrent and the caller runs on the session thread.
+// SAFETY: the caller upholds the `# Safety` contract above
 unsafe fn make_completion_pending(tor: *mut tr_torrent) {
     // SAFETY: the caller's contract; a call-scoped borrow
     let t = unsafe { &mut *tor };
