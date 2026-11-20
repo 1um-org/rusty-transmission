@@ -764,3 +764,150 @@ TEST_F!(
         rw20c_remove(tor_a);
     }
 );
+
+// post-change (B79 RW-20 code phase): a completion through the transport closures' entry, queued while the gate is busy
+fn rw20c_announce_gated(
+    tor: *mut tr_torrent,
+    gate: &CompletionGate,
+    tier_id: usize,
+    response: &tr_announce_response,
+) {
+    // SAFETY: the impl is the live announcer of the session and owns `gate`; no reference to it is live here
+    unsafe {
+        tr_announcer_impl::onAnnounceDone_gated(
+            rw20c_impl(tor),
+            gate,
+            tier_id,
+            TR_ANNOUNCE_EVENT_NONE,
+            false,
+            response,
+        )
+    };
+}
+
+fn rw20c_drain(tor: *mut tr_torrent, gate: &CompletionGate) {
+    // SAFETY: the impl is the live announcer of the session and owns `gate`; no reference to it is live here
+    unsafe { tr_announcer_impl::drain(rw20c_impl(tor), gate) };
+}
+
+// review B79-R1 findings 4 and 7b (post-change): completions that arrive while an announcer scope is live are queued and run
+// in arrival order when the outermost scope ends; a completion queued from a torrent callback waits until the completion being
+// delivered has delivered all its events, and an announcer entry called from that callback does not drain in the middle of it
+TEST_F!(SessionTest, rw20c_gate_fifo_and_outermost_drain, |this| {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+    ASSERT_TRUE!(!tor.is_null());
+    rw20c_set_trackers(tor, "http://rw20c-g.example/announce");
+    let session = torr(tor).session;
+    let lock = session_ref(session).session_lock();
+    rw20c_quiet(tor);
+    let gate = rw20c_ref(rw20c_impl(tor)).completion_gate();
+    let tier_id = rw20c_announcer(tor).tiers[0].id;
+    let scrape_url = rw20c_announcer(tor).tiers[0].trackers[0]
+        .scrape_info
+        .expect("http tracker has a scrape url");
+    // X: success with a warning (ErrorClear, Warning, Counts); W: success (ErrorClear, Counts); Y: tracker error (Error)
+    let mut rx = rw20c_response(tor);
+    rx.warning = b"x".to_vec();
+    rx.seeders = Some(1);
+    let mut rw = rw20c_response(tor);
+    rw.seeders = Some(7);
+    let mut ry = rw20c_response(tor);
+    ry.errmsg = b"y".to_vec();
+    let mut empty_scrape = rw20c_scrape_response(tor, scrape_url, 0);
+    empty_scrape.row_count = 0;
+    let first = Rc::new(Cell::new(true));
+    let queued_in_callback = Rc::new(Cell::new(0usize));
+    let (f, q, g) = (first.clone(), queued_in_callback.clone(), gate.clone());
+    let log = rw20c_record_then(
+        tor,
+        Box::new(move |_t: &mut tr_torrent, _ev: &tr_tracker_event| {
+            if f.replace(false) {
+                // the gate is busy while a completion is delivered: Y is queued behind W
+                rw20c_announce_gated(tor, &g, tier_id, &ry);
+                q.set(g.queued());
+                // a nested outermost entry leaves its own scope at depth > 0: it must not drain W or Y here
+                rw20c_scrape_done(tor, &empty_scrape);
+            }
+        }),
+    );
+    {
+        let _busy = gate.enter();
+        rw20c_announce_gated(tor, &gate, tier_id, &rx);
+        rw20c_announce_gated(tor, &gate, tier_id, &rw);
+        EXPECT_EQ!(2, gate.queued());
+        EXPECT_TRUE!(log.borrow().is_empty());
+    }
+    EXPECT_FALSE!(gate.is_busy());
+    rw20c_drain(tor, &gate);
+    EXPECT_EQ!(2, queued_in_callback.get());
+    EXPECT_EQ!(0, gate.queued());
+    EXPECT_FALSE!(gate.is_busy());
+    EXPECT_EQ!(
+        vec![
+            (tr_tracker_event__Type::ErrorClear.0, Vec::new(), None),
+            (tr_tracker_event__Type::Warning.0, b"x".to_vec(), None),
+            (tr_tracker_event__Type::Counts.0, Vec::new(), Some(1)),
+            (tr_tracker_event__Type::ErrorClear.0, Vec::new(), None),
+            (tr_tracker_event__Type::Counts.0, Vec::new(), Some(7)),
+            (tr_tracker_event__Type::Error.0, b"y".to_vec(), None),
+        ],
+        log.borrow()
+            .iter()
+            .map(|e| (e.0, e.1.clone(), e.4))
+            .collect::<Vec<_>>()
+    );
+    EXPECT_EQ!(
+        b"y".to_vec(),
+        rw20c_announcer(tor).tiers[0].last_announce_str
+    );
+    rw20c_quiet(tor);
+    drop(lock);
+    rw20c_remove(tor);
+});
+
+// review B79-R1 findings 2 and 7c (post-change): a torrent callback that removes its own torrent's announcer state on the first of
+// two events gets no further event (the entry is looked up again before each event); the callback that is running is not freed
+// under itself (ASan run in the container)
+TEST_F!(
+    SessionTest,
+    rw20c_callback_removes_own_torrent_stops_delivery,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        ASSERT_TRUE!(!tor.is_null());
+        rw20c_set_trackers(tor, "http://rw20c-x.example/announce");
+        let session = torr(tor).session;
+        let lock = session_ref(session).session_lock();
+        rw20c_quiet(tor);
+        let id = torr(tor).id();
+        let tier_id = rw20c_announcer(tor).tiers[0].id;
+        let removed = Rc::new(Cell::new(0u32));
+        let r = removed.clone();
+        let log = rw20c_record_then(
+            tor,
+            Box::new(move |t: &mut tr_torrent, _ev: &tr_tracker_event| {
+                if r.get() == 0 {
+                    r.set(1);
+                    rw20c_ref(t.session)
+                        .announcer_
+                        .as_deref_mut()
+                        .unwrap()
+                        .removeTorrent(t);
+                }
+            }),
+        );
+        // success with counts: ErrorClear, then Counts (not running on success: removeTorrent queues no stop)
+        let mut response = rw20c_response(tor);
+        response.seeders = Some(3);
+        rw20c_announce_done(tor, tier_id, TR_ANNOUNCE_EVENT_NONE, false, &response);
+        EXPECT_EQ!(1, removed.get());
+        EXPECT_EQ!(
+            vec![tr_tracker_event__Type::ErrorClear.0],
+            log.borrow().iter().map(|e| e.0).collect::<Vec<_>>()
+        );
+        EXPECT_TRUE!(rw20c_ref(rw20c_impl(tor)).torrent_announcer(id).is_none());
+        rw20c_ref(rw20c_impl(tor)).addTorrent(torr(tor), None);
+        rw20c_quiet(tor);
+        drop(lock);
+        rw20c_remove(tor);
+    }
+);
