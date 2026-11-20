@@ -1,0 +1,33 @@
+RW-15f code step checks (uncommitted change on df37efbd, final form)
+18:46  up 80 days,  5:32, 3 users, load averages: 13.08 14.01 10.97
+## cargo fmt --all --check
+fmt rc=0
+## clippy -p libtransmission --all-targets -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+clippy rc=0
+## clippy --workspace --all-targets -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+clippy workspace rc=0
+## line-check (changed production files with //@ upstream sections)
+OK crates/libtransmission/src/peer_mgr.rs (2 sections, 3579 lines)
+OK crates/libtransmission/src/peer_msgs.rs (2 sections, 2417 lines)
+OK crates/libtransmission/src/session.rs (2 sections, 3830 lines)
+OK crates/libtransmission/src/torrent.rs (2 sections, 4171 lines)
+line-check rc=0
+## line-check webseed.rs (a rewritten file: '//@ rewritten-from' markers, no //| sections; the same errors on the base)
+error: crates/libtransmission/src/webseed.rs:1: malformed marker "//@ rewritten-from: libtransmission/webseed.h"; expected `//@ upstream: <path>`
+error: crates/libtransmission/src/webseed.rs:2: malformed marker "//@ rewritten-from: libtransmission/webseed.cc"; expected `//@ upstream: <path>`
+error: crates/libtransmission/src/webseed.rs: no `//@ upstream:` sections found
+line-check webseed.rs rc=1 (expected non-zero: not a line-checked file)
+## devcheck
+checked 1827 DEV rows, 289 WITHDRAWN, active 1538, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+devcheck rc=0
+## count-unsafe (rc: every unsafe has a SAFETY line)
+count-unsafe rc=0
+18:46  up 80 days,  5:32, 3 users, load averages: 14.36 14.26 11.08
