@@ -5475,7 +5475,6 @@ pub const OptimisticUnchokeMultiplier: u8 = 4;
 //|
 //| void rechokeUploads(tr_swarm* s, uint64_t const now)
 //| {
-// [deviation: peer_mgr.604]
 // RW-15e: a safe fn; the swarm comes by `&mut` from the rechoke P phase (rechoke_pulse builds it from the SwarmBox root,
 // with no peer-manager reference live). Nothing called below reaches this swarm's memory by another path (set_choke
 // buffers its sends and defers the flush; no peer event, signal or torrent callback runs).
@@ -5661,11 +5660,11 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
 //|             auto* c = rand_pool[tr_rand_int(n)];
             let c: *mut ChokeData = rand_pool[tr_rand_int(n)];
 //|             c->is_choked_ = false;
-            // SAFETY: c is a live connection held by the swarm's pool, as upstream.
+            // SAFETY: c points into the local `choked` Vec, which is not resized after rand_pool was built and lives to the end of this fn; its `msgs_` is a peer of this swarm's pool, live (no callback can free it here).
             unsafe { (*c).is_choked_ = false };
 //|             s->optimistic = c->msgs_;
 //|             s->optimistic_unchoke_time_scaler = OptimisticUnchokeMultiplier;
-            // SAFETY: c is a live connection held by the swarm's pool, as upstream.
+            // SAFETY: c points into the local `choked` Vec, which is not resized after rand_pool was built and lives to the end of this fn; its `msgs_` is a peer of this swarm's pool, live (no callback can free it here).
             s.optimistic = unsafe { (*c).msgs_ };
             s.optimistic_unchoke_time_scaler = OptimisticUnchokeMultiplier;
 //|         }
@@ -5712,6 +5711,7 @@ impl tr_peerMgr {
         // and walks an invalidated vector (torrents.cc:86-87), the port skips it (BUG-86, proposed).
         // SAFETY: torrents_ is the live torrent table of the session and every listed torrent is live, as upstream
         // requires; the table borrow of `iter` ends with this statement, so none is live across the callbacks below
+        // [deviation: peer_mgr.668]
         let ids: Vec<tr_torrent_id_t> = unsafe { (*(*this).torrents_).iter().map(|&t| (*t).id()).collect() };
         for id in ids {
             // SAFETY: torrents_ is the live torrent table of the session; `get` borrows it for the call only
@@ -6444,6 +6444,7 @@ const BANDWIDTH_MSEC: i64 = tr_peerMgr::BandwidthTimerPeriod.count();
         // idle work, may have removed it; ids are never reused). Same order as upstream in every defined execution.
         // SAFETY: torrents_ is the manager's live torrent list and every listed torrent is live, as upstream; the table
         // borrow of `iter` ends with this statement, so none is live across the callbacks below
+        // [deviation: peer_mgr.668]
         let ids: Vec<tr_torrent_id_t> = unsafe { (*(*this).torrents_).iter().map(|&t| (*t).id()).collect() };
         for id in ids {
             // SAFETY: torrents_ is the manager's live torrent list; `get` borrows it for the call only

@@ -1,0 +1,18 @@
+## fmt
+fmt rc=0
+## clippy
+  is `cmake` not installed?
+
+  build script failed, must exit now
+  note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+warning: build failed, waiting for other jobs to finish...
+clippy rc=
+## devcheck
+checked 1807 DEV rows, 289 WITHDRAWN, active 1518, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+devcheck rc=

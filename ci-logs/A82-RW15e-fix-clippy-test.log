@@ -1,0 +1,17 @@
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.56s
+clippy rc=0
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.42s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 5 tests
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_done_signal_before_reconnect_close ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_seed_limit_stop_before_choke ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_upkeep_per_torrent_in_list_order ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_per_torrent_interleave ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_reconnect_close_before_new_connections ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1334 filtered out; finished in 24.28s
+
+test rc=0
