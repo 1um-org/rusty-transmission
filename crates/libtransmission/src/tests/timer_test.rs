@@ -775,7 +775,10 @@ TEST_F!(TimerTest, RW31_repeatingAndSingleShotInterleave, |this| {
     let log: Rw31Log = Default::default();
     let mut r = rw31_timer(&mut maker, &log, "r");
     let mut s = rw31_timer(&mut maker, &log, "s");
-    // C77 (D-8301): intervals scaled 7.5x so the tolerated lateness is 150 ms (was 20 ms: the "r" at 80 ms had to beat "s" at 100 ms).
+    // C77 (D-8301): intervals scaled 7.5x (ratio 2.5 kept). The test fails only if the first repeat
+    // fires after the second one's deadline: the bridge then re-arms it at now+interval
+    // (timer_ev.rs, repeat arm in fire), so tolerated lateness of r1 = one interval, 40 -> 300 ms.
+    // Measured max 84.4 ms (ci-logs/C69-timer-compare.txt).
     // ci-logs/C69-timer-compare.txt: lateness under load max 77.3 ms (base) and 84.4 ms (head), none over 100 ms in 2x200 calls.
     r.start_repeating(milliseconds(300));
     s.start_single_shot(milliseconds(750));
