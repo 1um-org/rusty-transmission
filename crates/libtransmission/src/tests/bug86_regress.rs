@@ -7,11 +7,13 @@
 use super::test_fixtures::*;
 use crate::error::tr_error;
 use crate::peer_mgr::*;
+use crate::rpcimpl::tr_rpc_request_exec__2;
 use crate::session::*;
 use crate::shim::gtest::*;
 use crate::torrent::*;
 use crate::torrent_metainfo::tr_torrent_metainfo;
 use crate::transmission::*;
+use crate::variant::*;
 use crate::*;
 use std::ffi::c_void;
 use std::os::raw::c_char;
@@ -396,5 +398,69 @@ TEST_F!(
         });
         EXPECT_EQ!(1usize, NEW_HITS.load(Ordering::SeqCst));
         EXPECT_TRUE!(returned_null);
+    }
+);
+
+// BUG-86b (B83, D-19032): rpcimpl torrent-set (`TorrentSetArgs::apply`). The gated `files_unwanted` setter completes the wanted set of
+// a partial torrent; the completeness callback removes the torrent inside the call. `apply` must neither drain the signal queue of
+// the freed torrent nor apply the later arguments (peer_limit, sequential_download, ...), and torrentSet must not notify it. The RPC
+// result stays success (D-19032). Used to read freed memory: run under `scripts/asan.sh test tests::bug86_regress` in the Linux
+// container only (D-19004).
+// Own counter: the tests run in parallel and the shared COMPLETENESS_HITS would be reset by another test.
+static SET_HITS: AtomicUsize = AtomicUsize::new(0);
+
+fn on_completeness_set(
+    tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    SET_HITS.fetch_add(1, Ordering::SeqCst);
+    remove_now(tor);
+}
+
+TEST_F!(
+    Bug86Test,
+    bug86b_torrent_set_completeness_callback_removes_torrent,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Partial);
+        ASSERT_NE!(std::ptr::null_mut(), tor);
+        let id = tr_torrentId(torr(tor));
+        let session = this.session_ as usize;
+        SET_HITS.store(0, Ordering::SeqCst);
+        let (ok, text) = on_session(session, move || {
+            // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(
+                sess,
+                Some(on_completeness_set),
+                std::ptr::null_mut(),
+            );
+            let req = format!(
+                r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"files_unwanted":[0],"peer_limit":7,"sequential_download":true,"priority_high":[1]}},"id":1}}"#
+            );
+            let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = Default::default();
+            let out2 = out.clone();
+            tr_rpc_request_exec__2(
+                session as *mut tr_session,
+                req.as_bytes(),
+                Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+                    let mut serde_tmp = tr_variant_serde::json();
+                    let serde = serde_tmp.inplace();
+                    *out2.borrow_mut() = serde.to_string(&resp);
+                })),
+            );
+            // SAFETY: as above
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
+            let text = String::from_utf8_lossy(&out.borrow()).to_string();
+            (
+                text.contains("\"result\"") && !text.contains("\"error\""),
+                text,
+            )
+        });
+        EXPECT_EQ!(1usize, SET_HITS.load(Ordering::SeqCst));
+        EXPECT_TRUE!(poll(|| is_gone(this, id)));
+        EXPECT_TRUE!(ok; "{}", text);
     }
 );

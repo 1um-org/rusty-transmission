@@ -1061,14 +1061,25 @@ impl<'a> TorrentSetArgs<'a> {
     // torrent has its own result. Its first error skips its later gated setters (labels, file lists, priorities,
     // sequential_download_from_piece); the plain setters always run; the tracker setters always run and report only
     // when nothing failed before.
-    fn apply(&self, tor: *mut tr_torrent) -> Result<(), RpcError> {
+    // [deviation: rpcimpl.508] BUG-86b: returns `(result, gone)`; `gone` is true when a callback run by a gated call removed the
+    // torrent (upstream keeps reading the freed torrent). The torrent is looked up by id after each gated call, and nothing
+    // more is applied to it once it is gone; the result of what ran stays as it was (success, as for an id that does not resolve).
+    fn apply(&self, session: *mut tr_session, tor: *mut tr_torrent) -> (Result<(), RpcError>, bool) {
+        let id = torrent_ref(tor).id();
         let mut res: Result<(), RpcError> = Ok(());
+        let gone = std::cell::Cell::new(false);
+        let alive = || tr_torrentFindFromId(session_ref(session), id).is_some_and(|t| std::ptr::eq(t as *const tr_torrent, tor as *const tr_torrent));
         // [deviation: torrent.590] BUG-11c: `emit_pending_signals` runs after each queued file/sequential setter, when
         // no `&mut tr_torrent` is live; it emits the signals the call queued.
         let gated = |res: &mut Result<(), RpcError>, f: &dyn Fn(&mut tr_torrent) -> Result<(), RpcError>| {
-            if res.is_ok() {
+            if res.is_ok() && !gone.get() {
                 *res = f(torrent_mut(tor));
-                tr_torrent::emit_pending_signals(tor);
+                if alive() {
+                    tr_torrent::emit_pending_signals(tor);
+                }
+                if !alive() {
+                    gone.set(true);
+                }
             }
         };
         if let Some(priority) = self.bandwidth_priority {
@@ -1082,9 +1093,15 @@ impl<'a> TorrentSetArgs<'a> {
         }
         if let Some(files) = self.files_unwanted {
             gated(&mut res, &|t| set_file_dls(t, false, files));
+            if gone.get() {
+                return (res, true);
+            }
         }
         if let Some(files) = self.files_wanted {
             gated(&mut res, &|t| set_file_dls(t, true, files));
+            if gone.get() {
+                return (res, true);
+            }
         }
         if let Some(v) = self.peer_limit {
             tr_torrentSetPeerLimit(torrent_mut(tor), v);
@@ -1092,6 +1109,9 @@ impl<'a> TorrentSetArgs<'a> {
         for (files, priority) in [(self.priority_high, TR_PRI_HIGH), (self.priority_low, TR_PRI_LOW), (self.priority_normal, TR_PRI_NORMAL)] {
             if let Some(files) = files {
                 gated(&mut res, &|t| set_file_priorities(t, priority, files));
+                if gone.get() {
+                    return (res, true);
+                }
             }
         }
         if let Some(v) = self.download_limit {
@@ -1100,9 +1120,15 @@ impl<'a> TorrentSetArgs<'a> {
         if let Some(v) = self.sequential_download {
             torrent_mut(tor).set_sequential_download_queued(v);
             tr_torrent::emit_pending_signals(tor);
+            if !alive() {
+                return (res, true);
+            }
         }
         if let Some(piece) = self.sequential_download_from_piece {
             gated(&mut res, &|t| set_sequential_download_from_piece(t, piece));
+            if gone.get() {
+                return (res, true);
+            }
         }
         if let Some(v) = self.download_limited {
             torrent_mut(tor).use_speed_limit(TR_DOWN, v);
@@ -1146,7 +1172,7 @@ impl<'a> TorrentSetArgs<'a> {
                 res = Err(RpcError::code(Error::INVALID_TRACKER_LIST));
             }
         }
-        res
+        (res, false)
     }
 }
 
@@ -1155,9 +1181,13 @@ fn torrentSet(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult 
     // the first torrent error is the request's error
     let mut first: Result<(), RpcError> = Ok(());
     for tor in getTorrents(session, args_in) {
-        let res = args.apply(tor);
+        let (res, gone) = args.apply(session, tor);
         if first.is_ok() {
             first = res;
+        }
+        // [deviation: rpcimpl.508] BUG-86b: a torrent that a callback removed during the set is not notified (the pointer is freed)
+        if gone {
+            continue;
         }
         // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1); no `&mut tr_session` is live
         unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };

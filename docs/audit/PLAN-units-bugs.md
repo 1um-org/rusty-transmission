@@ -547,4 +547,4 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `crates/libtransmission/src/rpcimpl.rs`; test in `tests/bug86_regress.rs` (container ASan only, D-19004).
 - Fix idea: re-resolve the torrent by id after each gated call and stop applying when it is gone. Needs an OWNER ruling on the per-torrent RPC result (success or an error).
 - Medium · rpcimpl tests, GRPC, ASan · BUG-86 · n · sonnet · S
-- Status: proposed (not scheduled; OWNER to rule).
+- Status: done (B83, D-9140): `TorrentSetArgs::apply` re-resolves the torrent by id after each gated call and returns `(result, gone)`; `torrentSet` skips the notify for a removed torrent; RPC result stays success (D-19032); DEV rpcimpl.508; test `bug86b_torrent_set_completeness_callback_removes_torrent`, evidence asan-B83-BUG86b-before/after.log.

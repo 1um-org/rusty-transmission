@@ -1,0 +1,9 @@
+# BUG-86b fixer note (worker 85-11, cell B83, D-9140)
+
+Fix (rpcimpl.rs): `TorrentSetArgs::apply(session, tor)` returns `(Result, gone)`. It captures the torrent id, and after each gated call (file wanted/unwanted, file priorities, sequential_download_from_piece) and after the sequential_download emit it checks `tr_torrentFindFromId(session, id)` still yields the same pointer. `emit_pending_signals` is skipped for a gone torrent; apply returns at once. `torrentSet` skips `rpcNotify(TORRENT_CHANGED)` for a gone torrent. RPC result: unchanged success (D-19032), no new error string. DEV rpcimpl.508 (tags at rpcimpl.rs:1064, :1188).
+Rest (not in scope): `set_files_wanted_queued(&mut self)` still holds `&mut` across the removing callback (RW-19 / BUG-55a, see D-8910); a later torrent of the same `ids` list removed by an earlier torrent's callback is not re-checked by getTorrents.
+
+Test (new function only, tests/bug86_regress.rs): `bug86b_torrent_set_completeness_callback_removes_torrent` plus its own counter `SET_HITS` and callback `on_completeness_set` (own counter: tests run in parallel). New imports `rpcimpl::tr_rpc_request_exec__2`, `variant::*`. No existing test line changed.
+Red/green (container ASan only, D-19004): ci-logs/asan-B83-BUG86b-before.log (+ .out.txt: heap-use-after-free at rpcimpl.rs:1071 via apply::{closure#0} <- set_file_dls) ; ci-logs/asan-B83-BUG86b-after.log (8 passed, rc 0, LEAK(harness) only).
+Other tests: ci-logs/gr-B83-BUG86b-before.log (rpc_test, rw22_regress, rs06, rs07b, rpcimpl::: 55 passed, 2 ignored) and -after.log (same plus bug86_regress: 63 passed, 0 failed). clippy --workspace --all-targets -D warnings clean; fmt clean.
+Unsafe (D-685): rpcimpl.rs 30 -> 30 (grep) / 28 (count-unsafe) unchanged; bug86_regress.rs 20 -> 22 (2 new test blocks, removed 0, moved 0); production +0. TOTAL now 1798 (baseline 1753 + A85 etc.).
