@@ -865,10 +865,6 @@ pub fn tr_logGetLevelFromKey(key_in: &[u8]) -> Option<tr_log_level> {
 mod time_str_tests {
     use super::*;
 
-    extern "C" {
-        fn tzset();
-    }
-
     // Pins the exact text upstream's Fmt "{0:%FT%R:}{1:%S}{0:%z}" produces (fmt formats `%S` of a
     // millisecond time_point as "SS.mmm"): "<date>T<HH:MM>:<SS>.<mmm><+hhmm>". A POSIX TZ string
     // fixes the zone without needing tzdata (UTC+5:30).
@@ -879,20 +875,50 @@ mod time_str_tests {
         String::from_utf8(sv.to_vec()).unwrap()
     }
 
+    const CHILD_MARKER: &str = "TR_LOG_TIME_STR_TZ_CHILD";
+    const TEST_PATH: &str = "log::time_str_tests::time_string_matches_upstream_fmt_format";
+
+    // Re-runs this test in a child process whose environment carries TZ from its first instruction, so libc reads
+    // it at first use and no `tzset` call (FFI) is needed. The child does the assertions.
+    fn run_child_with_tz(tz: &str) {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", TEST_PATH, "--nocapture", "--test-threads=1"])
+            .env("TZ", tz)
+            .env(CHILD_MARKER, tz)
+            .output()
+            .unwrap();
+        // the child must really have run the test (a mistyped path would run zero tests and still exit 0)
+        assert!(
+            out.status.success() && String::from_utf8_lossy(&out.stdout).contains("1 passed"),
+            "child with TZ={tz} failed: {:?}\nstdout:\n{}\nstderr:\n{}",
+            out.status,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
     #[test]
     fn time_string_matches_upstream_fmt_format() {
-        // EnvGuard restores TZ (and holds the process-wide env lock) even when an assertion panics (A12-B18)
-        let _tz = crate::tests::utils_test::EnvGuard::set("TZ", "XXX-5:30");
-        // SAFETY: tzset only re-reads TZ.
-        unsafe { tzset() };
-        // 1700000000 s = 2023-11-14T22:13:20Z
-        assert_eq!(render(1_700_000_000_123), "2023-11-15T03:43:20.123+0530");
-        assert_eq!(render(1_700_000_000_007), "2023-11-15T03:43:20.007+0530");
-        assert_eq!(render(1_700_000_059_999), "2023-11-15T03:44:19.999+0530");
-        let _utc = crate::tests::utils_test::EnvGuard::set("TZ", "UTC");
-        // SAFETY: tzset only re-reads TZ.
-        unsafe { tzset() };
-        assert_eq!(render(1_700_000_000_000), "2023-11-14T22:13:20.000+0000");
+        match std::env::var(CHILD_MARKER).as_deref() {
+            Ok("XXX-5:30") => {
+                // 1700000000 s = 2023-11-14T22:13:20Z
+                assert_eq!(render(1_700_000_000_123), "2023-11-15T03:43:20.123+0530");
+                assert_eq!(render(1_700_000_000_007), "2023-11-15T03:43:20.007+0530");
+                assert_eq!(render(1_700_000_059_999), "2023-11-15T03:44:19.999+0530");
+            }
+            Ok("UTC") => {
+                assert_eq!(render(1_700_000_000_000), "2023-11-14T22:13:20.000+0000");
+                time_str_two_arg_form();
+            }
+            Ok(other) => panic!("unexpected child marker {other}"),
+            Err(_) => {
+                run_child_with_tz("XXX-5:30");
+                run_child_with_tz("UTC");
+            }
+        }
+    }
+
+    fn time_str_two_arg_form() {
         // the 2-argument form takes the current time and has the same shape
         let mut buf = [0u8; 64];
         let sv = tr_logGetTimeStr__2(&mut buf);

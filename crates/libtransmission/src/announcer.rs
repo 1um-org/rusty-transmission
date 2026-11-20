@@ -184,8 +184,10 @@ pub trait tr_announcer {
     fn stopTorrent(&mut self, tor: &tr_torrent);
     fn resetTorrent(&mut self, tor: &tr_torrent);
     fn removeTorrent(&mut self, tor: &tr_torrent);
-    fn startShutdown(&mut self);
-    fn upkeep(&mut self);
+    // RW-20 rest (review B79-R1 finding 5): `&self`, so no `&mut` to the root is live (protected) while upkeep runs the
+    // transport completions and the torrent callbacks they reach; the root only reads its `inner` pointer
+    fn startShutdown(&self);
+    fn upkeep(&self);
     // [gap: Rust-only] RW-20 rest: the one raw root of the announcer state, for the torrent-facing functions that only have a `&tr_torrent` and the transport callbacks that re-enter through the session
     fn impl_ptr(&self) -> *mut tr_announcer_impl;
 }
@@ -619,10 +621,14 @@ impl tr_announcer_impl {
             upkeep_timer_: unsafe { (*session_in).timerMaker().create() },
             stops_: std::collections::BTreeSet::new(),
             is_shutting_down_: false,
+            gate_: std::rc::Rc::new(CompletionGate::default()),
+            self_ptr_: null_mut(),
         }));
 //|         upkeep_timer_->set_callback([this]() { this->upkeep(); });
         // SAFETY: this_ptr stays valid until tr_announcer_root drops the announcer, and the timer is owned by the announcer, so it cannot fire after the announcer is gone
         unsafe {
+            // [gap: Rust-only] RW-20 rest (B79): the root pointer, for the transport closures (the allocation is fresh; no reference to it exists yet)
+            (*this_ptr).self_ptr_ = this_ptr;
             (*this_ptr).upkeep_timer_.as_mut().unwrap().set_callback(Box::new(move || {
                 // SAFETY: the timer is owned by the announcer, so this_ptr is valid whenever the timer fires
                 unsafe { Self::upkeep(this_ptr) }
@@ -641,8 +647,7 @@ impl tr_announcer_impl {
 impl Drop for tr_announcer_impl {
     fn drop(&mut self) {
 //|         flushCloseMessages();
-        // SAFETY: self is the live announcer being destroyed; flushCloseMessages takes the raw receiver
-        unsafe { Self::flushCloseMessages(self as *mut Self); }
+        self.flushCloseMessages();
 //|     }
     } }
 //|
@@ -669,17 +674,128 @@ impl Drop for tr_announcer_impl {
 //|     void startShutdown() override
 //|     {
 impl tr_announcer_impl {
-    // [deviation: announcer.600]
-    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-    pub unsafe fn startShutdown(this: *mut Self) {
+    pub fn startShutdown(&mut self) {
 //|         is_shutting_down_ = true;
-        // SAFETY: this is the live announcer, as upstream requires; no reference into it is live
-        unsafe { (*this).is_shutting_down_ = true; }
+        self.is_shutting_down_ = true;
 //|         flushCloseMessages();
-        // SAFETY: this is the live announcer; flushCloseMessages takes the raw receiver
-        unsafe { Self::flushCloseMessages(this); }
+        self.flushCloseMessages();
 //|     }
     } }
+// [gap: Rust-only] RW-20 rest (B79, D-691 as ruled by COORD 79: no timer, no event-loop turn): a transport completion that
+// arrives while a `&mut tr_announcer_impl` is live (the HTTP completion that DEV web.610 runs inline inside `announce` /
+// `scrape` during the upkeep walk) is queued here and delivered when the outermost announcer scope ends, in arrival order.
+// `depth` counts the live announcer scopes, including the delivery of a completion's events to the torrent callbacks, so a
+// root call made from inside a callback never drains in the middle of another completion. A separate Rc allocation: the
+// transport closures read it without touching announcer memory. Every other completion (UDP upkeep / handle_message, HTTP
+// from the web thread) arrives at depth 0 and runs inline, at the upstream point.
+#[derive(Default)]
+pub(crate) struct CompletionGate {
+    depth: std::cell::Cell<u32>,
+    pending: std::cell::RefCell<std::collections::VecDeque<Completion>>,
+}
+pub(crate) enum Completion {
+    Announce { tier_id: usize, event: tr_announce_event, is_running_on_success: bool, response: tr_announce_response },
+    Scrape { response: tr_scrape_response },
+}
+// [gap: Rust-only] RW-20 rest (B79): one live announcer scope; dropping it leaves the scope (the drain is the caller's next step)
+pub(crate) struct GateGuard<'a>(&'a CompletionGate);
+impl Drop for GateGuard<'_> {
+    fn drop(&mut self) {
+        self.0.depth.set(self.0.depth.get() - 1);
+    }
+}
+impl CompletionGate {
+    pub(crate) fn enter(&self) -> GateGuard<'_> {
+        self.depth.set(self.depth.get() + 1);
+        GateGuard(self)
+    }
+    pub(crate) fn is_busy(&self) -> bool {
+        self.depth.get() > 0
+    }
+    pub(crate) fn queued(&self) -> usize {
+        self.pending.borrow().len()
+    }
+}
+impl tr_announcer_impl {
+    // [gap: Rust-only] RW-20 rest (B79): the gate, for the tests of its order rules
+    pub(crate) fn completion_gate(&self) -> std::rc::Rc<CompletionGate> {
+        self.gate_.clone()
+    }
+    // [gap: Rust-only] RW-20 rest (B79): the transport closures' target (upstream: `announcer->onAnnounceDone(...)`): queued
+    // while an announcer scope is live, else run now
+    /// # Safety
+    /// `this` is the live announcer that owns `gate` (the closure tests `session->announcer_` first, as upstream).
+    // SAFETY: the contract is documented above
+    pub(crate) unsafe fn onAnnounceDone_gated(this: *mut Self, gate: &CompletionGate, tier_id: usize, event: tr_announce_event, is_running_on_success: bool, response: &tr_announce_response) {
+        if gate.is_busy() {
+            gate.pending.borrow_mut().push_back(Completion::Announce { tier_id, event, is_running_on_success, response: response.clone() });
+            return;
+        }
+        // SAFETY: the gate is idle, so no reference to the announcer is live; `this` is live per the contract
+        unsafe { Self::onAnnounceDone(this, tier_id, event, is_running_on_success, response) };
+    }
+    // [gap: Rust-only] RW-20 rest (B79): as onAnnounceDone_gated, for `announcer->onScrapeDone(response)`
+    /// # Safety
+    /// As `onAnnounceDone_gated`.
+    // SAFETY: the contract is documented above
+    pub(crate) unsafe fn onScrapeDone_gated(this: *mut Self, gate: &CompletionGate, response: &tr_scrape_response) {
+        if gate.is_busy() {
+            gate.pending.borrow_mut().push_back(Completion::Scrape { response: response.clone() });
+            return;
+        }
+        // SAFETY: the gate is idle, so no reference to the announcer is live; `this` is live per the contract
+        unsafe { Self::onScrapeDone(this, response) };
+    }
+    // [gap: Rust-only] RW-20 rest (B79): delivers the queued completions, oldest first, while no announcer scope is live
+    /// # Safety
+    /// `this` is the live announcer that owns `gate`, and no reference to it is live.
+    // SAFETY: the contract is documented above
+    pub(crate) unsafe fn drain(this: *mut Self, gate: &CompletionGate) {
+        while !gate.is_busy() {
+            let Some(completion) = gate.pending.borrow_mut().pop_front() else { break };
+            let _busy = gate.enter();
+            match completion {
+                // SAFETY: per the contract no reference to the announcer is live
+                Completion::Announce { tier_id, event, is_running_on_success, response } => unsafe { Self::onAnnounceDone_now(this, tier_id, event, is_running_on_success, &response) },
+                // SAFETY: as above
+                Completion::Scrape { response } => unsafe { Self::onScrapeDone_now(this, &response) },
+            }
+        }
+    }
+    // [gap: Rust-only] RW-20 rest (B79; review B79-R1 finding 2): delivers one completion's events to the torrent callback, in
+    // order, with no announcer borrow live (the callback may re-enter the announcer, as upstream's publish* calls do). Before
+    // each event the entry and the torrent are looked up again by id: a callback that removed the entry or the torrent ends the
+    // delivery; an entry without a callback skips the event (base `dispatch`). The callback is taken out of the entry for the
+    // call and put back only if the entry still exists and has none (a callback that replaced or reset it keeps the new state).
+    /// # Safety
+    /// `this` is the live announcer and no reference to it is live; the texts of `events` stay valid for the call.
+    // SAFETY: the contract is documented above
+    unsafe fn deliver(this: *mut Self, tor_id: tr_torrent_id_t, events: Vec<tr_tracker_event>) {
+        for event in events {
+            // SAFETY: per the contract no other reference to the announcer is live; this one is not used after the callback is taken
+            let me = unsafe { &mut *this };
+            let session = me.session;
+            let Some(ta) = me.torrents_.get_mut(&tor_id) else { return };
+            let callback = ta.callback.take();
+            let Some(mut callback) = callback else { continue };
+            // SAFETY: the session is live while its announcer is; only its torrent list is read
+            let tor: *mut tr_torrent = unsafe { (*session).torrents().get(tor_id) };
+            if !tor.is_null() {
+                // SAFETY: tor is a live torrent of the session (looked up just now); no announcer borrow is live during the call
+                callback(unsafe { &mut *tor }, &event);
+            }
+            // SAFETY: as the first block; the callback has returned
+            if let Some(ta) = unsafe { &mut *this }.torrents_.get_mut(&tor_id) {
+                if ta.callback.is_none() {
+                    ta.callback = Some(callback);
+                }
+            }
+            if tor.is_null() {
+                return;
+            }
+        }
+    }
+}
 //|
 //|     void upkeep() override;
 // [no-equivalent: declaration; definition in source section]
@@ -719,13 +835,10 @@ impl tr_announcer_impl {
 //|     void scrape(tr_scrape_request const& request, tr_scrape_response_func on_response)
 //|     {
 impl tr_announcer_impl {
-    // [deviation: announcer.600]
-    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-    pub unsafe fn scrape(this: *mut Self, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
+    // RW-20 rest (B79): `&mut self`; a completion that the transport runs inside this call is queued by the gate (CompletionGate)
+    pub fn scrape(&mut self, request: &tr_scrape_request, on_response: tr_scrape_response_func) {
 //|         TR_ASSERT(!is_shutting_down_);
-        // SAFETY: this is the live announcer, as upstream requires
-        let is_shutting_down_ = unsafe { (*this).is_shutting_down_ };
-        TR_ASSERT!(!is_shutting_down_);
+        TR_ASSERT!(!self.is_shutting_down_);
         // [gap: Rust-only] RW-20: test transport seam (scrape); a test that installed a scrape sink gets the request instead of the network
         #[cfg(test)]
         if announce_test_sink::take_scrape(request) {
@@ -739,16 +852,14 @@ impl tr_announcer_impl {
             let scrape_sv = request.scrape_url.sv();
             if tr_strv_starts_with__2(scrape_sv, sv!("http://")) || tr_strv_starts_with__2(scrape_sv, sv!("https://")) {
 //|             tr_tracker_http_scrape(session, request, std::move(on_response));
-                // SAFETY: this is the live announcer, as upstream requires
-                let session = unsafe { (*this).session };
-                tr_tracker_http_scrape(session, request, on_response);
+                tr_tracker_http_scrape(self.session, request, on_response);
 //|         }
 //|         else if (tr_strv_starts_with(scrape_sv, "udp://"sv))
 //|         {
             } else if tr_strv_starts_with__2(scrape_sv, sv!("udp://")) {
 //|             announcer_udp_.scrape(request, std::move(on_response));
-                // SAFETY: the udp announcer outlives this announcer, as in upstream; no reference into this announcer is live across the call
-                unsafe { (*(*this).announcer_udp_).scrape(request, on_response) }
+                // SAFETY: the udp announcer is owned by the session and outlives this announcer, as in upstream; a separate object
+                unsafe { (*self.announcer_udp_).scrape(request, on_response) }
 //|         }
 //|         else
 //|         {
@@ -813,13 +924,10 @@ pub(crate) mod announce_test_sink {
     }
 }
 impl tr_announcer_impl {
-    // [deviation: announcer.600]
-    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-    pub unsafe fn announce(this: *mut Self, request: &tr_announce_request, on_response: tr_announce_response_func) {
+    // RW-20 rest (B79): `&mut self`; a completion that the transport runs inside this call is queued by the gate (CompletionGate)
+    pub fn announce(&mut self, request: &tr_announce_request, on_response: tr_announce_response_func) {
 //|         TR_ASSERT(!is_shutting_down_ || request.event == TR_ANNOUNCE_EVENT_STOPPED);
-        // SAFETY: this is the live announcer, as upstream requires
-        let is_shutting_down_ = unsafe { (*this).is_shutting_down_ };
-        TR_ASSERT!(!is_shutting_down_ || request.event == TR_ANNOUNCE_EVENT_STOPPED);
+        TR_ASSERT!(!self.is_shutting_down_ || request.event == TR_ANNOUNCE_EVENT_STOPPED);
         // [gap: Rust-only] RW-20: test transport seam; a test that installed a sink gets the request instead of the network
         #[cfg(test)]
         if announce_test_sink::take(request) {
@@ -833,16 +941,14 @@ impl tr_announcer_impl {
             let announce_sv = request.announce_url.sv();
             if tr_strv_starts_with__2(announce_sv, sv!("http://")) || tr_strv_starts_with__2(announce_sv, sv!("https://")) {
 //|             tr_tracker_http_announce(session, request, std::move(on_response));
-                // SAFETY: this is the live announcer, as upstream requires
-                let session = unsafe { (*this).session };
-                tr_tracker_http_announce(session, request, on_response);
+                tr_tracker_http_announce(self.session, request, on_response);
 //|         }
 //|         else if (tr_strv_starts_with(announce_sv, "udp://"sv))
 //|         {
             } else if tr_strv_starts_with__2(announce_sv, sv!("udp://")) {
 //|             announcer_udp_.announce(request, std::move(on_response));
-                // SAFETY: the udp announcer outlives this announcer, as in upstream; no reference into this announcer is live across the call
-                unsafe { (*(*this).announcer_udp_).announce(request, on_response) }
+                // SAFETY: the udp announcer is owned by the session and outlives this announcer, as in upstream; a separate object
+                unsafe { (*self.announcer_udp_).announce(request, on_response) }
 //|         }
 //|         else
 //|         {
@@ -863,24 +969,19 @@ impl tr_announcer_impl {
 //|     void flushCloseMessages()
 //|     {
 impl tr_announcer_impl {
-    // [deviation: announcer.600]
-    // SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-    unsafe fn flushCloseMessages(this: *mut Self) {
+    fn flushCloseMessages(&mut self) {
 //|         for (auto& stop : stops_)
 //|         {
-        // SAFETY: this is the live announcer; the set is moved out in one step and no reference into it outlives that step
-        let stops = unsafe { std::mem::take(&mut (*this).stops_) };
+        let stops = std::mem::take(&mut self.stops_);
         // [deviation: announcer.053]
         for stop in stops {
 //|             announce(stop, [](tr_announce_response const& /*response*/) {});
-            // SAFETY: this is the live announcer; announce takes the raw receiver
-            unsafe { Self::announce(this, &stop.0, Some(Box::new(|_response: &tr_announce_response| {}))); }
+            self.announce(&stop.0, Some(Box::new(|_response: &tr_announce_response| {})));
 //|         }
         }
 //|
 //|         stops_.clear();
-        // SAFETY: this is the live announcer; no reference into it is live
-        unsafe { (*this).stops_.clear(); }
+        self.stops_.clear();
 //|     }
     } }
 //|
@@ -915,6 +1016,11 @@ pub struct tr_announcer_impl {
     torrents_: std::collections::HashMap<tr_torrent_id_t, Box<tr_torrent_announcer>>,
     announcer_udp_: *mut (dyn tr_announcer_udp + 'static),
     pub session: *mut tr_session,
+    // [gap: Rust-only] RW-20 rest (B79): the completion gate (see CompletionGate) and the announcer's own root pointer (the
+    // `Box::into_raw` pointer that the timer and the root also hold), which the transport closures capture as upstream's
+    // lambdas capture `this`; a pointer derived from a `&mut self` borrow would die with that borrow
+    gate_: std::rc::Rc<CompletionGate>,
+    self_ptr_: *mut tr_announcer_impl,
 }
 // [gap: Rust-only] BUG-24 (ANNOUNCER-B9): the session owns the announcer through this handle; the announcer allocation itself never moves through a `Box`, so the upkeep timer's pointer and every call below derive from the same raw root
 // [deviation: announcer.659]
@@ -956,12 +1062,12 @@ impl tr_announcer for tr_announcer_root {
     fn impl_ptr(&self) -> *mut tr_announcer_impl {
         self.inner.as_ptr()
     }
-    fn startShutdown(&mut self) {
-        // SAFETY: inner is the live announcer; the inherent method takes the raw receiver
-        unsafe { tr_announcer_impl::startShutdown(self.inner.as_ptr()) }
+    fn startShutdown(&self) {
+        // SAFETY: inner is the live announcer and no reference to it is live here (the session calls this from its close path, outside every announcer method)
+        unsafe { (*self.inner.as_ptr()).startShutdown() }
     }
-    fn upkeep(&mut self) {
-        // SAFETY: inner is the live announcer; the inherent method takes the raw receiver
+    fn upkeep(&self) {
+        // SAFETY: inner is the live announcer and no reference to it is live here (called from the session, outside every announcer method); the entry takes the root pointer
         unsafe { tr_announcer_impl::upkeep(self.inner.as_ptr()) }
     }
 }
@@ -1330,7 +1436,8 @@ return match tracker { None => 0, Some(t) => t.downloader_count().unwrap_or(-1) 
 //|     tr_tracker* useNextTracker()
 //|     {
 impl tr_tier {
-pub fn useNextTracker(&mut self) -> *mut tr_tracker {
+// RW-20 rest (review B79-R1 finding 9): the current tracker as an option of a reference (was a raw pointer)
+pub fn useNextTracker(&mut self) -> Option<&mut tr_tracker> {
 //|         // move our index to the next tracker in the tier
 //|         if (std::empty(trackers))
 //|         {
@@ -1369,7 +1476,7 @@ self.lastAnnounceStartTime = 0;
 self.lastScrapeStartTime = 0;
 //|
 //|         return currentTracker();
-return self.currentTracker().map_or(null_mut(), |t| t as *mut tr_tracker);
+return self.currentTracker();
 //|     }
 } }
 //|
@@ -1666,7 +1773,8 @@ this
 //|     tr_tier* getTier(size_t tier_id)
 //|     {
 impl tr_torrent_announcer {
-pub fn getTier(&mut self, tier_id: usize) -> *mut tr_tier {
+// RW-20 rest (review B79-R1 finding 9): an option of a reference into the tier list (was a raw pointer)
+pub fn getTier(&mut self, tier_id: usize) -> Option<&mut tr_tier> {
 //|         for (auto& tier : tiers)
 //|         {
 for tier in self.tiers.iter_mut() {
@@ -1674,39 +1782,40 @@ for tier in self.tiers.iter_mut() {
 //|             {
 if tier.id == tier_id {
 //|                 return &tier;
-return &mut **tier as *mut tr_tier;
+return Some(&mut **tier);
 //|             }
 }
 //|         }
 }
 //|
 //|         return nullptr;
-return null_mut();
+return None;
 //|     }
 } }
 //|
 //|     tr_tier* getTierFromScrape(tr_interned_string scrape_url)
 //|     {
 impl tr_torrent_announcer {
-pub fn getTierFromScrape(&mut self, scrape_url: tr_interned_string) -> *mut tr_tier {
+// RW-20 rest (review B79-R1 finding 9): an option of a reference into the tier list (was a raw pointer)
+pub fn getTierFromScrape(&mut self, scrape_url: tr_interned_string) -> Option<&mut tr_tier> {
 //|         for (auto& tier : tiers)
 //|         {
 for tier in self.tiers.iter_mut() {
 //|             auto const* const tracker = tier.currentTracker();
-let tracker: Option<&mut tr_tracker> = tier.currentTracker();
+let tracker: Option<&tr_tracker> = tier.currentTracker__2();
 //|
 //|             if (tracker != nullptr && tracker->scrape_info != nullptr && tracker->scrape_info->scrape_url == scrape_url)
 //|             {
 if tracker.is_some_and(|t| t.scrape_info == Some(scrape_url)) {
 //|                 return &tier;
-return &mut **tier as *mut tr_tier;
+return Some(&mut **tier);
 //|             }
 }
 //|         }
 }
 //|
 //|         return nullptr;
-return null_mut();
+return None;
 //|     }
 } }
 //|
@@ -1820,33 +1929,28 @@ fn announcer_impl_of(session: *mut tr_session) -> Option<*mut tr_announcer_impl>
 //| {
 mod publish_helpers {
 use super::*;
-// [gap: Rust-only] RW-20: whether the tier's torrent has a tracker callback (upstream tests this inline in each publish helper)
-fn has_callback(tier: &tr_tier) -> bool {
-let tor = tier.torrent_ptr();
-if tor.is_null() {
-return false;
+// [gap: Rust-only] RW-20 rest (review B79-R1 finding 1): the events built under the tier borrow, and whether the tier's
+// torrent has a tracker callback (upstream tests this inline in each publish helper). The `&mut self` caller reads it from
+// the same `torrents_` entry that holds the tier, so no helper looks the announcer up through the session while the
+// announcer is borrowed; nothing changes the callback before the events are delivered (tr_announcer_impl::deliver)
+pub struct tr_tracker_events {
+pub has_callback: bool,
+pub list: Vec<tr_tracker_event>,
 }
-// SAFETY: tor is the live torrent of the tier, as upstream dereferences it; the shared reference ends with this expression
-torrent_announcer_of(unsafe { &*tor }).is_some_and(|ta| ta.callback.is_some())
-}
-// [gap: Rust-only] RW-20: delivers the events built under the tier borrow, in order; the announcer is re-read before each event, as each upstream publish did
-pub fn dispatch(tor: &mut tr_torrent, events: Vec<tr_tracker_event>) {
-for event in events {
-// SAFETY: the torrent's announcer is live in the announcer's map, as upstream requires; only its callback field is borrowed, a different object from `tor`
-if let Some(callback) = torrent_announcer_ptr(tor).and_then(|ta| unsafe { (*ta).callback.as_mut() }) {
-callback(tor, &event);
-}
+impl tr_tracker_events {
+pub fn new(has_callback: bool) -> Self {
+Self { has_callback, list: Vec::new() }
 }
 }
 //| void publishMessage(tr_tier* tier, std::string_view msg, tr_tracker_event::Type type)
 //| {
 // [deviation: announcer.601]
-// [gap: Rust-only] RW-20: the publish helpers only build the event (while the tier is borrowed) and push it on `events`; `dispatch` delivers the events, in order, after the borrow ends
-pub fn publishMessage(tier: &tr_tier, msg: &[u8], r#type: tr_tracker_event__Type, events: &mut Vec<tr_tracker_event>) {
+// [gap: Rust-only] RW-20: the publish helpers only build the event (while the tier is borrowed) and push it on `events`; `tr_announcer_impl::deliver` delivers the events, in order, after the borrow ends
+pub fn publishMessage(tier: &tr_tier, msg: &[u8], r#type: tr_tracker_event__Type, events: &mut tr_tracker_events) {
 //|     if (tier != nullptr && tier->tor != nullptr && tier->tor->torrent_announcer != nullptr &&
 //|         tier->tor->torrent_announcer->callback != nullptr)
 //|     {
-if has_callback(tier) {
+if events.has_callback {
 //|         auto* const ta = tier->tor->torrent_announcer;
 //|         auto event = tr_tracker_event{};
 let mut event = tr_tracker_event::new();
@@ -1867,7 +1971,7 @@ event.announce_url = current_tracker.announce_url;
 }
 //|
 //|         ta->callback(*tier->tor, &event);
-events.push(event);
+events.list.push(event);
 //|     }
 }
 //| }
@@ -1875,7 +1979,7 @@ events.push(event);
 //|
 //| void publishErrorClear(tr_tier* tier)
 //| {
-pub fn publishErrorClear(tier: &tr_tier, events: &mut Vec<tr_tracker_event>) {
+pub fn publishErrorClear(tier: &tr_tier, events: &mut tr_tracker_events) {
 //|     publishMessage(tier, ""sv, tr_tracker_event::Type::ErrorClear);
 publishMessage(tier, sv!(""), tr_tracker_event__Type::ErrorClear, events);
 //| }
@@ -1883,7 +1987,7 @@ publishMessage(tier, sv!(""), tr_tracker_event__Type::ErrorClear, events);
 //|
 //| void publishWarning(tr_tier* tier, std::string_view msg)
 //| {
-pub fn publishWarning(tier: &tr_tier, msg: &[u8], events: &mut Vec<tr_tracker_event>) {
+pub fn publishWarning(tier: &tr_tier, msg: &[u8], events: &mut tr_tracker_events) {
 //|     publishMessage(tier, msg, tr_tracker_event::Type::Warning);
 publishMessage(tier, msg, tr_tracker_event__Type::Warning, events);
 //| }
@@ -1891,7 +1995,7 @@ publishMessage(tier, msg, tr_tracker_event__Type::Warning, events);
 //|
 //| void publishError(tr_tier* tier, std::string_view msg)
 //| {
-pub fn publishError(tier: &tr_tier, msg: &[u8], events: &mut Vec<tr_tracker_event>) {
+pub fn publishError(tier: &tr_tier, msg: &[u8], events: &mut tr_tracker_events) {
 //|     publishMessage(tier, msg, tr_tracker_event::Type::Error);
 publishMessage(tier, msg, tr_tracker_event__Type::Error, events);
 //| }
@@ -1903,10 +2007,10 @@ publishMessage(tier, msg, tr_tracker_event__Type::Error, events);
 //|     std::optional<int64_t> leechers,
 //|     std::optional<int64_t> downloaders)
 //| {
-pub fn publishPeerCounts(tier: &tr_tier, seeders: Option<i64>, leechers: Option<i64>, downloaders: Option<i64>, events: &mut Vec<tr_tracker_event>) {
+pub fn publishPeerCounts(tier: &tr_tier, seeders: Option<i64>, leechers: Option<i64>, downloaders: Option<i64>, events: &mut tr_tracker_events) {
 //|     if (tier->tor->torrent_announcer->callback != nullptr)
 //|     {
-if has_callback(tier) {
+if events.has_callback {
 //|         auto e = tr_tracker_event{};
 let mut e = tr_tracker_event::new();
 //|         e.type = tr_tracker_event::Type::Counts;
@@ -1928,7 +2032,7 @@ e.downloaders = downloaders;
 tr_logAddDebugTier!(tier, bformat!("peer counts: {} seeders, {} leechers, {} downloaders.", seeders.unwrap_or(-1), leechers.unwrap_or(-1), downloaders.unwrap_or(-1)));
 //|
 //|         tier->tor->torrent_announcer->callback(*tier->tor, &e);
-events.push(e);
+events.list.push(e);
 //|     }
 }
 //| }
@@ -1936,10 +2040,10 @@ events.push(e);
 //|
 //| void publishPeersPex(tr_tier* tier, std::vector<tr_pex> const& pex)
 //| {
-pub fn publishPeersPex(tier: &tr_tier, pex: &Vec<tr_pex>, events: &mut Vec<tr_tracker_event>) {
+pub fn publishPeersPex(tier: &tr_tier, pex: &Vec<tr_pex>, events: &mut tr_tracker_events) {
 //|     if (tier->tor->torrent_announcer->callback != nullptr)
 //|     {
-if has_callback(tier) {
+if events.has_callback {
 //|         auto e = tr_tracker_event{};
 let mut e = tr_tracker_event::new();
 //|         e.type = tr_tracker_event::Type::Peers;
@@ -1951,7 +2055,7 @@ e.pex = pex.clone();
 tr_logAddDebugTier!(tier, bformat!("tracker gave a list of {} peers.", pex.len()));
 //|
 //|         tier->tor->torrent_announcer->callback(*tier->tor, &e);
-events.push(e);
+events.list.push(e);
 //|     }
 }
 //| }
@@ -2313,12 +2417,14 @@ return req;
 //|
 //| [[nodiscard]] tr_tier* getTier(tr_announcer_impl* announcer, tr_sha1_digest_t const& info_hash, size_t tier_id)
 //| {
-pub fn getTier(announcer: Option<&mut tr_announcer_impl>, info_hash: &tr_sha1_digest_t, tier_id: usize) -> *mut tr_tier {
+// RW-20 rest (review B79-R1 findings 1, 9): the tier as a reference, with the callback presence of the same torrent announcer
+// entry (for the publish helpers; see publish_helpers::tr_tracker_events)
+pub fn getTier<'a>(announcer: Option<&'a mut tr_announcer_impl>, info_hash: &tr_sha1_digest_t, tier_id: usize) -> Option<(&'a mut tr_tier, bool)> {
 //|     if (announcer == nullptr)
 //|     {
 if announcer.is_none() {
 //|         return nullptr;
-return std::ptr::null_mut();
+return None;
 //|     }
 }
 //|
@@ -2334,12 +2440,14 @@ let tor_id: Option<tr_torrent_id_t> = if tor.is_null() { None } else { Some(unsa
 let ta: Option<&mut Box<tr_torrent_announcer>> = tor_id.and_then(|id| announcer.torrents_.get_mut(&id));
 if ta.is_none() {
 //|         return nullptr;
-return std::ptr::null_mut();
+return None;
 //|     }
 }
 //|
 //|     return tor->torrent_announcer->getTier(tier_id);
-return ta.unwrap().getTier(tier_id);
+let ta: &mut tr_torrent_announcer = ta.unwrap();
+let has_callback: bool = ta.callback.is_some();
+return ta.getTier(tier_id).map(|tier| (tier, has_callback));
 //| }
 }
 //| } // namespace announce_helpers
@@ -2386,29 +2494,55 @@ announce_helpers::tier_announce_event_push(tier, e, announce_at);
 //|     tr_announce_response const& response)
 //| {
 impl tr_announcer_impl {
-// [deviation: announcer.600]
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+// [gap: Rust-only] RW-20 rest (B79): an outermost entry (see CompletionGate), pointer form as the transport closures and the
+// tests call it: the `&mut self` body below, then the delivery of its events with no borrow live, then the drain
+/// # Safety
+/// `this` is the live announcer and no reference to it is live.
+// SAFETY: the contract is documented above
 pub unsafe fn onAnnounceDone(this: *mut Self, tier_id: usize, event: tr_announce_event, is_running_on_success: bool, response: &tr_announce_response) {
+    // SAFETY: per the contract no reference to the announcer is live; the gate is a separate allocation
+    let gate = unsafe { (*this).gate_.clone() };
+    {
+        let _busy = gate.enter();
+        // SAFETY: as above
+        unsafe { Self::onAnnounceDone_now(this, tier_id, event, is_running_on_success, response) };
+    }
+    // SAFETY: as above
+    unsafe { Self::drain(this, &gate) };
+}
+// [gap: Rust-only] RW-20 rest (B79): the completion under the caller's gate scope: body, then delivery
+/// # Safety
+/// As `onAnnounceDone`; the caller holds a gate scope.
+// SAFETY: the contract is documented above
+unsafe fn onAnnounceDone_now(this: *mut Self, tier_id: usize, event: tr_announce_event, is_running_on_success: bool, response: &tr_announce_response) {
+    // SAFETY: per the contract no other reference to the announcer is live; this one ends with the call
+    let done = unsafe { &mut *this }.onAnnounceDone_tier(tier_id, event, is_running_on_success, response);
+    // [deviation: announcer.660]
+    if let Some((tor_id, events)) = done {
+        // SAFETY: the borrow above has ended; the event texts point into `response`, which the caller holds
+        unsafe { Self::deliver(this, tor_id, events) };
+    }
+}
+// RW-20 rest (B79): upstream's onAnnounceDone body, `&mut self`; it returns the torrent id and the events it built, which the
+// entry delivers right after it returns (the point where base dispatched them, DEV announcer.660)
+fn onAnnounceDone_tier(&mut self, tier_id: usize, event: tr_announce_event, is_running_on_success: bool, response: &tr_announce_response) -> Option<(tr_torrent_id_t, Vec<tr_tracker_event>)> {
 //|     using namespace announce_helpers;
 // [no-equivalent: using-directive]
 //|     using namespace publish_helpers;
 // [no-equivalent: using-directive]
 //|
 //|     auto* const tier = getTier(this, response.info_hash, tier_id);
-// SAFETY: this is the live announcer, as upstream requires; the temporary reference ends with the call
-let tier_raw: *mut tr_tier = announce_helpers::getTier(Some(unsafe { &mut *this }), &response.info_hash, tier_id);
+let session: *mut tr_session = self.session;
+let found = announce_helpers::getTier(Some(self), &response.info_hash, tier_id);
 //|     if (tier == nullptr)
 //|     {
-if tier_raw.is_null() {
+let Some((tier, has_callback)) = found else {
 //|         return;
-return;
+return None;
 //|     }
-}
-// SAFETY: getTier returned a non-null tier that lives in its torrent's announcer, as upstream requires; the reference is re-derived from tier_raw after set_global_address, the one call that can re-enter the announcer while it is live
-let mut tier: &mut tr_tier = unsafe { &mut *tier_raw };
-// [gap: Rust-only] RW-20: the events are collected under the tier borrow and delivered after it, in the same order (see publish_helpers::dispatch)
-let tor: *mut tr_torrent = tier.torrent_ptr();
-let mut events: Vec<tr_tracker_event> = Vec::new();
+};
+// [gap: Rust-only] RW-20: the events are collected under the tier borrow and delivered after it, in the same order (see tr_announcer_impl::deliver)
+let mut events = publish_helpers::tr_tracker_events::new(has_callback);
 //|
 //|     auto const now = tr_time();
 let now = tr_time();
@@ -2491,10 +2625,8 @@ tier.manualAnnounceAllowedAt = now.saturating_add(tier.announceMinIntervalSec);
 //|     {
 if response.external_ip.is_some() {
 //|         session->set_global_address(*response.external_ip);
-// SAFETY: this is the live announcer and its session is live, as upstream requires; set_global_address can re-enter the announcer, so no reference to it or to the tier is live across it
-unsafe { tr_session::set_global_address((*this).session, &response.external_ip.unwrap()) };
-// SAFETY: tier_raw is still the live tier; the earlier reference is not used again
-tier = unsafe { &mut *tier_raw };
+// SAFETY: the session is live while its announcer is, as upstream requires; set_global_address only touches the session's ip_cache_ (session.rs:3005-3010), a separate object from the announcer
+unsafe { tr_session::set_global_address(session, &response.external_ip.unwrap()) };
 //|     }
 }
 //|
@@ -2702,8 +2834,7 @@ announce_helpers::tier_announce_event_push(tier, TR_ANNOUNCE_EVENT_NONE, now.sat
 }
 //| }
 // [deviation: announcer.660]
-// SAFETY: tor is the live torrent of the tier (checked non-null); the tier reference is no longer used, so the callbacks can re-enter the announcer
-if !tor.is_null() { publish_helpers::dispatch(unsafe { &mut *tor }, events); }
+return Some((tier.tor_id, events.list));
 } }
 //|
 //| void tr_announcer_impl::startTorrent(tr_torrent* tor)
@@ -2949,9 +3080,28 @@ scrape_info.multiscrape_max = n;
 //| void tr_announcer_impl::onScrapeDone(tr_scrape_response const& response)
 //| {
 impl tr_announcer_impl {
-// [deviation: announcer.600]
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+// [gap: Rust-only] RW-20 rest (B79): an outermost entry (see CompletionGate), pointer form as the transport closures and the
+// tests call it: the rows below under one gate scope, then the drain
+/// # Safety
+/// `this` is the live announcer and no reference to it is live.
+// SAFETY: the contract is documented above
 pub unsafe fn onScrapeDone(this: *mut Self, response: &tr_scrape_response) {
+    // SAFETY: per the contract no reference to the announcer is live; the gate is a separate allocation
+    let gate = unsafe { (*this).gate_.clone() };
+    {
+        let _busy = gate.enter();
+        // SAFETY: as above
+        unsafe { Self::onScrapeDone_now(this, response) };
+    }
+    // SAFETY: as above
+    unsafe { Self::drain(this, &gate) };
+}
+// RW-20 rest (B79): upstream's onScrapeDone body. Each row is updated under one scoped `&mut` (the `'row` block) and its event
+// is delivered after that borrow ends, before the next row is updated, as upstream's publishPeerCounts runs inside the loop
+/// # Safety
+/// As `onScrapeDone`; the caller holds a gate scope.
+// SAFETY: the contract is documented above
+unsafe fn onScrapeDone_now(this: *mut Self, response: &tr_scrape_response) {
 //|     using namespace on_scrape_done_helpers;
 // [no-equivalent: using-directive]
 //|     using namespace publish_helpers;
@@ -2964,36 +3114,39 @@ let now = tr_time();
 //|     {
 let mut i: usize = 0;
 while i < response.row_count {
-'cont_1: {
+// SAFETY: per the contract no other reference to the announcer is live (the previous row's delivery has returned); this one ends with the block
+let me: &mut Self = unsafe { &mut *this };
+let done: Option<(tr_torrent_id_t, Vec<tr_tracker_event>)> = 'cont_1: {
 //|         auto const& row = response.rows[i];
 let row = &response.rows[i];
 //|
 //|         auto* const tor = session->torrents().get(row.info_hash);
-// SAFETY: this is the live announcer and its session is live, as upstream requires
-let tor: *mut tr_torrent = unsafe { (*(*this).session).torrents().get__2(&row.info_hash) };
+// SAFETY: the session is live while its announcer is, as upstream requires; only its torrent list is read
+let tor: *mut tr_torrent = unsafe { (*me.session).torrents().get__2(&row.info_hash) };
 //|         if (tor == nullptr)
 //|         {
 if tor.is_null() {
 //|             continue;
-break 'cont_1;
+break 'cont_1 None;
 //|         }
 }
 //|
 //|         auto* const tier = tor->torrent_announcer->getTierFromScrape(response.scrape_url);
-// SAFETY: tor is live (non-null, checked above), as upstream requires
-let tier_raw: *mut tr_tier = match unsafe { (*this).torrents_.get_mut(&(*tor).id()) } {
-    Some(ta) => ta.getTierFromScrape(response.scrape_url),
-    None => std::ptr::null_mut(),
+// SAFETY: tor is a live torrent of the session (non-null, checked above), as upstream requires
+let tor_id: tr_torrent_id_t = unsafe { (*tor).id() };
+let session: *mut tr_session = me.session;
+let Some(ta) = me.torrents_.get_mut(&tor_id) else {
+    break 'cont_1 None;
 };
+// RW-20 rest (review B79-R1 finding 1): the callback presence of the entry that holds the tier, for publishPeerCounts
+let has_callback: bool = ta.callback.is_some();
 //|         if (tier == nullptr)
 //|         {
-if tier_raw.is_null() {
+let Some(tier) = ta.getTierFromScrape(response.scrape_url) else {
 //|             continue;
-break 'cont_1;
+break 'cont_1 None;
 //|         }
-}
-// SAFETY: tier_raw is non-null, checked above, and lives in its torrent's announcer; the reference is re-derived from tier_raw after every call that can re-enter the announcer
-let mut tier: &mut tr_tier = unsafe { &mut *tier_raw };
+};
 //|
 //|         tr_logAddTraceTier(
 //|             tier,
@@ -3037,8 +3190,6 @@ tier.lastScrapeTime = now;
 tier.lastScrapeSucceeded = false;
 //|         tier->lastScrapeTimedOut = response.did_timeout;
 tier.lastScrapeTimedOut = response.did_timeout;
-// SAFETY: this is the live announcer, as upstream requires
-let session: *mut tr_session = unsafe { (*this).session };
 //|
 //|         if (!response.did_connect)
 //|         {
@@ -3094,19 +3245,23 @@ tracker.consecutive_failures = 0;
 //|
 //|             publishPeerCounts(tier, row.seeders, row.leechers, row.downloaders);
 // [gap: Rust-only] RW-20: the event is built under the tier borrow and delivered after it (tier is not used again in this row)
-let mut events: Vec<tr_tracker_event> = Vec::new();
+let mut events = publish_helpers::tr_tracker_events::new(has_callback);
 publish_helpers::publishPeerCounts(tier, row.seeders, row.leechers, row.downloaders, &mut events);
-// SAFETY: tor is live (non-null, checked above); the callback can re-enter the announcer, so no reference to the tier is live across the call
-publish_helpers::dispatch(unsafe { &mut *tor }, events);
+break 'cont_1 Some((tor_id, events.list));
 //|         }
 }
 //|     }
+None
+};
+if let Some((tor_id, events)) = done {
+    // SAFETY: the row's borrow has ended; the callback may re-enter the announcer; the texts point into `response`
+    unsafe { Self::deliver(this, tor_id, events) };
 }
 i = i.wrapping_add(1);
 }
 //|
 //|     checkMultiscrapeMax(this, response);
-// SAFETY: this is the live announcer; the temporary reference ends with the call
+// SAFETY: per the contract no other reference to the announcer is live; this one ends with the call
 on_scrape_done_helpers::checkMultiscrapeMax(unsafe { &mut *this }, response);
 //| }
 } }
@@ -3126,7 +3281,8 @@ impl tr_announcer_impl {
         self.torrents_.get(&key.0).and_then(|ta| ta.tiers.get(key.1)).map(|t| &**t)
     }
 }
-fn multiscrape(announcer: *mut tr_announcer_impl, tiers: &Vec<TierKey>) {
+// RW-20 rest (B79): `&mut tr_announcer_impl` (was a raw pointer)
+fn multiscrape(announcer: &mut tr_announcer_impl, tiers: &Vec<TierKey>) {
 //|     auto const now = tr_time();
 let now = tr_time();
 //|     auto requests = std::array<tr_scrape_request, MaxScrapesPerUpkeep>{};
@@ -3139,8 +3295,8 @@ let mut request_count: usize = 0;
 //|     {
 for tier_key in tiers.iter().copied() {
 'cont_1: {
-// SAFETY: announcer is the live announcer; nothing in this loop body re-enters it, so this is the only reference to the tier (RW-20 step 2); the heap tier is not touched through the announcer's other fields read below
-let Some(tier) = unsafe { &mut *announcer }.tier_at(tier_key) else {
+// the tier is borrowed through the `torrents_` field only, so the `scrape_info_` read below is a disjoint borrow
+let Some(tier) = announcer.torrents_.get_mut(&tier_key.0).and_then(|ta| ta.tiers.get_mut(tier_key.1)).map(|t| &mut **t) else {
 break 'cont_1;
 };
 //|         auto const* const current_tracker = tier->currentTracker();
@@ -3158,8 +3314,7 @@ break 'cont_1;
 //|         auto const* const scrape_info = current_tracker->scrape_info;
 // UNS-10: the tracker holds the scrape URL, the key of the announcer's scrape_info_ map; the entry is looked up once here
 let scrape_info_url: Option<tr_interned_string> = current_tracker.scrape_info;
-// SAFETY: announcer is the live announcer, no reference to it is live here
-let scrape_info: Option<tr_scrape_info> = scrape_info_url.and_then(|url| unsafe { (*announcer).scrape_info_.get(&url).map(|b| **b) });
+let scrape_info: Option<tr_scrape_info> = scrape_info_url.and_then(|url| announcer.scrape_info_.get(&url).map(|b| **b));
 //|         TR_ASSERT(scrape_info != nullptr);
 TR_ASSERT!(scrape_info.is_some());
 //|         if (scrape_info == nullptr)
@@ -3255,16 +3410,17 @@ while i < request_count {
 //|                 }
 //|             });
 {
-// SAFETY: announcer is live, as upstream requires
-let session: *mut tr_session = unsafe { (*announcer).session };
-// SAFETY: announcer is live; the udp and http announcers it dispatches to outlive this call, as upstream requires; scrape takes the raw receiver
-unsafe { tr_announcer_impl::scrape(announcer, &requests[i], Some(Box::new(move |response: &tr_scrape_response| {
+// RW-20 rest (B79): the closure holds the announcer's root pointer (as upstream's lambda holds `announcer`) and the gate
+let session: *mut tr_session = announcer.session;
+let announcer_ptr: *mut tr_announcer_impl = announcer.self_ptr_;
+let gate = announcer.gate_.clone();
+announcer.scrape(&requests[i], Some(Box::new(move |response: &tr_scrape_response| {
     // SAFETY: session is live, as upstream requires
     if unsafe { (*session).announcer_.is_some() } {
-        // SAFETY: announcer is live, as upstream requires; onScrapeDone takes the raw receiver
-        unsafe { tr_announcer_impl::onScrapeDone(announcer, response) };
+        // SAFETY: the announcer is live while the session has it, as upstream requires; the gate queues the completion while an announcer borrow is live
+        unsafe { tr_announcer_impl::onScrapeDone_gated(announcer_ptr, &gate, response) };
     }
-}))) };
+})));
 }
 //|     }
 i = i.wrapping_add(1);
@@ -3346,14 +3502,13 @@ return tr_compare_3way(&(a as *const tr_tier), &(b as *const tr_tier)) as i32;
 //|
 //| void tierAnnounce(tr_announcer_impl* announcer, tr_tier* tier)
 //| {
-// [deviation: announcer.600]
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
-pub unsafe fn tierAnnounce(announcer: *mut tr_announcer_impl, tier_key: TierKey) {
+// RW-20 rest (B79): `&mut tr_announcer_impl` (was a raw receiver); a completion that the transport runs inside the announce
+// call is queued by the gate (CompletionGate), so the tier key cannot go stale during the walk
+pub fn tierAnnounce(announcer: &mut tr_announcer_impl, tier_key: TierKey) {
 //|     using namespace announce_helpers;
 // [no-equivalent: using-directive]
 // RW-20 rest: the tier is found by (torrent id, index); the references to it end before each re-entrant call, so none is live across the announce call
-// SAFETY: announcer is the live announcer, as upstream requires; this temporary reference ends with the block
-let Some(tier) = unsafe { &mut *announcer }.tier_at(tier_key) else {
+let Some(tier) = announcer.tier_at(tier_key) else {
     return;
 };
 //|
@@ -3371,17 +3526,15 @@ let now = tr_time();
 //|     auto const event = tier_announce_event_pull(tier);
 let event = announce_helpers::tier_announce_event_pull(tier);
 //|     auto const req = create_announce_request(announcer, tor, tier, event);
-// SAFETY: announcer is the live announcer; the request is built from shared references to the announcer and the tier (the torrent is the tier's)
+// the request is built from shared references to the announcer and the tier (the torrent is the tier's)
 let req = {
-    // SAFETY: as above
-    let ann: &tr_announcer_impl = unsafe { &*announcer };
+    let ann: &tr_announcer_impl = announcer;
     let tier: &tr_tier = ann.tier_ref(tier_key).expect("the tier was found above");
     announce_helpers::create_announce_request(ann, tier.torrent(), tier, event)
 };
 //|
 //|     tier->isAnnouncing = true;
-// SAFETY: announcer is the live announcer; this temporary reference ends with the block
-let tier = unsafe { &mut *announcer }.tier_at(tier_key).expect("the tier was found above");
+let tier = announcer.tier_at(tier_key).expect("the tier was found above");
 tier.isAnnouncing = true;
 //|     tier->lastAnnounceStartTime = now;
 tier.lastAnnounceStartTime = now;
@@ -3400,27 +3553,25 @@ let is_running_on_success: bool = tier.torrent().is_running();
 //|                 announcer->onAnnounceDone(tier_id, event, is_running_on_success, response);
 //|             }
 //|         });
-// SAFETY: announcer is live for this call, as upstream requires; the session is read when the lambda is made, as its init-capture does
-let session: *mut tr_session = unsafe { (*announcer).session };
-// SAFETY: announcer is live while the request is pending, as upstream requires; announce takes the raw receiver
-unsafe {
-    tr_announcer_impl::announce(announcer, &req, Some(Box::new(move |response: &tr_announce_response| {
-        // SAFETY: session and announcer are live, as upstream requires
-        if unsafe { (*session).announcer_.is_some() } {
-            // SAFETY: announcer is live, as upstream requires; onAnnounceDone takes the raw receiver
-            unsafe { tr_announcer_impl::onAnnounceDone(announcer, tier_id, event, is_running_on_success, response) };
-        }
-    })));
-}
+// the session is read when the lambda is made, as its init-capture does; the closure holds the announcer's root pointer (as
+// upstream's lambda holds `announcer`) and the gate
+let session: *mut tr_session = announcer.session;
+let announcer_ptr: *mut tr_announcer_impl = announcer.self_ptr_;
+let gate = announcer.gate_.clone();
+announcer.announce(&req, Some(Box::new(move |response: &tr_announce_response| {
+    // SAFETY: session is live, as upstream requires
+    if unsafe { (*session).announcer_.is_some() } {
+        // SAFETY: the announcer is live while the session has it, as upstream requires; the gate queues the completion while an announcer borrow is live
+        unsafe { tr_announcer_impl::onAnnounceDone_gated(announcer_ptr, &gate, tier_id, event, is_running_on_success, response) };
+    }
+})));
 //| }
 }
 //|
 //| void scrapeAndAnnounceMore(tr_announcer_impl* announcer)
 //| {
-/// # Safety
-/// `announcer` must point to the live announcer.
-// SAFETY: the contract is documented above
-pub unsafe fn scrapeAndAnnounceMore(announcer: *mut tr_announcer_impl) {
+// RW-20 rest (B79): `&mut tr_announcer_impl` (was a raw pointer)
+pub fn scrapeAndAnnounceMore(announcer: &mut tr_announcer_impl) {
 //|     auto const now = tr_time();
 let now = tr_time();
 //|
@@ -3431,14 +3582,13 @@ let mut announce_me: Vec<TierKey> = Vec::new();
 let mut scrape_me: Vec<TierKey> = Vec::new();
 //|     for (auto* const tor : announcer->session->torrents())
 //|     {
-// SAFETY: announcer and its session are live, as upstream requires
-for &tor in unsafe { (*(*announcer).session).torrents().iter() } {
+// SAFETY: the session is live while its announcer is, as upstream requires; only its torrent list is read
+for &tor in unsafe { (*announcer.session).torrents().iter() } {
 //|         for (auto& tier : tor->torrent_announcer->tiers)
 //|         {
-// SAFETY: tor is a live torrent of the session, as upstream requires; the announcer is the live announcer and no reference into it is live
+// SAFETY: tor is a live torrent of the session, as upstream requires
 let tor_id: tr_torrent_id_t = unsafe { (*tor).id() };
-// SAFETY: announcer is the live announcer; this shared reference ends with the walk over the torrent's tiers
-let ann: &tr_announcer_impl = unsafe { &*announcer };
+let ann: &tr_announcer_impl = announcer;
 let Some(ta) = ann.torrents_.get(&tor_id) else { continue };
 for (tier_index, tier) in ta.tiers.iter().enumerate() {
 //|             if (tier.needsToAnnounce(now))
@@ -3481,8 +3631,8 @@ if announce_me.len() > MaxAnnouncesPerUpkeep as usize {
 //|             std::end(announce_me),
 //|             [](auto const* a, auto const* b) { return compareAnnounceTiers(a, b) < 0; });
 // [gap: stl partial_sort]
-// SAFETY: announcer is the live announcer; the comparator only reads tiers through shared references
-let ann: &tr_announcer_impl = unsafe { &*announcer };
+// the comparator only reads tiers through shared references
+let ann: &tr_announcer_impl = announcer;
 announce_me.sort_unstable_by(|a, b| {
     let (ta, tb) = (ann.tier_ref(*a).expect("the tier was collected above"), ann.tier_ref(*b).expect("the tier was collected above"));
     if compareAnnounceTiers(ta, tb) < 0 {
@@ -3503,13 +3653,11 @@ announce_me.truncate(MaxAnnouncesPerUpkeep as usize);
 //|     {
 for tier in announce_me.iter() {
 //|         tr_logAddTraceTier(tier, "Announcing to tracker");
-// SAFETY: announcer is the live announcer; this shared reference ends with the log call
-if let Some(tier_log) = unsafe { &*announcer }.tier_ref(*tier) {
+if let Some(tier_log) = announcer.tier_ref(*tier) {
     tr_logAddTraceTier!(tier_log, b"Announcing to tracker".to_vec());
 }
 //|         tierAnnounce(announcer, tier);
-// SAFETY: announcer is the live announcer, as upstream requires; tierAnnounce takes the raw receiver
-unsafe { tierAnnounce(announcer, *tier) };
+tierAnnounce(announcer, *tier);
 //|     }
 }
 //| }
@@ -3522,35 +3670,48 @@ unsafe { tierAnnounce(announcer, *tier) };
 //| void tr_announcer_impl::upkeep()
 //| {
 impl tr_announcer_impl {
-// [deviation: announcer.600]
-// SAFETY: the caller passes a live object (the receiver or tier), as upstream requires; the raw receiver exists so that no reference to it is live across the callbacks
+// [gap: Rust-only] RW-20 rest (B79): an outermost entry (see CompletionGate), pointer form as the timer, the root and the tests
+// call it. The flush and the walk run under one scoped `&mut` and one gate scope; the drain then delivers any completion the
+// walk queued (the HTTP case of DEV web.610); `announcer_udp_.upkeep()` runs with no announcer borrow live, so the UDP
+// completions it fires run inline, as upstream
+/// # Safety
+/// `this` is the live announcer and no reference to it is live.
+// SAFETY: the contract is documented above
 pub unsafe fn upkeep(this: *mut Self) {
 //|     using namespace upkeep_helpers;
 // [no-equivalent: using-directive]
 //|
+    // SAFETY: per the contract no other reference to the announcer is live; this one is last used before the drain
+    let me: &mut Self = unsafe { &mut *this };
+    let gate = me.gate_.clone();
 //|     auto const lock = session->unique_lock();
 // [gap: Rust-only] RW-20: the guard comes from the safe `session_lock(&self)` (UNS-02, DEV session.051); only the deref of the session pointer stays unsafe
 // SAFETY: session is live while the announcer is, as upstream requires
-let lock = unsafe { (*(*this).session).session_lock() };
+let lock = unsafe { (*me.session).session_lock() };
+let announcer_udp = {
+    let _busy = gate.enter();
 //|
 //|     // maybe send out some "stopped" messages for closed torrents
 //|     flushCloseMessages();
-// SAFETY: this is the live announcer; flushCloseMessages takes the raw receiver
-unsafe { Self::flushCloseMessages(this); }
+me.flushCloseMessages();
 //|
 //|     // maybe kick off some scrapes / announces whose time has come
 //|     if (!is_shutting_down_)
 //|     {
-// SAFETY: this is the live announcer, as upstream requires
-if unsafe { !(*this).is_shutting_down_ } {
+if !me.is_shutting_down_ {
 //|         scrapeAndAnnounceMore(this);
-upkeep_helpers::scrapeAndAnnounceMore(this);
+upkeep_helpers::scrapeAndAnnounceMore(me);
 //|     }
 }
+    me.announcer_udp_
+};
+// SAFETY: as above; the borrow `me` is not used again
+unsafe { Self::drain(this, &gate) };
 //|
 //|     announcer_udp_.upkeep();
-// SAFETY: the udp announcer outlives this announcer, as in upstream; no reference into this announcer is live across the call, which can re-enter it through the response callbacks
-unsafe { (*(*this).announcer_udp_).upkeep() }
+// SAFETY: the udp announcer is owned by the session and outlives this announcer, as in upstream; no reference into this announcer is live across the call, which can re-enter it through the response callbacks
+unsafe { (*announcer_udp).upkeep() };
+drop(lock);
 //| }
 } }
 //|

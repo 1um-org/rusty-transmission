@@ -120,6 +120,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `utils.rs:153-1898`; `platform.rs:166-179, 349, 517`; `crypto_utils.rs:304, 828-1016`; `clients.rs:98, 1191, 1288`; `bitfield.rs:338-1027`; `log.rs:570, 658, 834-860`; `error.rs:118`; tests listed in core-utils U21.
 - Removes ~45 + ~38 tests. Low · G0, GL, GPe · BUG-44, BUG-45, BUG-49 · y · sonnet · M
 - Status (C55, D-6110): rest done; raw wrappers deleted where no caller was left; `tzset` FFI in log.rs tests stays (no safe std form); kept wrappers listed in D-6110.
+- Status (B79, D-8501): tzset part done; shim stdout part open, needs a ruling on D-045.
 
 ### UNS-16 shim local (shim U7, U8, U9, U11, U12, U14)
 - What: `system_clock`/`steady_clock` on `SystemTime`/`Instant` (after a grep that no caller compares with libevent monotonic values); errno read via `io::Error::last_os_error`; test_fixtures std `fs`/`env`/`write_all`; `TestInfo::name() -> &CStr`; route all stdout/stderr through `std::io` (removes `extern "C" static stdout/stderr` in 5 files, keeps D-045 ordering with one buffer); test sites.
@@ -136,6 +137,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 
 - Status (C49, D-5520): lpd info_hash_str still open (session.rs held by A47).
 - Status (C55, D-6140): lpd info_hash_str done (owned `[u8; 40]`; tr_lpd.rs 14 -> 13, lpd_test.rs 5 -> 2, TOTAL 3331 -> 3327); left: announcer_udp Mediator sendto (BUG-43b rest).
+- Status (B79, D-8502): announcer_udp mediator done (owned by the impl, D-19011); UNS-17a complete; leftover session field announcer_udp_mediator_ -> RW-19.
 ### UNS-17b port forwarding + utils_ev (dht-udp R5, upnp/natpmp rows)
 - What: `EvOwned<T: EvFree>(NonNull<T>)`, delete `release()`; upnp `cstr()` helper, handle `Option<Box<tr_upnp>>`; `getNatStateStr -> &'static str`; natpmp `log_val(&'static str)` and decode once (natpmp port itself is UNS-21).
 - Where: `utils_ev.rs` (242 lines); `port_forwarding_upnp.rs:432-783`; `port_forwarding.rs:152, 491, 513-515`; `port_forwarding_natpmp.rs:245, 261, 345-500`.

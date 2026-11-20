@@ -1,0 +1,55 @@
+start Fri Nov 20 05:14:11 -03 2026:  5:14  up 79 days, 15:59, 4 users, load averages: 12.04 6.58 6.56
+/dev/disk3s1s1   460Gi    15Gi    98Gi    14%    459k  1.0G    0%   /
+Fri Nov 20 05:15:06 -03 2026 START swb-b79-base-dbg  5:15  up 79 days, 16 hrs, 4 users, load averages: 18.64 9.30 7.57
+Fri Nov 20 05:15:06 -03 2026 START BASE build  5:15  up 79 days, 16 hrs, 4 users, load averages: 18.64 9.30 7.57
+Fri Nov 20 05:15:41 -03 2026 END BASE build  5:15  up 79 days, 16:01, 4 users, load averages: 20.58 10.90 8.22
+Fri Nov 20 05:15:46 -03 2026 START BASE ut_udp normal..slow-connect:35  5:15  up 79 days, 16:01, 4 users, load averages: 19.41 10.82 8.21
+Fri Nov 20 05:22:11 -03 2026 END  5:22  up 79 days, 16:07, 4 users, load averages: 5.12 10.26 9.25
+Fri Nov 20 05:22:18 -03 2026 START BASE ut_udp slow-connect:25  5:22  up 79 days, 16:08, 4 users, load averages: 4.79 10.11 9.20
+Fri Nov 20 05:23:55 -03 2026 END  5:23  up 79 days, 16:09, 4 users, load averages: 3.43 8.09 8.51
+Fri Nov 20 05:23:57 -03 2026 START BASE ut_udp slow-connect:35  5:23  up 79 days, 16:09, 4 users, load averages: 3.39 8.01 8.48
+Fri Nov 20 05:25:33 -03 2026 END  5:25  up 79 days, 16:11, 4 users, load averages: 6.03 8.05 8.47
+Fri Nov 20 05:25:36 -03 2026 START BASE ut_udp drop-connect:1  5:25  up 79 days, 16:11, 4 users, load averages: 6.03 8.05 8.47
+Fri Nov 20 05:27:12 -03 2026 END  5:27  up 79 days, 16:12, 4 users, load averages: 5.47 7.27 8.12
+Fri Nov 20 05:27:14 -03 2026 START BASE ut_udp late-connid:5  5:27  up 79 days, 16:12, 4 users, load averages: 5.47 7.27 8.12
+ 5:27  up 79 days, 16:13, 4 users, load averages: 7.46 7.61 8.22
+asan start Fri Nov 20 05:27:27 -03 2026:  5:27  up 79 days, 16:13, 4 users, load averages: 7.46 7.61 8.22
+Fri Nov 20 05:28:50 -03 2026 END  5:28  up 79 days, 16:14, 4 users, load averages: 15.32 10.21 9.16
+Fri Nov 20 05:28:53 -03 2026 START BASE ut_udp error  5:28  up 79 days, 16:14, 4 users, load averages: 15.37 10.30 9.20
+Fri Nov 20 05:30:29 -03 2026 END  5:30  up 79 days, 16:16, 4 users, load averages: 16.55 12.55 10.21
+Fri Nov 20 05:30:32 -03 2026 START BASE ut_udp conn-trailing  5:30  up 79 days, 16:16, 4 users, load averages: 15.47 12.39 10.17
+end G0+ASan Fri Nov 20 05:31:49 -03 2026:  5:31  up 79 days, 16:17, 4 users, load averages: 7.00 10.56 9.67
+Fri Nov 20 05:32:08 -03 2026 END  5:32  up 79 days, 16:17, 4 users, load averages: 5.67 10.02 9.50
+Fri Nov 20 05:32:12 -03 2026 START BASE ut_udp other-port  5:32  up 79 days, 16:17, 4 users, load averages: 5.45 9.91 9.46
+G0b start 2026-11-20 05:32:58  5:32  up 79 days, 16:18, 4 users, load averages: 4.42 9.09 9.18
+Fri Nov 20 05:33:48 -03 2026 END  5:33  up 79 days, 16:19, 4 users, load averages: 3.54 8.16 8.83
+Fri Nov 20 05:33:55 -03 2026 START GATE builds  5:33  up 79 days, 16:19, 4 users, load averages: 3.41 8.05 8.79
+Fri Nov 20 05:34:33 -03 2026 END GATE builds  5:34  up 79 days, 16:20, 4 users, load averages: 5.91 8.21 8.82
+Fri Nov 20 05:34:33 -03 2026 START GATE ut_udp all 11 modes ref rs  5:34  up 79 days, 16:20, 4 users, load averages: 5.91 8.21 8.82
+G0b end 2026-11-20 05:43:04  5:43  up 79 days, 16:28, 4 users, load averages: 17.24 9.92 8.71
+Fri Nov 20 05:44:15 -03 2026 START GRPC rpc-diff release  5:44  up 79 days, 16:29, 4 users, load averages: 20.82 12.42 9.74
+Fri Nov 20 05:47:24 -03 2026 GRPC run chunk1 start  5:47  up 79 days, 16:33, 4 users, load averages: 21.73 16.19 11.83
+Fri Nov 20 05:53:35 -03 2026 GRPC chunk2 start  5:53  up 79 days, 16:39, 4 users, load averages: 13.66 16.78 13.79
+Fri Nov 20 05:59:42 -03 2026 GRPC chunk3 start  5:59  up 79 days, 16:45, 4 users, load averages: 11.67 16.75 15.10
+Fri Nov 20 06:05:47 -03 2026 GRPC chunk4 start  6:05  up 79 days, 16:51, 4 users, load averages: 12.27 12.21 13.38
+Fri Nov 20 06:07:56 -03 2026 GRPC end  6:07  up 79 days, 16:53, 4 users, load averages: 31.46 20.90 16.76
+Fri Nov 20 06:08:13 -03 2026 GRPC done TOTAL 2944 2690 254;  6:08  up 79 days, 16:53, 4 users, load averages: 27.24 20.50 16.69
+Fri Nov 20 06:09:47 -03 2026 END GATE ut_udp all modes  6:09  up 79 days, 16:55, 4 users, load averages: 24.69 21.13 17.32
+Fri Nov 20 06:12:38 -03 2026 START GS list  6:12  up 79 days, 16:58, 4 users, load averages: 14.56 19.17 17.30
+Fri Nov 20 06:13:03 -03 2026 START GS run  6:13  up 79 days, 16:58, 4 users, load averages: 15.67 19.08 17.31
+Fri Nov 20 06:13:47 -03 2026 PASS-CHUNK END        1/52
+Fri Nov 20 06:16:53 -03 2026 GPe start  6:16  up 79 days, 17:02, 4 users, load averages: 15.66 17.38 17.11
+Fri Nov 20 06:20:48 -03 2026 PASS-CHUNK END        8/52
+Fri Nov 20 06:22:58 -03 2026 GPe end  6:22  up 79 days, 17:08, 4 users, load averages: 15.51 17.64 17.47
+Fri Nov 20 06:30:01 -03 2026 PASS-CHUNK END       13/52
+Fri Nov 20 06:38:32 -03 2026 PASS-CHUNK END       18/52
+Fri Nov 20 06:45:08 -03 2026 PASS-CHUNK END       21/52
+Fri Nov 20 06:55:34 -03 2026 PASS-CHUNK END       25/52
+Fri Nov 20 07:04:25 -03 2026 PASS-CHUNK END       32/52
+Fri Nov 20 07:14:05 -03 2026 PASS-CHUNK END       36/52
+Fri Nov 20 07:23:43 -03 2026 PASS-CHUNK END       44/52
+Fri Nov 20 07:33:53 -03 2026 PASS-CHUNK END       46/52
+Fri Nov 20 07:43:45 -03 2026 PASS-CHUNK END       49/52
+Fri Nov 20 07:51:48 -03 2026 PASS-CHUNK END       52/52
+Fri Nov 20 07:58:49 -03 2026 PASS-CHUNK END       52/52
+Fri Nov 20 07:59:55 -03 2026 END GS  7:59  up 79 days, 18:45, 4 users, load averages: 2.65 5.96 7.23

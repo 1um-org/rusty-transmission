@@ -1,0 +1,21 @@
+== B79-4 step 1 goldens on base production code (82f22f91 + test edits)
+Fri Nov 20 04:42:28 -03 2026
+ 4:42  up 79 days, 15:28, 4 users, load averages: 2.76 4.02 7.19
+/dev/disk3s5   460Gi   326Gi    92Gi    78%    4.5M  966M    0%   /System/Volumes/Data
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.72s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 7 tests
+test tests::rw20c_regress::SessionTest_rw20c_completion_after_remove_is_dropped ... ok
+test tests::rw20c_regress::SessionTest_rw20c_completion_order_across_responses ... ok
+test tests::rw20c_regress::SessionTest_rw20c_reset_between_request_and_completion ... ok
+test tests::rw20c_regress::SessionTest_rw20c_scrape_rows_interleave_update_and_publish ... ok
+test tests::rw20c_regress::SessionTest_rw20c_udp_scrape_timeout_inside_upkeep ... ok
+test tests::rw20c_regress::SessionTest_rw20c_udp_timeout_completes_inside_upkeep ... ok
+test tests::rw20c_regress::SessionTest_rw20c_upkeep_flushes_stops_before_walk ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1308 filtered out; finished in 6.78s
+
+rc=0
+ 4:42  up 79 days, 15:28, 4 users, load averages: 4.02 4.24 7.17

@@ -837,10 +837,10 @@ TEST_F!(SessionTest, rw20_stop_flush_at_shutdown, |this| {
         unsafe {
             (*announcer).removeTorrent(torr(tor));
             EXPECT_TRUE!(sink.borrow().is_empty()); // queued, not sent, until the flush
-            tr_announcer_impl::startShutdown(announcer);
+            (*announcer).startShutdown();
             EXPECT_EQ!(vec![(b"http://rw20s1.example/announce".to_vec(), TR_ANNOUNCE_EVENT_STOPPED)], *sink.borrow());
             // the queue is empty after the flush: a second flush sends nothing
-            tr_announcer_impl::startShutdown(announcer);
+            (*announcer).startShutdown();
             EXPECT_EQ!(1, sink.borrow().len());
             // give the torrent an announcer again so the session thread can keep running; tr_torrentRemove below takes it out
             (*announcer).addTorrent(torr(tor), None);

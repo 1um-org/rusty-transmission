@@ -712,7 +712,8 @@ struct tau_announce_request {
 //| struct tau_tracker
 //| {
 //|     using Mediator = tr_announcer_udp::Mediator;
-type tau_tracker__Mediator = dyn tr_announcer_udp__Mediator;
+// UNS-17a: upstream's `Mediator&` is shared by the announcer and its trackers; here the announcer impl owns the mediator and each tracker holds a counted handle on it, so the mediator lives until the last tracker is gone and no raw pointer is held
+type tau_tracker__Mediator = std::rc::Rc<std::cell::RefCell<Box<dyn tr_announcer_udp__Mediator>>>;
 //|
 //|     tau_tracker(
 //|         Mediator& mediator,
@@ -727,12 +728,9 @@ type tau_tracker__Mediator = dyn tr_announcer_udp__Mediator;
 //|         , mediator_{ mediator }
 //|     {
 impl tau_tracker {
-    // BUG-24 (MIRI-M-02): the mediator arrives as the raw pointer the announcer holds, so no `&mut` to it is formed here; ANNOUNCER-B10: the DNS resolver, when the mediator supplies one, is `Send + Sync` by type
-    // RW-21: the tracker owns its authority, host and lookup name (upstream's string_views into the parsed URL), so the only contract left is the mediator
-    /// # Safety
-    /// `mediator` must stay valid (and not be accessed through another `&mut` during a call into the tracker) for the tracker's whole life.
-    // SAFETY: the contract is documented above
-    pub unsafe fn new(mediator: *mut tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>, authority_in: &[u8], host_in: &[u8], host_lookup_in: &[u8], port_in: tr_port) -> Self {
+    // UNS-17a: the mediator is a counted handle shared with the announcer impl (which owns it); ANNOUNCER-B10: the DNS resolver, when the mediator supplies one, is `Send + Sync` by type
+    // RW-21: the tracker owns its authority, host and lookup name (upstream's string_views into the parsed URL)
+    pub fn new(mediator: tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>, authority_in: &[u8], host_in: &[u8], host_lookup_in: &[u8], port_in: tr_port) -> Self {
         Self {
             authority: authority_in.to_vec(),
             host: host_in.to_vec(),
@@ -744,8 +742,7 @@ impl tau_tracker {
             connection_transaction_id: [0; NUM_TR_AF_INET_TYPES.0 as usize],
             announces: std::collections::VecDeque::new(),
             scrapes: std::collections::VecDeque::new(),
-            // SAFETY: only the object lifetime bound is erased; the mediator outlives the tracker, as upstream's Mediator&
-            mediator_: unsafe { std::mem::transmute::<*mut (dyn tr_announcer_udp__Mediator + '_), *mut (dyn tr_announcer_udp__Mediator + 'static)>(mediator) },
+            mediator_: mediator,
             resolver_: resolver,
             addr_pending_dns_: std::array::from_fn(|_| None),
             addr_: [None; NUM_TR_AF_INET_TYPES.0 as usize],
@@ -783,8 +780,7 @@ impl tau_tracker {
 //|         auto const& [ss, sslen] = *addr;
         let (ss, _sslen) = addr.as_ref().unwrap();
 //|         mediator_.sendto(buf, buflen, reinterpret_cast<sockaddr const*>(&ss), sslen);
-        // SAFETY: mediator_ outlives the tracker, as upstream: the mediator is the announcer that owns the tracker
-        unsafe { (*self.mediator_).sendto(buf, ss) };
+        self.mediator_.borrow_mut().sendto(buf, ss);
     } }
 //|     }
 //|
@@ -1341,7 +1337,7 @@ struct tau_tracker {
     pub connection_transaction_id: [tau_transaction_t; NUM_TR_AF_INET_TYPES.0 as usize],
     pub announces: std::collections::VecDeque<tau_announce_request>,
     pub scrapes: std::collections::VecDeque<tau_scrape_request>,
-    mediator_: *mut (dyn tr_announcer_udp__Mediator + 'static),
+    mediator_: tau_tracker__Mediator,
     resolver_: Option<tr_announcer_udp__Resolver>,
     addr_pending_dns_: [Option<shim::AsyncFuture<Option<tr_socket_address>>>; NUM_TR_AF_INET_TYPES.0 as usize],
     addr_: [tau_tracker__MaybeSockaddr; NUM_TR_AF_INET_TYPES.0 as usize],
@@ -1387,13 +1383,10 @@ impl tau_tracker__Request for tau_scrape_request {
 //|         : mediator_{ mediator }
 //|     {
 impl tr_announcer_udp_impl {
-    /// # Safety
-    /// `mediator` must stay valid for the announcer's whole life.
-    // SAFETY: the contract is documented above
-    pub unsafe fn new(mediator: *mut tau_tracker__Mediator, resolver: Option<tr_announcer_udp__Resolver>) -> Self {
+    pub fn new(mediator: Box<dyn tr_announcer_udp__Mediator>, resolver: Option<tr_announcer_udp__Resolver>) -> Self {
         Self {
             trackers_: Vec::new(),
-            mediator_: mediator,
+            mediator_: std::rc::Rc::new(std::cell::RefCell::new(mediator)),
             resolver_: resolver,
         }
 //|     }
@@ -1609,8 +1602,7 @@ impl tr_announcer_udp_impl {
 // [no-equivalent: access specifier]
 impl tr_announcer_udp_impl {
     fn announce_ip(&self) -> Option<tr_address> {
-        // SAFETY: the mediator outlives the announcer (upstream holds it by reference)
-        unsafe { (*self.mediator_).announce_ip() }
+        self.mediator_.borrow().announce_ip()
     }
 }
 //|     // Finds the tau_tracker struct that corresponds to this url.
@@ -1655,17 +1647,15 @@ impl tr_announcer_udp_impl {
 //|             parsed->host,
 //|             parsed->host_wo_brackets,
 //|             tr_port::from_host(parsed->port));
-        // SAFETY: self.mediator_ outlives the tracker (the announcer owns the tracker list and the caller of create() keeps the mediator alive); the tracker copies the three views of the parsed announce URL
-        self.trackers_.push(unsafe {
-            tau_tracker::new(
-                self.mediator_,
-                self.resolver_.clone(),
-                authority,
-                crate::announce_list::url_view(parsed.host),
-                crate::announce_list::url_view(parsed.host_wo_brackets),
-                tr_port::from_host(parsed.port),
-            )
-        });
+        // the tracker copies the three views of the parsed announce URL and shares the mediator the impl owns
+        self.trackers_.push(tau_tracker::new(
+            self.mediator_.clone(),
+            self.resolver_.clone(),
+            authority,
+            crate::announce_list::url_view(parsed.host),
+            crate::announce_list::url_view(parsed.host_wo_brackets),
+            tr_port::from_host(parsed.port),
+        ));
         let tracker = self.trackers_.last().unwrap();
 //|         logtrace(tracker.log_name(), "New tau_tracker created");
         logtrace!(tracker.log_name(), b"New tau_tracker created".to_vec());
@@ -1723,8 +1713,9 @@ impl tr_announcer_udp_impl {
 //| };
 #[repr(C)]
 struct tr_announcer_udp_impl {
+    // UNS-17a drop order: the trackers go first (each holds a handle on the mediator), then this owning handle; the mediator itself drops with the last handle, after every send the impl or a tracker can still make
     trackers_: Vec<tau_tracker>,
-    mediator_: *mut (dyn tr_announcer_udp__Mediator + 'static),
+    mediator_: tau_tracker__Mediator,
     resolver_: Option<tr_announcer_udp__Resolver>,
 }
 impl tr_announcer_udp for tr_announcer_udp_impl {
@@ -1750,18 +1741,28 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
 //|
 //| std::unique_ptr<tr_announcer_udp> tr_announcer_udp::create(Mediator& mediator)
 //| {
+/// UNS-17a: what `create` accepts as the mediator. A boxed mediator is taken over; the session's own mediator, which the session also keeps in a field, is
+/// rebuilt from the session pointer it holds (it is that pointer and nothing else), so the announcer owns a mediator of its own.
+pub trait tr_announcer_udp__IntoMediator {
+    fn into_mediator(self) -> Box<dyn tr_announcer_udp__Mediator>;
+}
+impl tr_announcer_udp__IntoMediator for Box<dyn tr_announcer_udp__Mediator> {
+    fn into_mediator(self) -> Box<dyn tr_announcer_udp__Mediator> {
+        self
+    }
+}
+impl tr_announcer_udp__IntoMediator for &mut crate::session::tr_session__AnnouncerUdpMediator {
+    fn into_mediator(self) -> Box<dyn tr_announcer_udp__Mediator> {
+        Box::new(crate::session::tr_session__AnnouncerUdpMediator::new(self.session_))
+    }
+}
 impl dyn tr_announcer_udp {
-    /// # Safety
-    /// `mediator` must outlive the returned announcer (it keeps a raw pointer to it, as upstream's `Mediator&`) and must not be used through another `&mut` during a call into the announcer.
-    // SAFETY: the contract is documented above
-    pub unsafe fn create(mediator: &mut dyn tr_announcer_udp__Mediator) -> Option<Box<dyn tr_announcer_udp>> {
+    // [deviation: announcer_udp.502] UNS-17a: upstream takes `Mediator&` owned by the session; the announcer owns the mediator (created by value), so no pointer to the session's field is kept
+    pub fn create(mediator: impl tr_announcer_udp__IntoMediator) -> Option<Box<dyn tr_announcer_udp>> {
 //|     return std::make_unique<tr_announcer_udp_impl>(mediator);
-        // [deviation: announcer_udp.501]
+        let mediator = mediator.into_mediator();
         let resolver = mediator.dns_resolver();
-        // SAFETY: the impl keeps only a raw pointer to the mediator, which the caller keeps alive for the announcer's life as upstream's Mediator&; only the object lifetime bound is erased
-        let mediator: *mut (dyn tr_announcer_udp__Mediator + 'static) = unsafe { std::mem::transmute(mediator as *mut dyn tr_announcer_udp__Mediator) };
-        // SAFETY: the contract of create() is the contract of the impl's constructor
-        return Some(Box::new(unsafe { tr_announcer_udp_impl::new(mediator, resolver) }) as Box<dyn tr_announcer_udp>);
+        return Some(Box::new(tr_announcer_udp_impl::new(mediator, resolver)) as Box<dyn tr_announcer_udp>);
 //| }
     }
 }
@@ -1901,13 +1902,12 @@ mod bug24_tests {
     }
 
     // BUG-24 (ANNOUNCER-B10, MIRI-M-02): the DNS lookup runs on the resolver the mediator supplies, with owned inputs, and the connect request still reaches `sendto`.
-    // (the announcer reaches the mediator only through the raw pointer from `create`, and `tau_tracker::new` takes that raw pointer)
+    // (UNS-17a: the announcer owns the mediator `create` takes, and `tau_tracker::new` takes a counted handle on it)
     #[test]
     fn bug24_dns_lookup_runs_on_the_resolver_not_the_mediator() {
         let sent = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = ResolverMediator { sent_: sent.clone() };
-        // SAFETY: mediator outlives announcer in this test
-        let mut announcer = unsafe { <dyn tr_announcer_udp>::create(&mut mediator) }.unwrap();
+        let mediator = ResolverMediator { sent_: sent.clone() };
+        let mut announcer = <dyn tr_announcer_udp>::create(Box::new(mediator) as Box<dyn tr_announcer_udp__Mediator>).unwrap();
         let mut request = tr_announce_request::new();
         request.announce_url = tr_interned_string::new__3(b"udp://localhost:6969/announce");
         request.info_hash = tr_rand_obj::<tr_sha1_digest_t>();
@@ -1949,9 +1949,8 @@ mod bug43b_tests {
     fn bug43b_tracker_sendto_takes_a_slice() {
         let sent = Rc::new(RefCell::new(Vec::new()));
         let to = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = RecordingMediator { sent_: sent.clone(), to_: to.clone() };
-        // SAFETY: mediator and the literals outlive tracker in this test
-        let mut tracker = unsafe { tau_tracker::new(&mut mediator as *mut RecordingMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969)) };
+        let mediator = RecordingMediator { sent_: sent.clone(), to_: to.clone() };
+        let mut tracker = tau_tracker::new(Rc::new(RefCell::new(Box::new(mediator) as Box<dyn tr_announcer_udp__Mediator>)), None, b"auth", b"host", b"host", tr_port::from_host(6969));
         let addr = tr_socket_address::new__2(&tr_address::from_string(b"127.0.0.1").unwrap(), tr_port::from_host(6969));
         tracker.addr_[TR_AF_INET.0 as usize] = Some(addr.to_sockaddr__2());
         tracker.sendto(TR_AF_INET, &[1, 2, 3, 4]);
@@ -1993,9 +1992,8 @@ mod bug25_tests {
     }
 
     /// A tracker with one queued announce request per family in `families`; `calls` counts the failure callbacks.
-    fn tracker_with_requests(mediator: &mut NullMediator, families: &[tr_address_type], calls: &Rc<RefCell<Vec<bool>>>) -> tau_tracker {
-        // SAFETY: mediator and the literals outlive tracker in this test
-        let mut tracker = unsafe { tau_tracker::new(mediator as *mut NullMediator as *mut tau_tracker__Mediator, None, b"auth", b"host", b"host", tr_port::from_host(6969)) };
+    fn tracker_with_requests(families: &[tr_address_type], calls: &Rc<RefCell<Vec<bool>>>) -> tau_tracker {
+        let mut tracker = tau_tracker::new(Rc::new(RefCell::new(Box::new(NullMediator) as Box<dyn tr_announcer_udp__Mediator>)), None, b"auth", b"host", b"host", tr_port::from_host(6969));
         let request = tr_announce_request::new();
         for &family in families {
             let calls = calls.clone();
@@ -2019,8 +2017,7 @@ mod bug25_tests {
         let _lock = crate::shim::gtest::global_state_lock();
         let _clock = ClockPin::new();
         let calls = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = NullMediator;
-        let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_INET, TR_AF_INET6], &calls);
+        let mut tracker = tracker_with_requests(&[TR_AF_INET, TR_AF_INET6], &calls);
         tracker.connection_id[TR_AF_INET.0 as usize] = 0x1234;
         tracker.connection_expiration_time[TR_AF_INET.0 as usize] = tr_time() + 60; // connected (a nonzero id that has not expired)
         tracker.connecting_at[TR_AF_INET6.0 as usize] = tr_time(); // connecting now (the clock is pinned above, so nonzero and not timed out)
@@ -2041,22 +2038,21 @@ mod bug25_tests {
         let _lock = crate::shim::gtest::global_state_lock();
         let _clock = ClockPin::new();
         let calls = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = NullMediator;
         // IPv4 is connected: the UNSPEC request survives an IPv6 error
-        let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_UNSPEC], &calls);
+        let mut tracker = tracker_with_requests(&[TR_AF_UNSPEC], &calls);
         tracker.connection_id[TR_AF_INET.0 as usize] = 0x1234;
         tracker.connection_expiration_time[TR_AF_INET.0 as usize] = tr_time() + 60; // connected (a nonzero id that has not expired)
         connect_error(&mut tracker, TR_AF_INET6);
         assert_eq!(0, calls.borrow().len());
         assert_eq!(1, tracker.announces.len());
         // IPv4 is only connecting: the UNSPEC request still survives
-        let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_UNSPEC], &calls);
+        let mut tracker = tracker_with_requests(&[TR_AF_UNSPEC], &calls);
         tracker.connecting_at[TR_AF_INET.0 as usize] = tr_time(); // connecting now: the clock is pinned above (nonzero, so not "not connecting"), and the upkeep in connect_error does not time it out
         connect_error(&mut tracker, TR_AF_INET6);
         assert_eq!(0, calls.borrow().len());
         assert_eq!(1, tracker.announces.len());
         // no other family is up: the UNSPEC request fails with the error
-        let mut tracker = tracker_with_requests(&mut mediator, &[TR_AF_UNSPEC], &calls);
+        let mut tracker = tracker_with_requests(&[TR_AF_UNSPEC], &calls);
         connect_error(&mut tracker, TR_AF_INET6);
         assert_eq!(1, calls.borrow().len());
         assert!(tracker.announces.is_empty());
@@ -2094,10 +2090,9 @@ mod rw21_golden_tests {
     }
 
     /// A tracker with a resolved, never expiring IPv4 address (so `upkeep` starts no lookup and keeps the address).
-    fn new_tracker(mediator: &mut RecMediator) -> tau_tracker {
+    fn new_tracker(mediator: RecMediator) -> tau_tracker {
         let resolver: tr_announcer_udp__Resolver = std::sync::Arc::new(|_ip_protocol, _name: &[u8], _service, _log_name: &[u8]| None);
-        // SAFETY: mediator and the literals outlive tracker in these tests
-        let mut tracker = unsafe { tau_tracker::new(mediator as *mut RecMediator as *mut tau_tracker__Mediator, Some(resolver), b"auth", b"host", b"host", tr_port::from_host(6969)) };
+        let mut tracker = tau_tracker::new(Rc::new(RefCell::new(Box::new(mediator) as Box<dyn tr_announcer_udp__Mediator>)), Some(resolver), b"auth", b"host", b"host", tr_port::from_host(6969));
         let addr = tr_socket_address::new__2(&tr_address::from_string(b"127.0.0.1").unwrap(), tr_port::from_host(6969));
         tracker.addr_[TR_AF_INET.0 as usize] = Some(addr.to_sockaddr__2());
         tracker.addr_expires_at_ = [i64::MAX; NUM_TR_AF_INET_TYPES.0 as usize];
@@ -2129,8 +2124,8 @@ mod rw21_golden_tests {
         let _lock = crate::shim::gtest::global_state_lock();
         let _clock = super::bug25_tests::ClockPin::new();
         let sent = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = RecMediator { sent_: sent.clone() };
-        let mut tracker = new_tracker(&mut mediator);
+        let mediator = RecMediator { sent_: sent.clone() };
+        let mut tracker = new_tracker(mediator);
         let seen: Seen = Rc::new(RefCell::new(Vec::new()));
         let announce_transaction = push_announce(&mut tracker, TR_AF_INET, 0, &seen);
         let mut scrape_in = tr_scrape_request::new();
@@ -2186,8 +2181,8 @@ mod rw21_golden_tests {
         let _lock = crate::shim::gtest::global_state_lock();
         let _clock = super::bug25_tests::ClockPin::new();
         let sent = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = RecMediator { sent_: sent.clone() };
-        let mut tracker = new_tracker(&mut mediator);
+        let mediator = RecMediator { sent_: sent.clone() };
+        let mut tracker = new_tracker(mediator);
         let seen: Seen = Rc::new(RefCell::new(Vec::new()));
         for index in 0..3 {
             push_announce(&mut tracker, TR_AF_INET, index, &seen);
@@ -2226,8 +2221,8 @@ mod rw21_golden_tests {
         let _lock = crate::shim::gtest::global_state_lock();
         let _clock = super::bug25_tests::ClockPin::new();
         let sent = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = RecMediator { sent_: sent.clone() };
-        let mut tracker = new_tracker(&mut mediator);
+        let mediator = RecMediator { sent_: sent.clone() };
+        let mut tracker = new_tracker(mediator);
         let seen: Seen = Rc::new(RefCell::new(Vec::new()));
         push_announce(&mut tracker, TR_AF_INET, 0, &seen);
         push_announce(&mut tracker, TR_AF_INET6, 1, &seen);
@@ -2253,8 +2248,8 @@ mod rw21_golden_tests {
         let _lock = crate::shim::gtest::global_state_lock();
         let _clock = super::bug25_tests::ClockPin::new();
         let sent = Rc::new(RefCell::new(Vec::new()));
-        let mut mediator = RecMediator { sent_: sent.clone() };
-        let mut tracker = new_tracker(&mut mediator);
+        let mediator = RecMediator { sent_: sent.clone() };
+        let mut tracker = new_tracker(mediator);
         let seen: Seen = Rc::new(RefCell::new(Vec::new()));
         push_announce(&mut tracker, TR_AF_INET, 0, &seen);
         push_announce(&mut tracker, TR_AF_INET6, 1, &seen);
@@ -2266,22 +2261,21 @@ mod rw21_golden_tests {
     }
 }
 
-/// BUG-55c (ANNOUNCER-B8): `create` keeps a raw pointer to the mediator, so safe code cannot call it.
+/// BUG-55c (ANNOUNCER-B8), UNS-17a: `create` owns its mediator, so a borrowed one is refused and safe code needs no `unsafe` to create the announcer.
 ///
-/// ```compile_fail,E0133
+/// ```compile_fail,E0277
 /// use libtransmission::announcer::{tr_announcer_udp, tr_announcer_udp__Mediator};
 /// fn f(m: &mut dyn tr_announcer_udp__Mediator) {
 ///     let _ = <dyn tr_announcer_udp>::create(m);
 /// }
 /// ```
 ///
-/// The caller stating the contract in an `unsafe` block compiles:
+/// An owned (boxed) mediator is created from in safe code:
 ///
 /// ```
 /// use libtransmission::announcer::{tr_announcer_udp, tr_announcer_udp__Mediator};
-/// fn f(m: &mut dyn tr_announcer_udp__Mediator) {
-///     // SAFETY: the mediator outlives the announcer in this example
-///     let _ = unsafe { <dyn tr_announcer_udp>::create(m) };
+/// fn f(m: Box<dyn tr_announcer_udp__Mediator>) {
+///     let _ = <dyn tr_announcer_udp>::create(m);
 /// }
 /// ```
 #[allow(dead_code)]
