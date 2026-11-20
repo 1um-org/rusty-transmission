@@ -6,14 +6,15 @@ Fix (rpcimpl.rs only; torrent.rs untouched): `getTorrentIds` / `ids_of` turn the
 ## Sweep: every walker of a resolved torrent list in rpcimpl.rs (after the fix)
 | method | loop line | can a turn free a torrent a later turn holds? | why | evidence |
 |---|---|---|---|---|
-| torrent-remove | 461 | yes, fixed | repeated id, id+hash alias (no callback needed); notification callback | tests bug86c_torrent_remove_duplicate_id, _id_and_hash_alias, _callback_removes_in_notify; red: UAF torrent.rs:3044 via rpcimpl.rs:459 |
+| torrent-remove | 476 | yes, fixed | repeated id, id+hash alias (no callback needed); notification callback | tests bug86c_torrent_remove_duplicate_id, _id_and_hash_alias, _callback_removes_in_notify; red: UAF torrent.rs:3044 via rpcimpl.rs:459 |
 | torrent-start / -start-now | 442 | yes (callback), fixed | rpcNotify(STARTED) runs a client callback that may call tr_torrentRemove; later turn read `is_running` of the freed torrent | bug86c_torrent_start_duplicate_id_callback_removes; red: torrent.rs:1618 `is_running` via start_torrents |
-| torrent-stop | 476 | yes (callback), fixed | rpcNotify(STOPPED) | bug86c_torrent_stop_duplicate_id_callback_removes; red: `activity` via torrentStop |
+| torrent-stop | 461 | yes (callback), fixed | rpcNotify(STOPPED) | bug86c_torrent_stop_duplicate_id_callback_removes; red: `activity` via torrentStop |
 | torrent-verify | 505 | yes (callback), fixed | rpcNotify(CHANGED) | bug86c_torrent_verify_duplicate_id_callback_removes; red: tr_isTorrent via tr_torrentVerify torrent.rs:6070 |
 | torrent-reannounce | 492 | yes (callback), fixed | rpcNotify(CHANGED) | bug86c_torrent_reannounce_duplicate_id_callback_removes; red: tr_isTorrent via tr_torrentCanManualUpdate |
 | torrent-set-location | 1244 | yes (callback), fixed | rpcNotify(MOVED) | bug86c_torrent_set_location_duplicate_id_callback_removes; red: `set_location` torrent.rs:5402 |
-| queue-move-top/-up/-down/-bottom | 417-419 (`notifyBatchQueueChange`) | yes (callback), fixed | the move itself frees nothing, but each CHANGED notification can remove a torrent and the next notification passed the freed pointer to the client callback | bug86c_queue_move_top_duplicate_id_callback_removes (all four share `queue_move`); red: callback reads freed `tr_torrent::id` |
+| queue-move-top/-up/-down/-bottom | 405 (`notifyBatchQueueChange` loop; 417-419 is queue_move) | yes (callback), fixed | the move itself frees nothing, but each CHANGED notification can remove a torrent and the next notification passed the freed pointer to the client callback | bug86c_queue_move_top_duplicate_id_callback_removes (all four share `queue_move`); red: callback reads freed `tr_torrent::id` |
 | torrent-set | 1218 | yes, fixed in 86b | completeness callback inside the gated setters | bug86b tests (86b note) |
+| session-stats | 1712 | no | read-only count of `is_running` over session.torrents(), no callback, cannot free | code read |
 | torrent-get | 877 | no | only reads (`make_torrent_info*`, `stats()`), no rpcNotify, no callback, no torrent mutation | code read; no walker turn calls tr_torrentRemove or a client callback |
 | torrent-rename-path | 1273 | no | needs exactly one torrent (id+hash alias gives two and is rejected); no loop; the rename completes through its own callback with a live torrent | code read |
 Other methods do not call `getTorrents`. Outside rpcimpl.rs: nothing found (the callee `tr_torrentRemove` is already by-id on the session thread, torrent.582; the 86b "rests" for `set_file_dls` / `gated` closure stay with RW-19 / BUG-55a). The callbacks are embedder-supplied (tr_sessionSetRPCCallback); the six callback cases were reproduced with a test rpc callback that reads the torrent and removes it at its first notification.

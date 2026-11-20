@@ -1124,7 +1124,7 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - status: fixed in port (BUG-86) for the torrent part; peer_mgr part fixed in RW-15e; open remainder: rpcimpl.rs set_files_wanted_queued callers (BUG-86b proposed, D-8911)
 
 ## UB-rpcimpl-remove-001
-- upstream: libtransmission/rpcimpl.cc:409-413 (torrentRemove; the same loop shape in torrentStart, torrentStop, torrentVerify, torrentReannounce, torrentSetLocation and the queue-move notifications, rpcimpl.cc:307-442, :1261, :1423)
+- upstream: libtransmission/rpcimpl.cc:409-413 (torrentRemove; the same loop shape in torrentStart, torrentStop, torrentVerify, torrentReannounce, torrentSetLocation and the queue-move notifications, rpcimpl.cc:307-342 with notifyBatchQueueChange :292-297, :351, :370, :389, :425, :442, set-location :1423; torrentSet :1261 is UB-torrent-001 / BUG-86b)
 - rust: crates/libtransmission/src/rpcimpl.rs (torrentRemove and the walkers; golden tests::bug86_regress bug86c_*)
 - kind: memory
 - what: getTorrents returns raw torrent pointers with no dedupe and no id snapshot. torrent-remove with a repeated id (`[3,3]`), or the same torrent named by id and by hash string, calls tr_torrentRemove twice; the first call frees the torrent synchronously on the session thread (run_in_session_thread runs inline, session-thread.cc:214-222), the second reads the freed torrent (tr_isTorrent). A client rpc callback that removes the torrent from a notification does the same to the later turns of every list walker, and to tr_torrentRemove right after the REMOVING notification.
