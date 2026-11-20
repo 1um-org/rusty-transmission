@@ -1,0 +1,51 @@
+A86 RW-15f golden, mutation M4 (tr_swarmGetStats: active_peer_count directions swapped); base fc926ba8 + golden tests
+17:52  up 80 days,  4:38, 3 users, load averages: 23.61 21.49 14.65
+diff --git a/crates/libtransmission/src/peer_mgr.rs b/crates/libtransmission/src/peer_mgr.rs
+index 16de2b5f..33262cf2 100644
+--- a/crates/libtransmission/src/peer_mgr.rs
++++ b/crates/libtransmission/src/peer_mgr.rs
+@@ -4887,9 +4887,9 @@ let count_active_peers = |dir: tr_direction| -> u16 {
+ //|     auto& stats = swarm->stats;
+ let stats = &(*swarm).stats;
+ //|     stats.active_peer_count[TR_UP] = count_active_peers(TR_UP);
+-stats.borrow_mut().active_peer_count[TR_UP.0 as usize] = count_active_peers(TR_UP);
++stats.borrow_mut().active_peer_count[TR_UP.0 as usize] = count_active_peers(TR_DOWN); // MUTATION M4: directions swapped
+ //|     stats.active_peer_count[TR_DOWN] = count_active_peers(TR_DOWN);
+-stats.borrow_mut().active_peer_count[TR_DOWN.0 as usize] = count_active_peers(TR_DOWN);
++stats.borrow_mut().active_peer_count[TR_DOWN.0 as usize] = count_active_peers(TR_UP); // MUTATION M4
+ //|     stats.active_webseed_count = swarm->count_active_webseeds(tr_time_msec());
+ stats.borrow_mut().active_webseed_count = (*swarm).count_active_webseeds(tr_time_msec());
+ //|     return stats;
+--- run: scripts/dev.sh cargo test -p libtransmission --lib rw15f -- --test-threads=4
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.89s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 4 tests
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_incoming_duplicate_address_keeps_first_handshake ... ok
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_outgoing_handshake_done_adds_peer ... ok
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_reconnect_bad_peers_closed_before_swarm_limit ... ok
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_swarm_stats_active_by_direction ... FAILED
+
+failures:
+
+---- tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_swarm_stats_active_by_direction stdout ----
+
+thread 'tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_swarm_stats_active_by_direction' (285) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw15f_regress.rs:267: Failure
+Value of: poll(|| tor_stat(tor).peersSendingToUs == 1)
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15f_swarm_stats_active_by_direction (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_swarm_stats_active_by_direction
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1457 filtered out; finished in 21.15s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+17:53  up 80 days,  4:39, 3 users, load averages: 20.31 20.84 14.69

@@ -1,0 +1,64 @@
+A86 RW-15f golden, mutation M2 (tr_peerMgrAddIncoming: no duplicate-address check; HashMap::insert replaces a pending incoming handshake); base fc926ba8 + golden tests
+17:51  up 80 days,  4:37, 3 users, load averages: 21.10 19.96 13.43
+diff --git a/crates/libtransmission/src/peer_mgr.rs b/crates/libtransmission/src/peer_mgr.rs
+index 16de2b5f..cd30baf8 100644
+--- a/crates/libtransmission/src/peer_mgr.rs
++++ b/crates/libtransmission/src/peer_mgr.rs
+@@ -4287,10 +4287,8 @@ pub unsafe fn tr_peerMgrAddIncoming(manager: *mut tr_peerMgr, mut socket: tr_pee
+ //|     else if (manager->incoming_handshakes.count(socket.socket_address()) != 0U)
+ //|     {
+     // SAFETY: manager is live, as upstream requires
+-    else if unsafe { (*manager).incoming_handshakes.contains_key(socket.socket_address()) } {
+-//|         socket.close();
++    else if false /* MUTATION M2: no duplicate check */ {
+         socket.close();
+-//|     }
+     }
+ //|     else // we don't have a connection to them yet...
+ //|     {
+@@ -4308,7 +4306,7 @@ pub unsafe fn tr_peerMgrAddIncoming(manager: *mut tr_peerMgr, mut socket: tr_pee
+ //|             [manager](tr_handshake::Result const& result) { return on_handshake_done(manager, result); });
+         // SAFETY: manager and session are live, as upstream requires
+         unsafe {
+-            if !(*manager).incoming_handshakes.contains_key(&socket_address) {
++            if true /* MUTATION M2: insert replaces a pending handshake */ {
+                 (*manager).incoming_handshakes.insert(
+                     socket_address,
+                     tr_handshake::new(
+--- run: scripts/dev.sh cargo test -p libtransmission --lib rw15f -- --test-threads=4
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.38s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 4 tests
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_outgoing_handshake_done_adds_peer ... ok
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_incoming_duplicate_address_keeps_first_handshake ... FAILED
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_swarm_stats_active_by_direction ... ok
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_reconnect_bad_peers_closed_before_swarm_limit ... ok
+
+failures:
+
+---- tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_incoming_duplicate_address_keeps_first_handshake stdout ----
+
+thread 'tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_incoming_duplicate_address_keeps_first_handshake' (282) panicked at crates/libtransmission/src/tests/rw15f_regress.rs:170:64:
+called `Result::unwrap()` on an `Err` value: Os { code: 32, kind: BrokenPipe, message: "Broken pipe" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_incoming_duplicate_address_keeps_first_handshake' (282) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw15f_regress.rs:168: Failure
+Value of: r2.wait_eof()
+  Actual: false
+Expected: true
+
+panic in test: called `Result::unwrap()` on an `Err` value: Os { code: 32, kind: BrokenPipe, message: "Broken pipe" }
+[  FAILED  ] SessionTest.rw15f_incoming_duplicate_address_keeps_first_handshake (1 failure(s))
+
+
+failures:
+    tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_incoming_duplicate_address_keeps_first_handshake
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1457 filtered out; finished in 12.23s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+17:51  up 80 days,  4:37, 3 users, load averages: 23.83 20.59 13.88
