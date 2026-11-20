@@ -9,12 +9,27 @@ protocol, no network connections possible" and tr_udp_core::sendto() silently dr
 destination (tr-udp.cc:300). Nothing is sent by connect(); the gateway chosen here is the tracker container, which does
 not forward, so no packet can leave the swarm network even if a daemon tried.
 """
+import os
 import socket
 import struct
 import sys
+import time
 
 host = sys.argv[1] if len(sys.argv) > 1 else "tracker"
-gw = socket.inet_aton(socket.gethostbyname(host))
+# HK-26: at stack start the container may run before the stack's DNS knows the peer name (gaierror "Temporary failure in
+# name resolution"). Poll getaddrinfo until it resolves or the deadline passes (ADDROUTE_DNS_DEADLINE seconds, default 60),
+# then fail with a clear message. No fixed sleep: the first successful lookup proceeds at once.
+deadline = time.monotonic() + float(os.environ.get("ADDROUTE_DNS_DEADLINE", "60"))
+while True:
+    try:
+        addr = socket.getaddrinfo(host, None, socket.AF_INET, socket.SOCK_STREAM)[0][4][0]
+        break
+    except socket.gaierror as e:
+        if time.monotonic() >= deadline:
+            print("addroute: cannot resolve %r before the deadline: %s" % (host, e), file=sys.stderr)
+            sys.exit(1)
+        time.sleep(0.2)
+gw = socket.inet_aton(addr)
 RTM_NEWROUTE, NLM_F_REQUEST, NLM_F_ACK, NLM_F_EXCL, NLM_F_CREATE = 24, 1, 4, 0x200, 0x400
 rtmsg = struct.pack("BBBBBBBBI", socket.AF_INET, 0, 0, 0, 254, 3, 0, 1, 0)  # family dst_len src_len tos table proto scope type flags
 attr = struct.pack("HH", 8, 5) + gw                                       # RTA_GATEWAY
