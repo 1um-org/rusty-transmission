@@ -1,0 +1,7 @@
+/proc/387922/task/387922 libtransmission wchan=futex_wait
+/proc/387922/task/392558 tests::rw10_web wchan=inet_csk_accept
+/proc/387922/task/392567 tests::rw10_web wchan=inet_csk_accept
+/proc/387922/task/392578 tests::rw10_web wchan=inet_csk_accept
+/proc/387922/task/392585 tests::rw10_web wchan=inet_csk_accept
+/proc/387922/task/392588 tests::rw10_web wchan=futex_wait
+/proc/387922/task/392589 tests::rw10_web wchan=futex_wait

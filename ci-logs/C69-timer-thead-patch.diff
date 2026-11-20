@@ -1,0 +1,12 @@
+diff --git a/crates/libtransmission/src/tests/timer_test.rs b/crates/libtransmission/src/tests/timer_test.rs
+index ee191fcc..8bece533 100644
+--- a/crates/libtransmission/src/tests/timer_test.rs
++++ b/crates/libtransmission/src/tests/timer_test.rs
+@@ -365,6 +365,7 @@ TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
+         waitFor__3(this.evbase_.get(), &mut || n_calls.get() >= next, milliseconds(5000)); // default timeout: std::chrono::seconds{ 5 }
+ //|         auto const end_time = currentTime();
+         let end_time = TimerTest::currentTime();
++        eprintln!("C69-DELAY interval_ms={} delay_us={}", interval.count(), (end_time - begin_time).count() / 1000);
+ //|
+ //|         expectInterval(interval, AsMSec(end_time - begin_time));
+         TimerTest::expectInterval(interval, TimerTest::AsMSec(end_time - begin_time));

@@ -1,0 +1,6 @@
+C69 timer lateness (lateness = delay - interval, ms), TimerTest_DISABLED_restartWithDifferentInterval, 200 runs x 3 calls, load = full lib test binary --test-threads=8 looping in same container
+call-1 (200 ms, n=200): hbase(7ef247e7) p50=-0.22 p90=1.85 p99=8.98 max=77.31 | thead(37f5c399) p50=-0.19 p90=2.75 p99=5.87 max=84.42
+all 600 calls: hbase p50=-0.02 p90=1.99 p99=8.98 max=77.31 | thead p50=-0.02 p90=2.83 p99=5.99 max=84.42
+calls with delay >300 ms (lateness >100): hbase 0 | thead 0; failed runs 0/200 both; one outlier ~80 ms in each build (call 1 bucket [70-90))
+load (/proc/loadavg 1m, 10 samples/run): hbase avg 11.7 (10.8-12.6) | thead avg 11.3; host uptime load 14 at start; not above the 20 threshold
+Conclusion: no timer lateness difference between base and C61 head at this load; the original >300 ms failure was not reproduced in 400 runs. Script fixes: patch .as_micros()->.count()/1000; grep '^C69-DELAY'->grep -o (libtest prefixes call 1); script's hist awk has a mawk syntax error, histograms recomputed and appended to each log.
