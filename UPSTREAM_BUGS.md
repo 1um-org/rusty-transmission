@@ -1100,3 +1100,12 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - why-bug: an unsynchronised write and read of the same settings from two threads is a data race (undefined behaviour in C++).
 - translated-as: faithful behaviour (the threading is kept; the Rust port serialises access with a Mutex, BUG-80, D-7910; the race itself is not reproduced in Rust)
 - status: open
+
+## UB-rpcimpl-groupset-001
+- upstream: libtransmission/rpcimpl.cc:1936 (groupSet)
+- rust: crates/libtransmission/src/rpcimpl.rs (groupSet; golden tests::bug85_regress)
+- kind: logic
+- what: RPC group-set stores speed-limit-down and speed-limit-up with no range check; -1 is accepted and group-get reads it back as 18446744073709552 (the value wrapped through the unsigned bandwidth limit), in the reference 4.1.4 and in Rust.
+- why-bug: a negative speed limit is meaningless and should be rejected as an invalid argument; instead it becomes a huge limit.
+- translated-as: faithful behaviour (parity kept, BUG-85, D-19014). Above i64::MAX the Rust port reads back 0 where the reference reads 18446744073709552, by DEV variant_json.017 (kept). Evidence: ci-logs/A78-BUG85-reference.log.
+- status: confirmed-upstream

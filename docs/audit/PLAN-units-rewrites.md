@@ -164,6 +164,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `session.rs:256-843, 2459-2577, 2906-3070, 4108-4382, 8016-8177`.
 - High (crosses A06/A10/A11; do last among session units) · full suite, GS, GDC, Miri on newly reachable parts · RW-18, BUG-43a, RW-09 · n · sonnet · L
 - Adds (A75, D-8131): raw receivers left by RW-18 (`setSettings__2`, setSettings, tr_sessionSet, set_in_session_thread); `set_blocklist_enabled` (session.rs ~5508) keeps `&mut tr_session`/`&mut Blocklists` alive across `changed_.emit`, whose peer_mgr observer `on_blocklists_changed` (peer_mgr.rs ~3736) reads through raw pointers (pre-existing, Stacked Borrows, read-only): queue the emit after the borrow.
+- Adds (A78, D-19013): the rpcimpl.rs session setters `sess_set!`/`sess_get!`/`session_ref`/`session_mut`, the rpcNotify sites and the getTorrents raw pointers (UNS-18 rest).
 
 ### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
@@ -178,6 +179,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `announcer_udp.rs` (107 blocks + 11 `unsafe fn`).
 - Medium · announcer_udp_test (19, Miri-clean), GS (tracker-smoke-utp), `ut_udp.sh slow-announce`, wire-capture differential vs reference · BUG-25, UNS-10 · y (RW-20 different file) · sonnet · M
 - Status (B57, D-6320, D-6321): done except the parts of D-102(a)/(b) superseded for announcer_udp.rs (see D-6320); `TryFrom<u32>` for `tau_action_t` dropped; DNS stays on `getaddrinfo` (D-6321).
+- Adds (A78, D-19013): the `*const [u8]` sitename/scheme fields of rpcimpl.rs (UNS-18 rest).
 
 ## RPC and CLI
 

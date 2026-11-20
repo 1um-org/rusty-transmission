@@ -519,3 +519,8 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `crates/libtransmission/src/handshake.rs`, `crates/libtransmission/src/timer_ev.rs` (track C's C61 holds timer_ev.rs: schedule after C61 integrates, or with a D-683 line-level ruling).
 - Fix idea: defer the drop of the handshake/timer until the closure returns (take the timer out and drop it after the callback), or let the timer own a guard that delays freeing a running closure.
 - Status: open.
+
+### BUG-85 RPC group-set speed limits: no range check upstream (-1 wraps); u64 above i64::MAX reads 0 in Rust (D-19014)
+- What: two parts. (1) `group-set` with `speed-limit-down`/`speed-limit-up` = -1: the reference 4.1.4 and Rust both accept it and `group-get` reads back 18446744073709552 (no range check in upstream groupSet, rpcimpl.cc:1936). (2) With 18446744073709551615 the reference reads back 18446744073709552, Rust reads back 0: DEV variant_json.017 (variant_json.rs:162-170, BUG-32/JSON-B7, D-3731) turns a u64 above i64::MAX into a Double and groupSet's `value_if::<i64>` ignores it. Evidence: ci-logs/A78-BUG85-reference.log. Ruling D-19014: the deviation stays.
+- Where: `UPSTREAM_BUGS.md` (UB-rpcimpl-groupset-001), `DEVIATIONS.md` (DEV variant_json.017), `crates/libtransmission/src/tests/bug85_regress.rs` (new), `crates/libtransmission/src/tests/mod.rs`.
+- Status: closed as records (A78, D-8450): UPSTREAM_BUGS row, DEV variant_json.017 sentence, golden tests::bug85_regress; no production change.

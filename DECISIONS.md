@@ -780,3 +780,4 @@ Format: `D-NNN (phase, date): decision. Reason.` Append only; supersede by a new
 - D-8421 (audit, 2026-11-20, COORD 78): **RW-22 opus review FIX round 1:** torrent-get recently-active without fields lost `removed` in error.data; fixed, golden cases added (passing on 781c5593, failing before the fix).
 - D-8422 (audit, 2026-11-20, COORD 78): **RW-22 FIX round 2:** opus re-review found the JSON-RPC golden cases used the kebab id form that never matches; snake-form cases added (pass on 781c5593 and on the fixed head), note corrected; the fix itself (error data = args_out) confirmed for both forms.
 >
+- D-8450 (audit, 2026-11-20, COORD 78): **BUG-85 closed as records (D-19014):** group-set -1 wraps in the reference too (UPSTREAM_BUGS row); above i64::MAX Rust reads 0 vs reference 18446744073709552 by DEV variant_json.017 (sentence added, deviation kept); golden tests::bug85_regress; UNS-18 rest homed to RW-19/RW-21 (D-19013).
