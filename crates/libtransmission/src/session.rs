@@ -5318,12 +5318,101 @@ impl tr_session {
             shim::c_str(&self.settings_.script_torrent_done_seeding_filename),
         ];
     }
+    // RW-18 (A75, D-8130): the steps of setSettings__2 that touch only the session's own fields run as `&mut self`
+    // methods; setSettings__2 calls them between the re-entrant calls, in upstream order, and no `&mut tr_session` from
+    // them is live across a re-entrant call. Each names the upstream lines it implements (those lines stay in place in
+    // setSettings__2).
+
+    // `std::swap(settings_, settings_in)` plus the owned `new_settings`/`old_settings` copies ([deviation: session.300],
+    // [deviation: session.302]); returns (new, old).
+    fn swap_settings(&mut self, settings_in: tr_session__Settings) -> (tr_session__Settings, tr_session__Settings) {
+        let old_settings = std::mem::replace(&mut self.settings_, settings_in);
+        self.refresh_c_str_copies();
+        (self.settings_.clone(), old_settings)
+    }
+
+    // `local_peer_port = force && settings_.peer_port_random_on_start ? randomPort() : new_settings.peer_port` and the
+    // `local_peer_port_`/`advertised_peer_port_` update; returns (local_peer_port, port_changed).
+    fn apply_peer_port(&mut self, new_settings: &tr_session__Settings, force: bool) -> (tr_port, bool) {
+        let local_peer_port = if force && self.settings_.peer_port_random_on_start { self.randomPort() } else { new_settings.peer_port };
+        let mut port_changed = false;
+        if force || self.local_peer_port_ != local_peer_port {
+            self.local_peer_port_ = local_peer_port;
+            self.advertised_peer_port_ = local_peer_port;
+            port_changed = true;
+        }
+        (local_peer_port, port_changed)
+    }
+
+    // `bound_ipvN_.emplace(event_base(), addr, local_peer_port_, &tr_session::onIncomingPeerConnection, this)` for one
+    // family. `addr` is computed by the caller (bind_address reads the session through the ip cache's mediator, so it
+    // runs before this `&mut self`); `cb_data` is the caller's raw session pointer, stored as the listener's callback
+    // argument exactly as before (upstream `this`). BoundSocket::new and the old socket's drop do not reach the session.
+    // [deviation: session.564] emplace order: the old listener is dropped before the new one binds (a plain assignment binds first and fails with EADDRINUSE on the same port).
+    fn emplace_listener(&mut self, family: tr_address_type, addr: &tr_address, cb_data: *mut c_void) {
+        let ev_base = self.event_base();
+        let port = self.local_peer_port_;
+        let slot = if family == TR_AF_INET { &mut self.bound_ipv4_ } else { &mut self.bound_ipv6_ };
+        *slot = None;
+        // SAFETY: ev_base is the session thread's live event base; cb_data is the live session, used only by the
+        // listener's callback on the session thread after this call (as upstream)
+        *slot = Some(unsafe { tr_session__BoundSocket::new(ev_base, addr, port, tr_session::onIncomingPeerConnection, cb_data) });
+    }
+
+    // `bound_ipv4_.reset(); bound_ipv6_.reset();`
+    fn drop_listeners(&mut self) {
+        self.bound_ipv4_ = None;
+        self.bound_ipv6_ = None;
+    }
+
+    // `!udp_core_ || force || addr_changed || port_changed || utp_changed` and `udpPort()`: the port when the UDP core
+    // is to be rebuilt.
+    fn udp_core_rebuild_port(&self, changed: bool) -> Option<tr_port> {
+        (self.udp_core_.is_none() || changed).then(|| self.udpPort())
+    }
+
+    // `force || !dht_ || port_changed || addr_changed || dht_enabled changed` and the arguments of tr_dht::create:
+    // `advertisedPeerPort(), udp_core_->socket4(), udp_core_->socket6()`.
+    fn dht_create_args(&self, changed: bool) -> Option<(tr_port, tr_socket_t, tr_socket_t)> {
+        if !(changed || self.dht_.is_none()) {
+            return None;
+        }
+        let udp_core = self.udp_core_.as_deref().unwrap();
+        Some((self.advertisedPeerPort(), udp_core.socket4(), udp_core.socket6()))
+    }
+
+    // `verifier_->set_sleep_per_seconds_during_verify(val)` (when changed or forced) and `update_bandwidth(TR_UP);
+    // update_bandwidth(TR_DOWN);` (the verifier and the bandwidth node do not reach the session).
+    fn apply_verify_and_bandwidth(&mut self, new_settings: &tr_session__Settings, old_settings: &tr_session__Settings, force: bool) {
+        if force || new_settings.sleep_per_seconds_during_verify != old_settings.sleep_per_seconds_during_verify {
+            rw18_trace!(self.config_dir_, "verify_sleep={:?}", new_settings.sleep_per_seconds_during_verify);
+            self.verifier_.as_deref().unwrap().set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify);
+        }
+        self.update_bandwidth(TR_UP);
+        self.update_bandwidth(TR_DOWN);
+        rw18_trace!(self.config_dir_, "bandwidth");
+    }
+
+    // RW-18 (A75, D-8130): the one v4/v6 listener helper of setSettings__2: `auto const addr = bind_address(type);` then
+    // the emplace. Raw receiver: bind_address reaches the session again through the ip cache's mediator (a read), so it
+    // runs under a shared `&tr_session` that ends before emplace_listener takes `&mut`.
+    // SAFETY: the caller passes the live session and holds no reference into it (D-115(a2))
+    unsafe fn rebind_listener(this: *mut tr_session, family: tr_address_type) {
+        // SAFETY: `this` is the live session; the shared borrow ends with the call (the mediator only reads)
+        let addr = unsafe { (*this).bind_address(family) };
+        // SAFETY: `this` is the live session; no other reference into it is live, and emplace_listener does not reach the session again
+        unsafe { (*this).emplace_listener(family, &addr, this as *mut c_void) };
+    }
 //| void tr_session::setSettings(tr_session::Settings&& settings_in, bool force)
 //| {
     // [deviation: session.604] BUG-16b (SESSION-B5): setSettings__2 and setDefaultTrackers__raw take a raw `*mut tr_session` receiver (upstream: `&mut self`), so no `&mut tr_session` is live across re-entrant calls.
     // BUG-16b (SESSION-B5): raw receiver. Re-entry paths below: ip_cache_ update_addr (fetch through the mediator), setDefaultTrackers/announcer, tr_sessionSetPortForwardingEnabled, tr_udp_core::new, lpd/dht create (all reach the session through their mediators), so no `&mut tr_session` is live across them.
+    // RW-18 (A75, D-8130): the field-only steps are the `&mut self` helpers above (swap_settings, apply_peer_port,
+    // emplace_listener via rebind_listener, drop_listeners, udp_core_rebuild_port, dht_create_args,
+    // apply_verify_and_bandwidth); each `&mut` ends before the next re-entrant call. The re-entrant calls stay raw here,
+    // in upstream order (re-entrancy table: docs/audit/batches/A75/RW-18-fixer-note.md).
     // SAFETY: the caller passes the live session and holds no reference into it (D-115(a2))
-    pub unsafe fn setSettings__2(this: *mut tr_session, mut settings_in: tr_session__Settings, force: bool) {
+    pub unsafe fn setSettings__2(this: *mut tr_session, settings_in: tr_session__Settings, force: bool) {
 //|     auto const lock = unique_lock();
         // SAFETY: `this` is live for the call; the guard holds only the session mutex's address (D-081)
         let _lock = unsafe { tr_session::unique_lock(this as *const tr_session) };
@@ -5332,22 +5421,18 @@ impl tr_session {
         // [deviation: session.302] the copies (session.400, session.401) follow the new settings.
         #[cfg(test)]
         let rw18_tag: Vec<u8>;
-        // SAFETY: `this` is the live session (see the function note); the `&mut` borrows end within this block, before any re-entrant call
-        unsafe {
-            std::mem::swap(&mut (*this).settings_, &mut settings_in);
-            (*this).refresh_c_str_copies();
-            #[cfg(test)]
-            {
-                rw18_tag = (*this).config_dir_.clone();
-            }
-        }
 //|     auto const& new_settings = settings_;
 //|     auto const& old_settings = settings_in;
         // [deviation: session.300] `new_settings` and `old_settings` are owned copies, so the
         // mediator and session calls below do not hold a borrow of `self.settings_` (rule form).
-        // SAFETY: this is the raw pointer just derived; the clone ends the access
-        let new_settings = unsafe { (*this).settings_.clone() };
-        let old_settings = settings_in;
+        // SAFETY: `this` is the live session (see the function note); the `&mut` ends with swap_settings, before any re-entrant call
+        let (new_settings, old_settings) = unsafe {
+            #[cfg(test)]
+            {
+                rw18_tag = (*this).config_dir_.clone();
+            }
+            (*this).swap_settings(settings_in)
+        };
 //|
 //|     // the rest of the func is session_ responding to settings changes
 //|
@@ -5424,29 +5509,15 @@ impl tr_session {
         rw18_trace!(rw18_tag, "blocklist={}", new_settings.blocklist_enabled);
 //|
 //|     auto local_peer_port = force && settings_.peer_port_random_on_start ? randomPort() : new_settings.peer_port;
-        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-        let local_peer_port = if force && unsafe { (*this).settings_.peer_port_random_on_start } {
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).randomPort() }
-        } else {
-            new_settings.peer_port
-        };
 //|     bool port_changed = false;
-        let mut port_changed = false;
 //|     if (force || local_peer_port_ != local_peer_port)
 //|     {
 //|         local_peer_port_ = local_peer_port;
 //|         advertised_peer_port_ = local_peer_port;
 //|         port_changed = true;
 //|     }
-        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-        if force || unsafe { (*this).local_peer_port_ } != local_peer_port {
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).local_peer_port_ = local_peer_port };
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).advertised_peer_port_ = local_peer_port };
-            port_changed = true;
-        }
+        // SAFETY: `this` is the live session; apply_peer_port reads and writes only its own fields and ends before the next call
+        let (local_peer_port, port_changed) = unsafe { (*this).apply_peer_port(&new_settings, force) };
         rw18_trace!(rw18_tag, "peer_port={} changed={}", local_peer_port.host(), port_changed);
 //|
 //|     bool addr_changed = false;
@@ -5461,23 +5532,9 @@ impl tr_session {
 //|             addr_changed = true;
 //|         }
             if force || port_changed || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
-                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                let addr = unsafe { (*this).bind_address(TR_AF_INET) };
-                let addr = &addr;
-                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                let ev_base = unsafe { (*this).event_base() };
-                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                let port = unsafe { (*this).local_peer_port_ };
-                // [deviation: session.564] emplace order: the old listener is dropped before the new one binds (a plain assignment binds first and fails with EADDRINUSE on the same port).
-                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                unsafe { (*this).bound_ipv4_ = None; (*this).bound_ipv4_ = Some(tr_session__BoundSocket::new(
-                    ev_base,
-                    addr,
-                    port,
-                    tr_session::onIncomingPeerConnection,
-                    this as *mut c_void,
-                )) };
-                rw18_trace!(rw18_tag, "bind4={}", port.host());
+                // SAFETY: `this` is the live session and no reference into it is live here
+                unsafe { tr_session::rebind_listener(this, TR_AF_INET) };
+                rw18_trace!(rw18_tag, "bind4={}", local_peer_port.host());
                 addr_changed = true;
             }
 //|
@@ -5488,23 +5545,9 @@ impl tr_session {
 //|             addr_changed = true;
 //|         }
             if force || port_changed || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
-                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                let addr = unsafe { (*this).bind_address(TR_AF_INET6) };
-                let addr = &addr;
-                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                let ev_base = unsafe { (*this).event_base() };
-                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                let port = unsafe { (*this).local_peer_port_ };
-                // [deviation: session.564] emplace order: the old listener is dropped before the new one binds (a plain assignment binds first and fails with EADDRINUSE on the same port).
-                // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-                unsafe { (*this).bound_ipv6_ = None; (*this).bound_ipv6_ = Some(tr_session__BoundSocket::new(
-                    ev_base,
-                    addr,
-                    port,
-                    tr_session::onIncomingPeerConnection,
-                    this as *mut c_void,
-                )) };
-                rw18_trace!(rw18_tag, "bind6={}", port.host());
+                // SAFETY: `this` is the live session and no reference into it is live here
+                unsafe { tr_session::rebind_listener(this, TR_AF_INET6) };
+                rw18_trace!(rw18_tag, "bind6={}", local_peer_port.host());
                 addr_changed = true;
             }
 //|     }
@@ -5515,10 +5558,8 @@ impl tr_session {
 //|         bound_ipv6_.reset();
 //|         addr_changed = true;
 //|     }
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).bound_ipv4_ = None };
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).bound_ipv6_ = None };
+            // SAFETY: `this` is the live session; dropping the listeners does not reach the session
+            unsafe { (*this).drop_listeners() };
             rw18_trace!(rw18_tag, "unbind");
             addr_changed = true;
         }
@@ -5546,10 +5587,8 @@ impl tr_session {
 //|     {
 //|         udp_core_ = std::make_unique<tr_session::tr_udp_core>(*this, udpPort());
 //|     }
-        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-        if unsafe { (*this).udp_core_.is_none() } || force || addr_changed || port_changed || utp_changed {
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            let port = unsafe { (*this).udpPort() };
+        // SAFETY: `this` is the live session; the shared borrow ends with the call
+        if let Some(port) = unsafe { (*this).udp_core_rebuild_port(force || addr_changed || port_changed || utp_changed) } {
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { (*this).udp_core_ = Some(Box::new(tr_session__tr_udp_core::new(this, port))) };
             rw18_trace!(rw18_tag, "udp={}", port.host());
@@ -5594,13 +5633,8 @@ impl tr_session {
 //|     {
 //|         dht_ = tr_dht::create(dht_mediator_, advertisedPeerPort(), udp_core_->socket4(), udp_core_->socket6());
 //|     }
-        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-        } else if force || unsafe { (*this).dht_.is_none() } || port_changed || addr_changed || new_settings.dht_enabled != old_settings.dht_enabled {
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            let port = unsafe { (*this).advertisedPeerPort() };
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            let udp_core = unsafe { (*this).udp_core_.as_deref().unwrap() };
-            let (sock4, sock6) = (udp_core.socket4(), udp_core.socket6());
+        // SAFETY: `this` is the live session; the shared borrow ends with the call
+        } else if let Some((port, sock4, sock6)) = unsafe { (*this).dht_create_args(force || port_changed || addr_changed || new_settings.dht_enabled != old_settings.dht_enabled) } {
             // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
             unsafe { (*this).dht_ = <dyn tr_dht>::create(Box::new(tr_session__DhtMediator::new(this)), port, sock4, sock6) };
             rw18_trace!(rw18_tag, "dht=on port={}", port.host());
@@ -5611,21 +5645,13 @@ impl tr_session {
 //|     {
 //|         verifier_->set_sleep_per_seconds_during_verify(val);
 //|     }
-        if force || new_settings.sleep_per_seconds_during_verify != old_settings.sleep_per_seconds_during_verify {
-            rw18_trace!(rw18_tag, "verify_sleep={:?}", new_settings.sleep_per_seconds_during_verify);
-            // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-            unsafe { (*this).verifier_.as_deref().unwrap().set_sleep_per_seconds_during_verify(new_settings.sleep_per_seconds_during_verify) };
-        }
 //|
 //|     // We need to update bandwidth if speed settings changed.
 //|     // It's a harmless call, so just call it instead of checking for settings changes
 //|     update_bandwidth(TR_UP);
 //|     update_bandwidth(TR_DOWN);
-        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-        unsafe { (*this).update_bandwidth(TR_UP) };
-        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-        unsafe { (*this).update_bandwidth(TR_DOWN) };
-        rw18_trace!(rw18_tag, "bandwidth");
+        // SAFETY: `this` is the live session; apply_verify_and_bandwidth reaches only the verifier and the bandwidth node
+        unsafe { (*this).apply_verify_and_bandwidth(&new_settings, &old_settings, force) };
 //| }
     }
 }
