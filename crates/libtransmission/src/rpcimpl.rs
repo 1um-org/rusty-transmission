@@ -1180,7 +1180,13 @@ fn torrentSet(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult 
     let args = TorrentSetArgs::parse(args_in)?;
     // the first torrent error is the request's error
     let mut first: Result<(), RpcError> = Ok(());
-    for tor in getTorrents(session, args_in) {
+    // [deviation: rpcimpl.508] BUG-86b: the list is turned into ids first and each id is looked up at the start of its turn; a torrent removed
+    // by an earlier turn's callback (or an earlier duplicate id) no longer resolves and is skipped (upstream reads the freed torrent)
+    let ids: Vec<tr_torrent_id_t> = getTorrents(session, args_in).into_iter().map(|t| torrent_ref(t).id()).collect();
+    for id in ids {
+        let Some(tor) = tr_torrentFindFromId(session_ref(session), id).map(|t| t as *mut tr_torrent) else {
+            continue;
+        };
         let (res, gone) = args.apply(session, tor);
         if first.is_ok() {
             first = res;

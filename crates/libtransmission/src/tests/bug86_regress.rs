@@ -464,3 +464,52 @@ TEST_F!(
         EXPECT_TRUE!(ok; "{}", text);
     }
 );
+
+// BUG-86b F1 (review 1): `ids` holds the same torrent twice. Turn 1 frees it through the completeness callback; turn 2 must not read the
+// freed torrent: torrentSet turns the list into ids and looks each one up at the start of its turn (an id that no longer resolves is
+// skipped, the result stays success, D-19032). Container ASan only (D-19004).
+TEST_F!(
+    Bug86Test,
+    bug86b_torrent_set_duplicate_id_after_removal,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Partial);
+        ASSERT_NE!(std::ptr::null_mut(), tor);
+        let id = tr_torrentId(torr(tor));
+        let session = this.session_ as usize;
+        SET_HITS.store(0, Ordering::SeqCst);
+        let (ok, text) = on_session(session, move || {
+            // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(
+                sess,
+                Some(on_completeness_set),
+                std::ptr::null_mut(),
+            );
+            let req = format!(
+                r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id},{id}],"files_unwanted":[0]}},"id":1}}"#
+            );
+            let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = Default::default();
+            let out2 = out.clone();
+            tr_rpc_request_exec__2(
+                session as *mut tr_session,
+                req.as_bytes(),
+                Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+                    let mut serde_tmp = tr_variant_serde::json();
+                    let serde = serde_tmp.inplace();
+                    *out2.borrow_mut() = serde.to_string(&resp);
+                })),
+            );
+            // SAFETY: as above
+            let sess = unsafe { sess_mut(session) };
+            tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
+            let text = String::from_utf8_lossy(&out.borrow()).to_string();
+            (
+                text.contains("\"result\"") && !text.contains("\"error\""),
+                text,
+            )
+        });
+        EXPECT_EQ!(1usize, SET_HITS.load(Ordering::SeqCst));
+        EXPECT_TRUE!(poll(|| is_gone(this, id)));
+        EXPECT_TRUE!(ok; "{}", text);
+    }
+);
