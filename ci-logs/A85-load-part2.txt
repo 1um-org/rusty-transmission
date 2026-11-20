@@ -1,0 +1,9 @@
+build start 15:37:38 15:37  up 80 days,  2:23, 3 users, load averages: 13.34 11.87 14.63
+build end 15:38:20 15:38  up 80 days,  2:24, 3 users, load averages: 16.88 13.12 14.95
+GPe start 15:38:20 15:38  up 80 days,  2:24, 3 users, load averages: 16.88 13.12 14.95
+GPe end 15:42:51 15:42  up 80 days,  2:28, 3 users, load averages: 14.80 15.58 15.77
+GRPC start 15:42:55 15:42  up 80 days,  2:28, 3 users, load averages: 14.01 15.40 15.71
+GRPC run1 aborted by my own perl alarm at 15:52 (25/39 groups); restart 15:54:00 15:54  up 80 days,  2:39, 3 users, load averages: 32.32 27.20 20.83
+GRPC end 16:10:13 16:10  up 80 days,  2:55, 3 users, load averages: 24.61 31.40 32.27
+GS start 16:11:37 16:11  up 80 days,  2:57, 3 users, load averages: 17.34 27.56 30.72
+GS end 17:35:40 17:35  up 80 days,  4:21, 3 users, load averages: 3.34 4.27 5.17

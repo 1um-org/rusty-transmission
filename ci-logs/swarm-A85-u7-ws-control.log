@@ -1,0 +1,172 @@
+# swarm scenario u7-ws-control  2026-11-20T20:07:03Z  profile=release  log-level=info  udp-route=1
+# git 3a0d53d9  rs binary: 4775768 Nov 20 15:38
+# reference image sha256:1c38d3cb4e96  dev image sha256:578fa2a735e7
+ Network swa_swarm Creating 
+ Network swa_swarm Created 
+ Volume swa_rs2-cfg Creating 
+ Volume swa_rs2-cfg Created 
+ Volume swa_rs2-dl Creating 
+ Volume swa_rs2-dl Created 
+ Volume swa_ref1-cfg Creating 
+ Volume swa_ref1-cfg Created 
+ Volume swa_ref1-dl Creating 
+ Volume swa_ref1-dl Created 
+ Volume swa_ref2-cfg Creating 
+ Volume swa_ref2-cfg Created 
+ Volume swa_ref2-dl Creating 
+ Volume swa_ref2-dl Created 
+ Volume swa_rs1-cfg Creating 
+ Volume swa_rs1-cfg Created 
+ Volume swa_rs1-dl Creating 
+ Volume swa_rs1-dl Created 
+ Container swa-ref2-1 Creating 
+ Container swa-rs1-1 Creating 
+ Container swa-tracker-1 Creating 
+ Container swa-ref1-1 Creating 
+ Container swa-rs2-1 Creating 
+ Container swa-ref2-1 Created 
+ Container swa-tracker-1 Created 
+ Container swa-rs1-1 Created 
+ Container swa-rs2-1 Created 
+ Container swa-ref1-1 Created 
+ Container swa-rs2-1 Starting 
+ Container swa-ref1-1 Starting 
+ Container swa-ref2-1 Starting 
+ Container swa-rs1-1 Starting 
+ Container swa-tracker-1 Starting 
+ Container swa-rs1-1 Started 
+ Container swa-tracker-1 Started 
+ Container swa-rs2-1 Started 
+ Container swa-ref1-1 Started 
+ Container swa-ref2-1 Started 
+# network swa_swarm internal=true
+# ---- driver
+ Volume swa_work Creating 
+ Volume swa_work Created 
+ Container swa-webseed-1 Creating 
+ Container swa-tracker-1 Running 
+ Container swa-rs2-1 Running 
+ Container swa-rs1-1 Running 
+ Container swa-dhtlab-1 Creating 
+ Container swa-ref2-1 Running 
+ Container swa-ref1-1 Running 
+ Container swa-dhtlab-1 Created 
+ Container swa-webseed-1 Created 
+ Container swa-webseed-1 Starting 
+ Container swa-dhtlab-1 Starting 
+ Container swa-dhtlab-1 Started 
+ Container swa-webseed-1 Started 
+ Container swa-driver-run-7eda1f613686 Creating 
+ Container swa-driver-run-7eda1f613686 Created 
+20:07:05 daemons ready: {"ref1": "4.1.4 (0)", "ref2": "4.1.4 (0)", "rs1": "4.1.4 (0)", "rs2": "4.1.4 (0)"}
+20:07:05 === scenario u7-ws-control: U7 web seeds control: web seed + peer for reference<-reference and Rust<-Rust
+20:07:05 payload ws_mixed: 3 file(s), 25265827 bytes, ih 2cf586e34ebe
+20:07:25 ws+peer ref1<-ref2 ws_mixed (24 MiB; web seed 150 kB/s per connection, peer limited to 2000 kB/s): ref1 complete in 20.47s
+20:07:26 EVIDENCE ws+peer ref1<-ref2 ws_mixed (24 MiB; web seed 150 kB/s per connection, peer limited to 2000 kB/s) :: {"from_seeders": {"ref1": {"ref2": 18548387}}, "peers": {"ref1": {"192.168.156.6": {"enc": true, "first_s": 2.04, "flags": ["E", "dE", "DE"], "incoming": false, "to_client": 18548387, "to_peer": 0, "utp": false}}, "ref2": {"192.168.156.5": {"enc": true, "first_s": 2.04, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 18727086, "utp": false}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.156.5": {"announces": 3, "compact": [true], "events": ["started", "none", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.156.6": {"announces": 2, "compact": [true], "events": ["started", "none"], "max_returned": 1, "protos": ["http"]}}, "webseed_peak_sending_to_us": 1, "webseed_server": {"bytes_to_leecher": 6553600, "not_found": 0, "other_clients": {}, "rate_limit": 150000, "requests": 137}}
+20:07:46 ws+peer rs1<-rs2 ws_mixed (24 MiB; web seed 150 kB/s per connection, peer limited to 2000 kB/s): rs1 complete in 19.97s
+20:07:48 EVIDENCE ws+peer rs1<-rs2 ws_mixed (24 MiB; web seed 150 kB/s per connection, peer limited to 2000 kB/s) :: {"from_seeders": {"rs1": {"rs2": 18695843}}, "peers": {"rs1": {"192.168.156.4": {"enc": true, "first_s": 1.41, "flags": ["EI", "dEI", "DEI"], "incoming": true, "to_client": 18695843, "to_peer": 0, "utp": false}}, "rs2": {"192.168.156.2": {"enc": true, "first_s": 1.41, "flags": ["E", "UE"], "incoming": false, "to_client": 0, "to_peer": 18710689, "utp": false}}}, "peers_from": {"rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.156.2": {"announces": 3, "compact": [true], "events": ["started", "none", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.156.4": {"announces": 2, "compact": [true], "events": ["started", "none"], "max_returned": 1, "protos": ["http"]}, "192.168.156.5": {"announces": 1, "compact": [true], "events": ["stopped"], "max_returned": 0, "protos": ["http"]}, "192.168.156.6": {"announces": 1, "compact": [true], "events": ["stopped"], "max_returned": 0, "protos": ["http"]}}, "webseed_peak_sending_to_us": 1, "webseed_server": {"bytes_to_leecher": 6569984, "not_found": 0, "other_clients": {}, "rate_limit": 150000, "requests": 144}}
+20:07:48 TIMING scenario=u7-ws-control payload=ws+peer ref1<-ref2 ws_mixed (24 MiB; web seed 150 kB/s per connection, peer limited to 2000 kB/s) bytes=25265827 seeders=ref2 leecher=ref1 secs=20.47 first_byte_s=2.24 xfer_s=18.23 mib_per_s=1.18 xfer_mib_per_s=1.32
+20:07:48 TIMING scenario=u7-ws-control payload=ws+peer rs1<-rs2 ws_mixed (24 MiB; web seed 150 kB/s per connection, peer limited to 2000 kB/s) bytes=25265827 seeders=rs2 leecher=rs1 secs=19.97 first_byte_s=2.22 xfer_s=17.75 mib_per_s=1.21 xfer_mib_per_s=1.36
+20:07:48 RESULT scenario=u7-ws-control status=PASS rounds=2 passed=2 duration=43.1s
+# ---- container states (service status exit-code oom-killed restart-count finished-at)
+tracker running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+# ---- logs tracker
+20:07:04.200 tracker listening on tcp+udp 6969 config={"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+20:07:05.301 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.6:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+20:07:06.002 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.5:51413 id=-TR4140- event=started left=25265827 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+20:07:10.345 SCRAPE proto=http torrents=1 2cf586e34ebe:s1/c0/l1
+20:07:10.405 SCRAPE proto=http torrents=1 2cf586e34ebe:s1/c0/l1
+20:07:25.398 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.6:51413 id=-TR4140- event=none left=0 up=17575607 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+20:07:25.405 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.5:51413 id=-TR4140- event=none left=163840 up=0 down=18581155 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+20:07:26.301 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.5:51413 id=-TR4140- event=completed left=0 up=0 down=18777763 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+20:07:26.802 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.5:51413 id=-TR4140- event=stopped left=0 up=0 down=18777763 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+20:07:26.899 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.6:51413 id=-TR4140- event=stopped left=0 up=18727086 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+20:07:27.250 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.2:51413 id=-TR4140- event=started left=25265827 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+20:07:27.395 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+20:07:30.164 SCRAPE proto=http torrents=1 2cf586e34ebe:s1/c1/l1
+20:07:30.346 SCRAPE proto=http torrents=1 2cf586e34ebe:s1/c1/l1
+20:07:47.205 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.2:51413 id=-TR4140- event=none left=0 up=0 down=18712227 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+20:07:47.350 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.4:51413 id=-TR4140- event=none left=0 up=18710689 down=0 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+20:07:47.704 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.2:51413 id=-TR4140- event=completed left=0 up=0 down=18712227 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+20:07:48.204 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.2:51413 id=-TR4140- event=stopped left=0 up=0 down=18712227 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+20:07:48.247 ANNOUNCE proto=http ih=2cf586e34ebe peer=192.168.156.4:51413 id=-TR4140- event=stopped left=0 up=18710689 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+# ---- logs ref1
+default route via tracker (192.168.156.3) installed
+[2026-11-20T20:07:04.299+0000] inf ip-cache.cc:385 Cached IPv4 source address 192.168.156.5 (ip-cache.cc:385)
+[2026-11-20T20:07:04.299+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-20T20:07:04.299+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-20T20:07:04.299+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T20:07:04.299+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-20T20:07:04.299+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-20T20:07:04.299+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-20T20:07:04.299+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-20T20:07:05.072+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T20:07:05.072+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T20:07:26.455+0000] inf ws_mixed Removing torrent (torrent.cc:800)
+[2026-11-20T20:07:26.455+0000] inf ws_mixed Pausing torrent (torrent.cc:712)
+# ---- logs ref2
+default route via tracker (192.168.156.3) installed
+[2026-11-20T20:07:04.299+0000] inf ip-cache.cc:385 Cached IPv4 source address 192.168.156.6 (ip-cache.cc:385)
+[2026-11-20T20:07:04.299+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-20T20:07:04.299+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-20T20:07:04.299+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T20:07:04.299+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-20T20:07:04.299+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-20T20:07:04.299+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-20T20:07:04.299+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-20T20:07:04.300+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-20T20:07:05.073+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-20T20:07:05.073+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-20T20:07:26.443+0000] inf ws_mixed Removing torrent (torrent.cc:800)
+[2026-11-20T20:07:26.443+0000] inf ws_mixed Pausing torrent (torrent.cc:712)
+# ---- logs rs1
+default route via tracker (192.168.156.3) installed
+[2026-11-20T20:07:04.102+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-20T20:07:04.102+0000] inf ip_cache.rs:952 Cached IPv4 source address 192.168.156.2 (ip_cache.rs:952)
+[2026-11-20T20:07:04.105+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-20T20:07:04.105+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-20T20:07:04.105+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:420)
+[2026-11-20T20:07:04.105+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:499)
+[2026-11-20T20:07:04.105+0000] inf rpc_server.rs:2516 Added '127.0.0.1' to host whitelist (rpc_server.rs:2516)
+[2026-11-20T20:07:04.105+0000] inf rpc_server.rs:2516 Added '::1' to host whitelist (rpc_server.rs:2516)
+[2026-11-20T20:07:04.105+0000] inf rpc_server.rs:2797 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2797)
+[2026-11-20T20:07:04.105+0000] WRN rpc_server.rs:2823 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2823)
+[2026-11-20T20:07:04.105+0000] inf rpc_server.rs:2408 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2408)
+[2026-11-20T20:07:04.105+0000] inf daemon.rs:759 Loading settings from '/cfg' (daemon.rs:759)
+[2026-11-20T20:07:04.105+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-20T20:07:05.074+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:420)
+[2026-11-20T20:07:05.074+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:499)
+[2026-11-20T20:07:47.881+0000] inf ws_mixed Removing torrent (torrent.rs:4659)
+[2026-11-20T20:07:47.881+0000] inf ws_mixed Pausing torrent (torrent.rs:4468)
+# ---- logs rs2
+default route via tracker (192.168.156.3) installed
+[2026-11-20T20:07:04.246+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-20T20:07:04.246+0000] inf ip_cache.rs:952 Cached IPv4 source address 192.168.156.4 (ip_cache.rs:952)
+[2026-11-20T20:07:04.249+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-20T20:07:04.249+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-20T20:07:04.249+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:420)
+[2026-11-20T20:07:04.249+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:499)
+[2026-11-20T20:07:04.249+0000] inf rpc_server.rs:2516 Added '127.0.0.1' to host whitelist (rpc_server.rs:2516)
+[2026-11-20T20:07:04.249+0000] inf rpc_server.rs:2516 Added '::1' to host whitelist (rpc_server.rs:2516)
+[2026-11-20T20:07:04.249+0000] inf rpc_server.rs:2797 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2797)
+[2026-11-20T20:07:04.249+0000] WRN rpc_server.rs:2823 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2823)
+[2026-11-20T20:07:04.249+0000] inf rpc_server.rs:2408 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2408)
+[2026-11-20T20:07:04.249+0000] inf daemon.rs:759 Loading settings from '/cfg' (daemon.rs:759)
+[2026-11-20T20:07:04.250+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-20T20:07:05.074+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:420)
+[2026-11-20T20:07:05.074+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:499)
+[2026-11-20T20:07:47.876+0000] inf ws_mixed Removing torrent (torrent.rs:4659)
+[2026-11-20T20:07:47.876+0000] inf ws_mixed Pausing torrent (torrent.rs:4468)
