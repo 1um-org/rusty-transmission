@@ -1,0 +1,31 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 38.28s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 1 test
+test tests::bug80_regress::SessionTest_bug80OffThreadSettingsCallsWhileSessionThreadHoldsConfig ... FAILED
+
+failures:
+
+---- tests::bug80_regress::SessionTest_bug80OffThreadSettingsCallsWhileSessionThreadHoldsConfig stdout ----
+
+thread '<unnamed>' (358) panicked at crates/libtransmission/src/rpc_server.rs:2468:24:
+RefCell already borrowed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'tests::bug80_regress::SessionTest_bug80OffThreadSettingsCallsWhileSessionThreadHoldsConfig' (354) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+crates/libtransmission/src/tests/bug80_regress.rs:43: Failure
+Value of: caller.join().is_ok()
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.bug80OffThreadSettingsCallsWhileSessionThreadHoldsConfig (1 failure(s))
+
+
+failures:
+    tests::bug80_regress::SessionTest_bug80OffThreadSettingsCallsWhileSessionThreadHoldsConfig
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1240 filtered out; finished in 1.07s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

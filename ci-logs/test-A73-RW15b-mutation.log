@@ -1,0 +1,67 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.56s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 5 tests
+test tests::rw15b_regress::SessionTest_rw15b_handshake_done_ok_and_failures ... ok
+test tests::rw15b_regress::SessionTest_rw15b_error_events_disconnect_the_peer ... ok
+test tests::rw15b_regress::SessionTest_rw15b_ltep_port_event_sets_listen_port ... FAILED
+test tests::rw15b_regress::SessionTest_rw15b_got_block_cancels_other_peers_request ... FAILED
+test tests::rw15b_regress::SessionTest_rw15b_bitfield_have_choke_unchoke_piece ... FAILED
+
+failures:
+
+---- tests::rw15b_regress::SessionTest_rw15b_ltep_port_event_sets_listen_port stdout ----
+
+thread 'tests::rw15b_regress::SessionTest_rw15b_ltep_port_event_sets_listen_port' (302) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+crates/libtransmission/src/tests/rw15b_regress.rs:434: Failure
+Value of: poll(|| ports() == vec![6881u16])
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15b_ltep_port_event_sets_listen_port (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw15b_regress::SessionTest_rw15b_got_block_cancels_other_peers_request stdout ----
+
+thread 'tests::rw15b_regress::SessionTest_rw15b_got_block_cancels_other_peers_request' (284) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+crates/libtransmission/src/tests/rw15b_regress.rs:371: Failure
+Value of: at_cancel.is_some()
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15b_regress.rs:374: Failure
+Expected: (1usize) == (count(&msgs, CANCEL)), actual: 1 vs 0
+
+crates/libtransmission/src/tests/rw15b_regress.rs:377: Failure
+Value of: poll(||
+stat_of(tor, bport, |s|
+(s.cancelsToPeer, s.activeReqsToPeer, s.blocksToClient)) == Some((1, 3, 0)))
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15b_got_block_cancels_other_peers_request (3 failure(s))
+
+---- tests::rw15b_regress::SessionTest_rw15b_bitfield_have_choke_unchoke_piece stdout ----
+
+thread 'tests::rw15b_regress::SessionTest_rw15b_bitfield_have_choke_unchoke_piece' (282) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+crates/libtransmission/src/tests/rw15b_regress.rs:330: Failure
+Expected: (vec![block_req(0), block_req(1), block_req(2)]) == (sorted(requests(&msgs))), actual: [(0, 0, 16384), (1, 0, 16384), (2, 0, 16384)] vs []
+
+crates/libtransmission/src/tests/rw15b_regress.rs:331: Failure
+Value of: poll(|| stat_of(tor, port, |s| (s.clientIsChoked, s.activeReqsToPeer)) ==
+Some((false, 3)))
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15b_bitfield_have_choke_unchoke_piece (2 failure(s))
+
+
+failures:
+    tests::rw15b_regress::SessionTest_rw15b_bitfield_have_choke_unchoke_piece
+    tests::rw15b_regress::SessionTest_rw15b_got_block_cancels_other_peers_request
+    tests::rw15b_regress::SessionTest_rw15b_ltep_port_event_sets_listen_port
+
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 1240 filtered out; finished in 31.18s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

@@ -1,0 +1,421 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.75s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 6.04s
+
+run 1 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.89s
+
+run 2 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 6.15s
+
+run 3 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.91s
+
+run 4 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.98s
+
+run 5 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.42s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.39s
+
+run 6 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.31s
+
+run 7 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.89s
+
+run 8 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.82s
+
+run 9 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.46s
+
+run 10 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 6.46s
+
+run 11 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.49s
+
+run 12 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.61s
+
+run 13 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.67s
+
+run 14 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.73s
+
+run 15 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.32s
+
+run 16 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.51s
+
+run 17 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.42s
+
+run 18 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 6.40s
+
+run 19 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.49s
+
+run 20 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.68s
+
+run 21 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.55s
+
+run 22 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 6.12s
+
+run 23 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.42s
+
+run 24 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.52s
+
+run 25 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.42s
+
+run 26 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.28s
+
+run 27 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.44s
+
+run 28 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.78s
+
+run 29 rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1293 filtered out; finished in 5.37s
+
+run 30 rc=0

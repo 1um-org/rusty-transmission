@@ -1,0 +1,239 @@
+
+running 6 tests
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+=================================================================
+==7865==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbfb2220723 at pc 0xaaaab099fa64 bp 0xfbffa1a5cb50 sp 0xfbffa1a5cb48
+READ of size 1 at 0xfdbfb2220723 thread T23
+    #0 0xaaaab099fa60 in <libtransmission::torrent::tr_torrent>::is_running /w/crates/libtransmission/src/torrent.rs:1619:16
+    #1 0xaaaab1dc569c in <libtransmission::webseed::tr_webseed_impl>::max_available_reqs /w/crates/libtransmission/src/webseed.rs:424:17
+    #2 0xaaaab06c9b88 in libtransmission::webseed::on_idle::{closure#0} /w/crates/libtransmission/src/webseed.rs:303:134
+    #3 0xaaaab06c8ab8 in <libtransmission::webseed::Core>::with_peer::<core::option::Option<libtransmission::webseed::tr_webseed_impl__RequestLimit>, libtransmission::webseed::on_idle::{closure#0}> /w/crates/libtransmission/src/webseed.rs:259:14
+    #4 0xaaaab1dcb64c in libtransmission::webseed::on_idle /w/crates/libtransmission/src/webseed.rs:303:78
+    #5 0xaaaab06c9714 in <libtransmission::webseed::tr_webseed_impl>::new::{closure#0} /w/crates/libtransmission/src/webseed.rs:357:78
+    #6 0xaaaab1c271f8 in <libtransmission::timer_ev::EvTimer>::handleTimer /w/crates/libtransmission/src/timer_ev.rs:381:9
+    #7 0xaaaab1c26eb4 in <libtransmission::timer_ev::EvTimer>::onTimer /w/crates/libtransmission/src/timer_ev.rs:362:9
+    #8 0xaaaab20e384c in event_process_active_single_queue event.c
+    #9 0xaaaab20e51a8 in event_base_loop (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f+0x25a51a8) (BuildId: d1951dba4dd9bd85af5701d3a770b904d1372a9e)
+    #10 0xaaaab13967e8 in <libtransmission::session_thread::tr_session_thread_impl>::session_thread_func /w/crates/libtransmission/src/session_thread.rs:667:18
+    #11 0xaaaab1c070d0 in <libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0} /w/crates/libtransmission/src/session_thread.rs:475:13
+    #12 0xaaaab0098084 in std::sys::backtrace::__rust_begin_short_backtrace::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+    #13 0xaaaab1e834d0 in std::thread::lifecycle::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:70:13
+    #14 0xaaaab14a8cb0 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #15 0xaaaab19547c0 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #16 0xaaaab1e9d1a0 in __rust_try ehcolfszzhmzt41lca75dmu5a
+    #17 0xaaaab1e540d8 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #18 0xaaaab1e540d8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #19 0xaaaab1e540d8 in std::thread::lifecycle::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:68:26
+    #20 0xaaaab105a680 in <std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #21 0xaaaab2134fec in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #22 0xaaaab2134fec in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #23 0xaaaaaff8f414 in asan_thread_start(void*) asan_interceptors.cpp
+    #24 0xffffb3f161d4  (/lib/aarch64-linux-gnu/libc.so.6+0x861d4) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #25 0xffffb3f7dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+0xfdbfb2220723 is located 1699 bytes inside of 1712-byte region [0xfdbfb2220080,0xfdbfb2220730)
+freed by thread T23 here:
+    #0 0xaaaaaff919e4 in free (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f+0x4519e4) (BuildId: d1951dba4dd9bd85af5701d3a770b904d1372a9e)
+    #1 0xaaaab05e83d8 in std::sys::alloc::unix::dealloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:65:14
+    #2 0xaaaab05e83d8 in <std::alloc::System as core::alloc::Allocator>::deallocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:244:22
+    #3 0xaaaab13c6e94 in <std::alloc::System as core::alloc::global::GlobalAlloc>::dealloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:373:23
+    #4 0xaaaab06acec8 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::dealloc /w/crates/libtransmission/src/torrent.rs:8089:41
+    #5 0xaaaab06ac66c in __rustc::__rust_dealloc /w/crates/libtransmission/src/torrent.rs:8097:19
+    #6 0xaaaab13b9c84 in alloc::alloc::dealloc_nonnull /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:205:14
+    #7 0xaaaab13b9c84 in <alloc::alloc::Global>::deallocate_impl_runtime /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:354:22
+    #8 0xaaaab13b9c84 in <alloc::alloc::Global>::deallocate_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:469:9
+    #9 0xaaaab13b9c84 in <alloc::alloc::Global as core::alloc::Allocator>::deallocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:588:23
+    #10 0xaaaab10cd18c in <alloc::boxed::Box<libtransmission::torrent::tr_torrent> as core::ops::drop::Drop>::drop /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2142:24
+    #11 0xaaaab1020258 in core::ptr::drop_glue::<alloc::boxed::Box<libtransmission::torrent::tr_torrent>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:844:1
+    #12 0xaaaab07ad9f0 in core::mem::drop::<alloc::boxed::Box<libtransmission::torrent::tr_torrent>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/mem/mod.rs:1051:1
+    #13 0xaaaab05fb328 in libtransmission::torrent::start_stop_helpers::freeTorrent /w/crates/libtransmission/src/torrent.rs:4160:1
+    #14 0xaaaab09c9b28 in libtransmission::torrent::tr_torrentFreeInSessionThread /w/crates/libtransmission/src/torrent.rs:4601:1
+    #15 0xaaaab085d4d0 in <libtransmission::session::tr_session>::closeImplPart1 /w/crates/libtransmission/src/session.rs:6592:9
+    #16 0xaaaab06a8424 in libtransmission::session::tr_sessionClose::{closure#0} /w/crates/libtransmission/src/session.rs:6725:30
+    #17 0xaaaab1c180d4 in <() as libtransmission::session_thread::tr_session_thread__Args<libtransmission::session::tr_sessionClose::{closure#0}>>::apply /w/crates/libtransmission/src/session_thread.rs:122:9
+    #18 0xaaaab06a4aa4 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::session::tr_sessionClose::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1958:87
+    #19 0xaaaab1057da0 in <<libtransmission::session::tr_session>::run_in_session_thread<libtransmission::session::tr_sessionClose::{closure#0}, ()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #20 0xaaaab1c3ae9c in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2466:9
+    #21 0xaaaab1396bf8 in <libtransmission::session_thread::tr_session_thread_impl>::on_work_available /w/crates/libtransmission/src/session_thread.rs:706:13
+    #22 0xaaaab1396850 in <libtransmission::session_thread::tr_session_thread_impl>::on_work_available_static /w/crates/libtransmission/src/session_thread.rs:681:9
+    #23 0xaaaab20e30fc in event_process_active_single_queue event.c
+    #24 0xaaaab20e51a8 in event_base_loop (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f+0x25a51a8) (BuildId: d1951dba4dd9bd85af5701d3a770b904d1372a9e)
+    #25 0xaaaab1396764 in <libtransmission::session_thread::tr_session_thread_impl>::session_thread_func /w/crates/libtransmission/src/session_thread.rs:657:18
+    #26 0xaaaab1c070d0 in <libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0} /w/crates/libtransmission/src/session_thread.rs:475:13
+    #27 0xaaaab0098084 in std::sys::backtrace::__rust_begin_short_backtrace::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+    #28 0xaaaab1e834d0 in std::thread::lifecycle::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:70:13
+    #29 0xaaaab14a8cb0 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #30 0xaaaab19547c0 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #31 0xaaaab1e9d1a0 in __rust_try ehcolfszzhmzt41lca75dmu5a
+    #32 0xaaaab1e540d8 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #33 0xaaaab1e540d8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1}::{closure#0}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #34 0xaaaab1e540d8 in std::thread::lifecycle::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:68:26
+    #35 0xaaaab105a680 in <std::thread::lifecycle::spawn_unchecked<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+
+previously allocated by thread T3 here:
+    #0 0xaaaaaff91f58 in malloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f+0x451f58) (BuildId: d1951dba4dd9bd85af5701d3a770b904d1372a9e)
+    #1 0xaaaab16b5108 in std::sys::alloc::unix::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+    #2 0xaaaab05e73ac in <std::alloc::System>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78
+    #3 0xaaaab05e86d4 in <std::alloc::System as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:14
+    #4 0xaaaab13c6de4 in <std::alloc::System as core::alloc::global::GlobalAlloc>::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:20
+    #5 0xaaaab06acd20 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:8082:96
+    #6 0xaaaab06ac624 in __rustc::__rust_alloc /w/crates/libtransmission/src/torrent.rs:8097:19
+    #7 0xaaaab13b3c28 in alloc::alloc::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:158:9
+    #8 0xaaaab13b3c28 in <alloc::alloc::Global>::alloc_impl_runtime /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:335:73
+    #9 0xaaaab1bdb974 in <alloc::alloc::Global>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:457:9
+    #10 0xaaaab1bdb974 in <alloc::alloc::Global as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:575:14
+    #11 0xaaaab1bdb974 in alloc::boxed::box_new_uninit /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:326:18
+    #12 0xaaaab09bca9c in <alloc::boxed::Box<libtransmission::torrent::tr_torrent>>::new /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:370:19
+    #13 0xaaaab09bca9c in <libtransmission::torrent::tr_torrent>::new /w/crates/libtransmission/src/torrent.rs:365:16
+    #14 0xaaaab09be690 in libtransmission::torrent::tr_torrentNew /w/crates/libtransmission/src/torrent.rs:5122:23
+    #15 0xaaaab187f974 in <libtransmission::tests::test_fixtures::SessionTest>::createTorrentAndWaitForVerifyDone /w/crates/libtransmission/src/tests/test_fixtures.rs:721:36
+    #16 0xaaaab18812a4 in <libtransmission::tests::test_fixtures::SessionTest>::zeroTorrentInit /w/crates/libtransmission/src/tests/test_fixtures.rs:885:41
+    #17 0xaaaab1f3aa18 in libtransmission::tests::rw10_webseed_golden::start_webseed /w/crates/libtransmission/src/tests/rw10_webseed_golden.rs:165:20
+    #18 0xaaaab0884784 in libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0} /w/crates/libtransmission/src/tests/rw10_webseed_golden.rs:188:26
+    #19 0xaaaab05004b4 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#3} /w/crates/libtransmission/src/shim/gtest.rs:730:46
+    #20 0xaaaab1475068 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#3}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #21 0xaaaab18f4340 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#3}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #22 0xaaaab0eeb020 in __rust_try 7rteht7msqpdbh2u44m1ildu3
+    #23 0xaaaab0da3c50 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#3}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #24 0xaaaab0da3c50 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#3}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #25 0xaaaab0476e8c in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#3}> /w/crates/libtransmission/src/shim/gtest.rs:616:5
+    #26 0xaaaab034df08 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:730:37
+    #27 0xaaaab02c7a30 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:748:5
+    #28 0xaaaab1f3c330 in libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput /w/crates/libtransmission/src/shim/gtest.rs:781:17
+    #29 0xaaaab08831a4 in libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:780:38
+    #30 0xaaaab1148344 in <libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #31 0xaaaab1fcce38 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #32 0xaaaab1fcce38 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #33 0xaaaab1fd7bd8 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #34 0xaaaab1fd7bd8 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #35 0xaaaab1fd7bd8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #36 0xaaaab1fd7bd8 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #37 0xaaaab1fd7bd8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #38 0xaaaab1fd7bd8 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #39 0xaaaab1fd7bd8 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #40 0xaaaab1fd2908 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #41 0xaaaab1fd2908 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #42 0xaaaab1fd9fc8 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #43 0xaaaab1fd9fc8 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #44 0xaaaab1fd9fc8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #45 0xaaaab1fd9fc8 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #46 0xaaaab1fd9fc8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #47 0xaaaab1fd9fc8 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #48 0xaaaab1fd9fc8 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+
+Thread T23 created by T3 here:
+    #0 0xaaaaaff7344c in pthread_create (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f+0x43344c) (BuildId: d1951dba4dd9bd85af5701d3a770b904d1372a9e)
+    #1 0xaaaab2119e7c in <std::sys::thread::unix::Thread>::new /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:107:19
+    #2 0xaaaab1e19278 in std::thread::lifecycle::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:116:26
+    #3 0xaaaab0705318 in <std::thread::builder::Builder>::spawn_unchecked::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/builder.rs:261:32
+    #4 0xaaaab15b7864 in <std::thread::builder::Builder>::spawn::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/builder.rs:191:23
+    #5 0xaaaab15b7864 in std::thread::functions::spawn::<<libtransmission::session_thread::tr_session_thread_impl>::new::{closure#0}, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/functions.rs:131:20
+    #6 0xaaaab1391898 in <libtransmission::session_thread::tr_session_thread_impl>::new /w/crates/libtransmission/src/session_thread.rs:473:29
+    #7 0xaaaab13970a0 in <dyn libtransmission::session_thread::tr_session_thread>::create /w/crates/libtransmission/src/session_thread.rs:793:14
+    #8 0xaaaab0864d14 in <libtransmission::session::tr_session>::new /w/crates/libtransmission/src/session.rs:8149:30
+    #9 0xaaaab086da28 in libtransmission::session::tr_sessionInit /w/crates/libtransmission/src/session.rs:4909:33
+    #10 0xaaaab187f4a8 in <libtransmission::tests::test_fixtures::SessionTest>::sessionInit /w/crates/libtransmission/src/tests/test_fixtures.rs:671:16
+    #11 0xaaaab1885564 in <libtransmission::tests::test_fixtures::SessionTest>::SetUp /w/crates/libtransmission/src/tests/test_fixtures.rs:1091:30
+    #12 0xaaaab18869ec in <libtransmission::tests::test_fixtures::SessionTest as libtransmission::shim::gtest::Fixture>::SetUp /w/crates/libtransmission/src/tests/test_fixtures.rs:1141:27
+    #13 0xaaaab05004a0 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#2} /w/crates/libtransmission/src/shim/gtest.rs:724:41
+    #14 0xaaaab147504c in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#2}> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9
+    #15 0xaaaab18f42f0 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#2}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43
+    #16 0xaaaab0eeb020 in __rust_try 7rteht7msqpdbh2u44m1ildu3
+    #17 0xaaaab0da3a90 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#2}>> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19
+    #18 0xaaaab0da3a90 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#2}>, ()> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14
+    #19 0xaaaab0476e78 in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#2}> /w/crates/libtransmission/src/shim/gtest.rs:616:5
+    #20 0xaaaab034de0c in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}>::{closure#0}, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:724:29
+    #21 0xaaaab02c7a30 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:748:5
+    #22 0xaaaab1f3c330 in libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput /w/crates/libtransmission/src/shim/gtest.rs:781:17
+    #23 0xaaaab08831a4 in libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:780:38
+    #24 0xaaaab1148344 in <libtransmission::tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #25 0xaaaab1fcce38 in <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #26 0xaaaab1fcce38 in test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:703:18
+    #27 0xaaaab1fd7bd8 in test::run_test_in_process::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:74
+    #28 0xaaaab1fd7bd8 in <core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #29 0xaaaab1fd7bd8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #30 0xaaaab1fd7bd8 in std::panicking::catch_unwind::<core::result::Result<(), alloc::string::String>, core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #31 0xaaaab1fd7bd8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<test::run_test_in_process::{closure#0}>, core::result::Result<(), alloc::string::String>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #32 0xaaaab1fd7bd8 in test::run_test_in_process /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:726:27
+    #33 0xaaaab1fd7bd8 in test::run_test::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:646:43
+    #34 0xaaaab1fd2908 in test::run_test::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:41
+    #35 0xaaaab1fd2908 in std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:166:18
+    #36 0xaaaab1fd9fc8 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:70:13
+    #37 0xaaaab1fd9fc8 in <core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panic/unwind_safe.rs:272:9
+    #38 0xaaaab1fd9fc8 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #39 0xaaaab1fd9fc8 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #40 0xaaaab1fd9fc8 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1}::{closure#0}>, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #41 0xaaaab1fd9fc8 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()>::{closure#1} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:68:26
+    #42 0xaaaab1fd9fc8 in <std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:250:5
+    #43 0xaaaab2134fec in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+    #44 0xaaaab2134fec in <std::sys::thread::unix::Thread>::new::thread_start /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+    #45 0xaaaaaff8f414 in asan_thread_start(void*) asan_interceptors.cpp
+    #46 0xffffb3f7dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+Thread T3 created by T0 here:
+    #0 0xaaaaaff7344c in pthread_create (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f+0x43344c) (BuildId: d1951dba4dd9bd85af5701d3a770b904d1372a9e)
+    #1 0xaaaab2119e7c in <std::sys::thread::unix::Thread>::new /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:107:19
+    #2 0xaaaab1fdd1b4 in std::thread::lifecycle::spawn_unchecked::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/lifecycle.rs:116:26
+    #3 0xaaaab1fdd1b4 in <std::thread::builder::Builder>::spawn_unchecked::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/builder.rs:261:32
+    #4 0xaaaab1fdd1b4 in <std::thread::builder::Builder>::spawn::<test::run_test::{closure#1}, ()> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/thread/builder.rs:191:23
+    #5 0xaaaab1fdd1b4 in test::run_test /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:677:27
+    #6 0xaaaab1feba94 in test::run_tests::<test::console::run_tests_console::{closure#2}> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:439:21
+    #7 0xaaaab1feba94 in test::console::run_tests_console /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/console.rs:332:5
+    #8 0xaaaab1fdb44c in test::test_main_inner /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:152:19
+    #9 0xaaaab1fdbd48 in test::test_main_env_args /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/test/src/lib.rs:179:5
+    #10 0xaaaab1b06a50 in libtransmission::main /w/crates/libtransmission/src/lib.rs
+    #11 0xaaaab10da000 in <fn() -> std::process::ExitCode as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #12 0xaaaab0096cb8 in std::sys::backtrace::__rust_begin_short_backtrace::<fn() -> std::process::ExitCode, std::process::ExitCode> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18
+    #13 0xaaaab05f09fc in std::rt::lang_start::<std::process::ExitCode>::{closure#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:206:18
+    #14 0xaaaab212bab0 in <&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync as core::ops::function::FnOnce<()>>::call_once /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/ops/function.rs:287:21
+    #15 0xaaaab212bab0 in std::panicking::catch_unwind::do_call::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #16 0xaaaab212bab0 in std::panicking::catch_unwind::<i32, &dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #17 0xaaaab212bab0 in std::panic::catch_unwind::<&dyn core::ops::function::Fn<(), Output = i32> + core::panic::unwind_safe::RefUnwindSafe + core::marker::Sync, i32> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #18 0xaaaab212bab0 in std::rt::lang_start_internal::{closure#0} /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/rt.rs:175:24
+    #19 0xaaaab212bab0 in std::panicking::catch_unwind::do_call::<std::rt::lang_start_internal::{closure#0}, isize> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:573:43
+    #20 0xaaaab212bab0 in std::panicking::catch_unwind::<isize, std::rt::lang_start_internal::{closure#0}> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:541:19
+    #21 0xaaaab212bab0 in std::panic::catch_unwind::<std::rt::lang_start_internal::{closure#0}, isize> /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panic.rs:359:14
+    #22 0xaaaab212bab0 in std::rt::lang_start_internal /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/rt.rs:171:5
+    #23 0xaaaab05f0940 in std::rt::lang_start::<std::process::ExitCode> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/rt.rs:205:5
+    #24 0xaaaab1b06e1c in main (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f+0x1fc6e1c) (BuildId: d1951dba4dd9bd85af5701d3a770b904d1372a9e)
+    #25 0xffffb3eb2258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #26 0xffffb3eb2338 in __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+    #27 0xaaaaafeff9ac in _start (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/3132f89087bd701f/out/libtransmission-3132f89087bd701f+0x3bf9ac) (BuildId: d1951dba4dd9bd85af5701d3a770b904d1372a9e)
+
+SUMMARY: AddressSanitizer: heap-use-after-free /w/crates/libtransmission/src/torrent.rs:1619:16 in <libtransmission::torrent::tr_torrent>::is_running
+Shadow bytes around the buggy address:
+  0xfdbfb2220480: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbfb2220500: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbfb2220580: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbfb2220600: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbfb2220680: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+=>0xfdbfb2220700: fd fd fd fd[fd]fd fa fa fa fa fa fa fa fa fa fa
+  0xfdbfb2220780: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfdbfb2220800: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfdbfb2220880: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfdbfb2220900: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfdbfb2220980: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07 
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==7865==ABORTING

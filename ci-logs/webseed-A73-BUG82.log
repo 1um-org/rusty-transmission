@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 11 tests
+test tests::makemeta_test::MakemetaTest_webseeds ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedBanWhileATaskRunsDropsItsLateAnswer ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedDropWhileATaskRunsIsQuiet ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedFetchesBlocksAndCountsThroughput ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRejectionPublishesEveryBlockOfTheTask ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... ok
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedTaskSpansFilesAndJoinsTheLastBlock ... ok
+test webseed::rw10_slab_tests::a_reused_slot_does_not_answer_to_the_key_of_the_task_before_it ... ok
+test webseed::rw10_slab_tests::clear_drops_every_task_and_old_keys_stay_dead ... ok
+test webseed::rw10_slab_tests::data_received_races_with_task_insert_and_remove_on_the_session_thread ... ok
+test webseed::rw10_slab_tests::the_limiter_pauses_after_four_failures_and_a_success_resets_it ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 1288 filtered out; finished in 5.22s
+

@@ -1,0 +1,32 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.91s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 1 test
+test tests::rw15b_regress::SessionTest_rw15b_error_events_disconnect_the_peer ... FAILED
+
+failures:
+
+---- tests::rw15b_regress::SessionTest_rw15b_error_events_disconnect_the_peer stdout ----
+
+thread 'tests::rw15b_regress::SessionTest_rw15b_error_events_disconnect_the_peer' (282) panicked at crates/libtransmission/src/shim/gtest.rs:680:5:
+crates/libtransmission/src/tests/rw15b_regress.rs:400: Failure
+Value of: big.wait_eof()
+  Actual: false
+Expected: true
+
+crates/libtransmission/src/tests/rw15b_regress.rs:401: Failure
+Value of: poll(|| connected(tor) == 2 && stat_of(tor, 40032, |_| ()).is_none())
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15b_error_events_disconnect_the_peer (2 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw15b_regress::SessionTest_rw15b_error_events_disconnect_the_peer
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1244 filtered out; finished in 21.60s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

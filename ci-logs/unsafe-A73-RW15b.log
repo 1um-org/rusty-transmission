@@ -1,0 +1,16 @@
+== before (commit 1 = base 9b0f6cc0 + golden tests; base TOTAL 1870)
+script rc=0
+   209 unsafe    212 SAFETY  crates/libtransmission/src/peer_mgr.rs
+    37 unsafe     42 SAFETY  crates/libtransmission/src/peer_msgs.rs
+     9 unsafe      9 SAFETY  crates/libtransmission/src/tests/rw15a_regress.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/rw15b_regress.rs
+   171 unsafe    165 SAFETY  crates/libtransmission/src/torrent.rs
+TOTAL unsafe=1873 SAFETY=1927
+== after
+script rc=0
+   211 unsafe    214 SAFETY  crates/libtransmission/src/peer_mgr.rs
+    37 unsafe     42 SAFETY  crates/libtransmission/src/peer_msgs.rs
+     9 unsafe      9 SAFETY  crates/libtransmission/src/tests/rw15a_regress.rs
+     3 unsafe      3 SAFETY  crates/libtransmission/src/tests/rw15b_regress.rs
+   171 unsafe    165 SAFETY  crates/libtransmission/src/torrent.rs
+TOTAL unsafe=1875 SAFETY=1929

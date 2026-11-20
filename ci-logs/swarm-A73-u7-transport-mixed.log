@@ -1,0 +1,407 @@
+# swarm scenario u7-transport-mixed  2026-11-19T23:56:55Z  profile=release  log-level=info  udp-route=1
+# git 326dfa1a  rs binary: 4674952 Nov 19 19:49
+# reference image sha256:1c38d3cb4e96  dev image sha256:578fa2a735e7
+ Network swa_swarm Creating 
+ Network swa_swarm Created 
+ Volume swa_rs1-cfg Creating 
+ Volume swa_rs1-cfg Created 
+ Volume swa_rs1-dl Creating 
+ Volume swa_rs1-dl Created 
+ Volume swa_ref1-cfg Creating 
+ Volume swa_ref1-cfg Created 
+ Volume swa_ref1-dl Creating 
+ Volume swa_ref1-dl Created 
+ Volume swa_ref2-cfg Creating 
+ Volume swa_ref2-cfg Created 
+ Volume swa_ref2-dl Creating 
+ Volume swa_ref2-dl Created 
+ Volume swa_rs2-cfg Creating 
+ Volume swa_rs2-cfg Created 
+ Volume swa_rs2-dl Creating 
+ Volume swa_rs2-dl Created 
+ Container swa-ref2-1 Creating 
+ Container swa-rs2-1 Creating 
+ Container swa-rs1-1 Creating 
+ Container swa-tracker-1 Creating 
+ Container swa-ref1-1 Creating 
+ Container swa-ref1-1 Created 
+ Container swa-tracker-1 Created 
+ Container swa-rs1-1 Created 
+ Container swa-ref2-1 Created 
+ Container swa-rs2-1 Created 
+ Container swa-ref2-1 Starting 
+ Container swa-rs2-1 Starting 
+ Container swa-rs1-1 Starting 
+ Container swa-tracker-1 Starting 
+ Container swa-ref1-1 Starting 
+ Container swa-ref1-1 Started 
+ Container swa-rs1-1 Started 
+ Container swa-ref2-1 Started 
+ Container swa-tracker-1 Started 
+ Container swa-rs2-1 Started 
+# network swa_swarm internal=true
+# ---- driver
+ Volume swa_work Creating 
+ Volume swa_work Created 
+ Container swa-webseed-1 Creating 
+ Container swa-tracker-1 Running 
+ Container swa-dhtlab-1 Creating 
+ Container swa-rs1-1 Running 
+ Container swa-rs2-1 Running 
+ Container swa-ref1-1 Running 
+ Container swa-ref2-1 Running 
+ Container swa-dhtlab-1 Created 
+ Container swa-webseed-1 Created 
+ Container swa-dhtlab-1 Starting 
+ Container swa-webseed-1 Starting 
+ Container swa-dhtlab-1 Started 
+ Container swa-webseed-1 Started 
+ Container swa-driver-run-45a1e453edc2 Creating 
+ Container swa-driver-run-45a1e453edc2 Created 
+23:57:00 daemons ready: {"ref1": "4.1.4 (0)", "ref2": "4.1.4 (0)", "rs1": "4.1.4 (0)", "rs2": "4.1.4 (0)"}
+23:57:00 === scenario u7-transport-mixed: U7 transport: 3x3 (tcp, utp, both) seeder x leecher, rs1>ref1 and ref2>rs2 concurrently; same outcomes as the reference control
+23:57:00 payload enc_a: 1 file(s), 262144 bytes, ih 9e5d3d64d342
+23:57:00 payload enc_b: 1 file(s), 262144 bytes, ih ab77c66fa1b5
+23:57:11 transport ref2>rs2 tcp/tcp: rs2 complete in 10.31s
+23:57:12 transport rs1>ref1 tcp/tcp: ref1 complete in 10.72s
+23:57:13 EVIDENCE transport ref2>rs2 tcp/tcp :: {"from_seeders": {"rs2": {"ref2": 262144}}, "peers": {"ref2": {"192.168.148.2": {"enc": true, "first_s": 1.22, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": false}}, "rs2": {"192.168.148.3": {"enc": true, "first_s": 1.22, "flags": ["E", "KE", "DE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": false}}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.148.2": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["E", "KE", "DE"], "is_utp": false}, "seeder_view": {"flags": ["EI", "?EI", "UEI"], "is_utp": false}}}
+23:57:13 EVIDENCE transport rs1>ref1 tcp/tcp :: {"from_seeders": {"ref1": {"rs1": 262144}}, "peers": {"ref1": {"192.168.148.4": {"enc": true, "first_s": 1.43, "flags": ["E", "KE", "DE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": false}}, "rs1": {"192.168.148.5": {"enc": true, "first_s": 1.42, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": false}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["E", "KE", "DE"], "is_utp": false}, "seeder_view": {"flags": ["EI", "?EI", "UEI"], "is_utp": false}}}
+23:58:03 EVIDENCE transport ref2>rs2 tcp/utp :: {"from_seeders": {"rs2": {"ref2": 0}}, "peers": {"ref2": {}, "rs2": {}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.2": {"announces": 3, "compact": [true], "events": ["started", "none"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 4, "compact": [true], "events": ["stopped", "started", "none"], "max_returned": 0, "protos": ["http"]}}}
+23:58:04 EVIDENCE transport rs1>ref1 tcp/utp :: {"from_seeders": {"ref1": {"rs1": 0}}, "peers": {"ref1": {}, "rs1": {}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 3, "compact": [true], "events": ["started", "none"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 3, "compact": [true], "events": ["started", "none"], "max_returned": 1, "protos": ["http"]}}}
+23:58:35 transport ref2>rs2 tcp/both: rs2 complete in 30.86s
+23:58:36 EVIDENCE transport ref2>rs2 tcp/both :: {"from_seeders": {"rs2": {"ref2": 262144}}, "maybe_outcome": "connected", "peers": {"ref2": {"192.168.148.2": {"enc": true, "first_s": 22.8, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": false}}, "rs2": {"192.168.148.3": {"enc": true, "first_s": 22.8, "flags": ["E", "dE", "DE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": false}}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.148.2": {"announces": 3, "compact": [true], "events": ["started", "none", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 2, "compact": [true], "events": ["started", "none"], "max_returned": 0, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["E", "dE", "DE"], "is_utp": false}, "seeder_view": {"flags": ["EI", "?EI", "UEI"], "is_utp": false}}}
+23:58:55 transport rs1>ref1 tcp/both: ref1 complete in 50.91s
+23:58:56 EVIDENCE transport rs1>ref1 tcp/both :: {"from_seeders": {"ref1": {"rs1": 262144}}, "maybe_outcome": "connected", "peers": {"ref1": {"192.168.148.4": {"enc": true, "first_s": 43.04, "flags": ["E", "dE", "DE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": false}}, "rs1": {"192.168.148.5": {"enc": true, "first_s": 43.04, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": false}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 4, "compact": [true], "events": ["stopped", "started", "none"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 5, "compact": [true], "events": ["stopped", "started", "none", "completed"], "max_returned": 1, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["E", "dE", "DE"], "is_utp": false}, "seeder_view": {"flags": ["EI", "?EI", "UEI"], "is_utp": false}}}
+23:59:07 transport rs1>ref1 utp/tcp: ref1 complete in 10.92s
+23:59:07 transport ref2>rs2 utp/tcp: rs2 complete in 10.93s
+23:59:08 EVIDENCE transport rs1>ref1 utp/tcp :: {"from_seeders": {"ref1": {"rs1": 262144}}, "peers": {"ref1": {"192.168.148.4": {"enc": true, "first_s": 1.62, "flags": ["E", "dE", "DE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": false}}, "rs1": {"192.168.148.5": {"enc": true, "first_s": 1.62, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": false}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 2, "compact": [true], "events": ["stopped", "started"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 3, "compact": [true], "events": ["stopped", "started", "completed"], "max_returned": 1, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["E", "dE", "DE"], "is_utp": false}, "seeder_view": {"flags": ["EI", "?EI", "UEI"], "is_utp": false}}}
+23:59:08 EVIDENCE transport ref2>rs2 utp/tcp :: {"from_seeders": {"rs2": {"ref2": 262144}}, "peers": {"ref2": {"192.168.148.2": {"enc": true, "first_s": 1.22, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": false}}, "rs2": {"192.168.148.3": {"enc": true, "first_s": 1.22, "flags": ["E", "dE", "DE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": false}}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.148.2": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["E", "dE", "DE"], "is_utp": false}, "seeder_view": {"flags": ["EI", "?EI", "UEI"], "is_utp": false}}}
+23:59:19 transport ref2>rs2 utp/utp: rs2 complete in 11.12s
+23:59:20 transport rs1>ref1 utp/utp: ref1 complete in 10.91s
+23:59:20 EVIDENCE transport ref2>rs2 utp/utp :: {"from_seeders": {"rs2": {"ref2": 262144}}, "peers": {"ref2": {"192.168.148.2": {"enc": true, "first_s": 2.03, "flags": ["TEI", "T?EI", "TUEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": true}}, "rs2": {"192.168.148.3": {"enc": true, "first_s": 2.03, "flags": ["TE", "TdE", "TDE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": true}}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.148.2": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 2, "compact": [true], "events": ["stopped", "started"], "max_returned": 0, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["TE", "TdE", "TDE"], "is_utp": true}, "seeder_view": {"flags": ["TEI", "T?EI", "TUEI"], "is_utp": true}}}
+23:59:21 EVIDENCE transport rs1>ref1 utp/utp :: {"from_seeders": {"ref1": {"rs1": 262144}}, "peers": {"ref1": {"192.168.148.4": {"enc": true, "first_s": 1.62, "flags": ["TE", "TKE", "TDE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": true}}, "rs1": {"192.168.148.5": {"enc": true, "first_s": 1.62, "flags": ["TEI", "T?EI", "TUEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": true}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["TE", "TKE", "TDE"], "is_utp": true}, "seeder_view": {"flags": ["TEI", "T?EI", "TUEI"], "is_utp": true}}}
+23:59:32 transport ref2>rs2 utp/both: rs2 complete in 10.81s
+23:59:33 EVIDENCE transport ref2>rs2 utp/both :: {"from_seeders": {"rs2": {"ref2": 262144}}, "peers": {"ref2": {"192.168.148.2": {"enc": true, "first_s": 1.22, "flags": ["TEI", "T?EI", "TUEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": true}}, "rs2": {"192.168.148.3": {"enc": true, "first_s": 1.22, "flags": ["TE", "TdE", "TDE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": true}}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.148.2": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["TE", "TdE", "TDE"], "is_utp": true}, "seeder_view": {"flags": ["TEI", "T?EI", "TUEI"], "is_utp": true}}}
+23:59:52 transport rs1>ref1 utp/both: ref1 complete in 31.06s
+23:59:52 EVIDENCE transport rs1>ref1 utp/both :: {"from_seeders": {"ref1": {"rs1": 65536}}, "peers": {"ref1": {"192.168.148.4": {"enc": true, "first_s": 21.57, "flags": ["TE", "TdE", "TDE"], "incoming": false, "to_client": 65536, "to_peer": 0, "utp": true}}, "rs1": {"192.168.148.5": {"enc": true, "first_s": 21.57, "flags": ["TEI", "T?EI", "TUEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": true}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 3, "compact": [true], "events": ["stopped", "started", "none"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 4, "compact": [true], "events": ["started", "stopped", "none", "completed"], "max_returned": 1, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["TE", "TdE", "TDE"], "is_utp": true}, "seeder_view": {"flags": ["TEI", "T?EI", "TUEI"], "is_utp": true}}}
+00:00:04 transport rs1>ref1 both/tcp: ref1 complete in 10.91s
+00:00:04 transport ref2>rs2 both/tcp: rs2 complete in 10.70s
+00:00:05 EVIDENCE transport rs1>ref1 both/tcp :: {"from_seeders": {"ref1": {"rs1": 65536}}, "peers": {"ref1": {"192.168.148.4": {"enc": true, "first_s": 1.42, "flags": ["E", "KE", "DE"], "incoming": false, "to_client": 65536, "to_peer": 0, "utp": false}}, "rs1": {"192.168.148.5": {"enc": true, "first_s": 1.41, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": false}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["E", "KE", "DE"], "is_utp": false}, "seeder_view": {"flags": ["EI", "?EI", "UEI"], "is_utp": false}}}
+00:00:05 EVIDENCE transport ref2>rs2 both/tcp :: {"from_seeders": {"rs2": {"ref2": 262144}}, "peers": {"ref2": {"192.168.148.2": {"enc": true, "first_s": 1.21, "flags": ["EI", "?EI", "UEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": false}}, "rs2": {"192.168.148.3": {"enc": true, "first_s": 1.21, "flags": ["E", "KE", "DE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": false}}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.148.2": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["E", "KE", "DE"], "is_utp": false}, "seeder_view": {"flags": ["EI", "?EI", "UEI"], "is_utp": false}}}
+00:00:16 transport ref2>rs2 both/utp: rs2 complete in 10.71s
+00:00:16 transport rs1>ref1 both/utp: ref1 complete in 10.90s
+00:00:17 EVIDENCE transport ref2>rs2 both/utp :: {"from_seeders": {"rs2": {"ref2": 262144}}, "peers": {"ref2": {"192.168.148.2": {"enc": true, "first_s": 2.02, "flags": ["TEI", "T?EI", "TUEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": true}}, "rs2": {"192.168.148.3": {"enc": true, "first_s": 2.02, "flags": ["TE", "TdE", "TDE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": true}}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.148.2": {"announces": 3, "compact": [true], "events": ["stopped", "started", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 2, "compact": [true], "events": ["stopped", "started"], "max_returned": 0, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["TE", "TdE", "TDE"], "is_utp": true}, "seeder_view": {"flags": ["TEI", "T?EI", "TUEI"], "is_utp": true}}}
+00:00:17 EVIDENCE transport rs1>ref1 both/utp :: {"from_seeders": {"ref1": {"rs1": 65536}}, "peers": {"ref1": {"192.168.148.4": {"enc": true, "first_s": 2.02, "flags": ["TE", "TDE"], "incoming": false, "to_client": 65536, "to_peer": 0, "utp": true}}, "rs1": {"192.168.148.5": {"enc": true, "first_s": 2.02, "flags": ["TEI", "T?EI", "TUEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": true}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["TE", "TDE"], "is_utp": true}, "seeder_view": {"flags": ["TEI", "T?EI", "TUEI"], "is_utp": true}}}
+00:00:29 transport rs1>ref1 both/both: ref1 complete in 10.90s
+00:00:30 EVIDENCE transport rs1>ref1 both/both :: {"from_seeders": {"ref1": {"rs1": 65536}}, "peers": {"ref1": {"192.168.148.4": {"enc": true, "first_s": 1.42, "flags": ["TE", "TKE", "TDE"], "incoming": false, "to_client": 65536, "to_peer": 0, "utp": true}}, "rs1": {"192.168.148.5": {"enc": true, "first_s": 1.41, "flags": ["TEI", "T?EI", "TUEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": true}}}, "peers_from": {"ref1": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}, "rs1": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}}, "tracker_view": {"192.168.148.4": {"announces": 1, "compact": [true], "events": ["started"], "max_returned": 0, "protos": ["http"]}, "192.168.148.5": {"announces": 2, "compact": [true], "events": ["started", "completed"], "max_returned": 1, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["TE", "TKE", "TDE"], "is_utp": true}, "seeder_view": {"flags": ["TEI", "T?EI", "TUEI"], "is_utp": true}}}
+00:00:48 transport ref2>rs2 both/both: rs2 complete in 30.97s
+00:00:50 EVIDENCE transport ref2>rs2 both/both :: {"from_seeders": {"rs2": {"ref2": 262144}}, "peers": {"ref2": {"192.168.148.2": {"enc": true, "first_s": 21.83, "flags": ["TEI", "T?EI", "TUEI"], "incoming": true, "to_client": 0, "to_peer": 262352, "utp": true}}, "rs2": {"192.168.148.3": {"enc": true, "first_s": 21.83, "flags": ["TE", "TdE", "TDE"], "incoming": false, "to_client": 262144, "to_peer": 0, "utp": true}}}, "peers_from": {"ref2": {"from_cache": 0, "from_dht": 0, "from_incoming": 1, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 0}, "rs2": {"from_cache": 0, "from_dht": 0, "from_incoming": 0, "from_lpd": 0, "from_ltep": 0, "from_pex": 0, "from_tracker": 1}}, "tracker_view": {"192.168.148.2": {"announces": 3, "compact": [true], "events": ["started", "none", "completed"], "max_returned": 1, "protos": ["http"]}, "192.168.148.3": {"announces": 3, "compact": [true], "events": ["stopped", "started", "none"], "max_returned": 0, "protos": ["http"]}}, "transport": {"leecher_view": {"flags": ["TE", "TdE", "TDE"], "is_utp": true}, "seeder_view": {"flags": ["TEI", "T?EI", "TUEI"], "is_utp": true}}}
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport rs1>ref1 tcp/tcp bytes=262144 seeders=rs1 leecher=ref1 secs=10.72 first_byte_s=10.31 xfer_s=0.41 mib_per_s=0.02 xfer_mib_per_s=0.62
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport ref2>rs2 tcp/tcp bytes=262144 seeders=ref2 leecher=rs2 secs=10.31 first_byte_s=10.31 xfer_s=0.00 mib_per_s=0.02 xfer_mib_per_s=None
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport rs1>ref1 tcp/both bytes=262144 seeders=rs1 leecher=ref1 secs=50.91 first_byte_s=50.51 xfer_s=0.40 mib_per_s=0.0 xfer_mib_per_s=0.62
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport ref2>rs2 tcp/both bytes=262144 seeders=ref2 leecher=rs2 secs=30.86 first_byte_s=30.66 xfer_s=0.20 mib_per_s=0.01 xfer_mib_per_s=1.23
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport rs1>ref1 utp/tcp bytes=262144 seeders=rs1 leecher=ref1 secs=10.92 first_byte_s=10.52 xfer_s=0.40 mib_per_s=0.02 xfer_mib_per_s=0.62
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport ref2>rs2 utp/tcp bytes=262144 seeders=ref2 leecher=rs2 secs=10.93 first_byte_s=10.72 xfer_s=0.20 mib_per_s=0.02 xfer_mib_per_s=1.23
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport rs1>ref1 utp/utp bytes=262144 seeders=rs1 leecher=ref1 secs=10.91 first_byte_s=10.51 xfer_s=0.40 mib_per_s=0.02 xfer_mib_per_s=0.62
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport ref2>rs2 utp/utp bytes=262144 seeders=ref2 leecher=rs2 secs=11.12 first_byte_s=10.91 xfer_s=0.20 mib_per_s=0.02 xfer_mib_per_s=1.24
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport rs1>ref1 utp/both bytes=262144 seeders=rs1 leecher=ref1 secs=31.06 first_byte_s=30.66 xfer_s=0.40 mib_per_s=0.01 xfer_mib_per_s=0.62
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport ref2>rs2 utp/both bytes=262144 seeders=ref2 leecher=rs2 secs=10.81 first_byte_s=10.81 xfer_s=0.00 mib_per_s=0.02 xfer_mib_per_s=None
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport rs1>ref1 both/tcp bytes=262144 seeders=rs1 leecher=ref1 secs=10.91 first_byte_s=10.50 xfer_s=0.40 mib_per_s=0.02 xfer_mib_per_s=0.62
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport ref2>rs2 both/tcp bytes=262144 seeders=ref2 leecher=rs2 secs=10.70 first_byte_s=10.70 xfer_s=0.00 mib_per_s=0.02 xfer_mib_per_s=None
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport rs1>ref1 both/utp bytes=262144 seeders=rs1 leecher=ref1 secs=10.90 first_byte_s=10.50 xfer_s=0.40 mib_per_s=0.02 xfer_mib_per_s=0.62
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport ref2>rs2 both/utp bytes=262144 seeders=ref2 leecher=rs2 secs=10.71 first_byte_s=10.51 xfer_s=0.20 mib_per_s=0.02 xfer_mib_per_s=1.24
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport rs1>ref1 both/both bytes=262144 seeders=rs1 leecher=ref1 secs=10.90 first_byte_s=10.50 xfer_s=0.40 mib_per_s=0.02 xfer_mib_per_s=0.62
+00:00:50 TIMING scenario=u7-transport-mixed payload=transport ref2>rs2 both/both bytes=262144 seeders=ref2 leecher=rs2 secs=30.97 first_byte_s=30.97 xfer_s=0.00 mib_per_s=0.01 xfer_mib_per_s=None
+00:00:50 RESULT scenario=u7-transport-mixed status=PASS rounds=18 passed=18 duration=229.3s
+# ---- container states (service status exit-code oom-killed restart-count finished-at)
+tracker running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+# ---- logs tracker
+23:56:58.640 tracker listening on tcp+udp 6969 config={"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+23:57:00.897 ADMIN config {"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": "192.168.148.4:;192.168.148.3:"}
+23:57:01.255 SCRAPE proto=http torrents=1 9e5d3d64d342:s0/c0/l0
+23:57:01.256 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:57:01.286 SCRAPE proto=http torrents=1 ab77c66fa1b5:s0/c0/l0
+23:57:01.289 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:57:01.760 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:57:01.762 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:57:10.164 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c0/l1
+23:57:10.261 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c0/l1
+23:57:12.660 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:57:12.762 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:57:13.161 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:57:13.162 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:57:13.164 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:57:13.287 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:57:13.556 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:57:13.563 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+23:57:13.686 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:57:14.162 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:57:20.163 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c1/l1
+23:57:20.167 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c1/l1
+23:57:20.263 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c1/l1
+23:57:20.291 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c1/l1
+23:57:33.193 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:57:33.196 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:57:33.285 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:57:34.261 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:57:53.160 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:57:53.255 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:57:53.389 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:57:54.262 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:58:03.661 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=262144 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:58:03.788 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:58:04.157 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+23:58:04.186 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:58:04.362 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=262144 up=0 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:58:04.366 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+23:58:04.557 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:58:04.562 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:58:10.157 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c1/l1
+23:58:10.162 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c1/l1
+23:58:10.262 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c1/l1
+23:58:10.287 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c1/l1
+23:58:24.158 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:58:24.160 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:58:24.261 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:58:24.286 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:58:36.263 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:58:36.661 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:58:36.887 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:58:44.157 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:58:44.298 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:58:55.761 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:58:56.166 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:58:56.258 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:58:56.387 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:58:56.658 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:58:56.662 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:58:56.762 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:59:00.161 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c2/l1
+23:59:00.258 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c2/l1
+23:59:00.264 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c2/l1
+23:59:00.288 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c2/l1
+23:59:07.763 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:59:08.157 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:59:08.162 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:59:08.164 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:59:08.561 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:59:08.786 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:59:08.790 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:59:09.059 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:59:09.060 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:59:09.764 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:59:10.056 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c3/l1
+23:59:10.063 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c3/l1
+23:59:10.162 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c3/l1
+23:59:10.388 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c3/l1
+23:59:20.160 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:59:20.662 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:59:20.761 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:59:20.785 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:59:21.157 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:59:21.162 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:59:21.163 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+23:59:21.186 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:59:21.557 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:59:21.560 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:59:30.262 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c4/l1
+23:59:30.263 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c4/l1
+23:59:30.266 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c4/l1
+23:59:30.384 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c4/l1
+23:59:33.170 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:59:33.573 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:59:33.798 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:59:41.157 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+23:59:41.271 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:59:52.278 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+23:59:52.657 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:59:52.664 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:59:53.056 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:59:53.286 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:59:53.661 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:59:53.664 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+00:00:00.162 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c5/l1
+00:00:00.262 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c5/l1
+00:00:00.264 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c5/l1
+00:00:00.285 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c5/l1
+00:00:04.761 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+00:00:05.155 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+00:00:05.160 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+00:00:05.260 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+00:00:05.656 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+00:00:05.661 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+00:00:05.790 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+00:00:05.791 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+00:00:06.061 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+00:00:06.162 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+00:00:10.256 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c6/l1
+00:00:10.261 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c6/l1
+00:00:10.287 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c6/l1
+00:00:10.362 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c6/l1
+00:00:17.161 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+00:00:17.261 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+00:00:17.561 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+00:00:17.667 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+00:00:17.669 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+00:00:17.791 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+00:00:18.060 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+00:00:18.064 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=0 leechers=1
+00:00:18.187 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+00:00:18.662 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=started left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+00:00:20.158 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c7/l1
+00:00:20.162 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c7/l1
+00:00:20.264 SCRAPE proto=http torrents=1 9e5d3d64d342:s1/c7/l1
+00:00:20.386 SCRAPE proto=http torrents=1 ab77c66fa1b5:s1/c7/l1
+00:00:29.762 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+00:00:30.158 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.4:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+00:00:30.164 ANNOUNCE proto=http ih=9e5d3d64d342 peer=192.168.148.5:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+00:00:38.161 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=none left=262144 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+00:00:38.287 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=none left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=1
+00:00:49.662 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=completed left=0 up=0 down=262144 numwant=80 compact=True -> peers=1 seeders=2 leechers=0
+00:00:50.080 ADMIN config {"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+00:00:50.161 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.2:51413 id=-TR4140- event=stopped left=0 up=0 down=262144 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+00:00:50.391 ANNOUNCE proto=http ih=ab77c66fa1b5 peer=192.168.148.3:51413 id=-TR4140- event=stopped left=0 up=262352 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+# ---- logs ref1
+default route via tracker (192.168.148.6) installed
+[2026-11-19T23:56:58.688+0000] inf ip-cache.cc:385 Cached IPv4 source address 192.168.148.5 (ip-cache.cc:385)
+[2026-11-19T23:56:58.688+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-19T23:56:58.688+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-19T23:56:58.688+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-19T23:56:58.688+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-19T23:56:58.688+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-19T23:56:58.688+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-19T23:56:58.688+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-19T23:56:58.688+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-19T23:56:58.688+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-19T23:56:58.688+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-19T23:56:58.688+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-19T23:56:58.689+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-19T23:57:00.808+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-19T23:57:00.808+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-19T23:57:12.902+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:57:12.902+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:58:03.833+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:58:03.833+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:58:55.842+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:58:55.842+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:59:07.845+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:59:07.845+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:59:20.837+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:59:20.837+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:59:52.462+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:59:52.462+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T00:00:04.951+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-20T00:00:04.951+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T00:00:17.471+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-20T00:00:17.471+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T00:00:29.973+0000] inf enc_a.bin Removing torrent (torrent.cc:800)
+[2026-11-20T00:00:29.973+0000] inf enc_a.bin Pausing torrent (torrent.cc:712)
+# ---- logs ref2
+default route via tracker (192.168.148.6) installed
+[2026-11-19T23:56:58.684+0000] inf ip-cache.cc:385 Cached IPv4 source address 192.168.148.3 (ip-cache.cc:385)
+[2026-11-19T23:56:58.684+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-19T23:56:58.684+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-19T23:56:58.684+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-19T23:56:58.684+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-19T23:56:58.684+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-19T23:56:58.684+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-19T23:56:58.684+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-19T23:56:58.684+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-19T23:56:58.684+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-19T23:56:58.684+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-19T23:56:58.684+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-19T23:56:58.684+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-19T23:57:00.808+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-19T23:57:00.808+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-19T23:57:12.752+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:57:12.752+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:58:03.335+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:58:03.335+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:58:36.282+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:58:36.282+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:59:08.351+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:59:08.351+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:59:20.290+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:59:20.290+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+[2026-11-19T23:59:33.228+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-19T23:59:33.228+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T00:00:05.246+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-20T00:00:05.246+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T00:00:17.285+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-20T00:00:17.285+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+[2026-11-20T00:00:49.777+0000] inf enc_b.bin Removing torrent (torrent.cc:800)
+[2026-11-20T00:00:49.777+0000] inf enc_b.bin Pausing torrent (torrent.cc:712)
+# ---- logs rs1
+default route via tracker (192.168.148.6) installed
+[2026-11-19T23:56:58.556+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-19T23:56:58.556+0000] inf ip_cache.rs:952 Cached IPv4 source address 192.168.148.4 (ip_cache.rs:952)
+[2026-11-19T23:56:58.570+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-19T23:56:58.570+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-19T23:56:58.570+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-19T23:56:58.570+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-19T23:56:58.570+0000] inf rpc_server.rs:2478 Added '127.0.0.1' to host whitelist (rpc_server.rs:2478)
+[2026-11-19T23:56:58.570+0000] inf rpc_server.rs:2478 Added '::1' to host whitelist (rpc_server.rs:2478)
+[2026-11-19T23:56:58.571+0000] inf rpc_server.rs:2759 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2759)
+[2026-11-19T23:56:58.571+0000] WRN rpc_server.rs:2785 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2785)
+[2026-11-19T23:56:58.571+0000] inf rpc_server.rs:2370 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2370)
+[2026-11-19T23:56:58.571+0000] inf daemon.rs:1770 Loading settings from '/cfg' (daemon.rs:1770)
+[2026-11-19T23:56:58.571+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-19T23:57:00.809+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-19T23:57:00.809+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-19T23:57:12.902+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:57:12.902+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:58:03.832+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:58:03.832+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:58:55.841+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:58:55.841+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:59:07.843+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:59:07.843+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:59:20.836+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:59:20.836+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:59:52.461+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:59:52.461+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T00:00:04.951+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T00:00:04.951+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T00:00:17.470+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T00:00:17.470+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T00:00:29.972+0000] inf enc_a.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T00:00:29.972+0000] inf enc_a.bin Pausing torrent (torrent.rs:4396)
+# ---- logs rs2
+default route via tracker (192.168.148.6) installed
+[2026-11-19T23:56:58.559+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-19T23:56:58.559+0000] inf ip_cache.rs:952 Cached IPv4 source address 192.168.148.2 (ip_cache.rs:952)
+[2026-11-19T23:56:58.567+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4568)
+[2026-11-19T23:56:58.567+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:51413 (session.rs:4568)
+[2026-11-19T23:56:58.567+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-19T23:56:58.567+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-19T23:56:58.567+0000] inf rpc_server.rs:2478 Added '127.0.0.1' to host whitelist (rpc_server.rs:2478)
+[2026-11-19T23:56:58.567+0000] inf rpc_server.rs:2478 Added '::1' to host whitelist (rpc_server.rs:2478)
+[2026-11-19T23:56:58.567+0000] inf rpc_server.rs:2759 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2759)
+[2026-11-19T23:56:58.567+0000] WRN rpc_server.rs:2785 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2785)
+[2026-11-19T23:56:58.567+0000] inf rpc_server.rs:2370 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2370)
+[2026-11-19T23:56:58.567+0000] inf daemon.rs:1770 Loading settings from '/cfg' (daemon.rs:1770)
+[2026-11-19T23:56:58.567+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-19T23:57:00.809+0000] inf tr_udp.rs:413 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:413)
+[2026-11-19T23:57:00.809+0000] inf tr_udp.rs:492 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:492)
+[2026-11-19T23:57:12.754+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:57:12.754+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:58:03.336+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:58:03.336+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:58:36.283+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:58:36.283+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:59:08.352+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:59:08.352+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:59:20.290+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:59:20.290+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)
+[2026-11-19T23:59:33.230+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-19T23:59:33.230+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T00:00:05.246+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T00:00:05.246+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T00:00:17.286+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T00:00:17.286+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)
+[2026-11-20T00:00:49.778+0000] inf enc_b.bin Removing torrent (torrent.rs:4567)
+[2026-11-20T00:00:49.778+0000] inf enc_b.bin Pausing torrent (torrent.rs:4396)

@@ -1,0 +1,23 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 1 test
+test tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl ... FAILED
+
+failures:
+
+---- tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl stdout ----
+
+thread 'tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl' (17) panicked at crates/libtransmission/src/tests/rw10_webseed_golden.rs:435:9:
+assertion `left == right` failed: [Rej(0), Rej(1), Sent { begin: 0, len: 32768 }]
+  left: [Rej(0), Rej(1), Sent { begin: 0, len: 32768 }]
+ right: [Sent { begin: 0, len: 32768 }, Rej(0), Rej(1)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw10_webseed_golden::SessionTest_rw10WebseedRequestBlocksDefersTheInlineFailureOfABadUrl
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1299 filtered out; finished in 0.97s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

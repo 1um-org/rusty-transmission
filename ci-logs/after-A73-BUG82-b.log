@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 1 test
+test tests::bug82_regress::SessionTest_bug82BadWebseedUrlLeavesTheBlocksRequestableAgain ... FAILED
+
+failures:
+
+---- tests::bug82_regress::SessionTest_bug82BadWebseedUrlLeavesTheBlocksRequestableAgain stdout ----
+
+thread 'tests::bug82_regress::SessionTest_bug82BadWebseedUrlLeavesTheBlocksRequestableAgain' (17) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/bug82_regress.rs:86: Failure
+Expected: (1usize) == (torr(tor).webseed_count()), actual: 1 vs 0
+
+crates/libtransmission/src/tests/bug82_regress.rs:131: Failure
+Expected: (blocks) == (best), actual: 4 vs 0
+
+[  FAILED  ] SessionTest.bug82BadWebseedUrlLeavesTheBlocksRequestableAgain (2 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bug82_regress::SessionTest_bug82BadWebseedUrlLeavesTheBlocksRequestableAgain
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1299 filtered out; finished in 15.15s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
