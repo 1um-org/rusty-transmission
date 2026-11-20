@@ -942,82 +942,6 @@ fn cstr_view(b: &[u8]) -> &[u8] {
     }
 }
 
-/// Port of wildmat.c `DoMatch` (Rich $alz): returns 1 (match), 0 (no match) or -1 (ABORT).
-/// `text` and `p` are NUL-free views; reading past their end yields NUL, exactly as the C
-/// string would, so malformed patterns ("foo[a-", trailing '\\') end the scan instead of
-/// reading out of bounds. `char` signedness follows the target (`c_char`) for range compares.
-fn wildmat_do_match(text: &[u8], mut t: usize, p: &[u8], mut i: usize) -> i32 {
-    const ABORT: i32 = -1;
-    let at = |s: &[u8], k: usize| -> u8 { s.get(k).copied().unwrap_or(0) };
-    let ci = |b: u8| -> i32 { b as c_char as i32 };
-    while at(p, i) != 0 {
-        if at(text, t) == 0 && at(p, i) != b'*' {
-            return ABORT;
-        }
-        match at(p, i) {
-            b'?' => {}
-            b'*' => {
-                i += 1;
-                while at(p, i) == b'*' {
-                    i += 1;
-                }
-                if at(p, i) == 0 {
-                    return 1;
-                }
-                while at(text, t) != 0 {
-                    let matched = wildmat_do_match(text, t, p, i);
-                    t += 1;
-                    if matched != 0 {
-                        return matched;
-                    }
-                }
-                return ABORT;
-            }
-            b'[' => {
-                let reverse = at(p, i + 1) == b'^';
-                if reverse {
-                    i += 1;
-                }
-                let mut last: i32 = 0o400;
-                let mut matched = false;
-                loop {
-                    i += 1;
-                    if at(p, i) == 0 || at(p, i) == b']' {
-                        break;
-                    }
-                    let hit = if at(p, i) == b'-' {
-                        i += 1;
-                        ci(at(text, t)) <= ci(at(p, i)) && ci(at(text, t)) >= last
-                    } else {
-                        at(text, t) == at(p, i)
-                    };
-                    if hit {
-                        matched = true;
-                    }
-                    last = ci(at(p, i));
-                }
-                if matched == reverse {
-                    return 0;
-                }
-            }
-            c => {
-                // '\\' is a literal match with the following character
-                let lit = if c == b'\\' {
-                    i += 1;
-                    at(p, i)
-                } else {
-                    c
-                };
-                if at(text, t) != lit {
-                    return 0;
-                }
-            }
-        }
-        t += 1;
-        i += 1;
-    }
-    return (at(text, t) == 0) as i32;
-}
 
 //| /* User-level routine. returns whether or not 'text' and 'pattern' matched */
 //| bool tr_wildmat(char const* text, char const* pattern)
@@ -2076,6 +2000,224 @@ return Some(val);
 //|
 //| template std::optional<double> tr_num_parse(std::string_view sv, std::string_view* remainder);
 // [no-equivalent: explicit template instantiation]
+// PORT-02a (D-695, D-697): the wildmat port in the 1:1 form. The two sections below hold wildmat.h and wildmat.c complete;
+// `//|` lines are the C lines, the Rust line follows its C line. The wrapper `tr_wildmat` stays in the utils.cc section above.
+// Code is unchanged from its earlier place above the wrapper; only comments were added (docs/audit/batches/P02/A78-P02a-note.md).
+//@ upstream: third-party/wildmat/wildmat.h
+//| #pragma once
+//|
+//| #ifdef __cplusplus
+//| extern "C" {
+//| #endif
+//|
+//| int
+//| DoMatch (const char * text, const char * p);
+//|
+//| #ifdef __cplusplus
+//| }
+//| #endif
+// [no-equivalent: header declaration of DoMatch; the Rust fn `wildmat_do_match` below is its definition (private, Rust-typed), no header needed]
+//@ upstream: third-party/wildmat/wildmat.c
+//| /* $XConsortium: wildmat.c,v 1.2 94/04/13 18:40:59 rws Exp $ */
+//| /*
+//| **
+//| **  Do shell-style pattern matching for ?, \, [], and * characters.
+//| **  Might not be robust in face of malformed patterns; e.g., "foo[a-"
+//| **  could cause a segmentation violation. It is 8bit clean.
+//| **
+//| **  Written by Rich $alz, mirror!rs, Wed Nov 26 19:03:17 EST 1986.
+//| **  Rich $alz is now <rsalz@bbn.com>.
+//| **  April, 1991:  Replaced mutually-recursive calls with in-line code
+//| **  for the star character.
+//| **
+//| **  Special thanks to Lars Mathiesen <thorinn@diku.dk> for the ABORT code.
+//| **  This can greatly speed up failing wildcard patterns. For example:
+//| **	pattern: -*-*-*-*-*-*-12-*-*-*-m-*-*-*
+//| **	text 1:	 -adobe-courier-bold-o-normal--12-120-75-75-m-70-iso8859-1
+//| **	text 2:	 -adobe-courier-bold-o-normal--12-120-75-75-X-70-iso8859-1
+//| **  Text 1 matches with 51 calls, while text 2 fails with 54 calls. Without
+//| **  the ABORT, then it takes 22310 calls to fail. Ugh. The following
+//| **  explanation is from Lars:
+//| **  The precondition that must be fulfilled is that DoMatch will consume
+//| **  at least one character in text. This is true if *p is neither '*' nor
+//| **  '\0'.)  The last return has ABORT instead of false to avoid quadratic
+//| **  behaviour in cases like pattern "*a*b*c*d" with text "abcxxxxx". With
+//| **  false, each star-loop has to run to the end of the text; with ABORT
+//| **  only the last one does.
+//| **
+//| **  Once the control of one instance of DoMatch enters the star-loop, that
+//| **  instance will return either true or ABORT, and any calling instance
+//| **  will therefore return immediately after (without calling recursively
+//| **  again). In effect, only one star-loop is ever active. It would be
+//| **  possible to modify the code to maintain this context explicitly,
+//| **  eliminating all recursive calls at the cost of some complication and
+//| **  loss of clarity (and the ABORT stuff seems to be unclear enough by
+//| **  itself). I think it would be unwise to try to get this into a
+//| **  released version unless you have a good test data base to try it out
+//| **  on.
+//| */
+//|
+// [no-equivalent: file header and algorithm notes above are C comments; the doc comment below describes the Rust port]
+//| #include "wildmat.h"
+//| #include <stdbool.h>
+// [no-equivalent: #include of wildmat.h and stdbool.h, Rust needs neither (bool and `use crate::*` are in scope)]
+//|
+//| #define ABORT -1
+//|
+//|     /* What character marks an inverted character class? */
+//| #define NEGATE_CLASS		'^'
+//|     /* Is "*" a common pattern? */
+//| #define OPTIMIZE_JUST_STAR
+//|     /* Do tar (1) matching rules, which ignore a trailing slash? */
+//| #undef MATCH_TAR_PATTERN
+    // [no-equivalent: NEGATE_CLASS, OPTIMIZE_JUST_STAR and MATCH_TAR_PATTERN are macros; Rust writes b'^' inline, the star shortcut is the `pattern == b"*"` test in tr_wildmat, MATCH_TAR_PATTERN is #undef so its code is dropped (see the end of the function)]
+//|
+//|
+//| /*
+//| **  Match text and p, return true, false, or ABORT.
+//| */
+/// Port of wildmat.c `DoMatch` (Rich $alz): returns 1 (match), 0 (no match) or -1 (ABORT).
+/// `text` and `p` are NUL-free views; reading past their end yields NUL, exactly as the C
+/// string would, so malformed patterns ("foo[a-", trailing '\\') end the scan instead of
+/// reading out of bounds. `char` signedness follows the target (`c_char`) for range compares.
+//| int
+//| DoMatch (const char * text, const char * p)
+//| {
+// [C: the C `(const char* text, const char* p)` become a NUL-free slice plus an index each (`t`, `i`), because Rust has no pointer arithmetic on slices]
+fn wildmat_do_match(text: &[u8], mut t: usize, p: &[u8], mut i: usize) -> i32 {
+    // [C: `#define ABORT -1` (line 43) is a local const, the `int` result of true/false/ABORT is i32 1/0/-1 with the same values]
+    const ABORT: i32 = -1;
+    // [no-equivalent: Rust helpers for the C `*text`/`*p` reads (NUL past the end) and the `char` conversion for the range compares]
+    let at = |s: &[u8], k: usize| -> u8 { s.get(k).copied().unwrap_or(0) };
+    let ci = |b: u8| -> i32 { b as c_char as i32 };
+//|     register int	last;
+//|     register int	matched;
+//|     register int	reverse;
+//|
+    // [no-equivalent: `last`, `matched` and `reverse` are declared at their first use below (Rust declares at the use site)]
+//|     for (; *p; text++, p++) {
+    // [C: `for (; *p; text++, p++)` is a while loop; the two increments are the last two lines of the loop body]
+    while at(p, i) != 0 {
+//| 	if (*text == '\0' && *p != '*')
+//| 	    return ABORT;
+        if at(text, t) == 0 && at(p, i) != b'*' {
+            return ABORT;
+        }
+//| 	switch (*p) {
+        match at(p, i) {
+//| 	case '\\':
+//| 	    /* Literal match with following character. */
+//| 	    p++;
+//| 	    /* FALLTHROUGH */
+//| 	default:
+//| 	    if (*text != *p)
+//| 		return false;
+//| 	    continue;
+            // [C lines 67-74 (case '\\', default): the Rust arm is the catch-all `c =>` after the '[' arm below, because a catch-all must come last in a Rust match]
+//| 	case '?':
+//| 	    /* Match anything. */
+//| 	    continue;
+            b'?' => {}
+//| 	case '*':
+//| 	    while (*++p == '*')
+            b'*' => {
+                i += 1;
+                while at(p, i) == b'*' {
+//| 		/* Consecutive stars act just like one. */
+//| 		continue;
+                    i += 1;
+                }
+//| 	    if (*p == '\0')
+//| 		/* Trailing star matches everything. */
+//| 		return true;
+                if at(p, i) == 0 {
+                    return 1;
+                }
+//| 	    while (*text)
+//| 		if ((matched = DoMatch (text++, p)) != false)
+//| 		    return matched;
+                while at(text, t) != 0 {
+                    let matched = wildmat_do_match(text, t, p, i);
+                    t += 1;
+                    if matched != 0 {
+                        return matched;
+                    }
+                }
+//| 	    return ABORT;
+                return ABORT;
+            }
+//| 	case '[':
+//| 	    reverse = p[1] == NEGATE_CLASS ? true : false;
+            b'[' => {
+                let reverse = at(p, i + 1) == b'^';
+//| 	    if (reverse)
+//| 		/* Inverted character class. */
+//| 		p++;
+                if reverse {
+                    i += 1;
+                }
+//| 	    for (last = 0400, matched = false; *++p && *p != ']'; last = *p)
+                let mut last: i32 = 0o400;
+                let mut matched = false;
+                loop {
+                    i += 1;
+                    if at(p, i) == 0 || at(p, i) == b']' {
+                        break;
+                    }
+//| 		/* This next line requires a good C compiler. */
+//| 		if (*p == '-' ? *text <= *++p && *text >= last : *text == *p)
+                    let hit = if at(p, i) == b'-' {
+                        i += 1;
+                        ci(at(text, t)) <= ci(at(p, i)) && ci(at(text, t)) >= last
+                    } else {
+                        at(text, t) == at(p, i)
+                    };
+//| 		    matched = true;
+                    if hit {
+                        matched = true;
+                    }
+                    // [C: the for-loop's `last = *p` step]
+                    last = ci(at(p, i));
+                }
+//| 	    if (matched == reverse)
+//| 		return false;
+                if matched == reverse {
+                    return 0;
+                }
+//| 	    continue;
+                // [C: `continue` is the fall-out of this arm to the loop increment below]
+            }
+            // [C lines 67-74 above: case '\\' and default]
+            c => {
+                // '\\' is a literal match with the following character
+                let lit = if c == b'\\' {
+                    i += 1;
+                    at(p, i)
+                } else {
+                    c
+                };
+                if at(text, t) != lit {
+                    return 0;
+                }
+                // [C: `continue` is the fall-out of this arm to the loop increment below]
+            }
+//| 	}
+        }
+        // [C: the for-loop's `text++, p++` step]
+        t += 1;
+        i += 1;
+//|     }
+//|
+    }
+//| #ifdef	MATCH_TAR_PATTERN
+//|     if (*text == '/')
+//| 	return true;
+//| #endif	/* MATCH_TAR_ATTERN */
+    // [no-equivalent: MATCH_TAR_PATTERN is #undef, so the C compiler drops the four lines above; the Rust port has no counterpart]
+//|     return *text == '\0';
+    return (at(text, t) == 0) as i32;
+//| }
+}
 
 // P6 U-D: regression test for UB-utils-004 (docs/phase6/ud.md). Not translated.
 #[cfg(test)]
