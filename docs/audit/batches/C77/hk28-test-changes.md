@@ -11,3 +11,13 @@ No test removed, no test renamed, no assertion touched. Line numbers are in the 
 | 351 (new, was 344) | `let _ = (&ours).read_to_end(&mut out)` unchanged text, now appends to the `out` filled during the wait | the final drain after the drop still returns everything the peer wrote, in order |
 
 Calls without a post step (`Rw13aAct::None`) skip the whole block: their timing is unchanged (900 ms sleep, drop, drain). Callers with a post step: rw13a_send_ut_pex_bytes, rw13a_send_ut_metadata_data_and_reject_bytes (2 calls), rw13a_send_ut_metadata_request_and_reject_bytes (first call), rw13b_ut_pex_sent_on_receipt_of_handshake, rw13b_cancel_block_request_event_and_bytes, rw13b_request_blocks_and_timeout_events_and_bytes; each sends at least one message in its post step.
+
+## Review fix (commit "HK-28: drain before the post step on the session thread (review)")
+
+Assertions byte-identical, names kept.
+
+| Line(s) | Change | Reason |
+|---|---|---|
+| 310-313 (old, removed) | off-thread `read_to_end(&mut out)` and `let before = out.len()` before `run_for_torrent` | a bandwidth pulse between this drain and the post step could flush an earlier queued message (e.g. the on-receipt ut_pex in rw13a_send_ut_pex_bytes / rw13b_ut_pex_sent_on_receipt_of_handshake) and satisfy the wait before the post step's message |
+| 309-327 (new) | `let ours2 = ours.try_clone().unwrap()`; channel is `mpsc::channel::<Vec<u8>>()`; inside the post closure `read_to_end(&ours2, &mut early)` immediately before `rw13a_act(post, ..)`; `ptx.send(early)` | the drain now happens on the session thread right before the post step, so no pulse can run between drain and post step |
+| after `prx.recv_timeout` (new) | `out.extend(early)`; `let before = out.len()` | bytes drained before the post step are kept in order in `out`; `before` is the length right before the post step. The `waitFor(.. out.len() > before ..)` line (2000 ms, HK-22 scaled) is unchanged |

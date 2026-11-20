@@ -308,20 +308,24 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
     std::thread::sleep(std::time::Duration::from_millis(900));
     if !matches!(post, Rw13aAct::None) {
         // the post step runs on the session thread; its bytes are flushed by the event loop before the peer is dropped
-        // HK-28: the bytes that arrived before the post step; the post step's message is the first to make out grow past this
-        let _ = (&ours).read_to_end(&mut out);
-        let before = out.len();
-        let (ptx, prx) = mpsc::channel::<()>();
+        // HK-28 (review): the bytes that arrived before the post step are drained on the session thread, immediately before
+        // the post step, so no pulse can flush an earlier queued message between the drain and the post step; the post
+        // step's message is then the first to make out grow past `before`
+        let ours2 = ours.try_clone().unwrap();
+        let (ptx, prx) = mpsc::channel::<Vec<u8>>();
         run_for_torrent(session, tor_id, move |_tor| {
+            let mut early = Vec::new();
+            let _ = (&ours2).read_to_end(&mut early);
             HELD_MSGS.with(|h| {
                 let h = h.borrow();
                 let msgs = h.get(&id).expect("peer msgs parked on the session thread");
                 // SAFETY: msgs is the tr_peerMsgsImpl created above, alive until the drop below, used on the session thread.
                 rw13a_act(post, unsafe { &mut *(msgs.get_unsized() as *mut tr_peerMsgsImpl) });
             });
-            ptx.send(()).unwrap();
+            ptx.send(early).unwrap();
         });
-        prx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("post step ran");
+        out.extend(prx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("post step ran"));
+        let before = out.len();
         // HK-28: a message under 128 bytes leaves only on the next bandwidth pulse (500 ms period), so a fixed 500 ms sleep
         // raced it; wait for the bytes instead (every caller's post step sends a message). The result is not asserted: if
         // nothing arrives within the deadline the callers' assertions on the bytes fail with the contents.

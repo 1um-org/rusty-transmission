@@ -160,6 +160,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Where: `crates/libtransmission/src/tests/peer_msgs_test.rs` helper `bug04_feed_with` (used by the rw13a and rw13b post-step tests). Analysis `target/sched/c77-rw13a-analysis.md`; experiment `C61:ci-logs/C77-rw13a-experiment.log`.
 - Fix: the sleep becomes `waitFor` on "new bytes on our socket end after the post step" with a 2000 ms deadline scaled by TR_TEST_DEADLINE_SCALE (HK-22); not asserted. Assertions byte-identical; list `docs/audit/batches/C77/hk28-test-changes.md`.
 - Evidence: before (old helper, post sleep 450 ms): `ci-logs/C77-hk28-before.log`, 4 failures in 40 runs, all the named test; after (100 serial runs under load, `runs=100 failed=0`; scale 2 one run passes): `ci-logs/C77-hk28-100.log`.
+- Review fix: the `before` drain now runs on the session thread right before the post step (no pulse window); evidence `ci-logs/C77-hk28-100-r2.log`.
 - Status: done in C77.
 
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
