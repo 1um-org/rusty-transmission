@@ -87,25 +87,20 @@ use crate::timer::*;
 //| enum class ReadState : uint8_t
 //| {
 //|     Now,
-impl ReadState {
-    pub const Now: ReadState = ReadState(0);
-}
 //|     Later,
-impl ReadState {
-    pub const Later: ReadState = ReadState(ReadState::Now.0 + 1);
-}
 //|     Break,
-impl ReadState {
-    pub const Break: ReadState = ReadState(ReadState::Later.0 + 1);
-}
 //|     Err
-impl ReadState {
-    pub const Err: ReadState = ReadState(ReadState::Break.0 + 1);
-}
 //| };
-#[repr(transparent)]
+// RS-03: a real enum (was a u8 newtype with associated constants); the variants keep their names and order.
+#[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct ReadState(pub u8);
+pub enum ReadState {
+    #[default]
+    Now,
+    Later,
+    Break,
+    Err,
+}
 //|
 //| enum tr_preferred_transport : uint8_t
 //| {
@@ -248,7 +243,10 @@ self.drain(n_bytes);
 impl tr_peerIo {
     pub fn read_uint8(&mut self, setme: &mut u8) {
 //|         read_bytes(setme, sizeof(uint8_t));
-self.read_bytes(std::slice::from_mut(setme));
+        // the out-parameter form kept for handshake.rs: an empty buffer leaves `setme` as it was
+        if let Some(v) = self.read_u8() {
+            *setme = v;
+        }
 //|     }
     }
 }
@@ -734,7 +732,7 @@ pub struct tr_peerIo {
     pending_events_: i16,
     event_write_: evhelpers::event_unique_ptr,
     event_read_: evhelpers::event_unique_ptr,
-    flush_outbuf_trigger_: Option<Box<dyn Timer>>,
+    flush_outbuf_trigger_: Box<dyn Timer>,
     user_data_: *mut c_void,
     got_error_: tr_peerIo__GotError,
     did_write_: tr_peerIo__DidWrite,
@@ -911,8 +909,9 @@ impl tr_peerIo {
             did_write_: None,
             got_error_: None,
             user_data_: std::ptr::null_mut(),
+            // every TimerMaker (libevent and the test mocks) returns a timer, so the Option of `create` is resolved here, once
             // SAFETY: the caller passes a live session, as upstream.
-            flush_outbuf_trigger_: unsafe { (*session).timerMaker().create() },
+            flush_outbuf_trigger_: unsafe { (*session).timerMaker().create() }.expect("the timer maker returns a timer"),
             event_read_: Default::default(),
             event_write_: Default::default(),
             pending_events_: 0,
@@ -986,7 +985,7 @@ impl tr_peerIo {
                 } }
 //|         });
             });
-            b.flush_outbuf_trigger_.as_mut().unwrap().set_callback(flush_cb);
+            b.flush_outbuf_trigger_.set_callback(flush_cb);
             bandwidth_ptr = b.bandwidth__2();
             b
         });
@@ -1534,7 +1533,6 @@ impl tr_peerIo {
 // [no-equivalent: trailing break; the match arm ends the case]
                 }
 //|         }
-                _ => {}
             }
 //|     }
         }
@@ -1692,45 +1690,29 @@ impl tr_peerIo {
 //|
 //|     if ((event & EV_READ) != 0 && (pending_events_ & EV_READ) == 0)
 //|     {
-        if ((event as i32) & (EV_READ as i32)) != 0 && ((self.pending_events_ as i32) & (EV_READ as i32)) == 0 {
+        self.poll_event(event, EV_READ as i16, true, need_events);
 //|         tr_logAddTraceIo(this, "enabling ready-to-read polling");
-            // [deviation: peer_io.113]
-            tr_logAddTraceIo!(self, b"enabling ready-to-read polling".to_vec());
 //|
 //|         if (need_events)
 //|         {
-            if need_events {
 //|             event_add(event_read_.get(), nullptr);
-                // SAFETY: event_read_ holds the live event created in set_socket(); libevent contract.
-                unsafe { event_add(self.event_read_.get(), std::ptr::null()) };
 //|         }
-            }
 //|
 //|         pending_events_ |= EV_READ;
-            self.pending_events_ = ((self.pending_events_ as i32) | (EV_READ as i32)) as i16;
 //|     }
-        }
 //|
 //|     if ((event & EV_WRITE) != 0 && (pending_events_ & EV_WRITE) == 0)
 //|     {
-        if ((event as i32) & (EV_WRITE as i32)) != 0 && ((self.pending_events_ as i32) & (EV_WRITE as i32)) == 0 {
+        self.poll_event(event, EV_WRITE as i16, true, need_events);
 //|         tr_logAddTraceIo(this, "enabling ready-to-write polling");
-            // [deviation: peer_io.113]
-            tr_logAddTraceIo!(self, b"enabling ready-to-write polling".to_vec());
 //|
 //|         if (need_events)
 //|         {
-            if need_events {
 //|             event_add(event_write_.get(), nullptr);
-                // SAFETY: event_write_ holds the live event created in set_socket(); libevent contract.
-                unsafe { event_add(self.event_write_.get(), std::ptr::null()) };
 //|         }
-            }
 //|
 //|         pending_events_ |= EV_WRITE;
-            self.pending_events_ = ((self.pending_events_ as i32) | (EV_WRITE as i32)) as i16;
 //|     }
-        }
 //| }
     }
 }
@@ -1748,46 +1730,59 @@ impl tr_peerIo {
 //|
 //|     if ((event & EV_READ) != 0 && (pending_events_ & EV_READ) != 0)
 //|     {
-        if ((event as i32) & (EV_READ as i32)) != 0 && ((self.pending_events_ as i32) & (EV_READ as i32)) != 0 {
+        self.poll_event(event, EV_READ as i16, false, need_events);
 //|         tr_logAddTraceIo(this, "disabling ready-to-read polling");
-            // [deviation: peer_io.113]
-            tr_logAddTraceIo!(self, b"disabling ready-to-read polling".to_vec());
 //|
 //|         if (need_events)
 //|         {
-            if need_events {
 //|             event_del(event_read_.get());
-                // SAFETY: event_read_ holds the live event created in set_socket(); libevent contract.
-                unsafe { event_del(self.event_read_.get()) };
 //|         }
-            }
 //|
 //|         pending_events_ &= ~EV_READ;
-            self.pending_events_ = ((self.pending_events_ as i32) & !(EV_READ as i32)) as i16;
 //|     }
-        }
 //|
 //|     if ((event & EV_WRITE) != 0 && (pending_events_ & EV_WRITE) != 0)
 //|     {
-        if ((event as i32) & (EV_WRITE as i32)) != 0 && ((self.pending_events_ as i32) & (EV_WRITE as i32)) != 0 {
+        self.poll_event(event, EV_WRITE as i16, false, need_events);
 //|         tr_logAddTraceIo(this, "disabling ready-to-write polling");
-            // [deviation: peer_io.113]
-            tr_logAddTraceIo!(self, b"disabling ready-to-write polling".to_vec());
 //|
 //|         if (need_events)
 //|         {
-            if need_events {
 //|             event_del(event_write_.get());
-                // SAFETY: event_write_ holds the live event created in set_socket(); libevent contract.
-                unsafe { event_del(self.event_write_.get()) };
 //|         }
-            }
 //|
 //|         pending_events_ &= ~EV_WRITE;
-            self.pending_events_ = ((self.pending_events_ as i32) & !(EV_WRITE as i32)) as i16;
 //|     }
-        }
 //| }
+    }
+}
+// RS-03: the one body of the four read/write enable/disable blocks above. Starts (`enable`) or stops polling for `flag`
+// (EV_READ or EV_WRITE) when `event` names it and the pending state differs, and logs the change.
+impl tr_peerIo {
+    fn poll_event(&mut self, event: i16, flag: i16, enable: bool, need_events: bool) {
+        let is_pending = (self.pending_events_ & flag) != 0;
+        if (event & flag) == 0 || is_pending == enable {
+            return;
+        }
+        let is_read = flag == EV_READ as i16;
+        // [deviation: peer_io.113]
+        tr_logAddTraceIo!(self, bformat!("{} ready-to-{} polling", if enable { "enabling" } else { "disabling" }, if is_read { "read" } else { "write" }));
+        if need_events {
+            let ev = if is_read { self.event_read_.get() } else { self.event_write_.get() };
+            // SAFETY: event_read_ and event_write_ hold the live events created in set_socket(); libevent contract.
+            unsafe {
+                if enable {
+                    event_add(ev, std::ptr::null());
+                } else {
+                    event_del(ev);
+                }
+            }
+        }
+        if enable {
+            self.pending_events_ |= flag;
+        } else {
+            self.pending_events_ &= !flag;
+        }
     }
 }
 //|
@@ -1870,7 +1865,7 @@ impl tr_peerIo {
 impl tr_peerIo {
     fn flush_outbuf_soon(&mut self) {
 //|     flush_outbuf_trigger_->start_single_shot(std::chrono::milliseconds::zero());
-        self.flush_outbuf_trigger_.as_mut().unwrap().start_single_shot(milliseconds::zero());
+        self.flush_outbuf_trigger_.start_single_shot(milliseconds::zero());
 //| }
     }
 }
@@ -1986,19 +1981,40 @@ impl tr_peerIo {
 //| }
     }
 }
+// RS-03: the Option forms of read_uint8/16/32 (network byte order). `None` and nothing consumed when fewer than N bytes are buffered
+// (the callers all check read_buffer_size() first, so this is the guarded path of the C++).
+impl tr_peerIo {
+    fn read_be<const N: usize>(&mut self) -> Option<[u8; N]> {
+        if self.read_buffer_size() < N {
+            return None;
+        }
+        let mut raw = [0u8; N];
+        self.read_bytes(&mut raw);
+        Some(raw)
+    }
+    pub fn read_u8(&mut self) -> Option<u8> {
+        self.read_be::<1>().map(|b| b[0])
+    }
+    pub fn read_u16(&mut self) -> Option<u16> {
+        self.read_be::<2>().map(u16::from_be_bytes)
+    }
+    pub fn read_u32(&mut self) -> Option<u32> {
+        self.read_be::<4>().map(u32::from_be_bytes)
+    }
+}
 //|
 //| void tr_peerIo::read_uint16(uint16_t* setme)
 //| {
 impl tr_peerIo {
     pub fn read_uint16(&mut self, setme: &mut u16) {
 //|     auto tmp = uint16_t{};
-        let mut tmp: u16 = 0;
+        let tmp = self.read_u16();
 //|     read_bytes(&tmp, sizeof(tmp));
-        let mut raw = tmp.to_ne_bytes();
-        self.read_bytes(&mut raw);
-        tmp = u16::from_ne_bytes(raw);
 //|     *setme = ntohs(tmp);
-        *setme = libc::ntohs(tmp);
+        // the out-parameter form kept for handshake.rs: a short buffer leaves `setme` as it was and consumes nothing
+        if let Some(v) = tmp {
+            *setme = v;
+        }
 //| }
     }
 }
@@ -2008,13 +2024,13 @@ impl tr_peerIo {
 impl tr_peerIo {
     pub fn read_uint32(&mut self, setme: &mut u32) {
 //|     auto tmp = uint32_t{};
-        let mut tmp: u32 = 0;
+        let tmp = self.read_u32();
 //|     read_bytes(&tmp, sizeof(tmp));
-        let mut raw = tmp.to_ne_bytes();
-        self.read_bytes(&mut raw);
-        tmp = u32::from_ne_bytes(raw);
 //|     *setme = ntohl(tmp);
-        *setme = libc::ntohl(tmp);
+        // the out-parameter form kept for handshake.rs: a short buffer leaves `setme` as it was and consumes nothing
+        if let Some(v) = tmp {
+            *setme = v;
+        }
 //| }
     }
 }

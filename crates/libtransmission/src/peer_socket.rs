@@ -239,21 +239,27 @@ impl tr_peer_socket__handle {
 //|     enum class Type : uint8_t
 //|     {
 //|         None,
-impl tr_peer_socket__Type {
-    pub const None: tr_peer_socket__Type = tr_peer_socket__Type(0);
-}
 //|         TCP,
-impl tr_peer_socket__Type {
-    pub const TCP: tr_peer_socket__Type = tr_peer_socket__Type(tr_peer_socket__Type::None.0 + 1);
-}
 //|         UTP
-impl tr_peer_socket__Type {
-    pub const UTP: tr_peer_socket__Type = tr_peer_socket__Type(tr_peer_socket__Type::TCP.0 + 1);
-}
 //|     };
-#[repr(transparent)]
+// RS-03: a real enum (the `Type` of the C++ is not stored: `tr_peer_socket__handle` carries the kind); `socket_type()` reports it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct tr_peer_socket__Type(pub u8);
+pub enum tr_peer_socket__Type {
+    #[default]
+    None,
+    Tcp,
+    Utp,
+}
+impl tr_peer_socket__handle {
+    /// The kind of this handle.
+    pub fn socket_type(&self) -> tr_peer_socket__Type {
+        match self {
+            Self::None => tr_peer_socket__Type::None,
+            Self::Tcp(_) => tr_peer_socket__Type::Tcp,
+            Self::Utp(_) => tr_peer_socket__Type::Utp,
+        }
+    }
+}
 //|
 //|     tr_socket_address socket_address_;
 // [no-equivalent: field; see struct tr_peer_socket below]

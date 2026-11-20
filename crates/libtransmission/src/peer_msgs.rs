@@ -872,7 +872,7 @@ const MaxPexPeerCount: usize = 50;
 impl peer_request {
     pub fn operator_eq(&self, that: &peer_request) -> bool {
 //|         return this->index == that.index && this->offset == that.offset && this->length == that.length;
-        return self.index == that.index && self.offset == that.offset && self.length == that.length;
+        return self == that;
 //|     }
     }
 }
@@ -890,7 +890,7 @@ impl peer_request {
 }
 //| };
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub(crate) struct peer_request {
     pub(crate) index: u32,
     pub(crate) offset: u32,
@@ -907,21 +907,7 @@ impl peer_request {
 }
 impl peer_request {
     pub fn new() -> Self {
-        Self {
-            index: 0,
-            offset: 0,
-            length: 0,
-        }
-    }
-}
-impl PartialEq for peer_request {
-    fn eq(&self, that: &Self) -> bool {
-        self.operator_eq(that)
-    }
-}
-impl Default for peer_request {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|
@@ -1016,6 +1002,7 @@ struct tr_incoming__incoming_piece_data {
 // [no-equivalent: field; see struct tr_incoming below]
 //| };
 #[repr(C)]
+#[derive(Default)]
 struct tr_incoming {
     pub length: Option<u32>,
     pub id: Option<u8>,
@@ -1024,17 +1011,7 @@ struct tr_incoming {
 }
 impl tr_incoming {
     pub fn new() -> Self {
-        Self {
-            length: None,
-            id: None,
-            payload: MessageBuffer::default(),
-            blocks: std::collections::HashMap::new(),
-        }
-    }
-}
-impl Default for tr_incoming {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|
@@ -1593,6 +1570,9 @@ impl tr_peerMsgsImpl {
 //|     void update_interest()
 //|     {
 impl tr_peerMsgsImpl {
+    // INTENTIONALLY EMPTY, as upstream (peer-msgs.cc:537-544 is a TODO there too): the interest of the peer is recomputed by peer_mgr's periodic
+    // `update_interest` pulse (peer-mgr.cc:1955-2010), so this hook has nothing to do. The calls to it (on_piece_completed and others) stay,
+    // as the hook where an immediate `set_interested(isPeerInteresting(..))` would go (RS-03 review: document, do not delete the call).
     pub fn update_interest(&mut self) {
 //|         // TODO(ckerr) -- might need to poke the mgr on startup
 //|
@@ -3117,6 +3097,19 @@ impl tr_peerMsgsImpl {
 //|
 //| void tr_peerMsgsImpl::parse_ltep_handshake(MessageReader& payload)
 //| {
+// RS-03: the integer `key` of the dictionary `var`, if it has one (tr_variantDictFindInt without the out-parameter).
+fn dict_int(var: &mut tr_variant, key: tr_quark) -> Option<i64> {
+    let mut value = 0i64;
+    tr_variantDictFindInt(Some(var), key, Some(&mut value)).then_some(value)
+}
+// RS-03: the compact address of `key` (ipv4 or ipv6 of the LTEP handshake), kept only for an incoming peer and when it has the length of `family`.
+fn incoming_compact_addr(var: &tr_variant, is_incoming: bool, key: tr_quark, family: tr_address_type) -> Option<Vec<u8>> {
+    is_incoming
+        .then(|| tr_variantDictGet::<&[u8]>(var, key))
+        .flatten()
+        .filter(|compact| compact.len() == tr_address::CompactAddrBytes[family.0 as usize] as usize)
+        .map(|compact| compact.to_vec())
+}
 impl tr_peerMsgsImpl {
     // RW-13b: GotPort, the metadata transfer start and the pex entries of an incoming peer go to `q` (they call out of this object).
     fn parse_ltep_handshake(&mut self, payload: &mut MessageReader, q: &mut Steps) {
@@ -3156,8 +3149,7 @@ impl tr_peerMsgsImpl {
 //|     if (auto e = int64_t{}; tr_variantDictFindInt(&*var, TR_KEY_e, &e))
 //|     {
         {
-            let mut e = 0i64;
-            if tr_variantDictFindInt(Some(&mut var), TR_KEY_e, Some(&mut e)) {
+            if let Some(e) = dict_int(&mut var, TR_KEY_e) {
 //|         peer_info->set_encryption_preferred(e != 0);
                 peer_info.borrow_mut().set_encryption_preferred(e != 0);
 //|     }
@@ -3178,8 +3170,7 @@ impl tr_peerMsgsImpl {
 //|         if (auto ut_pex = int64_t{}; tor_is_public && tr_variantDictFindInt(sub, TR_KEY_ut_pex, &ut_pex))
 //|         {
                 {
-                    let mut ut_pex = 0i64;
-                    if tor_is_public && tr_variantDictFindInt(Some(&mut *sub), TR_KEY_ut_pex, Some(&mut ut_pex)) {
+                    if let Some(ut_pex) = tor_is_public.then(|| dict_int(sub, TR_KEY_ut_pex)).flatten() {
 //|             ut_pex_id_ = static_cast<uint8_t>(ut_pex);
                         // [deviation: peer_msgs.468] extension ids outside 0..=255 are treated as absent (PW-B7)
                         if let Some(id) = ltep_ext_id(ut_pex) {
@@ -3194,8 +3185,7 @@ impl tr_peerMsgsImpl {
 //|         if (auto ut_metadata = int64_t{}; tor_is_public && tr_variantDictFindInt(sub, TR_KEY_ut_metadata, &ut_metadata))
 //|         {
                 {
-                    let mut ut_metadata = 0i64;
-                    if tor_is_public && tr_variantDictFindInt(Some(&mut *sub), TR_KEY_ut_metadata, Some(&mut ut_metadata)) {
+                    if let Some(ut_metadata) = tor_is_public.then(|| dict_int(sub, TR_KEY_ut_metadata)).flatten() {
 //|             ut_metadata_id_ = static_cast<uint8_t>(ut_metadata);
                         // [deviation: peer_msgs.469] extension ids outside 0..=255 are treated as absent (PW-B7)
                         if let Some(id) = ltep_ext_id(ut_metadata) {
@@ -3210,8 +3200,7 @@ impl tr_peerMsgsImpl {
 //|         if (auto ut_holepunch = int64_t{}; tr_variantDictFindInt(sub, TR_KEY_ut_holepunch, &ut_holepunch))
 //|         {
                 {
-                    let mut ut_holepunch = 0i64;
-                    if tr_variantDictFindInt(Some(&mut *sub), TR_KEY_ut_holepunch, Some(&mut ut_holepunch)) {
+                    if let Some(ut_holepunch) = dict_int(sub, TR_KEY_ut_holepunch) {
 //|             holepunch_supported = ut_holepunch != 0;
                         holepunch_supported = ut_holepunch != 0;
 //|         }
@@ -3241,8 +3230,7 @@ impl tr_peerMsgsImpl {
 //|         can_xfer_metadata() && tr_variantDictFindInt(&*var, TR_KEY_metadata_size, &metadata_size))
 //|     {
         {
-            let mut metadata_size = 0i64;
-            if self.can_xfer_metadata() && tr_variantDictFindInt(Some(&mut var), TR_KEY_metadata_size, Some(&mut metadata_size)) {
+            if let Some(metadata_size) = self.can_xfer_metadata().then(|| dict_int(&mut var, TR_KEY_metadata_size)).flatten() {
 //|         if (!tr_metadata_download::is_valid_metadata_size(metadata_size))
 //|         {
                 if !tr_metadata_download::is_valid_metadata_size(metadata_size) {
@@ -3264,8 +3252,7 @@ impl tr_peerMsgsImpl {
 //|     if (auto upload_only = int64_t{}; tr_variantDictFindInt(&*var, TR_KEY_upload_only, &upload_only))
 //|     {
         {
-            let mut upload_only = 0i64;
-            if tr_variantDictFindInt(Some(&mut var), TR_KEY_upload_only, Some(&mut upload_only)) {
+            if let Some(upload_only) = dict_int(&mut var, TR_KEY_upload_only) {
 //|         peer_info->set_upload_only(upload_only != 0);
                 peer_info.borrow_mut().set_upload_only(upload_only != 0);
 //|     }
@@ -3333,9 +3320,8 @@ impl tr_peerMsgsImpl {
 //|     if (auto p = int64_t{}; tr_variantDictFindInt(&*var, TR_KEY_p, &p) && p > 0)
 //|     {
         {
-            let mut p = 0i64;
             // [deviation: peer_msgs.470] a port outside 1..=65535 is ignored instead of truncated (PW-B7)
-            if tr_variantDictFindInt(Some(&mut var), TR_KEY_p, Some(&mut p)) {
+            if let Some(p) = dict_int(&mut var, TR_KEY_p) {
                 if let Some(port) = ltep_port(p) {
 //|         publish(tr_peer_event::GotPort(tr_port::from_host(p)));
                 q.push(Step::Event(tr_peer_event::GotPort(tr_port::from_host(port))));
@@ -3351,12 +3337,7 @@ impl tr_peerMsgsImpl {
 //|     if (io_->is_incoming() && tr_variantDictFindRaw(&*var, TR_KEY_ipv4, &addr_compact, &addr_len) &&
 //|         addr_len == tr_address::CompactAddrBytes[TR_AF_INET])
 //|     {
-        let ipv4 = io
-            .is_incoming()
-            .then(|| tr_variantDictGet::<&[u8]>(&var, TR_KEY_ipv4))
-            .flatten()
-            .filter(|compact| compact.len() == tr_address::CompactAddrBytes[TR_AF_INET.0 as usize] as usize)
-            .map(|compact| compact.to_vec());
+        let ipv4 = incoming_compact_addr(&var, io.is_incoming(), TR_KEY_ipv4, TR_AF_INET);
 //|         auto pex = tr_pex{ peer_info->listen_socket_address(), peer_info->pex_flags() };
 //|         pex.socket_address.address_ = tr_address::from_compact_ipv4(addr_compact).first;
 //|         tr_peerMgrAddPex(&tor_, TR_PEER_FROM_LTEP, &pex, 1);
@@ -3365,12 +3346,7 @@ impl tr_peerMsgsImpl {
 //|     if (io_->is_incoming() && tr_variantDictFindRaw(&*var, TR_KEY_ipv6, &addr_compact, &addr_len) &&
 //|         addr_len == tr_address::CompactAddrBytes[TR_AF_INET6])
 //|     {
-        let ipv6 = io
-            .is_incoming()
-            .then(|| tr_variantDictGet::<&[u8]>(&var, TR_KEY_ipv6))
-            .flatten()
-            .filter(|compact| compact.len() == tr_address::CompactAddrBytes[TR_AF_INET6.0 as usize] as usize)
-            .map(|compact| compact.to_vec());
+        let ipv6 = incoming_compact_addr(&var, io.is_incoming(), TR_KEY_ipv6, TR_AF_INET6);
 //|         auto pex = tr_pex{ peer_info->listen_socket_address(), peer_info->pex_flags() };
 //|         pex.socket_address.address_ = tr_address::from_compact_ipv6(addr_compact).first;
 //|         tr_peerMgrAddPex(&tor_, TR_PEER_FROM_LTEP, &pex, 1);
@@ -3381,8 +3357,7 @@ impl tr_peerMsgsImpl {
 //|     {
         let mut reqq: Option<usize> = None;
         {
-            let mut reqq_in = 0i64;
-            if tr_variantDictFindInt(Some(&mut var), TR_KEY_reqq, Some(&mut reqq_in)) && reqq_in > 0 {
+            if let Some(reqq_in) = dict_int(&mut var, TR_KEY_reqq).filter(|&n| n > 0) {
 //|         peer_reqq_ = reqq_in;
                 reqq = Some(reqq_in as usize);
 //|     }
@@ -3437,11 +3412,9 @@ impl tr_peerMsgsImpl {
 //|     if (msg_type == MetadataMsgType::Reject)
 //|     {
         let kind = MetadataMsg::try_from(msg_type).ok();
-        if kind == Some(MetadataMsg::Reject) {
+        // a Reject from the peer is a no-op (the C++ branch is empty)
 //|         // no-op
-            // no-op
 //|     }
-        }
 //|
 //|     if (auto const piece_len = msg_end - serde.end();
 //|         msg_type == MetadataMsgType::Data && piece * MetadataPieceSize + piece_len <= total_size)
@@ -4042,6 +4015,20 @@ impl tr_peerMsgsImpl {
 //| {
 impl tr_peerMsgsImpl {
     // RW-13b: GotPieceData goes to `q`; a complete block is returned for the trampoline to write (that call can remove this peer).
+    /// Piece data whose index, offset or length lies outside the torrent: a GotError(ERANGE) and a read error, nothing consumed.
+    fn piece_data_out_of_range(q: &mut Steps) -> Handled {
+        q.push(Step::Event(tr_peer_event::GotError(libc::ERANGE)));
+        Handled::Done((ReadState::Err, 0))
+    }
+    /// True if neither the piece of `block` nor (when the block straddles two pieces) the piece of its last byte is wanted.
+    fn is_unwanted_block(tor: &tr_torrent, block: tr_block_index_t) -> bool {
+        let block_loc = tor.block_loc(block);
+        if tor.piece_is_wanted(block_loc.piece) {
+            return false;
+        }
+        let block_last_loc = tor.block_last_loc(block);
+        block_loc.piece == block_last_loc.piece || !tor.piece_is_wanted(block_last_loc.piece)
+    }
     fn read_piece_data(&mut self, payload: &mut MessageReader, q: &mut Steps) -> Handled {
 //|     // <index><begin><block>
 //|     auto const piece = payload.to_uint32();
@@ -4058,13 +4045,11 @@ impl tr_peerMsgsImpl {
         let tor = self.tor_detached();
         // [deviation: peer_msgs.472] a piece index past the last piece is refused before piece_loc (PW-B8)
         if !piece_index_in_range(piece, tor.piece_count()) {
-            q.push(Step::Event(tr_peer_event::GotError(libc::ERANGE)));
-            return Handled::Done((ReadState::Err, 0));
+            return Self::piece_data_out_of_range(q);
         }
         // [deviation: peer_msgs.474] the offset and the data must lie inside that piece, so a large offset cannot alias a block of a later piece (PW-B8)
         if !block_range_in_piece(offset, len as u64, tor.piece_size__2(piece)) {
-            q.push(Step::Event(tr_peer_event::GotError(libc::ERANGE)));
-            return Handled::Done((ReadState::Err, 0));
+            return Self::piece_data_out_of_range(q);
         }
         let loc = tor.piece_loc(piece, offset, 0);
         let block = loc.block;
@@ -4106,15 +4091,9 @@ impl tr_peerMsgsImpl {
 //|             return { ReadState::Err, len };
 //|         }
 //|     }
-        {
-            let block_loc = tor.block_loc(block);
-            if !tor.piece_is_wanted(block_loc.piece) {
-                let block_last_loc = tor.block_last_loc(block);
-                if block_loc.piece == block_last_loc.piece || !tor.piece_is_wanted(block_last_loc.piece) {
-                    logwarn!(self, bformat!("got unwanted block {} ({}:{}->{})", block, piece, offset, len));
-                    return Handled::Done((ReadState::Err, len));
-                }
-            }
+        if Self::is_unwanted_block(tor, block) {
+            logwarn!(self, bformat!("got unwanted block {} ({}:{}->{})", block, piece, offset, len));
+            return Handled::Done((ReadState::Err, len));
         }
 
 //|
@@ -4306,7 +4285,6 @@ impl tr_peerMsgsImpl {
             if (*current_message_len).is_none() {
 //|     {
 //|         auto message_len = uint32_t{};
-                let mut message_len: u32 = 0;
 //|         if (io->read_buffer_size() < sizeof(message_len))
                 if (*io).read_buffer_size() < std::mem::size_of::<u32>() {
 //|         {
@@ -4316,7 +4294,8 @@ impl tr_peerMsgsImpl {
                 }
 //|
 //|         io->read_uint32(&message_len);
-                (*io).read_uint32(&mut message_len);
+                // the size was checked above, so the read always succeeds
+                let Some(message_len) = (*io).read_u32() else { return ReadState::Later };
 //|
 //|         // The keep-alive message is a message with zero bytes,
 //|         // specified with the length prefix set to zero.
@@ -4946,8 +4925,7 @@ impl tr_peerMsgsImpl {
         if tor.uses_speed_limit(TR_PEER_TO_CLIENT) {
 //|     {
 //|         rate = std::min(rate, tor_.speed_limit(TR_PEER_TO_CLIENT));
-            let other = tor.speed_limit(TR_PEER_TO_CLIENT);
-            rate = if other < rate { other } else { rate };
+            rate = rate.min(tor.speed_limit(TR_PEER_TO_CLIENT));
 //|     }
         }
 //|
@@ -4959,11 +4937,10 @@ impl tr_peerMsgsImpl {
             // SAFETY: the session outlives every torrent and peer, as upstream assumes.
             {
             let limit = self.session_ref().active_speed_limit(TR_PEER_TO_CLIENT);
-            if limit.is_some() {
+            if let Some(other) = limit {
 //|         {
 //|             rate = std::min(rate, *limit);
-                let other = limit.unwrap();
-                rate = if other < rate { other } else { rate };
+                rate = rate.min(other);
 //|         }
             }
             }

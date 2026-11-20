@@ -31,8 +31,8 @@ use crate::*;
 use crate::tr_macros::*;
 //| #include "libtransmission/tr-arc4.h"
 use crate::tr_arc4::*;
+// the explicit import picks the struct where the glob finds the module of the same name
 use crate::tr_arc4::tr_arc4;
-use std::os::raw::c_void;
 //|
 //| // Spec: https://wiki.vuze.com/w/Message_Stream_Encryption
 //| namespace tr_message_stream_encryption
@@ -115,7 +115,8 @@ impl DH {
 // [no-equivalent: field; see struct DH below]
 //| };
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+// key material: neither Copy nor Debug, so a key is never duplicated or printed by accident
+#[derive(Clone)]
 pub struct DH {
     private_key_: DH__private_key_bigend_t,
     public_key_: DH__key_bigend_t,
@@ -263,7 +264,9 @@ impl Filter {
 // [no-equivalent: field; see struct Filter below]
 //| };
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+// key material: no Debug, so a key is never printed by accident. Copy stays for now: tests/bug08_regress.rs (not in this unit's files)
+// copies a keyed Filter at lines 57 and 70; with `.clone()` there, `Copy` goes (rest, see the RS-03 note).
+#[derive(Clone, Copy)]
 pub struct Filter {
     dec_key_: tr_arc4,
     enc_key_: tr_arc4,
@@ -313,11 +316,11 @@ use crate::crypto_utils::*;
 //| #include "libtransmission/peer-mse.h"
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/tr-arc4.h"
-use crate::tr_arc4::*;
+// [no-equivalent: already imported with the header section above]
 //| #include "libtransmission/tr-assert.h"
 use crate::tr_assert::*;
 //| #include "libtransmission/tr-macros.h" // tr_sha1_digest_t
-use crate::tr_macros::*;
+// [no-equivalent: already imported with the header section above]
 //|
 //| // workaround bug in GCC < 10.4
 //| // https://gcc.gnu.org/bugzilla/show_bug.cgi?id=99859
@@ -365,6 +368,7 @@ pub type private_key_t = UintWide<{ DH::PrivateKeySize.wrapping_mul(u8::BITS as 
 //| {
 // [deviation: peer_mse.003]
 pub fn import_bits<const BITS: usize>(bigend_bin: &[u8]) -> UintWide<BITS> {
+    assert_eq!(bigend_bin.len() * (u8::BITS as usize), BITS, "import_bits: the input is not the width of the integer");
 //|     auto ret = UIntWide{};
     let mut ret = UintWide::<BITS>::default();
 //|     static_assert(sizeof(UIntWide) == sizeof(bigend_bin));
@@ -388,8 +392,14 @@ pub fn import_bits<const BITS: usize>(bigend_bin: &[u8]) -> UintWide<BITS> {
 //| template<typename UIntWide>
 //| auto export_bits(UIntWide i)
 //| {
+struct ExportWidth<const BITS: usize, const N: usize>;
+impl<const BITS: usize, const N: usize> ExportWidth<BITS, N> {
+    const MATCHES: () = assert!(BITS == N * (u8::BITS as usize));
+}
 // [deviation: peer_mse.004]
 pub fn export_bits<const BITS: usize, const N: usize>(mut i: UintWide<BITS>) -> [u8; N] {
+    // the output length is the width of the integer in bytes (checked when the call is compiled)
+    let () = ExportWidth::<BITS, N>::MATCHES;
 //|     auto ret = std::array<std::byte, UIntWide::my_width2 / std::numeric_limits<uint8_t>::digits>{};
     let mut ret: [u8; N] = [0; N];
 //|
@@ -498,14 +508,11 @@ impl Filter {
 //|     auto const key = is_incoming ? "keyA"sv : "keyB"sv;
         let key = if is_incoming { sv!("keyA") } else { sv!("keyB") };
 //|     auto const buf = tr_sha1::digest(key, dh.secret(), info_hash);
-        let buf = tr_sha1::digest((key, dh.secret(), info_hash));
 //|     dec_active_ = true;
         self.dec_active_ = true;
 //|     dec_key_.init(std::data(buf), std::size(buf));
-        let ok = self.dec_key_.init(&buf);
-        TR_ASSERT!(ok);
 //|     dec_key_.discard(1024);
-        self.dec_key_.discard(1024);
+        init_stream_key(&mut self.dec_key_, key, dh, info_hash);
 //| }
     }
 }
@@ -517,17 +524,22 @@ impl Filter {
 //|     auto const key = is_incoming ? "keyB"sv : "keyA"sv;
         let key = if is_incoming { sv!("keyB") } else { sv!("keyA") };
 //|     auto const buf = tr_sha1::digest(key, dh.secret(), info_hash);
-        let buf = tr_sha1::digest((key, dh.secret(), info_hash));
 //|     enc_active_ = true;
         self.enc_active_ = true;
 //|     enc_key_.init(std::data(buf), std::size(buf));
-        let ok = self.enc_key_.init(&buf);
-        TR_ASSERT!(ok);
 //|     enc_key_.discard(1024);
-        self.enc_key_.discard(1024);
+        init_stream_key(&mut self.enc_key_, key, dh, info_hash);
 //| }
     }
 }
 //|
 //| } // namespace tr_message_stream_encryption
 // [no-equivalent: namespace flattened]
+
+// RS-03: the shared tail of encrypt_init and decrypt_init: key the stream with SHA1(label, secret, info hash) and drop the first 1024 bytes.
+fn init_stream_key(arc4: &mut tr_arc4, label: &[u8], dh: &DH, info_hash: &tr_sha1_digest_t) {
+    let buf = tr_sha1::digest((label, dh.secret(), info_hash));
+    let ok = arc4.init(&buf);
+    TR_ASSERT!(ok);
+    arc4.discard(1024);
+}

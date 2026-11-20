@@ -1,0 +1,128 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.09s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 56 tests
+test serializer::b51_gl_tests::b51_gl_builtin_converters_work_before_lib_init ... ok
+test tests::bug08_regress::bug08_arc4_process_slices_match_vector ... ok
+test tests::bug08_regress::bug08_arc4_rejects_empty_key ... ok
+test serializer::b51_gl_tests::b51_gl_three_entry_transport_list_fails_and_keeps_old_value ... ok
+test tests::bug08_regress::bug08_arc4_rfc6229_keystream ... ok
+test tests::bug08_regress::bug08_filter_inactive_copies_and_in_place_is_noop ... ok
+test tests::bug08_regress::bug08_filter_skip_advances_keystream ... ok
+test tests::bug08_regress::bug08_filter_encrypt_init_keys_rc4_known_answer ... ok
+test tests::bug08_regress::bug08_filter_in_place_equals_out_of_place ... ok
+test tests::handshake_test::HandshakeTest_incomingEncryptedUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintextUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_incomingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_padLenFromBufferSizeNoWrap ... ok
+test tests::handshake_test::HandshakeTest_rw12_bad_protocol_prefix_fails_once ... ok
+test tests::handshake_test::HandshakeTest_outgoingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_outgoingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_rw12_encryption_required_rejects_plaintext ... ok
+test tests::handshake_test::HandshakeTest_rw12_connected_to_self_is_not_connected ... ok
+test tests::handshake_test::HandshakeTest_rw12_mse_incoming_wire_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_mse_outgoing_wire_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_peer_hangup_fires_on_error_once ... ok
+test tests::handshake_test::HandshakeTest_rw12_plaintext_incoming_reply_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_plaintext_outgoing_first_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_timeout_fires_on_done_once_with_failure ... ok
+test tests::handshake_test::HandshakeTest_rw12_wrong_info_hash_outgoing_fails_once ... ok
+test tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_ltep_handshake_port_event_then_reply ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_ut_pex_sent_on_receipt_of_handshake ... ok
+test tests::serializer_tests::SerializerTest_Bug19IntegerConvertersRejectOutOfRange ... ok
+test tests::serializer_tests::SerializerTest_fieldLoadIgnoresMissingKeys ... ok
+test tests::serializer_tests::SerializerTest_fieldLoadIgnoresNonMap ... ok
+test tests::serializer_tests::SerializerTest_fieldSaveLoad ... ok
+test tests::serializer_tests::SerializerTest_optionalRejectsWrongType ... ok
+test tests::serializer_tests::SerializerTest_usesBuiltins ... ok
+test tests::serializer_tests::SerializerTest_usesCustomTypes ... ok
+test tests::serializer_tests::SerializerTest_usesLists ... ok
+test tests::serializer_tests::SerializerTest_usesNestedVectors ... ok
+test tests::serializer_tests::SerializerTest_usesNullOptional ... ok
+test tests::serializer_tests::SerializerTest_usesOptional ... ok
+test tests::serializer_tests::SerializerTest_usesOptionalOfCustom ... ok
+test tests::serializer_tests::SerializerTest_usesVectors ... ok
+test tests::serializer_tests::SerializerTest_usesVectorsOfCustom ... ok
+test tests::serializer_tests::SerializerTest_vectorIsNondestructiveOnPartialFailure ... ok
+test tests::serializer_tests::SerializerTest_vectorRejectsWrongType ... ok
+test tests::serializer_tests::bug15b_converters_8_threads ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_add_on_builtin_type ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_container_converters ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_custom_converter_registry ... ok
+ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Unreg'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Unreg'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No serializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+ERROR: No deserializer registered for type 'libtransmission::tests::serializer_tests::rw06_golden::Pt'
+test tests::serializer_tests::rw06_golden::rw06_golden_enum_and_scalar_converter_tables ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_field_tuple_load_save ... ok
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No deserializer registered for type 'u8'
+ERROR: No serializer registered for type 'u8'
+test tests::serializer_tests::rw06_golden::rw06_golden_rpc_and_alt_speed_settings_roundtrip ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_session_settings_roundtrip ... ok
+test tests::rw15b_regress::SessionTest_rw15b_handshake_done_ok_and_failures ... ok
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ltep_handshake_bytes ... ok
+
+test result: ok. 56 passed; 0 failed; 0 ignored; 0 measured; 1306 filtered out; finished in 9.58s
+

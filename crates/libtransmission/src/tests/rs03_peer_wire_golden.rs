@@ -56,12 +56,33 @@ fn rs03_bandwidth_defaults_and_setters_report_changes() {
     group.set_priority(TR_PRI_LOW);
     assert_eq!(group.get_priority(), TR_PRI_LOW);
     // the limits round trip
-    let l = tr_bandwidth_limits { up_limit: byps(111), down_limit: byps(222), up_limited: true, down_limited: false };
+    let l = tr_bandwidth_limits {
+        up_limit: byps(111),
+        down_limit: byps(222),
+        up_limited: true,
+        down_limited: false,
+    };
     node.set_limits(&l);
     let got = node.get_limits();
-    assert_eq!((got.up_limit.base_quantity(), got.down_limit.base_quantity(), got.up_limited, got.down_limited), (111, 222, true, false));
+    assert_eq!(
+        (
+            got.up_limit.base_quantity(),
+            got.down_limit.base_quantity(),
+            got.up_limited,
+            got.down_limited
+        ),
+        (111, 222, true, false)
+    );
     let d = tr_bandwidth_limits::default();
-    assert_eq!((d.up_limit.base_quantity(), d.down_limit.base_quantity(), d.up_limited, d.down_limited), (0, 0, false, false));
+    assert_eq!(
+        (
+            d.up_limit.base_quantity(),
+            d.down_limit.base_quantity(),
+            d.up_limited,
+            d.down_limited
+        ),
+        (0, 0, false, false)
+    );
 }
 
 #[test]
@@ -110,13 +131,20 @@ fn rs03_bandwidth_tree_cycle_refused_and_priority_default() {
     a.set_parent_shared(Some(&c));
     assert!(!a.is_parented());
     assert!(c.has_parent(&b) && b.has_parent(&a));
-    assert_eq!((a.child_count(), b.child_count(), c.child_count()), (1, 1, 0));
+    assert_eq!(
+        (a.child_count(), b.child_count(), c.child_count()),
+        (1, 1, 0)
+    );
 }
 
 // ---- peer_mse
 
-const KEY_A: [u8; 20] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
-const KEY_B: [u8; 20] = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+const KEY_A: [u8; 20] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+];
+const KEY_B: [u8; 20] = [
+    20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
+];
 
 fn dh_pair() -> (DH, DH) {
     let mut a = DH::new(&KEY_A);
@@ -211,7 +239,11 @@ fn parse_cb(io: *mut tr_peerIo, _user: *mut c_void, piece: &mut usize) -> ReadSt
         io.read_uint8(&mut u8v);
         seen.push(format!("rec {u32v:#x} {u16v:#x} {u8v:#x}"));
         *piece = 3;
-        return if io.read_buffer_size() >= 7 { ReadState::Now } else { ReadState::Break };
+        return if io.read_buffer_size() >= 7 {
+            ReadState::Now
+        } else {
+            ReadState::Break
+        };
     }
     if n >= 2 {
         let mut two = [0u8; 2];
@@ -247,7 +279,8 @@ fn feed_io(this: &mut SessionTest, wire: Vec<u8>) -> Vec<String> {
                 // SAFETY: session is live; fd is our end of the socket pair, owned by the io from here on.
                 unsafe {
                     let socket = tr_peer_socket::new__2(&*session, &addr, fd);
-                    let io = tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
+                    let io =
+                        tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
                     (*io.get()).set_callbacks(Some(parse_cb), None, None, std::ptr::null_mut());
                     let _ = (*io.get()).flush(TR_DOWN, 3000);
                 }
@@ -256,26 +289,40 @@ fn feed_io(this: &mut SessionTest, wire: Vec<u8>) -> Vec<String> {
             (),
         );
     }
-    rx.recv_timeout(std::time::Duration::from_secs(10)).expect("try_read ran on the session thread");
+    rx.recv_timeout(std::time::Duration::from_secs(10))
+        .expect("try_read ran on the session thread");
     drop(peer_end);
     let got = SEEN.lock().unwrap().clone();
     got
 }
 
-TEST_F!(SessionTest, rs03_peer_io_read_family_and_read_state_loop, |this| {
-    // 7 bytes: a record (big-endian u32, u16, u8); Break with an empty buffer ends the loop
-    let got = feed_io(this, vec![0xDE, 0xAD, 0xBE, 0xEF, 0x12, 0x34, 0x56]);
-    EXPECT_EQ!(vec!["rec 0xdeadbeef 0x1234 0x56".to_string()], got);
-    // 14 bytes: Now with 7 left loops straight into the second record
-    let got = feed_io(this, vec![0, 0, 0, 1, 0, 2, 3, 0, 0, 0, 4, 0, 5, 6]);
-    EXPECT_EQ!(vec!["rec 0x1 0x2 0x3".to_string(), "rec 0x4 0x5 0x6".to_string()], got);
-    // 9 bytes: a record, then 2 bytes left: Break with a non-empty buffer calls back, read_bytes takes the pair
-    let got = feed_io(this, vec![0, 0, 0, 9, 0, 8, 7, 0xAA, 0xBB]);
-    EXPECT_EQ!(vec!["rec 0x9 0x8 0x7".to_string(), "two [170, 187] left 0".to_string()], got);
-    // 1 byte: drained, Later ends the loop
-    let got = feed_io(this, vec![0x77]);
-    EXPECT_EQ!(vec!["drain1".to_string()], got);
-});
+TEST_F!(
+    SessionTest,
+    rs03_peer_io_read_family_and_read_state_loop,
+    |this| {
+        // 7 bytes: a record (big-endian u32, u16, u8); Break with an empty buffer ends the loop
+        let got = feed_io(this, vec![0xDE, 0xAD, 0xBE, 0xEF, 0x12, 0x34, 0x56]);
+        EXPECT_EQ!(vec!["rec 0xdeadbeef 0x1234 0x56".to_string()], got);
+        // 14 bytes: Now with 7 left loops straight into the second record
+        let got = feed_io(this, vec![0, 0, 0, 1, 0, 2, 3, 0, 0, 0, 4, 0, 5, 6]);
+        EXPECT_EQ!(
+            vec!["rec 0x1 0x2 0x3".to_string(), "rec 0x4 0x5 0x6".to_string()],
+            got
+        );
+        // 9 bytes: a record, then 2 bytes left: Break with a non-empty buffer calls back, read_bytes takes the pair
+        let got = feed_io(this, vec![0, 0, 0, 9, 0, 8, 7, 0xAA, 0xBB]);
+        EXPECT_EQ!(
+            vec![
+                "rec 0x9 0x8 0x7".to_string(),
+                "two [170, 187] left 0".to_string()
+            ],
+            got
+        );
+        // 1 byte: drained, Later ends the loop
+        let got = feed_io(this, vec![0x77]);
+        EXPECT_EQ!(vec!["drain1".to_string()], got);
+    }
+);
 
 // ---- the golden values, captured on the code before the rustification
 const GOLDEN_PUBKEY_A: &str = "96e112dab29e8c5272accb9b17b26887ce54a144a4e3b697c7d159b7a817e556b0918db2b4c658e02a87f7e5fb14b18a553e084cbf3dad2d30f16596ccb982d406258c61b30c5c1dae2ddc60bdbd48d79896312aad63238c39e1a633821eb693";

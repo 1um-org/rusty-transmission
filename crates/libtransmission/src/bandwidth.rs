@@ -58,7 +58,7 @@ use std::sync::Arc;
 // [no-equivalent: field; see struct tr_bandwidth_limits below]
 //| };
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct tr_bandwidth_limits {
     pub up_limit: Speed,
     pub down_limit: Speed,
@@ -67,12 +67,7 @@ pub struct tr_bandwidth_limits {
 }
 impl tr_bandwidth_limits {
     pub fn new() -> Self {
-        Self { up_limit: Speed::new(), down_limit: Speed::new(), up_limited: false, down_limited: false }
-    }
-}
-impl Default for tr_bandwidth_limits {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|
@@ -235,7 +230,7 @@ impl tr_bandwidth {
 //|
 //|         return get_speed(band_[dir].raw_, HistoryMSec, now);
         // [deviation: bandwidth.002]
-        return Self::get_speed(&mut self.node.band_.lock().unwrap()[dir.0 as usize].raw_, Self::HistoryMSec, now);
+        return self.node.with_band(dir, |band| Self::get_speed(&mut band.raw_, Self::HistoryMSec, now));
 //|     }
     }
 }
@@ -250,7 +245,7 @@ impl tr_bandwidth {
 //|
 //|         return get_speed(band_[dir].piece_, HistoryMSec, now);
         // [deviation: bandwidth.002]
-        return Self::get_speed(&mut self.node.band_.lock().unwrap()[dir.0 as usize].piece_, Self::HistoryMSec, now);
+        return self.node.with_band(dir, |band| Self::get_speed(&mut band.piece_, Self::HistoryMSec, now));
 //|     }
     }
 }
@@ -269,9 +264,8 @@ impl tr_bandwidth {
         let mut band_guard = self.node.band_.lock().unwrap();
         let value = &mut band_guard[dir.0 as usize].desired_speed_;
 //|         auto const did_change = desired_speed != value;
-        let did_change = desired_speed != *value;
+        let did_change = set_if_changed(value, desired_speed);
 //|         value = desired_speed;
-        *value = desired_speed;
 //|         return did_change;
         return did_change;
 //|     }
@@ -288,7 +282,7 @@ impl tr_bandwidth {
     pub fn get_desired_speed(&self, dir: tr_direction) -> tr_bandwidth__Speed {
 //|         return band_[dir].desired_speed_;
         // [deviation: bandwidth.002]
-        return self.node.band_.lock().unwrap()[dir.0 as usize].desired_speed_;
+        return self.node.with_band(dir, |band| band.desired_speed_);
 //|     }
     }
 }
@@ -327,9 +321,8 @@ impl tr_bandwidth {
         let mut band_guard = self.node.band_.lock().unwrap();
         let value = &mut band_guard[dir.0 as usize].is_limited_;
 //|         auto const did_change = is_limited != value;
-        let did_change = is_limited != *value;
+        let did_change = set_if_changed(value, is_limited);
 //|         value = is_limited;
-        *value = is_limited;
 //|         return did_change;
         return did_change;
 //|     }
@@ -345,7 +338,7 @@ impl tr_bandwidth {
     pub fn is_limited(&self, dir: tr_direction) -> bool {
 //|         return band_[dir].is_limited_;
         // [deviation: bandwidth.002]
-        return self.node.band_.lock().unwrap()[dir.0 as usize].is_limited_;
+        return self.node.with_band(dir, |band| band.is_limited_);
 //|     }
     }
 }
@@ -365,9 +358,8 @@ impl tr_bandwidth {
         let mut band_guard = self.node.band_.lock().unwrap();
         let value = &mut band_guard[direction.0 as usize].honor_parent_limits_;
 //|         auto const did_change = is_enabled != value;
-        let did_change = is_enabled != *value;
+        let did_change = set_if_changed(value, is_enabled);
 //|         value = is_enabled;
-        *value = is_enabled;
 //|         return did_change;
         return did_change;
 //|     }
@@ -380,7 +372,7 @@ impl tr_bandwidth {
     pub fn are_parent_limits_honored(&self, direction: tr_direction) -> bool {
 //|         return band_[direction].honor_parent_limits_;
         // [deviation: bandwidth.002]
-        return self.node.band_.lock().unwrap()[direction.0 as usize].honor_parent_limits_;
+        return self.node.with_band(direction, |band| band.honor_parent_limits_);
 //|     }
     }
 }
@@ -407,7 +399,7 @@ impl tr_bandwidth {
 // [no-equivalent: field; see struct tr_bandwidth__RateControl below]
 //|     };
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct tr_bandwidth__RateControl {
     date_: [u64; tr_bandwidth::HistorySize as usize],
     size_: [usize; tr_bandwidth::HistorySize as usize],
@@ -417,12 +409,7 @@ pub struct tr_bandwidth__RateControl {
 }
 impl tr_bandwidth__RateControl {
     pub fn new() -> Self {
-        Self { date_: [0; tr_bandwidth::HistorySize as usize], size_: [0; tr_bandwidth::HistorySize as usize], cache_time_: 0, cache_val_: tr_bandwidth__Speed::new(), newest_: 0 }
-    }
-}
-impl Default for tr_bandwidth__RateControl {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|
@@ -453,7 +440,7 @@ pub struct tr_bandwidth__Band {
 }
 impl tr_bandwidth__Band {
     pub fn new() -> Self {
-        Self { raw_: tr_bandwidth__RateControl::new(), piece_: tr_bandwidth__RateControl::new(), bytes_left_: 0, desired_speed_: tr_bandwidth__Speed::new(), is_limited_: false, honor_parent_limits_: true }
+        Self { raw_: Default::default(), piece_: Default::default(), bytes_left_: 0, desired_speed_: Default::default(), is_limited_: false, honor_parent_limits_: true }
     }
 }
 impl Default for tr_bandwidth__Band {
@@ -467,13 +454,9 @@ impl Default for tr_bandwidth__Band {
 //|
 //|     [[nodiscard]] constexpr auto* parent() noexcept
 //|     {
-impl tr_bandwidth {
-    fn parent(&self) -> Option<Arc<Node>> {
+// [no-equivalent: parent() had no caller; the link is read through Node::parent_node]
 //|         return parent_;
-        return self.node.parent_node();
 //|     }
-    }
-}
 //|
 //|     void deparent() noexcept;
 // [no-equivalent: declaration; definition in source section]
@@ -521,7 +504,17 @@ struct Links {
     parent_: std::sync::Weak<Node>,
 }
 // [deviation: bandwidth.007] [deviation: bandwidth.010]
+/// Sets `slot` to `value` and says whether that changed it (the body of the three `set_*` of the bandwidth).
+fn set_if_changed<T: PartialEq>(slot: &mut T, value: T) -> bool {
+    let did_change = *slot != value;
+    *slot = value;
+    did_change
+}
 impl Node {
+    /// Runs `f` on the band of `dir` under the band lock.
+    fn with_band<R>(&self, dir: tr_direction, f: impl FnOnce(&mut tr_bandwidth__Band) -> R) -> R {
+        f(&mut self.band_.lock().unwrap()[dir.0 as usize])
+    }
     fn parent_node(&self) -> Option<Arc<Node>> {
         self.links_.lock().unwrap().parent_.upgrade()
     }
@@ -854,7 +847,7 @@ impl tr_bandwidth {
     fn allocate_bandwidth(&self, parent_priority: tr_priority_t, period_msec: u64, peer_pool: &mut Vec<shim::SharedPtr<tr_peerIo>>) {
 //|     auto const priority = std::min(parent_priority, priority_);
         let own_priority = *self.node.priority_.lock().unwrap();
-        let priority = if own_priority < parent_priority { own_priority } else { parent_priority };
+        let priority = own_priority.min(parent_priority);
 //|
 //|     // set the available bandwidth
 //|     for (auto const dir : { TR_UP, TR_DOWN })
@@ -997,35 +990,38 @@ impl tr_bandwidth {
 //|
 //|         switch (io->priority())
 //|         {
-            let __c: i32 = match peer.priority() { TR_PRI_HIGH => 0, TR_PRI_NORMAL => 1, TR_PRI_LOW => 2, _ => 3 };
-            'sw: {
+            // the C++ switch falls through from high to normal to low: which of the three arrays the io joins
+            let (to_high, to_normal, to_low) = match peer.priority() {
+                TR_PRI_HIGH => (true, true, true),
+                TR_PRI_NORMAL => (false, true, true),
+                TR_PRI_LOW => (false, false, true),
+                _ => {
+                    // [deviation: bandwidth.001]
+                    TR_ASSERT_MSG!(false, b"invalid priority");
+                    (false, false, false)
+                }
+            };
 //|         case TR_PRI_HIGH:
 //|             high.push_back(io.get());
-                if __c <= 0 { high.push(io.get()); }
+                if to_high { high.push(io.get()); }
 //|             [[fallthrough]];
 // [no-equivalent: fallthrough attribute; the flag form falls through by construction]
 //|
 //|         case TR_PRI_NORMAL:
 //|             normal.push_back(io.get());
-                if __c <= 1 { normal.push(io.get()); }
+                if to_normal { normal.push(io.get()); }
 //|             [[fallthrough]];
 // [no-equivalent: fallthrough attribute; the flag form falls through by construction]
 //|
 //|         case TR_PRI_LOW:
 //|             low.push_back(io.get());
-                if __c <= 2 { low.push(io.get());
+                if to_low { low.push(io.get()); }
 //|             break;
-                    break 'sw; }
 //|
 //|         default:
 //|             TR_ASSERT_MSG(false, "invalid priority");
-                if __c <= 3 {
-                    // [deviation: bandwidth.001]
-                    TR_ASSERT_MSG!(false, b"invalid priority");
 //|             break;
-                    break 'sw; }
 //|         }
-            }
 //|     }
         }
 //|
@@ -1075,16 +1071,16 @@ impl tr_bandwidth {
 //|     if (band_[dir].is_limited_)
 //|     {
         // [deviation: bandwidth.002]
-        if self.node.band_.lock().unwrap()[dir.0 as usize].is_limited_ {
+        if self.node.with_band(dir, |band| band.is_limited_) {
 //|         byte_count = std::min(byte_count, band_[dir].bytes_left_);
-            byte_count = if self.node.band_.lock().unwrap()[dir.0 as usize].bytes_left_ < byte_count { self.node.band_.lock().unwrap()[dir.0 as usize].bytes_left_ } else { byte_count };
+            byte_count = byte_count.min(self.node.with_band(dir, |band| band.bytes_left_));
 //|     }
         }
 //|
 //|     if (parent_ != nullptr && band_[dir].honor_parent_limits_ && byte_count > 0U)
 //|     {
         // [deviation: bandwidth.002]
-        if self.node.band_.lock().unwrap()[dir.0 as usize].honor_parent_limits_ && byte_count > 0 {
+        if self.node.with_band(dir, |band| band.honor_parent_limits_) && byte_count > 0 {
 //|         byte_count = parent_->clamp(dir, byte_count);
             if let Some(parent) = self.node.parent_node() { byte_count = tr_bandwidth { node: parent }.clamp(dir, byte_count); }
 //|     }
@@ -1124,7 +1120,7 @@ impl tr_bandwidth {
 //|         {
             if band.is_limited_ {
 //|             band.bytes_left_ -= std::min(band.bytes_left_, byte_count);
-                band.bytes_left_ = band.bytes_left_.wrapping_sub(if byte_count < band.bytes_left_ { byte_count } else { band.bytes_left_ });
+                band.bytes_left_ -= byte_count.min(band.bytes_left_);
 //|         }
             }
 //|     }
