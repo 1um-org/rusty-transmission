@@ -191,17 +191,25 @@ mod sigfd_tests {
     use super::*;
     use std::io::{Read, Write};
 
-    // BUG-52 (A14-B13): the descriptor must be closed exactly once; a second close hits a reused fd.
+    // BUG-52 (A14-B13): the cleanup path and the owner's Drop path both run; the descriptor must be closed exactly
+    // once, so the Drop path must not close the number a later open has reused. Order as in the 1:1 test (D-697):
+    // cleanup, later open, Drop, check. Production: start() runs `live.sig = None` (cleanup), then `Live` and the
+    // `DaemonRt` are dropped.
     #[test]
     fn sigfd_is_closed_once() {
         let (sig_r, sig_w) = std::io::pipe().expect("pipe");
-        let guard = SigGuard { ev: std::ptr::null_mut(), fd: sig_r.into() };
-        drop(guard);
-        // A later open reuses the descriptor number that the guard closed.
+        let daemon = DaemonRt::default();
+        let mut sig: Option<SigGuard> = Some(SigGuard { ev: std::ptr::null_mut(), fd: sig_r.into() });
+        // The cleanup path (start(): `live.sig = None`); the null event is the test's no-event case.
+        drop(sig.take());
+        // A later open reuses the descriptor number that the cleanup closed.
         let (mut later_r, mut later_w) = std::io::pipe().expect("pipe");
+        // The owner's Drop path, after the cleanup.
+        drop(sig);
+        drop(daemon);
         later_w.write_all(b"x").expect("write");
         let mut byte = [0u8; 1];
-        later_r.read_exact(&mut byte).expect("fd of a later pipe was closed by a second close");
+        later_r.read_exact(&mut byte).expect("fd of a later pipe was closed by Drop");
         drop(sig_w);
     }
 }
