@@ -42,7 +42,11 @@ fn two_block_torrent(this: &mut SessionTest, name: &[u8]) -> *mut tr_torrent {
 }
 
 /// Every message the remote reads during `d` (or until `done` holds), in order.
-fn collect(r: &mut Remote, d: Duration, mut done: impl FnMut(&[(u8, Vec<u8>)]) -> bool) -> Vec<(u8, Vec<u8>)> {
+fn collect(
+    r: &mut Remote,
+    d: Duration,
+    mut done: impl FnMut(&[(u8, Vec<u8>)]) -> bool,
+) -> Vec<(u8, Vec<u8>)> {
     let deadline = Instant::now() + d;
     let mut all = Vec::new();
     loop {
@@ -55,14 +59,23 @@ fn collect(r: &mut Remote, d: Duration, mut done: impl FnMut(&[(u8, Vec<u8>)]) -
 }
 
 fn payload(req: (u32, u32, u32)) -> Vec<u8> {
-    [req.0.to_be_bytes(), req.1.to_be_bytes(), req.2.to_be_bytes()].concat()
+    [
+        req.0.to_be_bytes(),
+        req.1.to_be_bytes(),
+        req.2.to_be_bytes(),
+    ]
+    .concat()
 }
 
 /// The manager's count of incoming handshakes in progress, read on the session thread.
 fn incoming_handshakes(session: usize) -> usize {
     on_session(session, move || {
         // SAFETY: session is the live fixture session and this runs on its thread, which owns the manager.
-        unsafe { (*(*(session as *mut tr_session)).peer_mgr_.ptr_).incoming_handshakes.len() }
+        unsafe {
+            (*(*(session as *mut tr_session)).peer_mgr_.ptr_)
+                .incoming_handshakes
+                .len()
+        }
     })
 }
 
@@ -83,8 +96,9 @@ TEST_F!(
         b.send(BITFIELD, &[0b1111_0000]);
         b.wait_for(|m| count(m, INTERESTED) > 0);
         b.send(UNCHOKE, &[]);
-        let all: Vec<(u32, u32, u32)> =
-            (0..4u32).flat_map(|p| [(p, 0, BLOCK), (p, BLOCK, BLOCK)]).collect();
+        let all: Vec<(u32, u32, u32)> = (0..4u32)
+            .flat_map(|p| [(p, 0, BLOCK), (p, BLOCK, BLOCK)])
+            .collect();
         let msgs = b.wait_for(|m| requests(m).len() >= 8);
         EXPECT_EQ!(all, sorted(requests(&msgs)));
         let bport = b.port;

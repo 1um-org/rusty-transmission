@@ -126,6 +126,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `peer_mgr.rs:5375-6770`, facade fns.
 - High · as RW-15a · RW-15b, RW-17 · n · sonnet · L
 - Adds (A73, D-7930): peer_callback_bt drain and on_handshake_done from RW-15b; tests for the drained on_sent_cancel and the pulse timeout SentCancel (review gap).
+- Status (A75, D-8120): partial (golden tests rw15c 3/3 before and after, 3 mutations killed; GotPort path takes the publishing peer by `&mut`, on_got_port/on_got_port_duplicate_connection safe, peer_mgr.rs unsafe 209 -> 207, total 1866 -> 1866; no deferred event queue: no callback entry has a live swarm reference and every later drain point reorders against upstream; on_handshake_done unchanged (caller destruction safe on can_read/on_error via RW-12 Finish; timer path frees the executing timer closure: finding outside the file set); rest (Ctx pulses, facade, typed dispatch, callback type, on_handshake_done by `&mut`, duplicate-port test) -> RW-15d; note docs/audit/batches/A75/RW-15c-fixer-note.md).
 
 ## Torrent, session, announcer
 

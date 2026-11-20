@@ -1,0 +1,16 @@
+ 0:36  up 79 days, 11:21, 4 users, load averages: 62.08 56.66 50.87
+== filter rw15
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1290 filtered out; finished in 41.74s
+== filter peer_mgr
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 1259 filtered out; finished in 4.30s
+== filter peer_msgs
+test result: ok. 35 passed; 0 failed; 0 ignored; 0 measured; 1267 filtered out; finished in 40.84s
+== filter torrent
+test result: ok. 66 passed; 0 failed; 0 ignored; 0 measured; 1236 filtered out; finished in 26.47s
+== filter tr_peer_info_test
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1300 filtered out; finished in 0.00s
+== filter torrents_test
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1297 filtered out; finished in 0.86s
+ 0:38  up 79 days, 11:24, 4 users, load averages: 32.29 48.40 48.58
+ 0:41  up 79 days, 11:27, 4 users, load averages: 48.29 47.68 48.15
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1290 filtered out; finished in 41.30s

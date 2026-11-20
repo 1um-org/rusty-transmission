@@ -2549,7 +2549,8 @@ tr_peer_event__Type::ClientGotPort => {
 let info = &(*msgs).base_peer_msgs_mut().peer_info;
 if !event.port.empty() && (info.borrow().listen_port().empty() || info.borrow().listen_port() != event.port) {
 //|                 s->on_got_port(msgs, event);
-(*s).on_got_port(msgs, event);
+// RW-15c: the publishing peer by `&mut`: its trampoline holds it raw, and the `info` borrow above has ended
+(*s).on_got_port(&mut *msgs, event);
 //|             }
 }
 }
@@ -3146,17 +3147,15 @@ unsafe {
 //|     void on_got_port(tr_peerMsgs* const msgs, tr_peer_event const& event)
 //|     {
 impl tr_swarm {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn on_got_port(&mut self, msgs: *mut dyn tr_peerMsgs__virtual, event: &tr_peer_event) {
+// RW-15c: safe; the publishing peer comes by `&mut` (peer_callback_bt holds no other reference to it: its trampoline is a
+// raw receiver) and nothing called here reaches a peer callback, the torrent or the manager
+pub fn on_got_port(&mut self, msgs: &mut dyn tr_peerMsgs__virtual, event: &tr_peer_event) {
 'exit: {
-// SAFETY: msgs is the live peer that raised this event, as in upstream
-unsafe {
+{
 //|         auto info_this = msgs->peer_info;
 //|         TR_ASSERT(info_this->is_connected());
 //|         TR_ASSERT(info_this->listen_port() != event.port);
-let info_this: PeerInfoPtr = (*msgs).base_peer_msgs_mut().peer_info.clone();
+let info_this: PeerInfoPtr = msgs.base_peer_msgs_mut().peer_info.clone();
 TR_ASSERT!(info_this.borrow().is_connected());
 TR_ASSERT!(info_this.borrow().listen_port() != event.port);
 //|
@@ -3180,7 +3179,7 @@ TR_ASSERT!(key.operator_eq(info_that.borrow().listen_socket_address()));
 TR_ASSERT!(key.address() == info_this.borrow().listen_address());
 TR_ASSERT!(key.port() != info_this.borrow().listen_port());
 let that_connected = info_that.borrow().is_connected();
-if that_connected && self.on_got_port_duplicate_connection(msgs, info_that.clone()) {
+if that_connected && self.on_got_port_duplicate_connection(&mut *msgs, info_that.clone()) {
 //|                 goto EXIT; // NOLINT cppcoreguidelines-avoid-goto
 break 'exit;
 //|             }
@@ -3238,12 +3237,11 @@ self.mark_all_upload_only_flag_dirty();
 //|     bool on_got_port_duplicate_connection(tr_peerMsgs* const msgs, std::shared_ptr<tr_peer_info> info_that)
 //|     {
 impl tr_swarm {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn on_got_port_duplicate_connection(&mut self, msgs: *mut dyn tr_peerMsgs__virtual, info_that: PeerInfoPtr) -> bool {
-// SAFETY: msgs is the live peer that raised this event, as in upstream
-unsafe {
+// RW-15c: safe; the publishing peer comes by `&mut`. The other peers of the walk are reached through their raw handles,
+// and the publishing peer is never reached through its handle (it is compared by address and used through `msgs`), so no
+// second reference to it is formed while `msgs` is live.
+pub fn on_got_port_duplicate_connection(&mut self, msgs: &mut dyn tr_peerMsgs__virtual, info_that: PeerInfoPtr) -> bool {
+{
 //|         auto const info_this = msgs->peer_info;
 //|
 //|         TR_ASSERT(info_that->is_connected());
@@ -3254,15 +3252,29 @@ unsafe {
 //|                 std::begin(peers),
 //|                 std::end(peers),
 //|                 [&info_that](auto const& peer) { return peer->peer_info == info_that; });
-let info_this: PeerInfoPtr = (*msgs).base_peer_msgs_mut().peer_info.clone();
+let info_this: PeerInfoPtr = msgs.base_peer_msgs_mut().peer_info.clone();
 TR_ASSERT!(info_that.borrow().is_connected());
 let this_is_more_useful = CompareAtomsByUsefulness.operator_call(&info_this.borrow(), &info_that.borrow());
 if this_is_more_useful {
-let it = self.peers.iter().find(|peer| std::rc::Rc::ptr_eq(&(*peer.get_unsized()).base_peer_msgs_mut().peer_info, &info_that));
+let msgs_addr: *const dyn tr_peerMsgs__virtual = &*msgs;
+let it: Option<*mut dyn tr_peerMsgs__virtual> = self.peers.iter().map(|peer| peer.get_unsized()).find(|&p| {
+    if std::ptr::addr_eq(p, msgs_addr) {
+        std::rc::Rc::ptr_eq(&msgs.base_peer_msgs().peer_info, &info_that)
+    } else {
+        // SAFETY: p is a live peer of this swarm other than the publishing one (checked by address above), as in upstream
+        std::rc::Rc::ptr_eq(unsafe { &(*p).base_peer_msgs().peer_info }, &info_that)
+    }
+});
 //|             TR_ASSERT(it != std::end(peers));
 TR_ASSERT!(it.is_some());
 //|             (*it)->disconnect_soon();
-(*it.unwrap().get_unsized()).base_peer_msgs_mut().disconnect_soon();
+let that = it.unwrap();
+if std::ptr::addr_eq(that, msgs_addr) {
+    msgs.base_peer_msgs_mut().disconnect_soon();
+} else {
+    // SAFETY: that is a live peer of this swarm other than the publishing one (checked by address above), as in upstream
+    unsafe { (*that).base_peer_msgs_mut().disconnect_soon() };
+}
 //|
 //|             return false;
 return false;
@@ -3273,7 +3285,7 @@ return false;
 //|         msgs->disconnect_soon();
 //|         stats.known_peer_from_count[info_this->from_first()] -= connectable_pool.erase(info_this->listen_socket_address());
 info_that.borrow_mut().merge(&mut info_this.borrow_mut());
-(*msgs).base_peer_msgs_mut().disconnect_soon();
+msgs.base_peer_msgs_mut().disconnect_soon();
 let erased: u16 = self.connectable_pool.remove(info_this.borrow().listen_socket_address()).is_some() as u16;
 {
 let i = info_this.borrow().from_first().0 as usize;
