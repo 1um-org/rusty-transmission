@@ -346,7 +346,7 @@ impl EvTimer {
 //|         TR_ASSERT(callback_);
         TR_ASSERT!((*this).callback_.is_some());
 //|         callback_();
-        // BUG-83 (Rust-only, DEV row pending): the callback is taken out of the timer for the call and put back (or freed) after it returns, so a callback that drops its own timer (the handshake timeout) is not freed while it runs
+        // [deviation: timer_ev.006] BUG-83 (Rust-only): the callback is taken out of the timer for the call and put back (or freed) after it returns, so a callback that drops its own timer (the handshake timeout) is not freed while it runs
         let Some(mut callback) = (*this).callback_.take() else {
             return;
         };
