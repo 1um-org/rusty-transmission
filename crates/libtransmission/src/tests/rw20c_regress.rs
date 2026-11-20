@@ -7,6 +7,7 @@
 // - an announce never completes inside the `announce` call itself;
 // - stop requests leave first in `upkeep` (flushCloseMessages before the walk), in the stop set's order, once;
 // - completions after `resetTorrent` / `removeTorrent` find no tier (announce) or the new tier (scrape, by URL).
+// - a multi-row scrape response updates and publishes row by row (the first torrent's event before the next row's update).
 // No network except a local UDP socket that never answers (the UDP tracker of the timeout tests).
 use super::test_fixtures::*;
 use crate::announcer::*;
@@ -34,7 +35,7 @@ fn rw20c_set_trackers(tor: *mut tr_torrent, list: &str) {
 }
 
 fn rw20c_impl(tor: *mut tr_torrent) -> *mut tr_announcer_impl {
-    let root = rw20c_ref(rw20c_ref(tor).session)
+    let root = rw20c_ref(torr(tor).session)
         .announcer_
         .as_deref_mut()
         .unwrap() as *mut dyn tr_announcer as *mut tr_announcer_root;
@@ -42,7 +43,7 @@ fn rw20c_impl(tor: *mut tr_torrent) -> *mut tr_announcer_impl {
 }
 
 fn rw20c_announcer(tor: *mut tr_torrent) -> &'static mut tr_torrent_announcer {
-    let id = rw20c_ref(tor).id();
+    let id = torr(tor).id();
     rw20c_ref(rw20c_impl(tor))
         .torrent_announcer(id)
         .expect("the torrent has an announcer")
@@ -123,7 +124,7 @@ fn rw20c_quiet(tor: *mut tr_torrent) {
 
 fn rw20c_response(tor: *mut tr_torrent) -> tr_announce_response {
     let mut response = tr_announce_response::new();
-    response.info_hash = *rw20c_ref(tor).info_hash();
+    response.info_hash = *torr(tor).info_hash();
     response.did_connect = true;
     response
 }
@@ -155,7 +156,7 @@ fn rw20c_scrape_response(
     response.did_connect = true;
     response.row_count = 1;
     response.scrape_url = scrape_url;
-    response.rows[0].info_hash = *rw20c_ref(tor).info_hash();
+    response.rows[0].info_hash = *torr(tor).info_hash();
     response.rows[0].seeders = Some(seeders);
     response.rows[0].leechers = Some(seeders + 1);
     response.rows[0].downloads = Some(seeders + 2);
@@ -218,8 +219,8 @@ TEST_F!(
             tor,
             "http://rw20c-o1.example/announce\n\nhttp://rw20c-o2.example/announce",
         );
-        let session = rw20c_ref(tor).session;
-        let lock = rw20c_ref(session).session_lock();
+        let session = torr(tor).session;
+        let lock = session_ref(session).session_lock();
         rw20c_quiet(tor);
         let log = rw20c_record(tor);
         let (id0, id1) = (
@@ -345,7 +346,7 @@ TEST_F!(
 // a UDP announce does not complete inside the `announce` call: the request is queued on the UDP tracker and the torrent sees
 // nothing until a later upkeep; when the connection and the request time out, the completion runs synchronously inside
 // `upkeep` (announcer_udp_.upkeep, the last step), and a torrent callback that re-enters the announcer from there (a manual
-// announce) works and does not change the event order
+// announce) works and does not change the event order (the tier queue it leaves is the base order; see the queue check below)
 TEST_F!(
     SessionTest,
     rw20c_udp_timeout_completes_inside_upkeep,
@@ -355,8 +356,8 @@ TEST_F!(
         let (sock, port) = rw20c_silent_udp();
         let url = format!("udp://127.0.0.1:{}/announce", port);
         rw20c_set_trackers(tor, &url);
-        let session = rw20c_ref(tor).session;
-        let lock = rw20c_ref(session).session_lock();
+        let session = torr(tor).session;
+        let lock = session_ref(session).session_lock();
         rw20c_quiet(tor);
         let reentered = Rc::new(Cell::new(0u32));
         let re = reentered.clone();
@@ -379,8 +380,12 @@ TEST_F!(
         EXPECT_TRUE!(rw20c_announcer(tor).tiers[0].isAnnouncing);
         EXPECT_TRUE!(rw20c_announcer(tor).tiers[0].announce_events.is_empty());
         EXPECT_TRUE!(log.borrow().is_empty());
-        // SAFETY: the session is live; the UDP announcer is only read
-        EXPECT_FALSE!(unsafe { (*session).announcer_udp_.as_ref().unwrap().is_idle() });
+        // the UDP announcer is only read
+        EXPECT_FALSE!(session_ref(session)
+            .announcer_udp_
+            .as_ref()
+            .unwrap()
+            .is_idle());
         ASSERT_TRUE!(rw20c_wait_connect(tor, &sock));
         EXPECT_TRUE!(log.borrow().is_empty());
         let l2 = log.clone();
@@ -405,15 +410,22 @@ TEST_F!(
             EXPECT_FALSE!(tier.lastAnnounceTimedOut);
             EXPECT_EQ!(b"IPv4 connection failed".to_vec(), tier.last_announce_str);
             EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
-            // the failed STARTED is queued again by the error path, then the manual announce from the callback (re-entry inside
-            // upkeep) appends NONE (upstream torrentAddAnnounce pushes on every tier)
+            // the order of the base code, not of upstream (DEV announcer.660: the events reach the torrent after the tier update):
+            // the error path queues the failed STARTED again, then the manual announce from the callback (re-entry inside upkeep)
+            // appends NONE. Upstream publishes the Error before on_announce_error (A:1063-1072), so there the callback's NONE is
+            // queued first and the STARTED push then drops it (A:845-848), leaving [STARTED]
+            // (review B79-R1 finding 6; the real torrent callback never re-enters the announcer)
             EXPECT_EQ!(
                 vec![TR_ANNOUNCE_EVENT_STARTED, TR_ANNOUNCE_EVENT_NONE],
                 tier.announce_events.iter().copied().collect::<Vec<_>>()
             );
         }
-        // SAFETY: the session is live; the UDP announcer is only read
-        EXPECT_TRUE!(unsafe { (*session).announcer_udp_.as_ref().unwrap().is_idle() });
+        // the UDP announcer is only read
+        EXPECT_TRUE!(session_ref(session)
+            .announcer_udp_
+            .as_ref()
+            .unwrap()
+            .is_idle());
         rw20c_quiet(tor);
         drop(lock);
         rw20c_remove(tor);
@@ -430,15 +442,19 @@ TEST_F!(
         let (sock, port) = rw20c_silent_udp();
         let url = format!("udp://127.0.0.1:{}/announce", port);
         rw20c_set_trackers(tor, &url);
-        let session = rw20c_ref(tor).session;
-        let lock = rw20c_ref(session).session_lock();
+        let session = torr(tor).session;
+        let lock = session_ref(session).session_lock();
         rw20c_quiet(tor);
         let log = rw20c_record(tor);
         rw20c_announcer(tor).tiers[0].scrapeAt = 1;
         rw20c_upkeep(tor);
         EXPECT_TRUE!(rw20c_announcer(tor).tiers[0].isScraping);
-        // SAFETY: the session is live; the UDP announcer is only read
-        EXPECT_FALSE!(unsafe { (*session).announcer_udp_.as_ref().unwrap().is_idle() });
+        // the UDP announcer is only read
+        EXPECT_FALSE!(session_ref(session)
+            .announcer_udp_
+            .as_ref()
+            .unwrap()
+            .is_idle());
         ASSERT_TRUE!(rw20c_wait_connect(tor, &sock));
         let done = move || !rw20c_announcer(tor).tiers[0].isScraping;
         ASSERT_TRUE!(rw20c_upkeep_after_timeouts(tor, &done));
@@ -450,8 +466,12 @@ TEST_F!(
             EXPECT_EQ!(b"IPv4 connection failed".to_vec(), tier.last_scrape_str);
             EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
         }
-        // SAFETY: the session is live; the UDP announcer is only read
-        EXPECT_TRUE!(unsafe { (*session).announcer_udp_.as_ref().unwrap().is_idle() });
+        // the UDP announcer is only read
+        EXPECT_TRUE!(session_ref(session)
+            .announcer_udp_
+            .as_ref()
+            .unwrap()
+            .is_idle());
         rw20c_quiet(tor);
         drop(lock);
         rw20c_remove(tor);
@@ -469,8 +489,8 @@ TEST_F!(
             tor,
             "http://rw20c-s1.example/announce\n\nhttp://rw20c-s2.example/announce",
         );
-        let session = rw20c_ref(tor).session;
-        let lock = rw20c_ref(session).session_lock();
+        let session = torr(tor).session;
+        let lock = session_ref(session).session_lock();
         rw20c_quiet(tor);
         // both tiers announced successfully while running, with different byte counts (tier 1 has more)
         let (id0, id1) = (
@@ -536,8 +556,8 @@ TEST_F!(
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         ASSERT_TRUE!(!tor.is_null());
         rw20c_set_trackers(tor, "http://rw20c-r.example/announce");
-        let session = rw20c_ref(tor).session;
-        let lock = rw20c_ref(session).session_lock();
+        let session = torr(tor).session;
+        let lock = session_ref(session).session_lock();
         rw20c_quiet(tor);
         {
             let tier = &mut rw20c_announcer(tor).tiers[0];
@@ -613,8 +633,8 @@ TEST_F!(
         let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         ASSERT_TRUE!(!tor.is_null());
         rw20c_set_trackers(tor, "http://rw20c-d.example/announce");
-        let session = rw20c_ref(tor).session;
-        let lock = rw20c_ref(session).session_lock();
+        let session = torr(tor).session;
+        let lock = session_ref(session).session_lock();
         rw20c_quiet(tor);
         let log = rw20c_record(tor);
         let old_id = rw20c_announcer(tor).tiers[0].id;
@@ -622,7 +642,7 @@ TEST_F!(
             .scrape_info
             .expect("http tracker has a scrape url");
         rw20c_ref(rw20c_impl(tor)).removeTorrent(torr(tor));
-        let id = rw20c_ref(tor).id();
+        let id = torr(tor).id();
         EXPECT_TRUE!(rw20c_ref(rw20c_impl(tor)).torrent_announcer(id).is_none());
         let mut response = rw20c_response(tor);
         response.seeders = Some(5);
@@ -634,5 +654,113 @@ TEST_F!(
         rw20c_quiet(tor);
         drop(lock);
         rw20c_remove(tor);
+    }
+);
+
+// a second torrent (paused, no files on disk needed) with its own info hash, for the multi-row scrape below
+fn rw20c_second_torrent(this: &mut SessionTest) -> *mut tr_torrent {
+    let mut benc: Vec<u8> =
+        b"d4:infod6:lengthi16384e4:name9:rw20c-two12:piece lengthi16384e6:pieces20:".to_vec();
+    benc.extend_from_slice(&[0x5au8; 20]);
+    benc.extend_from_slice(b"ee");
+    let mut ctor = tr_ctorNew(this.session());
+    let mut error = crate::error::tr_error::new();
+    assert!(
+        tr_ctorSetMetainfo(
+            &mut ctor,
+            benc.as_ptr() as *const std::ffi::c_char,
+            benc.len(),
+            Some(&mut error)
+        ),
+        "metainfo rejected"
+    );
+    tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+    let tor: *mut tr_torrent = tr_torrentNew(Some(&mut ctor), None);
+    tr_ctorFree(ctor);
+    assert!(!tor.is_null(), "torrent not created");
+    tor
+}
+
+// review B79-R1 finding 7a: a scrape response with one row per torrent updates and publishes row by row (upstream
+// onScrapeDone, A:1318-1405): the first torrent's Counts event reaches its callback before the second row updates the second
+// torrent's tier, so that tier is still scraping when the first callback runs; the second torrent then gets its own event
+TEST_F!(
+    SessionTest,
+    rw20c_scrape_rows_interleave_update_and_publish,
+    |this| {
+        let tor_a = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        ASSERT_TRUE!(!tor_a.is_null());
+        let tor_b = rw20c_second_torrent(this);
+        EXPECT_NE!(torr(tor_a).info_hash(), torr(tor_b).info_hash());
+        rw20c_set_trackers(tor_a, "http://rw20c-m.example/announce");
+        rw20c_set_trackers(tor_b, "http://rw20c-m.example/announce");
+        let session = torr(tor_a).session;
+        let lock = session_ref(session).session_lock();
+        rw20c_quiet(tor_a);
+        rw20c_quiet(tor_b);
+        let scrape_url = rw20c_announcer(tor_a).tiers[0].trackers[0]
+            .scrape_info
+            .expect("http tracker has a scrape url");
+        EXPECT_EQ!(
+            Some(scrape_url),
+            rw20c_announcer(tor_b).tiers[0].trackers[0].scrape_info
+        );
+        // both tiers are in the one multiscrape request
+        rw20c_announcer(tor_a).tiers[0].isScraping = true;
+        rw20c_announcer(tor_b).tiers[0].isScraping = true;
+        let b_scraping_seen = Rc::new(RefCell::new(Vec::<bool>::new()));
+        let seen = b_scraping_seen.clone();
+        let log_a = rw20c_record_then(
+            tor_a,
+            Box::new(move |_t: &mut tr_torrent, _ev: &tr_tracker_event| {
+                seen.borrow_mut()
+                    .push(rw20c_announcer(tor_b).tiers[0].isScraping);
+            }),
+        );
+        let log_b = rw20c_record(tor_b);
+        let mut response = rw20c_scrape_response(tor_a, scrape_url, 60);
+        response.row_count = 2;
+        response.rows[1].info_hash = *torr(tor_b).info_hash();
+        response.rows[1].seeders = Some(70);
+        response.rows[1].leechers = Some(71);
+        response.rows[1].downloads = Some(72);
+        response.rows[1].downloaders = Some(73);
+        rw20c_scrape_done(tor_a, &response);
+        // the first row's event ran while the second torrent's tier was not yet updated
+        EXPECT_EQ!(vec![true], *b_scraping_seen.borrow());
+        EXPECT_EQ!(
+            vec![(
+                tr_tracker_event__Type::Counts.0,
+                Some(60),
+                Some(61),
+                Some(63)
+            )],
+            log_a
+                .borrow()
+                .iter()
+                .map(|e| (e.0, e.4, e.5, e.6))
+                .collect::<Vec<_>>()
+        );
+        EXPECT_EQ!(
+            vec![(
+                tr_tracker_event__Type::Counts.0,
+                Some(70),
+                Some(71),
+                Some(73)
+            )],
+            log_b
+                .borrow()
+                .iter()
+                .map(|e| (e.0, e.4, e.5, e.6))
+                .collect::<Vec<_>>()
+        );
+        EXPECT_FALSE!(rw20c_announcer(tor_a).tiers[0].isScraping);
+        EXPECT_FALSE!(rw20c_announcer(tor_b).tiers[0].isScraping);
+        EXPECT_TRUE!(rw20c_announcer(tor_b).tiers[0].lastScrapeSucceeded);
+        rw20c_quiet(tor_a);
+        rw20c_quiet(tor_b);
+        drop(lock);
+        rw20c_remove(tor_b);
+        rw20c_remove(tor_a);
     }
 );

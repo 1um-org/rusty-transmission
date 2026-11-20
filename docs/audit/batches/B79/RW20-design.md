@@ -1,7 +1,9 @@
 # RW-20 rest: design for the last raw receivers (B79, phase 1, worker B79-1)
 
 Base 82f22f91. Paths under `crates/libtransmission/src/`. Upstream = `upstream/libtransmission/announcer.cc` (A) and `announcer-udp.cc` (U).
-Goldens: `tests/rw20c_regress.rs` (6 tests, pass on base: `ci-logs/rw20c-goldens-B79-1.log`). No production code is changed by this phase.
+Goldens: `tests/rw20c_regress.rs` (6 tests, pass on base: `ci-logs/rw20c-goldens-B79-1.log`; 7 after review B79-R1 finding 7a,
+pass on base: `ci-logs/rw20c-goldens2-B79-4.log`). No production code is changed by this phase. Review B79-R1 (verdict FIX) is
+resolved in §9; where §9 and §1-§8 differ, §9 wins.
 
 ## 1. Mechanism in one line
 
@@ -19,13 +21,14 @@ pins that the torrent sees the UDP failure before `upkeep` returns).
 |---|---|---|---|
 | `announce()` → UDP `announce` → `tau_tracker::upkeep(false)` | U:682-696 (695) | announcer_udp.rs:1408-1416 | no: `upkeep(false)` skips `timeout_requests` (U:503-505, announcer_udp.rs:978-980), `maybe_send_requests` never fails (announcer_udp.rs:1158-1173), `on_connection_response` is not reached. Golden: tier announcing, no event, UDP not idle after the walk. |
 | `scrape()` → UDP `scrape` → `upkeep(false)` | U:698-708 | announcer_udp.rs:1438-1446 | no (same reason). Golden `rw20c_udp_scrape_timeout_inside_upkeep`. |
-| `announce()`/`scrape()` → HTTP `tr_tracker_http_*` → `tr_session::fetch` | (announcer-http.cc) | announcer_http.rs:522-575, 1086-1135; session.rs:3114-3125 | no: done funcs run later on the session thread (web.rs). |
+| `announce()`/`scrape()` → HTTP `tr_tracker_http_*` → `tr_session::fetch` | (announcer-http.cc) | announcer_http.rs:522-575, 1086-1135; session.rs:3114-3125 | normally no (done funcs run later on the session thread, web.rs); **yes** for an unparseable URL: DEV web.610 (BUG-40, web.rs:756-763) completes at once, and WebMediator::run (session.rs:4424) → run_in_session_thread runs it inline on the session thread (corrected by §9 finding 3). |
 | `upkeep()` → `announcer_udp_.upkeep()` → `tau_tracker::upkeep(true)` → `timeout_requests` → `on_connection_response(ERROR)` / `req.fail` → response callback → `onAnnounceDone` / `onScrapeDone` → torrent callback (may re-enter: manual announce) | A:1626, U:432-508, 547-575, 399-426 | announcer.rs:3553; announcer_udp.rs:1460-1469, 861-982, 1098-1108, 798-846 | **yes**, inside `upkeep`, after the walk. Golden `rw20c_udp_timeout_completes_inside_upkeep` (Error event "IPv4 connection failed" delivered inside upkeep; the callback's `tr_announcerManualAnnounce` re-enters and appends NONE). |
 | tr_udp.rs:283 `announcer_udp_.handle_message` → `req.on_response` → callbacks | U:720-… | announcer_udp.rs:1481-1590 | from the event loop, with no announcer borrow live. |
 | `flushCloseMessages` stop announces | A:215-223 | announcer.rs:868-884 | callbacks are no-ops (`[](auto const&){}`); never re-enter. |
 | torrent callback (dispatch) → `tr_announcerManualAnnounce` etc. | A:1176-1179, 967-977 | torrent.rs:6930-6980 (`on_tracker_response`), announcer.rs:2720-2724 | yes, but it runs from `dispatch`, which already runs after the tier borrow (D-6610); with the new design it runs with no `&mut tr_announcer_impl` live. Goldens `rw20_event_order_with_reentrant_callback` (announcer_test.rs) and rw20c above. |
 
-So the one synchronous re-entry while the announcer is "inside" a method is the UDP upkeep at the end of `upkeep`.
+So the synchronous re-entries while the announcer is "inside" a method are the UDP upkeep at the end of `upkeep` and the HTTP
+completion of an unparseable URL inside `announce`/`scrape` (§9 finding 3).
 
 ## 3. Raw receivers and raw walks left (base 82f22f91), and what each becomes
 
@@ -127,12 +130,12 @@ timeout and of every `handle_message` completion to a later loop turn (after oth
 differs from upstream; golden `rw20c_udp_timeout_completes_inside_upkeep` fails on it (it asserts the event arrives
 inside `upkeep`). It would need a DEV row; the gate design needs none.
 
-## 5. Event order equal to upstream, line by line
+## 5. Event order equal to base, line by line (differs from upstream only through DEV announcer.660; §9 finding 6)
 
 - A:1611-1627 `upkeep`: lock (1615), `flushCloseMessages` (1618), walk (1621-1624), `announcer_udp_.upkeep()` (1626). New:
   same calls, same order; the drain between 1624 and 1626 is a no-op unless a transport completed inside
-  announce/scrape, which neither transport does (§2 row 1-3; goldens assert no event and a pending UDP request after the
-  walk). Completions of 1626 run inline as in upstream (golden: event inside upkeep, re-entrant manual announce works,
+  announce/scrape, which only the HTTP unparseable-URL case does (§9 finding 3; goldens assert no event and a pending UDP
+  request after the walk). Completions of 1626 run inline as in upstream (golden: event inside upkeep, re-entrant manual announce works,
   `announce_events == [STARTED, NONE]`).
 - A:215-223 `flushCloseMessages`: `stops_` in set order (StopsCompare ascending: volume, then …), each `announce(stop,
   noop)`, then `clear()`. New: `take` then the same loop; golden `rw20c_upkeep_flushes_stops_before_walk` pins volume
@@ -184,3 +187,69 @@ macro. Base TOTAL with rw20c: 1871 (1862 + 9 test-only).
 - Miri cannot run these paths (session setup stops at fcntl 0x25, B65); ASan full run at the cell gate covers them.
 - Tests to run after the change: rw20c_regress (6, unmodified), rw20b_regress, announcer_test, announcer_udp_test,
   bug54_regress, then the cell gate (G0, full ASan, GS tracker-smoke, GRPC trackerStats/manualAnnounceTime).
+
+## 9. Review B79-R1 resolution (worker B79-4)
+
+COORD rulings: the no-timer reading of D-691 is accepted (completions stay at the upstream point; COORD records it). All
+findings are addressed as follows. Line numbers are base 82f22f91.
+
+**Test-shape constraint (D-697).** Existing tests call `tr_announcer_impl::upkeep(ptr)` (rw20b_regress.rs:48, rw20c
+`rw20c_upkeep`), `onAnnounceDone(ptr, …)` / `onScrapeDone(ptr, …)` (announcer_test.rs:614, 624; rw20c helpers) and
+`startShutdown(ptr)` (announcer_test.rs:840, 843). So that no existing test line changes, these four keep their names and
+their `*mut Self` first parameter, and become the *outermost entries* of §4: `upkeep` = `run_upkeep`, `onAnnounceDone` /
+`onScrapeDone` = `complete_announce` / `complete_scrape`, and `startShutdown` = the guarded root call. Each entry only
+enters the gate, makes one scoped `&mut *this`, calls the `&mut self` body, ends the borrow, delivers and drains; all logic
+moves into `&mut self` methods (`onAnnounceDone_tier`, `onScrapeDone_row`, `onScrapeDone_finish`, `startShutdown_in`,
+`flushCloseMessages`, `announce`, `scrape`, `tierAnnounce`, `multiscrape`, `scrapeAndAnnounceMore`). The pointer form
+of the four entries is the one the timer and the transport closures need anyway (they hold the announcer pointer, as
+upstream's lambdas hold `this`/`announcer`). The design's names `run_upkeep`, `complete_announce`, `complete_scrape` are
+not introduced; the test-call-shape rows of §3 ("change call shape only") are void: no test line changes.
+
+1. **Aliasing via `has_callback` (high).** The publish helpers no longer call `torrent_announcer_of` (session → root →
+   impl). They take `events: &mut tr_tracker_events { has_callback, list }`; `has_callback` is read by the `&mut self`
+   caller from the same `self.torrents_` entry that yields the tier (`announce_helpers::getTier` returns the tier with the
+   entry's callback presence; `onScrapeDone_row` reads `ta.callback.is_some()` before `ta.getTierFromScrape`). Within one
+   body nothing can change the callback (no torrent code runs before delivery), so this equals base's per-publish read.
+   The debug logs inside `if has_callback` (Peers, Counts) stay conditional, as upstream. Audit of the other paths under
+   `&mut self`: `onAnnounceDone_tier`, `onScrapeDone_row/_finish`, `scrapeAndAnnounceMore`, `multiscrape`, `tierAnnounce`,
+   `flushCloseMessages`, `announce`, `scrape` use no `torrent_announcer_of`/`torrent_announcer_ptr`/`announcer_impl_of`
+   (`for_each_tier_mut` stays only in the torrent-facing free functions `torrentAddAnnounce`/`tr_announcerAddBytes`, which
+   run with no announcer borrow live). `tr_tier::torrent()`/`torrent_ptr()` read the session's torrent list, not the
+   announcer; `set_global_address` reads only `ip_cache_` (session.rs:3005-3010).
+2. **`deliver` re-lookup per event (medium-high).** Before each event `deliver` re-looks up the entry by torrent id and the
+   torrent by id (`session.torrents().get(id)`); if the entry is gone it stops (no further events); if the torrent is gone
+   it stops; if the entry has no callback the event is skipped (base `dispatch` semantics). The callback is taken out of the
+   entry for the call (so no `&mut` into the map is live while it runs) and put back only if the entry still exists and has
+   no callback (a callback that replaced or reset its entry keeps the new state). Post-change test 7c:
+   `rw20c_callback_removes_own_torrent_stops_delivery` (callback removes its own torrent's announcer state on the first of
+   two events: one event delivered, ASan clean in the container).
+3. **HTTP inline completion (medium).** §2 corrected (row 3). No empty-assert after the walk. Where it lands: the transport
+   closure finds the gate busy (the walk's guard is up) and queues the completion; the drain right after the walk (before
+   `announcer_udp_.upkeep()`, A:1626) delivers it, still inside the same `upkeep`. Base delivered it inline, in the middle
+   of the walk (inside `tierAnnounce`/`multiscrape`), with raw receivers; upstream never completes such a request (its
+   web layer has no BUG-40 inline completion). The sentence for DEV web.610 is in the fixer note (paperwork adds it).
+4. **Nested drain (low).** The gate depth counts every announcer scope *including a completion's delivery*: an entry holds
+   the guard from its `&mut` body through `deliver`. A root method called from inside a callback (stopTorrent, resetTorrent)
+   enters and leaves the gate at depth > 0 and its drain does nothing; queued completions run only when the outermost
+   scope ends (drain loops while depth == 0). FIFO by `VecDeque`. Post-change test 7b:
+   `rw20c_gate_fifo_and_outermost_drain`.
+5. **Root `&mut self` across completions (low).** Trait `tr_announcer::upkeep` and `startShutdown` take `&self` (the root
+   only reads `inner`); session.rs:6676/6736 compile unchanged through auto-ref (no session.rs edit). The other trait
+   methods (add/start/stop/reset/remove) are not on a path that runs torrent callbacks and keep `&mut self`.
+6. **Order equals base, not upstream, in the re-entrant case.** §5 heading and text now say "same as base; differs from
+   upstream only through DEV announcer.660". Golden comment in `rw20c_udp_timeout_completes_inside_upkeep` fixed (upstream
+   would leave `[STARTED]`; base and new leave `[STARTED, NONE]`). DEV announcer.660 text, qualifier for paperwork (in the
+   fixer note): "no event-order change, except that a callback that re-enters the announcer sees the tier after the
+   update". No code change: the real `on_tracker_response` never re-enters the announcer.
+7. **Golden gaps.** (a) added, base-passing: `rw20c_scrape_rows_interleave_update_and_publish` (two torrents, one scrape
+   URL, a two-row response; torrent A's callback records torrent B's `tier.isScraping` = true). (b) `rw20c_gate_fifo_and_outermost_drain`
+   and (c) `rw20c_callback_removes_own_torrent_stops_delivery` are post-change tests (the gate does not exist on base).
+8. **Test unsafe.** The four `(*session).announcer_udp_` reads (rw20c_regress.rs:383, 416, 441, 454) go through the shared
+   fixture `session_ref` (test_fixtures.rs:1183); torrent reads use the shared `torr`. `rw20c_ref` stays only for the
+   announcer root/impl (no shared helper exists for them). rw20c test unsafe 9 → 5 on base; base TOTAL with rw20c
+   1862 + 5 = 1867 (§7's 1871 is void).
+9. **Plan fit.** `tr_torrent_announcer::getTier` and `getTierFromScrape` return `Option<&mut tr_tier>`,
+   `tr_tier::useNextTracker` returns `Option<&mut tr_tracker>` (no `*mut` left in these lookups; callers ignore or test
+   the option). No torrent.rs edit, no C61 file. The step-1 tests/mod.rs line (`pub mod rw20c_regress;`, already on the
+   B79-RW20 branch) meets C77 BUG-84's one-line tests/mod.rs edit: a trivial adjacent-line merge for whoever integrates
+   second. Unsafe estimate: expect about 10-12 added (counted in the fixer note).
