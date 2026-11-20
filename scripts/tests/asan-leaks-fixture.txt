@@ -535,3 +535,24 @@ Direct leak of 371 byte(s) in 1 object(s) allocated from:
     #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
     #2 0x1002 in <&libtransmission::benc::Widget as core::fmt::Debug>::fmt
     #3 0x1003 in libtransmission::tests::foo_test::leaky_body371 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19i 372
+Direct leak of 372 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <alloc::vec::Vec<fn() -> u8> as libtransmission::x::T>::m
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body372 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19i 373
+Direct leak of 373 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <alloc::vec::Vec<u8> as core::convert::From<libtransmission::x::L>>::from
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body373 /w/crates/libtransmission/src/tests/foo_test.rs:42:9
+
+# fixture case HK-19i 374
+Direct leak of 374 byte(s) in 1 object(s) allocated from:
+    #0 0x1000 in malloc (/w/x+0x1)
+    #1 0x1001 in __rust_alloc /rustc/abc/library/alloc/src/alloc.rs:100:9
+    #2 0x1002 in <alloc::boxed::Box<libtransmission::x::L> as core::fmt::Display>::fmt
+    #3 0x1003 in libtransmission::tests::foo_test::leaky_body374 /w/crates/libtransmission/src/tests/foo_test.rs:42:9

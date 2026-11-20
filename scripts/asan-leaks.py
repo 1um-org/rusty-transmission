@@ -22,10 +22,16 @@ ALLOC_FWD = re.compile(r'(<.* as core::alloc::global::GlobalAlloc>::(alloc|alloc
 STD_PLAIN = re.compile(r'^(alloc|core|std|hashbrown)::|^(__rustc::)?__rust_\w+|^__rdl_\w+|^__rg_\w+')
 STD_ROOT = re.compile(r'^(alloc|core|std|hashbrown)::')
 STD_PRIM = re.compile(r'^(str|bool|char|[iu](8|16|32|64|128|size)|f(32|64)|\[|\()')
+# Workspace crate names (HK-19i): every `name =` in crates/*/Cargo.toml and tools/*/Cargo.toml (packages, libs, bins), `-` -> `_`.
+WS_CRATES = ('daemon', 'transmission_daemon', 'difftest', 'libtransmission', 'subprocess_test', 'tr_crcany_sys', 'tr_dht_sys',
+             'tr_libb64_sys', 'tr_libdeflate_sys', 'tr_libevent_sys', 'tr_libnatpmp_sys', 'tr_libpsl_sys', 'tr_libutp_sys',
+             'tr_miniupnpc_sys', 'tr_openssl_sys', 'tr_wildmat_sys', 'utils', 'transmission_create', 'line_check', 'u10d_wide')
+WS_PATH = re.compile(r'(?<![\w:])(' + '|'.join(WS_CRATES) + r')::')
 def is_std_frame(name):
     """HK-19h: `<A as B>::m` is std only when the TRAIT B is std-rooted AND the Self type A is std-rooted or a primitive/ref/slice of
     such; `<Vec<u8> as libtransmission::x::Trait>::m` is production code. `<A>::m` (no trait): A std-rooted."""
     n = name.strip()
+    if WS_PATH.search(n): return False  # HK-19i: a workspace crate path anywhere (Self, trait, generics, `->` types) = production code
     if not n.startswith('<'): return bool(STD_PLAIN.search(n))
     d = 0; cut = -1; end = -1
     for i, ch in enumerate(n):

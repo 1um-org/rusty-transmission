@@ -95,7 +95,10 @@ harness-test	367
 harness-test	368
 harness-test	369
 harness-test	370
-other	371"
+other	371
+other	372
+other	373
+other	374"
 summ() { awk '/^== /{c=$2; sub(/:$/,"",c); next} /^ *[0-9][0-9]* obj/{printf "%s\t%d\n", c, $3}' | sort; }
 got=$(echo "$out" | summ)
 want=$(echo "$exp" | sort)

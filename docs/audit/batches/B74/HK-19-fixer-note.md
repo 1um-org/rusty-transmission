@@ -84,3 +84,14 @@ Finding (review 5, HIGH): `STD_FRAME` matched the Self type only, so `<alloc::ve
 | bbcc4700's script on the new fixture | `ci-logs/asan-leaks-selftest-B74-A6-2.log`: rc 1, mismatch (it lacks `other 363`..; it skips the production-trait frame) |
 
 Test-change table: none (existing 75 cases unchanged and passing).
+
+## Rework 6 (B74-A7, HK-19i)
+
+Findings (review 6, MEDIUM 2 and 3, latent): the `->` in a Self generic ended the bracket scan early, and a std trait with a workspace type in its generics or in Box/& wrappers was skipped; either let a file-less production frame be skipped.
+
+| Change | Evidence |
+|---|---|
+| `is_std_frame()` returns False whenever the name contains a workspace crate path anywhere (`WS_PATH`, not preceded by a word char or `::`). `WS_CRATES` is hard-coded from every `name =` in crates/*/Cargo.toml and tools/*/Cargo.toml, `-` -> `_`. Only makes skipping stricter. | fixtures 372 (`Vec<fn() -> u8> as libtransmission::x::T`), 373 (`Vec<u8> as From<libtransmission::x::L>`), 374 (`Box<libtransmission::x::L> as Display`), all `other`; self-test rc 0, 87 cases: `ci-logs/asan-leaks-selftest-B74-A7-1.log` |
+| 9c1e64f2's script on the new fixtures | `ci-logs/asan-leaks-selftest-B74-A7-2.log`: rc 1, lacks `other 372`..`374` |
+
+Test-change table: none (the 84 existing cases unchanged and passing).
