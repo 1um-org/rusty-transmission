@@ -1,0 +1,24 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.94s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 15 tests
+test tests::rw15a_regress::SessionTest_rw15a_swarm_after_removal_starts_empty ... ok
+test tests::rw15a_regress::SessionTest_rw15a_two_swarms_independent_and_doomed_removal ... ok
+test tests::rw15a_regress::SessionTest_rw15a_wishlist_mediator_answers ... ok
+test tests::rw15a_regress::SessionTest_rw15a_new_torrent_has_empty_swarm ... ok
+test tests::rw15b_regress::SessionTest_rw15b_handshake_done_ok_and_failures ... ok
+test tests::rw15b_regress::SessionTest_rw15b_error_events_disconnect_the_peer ... ok
+test tests::rw15b_regress::SessionTest_rw15b_ltep_port_event_sets_listen_port ... ok
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done ... ok
+test tests::rw15b_regress::SessionTest_rw15b_bitfield_have_choke_unchoke_piece ... ok
+test tests::rw15b_regress::SessionTest_rw15b_got_block_cancels_other_peers_request ... ok
+test tests::rw15b_regress::rw15d_regress::SessionTest_rw15d_got_port_duplicate_connection_disconnects_one ... ok
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_cancel_walk_sent_cancel_before_got_block ... ok
+test tests::rw15b_regress::rw15d_regress::SessionTest_rw15d_facade_reads_after_bitfield ... ok
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_pulse_timeout_sent_cancel_rerequests ... ok
+test tests::rw15b_regress::rw15d_regress::SessionTest_rw15d_pulse_timeout_rerequests_in_same_pulse ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 1295 filtered out; finished in 50.67s
+

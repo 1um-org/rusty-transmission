@@ -133,6 +133,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `peer_mgr.rs` (pulses, facade fns, on_handshake_done).
 - High · as RW-15a · RW-15c, BUG-83 (before on_handshake_done) · n · opus · L
 - Adds (A75, D-8121): golden test for on_got_port_duplicate_connection (no test pins its order); a test that catches a timeout drain moved after the same pulse's new requests.
+- Status (A78, D-8410): partial (golden tests rw15d 3/3 before and after (duplicate-port GotPort, pulse-timeout re-requests in the same pulse, read facade), 2 mutations killed; typed dispatch `tr_swarm::handle(&mut self, peer, event)` for SentCancel/GotHave*/GotBitfield/GotChoke/SentRequest/GotRej; peer_info_pulse by `&mut self` + `Ctx` (timer calls `pulse_peer_info`); peer_mgr.rs unsafe 207 -> 204, total 1862 -> 1859; bandwidth/reconnect/rechoke pulses, facade rest, callback type and back-pointers need a design change (torrent signals inside the pulses) -> proposed RW-15e; on_handshake_done waits for BUG-83; note docs/audit/batches/A78/RW-15d-fixer-note.md).
 
 ## Torrent, session, announcer
 
