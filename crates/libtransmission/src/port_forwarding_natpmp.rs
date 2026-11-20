@@ -644,7 +644,24 @@ const NATPMP_MAX_RETRIES: u32 = 9;
 //| 	int try_number;
 //| 	struct timeval retry_time;
 //| } natpmp_t;
-// [no-equivalent: struct natpmp_t is struct natpmp_client below (its fields carry the natpmp.h line of the C field)]
+/// One NAT-PMP conversation with the gateway (`natpmp_t`): a connected non-blocking UDP socket and the pending request.
+pub(crate) struct natpmp_client {
+// natpmp.h:62 int s (socket); None until init has bound it
+    socket: Option<UdpSocket>,
+// natpmp.h:63 in_addr_t gateway
+    gateway: Ipv4Addr,
+// natpmp.h:64 int has_pending_request
+    has_pending_request: bool,
+// natpmp.h:65 unsigned char pending_request[12]
+    pending_request: [u8; 12],
+// natpmp.h:66 int pending_request_len
+    pending_request_len: usize,
+// natpmp.h:67 int try_number
+    try_number: u32,
+// natpmp.h:68 struct timeval retry_time
+    retry_time: Instant,
+}
+
 //|
 //| typedef struct {
 //| 	uint16_t type;	/* NATPMP_RESPTYPE_* */
@@ -662,7 +679,29 @@ const NATPMP_MAX_RETRIES: u32 = 9;
 //| 		} newportmapping;
 //| 	} pnu;
 //| } natpmpresp_t;
-// [no-equivalent: struct natpmpresp_t is struct natpmp_response below (field by field, as above)]
+// [gap: Rust-only] the union pnu is flattened into plain fields; resultcode (natpmp.h:73) and epoch (natpmp.h:74) are not kept: read_response uses the result code as a local and nothing reads the epoch
+/// What a NAT-PMP reply carried (`natpmpresp_t`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct natpmp_response {
+// natpmp.h:72 uint16_t type
+    pub(crate) kind: u16,
+// natpmp.h:78 struct in_addr addr (pnu.publicaddress)
+    pub(crate) public_address: Ipv4Addr,
+// natpmp.h:81 uint16_t privateport (pnu.newportmapping)
+    pub(crate) private_port: u16,
+// natpmp.h:82 uint16_t mappedpublicport (pnu.newportmapping)
+    pub(crate) mapped_public_port: u16,
+// natpmp.h:83 uint32_t lifetime (pnu.newportmapping)
+    pub(crate) lifetime: u32,
+}
+
+// [gap: Rust-only] Default: the zeroed natpmpresp_t the caller passes in C (the tr_natpmp C++ code declares `natpmpresp_t response = {}`)
+impl Default for natpmp_response {
+    fn default() -> Self {
+        Self { kind: 0, public_address: Ipv4Addr::UNSPECIFIED, private_port: 0, mapped_public_port: 0, lifetime: 0 }
+    }
+}
+
 //|
 //| /* possible values for type field of natpmpresp_t */
 //| #define NATPMP_RESPTYPE_PUBLICADDRESS (0)
@@ -672,73 +711,72 @@ const NATPMP_MAX_RETRIES: u32 = 9;
 // [no-equivalent: NATPMP_RESPTYPE_*: not named in Rust; response.kind keeps the raw `buf[1] & 0x7f` value and the callers compare 0, 1, 2]
 //| /* Values to pass to sendnewportmappingrequest() */
 //| #define NATPMP_PROTOCOL_UDP (1)
-//| #define NATPMP_PROTOCOL_TCP (2)
-// [gap: Rust-only] the two protocol constants are declared TCP first, UDP second (the C order is UDP, TCP)
-/// `NATPMP_PROTOCOL_TCP`
-pub(crate) const NATPMP_PROTOCOL_TCP: i32 = 2;
 /// `NATPMP_PROTOCOL_UDP`
 pub(crate) const NATPMP_PROTOCOL_UDP: i32 = 1;
+//| #define NATPMP_PROTOCOL_TCP (2)
+/// `NATPMP_PROTOCOL_TCP`
+pub(crate) const NATPMP_PROTOCOL_TCP: i32 = 2;
 
 //|
 //| /* return values */
 //| /* NATPMP_ERR_INVALIDARGS : invalid arguments passed to the function */
 //| #define NATPMP_ERR_INVALIDARGS (-1)
+const NATPMP_ERR_INVALIDARGS: i32 = -1;
 //| /* NATPMP_ERR_SOCKETERROR : socket() failed. check errno for details */
 //| #define NATPMP_ERR_SOCKETERROR (-2)
+const NATPMP_ERR_SOCKETERROR: i32 = -2;
 //| /* NATPMP_ERR_CANNOTGETGATEWAY : can't get default gateway IP */
 //| #define NATPMP_ERR_CANNOTGETGATEWAY (-3)
+const NATPMP_ERR_CANNOTGETGATEWAY: i32 = -3;
 //| /* NATPMP_ERR_CLOSEERR : close() failed. check errno for details */
 //| #define NATPMP_ERR_CLOSEERR (-4)
+const NATPMP_ERR_CLOSEERR: i32 = -4;
 //| /* NATPMP_ERR_RECVFROM : recvfrom() failed. check errno for details */
 //| #define NATPMP_ERR_RECVFROM (-5)
+const NATPMP_ERR_RECVFROM: i32 = -5;
 //| /* NATPMP_ERR_NOPENDINGREQ : readnatpmpresponseorretry() called while
 //|  * no NAT-PMP request was pending */
 //| #define NATPMP_ERR_NOPENDINGREQ (-6)
+const NATPMP_ERR_NOPENDINGREQ: i32 = -6;
 //| /* NATPMP_ERR_NOGATEWAYSUPPORT : the gateway does not support NAT-PMP */
 //| #define NATPMP_ERR_NOGATEWAYSUPPORT (-7)
+const NATPMP_ERR_NOGATEWAYSUPPORT: i32 = -7;
 //| /* NATPMP_ERR_CONNECTERR : connect() failed. check errno for details */
 //| #define NATPMP_ERR_CONNECTERR (-8)
+const NATPMP_ERR_CONNECTERR: i32 = -8;
 //| /* NATPMP_ERR_WRONGPACKETSOURCE : packet not received from the network gateway */
 //| #define NATPMP_ERR_WRONGPACKETSOURCE (-9)
+const NATPMP_ERR_WRONGPACKETSOURCE: i32 = -9;
 //| /* NATPMP_ERR_SENDERR : send() failed. check errno for details */
 //| #define NATPMP_ERR_SENDERR (-10)
+const NATPMP_ERR_SENDERR: i32 = -10;
 //| /* NATPMP_ERR_FCNTLERROR : fcntl() failed. check errno for details */
 //| #define NATPMP_ERR_FCNTLERROR (-11)
+const NATPMP_ERR_FCNTLERROR: i32 = -11;
 //| /* NATPMP_ERR_GETTIMEOFDAYERR : gettimeofday() failed. check errno for details */
 //| #define NATPMP_ERR_GETTIMEOFDAYERR (-12)
+const NATPMP_ERR_GETTIMEOFDAYERR: i32 = -12;
 //|
 //| /* */
 //| #define NATPMP_ERR_UNSUPPORTEDVERSION (-14)
+const NATPMP_ERR_UNSUPPORTEDVERSION: i32 = -14;
 //| #define NATPMP_ERR_UNSUPPORTEDOPCODE (-15)
+const NATPMP_ERR_UNSUPPORTEDOPCODE: i32 = -15;
 //|
 //| /* Errors from the server : */
 //| #define NATPMP_ERR_UNDEFINEDERROR (-49)
+const NATPMP_ERR_UNDEFINEDERROR: i32 = -49;
 //| #define NATPMP_ERR_NOTAUTHORIZED (-51)
+const NATPMP_ERR_NOTAUTHORIZED: i32 = -51;
 //| #define NATPMP_ERR_NETWORKFAILURE (-52)
+const NATPMP_ERR_NETWORKFAILURE: i32 = -52;
 //| #define NATPMP_ERR_OUTOFRESOURCES (-53)
+const NATPMP_ERR_OUTOFRESOURCES: i32 = -53;
 //|
 //| /* NATPMP_TRYAGAIN : no data available for the moment. try again later */
 //| #define NATPMP_TRYAGAIN (-100)
-// [gap: Rust-only] the error constants below are in a different order than natpmp.h (TRYAGAIN first; CLOSEERR and GETTIMEOFDAYERR last); their C lines are the block above
 pub(crate) const NATPMP_TRYAGAIN: i32 = -100;
-const NATPMP_ERR_INVALIDARGS: i32 = -1;
-const NATPMP_ERR_SOCKETERROR: i32 = -2;
-const NATPMP_ERR_CANNOTGETGATEWAY: i32 = -3;
-const NATPMP_ERR_RECVFROM: i32 = -5;
-const NATPMP_ERR_NOPENDINGREQ: i32 = -6;
-const NATPMP_ERR_NOGATEWAYSUPPORT: i32 = -7;
-const NATPMP_ERR_CONNECTERR: i32 = -8;
-const NATPMP_ERR_WRONGPACKETSOURCE: i32 = -9;
-const NATPMP_ERR_SENDERR: i32 = -10;
-const NATPMP_ERR_FCNTLERROR: i32 = -11;
-const NATPMP_ERR_UNSUPPORTEDVERSION: i32 = -14;
-const NATPMP_ERR_UNSUPPORTEDOPCODE: i32 = -15;
-const NATPMP_ERR_UNDEFINEDERROR: i32 = -49;
-const NATPMP_ERR_NOTAUTHORIZED: i32 = -51;
-const NATPMP_ERR_NETWORKFAILURE: i32 = -52;
-const NATPMP_ERR_OUTOFRESOURCES: i32 = -53;
-const NATPMP_ERR_CLOSEERR: i32 = -4;
-const NATPMP_ERR_GETTIMEOFDAYERR: i32 = -12;
+
 
 //|
 //| #ifdef __cplusplus
@@ -828,51 +866,6 @@ const NATPMP_ERR_GETTIMEOFDAYERR: i32 = -12;
 //|
 //| #endif
 // [no-equivalent: natpmp.h function prototypes and the extern "C" guards; the Rust functions are the definitions of the natpmp.c section below]
-// [gap: Rust-only] strnatpmperr is the last function of natpmp.c; its C lines are at the end of the natpmp.c section below (file order); each arm names the natpmp.c lines it ports
-/// `strnatpmperr`: the libnatpmp message of a return code (Unix wording).
-pub(crate) fn strnatpmperr(r: i32) -> &'static str {
-    match r {
-// natpmp.c:339,340 case NATPMP_ERR_INVALIDARGS: s = "invalid arguments";
-        NATPMP_ERR_INVALIDARGS => "invalid arguments",
-// natpmp.c:342,343 case NATPMP_ERR_SOCKETERROR: s = "socket() failed";
-        NATPMP_ERR_SOCKETERROR => "socket() failed",
-// natpmp.c:345,346 case NATPMP_ERR_CANNOTGETGATEWAY: s = "cannot get default gateway ip address";
-        NATPMP_ERR_CANNOTGETGATEWAY => "cannot get default gateway ip address",
-// natpmp.c:348,352 case NATPMP_ERR_CLOSEERR: s = "close() failed";
-        NATPMP_ERR_CLOSEERR => "close() failed",
-// natpmp.c:355,356 case NATPMP_ERR_RECVFROM: s = "recvfrom() failed";
-        NATPMP_ERR_RECVFROM => "recvfrom() failed",
-// natpmp.c:358,359 case NATPMP_ERR_NOPENDINGREQ: s = "no pending request";
-        NATPMP_ERR_NOPENDINGREQ => "no pending request",
-// natpmp.c:361,362 case NATPMP_ERR_NOGATEWAYSUPPORT: s = "the gateway does not support nat-pmp";
-        NATPMP_ERR_NOGATEWAYSUPPORT => "the gateway does not support nat-pmp",
-// natpmp.c:364,365 case NATPMP_ERR_CONNECTERR: s = "connect() failed";
-        NATPMP_ERR_CONNECTERR => "connect() failed",
-// natpmp.c:367,368 case NATPMP_ERR_WRONGPACKETSOURCE: s = "packet not received from the default gateway";
-        NATPMP_ERR_WRONGPACKETSOURCE => "packet not received from the default gateway",
-// natpmp.c:370,371 case NATPMP_ERR_SENDERR: s = "send() failed";
-        NATPMP_ERR_SENDERR => "send() failed",
-// natpmp.c:373,374 case NATPMP_ERR_FCNTLERROR: s = "fcntl() failed";
-        NATPMP_ERR_FCNTLERROR => "fcntl() failed",
-// natpmp.c:376,377 case NATPMP_ERR_GETTIMEOFDAYERR: s = "gettimeofday() failed";
-        NATPMP_ERR_GETTIMEOFDAYERR => "gettimeofday() failed",
-// natpmp.c:379,380 case NATPMP_ERR_UNSUPPORTEDVERSION: s = "unsupported nat-pmp version error from server";
-        NATPMP_ERR_UNSUPPORTEDVERSION => "unsupported nat-pmp version error from server",
-// natpmp.c:382,383 case NATPMP_ERR_UNSUPPORTEDOPCODE: s = "unsupported nat-pmp opcode error from server";
-        NATPMP_ERR_UNSUPPORTEDOPCODE => "unsupported nat-pmp opcode error from server",
-// natpmp.c:385,386 case NATPMP_ERR_UNDEFINEDERROR: s = "undefined nat-pmp server error";
-        NATPMP_ERR_UNDEFINEDERROR => "undefined nat-pmp server error",
-// natpmp.c:388,389 case NATPMP_ERR_NOTAUTHORIZED: s = "not authorized";
-        NATPMP_ERR_NOTAUTHORIZED => "not authorized",
-// natpmp.c:391,392 case NATPMP_ERR_NETWORKFAILURE: s = "network failure";
-        NATPMP_ERR_NETWORKFAILURE => "network failure",
-// natpmp.c:394,395 case NATPMP_ERR_OUTOFRESOURCES: s = "nat-pmp server out of resources";
-        NATPMP_ERR_OUTOFRESOURCES => "nat-pmp server out of resources",
-// natpmp.c:397,398 default: s = "Unknown libnatpmp error";
-        _ => "Unknown libnatpmp error",
-    }
-}
-
 // [gap: Rust-only] default_gateway has no C counterpart: libnatpmp calls getdefaultgateway() (getgateway.c, 580 lines of per-OS code), which is not ported (DEV port_forwarding_natpmp.010); this reads /proc/net/route on Linux
 /// The default gateway from the first `/proc/net/route` entry with destination 0 and a non-zero gateway.
 #[cfg(target_os = "linux")]
@@ -891,49 +884,6 @@ fn default_gateway() -> Option<Ipv4Addr> {
 #[cfg(not(target_os = "linux"))]
 fn default_gateway() -> Option<Ipv4Addr> {
     None
-}
-
-// natpmpresp_t, natpmp.h:71-86 (C lines in the natpmp.h block above)
-// [gap: Rust-only] the union pnu is flattened into plain fields; resultcode (natpmp.h:73) and epoch (natpmp.h:74) are not kept: read_response uses the result code as a local and nothing reads the epoch
-/// What a NAT-PMP reply carried (`natpmpresp_t`).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct natpmp_response {
-// natpmp.h:72 uint16_t type
-    pub(crate) kind: u16,
-// natpmp.h:78 struct in_addr addr (pnu.publicaddress)
-    pub(crate) public_address: Ipv4Addr,
-// natpmp.h:81 uint16_t privateport (pnu.newportmapping)
-    pub(crate) private_port: u16,
-// natpmp.h:82 uint16_t mappedpublicport (pnu.newportmapping)
-    pub(crate) mapped_public_port: u16,
-// natpmp.h:83 uint32_t lifetime (pnu.newportmapping)
-    pub(crate) lifetime: u32,
-}
-
-// [gap: Rust-only] Default: the zeroed natpmpresp_t the caller passes in C (the tr_natpmp C++ code declares `natpmpresp_t response = {}`)
-impl Default for natpmp_response {
-    fn default() -> Self {
-        Self { kind: 0, public_address: Ipv4Addr::UNSPECIFIED, private_port: 0, mapped_public_port: 0, lifetime: 0 }
-    }
-}
-
-// natpmp_t, natpmp.h:61-69 (C lines in the natpmp.h block above)
-/// One NAT-PMP conversation with the gateway (`natpmp_t`): a connected non-blocking UDP socket and the pending request.
-pub(crate) struct natpmp_client {
-// natpmp.h:62 int s (socket); None until init has bound it
-    socket: Option<UdpSocket>,
-// natpmp.h:63 in_addr_t gateway
-    gateway: Ipv4Addr,
-// natpmp.h:64 int has_pending_request
-    has_pending_request: bool,
-// natpmp.h:65 unsigned char pending_request[12]
-    pending_request: [u8; 12],
-// natpmp.h:66 int pending_request_len
-    pending_request_len: usize,
-// natpmp.h:67 int try_number
-    try_number: u32,
-// natpmp.h:68 struct timeval retry_time
-    retry_time: Instant,
 }
 
 //@ upstream: third-party/libnatpmp/natpmp.c
@@ -965,8 +915,8 @@ pub(crate) struct natpmp_client {
 //| ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 //| POSSIBILITY OF SUCH DAMAGE.
 //| */
-//| #ifdef __linux__
 // [no-equivalent: licence text; kept in the C file]
+//| #ifdef __linux__
 //| #define _DEFAULT_SOURCE 1
 //| #endif
 //| #include <string.h>
@@ -1462,15 +1412,21 @@ impl natpmp_client {
 //| {
 //| 	const char * s;
 //| 	switch(r) {
+/// `strnatpmperr`: the libnatpmp message of a return code (Unix wording).
+pub(crate) fn strnatpmperr(r: i32) -> &'static str {
+    match r {
 //| 	case NATPMP_ERR_INVALIDARGS:
 //| 		s = "invalid arguments";
 //| 		break;
+        NATPMP_ERR_INVALIDARGS => "invalid arguments",
 //| 	case NATPMP_ERR_SOCKETERROR:
 //| 		s = "socket() failed";
 //| 		break;
+        NATPMP_ERR_SOCKETERROR => "socket() failed",
 //| 	case NATPMP_ERR_CANNOTGETGATEWAY:
 //| 		s = "cannot get default gateway ip address";
 //| 		break;
+        NATPMP_ERR_CANNOTGETGATEWAY => "cannot get default gateway ip address",
 //| 	case NATPMP_ERR_CLOSEERR:
 //| #ifdef _WIN32
 //| 		s = "closesocket() failed";
@@ -1478,56 +1434,74 @@ impl natpmp_client {
 //| 		s = "close() failed";
 //| #endif
 //| 		break;
+        NATPMP_ERR_CLOSEERR => "close() failed",
 //| 	case NATPMP_ERR_RECVFROM:
 //| 		s = "recvfrom() failed";
 //| 		break;
+        NATPMP_ERR_RECVFROM => "recvfrom() failed",
 //| 	case NATPMP_ERR_NOPENDINGREQ:
 //| 		s = "no pending request";
 //| 		break;
+        NATPMP_ERR_NOPENDINGREQ => "no pending request",
 //| 	case NATPMP_ERR_NOGATEWAYSUPPORT:
 //| 		s = "the gateway does not support nat-pmp";
 //| 		break;
+        NATPMP_ERR_NOGATEWAYSUPPORT => "the gateway does not support nat-pmp",
 //| 	case NATPMP_ERR_CONNECTERR:
 //| 		s = "connect() failed";
 //| 		break;
+        NATPMP_ERR_CONNECTERR => "connect() failed",
 //| 	case NATPMP_ERR_WRONGPACKETSOURCE:
 //| 		s = "packet not received from the default gateway";
 //| 		break;
+        NATPMP_ERR_WRONGPACKETSOURCE => "packet not received from the default gateway",
 //| 	case NATPMP_ERR_SENDERR:
 //| 		s = "send() failed";
 //| 		break;
+        NATPMP_ERR_SENDERR => "send() failed",
 //| 	case NATPMP_ERR_FCNTLERROR:
 //| 		s = "fcntl() failed";
 //| 		break;
+        NATPMP_ERR_FCNTLERROR => "fcntl() failed",
 //| 	case NATPMP_ERR_GETTIMEOFDAYERR:
 //| 		s = "gettimeofday() failed";
 //| 		break;
+        NATPMP_ERR_GETTIMEOFDAYERR => "gettimeofday() failed",
 //| 	case NATPMP_ERR_UNSUPPORTEDVERSION:
 //| 		s = "unsupported nat-pmp version error from server";
 //| 		break;
+        NATPMP_ERR_UNSUPPORTEDVERSION => "unsupported nat-pmp version error from server",
 //| 	case NATPMP_ERR_UNSUPPORTEDOPCODE:
 //| 		s = "unsupported nat-pmp opcode error from server";
 //| 		break;
+        NATPMP_ERR_UNSUPPORTEDOPCODE => "unsupported nat-pmp opcode error from server",
 //| 	case NATPMP_ERR_UNDEFINEDERROR:
 //| 		s = "undefined nat-pmp server error";
 //| 		break;
+        NATPMP_ERR_UNDEFINEDERROR => "undefined nat-pmp server error",
 //| 	case NATPMP_ERR_NOTAUTHORIZED:
 //| 		s = "not authorized";
 //| 		break;
+        NATPMP_ERR_NOTAUTHORIZED => "not authorized",
 //| 	case NATPMP_ERR_NETWORKFAILURE:
 //| 		s = "network failure";
 //| 		break;
+        NATPMP_ERR_NETWORKFAILURE => "network failure",
 //| 	case NATPMP_ERR_OUTOFRESOURCES:
 //| 		s = "nat-pmp server out of resources";
 //| 		break;
+        NATPMP_ERR_OUTOFRESOURCES => "nat-pmp server out of resources",
 //| 	default:
 //| 		s = "Unknown libnatpmp error";
+        _ => "Unknown libnatpmp error",
 //| 	}
+    }
 //| 	return s;
 //| }
+}
 //| #endif
 //|
-// [no-equivalent: strnatpmperr (334-403) is ported as fn strnatpmperr above, before the natpmp.c section: line-check needs the C lines in file order. 349-351 (_WIN32 closesocket text) and the ENABLE_STRNATPMPERR guard (334, 402) have no Rust line; the Rust arms name the lines they port]
+// [no-equivalent: the ENABLE_STRNATPMPERR guard and the _WIN32 text of the CLOSEERR case (closesocket() failed) have no Rust line; the match returns the string, so `s` and `return s` are the arms and the match above]
 
 impl tr_natpmp {
     // One send helper (log + return code) for both mapping and unmapping requests.

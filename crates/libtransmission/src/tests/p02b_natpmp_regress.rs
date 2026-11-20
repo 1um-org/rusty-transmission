@@ -269,7 +269,7 @@ fn natpmp_bad_version_opcode_and_unexpected_type() {
     assert_eq!(client.send_public_address_request(), 2);
     let (_, from) = recv(&gateway);
     let mut tail = Vec::new();
-    tail.extend_from_slice(&1u16.to_be_bytes());
+    tail.extend_from_slice(&0u16.to_be_bytes());
     tail.extend_from_slice(&2u16.to_be_bytes());
     tail.extend_from_slice(&3u32.to_be_bytes());
     gateway.send_to(&reply(130, 0, &tail), from).unwrap();
@@ -279,6 +279,8 @@ fn natpmp_bad_version_opcode_and_unexpected_type() {
         std::thread::sleep(Duration::from_millis(2));
         r = client.read_response_or_retry(&mut response);
     }
+    // read_response returned 0 (private port 0 matches the zeroed pending request, natpmp.c:272) and the type check gave TRYAGAIN
+    assert_eq!(response.kind, 2);
     assert_eq!(r, NATPMP_TRYAGAIN, "natpmp.c:325");
     // ... and the real answer then completes it
     gateway

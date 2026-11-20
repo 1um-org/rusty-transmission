@@ -1,17 +1,19 @@
 # PORT-02b libnatpmp message code, 1:1 form (A78, D-8445)
 
-Base: `port` dd5ec8ea (worktree branch A78-P02b). File: `crates/libtransmission/src/port_forwarding_natpmp.rs`. Logs: `ci-logs/A78P-P02b-*.log`.
+Base: `port` e245bc16 (worktree branch A78-P02b). File: `crates/libtransmission/src/port_forwarding_natpmp.rs`. Logs: `ci-logs/A78P-P02b-*.log`.
 
 ## What changed
 - 625 `//|` lines added, 0 production lines changed. Proof: `git diff -U0 port -- crates/libtransmission/src/port_forwarding_natpmp.rs | grep '^[+-]' | grep -v '^+++\|^---' | grep -vE '^[+-]\s*//'` prints nothing (`ci-logs/A78P-P02b-codediff.log`, 0 bytes); no line removed. Besides the `//|` lines: `// [no-equivalent: ...]` and `// [gap: Rust-only] ...` notes, and `// natpmp.c:N` / `// natpmp.h:N` reference comments (see "Order").
 - Two new line-check sections in the client part (after the `tr_natpmp` part, which is unchanged): `//@ upstream: third-party/libnatpmp/natpmp.h` (whole file, 222 lines, from the `NATPMP_PORT` constant) and `//@ upstream: third-party/libnatpmp/natpmp.c` (whole file, 403 lines, from `impl natpmp_client`). `line-check` rc 0, 4 sections, 917 lines (`A78P-P02b-linecheck.log`).
 - New test file `tests/p02b_natpmp_regress.rs` (6 tests) and one line in `tests/mod.rs`. `tests/port_forwarding_natpmp_test.rs` and every existing test unchanged: no changed test line, no test removed.
 
-## Order (why some C lines are not directly above their Rust line)
-line-check requires each section to hold the whole upstream file in file order, and production code could not move. Where the Rust order differs from the C order, the C lines sit at their C-order place and say so; the Rust line then carries a `// natpmp.c:N` / `// natpmp.h:N` reference:
-- natpmp.h: the constants are one block (`NATPMP_PROTOCOL_*`, then lines 96-135 above `NATPMP_TRYAGAIN`): the Rust declares TCP before UDP, TRYAGAIN first and `CLOSEERR`/`GETTIMEOFDAYERR` last. The struct lines 61-86 sit there too; `natpmp_response` and `natpmp_client` fields name the natpmp.h line of each C field.
-- natpmp.c `strnatpmperr` (333-403) is the last C function but the Rust `strnatpmperr` is defined first (above `default_gateway`). Its C lines are at the end of the section (after `read_response_or_retry`); each Rust arm has a `// natpmp.c:L1,L2 case ...` reference.
-- natpmp.c `readnatpmpresponseorretry`: the Rust tests `n >= 0` first, C tests `n < 0` first; lines 296-320 are above `if n >= 0` and the retry branch lines carry `// natpmp.c:N` references.
+## Order (review FIX round 1, D-8446)
+Every C line now has its Rust item directly below it, except the two in-function branch swaps, which keep `// natpmp.c:N` references:
+- natpmp.h: `struct natpmp_client` under `} natpmp_t;` (61-69); `struct natpmp_response` plus its `Default` impl under `} natpmpresp_t;` (71-86); each `const NATPMP_*` directly under its `#define` (UDP before TCP; CLOSEERR after CANNOTGETGATEWAY; GETTIMEOFDAYERR after FCNTLERROR; TRYAGAIN last).
+- natpmp.c: `fn strnatpmperr` under 335-401 after the impl block, one match arm under each `case` (arm order was already the C order).
+- Moved byte-identically (whole items, no token changed): `fn strnatpmperr`, `struct natpmp_response`, `impl Default for natpmp_response`, `struct natpmp_client`, and the consts `NATPMP_PROTOCOL_UDP`, `NATPMP_PROTOCOL_TCP`, `NATPMP_TRYAGAIN`, `NATPMP_ERR_CLOSEERR`, `NATPMP_ERR_GETTIMEOFDAYERR` (other `NATPMP_ERR_*` consts keep their relative order, only the lines between them changed). Proof: sorted added vs sorted removed non-comment lines vs 80308da4 are equal (`ci-logs/A78P-P02b-codediff.log`).
+- The licence note of natpmp.c now follows natpmp.c:29 `*/` and precedes natpmp.c:30 `#ifdef __linux__`.
+- natpmp.c `readnatpmpresponseorretry` (296-330): the Rust tests `n >= 0` first, C tests `n < 0` first; the retry branch lines carry `// natpmp.c:N` references.
 - natpmp.c `readnatpmpresponse` 271-281: the Rust returns early on the private-port mismatch (branches swapped); the C block sits above that `if`.
 
 ## C lines with no Rust counterpart (each followed by a `[no-equivalent: ...]` note)
@@ -38,3 +40,6 @@ Expected values are read from natpmp.c / natpmp.h (line numbers in the test comm
 ## Tests before / after
 `cargo test -p libtransmission --lib -- port_forwarding_natpmp p02b_natpmp_regress` (`A78P-P02b-test-after.log`): existing 5 tests (`natpmp_mock_gateway_transcript`, `natpmp_client_matches_libnatpmp`, `natpmp_error_strings_match_libnatpmp`, 2 `tests_bug43d`) pass; after: 11 pass (5 + 6 new). All 6 new tests pass on the code as it is; no finding. The code is unchanged, so the existing 5 are the before counts.
 Also: clippy `-p libtransmission --all-targets -D warnings` rc 0, `cargo fmt --all --check` rc 0 (`A78P-P02b-clippy.log`, `-fmt.log`; the new test file was formatted with rustfmt, 15 diffs fixed).
+
+## Review FIX round 1 (D-8446)
+`natpmp_bad_version_opcode_and_unexpected_type`: the 130-while-128 block used private port 1, so read_response returned TRYAGAIN at natpmp.c:278-281 and never reached natpmp.c:322-326. It now sends private port 0 (equal to the zeroed pending_request[4..6], natpmp.c:272 true) and asserts `response.kind == 2` after the loop (read_response returned 0, the type check gave TRYAGAIN). It passes on the unchanged production code. Re-run: `port_forwarding_natpmp` + `p02b_natpmp_regress` + `tests::port_forwarding_natpmp_test` 11 passed (`ci-logs/A78P-P02b-fix1-after.log`), line-check rc 0 (`-linecheck.log`), clippy rc 0, fmt rc 0.

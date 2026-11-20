@@ -22,13 +22,13 @@
    Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
    Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
    Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
    Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
    Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
    Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
    Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
    Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
    Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
-   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
     Checking libtransmission v0.1.0 (/w/crates/libtransmission)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 29.53s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 26.48s
 clippy rc=0
