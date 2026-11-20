@@ -439,6 +439,16 @@ impl tr_rpc_server {
         f();
     }
 
+    /// Test hook (BUG-80b): clones (and drops) the server's `Weak` on the calling thread.
+    pub(crate) fn clone_weak_for_test(&self) {
+        drop(self.inner.weak());
+    }
+
+    /// Test hook (BUG-80b): upgrades the server's `SessionWeak` on the calling thread.
+    pub(crate) fn upgrade_weak_for_test(&self) -> bool {
+        self.inner.weak_self.upgrade().is_some()
+    }
+
     /// Test hook (BUG-80 round 2): the server's `Weak` count; a call from another thread must leave it unchanged (read it only while the session thread is parked).
     pub(crate) fn weak_count_for_test(&self) -> usize {
         Weak::weak_count(&self.inner.weak_self.0)
@@ -704,7 +714,12 @@ unsafe impl Sync for SessionWeak {}
 impl SessionWeak {
     // A method (not a field read) so that a closure captures the whole `SessionWeak`, which is `Send`.
     fn upgrade(&self) -> Option<Rc<Inner>> {
-        self.0.upgrade()
+        let server = self.0.upgrade();
+        // BUG-80b: the check needs the server's session pointer, so it runs on the upgraded server (a dead server has no state to race on)
+        if let Some(server) = &server {
+            server.debug_assert_on_session_thread();
+        }
+        server
     }
 }
 
@@ -718,6 +733,7 @@ impl ReplyToken {
     /// The server, when it is still alive and still in the start that accepted the request.
     fn server(&self) -> Option<Rc<Inner>> {
         let server = self.server.upgrade()?;
+        server.debug_assert_on_session_thread();
         (server.generation.get() == self.generation).then_some(server)
     }
 }
@@ -750,8 +766,25 @@ impl Inner {
         self.cfg.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// BUG-80b: run-time check (debug builds only) of the invariant behind `unsafe impl Sync for SessionWeak`: the server's `Weak` is cloned and upgraded only on the session thread. Not checked, because no session thread can be running: a server without a session (unit tests) and a session whose thread is already gone (`session_thread_` taken after the join at shutdown).
+    #[inline]
+    fn debug_assert_on_session_thread(&self) {
+        #[cfg(debug_assertions)]
+        {
+            if self.session.is_null() {
+                return;
+            }
+            // SAFETY: the session owns the server and outlives it; only the `session_thread_` field is read, through a shared place
+            let thread = unsafe { (*self.session).session_thread_.as_deref() };
+            if let Some(thread) = thread {
+                debug_assert!(thread.am_in_session_thread(), "BUG-80b: the rpc server's Weak was used off the session thread");
+            }
+        }
+    }
+
     /// A new `Weak` of the server (session thread only: it changes the non-atomic weak count).
     fn weak(&self) -> Weak<Inner> {
+        self.debug_assert_on_session_thread();
         self.weak_self.0.clone()
     }
 
@@ -1868,6 +1901,7 @@ let Some(server_rc) = weak.upgrade() else {
     send_simple_response(req, 503, b"");
     return;
 };
+server_rc.debug_assert_on_session_thread();
 let server: &Inner = &server_rc;
 //|
 //| #if LIBEVENT_VERSION_NUMBER >= 0x02020001
@@ -2166,7 +2200,7 @@ if self.ev.borrow().start_retry_timer.is_none() {
 //|         server->start_retry_timer = server->session->timerMaker().create([server]() { start_server(server); });
 let weak = self.weak();
 // SAFETY: the session is live (it owns the server); the closure holds only a Weak, so it never reaches a stopped or dropped server
-let timer = unsafe { (*self.session).timerMaker().create__2(Box::new(move || { if let Some(server) = weak.upgrade() { server.start_server(); } })) };
+let timer = unsafe { (*self.session).timerMaker().create__2(Box::new(move || { if let Some(server) = weak.upgrade() { server.debug_assert_on_session_thread(); server.start_server(); } })) };
 self.ev.borrow_mut().start_retry_timer = timer;
 //|     }
 }

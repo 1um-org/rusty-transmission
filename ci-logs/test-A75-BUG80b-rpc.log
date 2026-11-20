@@ -1,0 +1,34 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.23s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 13 tests
+test rpc_server::bug21_tests::bind_unix_socket_rejects_an_over_long_path ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test rpc_server::bug21_tests::simple_response_body_escapes_the_text ... ok
+test rpc_server::bug21_tests::socket_mode_text_matches_alt_form_octal ... ok
+test rpc_server::rw23_tests::construction_starts_nothing ... ok
+test rpc_server::rw23_tests::ev_buf_owns_and_frees_its_buffer ... ok
+test rpc_server::rw23_tests::ev_request_rejects_a_null_request ... ok
+test rpc_server::rw23_tests::handle_drop_without_a_session_does_nothing ... ok
+test rpc_server::rw23_tests::reply_token_dies_when_the_server_is_stopped_or_restarted ... ok
+test rpc_server::rw23_tests::reply_token_dies_with_the_server ... ok
+test rpc_server::rw23_tests::reply_token_does_not_keep_the_server_alive ... ok
+test rpc_server::rw23_tests::the_trampoline_ignores_a_null_request ... ok
+test rpc_server::rw23_tests::with_retry_timer_is_a_no_op_without_a_timer ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 1289 filtered out; finished in 0.02s
+
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/cb517585105a73fc/out/subprocess_test-cb517585105a73fc)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/37f174a912e87617/out/log_queue-37f174a912e87617)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
