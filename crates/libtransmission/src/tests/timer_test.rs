@@ -775,13 +775,15 @@ TEST_F!(TimerTest, RW31_repeatingAndSingleShotInterleave, |this| {
     let log: Rw31Log = Default::default();
     let mut r = rw31_timer(&mut maker, &log, "r");
     let mut s = rw31_timer(&mut maker, &log, "s");
-    r.start_repeating(milliseconds(40));
-    s.start_single_shot(milliseconds(100));
+    // C77 (D-8301): intervals scaled 7.5x so the tolerated lateness is 150 ms (was 20 ms: the "r" at 80 ms had to beat "s" at 100 ms).
+    // ci-logs/C69-timer-compare.txt: lateness under load max 77.3 ms (base) and 84.4 ms (head), none over 100 ms in 2x200 calls.
+    r.start_repeating(milliseconds(300));
+    s.start_single_shot(milliseconds(750));
     waitFor__3(this.evbase_.get(), &mut || log.borrow().iter().filter(|n| **n == "r").count() >= 4, milliseconds(5000));
     r.stop();
     let got = log.borrow().clone();
     EXPECT_EQ!(1usize, got.iter().filter(|n| **n == "s").count());
-    // the single shot (deadline 100 ms) sits after the 40 ms and 80 ms repeats and before the 160 ms one
+    // the single shot (deadline 750 ms) sits after the 300 ms and 600 ms repeats and before the 900 ms one
     let pos = got.iter().position(|n| *n == "s").unwrap();
     EXPECT_EQ!(vec!["r", "r"], got[..pos].to_vec());
     let n_before = got.len();
