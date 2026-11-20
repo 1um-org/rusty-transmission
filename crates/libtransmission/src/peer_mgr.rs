@@ -2453,11 +2453,10 @@ match event.r#type {
 //|             {
 tr_peer_event__Type::ClientSentCancel => {
 //|                 auto* const tor = s->tor;
-let tor = (*s).tor;
+// RW-15d: typed swarm-local dispatch (tr_swarm::handle); the three upstream lines are its SentCancel arm
 //|                 auto const loc = tor->piece_loc(event.pieceIndex, event.offset);
-let loc = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 s->sent_cancel.emit(tor, msgs, loc.block);
-(*s).wishlist_notify(|w, _| w.on_sent_cancel(loc.block));
+(*s).handle(None, event);
 //|             }
 }
 //|             break;
@@ -2494,9 +2493,9 @@ Self::on_client_got_piece_data((*s).tor, event.length, tr_time());
 //|         case tr_peer_event::Type::ClientGotHave:
 tr_peer_event__Type::ClientGotHave => {
 //|             s->got_have.emit(s->tor, event.pieceIndex);
-(*s).wishlist_notify(|w, _| w.on_got_have(event.pieceIndex));
 //|             s->mark_all_upload_only_flag_dirty();
-(*s).mark_all_upload_only_flag_dirty();
+// RW-15d: both lines are tr_swarm::handle's GotHave arm
+(*s).handle(None, event);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -2504,9 +2503,9 @@ tr_peer_event__Type::ClientGotHave => {
 //|         case tr_peer_event::Type::ClientGotHaveAll:
 tr_peer_event__Type::ClientGotHaveAll => {
 //|             s->got_have_all.emit(s->tor);
-(*s).wishlist_notify(|w, _| w.on_got_have_all());
 //|             s->mark_all_upload_only_flag_dirty();
-(*s).mark_all_upload_only_flag_dirty();
+// RW-15d: both lines are tr_swarm::handle's GotHaveAll arm
+(*s).handle(None, event);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -2514,7 +2513,8 @@ tr_peer_event__Type::ClientGotHaveAll => {
 //|         case tr_peer_event::Type::ClientGotHaveNone:
 tr_peer_event__Type::ClientGotHaveNone => {
 //|             s->mark_all_upload_only_flag_dirty();
-(*s).mark_all_upload_only_flag_dirty();
+// RW-15d: tr_swarm::handle's GotHaveNone arm
+(*s).handle(None, event);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -2522,9 +2522,9 @@ tr_peer_event__Type::ClientGotHaveNone => {
 //|         case tr_peer_event::Type::ClientGotBitfield:
 tr_peer_event__Type::ClientGotBitfield => {
 //|             s->got_bitfield.emit(s->tor, msgs->has());
-(*s).wishlist_notify(|w, _| w.on_got_bitfield(&*((*msgs).has() as *const tr_bitfield)));
 //|             s->mark_all_upload_only_flag_dirty();
-(*s).mark_all_upload_only_flag_dirty();
+// RW-15d: both lines are tr_swarm::handle's GotBitfield arm; the publisher is read through a shared reference
+(*s).handle(Some(&*msgs), event);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -2532,7 +2532,8 @@ tr_peer_event__Type::ClientGotBitfield => {
 //|         case tr_peer_event::Type::ClientGotChoke:
 tr_peer_event__Type::ClientGotChoke => {
 //|             s->got_choke.emit(s->tor, msgs->active_requests);
-(*s).wishlist_notify(|w, _| w.on_got_choke(&(*msgs).base_peer_msgs_mut().base.active_requests));
+// RW-15d: tr_swarm::handle's GotChoke arm; the publisher is read through a shared reference (was a `&mut`)
+(*s).handle(Some(&*msgs), event);
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
 }
@@ -3050,6 +3051,52 @@ Self::peer_callback_common(peer, event, s);
 //|
 //|     static void peer_callback_common(tr_peer* const peer, tr_peer_event const& event, tr_swarm* const s)
 //|     {
+// RW-15d: typed dispatch of the swarm-local peer events (rest item 2 of RW-15c). Each arm is the body of one upstream
+// case of peer_callback_bt / peer_callback_common, in the upstream order; the arms touch only the swarm (wishlist, upload-only
+// flags) and read the publishing peer through a shared reference. GotBlock, SentPieceData, GotPieceData, GotPort and Error
+// stay in the callbacks (torrent signals, session counters, the cancel walk, the publisher by `&mut`).
+impl tr_swarm {
+pub fn handle(&mut self, peer: Option<&dyn tr_peerMsgs__virtual>, event: &tr_peer_event) {
+match event.r#type {
+    tr_peer_event__Type::ClientSentCancel => {
+        let loc = tr_swarm::tor_of(&self.tor).piece_loc(event.pieceIndex, event.offset, 0);
+        self.wishlist_notify(|w, _| w.on_sent_cancel(loc.block));
+    }
+    tr_peer_event__Type::ClientGotHave => {
+        self.wishlist_notify(|w, _| w.on_got_have(event.pieceIndex));
+        self.mark_all_upload_only_flag_dirty();
+    }
+    tr_peer_event__Type::ClientGotHaveAll => {
+        self.wishlist_notify(|w, _| w.on_got_have_all());
+        self.mark_all_upload_only_flag_dirty();
+    }
+    tr_peer_event__Type::ClientGotHaveNone => {
+        self.mark_all_upload_only_flag_dirty();
+    }
+    tr_peer_event__Type::ClientGotBitfield => {
+        let peer = peer.expect("GotBitfield comes from a peer");
+        self.wishlist_notify(|w, _| w.on_got_bitfield(peer.has()));
+        self.mark_all_upload_only_flag_dirty();
+    }
+    tr_peer_event__Type::ClientGotChoke => {
+        let peer = peer.expect("GotChoke comes from a peer");
+        self.wishlist_notify(|w, _| w.on_got_choke(&peer.base_peer_msgs().base.active_requests));
+    }
+    tr_peer_event__Type::ClientSentRequest => {
+        let tor = tr_swarm::tor_of(&self.tor);
+        let loc_begin = tor.piece_loc(event.pieceIndex, event.offset, 0);
+        let loc_end = tor.piece_loc(event.pieceIndex, event.offset, event.length);
+        self.wishlist_notify(|w, _| w.on_sent_request(tr_block_span_t { begin: loc_begin.block, end: loc_end.block }));
+    }
+    tr_peer_event__Type::ClientGotRej => {
+        let loc = tr_swarm::tor_of(&self.tor).piece_loc(event.pieceIndex, event.offset, 0);
+        self.wishlist_notify(|w, _| w.on_got_reject(loc.block));
+    }
+    _ => {
+        TR_ASSERT_MSG!(false, b"not a swarm-local event");
+    }
+}
+} }
 impl tr_swarm {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
@@ -3064,13 +3111,11 @@ match event.r#type {
 tr_peer_event__Type::ClientSentRequest => {
 //|             {
 //|                 auto* const tor = s->tor;
-let tor = (*s).tor;
+// RW-15d: the four upstream lines are tr_swarm::handle's SentRequest arm
 //|                 auto const loc_begin = tor->piece_loc(event.pieceIndex, event.offset);
-let loc_begin = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 auto const loc_end = tor->piece_loc(event.pieceIndex, event.offset, event.length);
-let loc_end = (*tor).piece_loc(event.pieceIndex, event.offset, event.length);
 //|                 s->sent_request.emit(tor, peer, { loc_begin.block, loc_end.block });
-(*s).wishlist_notify(|w, _| w.on_sent_request(tr_block_span_t { begin: loc_begin.block, end: loc_end.block }));
+(*s).handle(None, event);
 //|             }
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3080,11 +3125,10 @@ let loc_end = (*tor).piece_loc(event.pieceIndex, event.offset, event.length);
 tr_peer_event__Type::ClientGotRej => {
 //|             {
 //|                 auto* const tor = s->tor;
-let tor = (*s).tor;
+// RW-15d: the three upstream lines are tr_swarm::handle's GotRej arm
 //|                 auto const loc = tor->piece_loc(event.pieceIndex, event.offset);
-let loc = (*tor).piece_loc(event.pieceIndex, event.offset, 0);
 //|                 s->got_reject.emit(tor, peer, loc.block);
-(*s).wishlist_notify(|w, _| w.on_got_reject(loc.block));
+(*s).handle(None, event);
 //|             }
 //|             break;
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -3627,8 +3671,11 @@ impl tr_peerMgr {
                 unsafe { tr_peerMgr::bandwidth_pulse(this_ptr); }
             }));
             (*this_ptr).peer_info_timer_ = (*timer_maker).create__2(Box::new(move || {
-                // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires
-                unsafe { tr_peerMgr::peer_info_pulse(this_ptr); }
+                // RW-15d: the pulse takes the manager by `&mut` and the session's torrent list through `Ctx` (re-entrancy table in
+                // docs/audit/batches/A78/RW-15d-fixer-note.md: nothing it calls reaches the manager, a torrent callback or a timer).
+                // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires; no other reference to the
+                // manager is live in a timer callback (the event loop calls it from its own frame); torrents_ is the session's live list
+                unsafe { (*this_ptr).pulse_peer_info(); }
             }));
             (*this_ptr).rechoke_timer_ = (*timer_maker).create__2(Box::new(move || {
                 // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires
@@ -3822,6 +3869,11 @@ pub struct tr_peerMgr {
     // RW-15a: swarms of doomed torrents: out of the lookup (as `tor->swarm = nullptr` was) but alive until `remove_swarm`, which `freeTorrent` calls after the doomed_ emit (BUG-01)
     doomed_swarms_: HashMap<tr_torrent_id_t, SwarmBox>,
 }
+/// RW-15d: what a manager pulse borrows from the session besides the manager (RW-15c design line): the session's torrent
+/// list for the pulse. Built by the timer callback; a pulse taking `&mut self, &mut Ctx` reaches the torrents only through it.
+pub struct Ctx<'a> {
+    pub torrents: &'a tr_torrents,
+}
 // RW-15a: owner of one swarm. The swarm lives at a stable heap address (its observers and peers hold raw pointers to it), so it is held
 // by pointer and freed with `Box::from_raw` here, not moved around inside a `Box` (which would invalidate those pointers under Stacked Borrows).
 struct SwarmBox(std::ptr::NonNull<tr_swarm>);
@@ -3841,6 +3893,13 @@ impl tr_peerMgr {
     /// The live swarm of torrent `id`, or null (none yet, doomed, or removed).
     pub fn swarm_of(&self, id: tr_torrent_id_t) -> *mut tr_swarm {
         self.swarms_.get(&id).map_or(std::ptr::null_mut(), |b| b.0.as_ptr())
+    }
+    /// RW-15d: the live swarm of torrent `id` by `&mut`, tied to the `&mut` of the manager that owns it (None: none, doomed
+    /// or removed). Only for manager methods that hold `&mut self` and call nothing that reaches a swarm by another path.
+    fn swarm_mut(&mut self, id: tr_torrent_id_t) -> Option<&mut tr_swarm> {
+        // SAFETY: the SwarmBox owns the swarm (from Box::into_raw) and frees it only on drop, which needs `&mut self`; the
+        // returned borrow is tied to this `&mut self`, so the swarm cannot be freed or reached through the manager meanwhile
+        self.swarms_.get_mut(&id).map(|b| unsafe { b.0.as_mut() })
     }
     /// The swarm of torrent `id` leaves the lookup (on_torrent_doomed) but stays alive until `remove_swarm`.
     fn detach_swarm(&mut self, id: tr_torrent_id_t) {
@@ -6157,23 +6216,31 @@ pub struct ComparePeerInfo {
 //| {
 impl tr_peerMgr {
     // [deviation: peer_mgr.604]
-    // SAFETY: the manager is live for the whole pulse and is reached only through this raw pointer, so no `&mut` to it is live across re-entrant calls (D-075(e), D-097(b))
-    pub unsafe fn peer_info_pulse(this: *mut Self) {
+    // RW-15d: `&mut self` + `Ctx` (was a raw receiver): the pulse reads each torrent and edits only its swarm's pool and stats;
+    // nothing in it calls out (no torrent callback, peer io, wishlist or timer), so the borrow cannot be re-entered.
+    /// RW-15d: the peer-info timer's entry: the pulse with its `Ctx` (the session's torrent list).
+    pub fn pulse_peer_info(&mut self) {
+        // SAFETY: torrents_ is the session's live torrent list, a separate object from the manager (not covered by `&mut self`);
+        // the pulse only reads it and adds or removes no torrent
+        let torrents = unsafe { &*self.torrents_ };
+        self.peer_info_pulse(&mut Ctx { torrents });
+    }
+    pub fn peer_info_pulse(&mut self, ctx: &mut Ctx<'_>) {
 //|     using namespace peer_info_pulse_helpers;
 // [no-equivalent: using-directive]
 //|
 //|     auto const lock = unique_lock();
-let lock = (*this).unique_lock();
+let lock = self.unique_lock();
 //|     for (auto const* tor : torrents_)
 //|     {
-// SAFETY: torrents_ is the manager's live torrent list, as upstream.
-for tor in unsafe { (*(*this).torrents_).iter().copied() } {
+for tor in ctx.torrents.iter().copied() {
+// SAFETY: tor is a live torrent of the session's list for the pulse, as upstream; only read here
+let tor: &tr_torrent = unsafe { &*tor };
+let Some(swarm) = self.swarm_mut(tor.id()) else { continue };
 //|         auto& pool = tor->swarm->connectable_pool;
-// SAFETY: tor is a live torrent of the list and its swarm is live, as upstream.
-let pool = unsafe { &mut (*(*tor).swarm_ptr()).connectable_pool };
+let pool = &mut swarm.connectable_pool;
 //|         auto const max = get_max_peer_info_count(*tor);
-// SAFETY: tor is a live torrent of the list, as upstream.
-let max = peer_info_pulse_helpers::get_max_peer_info_count(unsafe { &*tor });
+let max = peer_info_pulse_helpers::get_max_peer_info_count(tor);
 //|         auto const pool_size = std::size(pool);
 let pool_size = pool.len();
 //|         if (pool_size <= max)
@@ -6246,18 +6313,15 @@ if !pool.contains_key(&key) { pool.insert(key, info); }
 //|             tor->swarm,
 //|             fmt::format("max peer info count is {}... pruned from {} to {}", max, pool_size, std::size(pool)));
 // [deviation: peer_mgr.663] known_peer_from_count is recomputed from the pruned pool (BUG-02)
-// SAFETY: tor and its swarm are live for this pulse, as upstream; stats is a different field than connectable_pool
-unsafe {
+{
     let mut counts = [0u16; TR_PEER_FROM_N_TYPES.0 as usize];
     for info in pool.values() {
         let from = info.borrow().from_first().0 as usize;
         counts[from] = counts[from].saturating_add(1);
     }
-    (*(*tor).swarm_ptr()).stats.borrow_mut().known_peer_from_count = counts;
+    swarm.stats.borrow_mut().known_peer_from_count = counts;
 }
-// SAFETY: tor is live for this pulse, as upstream.
-let tor_swarm: *mut tr_swarm = unsafe { (*tor).swarm_ptr() };
-tr_logAddTraceSwarm!(tor_swarm, bformat!("max peer info count is {}... pruned from {} to {}", max, pool_size, pool.len()));
+tr_logAddTraceSwarm!(&*swarm, bformat!("max peer info count is {}... pruned from {} to {}", max, pool_size, pool.len()));
 //|     }
 }
 //| }
