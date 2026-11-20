@@ -126,7 +126,13 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `peer_mgr.rs:5375-6770`, facade fns.
 - High · as RW-15a · RW-15b, RW-17 · n · sonnet · L
 - Adds (A73, D-7930): peer_callback_bt drain and on_handshake_done from RW-15b; tests for the drained on_sent_cancel and the pulse timeout SentCancel (review gap).
-- Status (A75, D-8120): partial (golden tests rw15c 3/3 before and after, 3 mutations killed; GotPort path takes the publishing peer by `&mut`, on_got_port/on_got_port_duplicate_connection safe, peer_mgr.rs unsafe 209 -> 207, total 1866 -> 1866; no deferred event queue: no callback entry has a live swarm reference and every later drain point reorders against upstream; on_handshake_done unchanged (caller destruction safe on can_read/on_error via RW-12 Finish; timer path frees the executing timer closure: finding outside the file set); rest (Ctx pulses, facade, typed dispatch, callback type, on_handshake_done by `&mut`, duplicate-port test) -> RW-15d; note docs/audit/batches/A75/RW-15c-fixer-note.md).
+- Status (A75, D-8120): partial (golden tests rw15c 3/3 before and after, 3 mutations killed; GotPort path takes the publishing peer by `&mut`, on_got_port/on_got_port_duplicate_connection safe, peer_mgr.rs unsafe 209 -> 207, total 1866 -> 1866; no deferred event queue: no callback entry has a live swarm reference and every later drain point reorders against upstream; on_handshake_done unchanged (caller destruction safe on can_read/on_error via RW-12 Finish; timer path frees the executing timer closure: finding outside the file set); rest (Ctx pulses, facade, typed dispatch, callback type, on_handshake_done by `&mut`, duplicate-port test) -> RW-15d; note docs/audit/batches/A75/RW-15c-fixer-note.md). Opus review ACCEPT (D-8121); rest homed to RW-15d.
+
+### RW-15d peer_mgr pulses with `Ctx` + facade references, rest of RW-15c (stage 3 rest; PM-B9 step 2)
+- Design: as RW-15c (every pulse/entry `fn x(&mut self, ctx: &mut Ctx)`, facade by `&tr_torrent`/ids), plus the rest list of docs/audit/batches/A75/RW-15c-fixer-note.md items 1-6.
+- Where: `peer_mgr.rs` (pulses, facade fns, on_handshake_done).
+- High · as RW-15a · RW-15c, BUG-83 (before on_handshake_done) · n · opus · L
+- Adds (A75, D-8121): golden test for on_got_port_duplicate_connection (no test pins its order); a test that catches a timeout drain moved after the same pulse's new requests.
 
 ## Torrent, session, announcer
 

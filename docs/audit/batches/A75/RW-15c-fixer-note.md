@@ -107,3 +107,9 @@ stays synchronous.
 5. Golden test for on_got_port_duplicate_connection (two incoming peers announcing the same listen port; one is
    disconnected).
 6. `tr_swarm` `tor`/`manager` back-pointers (RW-15a rest).
+
+## Review (D-8121)
+- Opus review ACCEPT, partial. Golden tests for the drained on_sent_cancel, the pulse-timeout SentCancel and handshake removal stand (3 mutations killed); on_got_port and on_got_port_duplicate_connection are safe with the publisher by `&mut` (re-entrancy table above checked).
+- Not done, by design: deferred drain queue (every later drain point reorders GotBlock/Error/Port against upstream); on_handshake_done stays raw. Rest homed to RW-15d (PLAN-units-rewrites.md).
+- New BUG-83 (PLAN-units-bugs.md): handshake timeout frees the running timer closure (latent aliasing UB, low-medium; handshake.rs/timer_ev.rs, after C61).
+- Count: peer_mgr unsafe 209 -> 207, total 1866 -> 1866 (+2 test).
