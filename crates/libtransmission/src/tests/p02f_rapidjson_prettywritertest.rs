@@ -3,11 +3,12 @@
 // `crate::shim::rapidjson`. Expected values are copied from the C++ source (cpp:N = prettywritertest.cpp line N).
 //
 // Translation notes: see writertest (the `ToWriter` forwarding handler, `debug_assert!` as AssertException).
-// Left out (API not ported): `SetFormatOptions(kFormatSingleLineArray)` (FormatOptions), OStreamWrapper and
-// FileWriteStream (other output streams), the `String(std::string)` overload, RawValue, MoveCtor, NaN/Inf flags
+// Left out (API not ported): `SetFormatOptions(kFormatSingleLineArray)` (FormatOptions) and
+// FileWriteStream (other output stream), the `String(std::string)` overload, RawValue, MoveCtor, NaN/Inf flags
 // (kWriteNanAndInfFlag, UTF16 buffer).
 use crate::shim::rapidjson::{
-    AutoUTFInputStream, Handler, JsonOut, MemoryStream, ParseFlags, PrettyWriter, Reader, SizeType,
+    AutoUTFInputStream, Handler, JsonOut, MemoryStream, OutputStream, ParseFlags, PrettyWriter,
+    Reader, SizeType,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -140,6 +141,30 @@ fn PrettyWriter_String() {
         std::str::from_utf8(&buffer).unwrap(),
         "[\n    \"Hello\\n\"\n]"
     ); // cpp:112
+}
+
+/// cpp:129-149 `class OStreamWrapper`: Put/Flush into a stream (a `Vec<u8>` stands in for the std::stringstream).
+struct OStreamWrapper<'a> {
+    os: &'a mut Vec<u8>,
+}
+impl OutputStream for OStreamWrapper<'_> {
+    fn Put(&mut self, ch: u8) {
+        self.os.push(ch);
+    }
+    fn Flush(&mut self) {}
+}
+
+// cpp:151 TEST(PrettyWriter, OStreamWrapper)
+#[test]
+fn PrettyWriter_OStreamWrapper() {
+    let mut ss: Vec<u8> = Vec::new();
+    {
+        let mut os = OStreamWrapper { os: &mut ss };
+        let mut writer = PrettyWriter::new(&mut os);
+        let mut is = AutoUTFInputStream::new(MemoryStream::new(K_JSON.as_bytes()));
+        Reader::new().Parse(&mut is, &mut ToWriter(&mut writer), ParseFlags::Default);
+    }
+    assert_eq!(std::str::from_utf8(&ss).unwrap(), K_PRETTY_JSON); // cpp:162
 }
 
 // cpp:211 TEST(PrettyWriter, InvalidEventSequence)

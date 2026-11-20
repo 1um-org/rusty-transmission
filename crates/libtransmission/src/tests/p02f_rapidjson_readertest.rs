@@ -8,7 +8,8 @@
 // * The shim's reader always reads through `AutoUTFInputStream`, whose cursor is one code unit ahead of the
 //   current character (see `variant_json.rs`, deviation variant_json.003). The C++ tests use `StringStream`, so an
 //   error offset that C++ reports as `off` is `min(off + 1, len)` here (the prefetched position, clamped at the end
-//   of the input). `auto_offset` applies that to the C++ value; `s.Tell()` checks (`streamPos`) are left out.
+//   of the input). `auto_offset` applies that to the C++ value; the `s.Tell()` checks (`streamPos`) use the same
+//   mapping: `is.Tell() == min(streamPos + 1, len)` (`check_error_pos`).
 // * A C++ handler with `Default() { ADD_FAILURE(); return false; }` is a `Rec` handler: the test asserts the exact
 //   event list, so any extra or missing event fails.
 // * Only `ParseFlags::Default` and `StopWhenDone` exist. The shim reader always validates string encoding, so the
@@ -154,6 +155,8 @@ struct Outcome {
     ok: bool,
     code: ParseErrorCode,
     offset: usize,
+    /// `is.Tell()` after the parse (the C++ `s.Tell()`).
+    pos: usize,
 }
 
 fn parse_with<H: Handler>(json: &[u8], h: &mut H, flags: ParseFlags) -> Outcome {
@@ -164,6 +167,7 @@ fn parse_with<H: Handler>(json: &[u8], h: &mut H, flags: ParseFlags) -> Outcome 
         ok,
         code: reader.GetParseErrorCode(),
         offset: reader.GetErrorOffset(),
+        pos: is.Tell(),
     }
 }
 
@@ -185,8 +189,19 @@ fn auto_offset(cpp_offset: usize, len: usize) -> usize {
     (cpp_offset + 1).min(len)
 }
 
-/// TEST_ERROR / TEST_NUMBER_ERROR / TEST_STRING_ERROR / TEST_ARRAY_ERROR (error code and offset).
+/// TEST_ERROR / TEST_ARRAY_ERROR: `streamPos = errorOffset` (cpp:1087, 1255).
 fn check_error(code: ParseErrorCode, json: &[u8], cpp_offset: usize, what: &str) {
+    check_error_pos(code, json, cpp_offset, cpp_offset, what);
+}
+
+/// TEST_NUMBER_ERROR / TEST_STRING_ERROR (error code, offset and `s.Tell()` = `streamPos`).
+fn check_error_pos(
+    code: ParseErrorCode,
+    json: &[u8],
+    cpp_offset: usize,
+    stream_pos: usize,
+    what: &str,
+) {
     let o = parse_with(json, &mut Base, ParseFlags::Default);
     assert!(!o.ok, "{what}: parse unexpectedly succeeded");
     assert_eq!(o.code, code, "{what}: code");
@@ -194,6 +209,11 @@ fn check_error(code: ParseErrorCode, json: &[u8], cpp_offset: usize, what: &str)
         o.offset,
         auto_offset(cpp_offset, json.len()),
         "{what}: offset (cpp {cpp_offset})"
+    );
+    assert_eq!(
+        o.pos,
+        auto_offset(stream_pos, json.len()),
+        "{what}: Tell (cpp streamPos {stream_pos})"
     );
 }
 
@@ -384,23 +404,23 @@ const DOUBLE_ROWS: &[(&str, f64, u32)] = &[
     ("6223372036854775296.170151272368547354737253685475529337203685468547752975223373720170151233720097201372368547312337203687203685423685473724737236837236775297525854775297525472975254737236873720170151235473783723677529752585477247372368372368547354737253685475529752", 6223372036854775808.0, 391),
 ];
 
-const NUMBER_ERROR_ROWS: &[(ParseErrorCode, &str, usize, u32)] = &[
-    (kParseErrorNumberTooBig, "1e309", 0, 655),
-    (kParseErrorNumberMissFraction, "1.", 2, 658),
-    (kParseErrorNumberMissFraction, "1.a", 2, 659),
-    (kParseErrorNumberMissExponent, "1e", 2, 662),
-    (kParseErrorNumberMissExponent, "1e_", 2, 663),
-    (kParseErrorNumberTooBig, "1.8e308", 0, 666),
-    (kParseErrorNumberTooBig, "5e308", 0, 667),
-    (kParseErrorNumberTooBig, "1e309", 0, 668),
-    (kParseErrorNumberTooBig, "1.0e310", 0, 669),
-    (kParseErrorNumberTooBig, "1.00e310", 0, 670),
-    (kParseErrorNumberTooBig, "-1.8e308", 0, 671),
-    (kParseErrorNumberTooBig, "-1e309", 0, 672),
-    (kParseErrorNumberTooBig, "2e308", 0, 675),
-    (kParseErrorNumberTooBig, "8847432036854773723683723677529854735473725368547554755293372036854685477529752529337203685468547770151233720097201372368547312337203687203685423685123372036872036854737247372368372367752975258547752975254729752547372368737201701512354737837236737247372368772473723683723456789012E66", 0, 678),
-    (kParseErrorNumberTooBig, "1.79769313486231590772930519078902473361797697894230657273430081157732675805500963132708477322407536021120113879871393357658789768814416622492847430639474124377767893424865485276302219601246094119453082952085005768838150682342462881473913110540827237163350510684586298239947245938479716304835356329624224137216e+308", 0, 693),
-    (kParseErrorNumberTooBig, "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001", 0, 739),
+const NUMBER_ERROR_ROWS: &[(ParseErrorCode, &str, usize, usize, u32)] = &[
+    (kParseErrorNumberTooBig, "1e309", 0, 5, 655),
+    (kParseErrorNumberMissFraction, "1.", 2, 2, 658),
+    (kParseErrorNumberMissFraction, "1.a", 2, 2, 659),
+    (kParseErrorNumberMissExponent, "1e", 2, 2, 662),
+    (kParseErrorNumberMissExponent, "1e_", 2, 2, 663),
+    (kParseErrorNumberTooBig, "1.8e308", 0, 7, 666),
+    (kParseErrorNumberTooBig, "5e308", 0, 5, 667),
+    (kParseErrorNumberTooBig, "1e309", 0, 5, 668),
+    (kParseErrorNumberTooBig, "1.0e310", 0, 7, 669),
+    (kParseErrorNumberTooBig, "1.00e310", 0, 8, 670),
+    (kParseErrorNumberTooBig, "-1.8e308", 0, 8, 671),
+    (kParseErrorNumberTooBig, "-1e309", 0, 6, 672),
+    (kParseErrorNumberTooBig, "2e308", 0, 5, 675),
+    (kParseErrorNumberTooBig, "8847432036854773723683723677529854735473725368547554755293372036854685477529752529337203685468547770151233720097201372368547312337203687203685423685123372036872036854737247372368372367752975258547752975254729752547372368737201701512354737837236737247372368772473723683723456789012E66", 0, 283, 678),
+    (kParseErrorNumberTooBig, "1.79769313486231590772930519078902473361797697894230657273430081157732675805500963132708477322407536021120113879871393357658789768814416622492847430639474124377767893424865485276302219601246094119453082952085005768838150682342462881473913110540827237163350510684586298239947245938479716304835356329624224137216e+308", 0, 315, 693),
+    (kParseErrorNumberTooBig, "1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001", 0, 310, 739),
 ];
 
 // cpp:588 TEST(Reader, ParseNumber_NormalPrecisionDouble) = TestParseDouble<false> (cpp:187-586)
@@ -457,9 +477,15 @@ fn Reader_ParseNumber_NormalPrecisionError() {
 fn Reader_ParseNumberError_NormalPrecisionDouble() {
     // '1' followed by 309 '0' (cpp:647-654)
     let n1e309 = format!("1{}", "0".repeat(309));
-    check_error(kParseErrorNumberTooBig, n1e309.as_bytes(), 0, "cpp:653");
-    for &(code, s, off, line) in NUMBER_ERROR_ROWS {
-        check_error(code, s.as_bytes(), off, &format!("cpp:{line}"));
+    check_error_pos(
+        kParseErrorNumberTooBig,
+        n1e309.as_bytes(),
+        0,
+        310,
+        "cpp:653",
+    );
+    for &(code, s, off, pos, line) in NUMBER_ERROR_ROWS {
+        check_error_pos(code, s.as_bytes(), off, pos, &format!("cpp:{line}"));
     }
 }
 
@@ -502,55 +528,68 @@ fn Reader_ParseString_NonDestructive() {
     assert_eq!(got.len(), 11);
 }
 
-// cpp:908 TEST(Reader, ParseString_Error): UTF8 input (the shim reader always validates). `streamPos` is left out.
+// cpp:908 TEST(Reader, ParseString_Error): UTF8 input (the shim reader always validates).
 #[test]
 fn Reader_ParseString_Error() {
     // Invalid escape character in string (cpp:935)
-    check_error(kParseErrorStringEscapeInvalid, b"[\"\\a\"]", 2, "cpp:935");
+    check_error_pos(
+        kParseErrorStringEscapeInvalid,
+        b"[\"\\a\"]",
+        2,
+        3,
+        "cpp:935",
+    );
     // Incorrect hex digit after \\u escape in string (cpp:938)
-    check_error(
+    check_error_pos(
         kParseErrorStringUnicodeEscapeInvalidHex,
         b"[\"\\uABCG\"]",
         2,
+        7,
         "cpp:938",
     );
     // Quotation in \\u escape in string (Issue #288) (cpp:941-942)
-    check_error(
+    check_error_pos(
         kParseErrorStringUnicodeEscapeInvalidHex,
         b"[\"\\uaaa\"]",
         2,
+        7,
         "cpp:941",
     );
-    check_error(
+    check_error_pos(
         kParseErrorStringUnicodeEscapeInvalidHex,
         b"[\"\\uD800\\uFFF\"]",
         2,
+        13,
         "cpp:942",
     );
     // The surrogate pair in string is invalid (cpp:945-946)
-    check_error(
+    check_error_pos(
         kParseErrorStringUnicodeSurrogateInvalid,
         b"[\"\\uD800X\"]",
         2,
+        8,
         "cpp:945",
     );
-    check_error(
+    check_error_pos(
         kParseErrorStringUnicodeSurrogateInvalid,
         b"[\"\\uD800\\uFFFF\"]",
         2,
+        14,
         "cpp:946",
     );
     // Single low surrogate pair in string is invalid (cpp:949)
-    check_error(
+    check_error_pos(
         kParseErrorStringUnicodeSurrogateInvalid,
         b"[\"\\udc4d\"]",
         2,
+        8,
         "cpp:949",
     );
     // Missing a closing quotation mark in string (cpp:952)
-    check_error(
+    check_error_pos(
         kParseErrorStringMissQuotationMark,
         b"[\"Test]",
+        7,
         7,
         "cpp:952",
     );
@@ -564,19 +603,34 @@ fn Reader_ParseString_Error() {
     }
     // 3.2 Lonely start characters, 3.5 Impossible bytes (cpp:971-988)
     for c in 0xC0u8..=0xFF {
-        check_error(
+        let stream_pos = match c {
+            0xC0..=0xC1 => 3,
+            0xC2..=0xDF => 4,
+            0xE0..=0xEF => 5,
+            0xF0..=0xF4 => 6,
+            _ => 3,
+        }; // cpp:975-984
+        check_error_pos(
             kParseErrorStringInvalidEncoding,
             &[b'[', b'"', c, b' ', b'"', b']'],
             2,
+            stream_pos,
             &format!("cpp:986 c={c:#x}"),
         );
     }
     // 3.6 Lonely start characters near the end of the input (cpp:991-1006)
     for c in 0xC0u8..=0xFF {
-        check_error(
+        let stream_pos = match c {
+            0xC0..=0xC1 => 2,
+            0xC2..=0xDF => 3,
+            0xE0..=0xF4 => 4,
+            _ => 2,
+        }; // cpp:995-1002
+        check_error_pos(
             kParseErrorStringInvalidEncoding,
             &[b'"', c, b'"'],
             1,
+            stream_pos,
             &format!("cpp:1004 c={c:#x}"),
         );
     }
@@ -873,6 +927,6 @@ fn Reader_EscapedApostrophe() {
     let json = b" { \"foo\": \"bar\\'buzz\" } ";
     let o = parse_with(json, &mut Base, ParseFlags::Default);
     assert!(!o.ok);
-    assert_eq!(o.code, kParseErrorStringEscapeInvalid); // cpp:2380
-    assert_eq!(o.offset, auto_offset(14, json.len())); // cpp:2381
+    assert_eq!(o.code, kParseErrorStringEscapeInvalid); // cpp:2378
+    assert_eq!(o.offset, auto_offset(14, json.len())); // cpp:2379
 }

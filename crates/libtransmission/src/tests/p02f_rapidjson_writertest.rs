@@ -10,10 +10,11 @@
 // * AssertException (RAPIDJSON_ASSERT throws) is the shim's `debug_assert!`; those cases are `#[cfg(debug_assertions)]`
 //   and expect a panic.
 // * Left out (API not ported): StringBuffer/MemoryBuffer (a `Vec<u8>` is the output stream), the `Writer.String(std::string)`
-//   overload, Transcode (other encodings, AutoUTFOutputStream), OStreamWrapper (std::ostream), InvalidEncoding,
+//   overload, Transcode's ASCII/UTF16/UTF32 calls and AutoUTFOutputStream loop (other output encodings not ported), InvalidEncoding,
 //   ValidateEncoding, NaN/Inf flags (kWriteNanAndInf*), RawValue, MoveCtor, `writer.Reset`.
 use crate::shim::rapidjson::{
-    AutoUTFInputStream, Handler, JsonOut, MemoryStream, ParseFlags, Reader, SizeType, Writer,
+    AutoUTFInputStream, Handler, JsonOut, MemoryStream, OutputStream, ParseFlags, Reader, SizeType,
+    Writer,
 };
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
@@ -187,6 +188,56 @@ fn Writer_Double() {
     ] {
         roundtrip(j);
     }
+}
+
+// cpp:160 TEST(Writer, Transcode): only the first call, TestTranscode<UTF8<> >(json) (cpp:164, helper cpp:143-157), is
+// migrated: parse -> Writer -> buffer, then parse the buffer -> Writer -> buffer2 and compare with json. The
+// ASCII/UTF16/UTF32 calls (cpp:167-173) and the AutoUTFOutputStream loop (cpp:175-196) need output encodings the shim lacks.
+#[test]
+fn Writer_Transcode() {
+    let json = "{\"hello\":\"world\",\"t\":true,\"f\":false,\"n\":null,\"i\":123,\"pi\":3.1416,\"a\":[1,2,3],\"dollar\":\"\x24\",\"cents\":\"\u{a2}\",\"euro\":\"\u{20ac}\",\"gclef\":\"\u{1d11e}\"}"; // cpp:161
+    let mut buffer: Vec<u8> = Vec::new();
+    {
+        let mut writer = Writer::new(&mut buffer);
+        assert!(parse_into(
+            json.as_bytes(),
+            &mut writer,
+            ParseFlags::Default
+        ));
+    }
+    let mut buffer2: Vec<u8> = Vec::new();
+    {
+        let mut writer2 = Writer::new(&mut buffer2);
+        assert!(parse_into(&buffer, &mut writer2, ParseFlags::Default));
+    }
+    assert_eq!(std::str::from_utf8(&buffer2).unwrap(), json); // cpp:156
+}
+
+/// cpp:198-218 `class OStreamWrapper`: Put/Flush into a stream (a `Vec<u8>` stands in for the std::stringstream).
+struct OStreamWrapper<'a> {
+    os: &'a mut Vec<u8>,
+}
+impl OutputStream for OStreamWrapper<'_> {
+    fn Put(&mut self, ch: u8) {
+        self.os.push(ch); // os_.put(c)
+    }
+    fn Flush(&mut self) {}
+}
+
+// cpp:221 TEST(Writer, OStreamWrapper)
+#[test]
+fn Writer_OStreamWrapper() {
+    let s = b"{ \"hello\" : \"world\", \"t\" : true , \"f\" : false, \"n\": null, \"i\":123, \"pi\": 3.1416, \"a\":[1, 2, 3], \"u64\": 1234567890123456789, \"i64\":-1234567890123456789 } ";
+    let mut ss: Vec<u8> = Vec::new();
+    {
+        let mut os = OStreamWrapper { os: &mut ss };
+        let mut writer = Writer::new(&mut os);
+        parse_into(s, &mut writer, ParseFlags::Default);
+    }
+    assert_eq!(
+        std::str::from_utf8(&ss).unwrap(),
+        "{\"hello\":\"world\",\"t\":true,\"f\":false,\"n\":null,\"i\":123,\"pi\":3.1416,\"a\":[1,2,3],\"u64\":1234567890123456789,\"i64\":-1234567890123456789}"
+    ); // cpp:233
 }
 
 // cpp:236 TEST(Writer, AssertRootMayBeAnyValue)

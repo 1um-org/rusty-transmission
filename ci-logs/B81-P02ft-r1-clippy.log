@@ -1,0 +1,3 @@
+   Compiling tr-libevent-sys v0.1.0 (/src/B81-P02ft/crates/tr-libevent-sys)
+    Checking libtransmission v0.1.0 (/src/B81-P02ft/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.02s
