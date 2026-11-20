@@ -1,0 +1,5 @@
+fmt_rc=0
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.89s
+clippy_rc=0

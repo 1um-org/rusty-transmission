@@ -348,6 +348,7 @@ pub mod bug38b_regress;
 pub mod bug38c_regress;
 pub mod bug67_regress;
 pub mod p02d_psl_regress;
+pub mod port02c_timer_regress;
 
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
@@ -410,6 +411,7 @@ pub mod p02f_rapidjson_stringbuffertest;
 pub mod p02f_rapidjson_writertest;
 pub mod p02g_utf8_regress;
 pub mod rs03_peer_wire_golden;
+pub mod port02c_net_regress;
 pub mod rw10_webseed_golden;
 pub mod rw15a_regress;
 pub mod rw15b_regress;

@@ -1,0 +1,265 @@
+0b65913fea7f94d2f1c174c23a329904fab475db  crates/libtransmission/src/tests/port02c_timer_regress.rs
+972f99bcf451255f6f281bbcba772057eb44ccf3  crates/libtransmission/src/tests/port02c_ev_adapter.rs
+build: bridge, worktree C84-PT on 88caea24; TR_TEST_DEADLINE_SCALE=unset
+ 18:19:08 up 2 days, 14:35,  0 users,  load average: 4.52, 3.10, 2.43
+=== run 1
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (306) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 2
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (340) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 3
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (374) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 4
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (408) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 5
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (442) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 6
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (476) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 7
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (510) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 8
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (544) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 9
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (578) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.83s
+rc=101
+=== run 10
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... FAILED
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+thread 'tests::port02c_timer_regress::test_many_events_one_at_a_time' (612) panicked at crates/libtransmission/src/tests/port02c_timer_regress.rs:1109:9:
+assertion `left == right` failed: socket 43: called 27 times, want 28; all: [71, 70, 69, 68, 67, 66, 65, 64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 27, 26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+  left: 28
+ right: 27
+test result: FAILED. 18 passed; 1 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 0.84s
+rc=101
+ 18:19:34 up 2 days, 14:35,  0 users,  load average: 5.31, 3.41, 2.55

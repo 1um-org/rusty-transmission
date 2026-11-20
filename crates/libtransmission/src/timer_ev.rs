@@ -568,6 +568,12 @@ pub(crate) struct Bridge {
     next_id: AtomicU64,
 }
 static BRIDGES: Mutex<Vec<(usize, Weak<Bridge>)>> = Mutex::new(Vec::new());
+// The poll's event array starts at INITIAL_NEVENT and doubles, up to MAX_NEVENT, after a poll that filled it (dispatch_ready), as libevent's epoll backend does.
+// C lines as plain comments, not `//|`: line-check would need a whole-file `//@ upstream:` section for third-party/libevent/epoll.c.
+// epoll.c:129: #define INITIAL_NEVENT 32
+const INITIAL_NEVENT: usize = 32;
+// epoll.c:130: #define MAX_NEVENT 4096
+const MAX_NEVENT: usize = 4096;
 fn timeval_of(d: std::time::Duration) -> libc::timeval {
     libc::timeval { tv_sec: d.as_secs() as libc::time_t, tv_usec: d.subsec_micros() as libc::suseconds_t }
 }
@@ -592,7 +598,7 @@ impl Bridge {
         let bridge = Arc::new(Bridge {
             key,
             registry: poll.registry().try_clone().expect("mio registry clone"),
-            poll: Mutex::new((poll, mio::Events::with_capacity(64))),
+            poll: Mutex::new((poll, mio::Events::with_capacity(INITIAL_NEVENT))),
             poll_ev: AtomicPtr::new(std::ptr::null_mut()),
             timer_ev: AtomicPtr::new(std::ptr::null_mut()),
             state: Mutex::new(BridgeState::default()),
@@ -763,7 +769,21 @@ impl Bridge {
             if poll.poll(events, Some(std::time::Duration::ZERO)).is_err() {
                 return;
             }
-            events.iter().map(|e| e.token().0).collect()
+            let ready: Vec<usize> = events.iter().map(|e| e.token().0).collect();
+            // mio passes events.capacity() to epoll_wait as maxevents; `>=`: Vec may round the capacity up
+            // epoll.c:508: 	if (res == epollop->nevents && epollop->nevents < MAX_NEVENT) {
+            // epoll.c:509: 		/* We used all of the event space this time.  We should
+            // epoll.c:510: 		   be ready for more events next time. */
+            // epoll.c:511: 		int new_nevents = epollop->nevents * 2;
+            if ready.len() >= events.capacity() && events.capacity() < MAX_NEVENT {
+                // epoll.c:514: 		new_events = mm_realloc(epollop->events,
+                // epoll.c:515: 		    new_nevents * sizeof(struct epoll_event));
+                // epoll.c:516: 		if (new_events) {
+                // epoll.c:517: 			epollop->events = new_events;
+                // epoll.c:518: 			epollop->nevents = new_nevents;
+                *events = mio::Events::with_capacity((events.capacity() * 2).min(MAX_NEVENT));
+            }
+            ready
         };
         for token in ready {
             let (fd, cb) = {
