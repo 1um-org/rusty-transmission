@@ -2637,11 +2637,11 @@ impl tr_peerMsgsImpl {
         if (*this).can_send_ut_pex() {
             // UNS-09b: the timer holds a weak handle (no raw pointer outlives the peer); the call stays unsafe because
             // send_ut_pex is a raw receiver.
+            // [deviation: peer_msgs.478] UNS-09b r2: the pex timer captures a weak_this clone and locks it per tick, not the raw peer pointer
             let weak_this = (*this).weak_this.clone();
             let session = &mut *(*this).base.base.session;
             let timer = session
                 .timerMaker()
-                // SAFETY: the strong handle locked from weak_this keeps the peer alive for the call; the timer dies with the peer.
                 .create__2(Box::new(move || {
                     let strong = weak_this.lock();
                     if !strong.is_null() {
@@ -5071,7 +5071,7 @@ impl dyn tr_peerMsgs__virtual {
     pub fn create_for_swarm(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, swarm: std::ptr::NonNull<crate::peer_mgr::tr_swarm>) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
         Self::create_with_sink(torrent, peer_info, io, peer_id, PeerSink::Swarm(swarm))
     }
-    /// RW-15f item 6: the body of `create` (moved here unchanged), for either sink.
+    /// RW-15f item 6: the body of `create` (moved here, for either sink), plus the tr_peerMsgsImpl ctor body (UNS-09b).
     fn create_with_sink(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
         // weak_this is set while the object is built (`Arc::new_cyclic`, as peer_io.rs create; UNS-09b)
         let ret: shim::SharedPtr<dyn tr_peerMsgs__virtual> = shim::SharedPtr::from_box_cyclic(|weak_this| {
