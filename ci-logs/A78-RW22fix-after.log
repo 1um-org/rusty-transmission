@@ -1,0 +1,62 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.13s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 53 tests
+test rpcimpl::uns01_tests::handler_tables_keep_keys_and_side_effect_flags ... ok
+test rpcimpl::uns01_tests::tables_are_shared_across_threads ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertJsonDataFiles ... ok
+test tests::api_compat_test::ApiCompatTest_canConvertRpc ... ok
+test tests::phase6_regress::P6RpcRegress_empty_batch_calls_back_once_with_invalid_request ... ok
+test tests::phase6_regress::p6_alt_speed_time_end_1440_keeps_last_minute_of_day ... ok
+test tests::phase6_regress::p6_alt_speed_time_end_out_of_range_does_not_hang ... ok
+test tests::phase6_regress::p6_json_non_finite_double_is_valid_json ... ok
+test tests::rpc_test::RpcTest_BlocklistGzipBombRejected ... ok
+test tests::rpc_test::RpcTest_Bug19NoneCallbackDoesNotPanic ... ok
+test tests::rpc_test::RpcTest_Bug19SessionSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentAddNumericRange ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentIdIsNotNarrowed ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetKeepsFirstError ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TrackerAndFileIdsAreNotNarrowed ... ok
+test tests::rpc_test::RpcTest_EmptyRequest ... ok
+test tests::rpc_test::RpcTest_JsonRpcWrongVersion ... ok
+test tests::rpc_test::RpcTest_NotArrayOrObject ... ok
+test tests::rpc_test::RpcTest_NotificationAsync ... ok
+test tests::rpc_test::RpcTest_NotificationSync ... ok
+test tests::rpc_test::RpcTest_Rw23DisableStopsTheListenerAndEnableRestarts ... ok
+test tests::rpc_test::RpcTest_Rw23HttpHandshakeAndReply ... ok
+test tests::rpc_test::RpcTest_Rw23PortChangeRestartsTheListener ... ok
+test tests::rpc_test::RpcTest_Rw23SessionCloseWithRequestInFlight ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenBatch ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenSessionSetGet ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenTorrentSetGet ... ok
+test tests::rpc_test::RpcTest_batch ... ok
+test tests::rpc_test::RpcTest_idAsync ... ok
+test tests::rpc_test::RpcTest_idSync ... ok
+test tests::rpc_test::RpcTest_idWrongType ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::rpc_test::RpcTest_tagAsyncLegacy ... ok
+test tests::rpc_test::RpcTest_tagNoHandler ... ok
+test tests::rpc_test::RpcTest_tagNoHandlerLegacy ... ok
+test tests::rpc_test::RpcTest_tagSyncLegacy ... ok
+test tests::rpc_test::RpcTest_torrentGet ... ok
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceError ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceErrorLegacy ... ok
+test tests::rw22_regress::Rw22Test_GoldenDispatch ... ok
+test tests::rw22_regress::Rw22Test_GoldenSession ... ok
+test tests::rw22_regress::Rw22Test_GoldenTorrent ... ok
+test tests::rw22_regress::Rw22Test_GoldenTorrentGetKeySet ... ok
+test tests::rw22_regress::Rw22Test_GoldenTorrentGetRecentlyActive ... ok
+test tests::uns18_regress::Uns18Test_GoldenTorrentAdd ... ok
+
+test result: ok. 51 passed; 0 failed; 2 ignored; 0 measured; 1260 filtered out; finished in 40.92s
+
