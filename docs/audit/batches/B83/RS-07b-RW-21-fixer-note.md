@@ -35,3 +35,9 @@ tests announcer_test.rs 507, rw20b_regress.rs 199/205 (`EXPECT_EQ(-1, ...)`). Ch
 - ASan (`asan-B83-R6-groups.log`): rpcimpl clean; the session-fixture groups (announcer_test, rw20b_regress, rpc_test, rw22_regress, rs06, rs07b x2) pass with rc 1 = accepted LEAK(harness) class, same as before this change; not counted as a pass for the cell gate.
 - 1:1 check: `git diff 25902279 | grep '^[-+] *//[|@]'` empty. Deviation tags kept (announcer.655 line rewritten with same tag).
 - Unsafe (`unsafe-B83-R6-before/after.txt`, before includes the new golden file): announcer.rs 68 -> 68, rpcimpl.rs 28 -> 28, transmission.rs unchanged; removed 0, moved 0. The new golden test adds 2 test-only `unsafe` (a `raw()` deref and `onScrapeDone`, both with SAFETY, same pattern as announcer_test); TOTAL 1750 (after RW-21 adds) -> 1752 including them.
+
+## Fix round 1 (review RS-07b-review1: F1, F2)
+- F1: announcer.rs BUG-55c `compile_fail,E0308` example now returns `Option<i64>`, so the raw-pointer argument is the only error left. Proof: with `&tr_torrent` in that example (temporary variant) the compile_fail test FAILED (it compiles); log ci-logs/gr-B83-R7-doc-proof-variant.log. Restored to `*const tr_torrent`. Doc tests before/after: 10 passed (gr-B83-R7-doc-before.log, gr-B83-R7-doc-after.log).
+- F2: rs07b_trackerstats_golden.rs no longer has its own `raw`/`impl_of`/unsafe scrape call; it uses `bug23_ref`, `bug23_announcer`, `rw20_scrape_done` from announcer_test.rs. Only change in announcer_test.rs: `pub(crate)` added to `bug23_ref`, `bug23_announcer`, `rw20_impl`, `rw20_scrape_done` (visibility only, no test line meaning changed). Golden assertions unchanged.
+- Unsafe: TOTAL 1750 (production 1240, tests 510); the golden adds 0 (the 2 added sites removed, none moved).
+- Tests: rs07b golden, announcer_test, rw20b_regress: 25 passed, 0 failed (gr-B83-R7-lib-after.log). clippy -D warnings workspace clean (gr-B83-R7-clippy.log), fmt check clean, devcheck 0 findings.

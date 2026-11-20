@@ -4108,7 +4108,7 @@ drop(older);
 ///
 /// ```compile_fail,E0308
 /// use libtransmission::{announcer::tr_announcerNextManualAnnounce, torrent::tr_torrent};
-/// fn f(tor: *const tr_torrent) -> i64 {
+/// fn f(tor: *const tr_torrent) -> Option<i64> {
 ///     tr_announcerNextManualAnnounce(tor)
 /// }
 /// ```

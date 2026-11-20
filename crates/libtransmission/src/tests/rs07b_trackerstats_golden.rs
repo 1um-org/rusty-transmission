@@ -2,6 +2,7 @@
 // downloadCount, downloader_count; -1 when the tracker has not told) and `manualAnnounceTime` (-1 when no tier is running).
 // Not translated from upstream; no line format. The expected values were captured on the code before the Option change
 // (the sentinel inside tr_tracker_view / tr_announcerNextManualAnnounce) and are kept unmodified after it.
+use super::announcer_test::{bug23_announcer, bug23_ref, rw20_scrape_done};
 use super::test_fixtures::*;
 use crate::announcer::*;
 use crate::announcer_common::*;
@@ -49,23 +50,8 @@ fn values(resp: &str, key: &str) -> Vec<i64> {
     out
 }
 
-// SAFETY helper of these tests: every pointer passed is the live torrent, its announcer or session, used only by the calling test
-fn raw<'a, T: ?Sized>(p: *mut T) -> &'a mut T {
-    // SAFETY: see above
-    unsafe { &mut *p }
-}
-
-fn impl_of(tor: *mut crate::torrent::tr_torrent) -> *mut tr_announcer_impl {
-    let root = raw(raw(tor).session).announcer_.as_deref_mut().unwrap() as *mut dyn tr_announcer
-        as *mut tr_announcer_root;
-    raw(root).inner_ptr()
-}
-
 fn announcer_of(tor: *mut crate::torrent::tr_torrent) -> &'static mut tr_torrent_announcer {
-    let id = raw(tor).id();
-    raw(impl_of(tor))
-        .torrent_announcer(id)
-        .expect("the torrent has an announcer")
+    bug23_announcer(tor)
 }
 
 fn scrape(
@@ -84,13 +70,12 @@ fn scrape(
     response.row_count = 1;
     response.scrape_url = scrape_url;
     response.min_request_interval = 4000;
-    response.rows[0].info_hash = *raw(tor).info_hash();
+    response.rows[0].info_hash = *bug23_ref(tor).info_hash();
     response.rows[0].seeders = seeders;
     response.rows[0].leechers = leechers;
     response.rows[0].downloads = downloads;
     response.rows[0].downloaders = downloaders;
-    // SAFETY: the impl is the live announcer of the session
-    unsafe { tr_announcer_impl::onScrapeDone(impl_of(tor), &response) };
+    rw20_scrape_done(tor, &response);
 }
 
 fn stats(this: &SessionTest, id: i32, tag: i64) -> (String, String) {

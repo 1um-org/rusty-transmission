@@ -1,0 +1,20 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.79s
+   Doc-tests libtransmission
+
+running 2 tests
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 4109) - compile fail ... FAILED
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 4118) ... ok
+
+failures:
+
+---- crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 4109) stdout ----
+Test compiled successfully, but it's marked `compile_fail`.
+
+failures:
+    crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 4109)
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 45 filtered out; finished in 1.42s
+
+error: doctest failed, to rerun pass `-p libtransmission --doc`

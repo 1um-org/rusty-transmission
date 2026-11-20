@@ -476,12 +476,12 @@ fn bug23_set_trackers(tor: *mut tr_torrent, list: &str) {
 }
 
 // the one raw access of these tests
-fn bug23_ref<'a, T: ?Sized>(p: *mut T) -> &'a mut T {
+pub(crate) fn bug23_ref<'a, T: ?Sized>(p: *mut T) -> &'a mut T {
     // SAFETY: every pointer passed is the live torrent, its announcer or session, exclusively used by the calling test
     unsafe { &mut *p }
 }
 
-fn bug23_announcer(tor: *mut tr_torrent) -> &'static mut tr_torrent_announcer {
+pub(crate) fn bug23_announcer(tor: *mut tr_torrent) -> &'static mut tr_torrent_announcer {
     let id = bug23_ref(tor).id();
     bug23_ref(rw20_impl(tor)).torrent_announcer(id).expect("the torrent has an announcer")
 }
@@ -604,12 +604,12 @@ fn rw20_record(tor: *mut tr_torrent) -> Rw20Log {
     log
 }
 
-fn rw20_impl(tor: *mut tr_torrent) -> *mut tr_announcer_impl {
+pub(crate) fn rw20_impl(tor: *mut tr_torrent) -> *mut tr_announcer_impl {
     let root = bug23_ref(bug23_ref(tor).session).announcer_.as_deref_mut().unwrap() as *mut dyn tr_announcer as *mut tr_announcer_root;
     bug23_ref(root).inner_ptr()
 }
 
-fn rw20_scrape_done(tor: *mut tr_torrent, response: &tr_scrape_response) {
+pub(crate) fn rw20_scrape_done(tor: *mut tr_torrent, response: &tr_scrape_response) {
     // SAFETY: the impl is the live announcer of the session
     unsafe { tr_announcer_impl::onScrapeDone(rw20_impl(tor), response) };
 }

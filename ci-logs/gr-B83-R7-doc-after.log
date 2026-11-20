@@ -1,0 +1,14 @@
+running 10 tests
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 4109) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::BUG55C_ANNOUNCER_API_DOC (line 4118) ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcerAddBytes (line 2888) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcerTrackerCount (line 3920) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp::handle_message (line 347) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp::handle_message (line 354) ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp__Mediator::sendto (line 294) - compile fail ... ok
+test crates/libtransmission/src/announcer.rs - announcer::tr_announcer_udp__Mediator::sendto (line 301) ... ok
+test crates/libtransmission/src/announcer_udp.rs - announcer_udp::BUG55C_ANNOUNCER_UDP_API_DOC (line 2266) - compile fail ... ok
+test crates/libtransmission/src/announcer_udp.rs - announcer_udp::BUG55C_ANNOUNCER_UDP_API_DOC (line 2275) ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 37 filtered out; finished in 3.91s
+
