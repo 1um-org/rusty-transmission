@@ -780,9 +780,12 @@ TEST_F!(TimerTest, RW31_repeatingAndSingleShotInterleave, |this| {
     // (timer_ev.rs, repeat arm in fire), so tolerated lateness of r1 = one interval, 40 -> 300 ms.
     // Measured max 84.4 ms (ci-logs/C69-timer-compare.txt).
     // ci-logs/C69-timer-compare.txt: lateness under load max 77.3 ms (base) and 84.4 ms (head), none over 100 ms in 2x200 calls.
-    r.start_repeating(milliseconds(300));
-    s.start_single_shot(milliseconds(750));
-    waitFor__3(this.evbase_.get(), &mut || log.borrow().iter().filter(|n| **n == "r").count() >= 4, milliseconds(5000));
+    // C77 (D-8306, HK-22): interval, shot, wait deadline and quiet sleep times TR_TEST_DEADLINE_SCALE (k); ratio 2.5 and order kept,
+    // tolerated lateness of r1 = 300*k ms. Values in comments are at k = 1.
+    let k = i64::from(test_deadline_scale());
+    r.start_repeating(milliseconds(300 * k));
+    s.start_single_shot(milliseconds(750 * k));
+    waitFor__3(this.evbase_.get(), &mut || log.borrow().iter().filter(|n| **n == "r").count() >= 4, milliseconds(5000 * k));
     r.stop();
     let got = log.borrow().clone();
     EXPECT_EQ!(1usize, got.iter().filter(|n| **n == "s").count());
@@ -790,7 +793,7 @@ TEST_F!(TimerTest, RW31_repeatingAndSingleShotInterleave, |this| {
     let pos = got.iter().position(|n| *n == "s").unwrap();
     EXPECT_EQ!(vec!["r", "r"], got[..pos].to_vec());
     let n_before = got.len();
-    this.sleepMsec(milliseconds(120));
+    this.sleepMsec(milliseconds(120 * k));
     EXPECT_EQ!(n_before, log.borrow().len());
 });
 
@@ -827,6 +830,9 @@ TEST_F!(TimerTest, RW31_timerSetFromInsideCallback, |this| {
     let b = std::rc::Rc::new(std::cell::RefCell::new(rw31_timer(&mut maker, &log, "b")));
     let a = std::rc::Rc::new(std::cell::RefCell::new(maker.create().unwrap()));
     let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    // C77 (D-8306, HK-22): b's delay, a's interval, wait deadline and quiet sleep times TR_TEST_DEADLINE_SCALE (k); ratio 500/200 and
+    // order kept, tolerated lateness of a1 = 300*k ms. Values in comments are at k = 1.
+    let k = i64::from(test_deadline_scale());
     {
         let (b, log, calls, aw) = (b.clone(), log.clone(), calls.clone(), std::rc::Rc::downgrade(&a));
         a.borrow_mut().set_callback(Box::new(move || {
@@ -836,16 +842,16 @@ TEST_F!(TimerTest, RW31_timerSetFromInsideCallback, |this| {
                 // C77: timing scaled 10x (was 20 ms and 50 ms). The order breaks only if a1 runs later than a2's deadline minus
                 // b's delay: tolerated lateness 500 - 200 = 300 ms (was 30 ms); measured max 84.4 ms (ci-logs/C69-timer-compare.txt).
                 // Reasoning: target/sched/c77-1c-analysis.md (a2 is re-armed at the scheduled time + interval, b at now + delay).
-                b.borrow_mut().start_single_shot(milliseconds(200));
+                b.borrow_mut().start_single_shot(milliseconds(200 * k));
             } else {
                 // the repeating timer stops itself from its own callback
                 aw.upgrade().unwrap().borrow_mut().stop();
             }
         }));
     }
-    a.borrow_mut().start_repeating(milliseconds(500));
-    waitFor__3(this.evbase_.get(), &mut || log.borrow().len() >= 3, milliseconds(5000));
-    this.sleepMsec(milliseconds(150));
+    a.borrow_mut().start_repeating(milliseconds(500 * k));
+    waitFor__3(this.evbase_.get(), &mut || log.borrow().len() >= 3, milliseconds(5000 * k));
+    this.sleepMsec(milliseconds(150 * k));
     // a at 500 ms, b 200 ms later, a again at 1000 ms and then stopped
     EXPECT_EQ!(vec!["a", "b", "a"], log.borrow().clone());
     EXPECT_EQ!(2usize, calls.get());
