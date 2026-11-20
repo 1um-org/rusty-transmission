@@ -24,3 +24,6 @@ GS helper: from 12:20 no further wait (30-min cap used at first start, load stay
 13:27:38 G0 end: 13:27  up 80 days, 13 mins, 3 users, load averages: 13.28 19.59 34.55
 13:27:45 ASan start (heavyB4): 13:27  up 80 days, 13 mins, 3 users, load averages: 12.77 19.38 34.39
 13:30:54 ASan end: 13:30  up 80 days, 16 mins, 3 users, load averages: 20.17 19.85 31.52
+13:31 ASan2 pre-start check (heavyB4 slot taken; wait cap 30 min): 13:31  up 80 days, 17 mins, 3 users, load averages: 20.38 19.75 30.61
+13:34 ASan2 start (heavyB4; load 15.23 at 13:34): 13:34  up 80 days, 19 mins, 3 users, load averages: 14.83 18.38 28.54
+13:37 ASan2 end (rc 0, 174 groups, build step fresh: libtransmission binaries built 13:28 after merge sources 12:07; tr-libevent-sys rebuilt 13:34): 13:37  up 80 days, 22 mins, 3 users, load averages: 21.11 20.43 27.42

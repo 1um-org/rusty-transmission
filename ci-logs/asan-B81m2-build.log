@@ -1,0 +1,5 @@
+=== asan build 2026-11-20T16:34:07Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.65s
+test binaries: 51
