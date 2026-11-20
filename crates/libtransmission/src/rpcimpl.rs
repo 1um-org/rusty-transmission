@@ -36,7 +36,7 @@ pub type tr_rpc_response_func = Box<dyn FnMut(*mut tr_session, tr_variant)>;
 // Rewrite RW-22 (docs/audit/PLAN-units-rewrites.md, D-8420): handler layer. Sync handlers return `Result<Map, RpcError>`,
 // async handlers own their `Pending` reply, numeric arguments go through `arg::<T>`, torrent-set parses into
 // `TorrentSetArgs` first, one table lists the torrent-get keys. The `//|` line mapping of rpcimpl.cc/.h is dropped
-// (last 1:1 state: port 781c5593). `[deviation: ...]` markers are kept.
+// (last 1:1 state: port 781c5593). The deviation markers are kept.
 use crate::*;
 use crate::api_compat::*;
 use crate::quark::*;
