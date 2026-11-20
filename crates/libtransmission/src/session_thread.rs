@@ -522,6 +522,9 @@ impl Drop for tr_session_thread_impl {
         let mut lock = shared.is_looping_mutex_.lock();
 //|         is_looping_cv_.wait_for(lock, Deadline, [this]() { return !is_looping_; });
         shared.is_looping_cv_.wait_for(&mut lock, tr_session_thread_impl::Deadline, || !shared.is_looping_.load(Ordering::SeqCst));
+        // [deviation: session_thread.013]
+        // Upstream keeps the lock to the end of the destructor, so the session thread's final toggle_looping blocks on it while thread_.join() waits (BUG-84); release it before the second loopexit and the join.
+        drop(lock);
 //|         event_base_loopexit(event_base(), nullptr);
         // SAFETY: the event base is live until this destructor ends.
         unsafe { event_base_loopexit(evb, std::ptr::null()) };
@@ -530,7 +533,6 @@ impl Drop for tr_session_thread_impl {
 //|     }
         // [deviation: session_thread.012]
         // work_queue_ is a field upstream, destroyed before the event and the event base; it lives in the shared state here, so drop what is left in it now (the session thread has been joined, so this is the only Arc).
-        drop(lock);
         drop(shared);
         debug_assert!(std::sync::Arc::get_mut(&mut self.shared_).is_some());
         if let Some(shared) = std::sync::Arc::get_mut(&mut self.shared_) {
