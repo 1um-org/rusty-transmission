@@ -1,0 +1,51 @@
+applied M3
+diff --git a/crates/libtransmission/src/peer_mgr.rs b/crates/libtransmission/src/peer_mgr.rs
+index b0658ba0..4f5d5462 100644
+--- a/crates/libtransmission/src/peer_mgr.rs
++++ b/crates/libtransmission/src/peer_mgr.rs
+@@ -6087,6 +6087,7 @@ impl tr_peerMgr {
+         // remove crappy peers
+ //|     auto bad_peers_buf = bad_peers_t{};
+         let mut bad_peers_buf: disconnect_helpers::bad_peers_t = Vec::new();
++        Self::make_new_peer_connections(this);
+ //|     for (auto* const tor : torrents_)
+ //|     {
+         // SAFETY: torrents_ is the manager's live torrent list, as upstream.
+@@ -6138,7 +6139,6 @@ impl tr_peerMgr {
+ //|
+ //|     // try to make new peer connections
+ //|     make_new_peer_connections();
+-        Self::make_new_peer_connections(this);
+ //| }
+     } }
+ //|
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.25s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 4 tests
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_reconnect_close_before_new_connections ... FAILED
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_done_signal_before_reconnect_close ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_seed_limit_stop_before_choke ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_upkeep_per_torrent_in_list_order ... ok
+
+failures:
+
+---- tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_reconnect_close_before_new_connections stdout ----
+
+thread 'tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_reconnect_close_before_new_connections' (285) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw15e_regress.rs:195: Failure
+Value of: attempted
+  Actual: false
+Expected: true
+
+[  FAILED  ] SessionTest.rw15e_reconnect_close_before_new_connections (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_reconnect_close_before_new_connections
+
+test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 1334 filtered out; finished in 23.64s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

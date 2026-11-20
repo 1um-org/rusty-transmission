@@ -531,3 +531,7 @@ mod rw15c_regress;
 // RW-15d golden tests: a child module, so they reuse the harness above (A78, D-8410).
 #[path = "rw15d_regress.rs"]
 mod rw15d_regress;
+
+// RW-15e golden tests: a child module, so they reuse the harness above (A82, RW-15e phase 1).
+#[path = "rw15e_regress.rs"]
+mod rw15e_regress;

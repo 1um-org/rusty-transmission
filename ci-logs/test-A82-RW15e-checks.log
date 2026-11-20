@@ -1,0 +1,390 @@
+Diff in /w/crates/libtransmission/src/tests/rw15e_regress.rs:29:
+ fn is_done(session: usize, tor: *mut tr_torrent) -> bool {
+     let addr = tor as usize;
+     // SAFETY: addr is the live torrent of the fixture session; read on the session thread.
+-    on_session(session, move || unsafe { (*(addr as *mut tr_torrent)).is_done() })
++    on_session(session, move || unsafe {
++        (*(addr as *mut tr_torrent)).is_done()
++    })
+ }
+ 
+ /// Peers of the torrent's swarm, read where the caller is (the session thread).
+Diff in /w/crates/libtransmission/src/tests/rw15e_regress.rs:83:
+ // bandwidth_pulse: the completeness found by `do_idle_work` emits `done_` with the seed peer still connected; the
+ // pulse's reconnect step (after the torrent upkeep) then closes that peer (we are a seed, it is a seed, PEX is off).
+ // A closure queued from the `done_` observer runs right after the pulse and sees the peer gone.
+-TEST_F!(SessionTest, rw15e_bandwidth_done_signal_before_reconnect_close, |this| {
+-    let (tor, mut a) = seed_from_remote(this, b"rw15e-a", 40091);
+-    let session = this.session_ as usize;
+-    let log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+-    let addr = tor as usize;
+-    let log2 = log.clone();
+-    let precond = on_session(session, move || {
+-        let s = session as *mut tr_session;
+-        let tor = addr as *mut tr_torrent;
+-        // SAFETY: session thread; s and tor are the live fixture session and torrent; borrows are call-scoped.
+-        unsafe {
+-            tr_sessionSetPexEnabled(s, false);
+-            make_completion_pending(tor);
+-            let tag = (*tor).done_.observe(Box::new(move |_| {
+-                log2.lock().unwrap().push(format!("done peers={}", peer_count(addr as *mut tr_torrent)));
+-                let log3 = log2.clone();
+-                tr_session::queue_session_thread(session as *mut tr_session, move || {
+-                    log3.lock().unwrap().push(format!("after peers={}", peer_count(addr as *mut tr_torrent)));
+-                });
+-            }));
+-            TAGS.with(|t| t.borrow_mut().push(tag));
+-            (peer_count(tor), (*tor).is_done())
+-        }
+-    });
+-    EXPECT_EQ!((1usize, false), precond);
+-    ASSERT_TRUE!(poll(|| log.lock().unwrap().len() >= 2));
+-    EXPECT_EQ!(
+-        vec!["done peers=1".to_string(), "after peers=0".to_string()],
+-        log.lock().unwrap().clone()
+-    );
+-    EXPECT_TRUE!(a.wait_eof());
+-    drop_tags(session);
+-    remove(this, tor);
+-});
++TEST_F!(
++    SessionTest,
++    rw15e_bandwidth_done_signal_before_reconnect_close,
++    |this| {
++        let (tor, mut a) = seed_from_remote(this, b"rw15e-a", 40091);
++        let session = this.session_ as usize;
++        let log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
++        let addr = tor as usize;
++        let log2 = log.clone();
++        let precond = on_session(session, move || {
++            let s = session as *mut tr_session;
++            let tor = addr as *mut tr_torrent;
++            // SAFETY: session thread; s and tor are the live fixture session and torrent; borrows are call-scoped.
++            unsafe {
++                tr_sessionSetPexEnabled(s, false);
++                make_completion_pending(tor);
++                let tag = (*tor).done_.observe(Box::new(move |_| {
++                    log2.lock().unwrap().push(format!(
++                        "done peers={}",
++                        peer_count(addr as *mut tr_torrent)
++                    ));
++                    let log3 = log2.clone();
++                    tr_session::queue_session_thread(session as *mut tr_session, move || {
++                        log3.lock().unwrap().push(format!(
++                            "after peers={}",
++                            peer_count(addr as *mut tr_torrent)
++                        ));
++                    });
++                }));
++                TAGS.with(|t| t.borrow_mut().push(tag));
++                (peer_count(tor), (*tor).is_done())
++            }
++        });
++        EXPECT_EQ!((1usize, false), precond);
++        ASSERT_TRUE!(poll(|| log.lock().unwrap().len() >= 2));
++        EXPECT_EQ!(
++            vec!["done peers=1".to_string(), "after peers=0".to_string()],
++            log.lock().unwrap().clone()
++        );
++        EXPECT_TRUE!(a.wait_eof());
++        drop_tags(session);
++        remove(this, tor);
++    }
++);
+ 
+ // bandwidth_pulse: the torrent upkeep runs per torrent in the session's list order, idle work and signal emit of one
+ // torrent before the next torrent's idle work. Two torrents complete in the same pulse: their `done_` observers run in
+Diff in /w/crates/libtransmission/src/tests/rw15e_regress.rs:123:
+ // list order, and when the first one's runs the second is not complete yet.
+-TEST_F!(SessionTest, rw15e_bandwidth_upkeep_per_torrent_in_list_order, |this| {
+-    let (t1, _a1) = seed_from_remote(this, b"rw15e-b1", 40092);
+-    let (t2, _a2) = seed_from_remote(this, b"rw15e-b2", 40093);
+-    let session = this.session_ as usize;
+-    let log: Arc<Mutex<Vec<(tr_torrent_id_t, bool)>>> = Arc::new(Mutex::new(Vec::new()));
+-    let (p1, p2) = (t1 as usize, t2 as usize);
+-    let log2 = log.clone();
+-    let list_order = on_session(session, move || {
+-        let s = session as *mut tr_session;
+-        let ids = [p1, p2];
+-        // SAFETY: session thread; the fixture session and both torrents are live; borrows are call-scoped.
+-        unsafe {
+-            for (i, &p) in ids.iter().enumerate() {
+-                let other = ids[1 - i];
+-                make_completion_pending(p as *mut tr_torrent);
+-                let log3 = log2.clone();
+-                let tag = (*(p as *mut tr_torrent)).done_.observe(Box::new(move |(id, _)| {
+-                    let other_done = (*(other as *mut tr_torrent)).is_done();
+-                    log3.lock().unwrap().push((id, other_done));
+-                }));
+-                TAGS.with(|t| t.borrow_mut().push(tag));
++TEST_F!(
++    SessionTest,
++    rw15e_bandwidth_upkeep_per_torrent_in_list_order,
++    |this| {
++        let (t1, _a1) = seed_from_remote(this, b"rw15e-b1", 40092);
++        let (t2, _a2) = seed_from_remote(this, b"rw15e-b2", 40093);
++        let session = this.session_ as usize;
++        let log: Arc<Mutex<Vec<(tr_torrent_id_t, bool)>>> = Arc::new(Mutex::new(Vec::new()));
++        let (p1, p2) = (t1 as usize, t2 as usize);
++        let log2 = log.clone();
++        let list_order = on_session(session, move || {
++            let s = session as *mut tr_session;
++            let ids = [p1, p2];
++            // SAFETY: session thread; the fixture session and both torrents are live; borrows are call-scoped.
++            unsafe {
++                for (i, &p) in ids.iter().enumerate() {
++                    let other = ids[1 - i];
++                    make_completion_pending(p as *mut tr_torrent);
++                    let log3 = log2.clone();
++                    let tag = (*(p as *mut tr_torrent))
++                        .done_
++                        .observe(Box::new(move |(id, _)| {
++                            let other_done = (*(other as *mut tr_torrent)).is_done();
++                            log3.lock().unwrap().push((id, other_done));
++                        }));
++                    TAGS.with(|t| t.borrow_mut().push(tag));
++                }
++                let mine = [
++                    (*(p1 as *mut tr_torrent)).id(),
++                    (*(p2 as *mut tr_torrent)).id(),
++                ];
++                (*s).torrents()
++                    .iter()
++                    .map(|&t| (*t).id())
++                    .filter(|id| mine.contains(id))
++                    .collect::<Vec<_>>()
+             }
+-            let mine = [(*(p1 as *mut tr_torrent)).id(), (*(p2 as *mut tr_torrent)).id()];
+-            (*s).torrents().iter().map(|&t| (*t).id()).filter(|id| mine.contains(id)).collect::<Vec<_>>()
+-        }
+-    });
+-    ASSERT_EQ!(2usize, list_order.len());
+-    ASSERT_TRUE!(poll(|| log.lock().unwrap().len() >= 2));
+-    let got = log.lock().unwrap().clone();
+-    EXPECT_EQ!(vec![(list_order[0], false), (list_order[1], true)], got);
+-    drop_tags(session);
+-    remove(this, t1);
+-    remove(this, t2);
+-});
++        });
++        ASSERT_EQ!(2usize, list_order.len());
++        ASSERT_TRUE!(poll(|| log.lock().unwrap().len() >= 2));
++        let got = log.lock().unwrap().clone();
++        EXPECT_EQ!(vec![(list_order[0], false), (list_order[1], true)], got);
++        drop_tags(session);
++        remove(this, t1);
++        remove(this, t2);
++    }
++);
+ 
+ // reconnect_pulse: the bad peer (seed A; we are a seed and PEX is off) is closed before the new outgoing connections
+ // are picked, so the slot it frees (peer limit 2, leecher B stays) goes to the candidate in the same pulse. Also
+Diff in /w/crates/libtransmission/src/tests/rw15e_regress.rs:161:
+ // pins tr_peerMgrAddPex's return value and the pool count (the candidate is loopback, so it is added as LPD: PEX refuses it).
+-TEST_F!(SessionTest, rw15e_reconnect_close_before_new_connections, |this| {
+-    let (tor, mut a) = seed_from_remote(this, b"rw15e-c", 40094);
+-    let session = this.session_ as usize;
+-    let mut b = Remote::connect(session, &hash_of(tor), 40095, RESERVED_NONE);
+-    b.handshake();
+-    ASSERT_TRUE!(poll(|| connected(tor) == 2));
+-    let pex_before = tor_stat(tor).knownPeersFrom[TR_PEER_FROM_LPD.0 as usize];
+-    let addr = tor as usize;
+-    let (added, readded, before, after, attempted) = on_session(session, move || {
+-        let s = session as *mut tr_session;
+-        let tor = addr as *mut tr_torrent;
+-        let c = tr_socket_address::from_string(b"127.0.0.1:40096").unwrap();
+-        let pex = [tr_pex { socket_address: c.clone(), flags: 0 }];
+-        // SAFETY: session thread; the fixture session and torrent are live; borrows are call-scoped and no
+-        // reference to the manager or swarm is held across the pulse.
+-        unsafe {
+-            tr_sessionSetPexEnabled(s, false);
+-            tr_torrentSetPeerLimit(&mut *tor, 2);
+-            let added = tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex);
+-            let readded = tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex);
+-            let before = peer_count(tor);
+-            run_reconnect_pulse(s);
+-            let after = peer_count(tor);
+-            let attempted = (*(*tor).swarm_ptr())
+-                .get_existing_peer_info(&c)
+-                .is_some_and(|i| i.borrow().connection_attempt_time() != 0);
+-            (added, readded, before, after, attempted)
+-        }
+-    });
+-    EXPECT_EQ!(1usize, added);
+-    EXPECT_EQ!(1usize, readded);
+-    EXPECT_EQ!(2usize, before);
+-    EXPECT_EQ!(1usize, after);
+-    EXPECT_TRUE!(attempted);
+-    EXPECT_EQ!(pex_before + 1, tor_stat(tor).knownPeersFrom[TR_PEER_FROM_LPD.0 as usize]);
+-    EXPECT_TRUE!(a.wait_eof());
+-    b.pump();
+-    EXPECT_FALSE!(b.eof);
+-    remove(this, tor);
+-});
++TEST_F!(
++    SessionTest,
++    rw15e_reconnect_close_before_new_connections,
++    |this| {
++        let (tor, mut a) = seed_from_remote(this, b"rw15e-c", 40094);
++        let session = this.session_ as usize;
++        let mut b = Remote::connect(session, &hash_of(tor), 40095, RESERVED_NONE);
++        b.handshake();
++        ASSERT_TRUE!(poll(|| connected(tor) == 2));
++        let pex_before = tor_stat(tor).knownPeersFrom[TR_PEER_FROM_LPD.0 as usize];
++        let addr = tor as usize;
++        let (added, readded, before, after, attempted) = on_session(session, move || {
++            let s = session as *mut tr_session;
++            let tor = addr as *mut tr_torrent;
++            let c = tr_socket_address::from_string(b"127.0.0.1:40096").unwrap();
++            let pex = [tr_pex {
++                socket_address: c.clone(),
++                flags: 0,
++            }];
++            // SAFETY: session thread; the fixture session and torrent are live; borrows are call-scoped and no
++            // reference to the manager or swarm is held across the pulse.
++            unsafe {
++                tr_sessionSetPexEnabled(s, false);
++                tr_torrentSetPeerLimit(&mut *tor, 2);
++                let added = tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex);
++                let readded = tr_peerMgrAddPex(tor, TR_PEER_FROM_LPD, &pex);
++                let before = peer_count(tor);
++                run_reconnect_pulse(s);
++                let after = peer_count(tor);
++                let attempted = (*(*tor).swarm_ptr())
++                    .get_existing_peer_info(&c)
++                    .is_some_and(|i| i.borrow().connection_attempt_time() != 0);
++                (added, readded, before, after, attempted)
++            }
++        });
++        EXPECT_EQ!(1usize, added);
++        EXPECT_EQ!(1usize, readded);
++        EXPECT_EQ!(2usize, before);
++        EXPECT_EQ!(1usize, after);
++        EXPECT_TRUE!(attempted);
++        EXPECT_EQ!(
++            pex_before + 1,
++            tor_stat(tor).knownPeersFrom[TR_PEER_FROM_LPD.0 as usize]
++        );
++        EXPECT_TRUE!(a.wait_eof());
++        b.pump();
++        EXPECT_FALSE!(b.eof);
++        remove(this, tor);
++    }
++);
+ 
+ static RATIO_HITS: Mutex<Vec<(bool, bool)>> = Mutex::new(Vec::new());
+ static RATIO_B_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+Diff in /w/crates/libtransmission/src/tests/rw15e_regress.rs:205:
+ 
+ // The session's ratio-limit callback: records whether leecher B is unchoked (uploading-to) and interested, then
+ // stops the torrent at once (on the session thread, tr_torrentStop runs synchronously).
+-fn on_ratio_hit(_session: *mut tr_session, tor: *mut tr_torrent, _user_data: *mut std::ffi::c_void) {
++fn on_ratio_hit(
++    _session: *mut tr_session,
++    tor: *mut tr_torrent,
++    _user_data: *mut std::ffi::c_void,
++) {
+     let port = RATIO_B_PORT.load(std::sync::atomic::Ordering::SeqCst);
+     let b = stat_of(tor, port, |s| (!s.peerIsChoked, s.peerIsInterested)).unwrap_or((false, false));
+     RATIO_HITS.lock().unwrap().push(b);
+Diff in /w/crates/libtransmission/src/tests/rw15e_regress.rs:215:
+ // rechoke_pulse: per torrent, stop_if_seed_limit_reached (and the session's ratio-limit callback) runs before the
+ // choke decisions; the callback stops the torrent, so the pulse's second `is_running` check skips rechokeUploads:
+ // interested leecher B is never unchoked, it only sees the connection close.
+-TEST_F!(SessionTest, rw15e_rechoke_seed_limit_stop_before_choke, |this| {
+-    let (tor, mut a) = seed_from_remote(this, b"rw15e-d", 40097);
+-    let session = this.session_ as usize;
+-    let b_port = 40098u16;
+-    RATIO_B_PORT.store(b_port, std::sync::atomic::Ordering::SeqCst);
+-    let mut b = Remote::connect(session, &hash_of(tor), b_port, RESERVED_NONE);
+-    b.handshake();
+-    ASSERT_TRUE!(poll(|| connected(tor) == 2));
+-    b.send(INTERESTED, &[]);
+-    ASSERT_TRUE!(poll(|| stat_of(tor, b_port, |s| s.peerIsInterested) == Some(true)));
+-    let addr = tor as usize;
+-    let precond = on_session(session, move || {
+-        let s = session as *mut tr_session;
+-        let tor = addr as *mut tr_torrent;
+-        // SAFETY: session thread; the fixture session, its manager and the torrent are live; borrows are call-scoped.
+-        unsafe {
+-            let choked = stat_of(tor, b_port, |st| st.peerIsChoked);
+-            tr_sessionSetRatioLimitHitCallback(&mut *s, Some(on_ratio_hit), std::ptr::null_mut());
+-            tr_torrentSetRatioMode(&mut *tor, TR_RATIOLIMIT_SINGLE);
+-            tr_torrentSetRatioLimit(&mut *tor, 0.0);
+-            (*(*s).peer_mgr_.ptr_).rechokeSoon();
+-            choked
+-        }
+-    });
+-    // B is interested and still choked when the rechoke is triggered (the last rechoke ran before B was interested)
+-    EXPECT_EQ!(Some(true), precond);
+-    let msgs = b.wait_for(|_| false);
+-    EXPECT_TRUE!(b.eof);
+-    EXPECT_EQ!(0usize, count(&msgs, UNCHOKE));
+-    EXPECT_EQ!(vec![(false, true)], RATIO_HITS.lock().unwrap().clone());
+-    EXPECT_TRUE!(a.wait_eof());
+-    on_session(session, move || {
+-        // SAFETY: session thread; the fixture session is live.
+-        unsafe { tr_sessionSetRatioLimitHitCallback(&mut *(session as *mut tr_session), None, std::ptr::null_mut()) };
+-    });
+-    remove(this, tor);
+-});
++TEST_F!(
++    SessionTest,
++    rw15e_rechoke_seed_limit_stop_before_choke,
++    |this| {
++        let (tor, mut a) = seed_from_remote(this, b"rw15e-d", 40097);
++        let session = this.session_ as usize;
++        let b_port = 40098u16;
++        RATIO_B_PORT.store(b_port, std::sync::atomic::Ordering::SeqCst);
++        let mut b = Remote::connect(session, &hash_of(tor), b_port, RESERVED_NONE);
++        b.handshake();
++        ASSERT_TRUE!(poll(|| connected(tor) == 2));
++        b.send(INTERESTED, &[]);
++        ASSERT_TRUE!(poll(
++            || stat_of(tor, b_port, |s| s.peerIsInterested) == Some(true)
++        ));
++        let addr = tor as usize;
++        let precond = on_session(session, move || {
++            let s = session as *mut tr_session;
++            let tor = addr as *mut tr_torrent;
++            // SAFETY: session thread; the fixture session, its manager and the torrent are live; borrows are call-scoped.
++            unsafe {
++                let choked = stat_of(tor, b_port, |st| st.peerIsChoked);
++                tr_sessionSetRatioLimitHitCallback(
++                    &mut *s,
++                    Some(on_ratio_hit),
++                    std::ptr::null_mut(),
++                );
++                tr_torrentSetRatioMode(&mut *tor, TR_RATIOLIMIT_SINGLE);
++                tr_torrentSetRatioLimit(&mut *tor, 0.0);
++                (*(*s).peer_mgr_.ptr_).rechokeSoon();
++                choked
++            }
++        });
++        // B is interested and still choked when the rechoke is triggered (the last rechoke ran before B was interested)
++        EXPECT_EQ!(Some(true), precond);
++        let msgs = b.wait_for(|_| false);
++        EXPECT_TRUE!(b.eof);
++        EXPECT_EQ!(0usize, count(&msgs, UNCHOKE));
++        EXPECT_EQ!(vec![(false, true)], RATIO_HITS.lock().unwrap().clone());
++        EXPECT_TRUE!(a.wait_eof());
++        on_session(session, move || {
++            // SAFETY: session thread; the fixture session is live.
++            unsafe {
++                tr_sessionSetRatioLimitHitCallback(
++                    &mut *(session as *mut tr_session),
++                    None,
++                    std::ptr::null_mut(),
++                )
++            };
++        });
++        remove(this, tor);
++    }
++);
+ 
+fmt rc=1
+fmt after rustfmt rc=0
+clippy rc=0
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 31.13s
