@@ -1,0 +1,46 @@
+applied M5 (rechoke loop split: every torrent's seed-limit stop first, then every rechoke)
+diff --git a/crates/libtransmission/src/peer_mgr.rs b/crates/libtransmission/src/peer_mgr.rs
+index b0658ba0..95c413d3 100644
+--- a/crates/libtransmission/src/peer_mgr.rs
++++ b/crates/libtransmission/src/peer_mgr.rs
+@@ -5716,6 +5716,8 @@ impl tr_peerMgr {
+                 unsafe { tr_torrent::stop_if_seed_limit_reached(tor) };
+ //|         }
+             }
++        }
++        for tor in unsafe { (*(*this).torrents_).iter().copied() } { // MUTATION M5
+ //|
+ //|         if (tor->is_running())
+ //|         {
+ 9:56  up 79 days, 20:41, 3 users, load averages: 21.84 29.94 29.40
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.80s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 5 tests
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_done_signal_before_reconnect_close ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_upkeep_per_torrent_in_list_order ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_per_torrent_interleave ... FAILED
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_seed_limit_stop_before_choke ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_reconnect_close_before_new_connections ... ok
+
+failures:
+
+---- tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_per_torrent_interleave stdout ----
+
+thread 'tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_per_torrent_interleave' (293) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw15e_regress.rs:392: Failure
+Expected: (vec![Some(true)]) == (INTERLEAVE_HITS.lock().unwrap().clone()), actual: [Some(true)] vs [Some(false)]
+
+[  FAILED  ] SessionTest.rw15e_rechoke_per_torrent_interleave (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_per_torrent_interleave
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 1334 filtered out; finished in 84.13s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+ 9:57  up 79 days, 20:43, 3 users, load averages: 30.35 29.53 29.22

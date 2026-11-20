@@ -308,3 +308,104 @@ TEST_F!(
         remove(this, tor);
     }
 );
+
+static INTERLEAVE_HITS: Mutex<Vec<Option<bool>>> = Mutex::new(Vec::new());
+static INTERLEAVE_FIRST: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static INTERLEAVE_B_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+// The ratio-limit callback of the interleave test (fires for the second torrent in list order only): records whether
+// leecher B of the first torrent is unchoked at that moment, then stops the second torrent.
+fn on_ratio_hit_interleave(
+    _session: *mut tr_session,
+    tor: *mut tr_torrent,
+    _user_data: *mut std::ffi::c_void,
+) {
+    let first = INTERLEAVE_FIRST.load(std::sync::atomic::Ordering::SeqCst) as *mut tr_torrent;
+    let port = INTERLEAVE_B_PORT.load(std::sync::atomic::Ordering::SeqCst);
+    let b_unchoked = stat_of(first, port, |s| !s.peerIsChoked);
+    INTERLEAVE_HITS.lock().unwrap().push(b_unchoked);
+    tr_torrentStop(torr_mut(tor));
+}
+
+// rechoke_pulse: the loop is one pass per torrent in list order (peer-mgr.cc 2207-2223): the first torrent's
+// rechokeUploads has run (its interested leecher B is unchoked) before the second torrent's seed-limit check and its
+// session callback. A sequencer that runs every torrent's stop step first and every rechoke after fails this
+// (review A82 RW-15e finding 8).
+TEST_F!(SessionTest, rw15e_rechoke_per_torrent_interleave, |this| {
+    let (t1, mut a1) = seed_from_remote(this, b"rw15e-e1", 40099);
+    let (t2, mut a2) = seed_from_remote(this, b"rw15e-e2", 40100);
+    let session = this.session_ as usize;
+    let (p1, p2) = (t1 as usize, t2 as usize);
+    // list order of the two torrents (the pulse walks the session's list)
+    let order = on_session(session, move || {
+        let s = session as *mut tr_session;
+        // SAFETY: session thread; the fixture session and both torrents are live; borrows are call-scoped.
+        unsafe {
+            let mine = [
+                (*(p1 as *mut tr_torrent)).id(),
+                (*(p2 as *mut tr_torrent)).id(),
+            ];
+            (*s).torrents()
+                .iter()
+                .filter(|&&t| mine.contains(&(*t).id()))
+                .map(|&t| t as usize)
+                .collect::<Vec<_>>()
+        }
+    });
+    ASSERT_EQ!(2usize, order.len());
+    let (first, second) = (order[0], order[1]);
+    let b_port = 40101u16;
+    INTERLEAVE_FIRST.store(first, std::sync::atomic::Ordering::SeqCst);
+    INTERLEAVE_B_PORT.store(b_port, std::sync::atomic::Ordering::SeqCst);
+    let first_tor = first as *mut tr_torrent;
+    let mut b = Remote::connect(session, &hash_of(first_tor), b_port, RESERVED_NONE);
+    b.handshake();
+    ASSERT_TRUE!(poll(|| connected(first_tor) == 2));
+    b.send(INTERESTED, &[]);
+    ASSERT_TRUE!(poll(
+        || stat_of(first_tor, b_port, |s| s.peerIsInterested) == Some(true)
+    ));
+    let precond = on_session(session, move || {
+        let s = session as *mut tr_session;
+        let second = second as *mut tr_torrent;
+        // SAFETY: session thread; the fixture session, its manager and both torrents are live; borrows are
+        // call-scoped.
+        unsafe {
+            let choked = stat_of(first as *mut tr_torrent, b_port, |st| st.peerIsChoked);
+            tr_sessionSetRatioLimitHitCallback(
+                &mut *s,
+                Some(on_ratio_hit_interleave),
+                std::ptr::null_mut(),
+            );
+            tr_torrentSetRatioMode(&mut *second, TR_RATIOLIMIT_SINGLE);
+            tr_torrentSetRatioLimit(&mut *second, 0.0);
+            (*(*s).peer_mgr_.ptr_).rechokeSoon();
+            choked
+        }
+    });
+    // B is interested and still choked when the rechoke is triggered
+    EXPECT_EQ!(Some(true), precond);
+    let msgs = b.wait_for(|m| count(m, UNCHOKE) > 0);
+    EXPECT_EQ!(1usize, count(&msgs, UNCHOKE));
+    ASSERT_TRUE!(poll(|| !INTERLEAVE_HITS.lock().unwrap().is_empty()));
+    // the second torrent's callback saw the first torrent's B already unchoked
+    EXPECT_EQ!(vec![Some(true)], INTERLEAVE_HITS.lock().unwrap().clone());
+    // the stopped second torrent closed its seed
+    if second == p1 {
+        EXPECT_TRUE!(a1.wait_eof());
+    } else {
+        EXPECT_TRUE!(a2.wait_eof());
+    }
+    on_session(session, move || {
+        // SAFETY: session thread; the fixture session is live.
+        unsafe {
+            tr_sessionSetRatioLimitHitCallback(
+                &mut *(session as *mut tr_session),
+                None,
+                std::ptr::null_mut(),
+            )
+        };
+    });
+    remove(this, t1);
+    remove(this, t2);
+});
