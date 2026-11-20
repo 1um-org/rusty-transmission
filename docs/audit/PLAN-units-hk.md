@@ -115,12 +115,17 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### HK-21 swarm `u8-queue` start-order flake (D-19000, D-7990)
 - What: the swarm `u8-queue` speed check needs a settle wait before it measures; the C++ reference flips too, and commit 26b3f20 fails it under today's load. A73 gate: GS 50/51, u8-queue failed once and passed 3/3 on re-run at load 11.7.
 - Where: evidence `ci-logs/swarm-A73-u8-queue-rerun.log`, `docs/audit/batches/A73/gate2.md`.
-- Status: in B74 (D-8007, pending).
+- Status: done in B74 (D-8007); evidence docs/audit/batches/B74/hk21-lowload.md.
 
 ### HK-22 ASan timeouts under load in peer_msgs_test, timer, handshake, quark and difftest (D-19000)
 - What: wait-for deadlines are scaled by env `TR_TEST_DEADLINE_SCALE` (1..20, default 1; asan.sh exports 5) in `test_deadline()`; quark group timeout is min(3x ASAN_TEST_TIMEOUT, 1500). Open: the timer_test V66 failure at 0.91 s is a timing assertion, not a deadline (unchanged, D-697); the pkg:difftest rc 101 cause is unknown and not reproduced.
 - Where: `tests/test_fixtures.rs` (`test_deadline()`), `scripts/asan.sh`.
 - Status: done in B74 (D-8002); commits a75b1fc5 ed99db22; open part as above.
+
+### HK-22b open parts of HK-22 ASan timeouts (D-19006)
+- What: two open parts of HK-22 split off by D-19006. (1) tests/timer_test.rs timing assertion that failed in V66 under ASan at 0.91 s (a timing assertion, not a deadline; D-697; the file is held by C61, so do this after C61 lands). (2) the unexplained `pkg:difftest` rc 101 under the ASan run: find the cause (see the HK-22 diagnosis, target/sched/b74/HK-22-diagnosis.md).
+- Where: `tests/timer_test.rs`; the `pkg:difftest` ASan step in `scripts/asan.sh`.
+- Status: open, not worked in B74.
 
 ### HK-23 GPe harness saves the input when the C++ reference crashes (D-19001)
 - What: `scripts/difftest-peer.sh` saves each C++ crash input (target/difftest-peer-crashes/, copied to ci-logs/) and `--replay <files...>` re-runs saved inputs through both drivers; a Rust teardown or between-record crash fails the gate, a C++ one is flagged. Lows open: retry-early can overwrite a culprit batch save; a Rust mid-record crash exits 0. Rule (D-8006): the fake drivers send no signals on the macOS host.
