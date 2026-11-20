@@ -1,0 +1,36 @@
+=== asan build 2026-11-20T17:48:23Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 38.10s
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 39.05s
+test binaries: 51
+=== asan test 2026-11-20T17:49:41Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::bug86_regress	rc=1	ASAN-ERROR	no result line
+=== bug86_ratio
+rc=1
+test tests::bug86_regress::Bug86Test_bug86_ratio_callback_removes_torrent ... =================================================================
+==7==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbfb7be0f1c at pc 0xaaaadbc72d94 bp 0xfbffb48cc930 sp 0xfbffb48cc928
+READ of size 1 at 0xfdbfb7be0f1c thread T2
+    #0 0xaaaadbc72d90 in <libtransmission::torrent::tr_torrent>::stop_if_seed_limit_reached /w/crates/libtransmission/src/torrent.rs:3917:4
+    #1 0xaaaada634d1c in libtransmission::tests::bug86_regress::Bug86Test_bug86_ratio_callback_removes_torrent::{closure#0}::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:112:18
+    #2 0xaaaada63480c in libtransmission::tests::bug86_regress::on_session::<(), libtransmission::tests::bug86_regress::Bug86Test_bug86_ratio_callback_removes_torrent::{closure#0}::{closure#0}>::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:28:33
+=== bug86_idle
+rc=1
+test tests::bug86_regress::Bug86Test_bug86_idle_callback_removes_torrent ... =================================================================
+==17==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbfb05e0f1c at pc 0xaaaab1f42d94 bp 0xfbffad2cc910 sp 0xfbffad2cc908
+READ of size 1 at 0xfdbfb05e0f1c thread T2
+    #0 0xaaaab1f42d90 in <libtransmission::torrent::tr_torrent>::stop_if_seed_limit_reached /w/crates/libtransmission/src/torrent.rs:3917:4
+    #1 0xaaaab0904bc0 in libtransmission::tests::bug86_regress::Bug86Test_bug86_idle_callback_removes_torrent::{closure#0}::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:142:18
+    #2 0xaaaab0904734 in libtransmission::tests::bug86_regress::on_session::<(), libtransmission::tests::bug86_regress::Bug86Test_bug86_idle_callback_removes_torrent::{closure#0}::{closure#0}>::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:28:33
+=== bug86_completeness
+rc=1
+test tests::bug86_regress::Bug86Test_bug86_completeness_callback_removes_torrent ... =================================================================
+==27==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbf971e0f19 at pc 0xaaaadb7a0aa0 bp 0xfbff93ecc5c0 sp 0xfbff93ecc5b8
+WRITE of size 1 at 0xfdbf971e0f19 thread T2
+    #0 0xaaaadb7a0a9c in <libtransmission::torrent::tr_torrent>::set_dirty /w/crates/libtransmission/src/torrent.rs:2568:1
+    #1 0xaaaadb7b0f94 in <libtransmission::torrent::tr_torrent>::recheck_completeness_queued /w/crates/libtransmission/src/torrent.rs:6551:18
+    #2 0xaaaadb7ab4a0 in <libtransmission::torrent::tr_torrent>::set_files_wanted__2_queued /w/crates/libtransmission/src/torrent.rs:2486:6

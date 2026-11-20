@@ -1890,7 +1890,12 @@ impl tr_torrent {
 //|             needs_completeness_check_ = false;
             self.needs_completeness_check_ = false;
 //|             recheck_completeness();
+            // [deviation: torrent.590] BUG-86: the completeness callback may remove the torrent; see `registration`
+            let reg = self.registration();
             self.recheck_completeness_queued();
+            if tr_torrent::registered_torrent_gone(reg) {
+                return;
+            }
 //|         }
         }
 //|
@@ -2853,6 +2858,26 @@ impl tr_torrent {
     }
 }
 
+// [deviation: torrent.590] BUG-86: a client callback run synchronously on the session thread (ratio/idle limit, completeness) may call
+// tr_torrentRemove, which frees the torrent at once (upstream torrent.cc:488, :1857ff then read the freed torrent). The callers snapshot
+// `registration()` before the callback and ask `registered_torrent_gone` after it; they return without touching the torrent when it is gone.
+impl tr_torrent {
+    /// (session, id, registered): `registered` is true when the session's table holds this very torrent.
+    fn registration(&self) -> (*mut tr_session, tr_torrent_id_t, bool) {
+        let session = self.session;
+        let id = self.id();
+        // SAFETY: session is the live session of the torrent (null only for a torrent not yet in a session)
+        let registered = !session.is_null() && unsafe { (*session).torrents().get(id) } == self as *const tr_torrent as *mut tr_torrent;
+        (session, id, registered)
+    }
+    /// True when a torrent that was registered before a client callback is no longer in the session's table.
+    fn registered_torrent_gone(reg: (*mut tr_session, tr_torrent_id_t, bool)) -> bool {
+        let (session, id, registered) = reg;
+        // SAFETY: session is the live session (it outlives its torrents); only the table is read
+        registered && unsafe { (*session).torrents().get(id) }.is_null()
+    }
+}
+
 // [deviation: torrent.590] BUG-11c: the old entry points of the methods above. They run the queuing variant and then drain the
 // queue at once, as before; they are for callers that cannot drain themselves (constructor paths, peer_msgs.rs, resume.rs, tests).
 // A caller that holds a raw torrent pointer calls the `_queued` variant and then `emit_pending_signals`.
@@ -2867,19 +2892,31 @@ impl tr_torrent {
         r
     }
     pub fn do_idle_work(&mut self) {
+        // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
+        let reg = self.registration();
         self.do_idle_work_queued();
-        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        if !tr_torrent::registered_torrent_gone(reg) {
+            tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        }
     }
     pub fn set_files_wanted__2(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
+        // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
+        let reg = self.registration();
         self.set_files_wanted__2_queued(files, n_files, wanted, is_bootstrapping);
-        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        if !tr_torrent::registered_torrent_gone(reg) {
+            tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        }
     }
     pub fn set_files_wanted_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
         self.set_files_wanted__2_queued(files, n_files, wanted, false);
     }
     pub fn recheck_completeness(&mut self) {
+        // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
+        let reg = self.registration();
         self.recheck_completeness_queued();
-        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        if !tr_torrent::registered_torrent_gone(reg) {
+            tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        }
     }
     pub fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
         self.set_file_priorities_queued(files, file_count, priority);
@@ -3877,6 +3914,8 @@ if !tor.is_running() || tor.is_stopping_ || !tor.is_done() {
 return;
 //|     }
 }
+// [deviation: torrent.590] BUG-86: the ratio/idle callbacks below may remove the torrent (tr_torrentRemove frees it at once); see `registration`
+let reg = tor.registration();
 //|
 //|     /* if we're seeding and reach our seed ratio limit, stop the torrent */
 //|     if (tr_torrentIsSeedRatioDone(this))
@@ -3909,10 +3948,14 @@ unsafe { tr_session::onIdleLimitHit((*this).session, this) };
 //|     }
     }
 }
+// [deviation: torrent.590] BUG-86: a callback above removed the torrent: nothing of it may be read any more
+if tr_torrent::registered_torrent_gone(reg) {
+    return;
+}
 //|
 //|     if (is_stopping_)
 //|     {
-// SAFETY: this is the live torrent the caller passed; the session callbacks above have returned and no reference to it is live.
+// SAFETY: this is the live torrent the caller passed and the session table still holds it (checked above); the session callbacks above have returned and no reference to it is live.
 let tor = unsafe { &mut *this };
 if tor.is_stopping_ {
 //|         callScriptIfEnabled(this, TR_SCRIPT_ON_TORRENT_DONE_SEEDING);
@@ -4313,7 +4356,12 @@ let tor = unsafe { &mut *this };
 tor.create_empty_files();
 //|
 //|     recheck_completeness();
+// [deviation: torrent.590] BUG-86: the completeness callback may remove the torrent; see `registration`
+let reg = tor.registration();
 tor.recheck_completeness_queued();
+if tr_torrent::registered_torrent_gone(reg) {
+    return;
+}
 // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here: drain the done_ signal
 tr_torrent::emit_pending_signals(this);
 //|     set_is_queued(false);
@@ -6272,8 +6320,14 @@ impl tr_torrent__VerifyMediator {
                     }
 //|
 //|                 tor->recheck_completeness();
+                    // [deviation: torrent.590] BUG-86: the completeness callback may remove the torrent; see `registration`
+                    // SAFETY: tor is live on the session thread (checked above).
+                    let reg = unsafe { (*tor).registration() };
                     // SAFETY: tor is live on the session thread (checked above).
                     unsafe { (*tor).recheck_completeness_queued() };
+                    if tr_torrent::registered_torrent_gone(reg) {
+                        return;
+                    }
                     // [deviation: torrent.590] BUG-11c: the `&mut` of the call is gone; drain the done_ signal
                     tr_torrent::emit_pending_signals(tor);
 //|
@@ -6544,8 +6598,14 @@ impl tr_torrent {
             }
 //|
 //|         session->onTorrentCompletenessChanged(this, completeness_, was_running);
+            // [deviation: torrent.590] BUG-86: the callback may remove the torrent (tr_torrentRemove frees it at once); see `registration`
+            let reg = self.registration();
             // SAFETY: session is live for the torrent's lifetime (upstream contract).
             unsafe { tr_session::onTorrentCompletenessChanged(self.session, self as *mut tr_torrent, self.completeness_, was_running) };
+            // [deviation: torrent.590] BUG-86: the torrent is gone: nothing of it may be read any more
+            if tr_torrent::registered_torrent_gone(reg) {
+                return;
+            }
 //|
 //|         set_dirty();
             self.set_dirty(true);

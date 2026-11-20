@@ -394,6 +394,7 @@ pub mod bug80_regress;
 pub mod bug80b_regress;
 pub mod bug84_regress;
 pub mod bug85_regress;
+pub mod bug86_regress;
 pub mod c30_ses_regress;
 pub mod c30_tor_regress;
 pub mod c37_regress;

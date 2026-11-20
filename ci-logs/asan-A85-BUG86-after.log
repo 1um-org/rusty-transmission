@@ -1,0 +1,2 @@
+=== asan test 2026-11-20T17:50:37Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::bug86_regress	rc=1	LEAK-EXIT+LEAK(harness)	test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1356 filtered out; finished in 4.32s 
