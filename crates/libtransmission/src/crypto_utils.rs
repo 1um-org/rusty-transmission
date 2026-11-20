@@ -1126,7 +1126,7 @@ pub fn tr_rand_buffer_slice(buffer: &mut [u8]) {
 //| uint32_t crc32iscsi_comb(uint32_t crc1, uint32_t crc2, uintmax_t len2);
 //|
 //| #endif
-// [no-equivalent: header of the generated crcany C routines. Only crc32iscsi_byte (crc32iscsi.h:23) has a Rust counterpart, crc32c_table below under crc32iscsi.c:378-387; the include guard, includes, and the _bit, _rem, _word and _comb prototypes and their comments have none (the Transmission wrapper tr_crc32c is in the crypto-utils.cc section)]
+// [no-equivalent: header of the generated crcany C routines. Only crc32iscsi_byte (crc32iscsi.h:26-27) has a Rust counterpart, crc32c_table below under crc32iscsi.c:378-387; the include guard, includes, and the _bit, _rem, _word and _comb prototypes and their comments have none (the Transmission wrapper tr_crc32c is in the crypto-utils.cc section)]
 
 //@ upstream: third-party/madler-crcany/crc32iscsi.c
 //| #include "crc32iscsi.h"
@@ -1537,7 +1537,7 @@ const CRC32C_TABLE: [u32; 256] = {
 //|     }
 //|     return crc;
 //| }
-// Mapping: crc32iscsi_byte (378-387) is ported by crc32c_table below. Differences: the NULL check (380-381) is in tr_crc32c (crypto-utils.cc section), not here; the crc argument is fixed to 0 (init 0xFFFFFFFF, xorout 0xFFFFFFFF, i.e. !fold(!0) of the standard table), where C passes the previous CRC and its pre-inverted table; the loop is the iterator fold]
+// Mapping: crc32iscsi_byte (378-387) is ported by crc32c_table below. Differences: the NULL check (380-381) is in tr_crc32c (crypto-utils.cc section), not here; the crc argument is fixed to 0 (init 0xFFFFFFFF, xorout 0xFFFFFFFF, i.e. !fold(!0) of the standard table), where C passes the previous CRC and its pre-inverted table; the loop is the iterator fold
 fn crc32c_table(data: &[u8]) -> u32 {
     !data.iter().fold(!0u32, |crc, &b| (crc >> 8) ^ CRC32C_TABLE[((crc ^ b as u32) & 0xff) as usize])
 }
