@@ -177,6 +177,9 @@ def main():
                     "dead6 (A silent + AAAA)")
     ap.add_argument("--log-level", default="debug")
     ap.add_argument("--out", default="")
+    ap.add_argument("--phase", type=float, default=5.0, help="HK-27: start the daemon when time mod 10 s == PHASE (the first scrape "
+                    "is aligned to the next whole 10 s, upstream announcer.cc:547-555, so results depend on the launch phase); "
+                    "negative = start at once")
     a = ap.parse_args()
     if a.mode.partition(":")[0] not in MODE_KINDS:  # HK12-B4: a typo must not run the normal path
         ap.error("unknown --mode %r (kinds: %s)" % (a.mode, ", ".join(sorted(MODE_KINDS))))
@@ -200,6 +203,9 @@ def main():
     # The daemon decides whether it may send UDP by connect()ing a UDP socket to a public address (ip-cache.cc); without a
     # route the IPv4 source address is unknown. Loopback destinations are exempt (tr-udp.cc sendto), the unroutable IPv6
     # address 2001:db8::1 is not: IPv6 datagrams are silently dropped, exactly as in a Docker container without IPv6.
+    if a.phase >= 0:
+        time.sleep((a.phase - time.time()) % 10.0)
+        ev("daemon launch aligned to phase %.1f s of the 10 s cycle (now %.2f)" % (a.phase, time.time() % 10.0))
     log = open("/tmp/ut-daemon.log", "w")
     proc = subprocess.Popen([a.daemon, "-f", "-g", cfg, "--log-level", a.log_level], stdout=log, stderr=subprocess.STDOUT)
     rpc = Rpc()
@@ -214,6 +220,14 @@ def main():
     r = rpc.call("torrent-add", {"metainfo": base64.b64encode(make_torrent(urls)).decode(), "download-dir": "/tmp/ut-dl"})
     ev("torrent-add: %s" % list(r.get("arguments", {}).keys()))
     tid = (r["arguments"].get("torrent-added") or r["arguments"].get("torrent-duplicate"))["id"]
+
+    # HK-27: the first poll must not race the initial verify (status 1/2 -> 4 within a few ms, annState 0 -> 2): wait until
+    # the torrent has left the check states (at most 10 s), so the first poll row is the same on every run.
+    for _ in range(100):
+        st = rpc.call("torrent-get", {"ids": [tid], "fields": ["status"]})["arguments"]["torrents"][0]["status"]
+        if st not in (1, 2):
+            break
+        time.sleep(0.1)
 
     def sample(tag):
         r = rpc.call("torrent-get", {"ids": [tid], "fields": ["trackerStats", "status"]})
