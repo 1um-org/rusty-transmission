@@ -5990,6 +5990,87 @@ impl Number {
 //| #endif // RAPIDJSON_READER_H_
 // [no-equivalent: closing namespaces and guards]
 
+//@ upstream: third-party/rapidjson/include/rapidjson/internal/ieee754.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| #ifndef RAPIDJSON_IEEE754_
+//| #define RAPIDJSON_IEEE754_
+//|
+//| #include "../rapidjson.h"
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//| namespace internal {
+//|
+//| class Double {
+//| public:
+//|     Double() {}
+//|     Double(double d) : d_(d) {}
+//|     Double(uint64_t u) : u_(u) {}
+//|
+//|     double Value() const { return d_; }
+//|     uint64_t Uint64Value() const { return u_; }
+//|
+//|     double NextPositiveDouble() const {
+//|         RAPIDJSON_ASSERT(!Sign());
+//|         return Double(u_ + 1).Value();
+//|     }
+//|
+//|     bool Sign() const { return (u_ & kSignMask) != 0; }
+//|     uint64_t Significand() const { return u_ & kSignificandMask; }
+//|     int Exponent() const { return static_cast<int>(((u_ & kExponentMask) >> kSignificandSize) - kExponentBias); }
+//|
+//|     bool IsNan() const { return (u_ & kExponentMask) == kExponentMask && Significand() != 0; }
+//|     bool IsInf() const { return (u_ & kExponentMask) == kExponentMask && Significand() == 0; }
+//|     bool IsNanOrInf() const { return (u_ & kExponentMask) == kExponentMask; }
+//|     bool IsNormal() const { return (u_ & kExponentMask) != 0 || Significand() == 0; }
+//|     bool IsZero() const { return (u_ & (kExponentMask | kSignificandMask)) == 0; }
+//|
+//|     uint64_t IntegerSignificand() const { return IsNormal() ? Significand() | kHiddenBit : Significand(); }
+//|     int IntegerExponent() const { return (IsNormal() ? Exponent() : kDenormalExponent) - kSignificandSize; }
+//|     uint64_t ToBias() const { return (u_ & kSignMask) ? ~u_ + 1 : u_ | kSignMask; }
+//|
+//|     static int EffectiveSignificandSize(int order) {
+//|         if (order >= -1021)
+//|             return 53;
+//|         else if (order <= -1074)
+//|             return 0;
+//|         else
+//|             return order + 1074;
+//|     }
+//|
+//| private:
+//|     static const int kSignificandSize = 52;
+//|     static const int kExponentBias = 0x3FF;
+//|     static const int kDenormalExponent = 1 - kExponentBias;
+//|     static const uint64_t kSignMask = RAPIDJSON_UINT64_C2(0x80000000, 0x00000000);
+//|     static const uint64_t kExponentMask = RAPIDJSON_UINT64_C2(0x7FF00000, 0x00000000);
+//|     static const uint64_t kSignificandMask = RAPIDJSON_UINT64_C2(0x000FFFFF, 0xFFFFFFFF);
+//|     static const uint64_t kHiddenBit = RAPIDJSON_UINT64_C2(0x00100000, 0x00000000);
+//|
+//|     union {
+//|         double d_;
+//|         uint64_t u_;
+//|     };
+//| };
+//|
+//| } // namespace internal
+//| RAPIDJSON_NAMESPACE_END
+//|
+//| #endif // RAPIDJSON_IEEE754_
+// [no-equivalent: class Double (bit access to a double: Value, Sign, Significand, Exponent, IsNan, IsInf, IsZero, ToBias, EffectiveSignificandSize, NextPositiveDouble) and its constants: the Rust uses f64::to_bits, is_sign_negative and `== 0.0` where it needs them; the DP_* constants Double feeds to DiyFp are in the diyfp.h section]
+
 //@ upstream: third-party/rapidjson/include/rapidjson/internal/diyfp.h
 //| // Tencent is pleased to support the open source community by making RapidJSON available.
 //| //
@@ -6464,22 +6545,43 @@ fn get_cached_power(e: i32) -> (DiyFp, i32) {
 //| #endif // RAPIDJSON_DIYFP_H_
 // [no-equivalent: GetCachedPower10 (used by strtod full precision only: not ported), closing namespaces and guards]
 
-// ---------------------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------------------
-// Input streams
-// ---------------------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------------------
-// Reader
-// ---------------------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------------------
-// dtoa (Grisu2), port of rapidjson/internal/{diyfp,dtoa}.h
-// ---------------------------------------------------------------------------------------
-
+//@ upstream: third-party/rapidjson/include/rapidjson/internal/dtoa.h
+//| // Tencent is pleased to support the open source community by making RapidJSON available.
+//| //
+//| // Copyright (C) 2015 THL A29 Limited, a Tencent company, and Milo Yip.
+//| //
+//| // Licensed under the MIT License (the "License"); you may not use this file except
+//| // in compliance with the License. You may obtain a copy of the License at
+//| //
+//| // http://opensource.org/licenses/MIT
+//| //
+//| // Unless required by applicable law or agreed to in writing, software distributed
+//| // under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+//| // CONDITIONS OF ANY KIND, either express or implied. See the License for the
+//| // specific language governing permissions and limitations under the License.
+//|
+//| // This is a C++ header-only implementation of Grisu2 algorithm from the publication:
+//| // Loitsch, Florian. "Printing floating-point numbers quickly and accurately with
+//| // integers." ACM Sigplan Notices 45.6 (2010): 233-243.
+//|
+//| #ifndef RAPIDJSON_DTOA_
+//| #define RAPIDJSON_DTOA_
+//|
+//| #include "itoa.h" // GetDigitsLut()
+//| #include "diyfp.h"
+//| #include "ieee754.h"
+//|
+//| RAPIDJSON_NAMESPACE_BEGIN
+//| namespace internal {
+//|
+//| #ifdef __GNUC__
+//| RAPIDJSON_DIAG_PUSH
+//| RAPIDJSON_DIAG_OFF(effc++)
+//| RAPIDJSON_DIAG_OFF(array-bounds) // some gcc versions generate wrong warnings https://gcc.gnu.org/bugzilla/show_bug.cgi?id=59124
+//| #endif
+//|
+// [no-equivalent: licence, guards, includes (itoa.h, diyfp.h, ieee754.h), namespaces, diagnostics]
+//| inline void GrisuRound(char* buffer, int len, uint64_t delta, uint64_t rest, uint64_t ten_kappa, uint64_t wp_w) {
 fn grisu_round(
     buffer: &mut [u8],
     len: usize,
@@ -6488,37 +6590,68 @@ fn grisu_round(
     ten_kappa: u64,
     wp_w: u64,
 ) {
+    //|     while (rest < wp_w && delta - rest >= ten_kappa &&
+    //|            (rest + ten_kappa < wp_w ||  /// closer
+    //|             wp_w - rest > rest + ten_kappa - wp_w)) {
     while rest < wp_w
         && delta - rest >= ten_kappa
         && (rest + ten_kappa < wp_w || wp_w - rest > rest + ten_kappa - wp_w)
     {
+        //|         buffer[len - 1]--;
         buffer[len - 1] -= 1;
+        //|         rest += ten_kappa;
         rest += ten_kappa;
+        //|     }
     }
+    //| }
 }
 
+//|
+//| inline int CountDecimalDigit32(uint32_t n) {
 fn count_decimal_digit32(n: u32) -> i32 {
+    //|     // Simple pure C++ implementation was faster than __builtin_clz version in this situation.
+    //|     if (n < 10) return 1;
     if n < 10 {
         1
+    //|     if (n < 100) return 2;
     } else if n < 100 {
         2
+    //|     if (n < 1000) return 3;
     } else if n < 1000 {
         3
+    //|     if (n < 10000) return 4;
     } else if n < 10000 {
         4
+    //|     if (n < 100000) return 5;
     } else if n < 100000 {
         5
+    //|     if (n < 1000000) return 6;
     } else if n < 1000000 {
         6
+    //|     if (n < 10000000) return 7;
     } else if n < 10000000 {
         7
+    //|     if (n < 100000000) return 8;
     } else if n < 100000000 {
         8
+    //|     // Will not reach 10 digits in DigitGen()
+    //|     //if (n < 1000000000) return 9;
+    //|     //return 10;
+    //|     return 9;
     } else {
         9
+        //| }
     }
 }
 
+//|
+//| inline void DigitGen(const DiyFp& W, const DiyFp& Mp, uint64_t delta, char* buffer, int* len, int* K) {
+//|     static const uint64_t kPow10[] = { 1ULL, 10ULL, 100ULL, 1000ULL, 10000ULL, 100000ULL, 1000000ULL, 10000000ULL, 100000000ULL,
+//|                                        1000000000ULL, 10000000000ULL, 100000000000ULL, 1000000000000ULL,
+//|                                        10000000000000ULL, 100000000000000ULL, 1000000000000000ULL,
+//|                                        10000000000000000ULL, 100000000000000000ULL, 1000000000000000000ULL,
+//|                                        10000000000000000000ULL };
+// [ported: kPow10 is POW10_U64]
 const POW10_U64: [u64; 20] = [
     1,
     10,
@@ -6542,82 +6675,13 @@ const POW10_U64: [u64; 20] = [
     10000000000000000000,
 ];
 
-/// The digits written by `digit_gen` so far (`buffer[..*len]`), the decimal exponent it adjusts (`k`) and what the
-/// rounding step needs (`one`, `wp_w`).
-struct DigitGen<'a> {
-    buffer: &'a mut [u8],
-    len: &'a mut usize,
-    k: &'a mut i32,
-    one: DiyFp,
-    wp_w: u64,
-}
-
-impl DigitGen<'_> {
-    /// Appends `d` unless it is a leading zero.
-    fn push(&mut self, d: u8) {
-        if d != 0 || *self.len != 0 {
-            self.buffer[*self.len] = b'0' + d;
-            *self.len += 1;
-        }
-    }
-
-    /// The digits of the integral part `p1`; true when the digits are final (the remainder is within `delta`).
-    fn integral(&mut self, mut p1: u32, p2: u64, delta: u64) -> bool {
-        let mut kappa = count_decimal_digit32(p1);
-        while kappa > 0 {
-            let div = POW10_U64[kappa as usize - 1] as u32;
-            let d = p1 / div;
-            p1 %= div;
-            self.push(d as u8);
-            kappa -= 1;
-            let tmp = ((p1 as u64) << (-self.one.e)) + p2;
-            if tmp <= delta {
-                *self.k += kappa;
-                grisu_round(
-                    self.buffer,
-                    *self.len,
-                    delta,
-                    tmp,
-                    POW10_U64[kappa as usize] << (-self.one.e),
-                    self.wp_w,
-                );
-                return true;
-            }
-        }
-        false
-    }
-
-    /// The digits of the fractional part `p2`, until the remainder is below `delta`.
-    fn fractional(&mut self, mut p2: u64, mut delta: u64) {
-        let mut kappa = 0i32;
-        loop {
-            p2 = p2.wrapping_mul(10);
-            delta = delta.wrapping_mul(10);
-            self.push((p2 >> (-self.one.e)) as u8);
-            p2 &= self.one.f - 1;
-            kappa -= 1;
-            if p2 < delta {
-                *self.k += kappa;
-                let index = -kappa;
-                let scale = if index < 20 {
-                    POW10_U64[index as usize]
-                } else {
-                    0
-                };
-                grisu_round(
-                    self.buffer,
-                    *self.len,
-                    delta,
-                    p2,
-                    self.one.f,
-                    self.wp_w.wrapping_mul(scale),
-                );
-                return;
-            }
-        }
-    }
-}
-
+//|     const DiyFp one(uint64_t(1) << -Mp.e, Mp.e);
+//|     const DiyFp wp_w = Mp - W;
+//|     uint32_t p1 = static_cast<uint32_t>(Mp.f >> -one.e);
+//|     uint64_t p2 = Mp.f & (one.f - 1);
+//|     int kappa = CountDecimalDigit32(p1); // kappa in [0, 9]
+//|     *len = 0;
+// [ported: DigitGen: the signature and the locals one, wp_w, p1, p2 and *len = 0 of C 60-71; the two loops are the methods of struct DigitGen below. Moved above the struct (whole item, byte-identical): the C order puts this prologue before the loops]
 fn digit_gen(w: DiyFp, mp: DiyFp, delta: u64, buffer: &mut [u8], len: &mut usize, k: &mut i32) {
     let one = DiyFp {
         f: 1u64 << (-mp.e),
@@ -6638,37 +6702,207 @@ fn digit_gen(w: DiyFp, mp: DiyFp, delta: u64, buffer: &mut [u8], len: &mut usize
     }
 }
 
-fn grisu2(value: f64, buffer: &mut [u8], length: &mut usize, k: &mut i32) {
-    let v = DiyFp::from_double(value);
-    let (w_m, w_p) = v.normalized_boundaries();
-    let (c_mk, kk) = get_cached_power(w_p.e);
-    *k = kk;
-    let w = v.normalize().mul(c_mk);
-    let mut wp = w_p.mul(c_mk);
-    let mut wm = w_m.mul(c_mk);
-    wm.f += 1;
-    wp.f -= 1;
-    digit_gen(w, wp, wp.f - wm.f, buffer, length, k);
+// [ported: DigitGen holds the arguments and locals that the two loops of C DigitGen share: buffer, len, K, one and wp_w]
+/// The digits written by `digit_gen` so far (`buffer[..*len]`), the decimal exponent it adjusts (`k`) and what the
+/// rounding step needs (`one`, `wp_w`).
+struct DigitGen<'a> {
+    buffer: &'a mut [u8],
+    len: &'a mut usize,
+    k: &'a mut i32,
+    one: DiyFp,
+    wp_w: u64,
 }
 
+impl DigitGen<'_> {
+    // [ported: push is C 87-88 and 103-104: append a digit unless it is a leading zero]
+    /// Appends `d` unless it is a leading zero.
+    fn push(&mut self, d: u8) {
+        if d != 0 || *self.len != 0 {
+            self.buffer[*self.len] = b'0' + d;
+            *self.len += 1;
+        }
+    }
+
+    //|
+    // [ported: kappa = CountDecimalDigit32(p1), C 70, is the first line of integral]
+    /// The digits of the integral part `p1`; true when the digits are final (the remainder is within `delta`).
+    fn integral(&mut self, mut p1: u32, p2: u64, delta: u64) -> bool {
+        let mut kappa = count_decimal_digit32(p1);
+        //|     while (kappa > 0) {
+        while kappa > 0 {
+            //|         uint32_t d = 0;
+            //|         switch (kappa) {
+            //|             case  9: d = p1 /  100000000; p1 %=  100000000; break;
+            //|             case  8: d = p1 /   10000000; p1 %=   10000000; break;
+            //|             case  7: d = p1 /    1000000; p1 %=    1000000; break;
+            //|             case  6: d = p1 /     100000; p1 %=     100000; break;
+            //|             case  5: d = p1 /      10000; p1 %=      10000; break;
+            //|             case  4: d = p1 /       1000; p1 %=       1000; break;
+            //|             case  3: d = p1 /        100; p1 %=        100; break;
+            //|             case  2: d = p1 /         10; p1 %=         10; break;
+            //|             case  1: d = p1;              p1 =           0; break;
+            //|             default:;
+            //|         }
+            let div = POW10_U64[kappa as usize - 1] as u32;
+            let d = p1 / div;
+            p1 %= div;
+            //|         if (d || *len)
+            //|             buffer[(*len)++] = static_cast<char>('0' + static_cast<char>(d));
+            self.push(d as u8);
+            //|         kappa--;
+            kappa -= 1;
+            //|         uint64_t tmp = (static_cast<uint64_t>(p1) << -one.e) + p2;
+            let tmp = ((p1 as u64) << (-self.one.e)) + p2;
+            //|         if (tmp <= delta) {
+            if tmp <= delta {
+                //|             *K += kappa;
+                *self.k += kappa;
+                //|             GrisuRound(buffer, *len, delta, tmp, kPow10[kappa] << -one.e, wp_w.f);
+                grisu_round(
+                    self.buffer,
+                    *self.len,
+                    delta,
+                    tmp,
+                    POW10_U64[kappa as usize] << (-self.one.e),
+                    self.wp_w,
+                );
+                //|             return;
+                return true;
+                //|         }
+            }
+            //|     }
+        }
+        //|
+        //|     // kappa = 0
+        false
+    }
+
+    //|     for (;;) {
+    /// The digits of the fractional part `p2`, until the remainder is below `delta`.
+    fn fractional(&mut self, mut p2: u64, mut delta: u64) {
+        let mut kappa = 0i32;
+        loop {
+            //|         p2 *= 10;
+            //|         delta *= 10;
+            p2 = p2.wrapping_mul(10);
+            delta = delta.wrapping_mul(10);
+            //|         char d = static_cast<char>(p2 >> -one.e);
+            //|         if (d || *len)
+            //|             buffer[(*len)++] = static_cast<char>('0' + d);
+            self.push((p2 >> (-self.one.e)) as u8);
+            //|         p2 &= one.f - 1;
+            p2 &= self.one.f - 1;
+            //|         kappa--;
+            kappa -= 1;
+            //|         if (p2 < delta) {
+            if p2 < delta {
+                //|             *K += kappa;
+                *self.k += kappa;
+                //|             int index = -kappa;
+                let index = -kappa;
+                //|             GrisuRound(buffer, *len, delta, p2, one.f, wp_w.f * (index < 20 ? kPow10[index] : 0));
+                let scale = if index < 20 {
+                    POW10_U64[index as usize]
+                } else {
+                    0
+                };
+                grisu_round(
+                    self.buffer,
+                    *self.len,
+                    delta,
+                    p2,
+                    self.one.f,
+                    self.wp_w.wrapping_mul(scale),
+                );
+                //|             return;
+                return;
+                //|         }
+            }
+            //|     }
+        }
+        //| }
+    }
+}
+
+//|
+//| inline void Grisu2(double value, char* buffer, int* length, int* K) {
+fn grisu2(value: f64, buffer: &mut [u8], length: &mut usize, k: &mut i32) {
+    //|     const DiyFp v(value);
+    let v = DiyFp::from_double(value);
+    //|     DiyFp w_m, w_p;
+    //|     v.NormalizedBoundaries(&w_m, &w_p);
+    let (w_m, w_p) = v.normalized_boundaries();
+    //|
+    //|     const DiyFp c_mk = GetCachedPower(w_p.e, K);
+    let (c_mk, kk) = get_cached_power(w_p.e);
+    *k = kk;
+    //|     const DiyFp W = v.Normalize() * c_mk;
+    let w = v.normalize().mul(c_mk);
+    //|     DiyFp Wp = w_p * c_mk;
+    let mut wp = w_p.mul(c_mk);
+    //|     DiyFp Wm = w_m * c_mk;
+    let mut wm = w_m.mul(c_mk);
+    //|     Wm.f++;
+    wm.f += 1;
+    //|     Wp.f--;
+    wp.f -= 1;
+    //|     DigitGen(W, Wp, Wp.f - Wm.f, buffer, length, K);
+    digit_gen(w, wp, wp.f - wm.f, buffer, length, k);
+    //| }
+}
+
+//|
+//| inline char* WriteExponent(int K, char* buffer) {
 fn write_exponent(mut k: i32, out: &mut Vec<u8>) {
+    //|     if (K < 0) {
+    //|         *buffer++ = '-';
+    //|         K = -K;
+    //|     }
     if k < 0 {
         out.push(b'-');
         k = -k;
     }
+    //|
+    //|     if (K >= 100) {
     if k >= 100 {
+        //|         *buffer++ = static_cast<char>('0' + static_cast<char>(K / 100));
         out.push(b'0' + (k / 100) as u8);
+        //|         K %= 100;
         k %= 100;
+        //|         const char* d = GetDigitsLut() + K * 2;
+        // [no-equivalent: GetDigitsLut (itoa.h) lookup: the Rust computes the two digits itself]
+        //|         *buffer++ = d[0];
         out.push(b'0' + (k / 10) as u8);
+        //|         *buffer++ = d[1];
         out.push(b'0' + (k % 10) as u8);
+    //|     }
+    //|     else if (K >= 10) {
     } else if k >= 10 {
+        //|         const char* d = GetDigitsLut() + K * 2;
+        // [no-equivalent: GetDigitsLut lookup]
+        //|         *buffer++ = d[0];
         out.push(b'0' + (k / 10) as u8);
+        //|         *buffer++ = d[1];
         out.push(b'0' + (k % 10) as u8);
+    //|     }
+    //|     else
     } else {
+        //|         *buffer++ = static_cast<char>('0' + static_cast<char>(K));
         out.push(b'0' + k as u8);
     }
+    //|
+    //|     return buffer;
+    // [no-equivalent: return buffer: the Rust pushes onto the Vec]
+    //| }
 }
 
+//|
+//| inline char* Prettify(char* buffer, int length, int k, int maxDecimalPlaces) {
+//|     const int kk = length + k;  // 10^(kk-1) <= v < 10^kk
+//|
+//|     if (0 <= k && kk <= 21) {
+// [ported: the signature, kk and the branch conditions (C 157, 165, 180, 199) are in prettify below; each truncating branch is a function (prettify_integer, prettify_point_inside, prettify_leading_zeros)]
+// [gap: Rust-only] trim_zeros: the two loops that drop trailing zeros after truncation (C 172-175 and 191-194), as one helper
 /// The end of `buffer` once the zeros after position `floor` that `max_decimal_places` leaves are dropped: scans
 /// down from `from` and keeps the first non-zero digit; `floor + 1` when there is none.
 fn trim_zeros(buffer: &[u8], from: i32, floor: i32) -> usize {
@@ -6682,6 +6916,13 @@ fn trim_zeros(buffer: &[u8], from: i32, floor: i32) -> usize {
     floor as usize + 1
 }
 
+//|         // 1234e7 -> 12340000000
+//|         for (int i = length; i < kk; i++)
+//|             buffer[i] = '0';
+//|         buffer[kk] = '.';
+//|         buffer[kk + 1] = '0';
+//|         return &buffer[kk + 2];
+//|     }
 /// `0 <= k && kk <= 21`: `1234e2` -> `123400.0`; the end of the text in `buffer`.
 fn prettify_integer(buffer: &mut [u8], length: i32, kk: i32) -> usize {
     for i in length..kk {
@@ -6692,6 +6933,9 @@ fn prettify_integer(buffer: &mut [u8], length: i32, kk: i32) -> usize {
     kk as usize + 2
 }
 
+//|     else if (0 < kk && kk <= 21) {
+//|         // 1234e-2 -> 12.34
+//|         std::memmove(&buffer[kk + 1], &buffer[kk], static_cast<size_t>(length - kk));
 /// `0 < kk && kk <= 21`: `1234e-2` -> `12.34`.
 fn prettify_point_inside(
     buffer: &mut [u8],
@@ -6701,14 +6945,29 @@ fn prettify_point_inside(
     max_decimal_places: i32,
 ) -> usize {
     buffer.copy_within(kk as usize..length as usize, kk as usize + 1);
+    //|         buffer[kk] = '.';
     buffer[kk as usize] = b'.';
+    //|         if (0 > k + maxDecimalPlaces) {
     if 0 > k + max_decimal_places {
+        //|             // When maxDecimalPlaces = 2, 1.2345 -> 1.23, 1.102 -> 1.1
+        //|             // Remove extra trailing zeros (at least one) after truncation.
+        //|             for (int i = kk + maxDecimalPlaces; i > kk + 1; i--)
+        //|                 if (buffer[i] != '0')
+        //|                     return &buffer[i + 1];
+        //|             return &buffer[kk + 2]; // Reserve one zero
         trim_zeros(buffer, kk + max_decimal_places, kk + 1)
+    //|         }
+    //|         else
     } else {
+        //|             return &buffer[length + 1];
         length as usize + 1
+        //|     }
     }
 }
 
+//|     else if (-6 < kk && kk <= 0) {
+//|         // 1234e-6 -> 0.001234
+//|         const int offset = 2 - kk;
 /// `-6 < kk && kk <= 0`: `1234e-6` -> `0.001234`.
 fn prettify_leading_zeros(
     buffer: &mut [u8],
@@ -6717,67 +6976,153 @@ fn prettify_leading_zeros(
     max_decimal_places: i32,
 ) -> usize {
     let offset = 2 - kk;
+    //|         std::memmove(&buffer[offset], &buffer[0], static_cast<size_t>(length));
     buffer.copy_within(0..length as usize, offset as usize);
+    //|         buffer[0] = '0';
     buffer[0] = b'0';
+    //|         buffer[1] = '.';
     buffer[1] = b'.';
+    //|         for (int i = 2; i < offset; i++)
     for i in 2..offset {
+        //|             buffer[i] = '0';
         buffer[i as usize] = b'0';
+        //|         if (length - kk > maxDecimalPlaces) {
+        if length - kk > max_decimal_places {
+            //|             // When maxDecimalPlaces = 2, 0.123 -> 0.12, 0.102 -> 0.1
+            //|             // Remove extra trailing zeros (at least one) after truncation.
+            //|             for (int i = maxDecimalPlaces + 1; i > 2; i--)
+            //|                 if (buffer[i] != '0')
+            //|                     return &buffer[i + 1];
+            //|             return &buffer[3]; // Reserve one zero
+            trim_zeros(buffer, max_decimal_places + 1, 2)
+        //|         }
+        //|         else
+        } else {
+            //|             return &buffer[length + offset];
+            (length + offset) as usize
+            //|     }
+        }
     }
-    if length - kk > max_decimal_places {
-        trim_zeros(buffer, max_decimal_places + 1, 2)
-    } else {
-        (length + offset) as usize
-    }
-}
 
-/// `internal::Prettify`; `digits` are the significant digits, result appended to `out`.
-fn prettify(digits: &[u8], k: i32, max_decimal_places: i32, out: &mut Vec<u8>) {
-    let length = digits.len() as i32;
-    let kk = length + k; // 10^(kk-1) <= v < 10^kk
-                         // Work on a scratch buffer like rapidjson (25 bytes in C++; here grown as needed).
-    let mut buffer = [0u8; 64];
-    buffer[..digits.len()].copy_from_slice(digits);
-    let end = if 0 <= k && kk <= 21 {
-        prettify_integer(&mut buffer, length, kk)
-    } else if 0 < kk && kk <= 21 {
-        prettify_point_inside(&mut buffer, length, k, kk, max_decimal_places)
-    } else if -6 < kk && kk <= 0 {
-        prettify_leading_zeros(&mut buffer, length, kk, max_decimal_places)
-    } else if kk < -max_decimal_places {
-        out.extend_from_slice(b"0.0");
-        return;
-    } else {
-        out.push(buffer[0]);
-        if length > 1 {
-            out.push(b'.');
-            out.extend_from_slice(&buffer[1..length as usize]);
-        }
-        out.push(b'e');
-        write_exponent(kk - 1, out);
-        return;
-    };
-    out.extend_from_slice(&buffer[..end]);
-}
-
-/// `internal::dtoa(value, buffer, maxDecimalPlaces)` appended to `out`.
-fn dtoa(mut value: f64, max_decimal_places: i32, out: &mut Vec<u8>) {
-    debug_assert!(max_decimal_places >= 1);
-    if value == 0.0 {
-        if value.is_sign_negative() {
-            out.push(b'-');
-        }
-        out.extend_from_slice(b"0.0");
-    } else {
-        if value < 0.0 {
-            out.push(b'-');
-            value = -value;
-        }
-        let mut buf = [0u8; 32];
-        let mut length = 0usize;
-        let mut k = 0i32;
-        grisu2(value, &mut buf, &mut length, &mut k);
-        prettify(&buf[..length], k, max_decimal_places, out);
+    //|     else if (kk < -maxDecimalPlaces) {
+    //|         // Truncate to zero
+    //|         buffer[0] = '0';
+    //|         buffer[1] = '.';
+    //|         buffer[2] = '0';
+    //|         return &buffer[3];
+    //|     }
+    //|     else if (length == 1) {
+    //|         // 1e30
+    //|         buffer[1] = 'e';
+    //|         return WriteExponent(kk - 1, &buffer[2]);
+    //|     }
+    //|     else {
+    //|         // 1234e30 -> 1.234e33
+    //|         std::memmove(&buffer[2], &buffer[1], static_cast<size_t>(length - 1));
+    //|         buffer[1] = '.';
+    //|         buffer[length + 1] = 'e';
+    //|         return WriteExponent(kk - 1, &buffer[0 + length + 2]);
+    //|     }
+    //| }
+    // [ported: the dispatch of C 154-218; branches 199-217 are inline below]
+    /// `internal::Prettify`; `digits` are the significant digits, result appended to `out`.
+    fn prettify(digits: &[u8], k: i32, max_decimal_places: i32, out: &mut Vec<u8>) {
+        let length = digits.len() as i32;
+        let kk = length + k; // 10^(kk-1) <= v < 10^kk
+                             // Work on a scratch buffer like rapidjson (25 bytes in C++; here grown as needed).
+        let mut buffer = [0u8; 64];
+        buffer[..digits.len()].copy_from_slice(digits);
+        let end = if 0 <= k && kk <= 21 {
+            prettify_integer(&mut buffer, length, kk)
+        } else if 0 < kk && kk <= 21 {
+            prettify_point_inside(&mut buffer, length, k, kk, max_decimal_places)
+        } else if -6 < kk && kk <= 0 {
+            prettify_leading_zeros(&mut buffer, length, kk, max_decimal_places)
+        } else if kk < -max_decimal_places {
+            out.extend_from_slice(b"0.0");
+            return;
+        } else {
+            out.push(buffer[0]);
+            if length > 1 {
+                out.push(b'.');
+                out.extend_from_slice(&buffer[1..length as usize]);
+            }
+            out.push(b'e');
+            write_exponent(kk - 1, out);
+            return;
+        };
+        out.extend_from_slice(&buffer[..end]);
     }
+
+    //|
+    //| inline char* dtoa(double value, char* buffer, int maxDecimalPlaces = 324) {
+    /// `internal::dtoa(value, buffer, maxDecimalPlaces)` appended to `out`.
+    fn dtoa(mut value: f64, max_decimal_places: i32, out: &mut Vec<u8>) {
+        //|     RAPIDJSON_ASSERT(maxDecimalPlaces >= 1);
+        debug_assert!(max_decimal_places >= 1);
+        //|     Double d(value);
+        // [no-equivalent: Double d(value): see ieee754.h, IsZero is `value == 0.0` and Sign is is_sign_negative]
+        //|     if (d.IsZero()) {
+        if value == 0.0 {
+            //|         if (d.Sign())
+            if value.is_sign_negative() {
+                //|             *buffer++ = '-';     // -0.0, Issue #289
+                out.push(b'-');
+            }
+            //|         buffer[0] = '0';
+            //|         buffer[1] = '.';
+            //|         buffer[2] = '0';
+            //|         return &buffer[3];
+            out.extend_from_slice(b"0.0");
+        //|     }
+        //|     else {
+        } else {
+            //|         if (value < 0) {
+            if value < 0.0 {
+                //|             *buffer++ = '-';
+                //|             value = -value;
+                out.push(b'-');
+                value = -value;
+            }
+            //|         }
+            //|         int length, K;
+            let mut buf = [0u8; 32];
+            let mut length = 0usize;
+            let mut k = 0i32;
+            //|         Grisu2(value, buffer, &length, &K);
+            grisu2(value, &mut buf, &mut length, &mut k);
+            //|         return Prettify(buffer, length, K, maxDecimalPlaces);
+            prettify(&buf[..length], k, max_decimal_places, out);
+            //|     }
+        }
+        //| }
+    }
+    //|
+    //| #ifdef __GNUC__
+    //| RAPIDJSON_DIAG_POP
+    //| #endif
+    //|
+    //| } // namespace internal
+    //| RAPIDJSON_NAMESPACE_END
+    //|
+    //| #endif // RAPIDJSON_DTOA_
+    // [no-equivalent: closing diagnostics, namespaces and guards]
+
+    // ---------------------------------------------------------------------------------------
+    // Errors
+    // ---------------------------------------------------------------------------------------
+
+    // ---------------------------------------------------------------------------------------
+    // Input streams
+    // ---------------------------------------------------------------------------------------
+
+    // ---------------------------------------------------------------------------------------
+    // Reader
+    // ---------------------------------------------------------------------------------------
+
+    // ---------------------------------------------------------------------------------------
+    // dtoa (Grisu2), port of rapidjson/internal/{diyfp,dtoa}.h
+    // ---------------------------------------------------------------------------------------
 }
 
 // ---------------------------------------------------------------------------------------
