@@ -1,0 +1,52 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.52s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 42 tests
+test crypto_utils::bug49_slice_tests::crc32c_slice_matches_the_raw_form ... ok
+test crypto_utils::bug49_slice_tests::rand_buffer_slices_fill_exactly_the_slice ... ok
+test crypto_utils::bug49_slice_tests::sha_add_slice_matches_add ... ok
+test tests::uns22_wildmat_oracle::wildmat_exhaustive_short_matches_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_known_forms_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_random_patterns_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_random_with_nuls_match_c ... ok
+test tests::uns22_wildmat_oracle::wildmat_texts_derived_from_patterns_match_c ... ok
+test tests::utils_test::UtilsTest_env ... ok
+test tests::utils_test::UtilsTest_mimeTypes ... ok
+test tests::utils_test::UtilsTest_ratioToString ... ok
+test tests::utils_test::UtilsTest_saveFile ... ok
+test tests::utils_test::UtilsTest_strvConvertUtf8Fuzz ... ok
+test tests::utils_test::UtilsTest_strvReplaceInvalid ... ok
+test tests::utils_test::UtilsTest_trParseNumberRange ... ok
+test tests::utils_test::UtilsTest_trStrlower ... ok
+test tests::utils_test::UtilsTest_trStrvContains ... ok
+test tests::utils_test::UtilsTest_trStrvEndsWith ... ok
+test tests::utils_test::UtilsTest_trStrvSep ... ok
+test tests::utils_test::UtilsTest_trStrvStartsWith ... ok
+test tests::utils_test::UtilsTest_trStrvStrip ... ok
+test tests::utils_test::UtilsTest_truncd ... ok
+test tests::utils_test::Utils_bug41_every_mime_suffix_maps_to_its_type ... ok
+test tests::utils_test::Utils_bug41_mime_table_is_sorted_bytewise ... ok
+test tests::utils_test::Utils_bug44_file_read_ignores_stale_error ... ok
+test tests::utils_test::Utils_bug44_file_save_mode_follows_umask ... ok
+test tests::utils_test::Utils_bug44_file_save_removes_temp_file_on_failure ... ok
+test tests::utils_test::Utils_bug44_num_parse_range_caps_expansion ... ok
+test tests::utils_test::Utils_bug44_num_parse_range_rejects_malformed_fragment ... ok
+test tests::utils_test::Utils_bug44_strerror_owned_and_thread_safe ... ok
+test tests::utils_test::Utils_bug44_strratio_exact_sentinels ... ok
+test tests::utils_test::Utils_bug44_truncd_huge_value_and_negative_places ... ok
+test tests::utils_test::Utils_phase4_strpercent_nan_and_inf_print_like_fmt ... ok
+test tests::utils_test::Utils_phase4_truncd_keeps_nan_sign ... ok
+test tests::utils_test::bug49_env_guard_restores_and_cstr_form_agrees ... ok
+test tests::utils_test::bug49_strv_to_buf_slice_never_leaves_the_buffer ... ok
+test tests::web_utils_test::WebUtilsTest_urlIsValid ... ok
+test tests::web_utils_test::WebUtilsTest_urlParse ... ok
+test tests::web_utils_test::WebUtilsTest_urlParseFuzz ... ok
+test tests::web_utils_test::WebUtilsTest_urlPercentDecode ... ok
+test tests::web_utils_test::WebUtilsTest_urlQueryEntries ... ok
+test utils::p6_ud_tests::num_parse_range_int_max_terminates ... ok
+
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1266 filtered out; finished in 1.65s
+
+test rc=0
