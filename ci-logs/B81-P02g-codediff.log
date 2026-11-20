@@ -1,0 +1,22 @@
+-pub const REPLACEMENT_MARKER: u32 = 0xFFFD;
+-
+-#[derive(Clone, Copy, PartialEq, Eq)]
+-enum UtfError {
+-    NotEnoughRoom,
+-    InvalidLead,
+-    IncompleteSequence,
+-    OverlongSequence,
+-    InvalidCodePoint,
+-}
+-
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum UtfError {
++    NotEnoughRoom,
++    InvalidLead,
++    IncompleteSequence,
++    OverlongSequence,
++    InvalidCodePoint,
++}
++
++pub const REPLACEMENT_MARKER: u32 = 0xFFFD;
++
