@@ -1,0 +1,24 @@
+   Compiling tr-libevent-sys v0.1.0 (/src/B81-P02d/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/src/B81-P02d/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.21s
+     Running unittests src/lib.rs (/build/debug/build/libtransmission/7aa94f064f26650e/out/libtransmission-7aa94f064f26650e)
+
+running 15 tests
+test tests::p02d_psl_regress::p02d_is_public_suffix_builtin_table ... ok
+test tests::p02d_psl_regress::p02d_is_public_suffix_table ... ok
+test tests::p02d_psl_regress::p02d_registrable_domain_long_labels ... ok
+test tests::p02d_psl_regress::p02d_registrable_domain_www_example_com ... ok
+test tests::p02d_psl_regress::p02d_special_cases_are_public ... ok
+test tests::p02d_psl_regress::p02d_str_to_utf8lower_ascii_and_non_ascii ... ok
+test tests::p02d_psl_regress::p02d_registrable_domain_test_psl_txt ... ok
+test tests::p02d_psl_regress::p02d_registrable_domain_fixed_cases ... ok
+test tests::p02d_psl_regress::p02d_is_public_suffix_all_rules ... ok
+test tests::uns24_psl_oracle::psl_known_forms_match_libpsl ... ok
+test tests::uns24_psl_oracle::psl_lowercase_matches_psl_str_to_utf8lower ... ok
+test tests::uns24_psl_oracle::psl_every_short_tld_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_every_rule_wildcard_exception_and_punycode_form_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_every_rule_prefix_matches_libpsl ... ok
+test tests::uns24_psl_oracle::psl_random_hosts_match_libpsl ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 1312 filtered out; finished in 3.58s
+

@@ -1,0 +1,352 @@
+-mod psl_port {
+-    use std::collections::HashMap;
+-    use std::sync::OnceLock;
+-
+-    static LIST: &[u8] = include_bytes!("../../../upstream/third-party/libpsl/list/public_suffix_list.dat");
+-
+-    const EXCEPTION: u8 = 1 << 0;
+-    const WILDCARD: u8 = 1 << 1;
+-
+-    fn punycode_label(label: &str) -> String {
+-        const BASE: u32 = 36;
+-        const TMIN: u32 = 1;
+-        const TMAX: u32 = 26;
+-        const SKEW: u32 = 38;
+-        const DAMP: u32 = 700;
+-        fn digit(d: u32) -> char {
+-            (if d < 26 { b'a' + d as u8 } else { b'0' + (d - 26) as u8 }) as char
+-        }
+-        fn adapt(mut delta: u32, npoints: u32, first: bool) -> u32 {
+-            delta = if first { delta / DAMP } else { delta / 2 };
+-            delta += delta / npoints;
+-            let mut k = 0;
+-            while delta > ((BASE - TMIN) * TMAX) / 2 {
+-                delta /= BASE - TMIN;
+-                k += BASE;
+-            }
+-            k + (((BASE - TMIN + 1) * delta) / (delta + SKEW))
+-        }
+-        let cps: Vec<u32> = label.chars().map(|c| c as u32).collect();
+-        let mut out: String = label.chars().filter(|c| c.is_ascii()).collect();
+-        let b = out.len() as u32;
+-        let mut h = b;
+-        if b > 0 {
+-            out.push('-');
+-        }
+-        let (mut n, mut delta, mut bias) = (128u32, 0u32, 72u32);
+-        while (h as usize) < cps.len() {
+-            let m = cps.iter().copied().filter(|&c| c >= n).min().unwrap_or(n);
+-            delta += (m - n) * (h + 1);
+-            n = m;
+-            for &c in &cps {
+-                if c < n {
+-                    delta += 1;
+-                }
+-                if c == n {
+-                    let mut q = delta;
+-                    let mut k = BASE;
+-                    loop {
+-                        let t = if k <= bias { TMIN } else if k >= bias + TMAX { TMAX } else { k - bias };
+-                        if q < t {
+-                            break;
+-                        }
+-                        out.push(digit(t + (q - t) % (BASE - t)));
+-                        q = (q - t) / (BASE - t);
+-                        k += BASE;
+-                    }
+-                    out.push(digit(q));
+-                    bias = adapt(delta, h + 1, h == b);
+-                    delta = 0;
+-                    h += 1;
+-                }
+-            }
+-            delta += 1;
+-            n += 1;
+-        }
+-        out
+-    }
+-
+-    pub fn to_ace(rule: &str) -> String {
+-        rule.split('.')
+-            .map(|l| if l.is_ascii() { l.to_string() } else { format!("xn--{}", punycode_label(&l.to_lowercase())) })
+-            .collect::<Vec<_>>()
+-            .join(".")
+-    }
+-
+-    fn table() -> &'static HashMap<Vec<u8>, u8> {
+-        static TABLE: OnceLock<HashMap<Vec<u8>, u8>> = OnceLock::new();
+-        TABLE.get_or_init(|| {
+-            let mut map: HashMap<Vec<u8>, u8> = HashMap::new();
+-            for line in String::from_utf8_lossy(LIST).lines() {
+-                let line = line.trim();
+-                if line.is_empty() || line.starts_with("//") {
+-                    continue;
+-                }
+-                let (flags, rule) = if let Some(r) = line.strip_prefix('!') {
+-                    (EXCEPTION, r)
+-                } else if let Some(r) = line.strip_prefix('*') {
+-                    match r.strip_prefix('.') {
+-                        Some(r) => (WILDCARD, r),
+-                        None => continue,
+-                    }
+-                } else {
+-                    (0, line)
+-                };
+-                let ace = to_ace(rule);
+-                if map.contains_key(ace.as_bytes()) {
+-                    continue;
+-                }
+-                map.insert(rule.as_bytes().to_vec(), flags);
+-                map.insert(ace.into_bytes(), flags);
+-            }
+-            map
+-        })
+-    }
+-
+-    fn is_public_suffix(mut domain: &[u8]) -> bool {
+-        if domain.first() == Some(&b'.') {
+-            domain = &domain[1..];
+-        }
+-        let dots = domain.iter().filter(|&&c| c == b'.').count();
+-        if dots == 0 {
+-            return true; // TLD: the prevailing '*' rule
+-        }
+-        if dots >= 255 {
+-            return false;
+-        }
+-        let table = table();
+-        if let Some(&rc) = table.get(domain) {
+-            return rc & EXCEPTION == 0;
+-        }
+-        if let Some(i) = domain.iter().position(|&c| c == b'.') {
+-            let rest = &domain[i + 1..];
+-            if rest.is_empty() || rest == b"m" {
+-                return true;
+-            }
+-            if let Some(&rc) = table.get(rest) {
+-                return rc & WILDCARD != 0;
+-            }
+-        }
+-        false
+-    }
+-
+-    pub fn registrable_offset(domain: &[u8]) -> Option<usize> {
+-        if domain.is_empty() || domain[0] == b'.' {
+-            return None;
+-        }
+-        let mut start = 0usize;
+-        let mut nlabels = 0;
+-        for (i, &c) in domain.iter().enumerate().rev() {
+-            if c == b'.' {
+-                nlabels += 1;
+-                if nlabels > 8 {
+-                    start = i + 1;
+-                    break;
+-                }
+-            }
+-        }
+-        let mut regdom = None;
+-        while !is_public_suffix(&domain[start..]) {
+-            match domain[start..].iter().position(|&c| c == b'.') {
+-                Some(p) => {
+-                    regdom = Some(start);
+-                    start += p + 1;
+-                }
+-                None => break,
+-            }
+-        }
+-        regdom
+-    }
+-}
+-
+-#[cfg(test)]
+-pub(crate) fn psl_ace(rule: &str) -> String {
+-    psl_port::to_ace(rule)
+-}
+-
+-pub(crate) fn psl_to_lower(host: &[u8]) -> Option<Vec<u8>> {
+-    let cstr = host.split(|&c| c == 0).next().unwrap_or(&[]);
+-    if cstr.is_ascii() { Some(cstr.to_ascii_lowercase()) } else { None }
+-}
+-
+-pub(crate) fn psl_registrable_domain(host: &[u8]) -> Option<usize> {
+-    let cstr = host.split(|&c| c == 0).next().unwrap_or(&[]);
+-    psl_port::registrable_offset(cstr)
+-}
+-
++mod psl_port {
++    use std::collections::HashMap;
++    use std::sync::OnceLock;
++
++    fn table() -> &'static HashMap<Vec<u8>, u8> {
++        static TABLE: OnceLock<HashMap<Vec<u8>, u8>> = OnceLock::new();
++        TABLE.get_or_init(|| {
++            let mut map: HashMap<Vec<u8>, u8> = HashMap::new();
++            for line in String::from_utf8_lossy(LIST).lines() {
++                let line = line.trim();
++                if line.is_empty() || line.starts_with("//") {
++                    continue;
++                }
++                let (flags, rule) = if let Some(r) = line.strip_prefix('!') {
++                    (EXCEPTION, r)
++                } else if let Some(r) = line.strip_prefix('*') {
++                    match r.strip_prefix('.') {
++                        Some(r) => (WILDCARD, r),
++                        None => continue,
++                    }
++                } else {
++                    (0, line)
++                };
++                let ace = to_ace(rule);
++                if map.contains_key(ace.as_bytes()) {
++                    continue;
++                }
++                map.insert(rule.as_bytes().to_vec(), flags);
++                map.insert(ace.into_bytes(), flags);
++            }
++            map
++        })
++    }
++
++    const EXCEPTION: u8 = 1 << 0;
++    const WILDCARD: u8 = 1 << 1;
++
++    static LIST: &[u8] = include_bytes!("../../../upstream/third-party/libpsl/list/public_suffix_list.dat");
++
++    fn punycode_label(label: &str) -> String {
++        const BASE: u32 = 36;
++        const TMIN: u32 = 1;
++        const TMAX: u32 = 26;
++        const SKEW: u32 = 38;
++        const DAMP: u32 = 700;
++        fn digit(d: u32) -> char {
++            (if d < 26 { b'a' + d as u8 } else { b'0' + (d - 26) as u8 }) as char
++        }
++        fn adapt(mut delta: u32, npoints: u32, first: bool) -> u32 {
++            delta = if first { delta / DAMP } else { delta / 2 };
++            delta += delta / npoints;
++            let mut k = 0;
++            while delta > ((BASE - TMIN) * TMAX) / 2 {
++                delta /= BASE - TMIN;
++                k += BASE;
++            }
++            k + (((BASE - TMIN + 1) * delta) / (delta + SKEW))
++        }
++        let cps: Vec<u32> = label.chars().map(|c| c as u32).collect();
++        let mut out: String = label.chars().filter(|c| c.is_ascii()).collect();
++        let b = out.len() as u32;
++        let mut h = b;
++        if b > 0 {
++            out.push('-');
++        }
++        let (mut n, mut delta, mut bias) = (128u32, 0u32, 72u32);
++        while (h as usize) < cps.len() {
++            let m = cps.iter().copied().filter(|&c| c >= n).min().unwrap_or(n);
++            delta += (m - n) * (h + 1);
++            n = m;
++            for &c in &cps {
++                if c < n {
++                    delta += 1;
++                }
++                if c == n {
++                    let mut q = delta;
++                    let mut k = BASE;
++                    loop {
++                        let t = if k <= bias { TMIN } else if k >= bias + TMAX { TMAX } else { k - bias };
++                        if q < t {
++                            break;
++                        }
++                        out.push(digit(t + (q - t) % (BASE - t)));
++                        q = (q - t) / (BASE - t);
++                        k += BASE;
++                    }
++                    out.push(digit(q));
++                    bias = adapt(delta, h + 1, h == b);
++                    delta = 0;
++                    h += 1;
++                }
++            }
++            delta += 1;
++            n += 1;
++        }
++        out
++    }
++
++    pub fn to_ace(rule: &str) -> String {
++        rule.split('.')
++            .map(|l| if l.is_ascii() { l.to_string() } else { format!("xn--{}", punycode_label(&l.to_lowercase())) })
++            .collect::<Vec<_>>()
++            .join(".")
++    }
++
++    fn is_public_suffix(mut domain: &[u8]) -> bool {
++        if domain.first() == Some(&b'.') {
++            domain = &domain[1..];
++        }
++        let dots = domain.iter().filter(|&&c| c == b'.').count();
++        if dots == 0 {
++            return true; // TLD: the prevailing '*' rule
++        }
++        if dots >= 255 {
++            return false;
++        }
++        let table = table();
++        if let Some(&rc) = table.get(domain) {
++            return rc & EXCEPTION == 0;
++        }
++        if let Some(i) = domain.iter().position(|&c| c == b'.') {
++            let rest = &domain[i + 1..];
++            if rest.is_empty() || rest == b"m" {
++                return true;
++            }
++            if let Some(&rc) = table.get(rest) {
++                return rc & WILDCARD != 0;
++            }
++        }
++        false
++    }
++
++    pub fn registrable_offset(domain: &[u8]) -> Option<usize> {
++        if domain.is_empty() || domain[0] == b'.' {
++            return None;
++        }
++        let mut start = 0usize;
++        let mut nlabels = 0;
++        for (i, &c) in domain.iter().enumerate().rev() {
++            if c == b'.' {
++                nlabels += 1;
++                if nlabels > 8 {
++                    start = i + 1;
++                    break;
++                }
++            }
++        }
++        let mut regdom = None;
++        while !is_public_suffix(&domain[start..]) {
++            match domain[start..].iter().position(|&c| c == b'.') {
++                Some(p) => {
++                    regdom = Some(start);
++                    start += p + 1;
++                }
++                None => break,
++            }
++        }
++        regdom
++    }
++}
++
++pub(crate) fn psl_registrable_domain(host: &[u8]) -> Option<usize> {
++    let cstr = host.split(|&c| c == 0).next().unwrap_or(&[]);
++    psl_port::registrable_offset(cstr)
++}
++
++pub(crate) fn psl_to_lower(host: &[u8]) -> Option<Vec<u8>> {
++    let cstr = host.split(|&c| c == 0).next().unwrap_or(&[]);
++    if cstr.is_ascii() { Some(cstr.to_ascii_lowercase()) } else { None }
++}
++
++#[cfg(test)]
++pub(crate) fn psl_ace(rule: &str) -> String {
++    psl_port::to_ace(rule)
++}
++
