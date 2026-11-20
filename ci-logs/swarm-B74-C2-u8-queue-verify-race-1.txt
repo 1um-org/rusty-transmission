@@ -1,0 +1,8 @@
+# run u8-queue-verify-race 1 (load container B74-C-load, 8 yes loops)
+uptime before: 23:40  up 79 days, 10:26, 4 users, load averages: 23.81 21.78 23.51
+uptime mid: 23:41  up 79 days, 10:27, 4 users, load averages: 32.57 24.12 24.23
+uptime mid: 23:42  up 79 days, 10:28, 4 users, load averages: 22.41 22.91 23.78
+uptime mid: 23:43  up 79 days, 10:29, 4 users, load averages: 33.44 25.72 24.75
+02:43:37 RESULT scenario=u8-queue-verify-race status=PASS rounds=3 passed=3 duration=189.6s
+rc=0
+uptime after: 23:43  up 79 days, 10:29, 4 users, load averages: 38.42 27.30 25.34

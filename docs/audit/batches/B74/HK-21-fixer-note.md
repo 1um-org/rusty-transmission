@@ -52,3 +52,53 @@ wrong value (stable wrong order is read and fails; no settle within 30 s is logg
 `C.max_downloading_at_once` rs1 1 vs ref1 2 (1 run in 17, v2-7): the reference counted two torrents `download` in one 0.2 s poll
 (most likely the completion hand-over of one torrent to the next). It is reference-side and in `monitor`, a shared helper whose counted
 value I did not change (it would alter what is compared). Not seen in the 10 final runs.
+
+## HK-21b (review F3, F4, residual, lows; file tools/swarm/scen_u8.py only)
+
+### Changes
+1. `snapshot(d, ihs, fields)` (new, :573): all torrents in ONE `torrent_get`, returned in ihs order.
+2. `monitor` (:585) reads one snapshot per poll instead of one `torrent-get` per torrent: `max_downloading_at_once` now counts one instant, so
+   a hand-over between two torrents can no longer be seen as an overlap (the residual: v2-7 `C.max_downloading_at_once` rs1 1 vs ref1 2, and
+   the V66 rs1 A failure). Nothing counted or compared changed. New optional `trace` argument (default None) for logging.
+3. LOW 1: `settle_queue` (:612) reads through `snapshot` and returns the largest DOWNLOAD count it saw; when above 1 it logs
+   `c.info("settle_queue.max_downloading_seen")` (info, not compared; the add/settle window is no longer outside any sample).
+4. LOW 2: `wait_checked` (:633) does not return before verification was seen (check_wait/check) or the torrent is already download/download_wait;
+   a torrent that never shows a check state returns after 5 s; a 30 s timeout is logged with `c.info("wait_checked")` (new optional `c`).
+5. NEW scenario `u8-queue-verify-race` (`body_queue_verify_race` :793, registered :852 with `@scenario`; swarm.sh loads compose.u8.yml for u8-*).
+   The original pre-HK-21 flow: A = three adds with no verification wait; B = paused adds, the six queue moves, `torrent_start` of all at once.
+   Queue size 1, Rust first then reference. Asserted on both (c.check): at most one torrent DOWNLOAD in any single snapshot; all three complete;
+   after the first to finish, the other two run in queue-position order; files intact. Compared (obs): `<A|B>.all_completed_and_single_download`.
+   Logged only (info), never asserted: positions, first snapshot statuses, first download snapshot, first started torrent, status trace, max downloading.
+   u8-queue (A to E) is untouched apart from the lines in the table.
+
+### D-697 changed-line table (scen_u8.py; current line, base b6458e0c line in brackets)
+| file:line | old | new | reason |
+|---|---|---|---|
+| :585-:609 (base :573-:583) `monitor` | one `tget` per torrent per poll; signature `(c,d,ihs,labels,deadline,want_all_done=True)` | one `snapshot()` per poll; extra optional `trace=None`; same return, same counting | consistent snapshot (residual) |
+| :612-:631 `settle_queue` (HK-21 helper) | `tget` per torrent; returned None | `snapshot()`; returns max DOWNLOAD seen, info line if >1 | LOW 1 |
+| :633-:653 `wait_checked` (HK-21 helper) | returned as soon as status not check_wait/check; silent timeout | waits to see a check state (or download/download_wait, or 5 s); logged timeout; optional `c` | LOW 2 |
+| :672, :703, :722, :739 (call sites) | `wait_checked(d, ihs[-1])` / `wait_checked(d, ih)` | same plus `c=c` | pass c for the timeout log |
+
+HK-21 table converted to file:line (state at the HK-21 commit ba0a2cd4; base b6458e0c lines in brackets):
+| file:line | old | new | reason |
+|---|---|---|---|
+| :686-:689 C add (base :686) | `ihs = [d.add(metainfo=P.metainfo) for P in Ps]` | `ihs = []` + `for P in Ps:` + `ihs.append(d.add(...))` + `wait_checked(d, ihs[-1])` | add one at a time behind the verification wait |
+| :703-:706 D add (base :703) | `ihs = [d.add(metainfo=Ps[i].metainfo) for i in (0, 1)]` | `ihs = []` + `for i in (0, 1):` + append + `wait_checked` | same |
+| :636-:640 A add loop | `ihs.append(d.add(...))` | same plus `wait_checked(d, ihs[-1])` and `settle_queue(c, d, ihs)` after the loop | insertion |
+| :661-:673 B | `torrent_start` right after the moves | inserted: `torrent_verify` of each, `time.sleep(1)`, `wait_checked` each (:664-:670); `settle_queue` after start (:673) | insertion (the original flow now lives in u8-queue-verify-race) |
+| C :690 and D :707 | none | `settle_queue(c, d, ihs)` | insertion |
+
+### Runs (swarm PROJ=swb, release build, load container B74-C-load with 6 `yes` loops plus other workers on the machine; uptime in each log)
+Logs: ci-logs/swarm-B74-C2-<scen>-<n>.txt (uptime before/mid/after), driver logs ci-logs/swarm-p4-<scen>-B74-C2-<n>.log.
+- `u8-queue-verify-race` 10 of 10 PASS (checks and the rs1 == ref1 comparison). 1-min load at start of each: 23.8, 35.5, 19.2, 26.1, 12.1, 42.1, 48.0, 34.5, 42.0, 32.3;
+  mid-run samples 14.0 to 44.9 (run 4 low point 14.0, run 5 start 12.1). Load was above the ~30 ceiling in several runs (shared machine, not under my control).
+- `u8-queue` 3 of 3 PASS; load at start 39.1, 42.8, 96.2; mid-run 22.6 to 91.5.
+- Max downloading in any single snapshot: 1 in all 20 verify-race rounds (rs1 and ref1); no snapshot with 2 downloading, no `settle_queue` or `wait_checked` info lines.
+- First-start order, logged not asserted (10 runs each): ref1 A Q1 10/10, B Q1 10/10; rs1 A Q1 9/10 and Q3 1/10, B Q1 8/10 and Q3 2/10
+  (positions at the B start [0, 2, 1], so Q3 first is the queue's own position-1 torrent; it is the verification-race flip also seen in v2-7, rs1 only so far).
+  The reference did not flip in these 10 runs, so the "ref flips too" assumption is not confirmed by this sample (V66 had a ref1 flip); it stays a logged
+  datum, outside the compared invariants. Passed to the OWNER as a possible follow-up (a BUG candidate if rs1 keeps flipping at start-all with ref1 never doing so).
+
+### F3
+The 5 "before" runs of HK-21 were made without the load container (start load 21.7 down to 5.8), so they are not a control. The evidence that the
+failure was real is V66, bisect logs, settleonly-3 and v2-7; the HK-21b runs above are with the load container.
