@@ -302,9 +302,15 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
     });
     rx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("peer msgs created on the session thread");
     (&ours).write_all(wire).unwrap();
+    // HK-28: our end is non-blocking from here; what the peer wrote is accumulated in out, so the post step can be waited for by its bytes
+    ours.set_nonblocking(true).unwrap();
+    let mut out = Vec::new();
     std::thread::sleep(std::time::Duration::from_millis(900));
     if !matches!(post, Rw13aAct::None) {
         // the post step runs on the session thread; its bytes are flushed by the event loop before the peer is dropped
+        // HK-28: the bytes that arrived before the post step; the post step's message is the first to make out grow past this
+        let _ = (&ours).read_to_end(&mut out);
+        let before = out.len();
         let (ptx, prx) = mpsc::channel::<()>();
         run_for_torrent(session, tor_id, move |_tor| {
             HELD_MSGS.with(|h| {
@@ -316,7 +322,10 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
             ptx.send(()).unwrap();
         });
         prx.recv_timeout(test_deadline(std::time::Duration::from_secs(10))).expect("post step ran");
-        std::thread::sleep(std::time::Duration::from_millis(500));
+        // HK-28: a message under 128 bytes leaves only on the next bandwidth pulse (500 ms period), so a fixed 500 ms sleep
+        // raced it; wait for the bytes instead (every caller's post step sends a message). The result is not asserted: if
+        // nothing arrives within the deadline the callers' assertions on the bytes fail with the contents.
+        waitFor(&mut || { let _ = (&ours).read_to_end(&mut out); out.len() > before }, crate::shim::milliseconds(2000));
     }
 
     let (otx, orx) = mpsc::channel::<(usize, bool, bool)>();
@@ -339,8 +348,6 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
     let events = BUG04_SEEN.get_or_init(Default::default).lock().unwrap().remove(&id).unwrap_or_default();
     let rich = RW13B_SEEN.get_or_init(Default::default).lock().unwrap().remove(&id).unwrap_or_default();
     // everything the peer wrote (the socket pair holds it after the drop; our end is non-blocking for the drain)
-    ours.set_nonblocking(true).unwrap();
-    let mut out = Vec::new();
     let _ = (&ours).read_to_end(&mut out);
     Bug04Out { out, events, rich, have_count, active_left, ut_pex_sendable }
 }
