@@ -25,12 +25,15 @@ impl Drop for Daemon {
     }
 }
 
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+/// Two distinct free ports: both probe listeners are held at once, so the kernel cannot hand out the same port twice
+/// (same fix as rw25_daemon.rs, HK-31: two sequential free_port() calls could give -p and -P the same port).
+fn two_free_ports() -> (u16, u16) {
+    let a = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let b = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    (
+        a.local_addr().unwrap().port(),
+        b.local_addr().unwrap().port(),
+    )
 }
 
 /// One HTTP/1.1 POST to the RPC endpoint. Returns (status, raw response); (0, "") when the connection fails.
@@ -101,13 +104,13 @@ fn tmp(tag: &str) -> PathBuf {
     d
 }
 
-fn start(cfg: &Path, rpc_port: u16, gap_ms: u64) -> Daemon {
+fn start(cfg: &Path, rpc_port: u16, peer_port: u16, gap_ms: u64) -> Daemon {
     let err = cfg.join("daemon.stderr");
     let child = Command::new(env!("CARGO_BIN_EXE_transmission-daemon"))
         .env("HOME", cfg)
         .env("TR_DAEMON_BUG89_GAP_MS", gap_ms.to_string())
         .args(["-f", "-g", cfg.join("conf").to_str().unwrap()])
-        .args(["-p", &rpc_port.to_string(), "-P", &free_port().to_string()])
+        .args(["-p", &rpc_port.to_string(), "-P", &peer_port.to_string()])
         .args(["-O", "-Y", "-M", "-T", "--log-level=info"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -122,8 +125,8 @@ fn start(cfg: &Path, rpc_port: u16, gap_ms: u64) -> Daemon {
 #[test]
 fn bug89_session_close_in_startup_gap_stops_daemon() {
     let cfg = tmp("gap");
-    let rpc_port = free_port();
-    let mut d = start(&cfg, rpc_port, 4000);
+    let (rpc_port, peer_port) = two_free_ports();
+    let mut d = start(&cfg, rpc_port, peer_port, 4000);
     let settings = cfg.join("conf").join("settings.json");
     let sid = session_id(&d, rpc_port);
     let (status, resp) = rpc_post(rpc_port, "{\"method\":\"session-close\"}", Some(&sid));

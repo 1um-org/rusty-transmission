@@ -83,3 +83,10 @@ Re-export of `tr_sessionInitWithRPCCallback` in transmission.rs is deferred (fil
 - Old: "First waits until main has registered the RPC callback (D-19047): main writes conf/settings.json right after set_rpc_callback, and a session-close that arrives before that gets its 200 but never stops the daemon."
 - New: "First waits until main has written conf/settings.json. Kept as a harmless guard (D-10210..D-10213): since BUG-89 the RPC callback is set inside tr_sessionInit, before the server answers, so a session-close can no longer be lost in a startup gap."
 - Reason: set_rpc_callback no longer exists and the described startup gap is fixed by BUG-89 (review-BUG-89, required item 1).
+
+## Changed test lines after review
+`crates/daemon/tests/bug89_daemon.rs` (test written by BUG-89, changed in B95g; D-10240):
+- `free_port()` replaced by `two_free_ports()` (both probe listeners held at once, as in rw25_daemon.rs, HK-31).
+- `start()` takes `peer_port` and passes it to `-P`, instead of calling `free_port()` a second time.
+- `bug89_session_close_in_startup_gap_stops_daemon` gets `(rpc_port, peer_port)` from `two_free_ports()`.
+- Reason: two sequential free_port() calls could return the same port for `-p` and `-P`.
