@@ -520,10 +520,10 @@ impl tr_rpc_server {
 //|     int start_retry_counter = 0;
 // [no-equivalent: field; see struct tr_rpc_server below]
 //| };
-// [gap: ownership] RW-23: `tr_rpc_server` is the session-owned handle around an `Rc<Inner>`. The configuration and the evhttp state live in
-// `RefCell`s that are never borrowed across a libevent call; the counters are `Cell`s. The only pointer libevent holds is the
-// `Box<GencbArg>` (`Box::into_raw`) trampoline argument of `evhttp_set_gencb`, and the reply closures and the retry timer capture a `Weak`, so none of them
-// can touch a server that was stopped or dropped. C++'s `this` is `Inner`.
+// [gap: ownership] RW-23: `tr_rpc_server` is the session-owned handle around an `Rc<Inner>`. The configuration and the HTTP server state live in
+// `RefCell`s that are never borrowed across a call-out; the counters are `Cell`s. RW-31d: the HTTP server is `rpc_conn::HttpServer` (own design,
+// D-10301 (B)) on the ported codec (rpc_http.rs); its watch and timer closures, the reply closures and the retry timer capture a weak handle, so none
+// of them can touch a server that was stopped or dropped. C++'s `this` is `Inner`.
 pub struct tr_rpc_server {
     inner: Rc<Inner>,
 }
@@ -547,11 +547,10 @@ impl Config {
     }
 }
 
-/// The libevent side: the listener, the pointer libevent holds, and the retry timer.
+/// The event-loop side: the HTTP server (listener, connections, pump timer) and the retry timer.
 struct EvState {
-    httpd: evhttp_unique_ptr,
-    /// the `Box<GencbArg>` (`Box::into_raw`) argument registered with `evhttp_set_gencb` (null while there is no listener); stop_server frees the evhttp, then reclaims it with `Box::from_raw`
-    gencb_arg: *const GencbArg,
+    /// RW-31d: the running server core (`server->httpd`); None while there is no listener. stop_server takes it out of the RefCell and drops it (evhttp_free, http.c 3731)
+    http: Option<HttpServer>,
     start_retry_timer: Option<Box<dyn Timer>>,
 }
 
@@ -619,12 +618,6 @@ fn debug_assert_session_thread(session: *mut tr_session) {
     let _ = session;
 }
 
-/// What `evhttp_set_gencb` holds (leaked `Box`, reclaimed by stop_server): the `Weak` and the session pointer for the check before the upgrade.
-struct GencbArg {
-    weak: Weak<Inner>,
-    session: *mut tr_session,
-}
-
 impl Inner {
     /// A server that is constructed and configured but not started; `start_server` runs on the session thread afterwards.
     fn new(session: *mut tr_session, web_client_dir: Vec<u8>) -> Rc<Inner> {
@@ -641,7 +634,7 @@ impl Inner {
                 host_whitelist_: Vec::new(),
                 settings_: Default::default(),
             }),
-            ev: RefCell::new(EvState { httpd: evhttp_unique_ptr::default(), gencb_arg: std::ptr::null(), start_retry_timer: None }),
+            ev: RefCell::new(EvState { http: None, start_retry_timer: None }),
             login_attempts_: AtomicUsize::new(0),
             start_retry_counter: Cell::new(0),
             generation: Cell::new(0),
@@ -725,7 +718,8 @@ use std::rc::{Rc, Weak};
 use std::fmt::Display;
 use crate::shim;
 use crate::shim::time::*;
-use crate::utils_ev::evhelpers::evhttp_unique_ptr;
+use crate::rpc_conn::{ConnHost, HostWeak, HttpServer, Listener, RequestRef};
+use crate::rpc_http::{evhttp_add_header, evhttp_find_header, evhttp_request_get_host, Method, RPC_ALLOWED_METHODS};
 //| #include <array>
 // [no-equivalent: #include of C++ standard library]
 //| #include <chrono>
@@ -764,11 +758,11 @@ use libc;
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/buffer.h>
-use tr_libevent_sys::*;
+// [no-equivalent: RW-31d: evhttp is replaced by rpc_conn.rs (server, own design) and rpc_http.rs (codec, 1:1 port of http.c), imported above]
 //| #include <event2/http.h>
-// [no-equivalent: already imported]
+// [no-equivalent: see event2/buffer.h]
 //| #include <event2/listener.h>
-// [no-equivalent: already imported]
+// [no-equivalent: see event2/buffer.h]
 //|
 //| #include <fmt/chrono.h>
 // [no-equivalent: replaced library fmt]
@@ -1032,138 +1026,124 @@ pub struct tr_rpc_address {
 //| int constexpr DeflateLevel = 6; // medium / default
 const DeflateLevel: i32 = 6;
 //|
-// [gap: EvRequest] RW-23: the libevent request seam. One wrapper holds the null check; every accessor copies what it returns or takes a
-// borrowed value only for the call, so no libevent pointer escapes a handler. It is also the seam the mio replacement (RW-31d) plugs into.
+// [gap: EvRequest] RW-23: the request seam. One handle names the request (connection id and request number on the server core,
+// rpc_conn.rs); every accessor borrows the server state for the call only and copies what it returns, so nothing of the connection
+// escapes a handler. RW-31d: the accessors are the evhttp_request_get_* / evhttp_*_header calls of http.c on the ported codec
+// (rpc_http.rs). A closed connection or a request that is not the connection's request in flight makes every accessor a no-op, as a
+// null request or connection did (B19: evhttp_request_free 4033 with req->evcon NULL, evhttp_connection_free 1221).
 #[derive(Clone, Copy)]
-struct EvRequest(std::ptr::NonNull<evhttp_request>);
+struct EvRequest<'a> {
+    server: &'a Inner,
+    req: RequestRef,
+}
 
-impl EvRequest {
-    fn new(req: *mut evhttp_request) -> Option<Self> {
-        std::ptr::NonNull::new(req).map(EvRequest)
+impl<'a> EvRequest<'a> {
+    fn new(server: &'a Inner, req: RequestRef) -> Self {
+        EvRequest { server, req }
     }
 
+    // the request in flight and its peer, None when it is gone (rpc_conn::with_request)
+    fn with<R>(self, f: impl FnOnce(&mut crate::rpc_http::EvhttpRequest, &(Vec<u8>, u16)) -> R) -> Option<R> {
+        crate::rpc_conn::with_request(self.server, self.req, f)
+    }
+
+    // evhttp_request_get_connection (http.c 4079): non-null while the connection lives
     fn has_connection(self) -> bool {
-        // SAFETY: self.0 is the live request of the running callback; the connection is owned by it
-        !unsafe { evhttp_request_get_connection(self.0.as_ptr()) }.is_null()
+        self.with(|_, _| ()).is_some()
     }
 
     /// Peer address text and port of the request's connection; None without a connection.
+    // evhttp_connection_get_peer (http.c 2550): the address and port name_from_addr (4356) stored at accept (rpc_conn.rs peer_of)
     fn peer(self) -> Option<(Vec<u8>, u16)> {
-        // SAFETY: self.0 is the live request of the running callback
-        let con = unsafe { evhttp_request_get_connection(self.0.as_ptr()) };
-        if con.is_null() {
-            return None;
-        }
-        let mut host: *const c_char = std::ptr::null();
-        let mut port: u16 = 0;
-        // SAFETY: con is the live connection of the request; host and port are live locals that the call fills in; the `*mut *mut c_char` cast only changes the declared constness of the libevent out-parameter (R4.13 pointer cast)
-        unsafe { evhttp_connection_get_peer(con, &mut host as *mut *const c_char as *mut *mut c_char, &mut port) };
-        // SAFETY: host is null or the NUL-terminated address string owned by the connection, alive for this call; it is copied
-        let host = if host.is_null() { Vec::new() } else { unsafe { CStr::from_ptr(host) }.to_bytes().to_vec() };
-        Some((host, port))
+        self.with(|_, peer| peer.clone())
     }
 
     /// Adds an output header; the value is cut at its first NUL, as a C string would be.
+    // evhttp_add_header (http.c 1969, ported in rpc_http.rs): a key with CR or LF, or a value with a bare CR or LF, is refused (silently missing)
     fn add_header(self, key: &CStr, value: &[u8]) {
-        // SAFETY: self.0 is the live request being answered; its output headers are owned by it
-        let headers = unsafe { evhttp_request_get_output_headers(self.0.as_ptr()) };
-        if headers.is_null() {
-            return;
-        }
         let value = &value[..value.iter().position(|&b| b == 0).unwrap_or(value.len())];
-        let Ok(value) = std::ffi::CString::new(value) else {
-            return;
-        };
-        // SAFETY: headers is the live output header table of the request; key and value are NUL-terminated and libevent copies them
-        unsafe { evhttp_add_header(headers, key.as_ptr(), value.as_ptr()) };
+        self.with(|r, _| evhttp_add_header(&mut r.output_headers, key.to_bytes(), value));
     }
 
+    // evhttp_find_header (http.c 1899, ported): case-insensitive key, first match
     fn input_header(self, key: &CStr) -> Option<Vec<u8>> {
-        // SAFETY: self.0 is the live request of the running callback; its input headers are owned by it
-        let headers = unsafe { evhttp_request_get_input_headers(self.0.as_ptr()) };
-        if headers.is_null() {
-            return None;
-        }
-        // SAFETY: headers is the live input header table of the request; key is NUL-terminated
-        let value = unsafe { evhttp_find_header(headers as *const evkeyvalq, key.as_ptr()) };
-        if value.is_null() {
-            return None;
-        }
-        // SAFETY: value is a NUL-terminated header value owned by the request, alive for this call; it is copied
-        Some(unsafe { CStr::from_ptr(value) }.to_bytes().to_vec())
+        self.with(|r, _| evhttp_find_header(&r.input_headers, key.to_bytes()).map(<[u8]>::to_vec)).flatten()
     }
 
-    fn command(self) -> evhttp_cmd_type {
-        // SAFETY: self.0 is the live request of the running callback; the call only reads its command
-        unsafe { evhttp_request_get_command(self.0.as_ptr()) }
+    // evhttp_request_get_command (http.c 4177): req->type, set by evhttp_parse_request_line for every dispatched request
+    fn command(self) -> Method {
+        self.with(|r, _| r.type_).flatten().unwrap_or(Method::Unknown)
     }
 
+    // evhttp_request_get_uri (http.c 4124): the raw request-target
     fn uri(self) -> Vec<u8> {
-        // SAFETY: self.0 is the live request of the running callback
-        let uri = unsafe { evhttp_request_get_uri(self.0.as_ptr()) };
-        if uri.is_null() {
-            return Vec::new();
-        }
-        // SAFETY: uri is the NUL-terminated request URI owned by the request, alive for this call; it is copied
-        unsafe { CStr::from_ptr(uri) }.to_bytes().to_vec()
+        self.with(|r, _| r.uri.clone()).flatten().unwrap_or_default()
     }
 
+    // evhttp_request_get_host (http.c 4139, ported)
     fn host(self) -> Option<Vec<u8>> {
-        // SAFETY: self.0 is the live request of the running callback
-        let host = unsafe { evhttp_request_get_host(self.0.as_ptr()) };
-        if host.is_null() {
-            return None;
-        }
-        // SAFETY: host is the NUL-terminated Host header value owned by the request, alive for this call; it is copied
-        Some(unsafe { CStr::from_ptr(host as *const c_char) }.to_bytes().to_vec())
+        self.with(|r, _| evhttp_request_get_host(r)).flatten()
     }
 
     /// A copy of the request body.
+    // evhttp_request_get_input_buffer (http.c 4206) and evbuffer_pullup: the body bytes read by evhttp_read_body / the chunk reader
     fn body(self) -> Vec<u8> {
-        // SAFETY: self.0 is the live request of the running callback
-        let input_buffer = unsafe { evhttp_request_get_input_buffer(self.0.as_ptr()) };
-        if input_buffer.is_null() {
-            return Vec::new();
-        }
-        // SAFETY: input_buffer is the live input buffer of the request
-        let len = unsafe { evbuffer_get_length(input_buffer) };
-        if len == 0 {
-            return Vec::new();
-        }
-        // SAFETY: evbuffer_pullup makes the input buffer contiguous and returns its data, which holds `len` bytes; they are copied before anything else touches the buffer
-        let data = unsafe { evbuffer_pullup(input_buffer, -1) } as *const u8;
-        if data.is_null() {
-            return Vec::new();
-        }
-        // SAFETY: data points at len contiguous bytes (see above)
-        unsafe { std::slice::from_raw_parts(data, len) }.to_vec()
+        self.with(|r, _| r.input_buffer.clone()).unwrap_or_default()
     }
 
+    // evhttp_send_reply (http.c 2858, ported): head and body into the connection's output, written at once (DV-1); the body buffer's
+    // contents move into the reply (evbuffer_add_buffer); a reply for a request that is gone is dropped (B19)
     fn reply(self, code: i32, reason: &CStr, body: Option<&EvBuf>) {
-        // SAFETY: self.0 is the live request being answered; reason is NUL-terminated and copied; body is a live evbuffer or null, whose contents the reply takes
-        unsafe { evhttp_send_reply(self.0.as_ptr(), code, reason.as_ptr(), body.map_or(std::ptr::null_mut(), |b| b.0.as_ptr())) };
+        let body = body.map(|b| std::mem::take(&mut *b.0.borrow_mut())).unwrap_or_default();
+        crate::rpc_conn::reply(self.server, self.req, code, Some(reason.to_bytes()), body);
     }
 }
 
-/// An owned evbuffer.
-struct EvBuf(std::ptr::NonNull<evbuffer>);
+/// An owned reply buffer (the evbuffer of evbuffer_new; RW-31d: a byte vector, so `new` never fails).
+struct EvBuf(RefCell<Vec<u8>>);
 
 impl EvBuf {
     fn new() -> Option<Self> {
-        // SAFETY: evbuffer_new has no preconditions; the buffer is freed by Drop
-        std::ptr::NonNull::new(unsafe { evbuffer_new() }).map(EvBuf)
+        Some(EvBuf(RefCell::new(Vec::new())))
     }
 
     fn add(&self, data: &[u8]) {
-        // SAFETY: self.0 is the live buffer; data is valid for data.len() bytes
-        unsafe { evbuffer_add(self.0.as_ptr(), data.as_ptr() as *const c_void, data.len()) };
+        self.0.borrow_mut().extend_from_slice(data);
+    }
+
+    fn len(&self) -> usize {
+        self.0.borrow().len()
     }
 }
 
-impl Drop for EvBuf {
-    fn drop(&mut self) {
-        // SAFETY: the buffer was returned by evbuffer_new and is freed exactly once
-        unsafe { evbuffer_free(self.0.as_ptr()) };
+// RW-31d: the server core (rpc_conn.rs) serves through `Inner`: its watch and timer closures hold the server's `Arc<SessionWeak>`, and a
+// complete request reaches `handle_request` (evhttp's generic callback, http->gencb, called from evhttp_handle_request, http.c 3531)
+impl ConnHost for Inner {
+    type Weak = SessionWeak;
+
+    fn weak_handle(&self) -> Arc<SessionWeak> {
+        Arc::clone(&self.weak_self)
+    }
+
+    fn with_http<R>(&self, f: impl FnOnce(&mut HttpServer) -> R) -> Option<R> {
+        // R3: never re-entered (no borrow of `ev` is held across a call-out); a failed borrow is a bug, the call then does nothing
+        let Ok(mut ev) = self.ev.try_borrow_mut() else {
+            debug_assert!(false, "R3: the rpc server state was borrowed across a call-out");
+            return None;
+        };
+        ev.http.as_mut().map(f)
+    }
+
+    fn handle_request(&self, req: RequestRef) {
+        handle_request(EvRequest::new(self, req));
+    }
+}
+
+impl HostWeak for SessionWeak {
+    type Host = Inner;
+
+    fn upgrade(&self) -> Option<Rc<Inner>> {
+        SessionWeak::upgrade(self)
     }
 }
 //| // Prevent clickjacking on the browser-facing WebUI and RPC responses.
@@ -1380,7 +1360,7 @@ fn serve_file(req: EvRequest, filename: &[u8]) {
 //|     auto* const output_headers = evhttp_request_get_output_headers(req);
 //|     if (auto const cmd = evhttp_request_get_command(req); cmd != EVHTTP_REQ_GET)
 //|     {
-{ let cmd = req.command(); if cmd != evhttp_cmd_type_EVHTTP_REQ_GET {
+{ let cmd = req.command(); if cmd != Method::Get {
 //|         evhttp_add_header(output_headers, "Allow", "GET");
 req.add_header(c"Allow", b"GET");
 //|         send_simple_response(req, HTTP_BADMETHOD);
@@ -1519,11 +1499,14 @@ fn handle_rpc_from_json(req: EvRequest, server: &Inner, json: &[u8]) {
 //|         {
 // [deviation: rpc_server.265] BUG-21 (A05-B6): the reply closure holds the liveness flag of the server start that accepted the request
 let token = server.reply_token();
+// RW-31d: the closure holds the request's id (connection and request number), not a borrow of the server; the handle is rebuilt on the server the token reaches
+let req_ref = req.req;
 tr_rpc_request_exec__2(server.session, json, Some(Box::new(move |_session: *mut tr_session, content: tr_variant| {
-let Some(_server) = token.server() else {
+let Some(server) = token.server() else {
     // the server was stopped or dropped (httpd freed, which freed req) before this async reply finished: drop the response
     return;
 };
+let req = EvRequest::new(&server, req_ref);
 //|             if (!content.has_value())
 //|             {
 if !content.has_value() {
@@ -1553,7 +1536,7 @@ drop(response);
 fn handle_rpc(req: EvRequest, server: &Inner) {
 //|     if (auto const cmd = evhttp_request_get_command(req); cmd == EVHTTP_REQ_POST)
 //|     {
-{ let cmd = req.command(); if cmd == evhttp_cmd_type_EVHTTP_REQ_POST {
+{ let cmd = req.command(); if cmd == Method::Post {
 //|         auto* const input_buffer = evhttp_request_get_input_buffer(req);
 //|         auto json = std::string_view{ reinterpret_cast<char const*>(evbuffer_pullup(input_buffer, -1)),
 //|                                       evbuffer_get_length(input_buffer) };
@@ -1584,6 +1567,8 @@ enum HttpStatus {
     BadMethod = 405,
     Conflict = 409,
     MisdirectedRequest = 421,
+    // RW-31d: its one sender (a 503 when the server was gone at dispatch) is gone: the core dispatches only for a live server
+    #[cfg_attr(not(test), allow(dead_code))]
     ServiceUnavailable = 503,
 }
 impl HttpStatus {
@@ -1776,7 +1761,8 @@ return cfg.settings_.username.as_slice() == username && tr_ssha1_matches(&cfg.se
 //|
 //| void handle_request(struct evhttp_request* req, void* arg)
 //| {
-extern "C" fn handle_request(req_raw: *mut evhttp_request, arg: *mut c_void) {
+// RW-31d: called by the server core (ConnHost::handle_request) with the server already upgraded; no trampoline and no libevent argument
+fn handle_request(req: EvRequest<'_>) {
 //|     auto constexpr HttpErrorUnauthorized = 401;
 //|     auto constexpr HttpErrorForbidden = 403;
 const HttpErrorUnauthorized: HttpStatus = HttpStatus::Unauthorized;
@@ -1786,9 +1772,7 @@ const HttpErrorForbidden: HttpStatus = HttpStatus::Forbidden;
 //|     {
 //|         return;
 //|     }
-let Some(req) = EvRequest::new(req_raw) else {
-    return;
-};
+// [no-equivalent: RW-31d: the server core dispatches only a request it holds (rpc_conn.rs); there is no null request]
 //|
 //|     auto* const con = evhttp_request_get_connection(req);
 let peer = req.peer();
@@ -1801,15 +1785,8 @@ let Some((remote_host, _remote_port)) = peer else {
 };
 //|
 //|     auto* server = static_cast<tr_rpc_server*>(arg);
-// [deviation: rpc_server.158] arg is the Box<GencbArg> that start_server leaked (Box::into_raw) into the evhttp callback (RW-23); it is borrowed, not consumed
-// SAFETY: arg is the pointer Box::into_raw gave start_server (a GencbArg); it is only borrowed here, and stop_server reclaims it after the evhttp is freed
-let gencb: &GencbArg = unsafe { &*(arg as *const GencbArg) };
-debug_assert_session_thread(gencb.session);
-let Some(server_rc) = gencb.weak.upgrade() else {
-    send_simple_response(req, HttpStatus::ServiceUnavailable, b"");
-    return;
-};
-let server: &Inner = &server_rc;
+// [deviation: rpc_server.158] RW-31d: the server is the one the core's watch closure upgraded (its Arc<SessionWeak>, on the session thread), carried by the request handle
+let server: &Inner = req.server;
 //|
 //| #if LIBEVENT_VERSION_NUMBER >= 0x02020001
 // [no-equivalent: #if LIBEVENT_VERSION_NUMBER >= 0x02020001 is taken; libevent here is newer]
@@ -1864,7 +1841,7 @@ return;
 //|     if (auto const cmd = evhttp_request_get_command(req); cmd == EVHTTP_REQ_OPTIONS)
 let cmd = req.command();
 //|     {
-if cmd == evhttp_cmd_type_EVHTTP_REQ_OPTIONS {
+if cmd == Method::Options {
 //|         send_simple_response(req, HTTP_OK);
 send_simple_response(req, HttpStatus::Ok, b"");
 //|         return;
@@ -2020,7 +1997,8 @@ fn rpc_socket_mode_text(mode: tr_mode_t) -> String {
 //|     [[maybe_unused]] char const* path,
 //|     [[maybe_unused]] tr_mode_t socket_mode)
 //| {
-pub fn bindUnixSocket(base: *mut event_base, httpd: *mut evhttp, path: *const c_char, socket_mode: tr_mode_t) -> bool {
+// RW-31d: returns the listening socket (rpc_conn.rs Listener) instead of binding it to an evhttp; None for every failure branch (`false`)
+pub(crate) fn bindUnixSocket(path: &[u8], socket_mode: tr_mode_t) -> Option<Listener> {
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
 //|     tr_logAddError(
@@ -2031,28 +2009,22 @@ pub fn bindUnixSocket(base: *mut event_base, httpd: *mut evhttp, path: *const c_
 //| #else
 // [no-equivalent: preprocessor directive]
 //|     auto addr = sockaddr_un{};
-// SAFETY: sockaddr_un is a plain C struct of integers and byte arrays; the all-zero bit pattern is a valid value
-let mut addr: libc::sockaddr_un = unsafe { std::mem::zeroed() };
+// RW-31d: the address is built by socket2's SockAddr::unix below; the size of sun_path is read off the libc type
+const SUN_PATH_LEN: usize = std::mem::size_of::<libc::sockaddr_un>() - std::mem::offset_of!(libc::sockaddr_un, sun_path);
 //|     addr.sun_family = AF_UNIX;
-addr.sun_family = libc::AF_UNIX as libc::sa_family_t;
 //|     *fmt::format_to_n(addr.sun_path, sizeof(addr.sun_path) - 1, "{:s}", path + std::size(TrUnixSocketPrefix)).out = '\0';
-// SAFETY: path is the NUL-terminated socket path passed in by the caller, alive for this call; the slice is only read
-let path_bytes: &[u8] = unsafe { CStr::from_ptr(path) }.to_bytes(); // [deviation: rpc_server.150]
+// the path is a C string: it ends at its first NUL
+let path_bytes: &[u8] = &path[..path.iter().position(|&b| b == 0).unwrap_or(path.len())]; // [deviation: rpc_server.150]
 let suffix = &path_bytes[TrUnixSocketPrefix.len()..];
 // [deviation: rpc_server.264] BUG-21 (A05-B12): an over-long path is rejected like any bind failure instead of being silently truncated (unlink/bind/chmod would act on a different file)
-if suffix.len() >= addr.sun_path.len() {
-    tr_logAddWarn!(bformat!("RPC unix socket path is too long ({} bytes; the limit is {})", suffix.len(), addr.sun_path.len().wrapping_sub(1)));
-    return false;
+if suffix.len() >= SUN_PATH_LEN {
+    tr_logAddWarn!(bformat!("RPC unix socket path is too long ({} bytes; the limit is {})", suffix.len(), SUN_PATH_LEN.wrapping_sub(1)));
+    return None;
 }
-let n = std::cmp::min(suffix.len(), addr.sun_path.len().wrapping_sub(1));
-for (dst, src) in addr.sun_path.iter_mut().zip(suffix[..n].iter()) {
-    *dst = *src as c_char;
-}
-addr.sun_path[n] = 0; // [deviation: rpc_server.156]
+let sock_path = std::path::Path::new(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(suffix)); // [deviation: rpc_server.156]
 //|
 //|     unlink(addr.sun_path);
-// SAFETY: addr.sun_path was NUL-terminated by the copy above (index n is below its length), so unlink reads a valid C string
-unsafe { libc::unlink(addr.sun_path.as_ptr()) };
+let _ = std::fs::remove_file(sock_path);
 //|
 //|     struct evconnlistener* lev = evconnlistener_new_bind(
 //|         base,
@@ -2062,21 +2034,28 @@ unsafe { libc::unlink(addr.sun_path.as_ptr()) };
 //|         -1,
 //|         reinterpret_cast<sockaddr const*>(&addr),
 //|         sizeof(addr));
-// SAFETY: base and httpd are the live libevent objects passed by the caller; addr is a live sockaddr_un and the length passed is its size; the callback and its argument are null
-let lev: *mut evconnlistener = unsafe { evconnlistener_new_bind(base, None, std::ptr::null_mut(), LEV_OPT_CLOSE_ON_FREE as _, -1, &addr as *const libc::sockaddr_un as *const tr_libevent_sys::sockaddr, std::mem::size_of::<libc::sockaddr_un>() as _) };
+// RW-31d: evconnlistener_new_bind (listener.c 211) with these flags: socket(AF_UNIX, SOCK_STREAM | NONBLOCK), SO_KEEPALIVE, bind; then
+// evconnlistener_new (listener.c 157) with backlog -1: listen(fd, 128) (rpc_conn.rs Listener::listen). socket2 also sets close-on-exec,
+// which LEV_OPT_CLOSE_ON_EXEC would have; the daemon execs nothing that could inherit it
+let lev: Option<Listener> = (|| {
+    let addr = socket2::SockAddr::unix(sock_path).ok()?;
+    let sock = socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None).ok()?;
+    sock.set_keepalive(true).ok()?;
+    sock.bind(&addr).ok()?;
+    Listener::listen(sock)
+})();
 //|
 //|     if (lev == nullptr)
 //|     {
-if lev.is_null() {
+let Some(lev) = lev else {
 //|         return false;
-return false;
+return None;
 //|     }
-}
+};
 //|
 //|     if (chmod(addr.sun_path, socket_mode) != 0)
 //|     {
-// SAFETY: addr.sun_path is NUL-terminated (see above), so chmod reads a valid C string
-if unsafe { libc::chmod(addr.sun_path.as_ptr(), socket_mode as libc::mode_t) } != 0 {
+if std::fs::set_permissions(sock_path, <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(socket_mode as u32)).is_err() {
 //|         tr_logAddWarn(
 //|             fmt::format(
 //|                 fmt::runtime(_("Couldn't set RPC socket mode to {mode:#o}, defaulting to 0755")),
@@ -2087,8 +2066,8 @@ tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't set RPC socket mode to {mode}, d
 }
 //|
 //|     return evhttp_bind_listener(httpd, lev) != nullptr;
-// SAFETY: httpd is the live evhttp passed by the caller; lev was null-checked above and is the listener just created by evconnlistener_new_bind
-return !unsafe { evhttp_bind_listener(httpd, lev) }.is_null();
+// RW-31d: evhttp_bind_listener (http.c 3632) is HttpServer::start in start_server, which takes the listener
+return Some(lev);
 //| #endif
 // [no-equivalent: preprocessor directive]
 //| }
@@ -2143,7 +2122,8 @@ use crate::*;
 use crate::shim::HasCStr;
 //| int tr_evhttp_bind_socket(struct evhttp* httpd, char const* address, ev_uint16_t port)
 //| {
-fn tr_evhttp_bind_socket(httpd: *mut tr_libevent_sys::evhttp, address: *const c_char, port: u16) -> i32 {
+// RW-31d: returns the listening socket (rpc_conn.rs Listener) instead of binding it to an evhttp; None is `-1`
+fn tr_evhttp_bind_socket(address: &[u8], port: u16) -> Option<Listener> {
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
 //|     struct addrinfo* result = nullptr;
@@ -2193,8 +2173,9 @@ fn tr_evhttp_bind_socket(httpd: *mut tr_libevent_sys::evhttp, address: *const c_
 //|     freeaddrinfo(result);
 //| #endif
 //|     return evhttp_bind_socket(httpd, address, port);
-    // SAFETY: httpd is the live evhttp passed by the caller; address is the NUL-terminated string passed by the caller
-    return unsafe { tr_libevent_sys::evhttp_bind_socket(httpd, address, port) };
+    // RW-31d: evhttp_bind_socket (http.c 3549) -> evhttp_bind_socket_with_handle (3559): bind_socket(address, port, 1), the 1:1 port with
+    // make_addrinfo on sys_getaddrinfo (rpc_http.rs), then listen(fd, 128) (rpc_conn.rs Listener::bind_tcp)
+    return Listener::bind_tcp(Some(address), port);
 //| }
 }
 //|
@@ -2206,7 +2187,7 @@ fn start_server(&self) {
 //|     {
 //|         return;
 //|     }
-    if !self.ev.borrow().httpd.get().is_null() {
+    if self.ev.borrow().http.is_some() {
         return;
     }
 //|
@@ -2216,16 +2197,14 @@ fn start_server(&self) {
     // SAFETY: server and its session are live; event_base() returns the session's own event_base, which outlives the server
     let base = unsafe { (*self.session).event_base() };
 //|     auto* const httpd = evhttp_new(base);
-    // SAFETY: base is the session's live event_base; evhttp_new returns an owned evhttp (upstream does not check it for null either)
-    let httpd = unsafe { tr_libevent_sys::evhttp_new(base) };
-// [deviation: rpc_server.252] BUG-20 (A05-B9): evhttp_new null: do not start the server
-if httpd.is_null() {
+    // RW-31d: the server core is made once the listener is bound (HttpServer::start below, evhttp_new + evhttp_bind_listener)
+// [deviation: rpc_server.252] BUG-20 (A05-B9): evhttp_new null: do not start the server. RW-31d: a null base is that case (the core needs it for its watches)
+if base.is_null() {
     return;
 }
 //|
 //|     evhttp_set_allowed_methods(httpd, EVHTTP_REQ_GET | EVHTTP_REQ_POST | EVHTTP_REQ_OPTIONS);
-    // SAFETY: httpd is the evhttp returned by evhttp_new just above; the flags are plain enum values
-    unsafe { tr_libevent_sys::evhttp_set_allowed_methods(httpd, (tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_GET | tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_POST | tr_libevent_sys::evhttp_cmd_type_EVHTTP_REQ_OPTIONS) as u16) };
+    // RW-31d: applied to the core with set_allowed_methods(RPC_ALLOWED_METHODS) once it is made (below)
 //|
 //|     auto const address = server->get_bind_address();
     let address = self.cfg().bind_address();
@@ -2235,18 +2214,19 @@ if httpd.is_null() {
 //|     bool const success = server->bind_address_->is_unix_addr() ?
 //|         bindUnixSocket(base, httpd, address.c_str(), server->settings().socket_mode) :
 //|         (tr_evhttp_bind_socket(httpd, address.c_str(), port.host()) != -1);
-    let address_c = address.c_str();
     let (is_unix, socket_mode) = {
         let cfg = self.cfg();
         (cfg.bind_address_.is_unix_addr(), cfg.settings_.socket_mode)
     };
-    let success = if is_unix {
-        // SAFETY: base and httpd are live as above; address_c is a NUL-terminated Vec that outlives the call; server is live and only socket_mode is read
-        unsafe { bindUnixSocket(base, httpd, address_c.as_ptr(), socket_mode) }
+    let listener = if is_unix {
+        bindUnixSocket(&address, socket_mode)
     } else {
-        // SAFETY: httpd is live as above; address_c is a NUL-terminated Vec that outlives the call
-        unsafe { tr_evhttp_bind_socket(httpd, address_c.as_ptr(), port.host()) != -1 }
+        tr_evhttp_bind_socket(&address, port.host())
     };
+    // RW-31d: evhttp_new + evhttp_bind_listener / evhttp_bind_socket: the core takes the listener (its FdWatch on the session's base, http.c
+    // evhttp_accept_socket_with_handle 3609); a core that cannot be made (no watch or timer) counts as a failed bind and drops the listener
+    let http = listener.and_then(|listener| HttpServer::start(self, base, listener));
+    let success = http.is_some();
 //|
 //|     auto const addr_port_str = server->bind_address_->to_string(port);
     let addr_port_str = self.cfg().bind_address_.to_string(port);
@@ -2255,8 +2235,7 @@ if httpd.is_null() {
 //|     {
     if !success {
 //|         evhttp_free(httpd);
-        // SAFETY: httpd was created above and no owner holds it yet (the bind failed), so it is freed exactly once here
-        unsafe { tr_libevent_sys::evhttp_free(httpd) };
+        // RW-31d: nothing to free: a listener that was bound but could not be served was closed above
 //|
 //|         if (server->start_retry_counter < ServerStartRetryCount)
 //|         {
@@ -2294,16 +2273,13 @@ if httpd.is_null() {
 //|     else
 //|     {
 //|         evhttp_set_gencb(httpd, handle_request, server);
-        let gencb_arg = Box::into_raw(Box::new(GencbArg { weak: self.weak(), session: self.session })) as *const GencbArg;
-        // SAFETY: httpd is the live evhttp created above; handle_request has the generic-callback signature; gencb_arg is the Box::into_raw pointer, which self.ev keeps until stop_server frees the evhttp and reclaims it
-        unsafe { tr_libevent_sys::evhttp_set_gencb(httpd, Some(handle_request), gencb_arg as *mut c_void) };
-//|         server->httpd.reset(httpd);
-        {
-            let mut ev = self.ev.borrow_mut();
-            ev.gencb_arg = gencb_arg;
-            // SAFETY: httpd is the evhttp created above and is handed over to the state, which frees it exactly once through evhttp_unique_ptr; no other owner exists
-            unsafe { ev.httpd.reset(httpd) };
+        // RW-31d: the generic callback is ConnHost::handle_request of Inner (the core's closures hold the server's Arc<SessionWeak>)
+        let mut http = http;
+        if let Some(http) = http.as_mut() {
+            http.set_allowed_methods(RPC_ALLOWED_METHODS);
         }
+//|         server->httpd.reset(httpd);
+        self.ev.borrow_mut().http = http;
 //|
 //|         tr_logAddInfo(
 //|             fmt::format(
@@ -2337,33 +2313,29 @@ fn stop_server(&self) {
 //|     {
 //|         return;
 //|     }
-    // the evhttp leaves the RefCell before it is freed: no borrow is held across evhttp_free
-    let (httpd, gencb_arg) = {
-        let mut ev = self.ev.borrow_mut();
-        (std::mem::take(&mut ev.httpd), std::mem::replace(&mut ev.gencb_arg, std::ptr::null()))
-    };
-    if httpd.get().is_null() {
+    // the server core leaves the RefCell before it is dropped: no borrow is held across its drop
+    let httpd = self.ev.borrow_mut().http.take();
+    let Some(httpd) = httpd else {
         return;
-    }
+    };
 //|
 //|     auto const address = server->get_bind_address();
     let address = self.cfg().bind_address();
 //|
 //|     httpd.reset();
+    // RW-31d: evhttp_free (http.c 3731, B20): the listener closes (watch first), every connection is freed (watch first, then the socket)
+    // and its pending output dropped, the pump timer goes; all on the session thread (R2)
     drop(httpd);
-    if !gencb_arg.is_null() {
-        // SAFETY: gencb_arg is the Box::into_raw pointer start_server registered with this evhttp, which is freed above, so libevent cannot call the trampoline with it again; it is reclaimed exactly once. This drop of the Weak is on the session thread (stop_server runs there) or after the join (server destroyed with the session)
-        drop(unsafe { Box::from_raw(gencb_arg as *mut GencbArg) });
-    }
 //|
 //|     if (server->bind_address_->is_unix_addr())
 //|     {
     let is_unix = self.cfg().bind_address_.is_unix_addr();
     if is_unix {
 //|         unlink(address.c_str() + std::size(TrUnixSocketPrefix));
-        let address_c = address.c_str();
-        // SAFETY: address_c is NUL-terminated and outlives the call (D-111(b))
-        unsafe { libc::unlink(address_c.as_ptr().add(TrUnixSocketPrefix.len())) };
+        // the path is a C string: it ends at its first NUL; an unlink error is ignored, as upstream ignores it
+        let path = &address[..address.iter().position(|&b| b == 0).unwrap_or(address.len())];
+        let path = path.get(TrUnixSocketPrefix.len()..).unwrap_or_default();
+        let _ = std::fs::remove_file(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(path));
 //|     }
     }
 //|
@@ -2770,50 +2742,86 @@ mod http_test_seam {
     use super::*;
 
     /// Binds a unix socket for `path` (with the `unix:` prefix) on a fresh listener, frees it, and returns whether the bind succeeded.
+    // RW-31d (design r4 5.1): bindUnixSocket returns the listener; a failed bind must leave no socket file at the path or at the path
+    // cut to sun_path - 1 bytes (what the old code truncated to); a successful one leaves the socket file, which is removed here.
     pub(super) fn bind_unix_socket(path: &std::ffi::CStr, socket_mode: tr_mode_t) -> bool {
-        // SAFETY: a fresh base and evhttp, freed below in the reverse order.
-        let (base, httpd) = unsafe {
-            let base = event_base_new();
-            (base, evhttp_new(base))
-        };
-        let ok = bindUnixSocket(base, httpd, path.as_ptr(), socket_mode);
-        // SAFETY: httpd and base are the objects created above and are freed once.
-        unsafe {
-            evhttp_free(httpd);
-            event_base_free(base);
+        let full = &path.to_bytes()[TrUnixSocketPrefix.len()..];
+        let sun_len = std::mem::size_of::<libc::sockaddr_un>() - std::mem::offset_of!(libc::sockaddr_un, sun_path);
+        let as_path = |b: &[u8]| std::path::PathBuf::from(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b));
+        let listener = bindUnixSocket(path.to_bytes(), socket_mode);
+        let ok = listener.is_some();
+        if ok {
+            assert!(full.len() < sun_len, "bindUnixSocket accepted a path longer than sun_path");
+            assert!(as_path(full).exists(), "bindUnixSocket succeeded but left no socket file");
+            drop(listener);
+            let _ = std::fs::remove_file(as_path(full));
+        } else {
+            assert!(!as_path(full).exists(), "a failed bindUnixSocket left a file at the path");
+            if full.len() >= sun_len {
+                assert!(!as_path(&full[..sun_len - 1]).exists(), "a failed bindUnixSocket left a socket at the truncated path");
+            }
         }
         ok
     }
 
     /// The server has no listener.
     pub(super) fn has_no_listener(inner: &Inner) -> bool {
-        inner.ev.borrow().httpd.get().is_null()
+        inner.ev.borrow().http.is_none()
     }
 
     /// The server has no request handler registered with a listener.
+    // RW-31d: the handler is reached only through the server core, so "no core" is "no handler"
     pub(super) fn has_no_request_handler(inner: &Inner) -> bool {
-        inner.ev.borrow().gencb_arg.is_null()
+        inner.ev.borrow().http.is_none()
     }
 
     /// A request handle for a request that has no live connection behind it (evhttp: a null request).
-    pub(super) fn request_without_connection() -> Option<EvRequest> {
-        EvRequest::new(std::ptr::null_mut())
+    // RW-31d (design r4 5.1): a handle for an unknown connection on a server without a core is checked to be inert (no connection, no
+    // peer, empty request data, a reply that writes nothing and does not panic); there is no null handle any more, so None is returned
+    pub(super) fn request_without_connection() -> Option<EvRequest<'static>> {
+        let inner = Inner::new(std::ptr::null_mut(), Vec::new());
+        for req in [RequestRef { conn: 1, seq: 1 }, RequestRef { conn: u64::MAX, seq: 0 }] {
+            let r = EvRequest::new(&inner, req);
+            assert!(!r.has_connection());
+            assert_eq!(r.peer(), None);
+            assert_eq!(r.input_header(c"Host"), None);
+            assert_eq!(r.host(), None);
+            assert!(r.uri().is_empty());
+            assert!(r.body().is_empty());
+            assert_eq!(r.command(), Method::Unknown);
+            r.add_header(c"X-Test", b"1");
+            let body = EvBuf::new().unwrap();
+            body.add(b"reply");
+            r.reply(HTTP_OK, c"OK", Some(&body));
+            r.reply(HTTP_NOCONTENT, c"OK", None);
+            assert!(inner.ev.borrow().http.is_none(), "a reply without a connection made a server");
+        }
+        None
     }
 
     /// Dispatches a request that has no live connection behind it (evhttp: the trampoline with a null request).
+    // RW-31d (design r4 5.1): handle_request for a closed connection and for a stale request number returns at its connection check
+    // (no reply, no state change, no panic)
     pub(super) fn dispatch_request_without_connection() {
-        handle_request(std::ptr::null_mut(), std::ptr::null_mut());
+        let inner = Inner::new(std::ptr::null_mut(), Vec::new());
+        inner.login_attempts_.store(3, Ordering::Relaxed);
+        for req in [RequestRef { conn: 7, seq: 1 }, RequestRef { conn: 7, seq: 0 }] {
+            ConnHost::handle_request(&*inner, req);
+            assert_eq!(inner.login_attempts_.load(Ordering::Relaxed), 3, "a request without a connection reached the handlers");
+            assert!(inner.ev.borrow().http.is_none());
+        }
     }
 
     /// A new, empty reply buffer.
     pub(super) fn new_buf() -> Option<EvBuf> {
-        EvBuf::new()
+        let buf = EvBuf::new()?;
+        assert_eq!(buf.len(), 0, "a new reply buffer is not empty");
+        Some(buf)
     }
 
     /// The number of bytes in `buf`.
     pub(super) fn buf_len(buf: &EvBuf) -> usize {
-        // SAFETY: the buffer is live until buf drops.
-        unsafe { evbuffer_get_length(buf.0.as_ptr()) }
+        buf.len()
     }
 }
 
