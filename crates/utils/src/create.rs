@@ -501,8 +501,7 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|
 //|     for (tr_file_index_t i = 0; i < n_files; ++i)
 //|     {
-    let mut i: tr_file_index_t = 0;
-    while i < n_files {
+    for i in 0..n_files {
 //|         auto const& path = builder.path(i);
         let path = builder.path(i);
 //|         if (!tr_torrent_files::is_subpath_sanitized(path, false))
@@ -520,7 +519,6 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|         }
         }
 //|     }
-        i += 1;
     }
 //|
 //|     if (options.piece_size != 0 && !builder.set_piece_size(options.piece_size))

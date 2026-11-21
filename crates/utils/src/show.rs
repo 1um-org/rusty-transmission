@@ -518,12 +518,12 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
 //|
 //|             for (size_t i = 0; i < n_webseeds; ++i)
 //|             {
-            let mut i: usize = 0; while i < n_webseeds {
+            for i in 0..n_webseeds {
 // [deviation: show.166] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|                 fmt::print("  {:s}\n", metainfo.webseed(i));
                 bprint!("  {}\n", shim::B(metainfo.base.webseed(i)));
 //|             }
-                i += 1; }
+            }
 //|         }
         } }
 //|     }
@@ -549,7 +549,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
         let mut filenames: Vec<Vec<u8>> = Vec::new();
 //|         for (tr_file_index_t i = 0, n = metainfo.file_count(); i < n; ++i)
 //|         {
-        { let n = metainfo.file_count(); let mut i: tr_file_index_t = 0; while i < n {
+        { let n = metainfo.file_count(); for i in 0..n {
 //|             std::string filename;
             let mut filename: Vec<u8>;
 //|             if (opts.show_bytesize)
@@ -581,7 +581,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
 //|             filenames.emplace_back(filename);
             filenames.push(filename);
 //|         }
-            i += 1; } }
+        } }
 //|
 //|         if (!opts.unsorted)
 //|         {
@@ -589,7 +589,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
 //|             if (opts.show_bytesize)
 //|             {
             if opts.show_bytesize {
-// [deviation: show.183] std::sort with compareSecondField: Rust sort_unstable_by with a Less/Greater/Equal comparator built from the bool predicate (UB-show-300: with the strict `<` of show.255 ties are Equal both ways, a total preorder)
+// [deviation: show.183] std::sort with compareSecondField: Rust sort_unstable_by with `second_field_order`, a three-way comparator that replicates compareSecondField's case analysis and strict `<` directly (UB-show-300: ties are Equal both ways, a total preorder)
 //|                 std::sort(std::begin(filenames), std::end(filenames), compareSecondField);
                 filenames.sort_unstable_by(|l, r| second_field_order(l, r));
 //|             }

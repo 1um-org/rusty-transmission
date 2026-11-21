@@ -1342,50 +1342,38 @@ fn print_details(result: &tr_variant__Map) {
     }
 }
 fn print_file_list(result: &tr_variant__Map) {
-    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
-    if torrents.is_none() {
+    let Some(torrents) = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents) else {
         return;
-    }
-    let torrents = torrents.unwrap();
+    };
     for t_var in torrents.iter() {
-        let t = t_var.get_if__2::<tr_variant__Map>();
-        if t.is_none() {
+        let Some(t) = t_var.get_if__2::<tr_variant__Map>() else {
             continue;
-        }
-        let t = t.unwrap();
+        };
         let files = t.find_if__2::<tr_variant__Vector>(TR_KEY_files);
         let priorities = t.find_if__2::<tr_variant__Vector>(TR_KEY_priorities);
         let wanteds = t.find_if__2::<tr_variant__Vector>(TR_KEY_wanted);
-        let mut name = t.value_if::<&[u8]>(TR_KEY_name);
-        if name.is_none() || files.is_none() || priorities.is_none() || wanteds.is_none() {
+        let name = t.value_if::<&[u8]>(TR_KEY_name);
+        let (Some(name), Some(files), Some(priorities), Some(wanteds)) = (name, files, priorities, wanteds) else {
             continue;
-        }
-        let (name, files, priorities, wanteds) = (name.unwrap(), files.unwrap(), priorities.unwrap(), wanteds.unwrap());
+        };
         let n = files.len();
         // [deviation: remote.200] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!("{} ({} files):\n", shim::B(name), n);
         // [deviation: remote.201] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("{:>3}  {:>5} {:>8} {:>3} {:>9}  {}\n", "#", "Done", "Priority", "Get", "Size", "Name");
-        {
-            let mut i: usize = 0;
-            while i < n {
-                'cont: {
-                let file = files[i].get_if__2::<tr_variant__Map>();
-                if file.is_none() {
-                    break 'cont;
-                }
-                let file = file.unwrap();
+        for i in 0..n {
+                let Some(file) = files[i].get_if__2::<tr_variant__Map>() else {
+                    continue;
+                };
                 let have = file.value_if::<i64>(TR_KEY_bytes_completed);
                 let length = file.value_if::<i64>(TR_KEY_length);
                 // [deviation: remote.1618] short priorities/wanted arrays: a missing entry skips the row instead of panicking (A14-B6)
             let priority = priorities.get(i).and_then(|p| p.value_if__2::<i64>());
                 let wanted = wanteds.get(i).and_then(|w| w.value_if__2::<bool>());
                 let filename = file.value_if::<&[u8]>(TR_KEY_name);
-                if length.is_none() || filename.is_none() || have.is_none() || priority.is_none() || wanted.is_none() {
-                    break 'cont;
-                }
-                let (length, filename, have, priority, wanted) =
-                    (length.unwrap(), filename.unwrap(), have.unwrap(), priority.unwrap(), wanted.unwrap());
+                let (Some(length), Some(filename), Some(have), Some(priority), Some(wanted)) = (length, filename, have, priority, wanted) else {
+                    continue;
+                };
                 let Pristr = |p: i64| -> &'static [u8] {
                     const PriLow: i64 = TR_PRI_LOW.0 as i64;
                     const PriHigh: i64 = TR_PRI_HIGH.0 as i64;
@@ -1401,13 +1389,10 @@ fn print_file_list(result: &tr_variant__Map) {
                     i,
                     shim::B(&strlpercent(100.0 * (have as f64) / (length as f64))),
                     shim::B(Pristr(priority)),
-                    if wanted { "Yes" } else { "No" },
+                    shim::B(yes_no(wanted)),
                     shim::B(&strlsize(length)),
                     shim::B(filename)
                 );
-                }
-                i = i.wrapping_add(1);
-            }
         }
     }
 }
@@ -1449,32 +1434,20 @@ fn print_peers_impl(peers: &tr_variant__Vector) {
     }
 }
 fn print_peers(result: &tr_variant__Map) {
-    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
-    if torrents.is_none() {
+    let Some(torrents) = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents) else {
         return;
-    }
-    let torrents = torrents.unwrap();
-    {
-        let mut end = torrents.len();
-        let mut it: usize = 0;
-        while it != end {
-            'cont: {
-                let t = torrents[it].get_if__2::<tr_variant__Map>();
-                if t.is_none() {
-                    break 'cont;
-                }
-                let t = t.unwrap();
-                { let mut peers = t.find_if__2::<tr_variant__Vector>(TR_KEY_peers);
-                if peers.is_some() {
-                    let peers = peers.unwrap();
-                    print_peers_impl(peers);
-                    if it.wrapping_add(1) < end {
-                        // [deviation: remote.205] fmt::print becomes bprint! (libraries.md 5.1)
-                        bprint!("\n");
-                    }
-                } }
+    };
+    let end = torrents.len();
+    for (it, t_var) in torrents.iter().enumerate() {
+        let Some(t) = t_var.get_if__2::<tr_variant__Map>() else {
+            continue;
+        };
+        if let Some(peers) = t.find_if__2::<tr_variant__Vector>(TR_KEY_peers) {
+            print_peers_impl(peers);
+            if it + 1 < end {
+                // [deviation: remote.205] fmt::print becomes bprint! (libraries.md 5.1)
+                bprint!("\n");
             }
-            it = it.wrapping_add(1);
         }
     }
 }
@@ -1503,35 +1476,24 @@ fn print_pieces_impl(raw: &[u8], piece_count: usize) {
     bprint!("\n");
 }
 fn print_pieces(result: &tr_variant__Map) {
-    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
-    if torrents.is_none() {
+    let Some(torrents) = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents) else {
         return;
-    }
-    let torrents = torrents.unwrap();
-    {
-        let mut end = torrents.len();
-        let mut it: usize = 0;
-        while it != end {
-            'cont: {
-                let t = torrents[it].get_if__2::<tr_variant__Map>();
-                if t.is_none() {
-                    break 'cont;
-                }
-                let t = t.unwrap();
-                let piece_count = t.value_if::<i64>(TR_KEY_piece_count);
-                let pieces = t.value_if::<&[u8]>(TR_KEY_pieces);
-                if piece_count.is_none() || pieces.is_none() {
-                    break 'cont;
-                }
-                let (piece_count, pieces) = (piece_count.unwrap(), pieces.unwrap());
-                TR_ASSERT!(piece_count >= 0);
-                print_pieces_impl(pieces, piece_count as usize);
-                if it.wrapping_add(1) < end {
-                    // [deviation: remote.211] fmt::print becomes bprint! (libraries.md 5.1)
-                    bprint!("\n");
-                }
-            }
-            it = it.wrapping_add(1);
+    };
+    let end = torrents.len();
+    for (it, t_var) in torrents.iter().enumerate() {
+        let Some(t) = t_var.get_if__2::<tr_variant__Map>() else {
+            continue;
+        };
+        let piece_count = t.value_if::<i64>(TR_KEY_piece_count);
+        let pieces = t.value_if::<&[u8]>(TR_KEY_pieces);
+        let (Some(piece_count), Some(pieces)) = (piece_count, pieces) else {
+            continue;
+        };
+        TR_ASSERT!(piece_count >= 0);
+        print_pieces_impl(pieces, piece_count as usize);
+        if it + 1 < end {
+            // [deviation: remote.211] fmt::print becomes bprint! (libraries.md 5.1)
+            bprint!("\n");
         }
     }
 }
@@ -1540,15 +1502,13 @@ fn print_port_test(result: &tr_variant__Map) {
     if is_open.is_some() {
         let is_open = is_open.unwrap();
         // [deviation: remote.212] fmt::print becomes bprint! (libraries.md 5.1)
-        bprint!("Port is open: {}\n", if is_open { "Yes" } else { "No" });
+        bprint!("Port is open: {}\n", shim::B(yes_no(is_open)));
     } }
 }
 fn print_torrent_list(result: &tr_variant__Map) {
-    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
-    if torrents.is_none() {
+    let Some(torrents) = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents) else {
         return;
-    }
-    let torrents = torrents.unwrap();
+    };
     // [deviation: remote.213] fmt::print becomes bprint! (libraries.md 5.1)
     bprint!(
         "{:>6}   {:>5}  {:>9}  {:<9}  {:>8}  {:>8}  {:<5}  {:<11}  {}\n",
@@ -1764,28 +1724,20 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
     }
 }
 fn print_trackers(result: &tr_variant__Map) {
-    let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);
-    let Some(torrents) = torrents else {
+    let Some(torrents) = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents) else {
         return;
     };
-    {
-        let mut end = torrents.len();
-        let mut it: usize = 0;
-        while it != end {
-            'cont: {
-        let t = torrents[it].get_if__2::<tr_variant__Map>();
-        let Some(t) = t else {
-            break 'cont;
+    let end = torrents.len();
+    for (it, t_var) in torrents.iter().enumerate() {
+        let Some(t) = t_var.get_if__2::<tr_variant__Map>() else {
+            continue;
         };
         if let Some(tracker_stats) = t.find_if__2::<tr_variant__Vector>(TR_KEY_tracker_stats) {
             print_trackers_impl(tracker_stats);
-            if it.wrapping_add(1) < end {
+            if it + 1 < end {
 // [deviation: remote.270] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("\n");
             }
-        }
-            }
-            it = it.wrapping_add(1);
         }
     }
 }
@@ -2442,53 +2394,34 @@ fn flush_once(rpcurl: &[u8], var: &mut tr_variant, config: &mut RemoteConfig) ->
     // the handle (and its header list) is dropped here, before any retry
     (status, session_rejected)
 }
-fn ensure_sset(sset: &mut tr_variant) -> &mut tr_variant__Map {
+// ensure_sset, ensure_tset and ensure_tadd differ only in the method, the id and the params reserve: one helper.
+fn ensure_request(v: &mut tr_variant, method: tr_quark, id: c_int, params_reserve: usize) -> &mut tr_variant__Map {
         // [deviation: remote.358] the upstream `map` pointer is not kept across the reassignment: NLL (problem case 3) would extend that borrow to the returned reference, so the existence test is a separate statement and the map is looked up again.
-        if sset.get_if::<tr_variant__Map>().is_none() {
-            *sset = tr_variant::new__2(tr_variant__Map::new__2(4));
-            let map = sset.get_if::<tr_variant__Map>().unwrap();
+        if v.get_if::<tr_variant__Map>().is_none() {
+            *v = tr_variant::new__2(tr_variant__Map::new__2(4));
+            let map = v.get_if::<tr_variant__Map>().unwrap();
             map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
-            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_session_set));
-            map.try_emplace(TR_KEY_id, ID_NOOP);
+            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(method));
+            map.try_emplace(TR_KEY_id, id);
         }
         // [deviation: remote.358] the upstream `params` pointer (find_if, then insert_or_assign(...).first.get_if) is not kept either, for the same reason: the existence test is a separate statement and the lookup is repeated for the return value.
-        let map = sset.get_if::<tr_variant__Map>().unwrap();
+        let map = v.get_if::<tr_variant__Map>().unwrap();
         if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
-            map.insert_or_assign(TR_KEY_params, tr_variant__Map::new());
+            map.insert_or_assign(TR_KEY_params, tr_variant__Map::new__2(params_reserve));
         }
         map.find_if::<tr_variant__Map>(TR_KEY_params).unwrap()
+}
+fn ensure_sset(sset: &mut tr_variant) -> &mut tr_variant__Map {
+    // [deviation: remote.358] see ensure_request.
+    ensure_request(sset, TR_KEY_session_set, ID_NOOP, 0)
 }
 fn ensure_tset(tset: &mut tr_variant) -> &mut tr_variant__Map {
-        // [deviation: remote.359] same NLL restructure as remote.358 (ensure_sset).
-        if tset.get_if::<tr_variant__Map>().is_none() {
-            *tset = tr_variant::new__2(tr_variant__Map::new__2(4));
-            let map = tset.get_if::<tr_variant__Map>().unwrap();
-            map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
-            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_set));
-            map.try_emplace(TR_KEY_id, ID_NOOP);
-        }
-        // [deviation: remote.359] the upstream `params` pointer (find_if, then insert_or_assign(...).first.get_if) is not kept either, for the same reason: the existence test is a separate statement and the lookup is repeated for the return value.
-        let map = tset.get_if::<tr_variant__Map>().unwrap();
-        if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
-            map.insert_or_assign(TR_KEY_params, tr_variant__Map::new__2(1));
-        }
-        map.find_if::<tr_variant__Map>(TR_KEY_params).unwrap()
+    // [deviation: remote.359] same NLL restructure as remote.358 (ensure_request).
+    ensure_request(tset, TR_KEY_torrent_set, ID_NOOP, 1)
 }
 fn ensure_tadd(tadd: &mut tr_variant) -> &mut tr_variant__Map {
-        // [deviation: remote.360] same NLL restructure as remote.358 (ensure_sset).
-        if tadd.get_if::<tr_variant__Map>().is_none() {
-            *tadd = tr_variant::new__2(tr_variant__Map::new__2(4));
-            let map = tadd.get_if::<tr_variant__Map>().unwrap();
-            map.try_emplace(TR_KEY_jsonrpc, tr_variant::unmanaged_string(Version));
-            map.try_emplace(TR_KEY_method, tr_variant::unmanaged_string__2(TR_KEY_torrent_add));
-            map.try_emplace(TR_KEY_id, ID_TORRENT_ADD);
-        }
-        // [deviation: remote.360] the upstream `args` pointer (find_if, then insert_or_assign(...).first.get_if) is not kept either, for the same reason: the existence test is a separate statement and the lookup is repeated for the return value.
-        let map = tadd.get_if::<tr_variant__Map>().unwrap();
-        if map.find_if::<tr_variant__Map>(TR_KEY_params).is_none() {
-            map.insert_or_assign(TR_KEY_params, tr_variant__Map::new());
-        }
-        map.find_if::<tr_variant__Map>(TR_KEY_params).unwrap()
+    // [deviation: remote.360] same NLL restructure as remote.358 (ensure_request).
+    ensure_request(tadd, TR_KEY_torrent_add, ID_TORRENT_ADD, 0)
 }
 fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConfig) -> i32 {
     let mut status: i32 = libc::EXIT_SUCCESS;
