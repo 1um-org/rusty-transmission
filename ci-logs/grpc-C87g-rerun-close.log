@@ -1,0 +1,6 @@
+=== group close-http (close-http.jsonl, jsonrpc)
+group close-http: 2 requests, 1 with differences, dead={'reference': 'gone', 'rust': 'RemoteDisconnected: Remote end closed connection without response'}
+=== group d163-session-1e57-close (d163-session-1e57-close.jsonl, jsonrpc)
+group d163-session-1e57-close: 8 requests, 0 with differences, dead={'reference': 'gone', 'rust': 'gone'}
+=== group d163-torrent-1e100-close (d163-torrent-1e100-close.jsonl, jsonrpc)
+group d163-torrent-1e100-close: 7 requests, 1 with differences, dead={'reference': 'gone', 'rust': 'gone'}
