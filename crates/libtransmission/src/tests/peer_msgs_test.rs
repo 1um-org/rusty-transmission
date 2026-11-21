@@ -128,7 +128,8 @@ TEST_F!(SessionTest, phase4_ltep_handshake_v_is_static_text, |this| {
         let v = ltep_handshake_v_via_socketpair(this, tor);
         EXPECT_EQ!(expected.clone(), v);
     }
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ---- Rust-only section: BUG-04 remote-input bounds (PW-B1, PW-B2, PW-B5, PW-B6, PW-B7, PW-B8). No upstream
@@ -365,7 +366,8 @@ TEST_F!(SessionTest, bug04_entry_have_huge_without_metainfo, |this| {
     ASSERT_TRUE!(!tor.is_null());
     let out = bug04_feed(this, tor, false, None, &bug04_msg(4, &[0x0FFF_FFF0], &[]));
     EXPECT_EQ!(0, out.have_count);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // PW-B2: a 0x7FFFFFFF length prefix on an unknown/LTEP id is refused with EMSGSIZE before it is buffered.
@@ -376,7 +378,8 @@ TEST_F!(SessionTest, bug04_entry_message_length_cap, |this| {
     wire.push(20);
     let out = bug04_feed(this, tor, false, None, &wire);
     EXPECT_TRUE!(out.events.iter().any(|e| e.0 == BUG04_ERR && e.1 == libc::EMSGSIZE));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // PW-B8: FextReject whose offset runs past its piece must not unset the request of the aliased block (index 0 +
@@ -390,7 +393,8 @@ TEST_F!(SessionTest, bug04_entry_fext_reject_offset_outside_piece, |this| {
     let good = bug04_feed(this, tor, true, Some(5), &bug04_msg(16, &[2, 16384, 16384], &[]));
     EXPECT_TRUE!(!good.active_left);
     EXPECT_TRUE!(good.events.iter().any(|e| e.0 == BUG04_REJ));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // PW-B8: Piece with a piece index past the last piece, or an offset past its piece, is refused with ERANGE.
@@ -402,7 +406,8 @@ TEST_F!(SessionTest, bug04_entry_piece_index_and_offset_outside_piece, |this| {
         let out = bug04_feed(this, tor, false, None, &bug04_msg(7, &[index, offset], &block));
         EXPECT_TRUE!(out.events.iter().any(|e| e.0 == BUG04_ERR && e.1 == libc::ERANGE));
     }
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // PW-B5: a ut_metadata Data message with a huge piece index must not overflow (debug panic on the parent).
@@ -414,7 +419,8 @@ TEST_F!(SessionTest, bug04_entry_ut_metadata_piece_overflow, |this| {
     tail.extend_from_slice(&[0u8; 8]);
     let out = bug04_feed(this, tor, false, None, &bug04_msg(20, &[], &tail));
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // PW-B7: an LTEP handshake with p = 70000 gives no GotPort, and ut_pex = 300 leaves ut_pex_id_ at 0 (observed as can_send_ut_pex).
@@ -426,7 +432,8 @@ TEST_F!(SessionTest, bug04_entry_ltep_port_and_ids_out_of_range, |this| {
     let out = bug04_feed(this, tor, false, None, &bug04_msg(20, &[], &tail));
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == tr_peer_event__Type::ClientGotPort.0));
     EXPECT_TRUE!(!out.ut_pex_sendable);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // PW-B8: offset must start inside the piece and offset + length must not pass its end.
@@ -451,7 +458,8 @@ TEST_F!(SessionTest, bug38_entry_bitfield_payload_slice_path, |this| {
     let out = bug04_feed(this, tor, false, None, &bug04_msg(5, &[], &bits));
     EXPECT_EQ!(2, out.have_count);
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 TEST_F!(SessionTest, bug38_entry_piece_payload_slice_path, |this| {
@@ -465,7 +473,8 @@ TEST_F!(SessionTest, bug38_entry_piece_payload_slice_path, |this| {
     wire.extend_from_slice(&bug04_msg(7, &[1, 8192], &half));
     let out = bug04_feed(this, tor, false, None, &wire);
     EXPECT_TRUE!(!out.events.iter().any(|e| e.0 == BUG04_ERR));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ---- RW-13a golden tests (wire bytes of every message kind sent, and what the dispatcher does with every id), written
@@ -549,7 +558,8 @@ TEST_F!(SessionTest, rw13a_send_plain_messages_bytes, |this| {
         rw13a_msg(15, &[]),
     ]);
     EXPECT_EQ!(expected, o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // a complete torrent: HaveAll with fext, a bitfield (33 pieces = 5 bytes, high bit first) without
@@ -561,7 +571,8 @@ TEST_F!(SessionTest, rw13a_send_have_all_and_bitfield_bytes, |this| {
     let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::Call(|p| p.protocol_send_bitfield()), &[], Rw13aAct::None);
     let bits = rw13a_msg(5, &[0xFF, 0xFF, 0xFF, 0xFF, 0x80]);
     EXPECT_EQ!(rw13a_cat(&[bits.clone(), bits]), o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // the LTEP handshake is the constructor's first message when the io supports LTEP
@@ -570,7 +581,8 @@ TEST_F!(SessionTest, rw13a_send_ltep_handshake_bytes, |this| {
     ASSERT_TRUE!(!tor.is_null());
     let o = bug04_feed_with(this, tor, false, true, None, Rw13aAct::None, &[], Rw13aAct::None);
     EXPECT_EQ!(rw13a_cat(&[rw13a_ltep_handshake(1), rw13a_msg(5, &[0xFF, 0xFF, 0xFF, 0xFF, 0x80])]), o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // a Request from an unchoked peer is answered with a Piece (id 7, index, offset, block) after the Unchoke
@@ -583,7 +595,8 @@ TEST_F!(SessionTest, rw13a_send_piece_bytes, |this| {
     let expected = rw13a_cat(&[rw13a_msg(5, &[0xFF, 0xFF, 0xFF, 0xFF, 0x80]), rw13a_msg(1, &[]), rw13a_msg(7, &piece_body)]);
     EXPECT_EQ!(expected.len(), o.out.len());
     EXPECT_EQ!(expected, o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ut_pex after an LTEP handshake naming ut_pex = 7: a message to LTEP id 7 with an empty dictionary body; a peer-made
@@ -599,7 +612,8 @@ TEST_F!(SessionTest, rw13a_send_ut_pex_bytes, |this| {
     // the message after the handshake is the one sent on receipt; the one after the post step is ut_pex proper
     EXPECT_EQ!(rw13a_msg(20, b"\x07de"), sent[2]);
     EXPECT_TRUE!(o.ut_pex_sendable);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ut_metadata: a Data message (msg_type 1, piece, total_size, then the piece bytes) and a Reject (msg_type 2)
@@ -621,7 +635,8 @@ TEST_F!(SessionTest, rw13a_send_ut_metadata_data_and_reject_bytes, |this| {
     let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &theirs("999"), Rw13aAct::Call(|p| { p.add_next_metadata_piece(); }));
     let sent = rw13a_split(&o.out);
     EXPECT_EQ!(rw13a_msg(20, b"\x05d8:msg_typei2e5:piecei999ee"), *sent.last().unwrap());
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ut_metadata on a magnet: our Request (msg_type 0) for piece 0, and the Reject we send for a peer's request
@@ -634,7 +649,8 @@ TEST_F!(SessionTest, rw13a_send_ut_metadata_request_and_reject_bytes, |this| {
     let wire = [hs, rw13a_msg(20, b"\x03d8:msg_typei0e5:piecei0ee")].concat();
     let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::None, &wire, Rw13aAct::None);
     EXPECT_EQ!(rw13a_msg(20, b"\x05d8:msg_typei2e5:piecei0ee"), *rw13a_split(&o.out).last().unwrap());
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // every message id through the dispatcher: events published, pieces recorded and bytes answered, with right and wrong
@@ -700,7 +716,8 @@ TEST_F!(SessionTest, rw13a_parse_every_id, |this| {
         EXPECT_EQ!(have, o.have_count);
         EXPECT_EQ!([ctor, answer].concat(), o.out);
     }
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ---- RW-13b golden tests: the events a peer sees (in order, with the peer state at the moment of each event) and the bytes
@@ -731,7 +748,8 @@ TEST_F!(SessionTest, rw13b_choke_event_sees_outstanding_requests, |this| {
     let o = bug04_feed_with(this, tor, true, false, Some(5), Rw13aAct::None, &rw13a_msg(0, &[]), Rw13aAct::None);
     EXPECT_EQ!(Vec::<Rw13bEvent>::new(), rw13b_unwrap_events(&o));
     EXPECT_TRUE!(o.active_left);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // Have, Bitfield, HaveAll, HaveNone: the event order and the pieces the peer has when each is published
@@ -762,7 +780,8 @@ TEST_F!(SessionTest, rw13b_have_bitfield_have_all_none_events, |this| {
     EXPECT_EQ!(1, o.have_count);
     // the fast-extension constructor's HaveNone is the only thing sent
     EXPECT_EQ!(rw13a_msg(15, &[]), o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // Suggest, AllowedFast, Reject (fext) and the errors: events in wire order, a Reject of an outstanding request unsets it first
@@ -796,7 +815,8 @@ TEST_F!(SessionTest, rw13b_fext_events_in_wire_order, |this| {
     }
     EXPECT_TRUE!(!o.active_left);
     EXPECT_EQ!(rw13a_msg(15, &[]), o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // Piece data: GotPieceData for every message (with the request still outstanding), GotBlock once the block is complete (the
@@ -819,7 +839,8 @@ TEST_F!(SessionTest, rw13b_piece_data_and_block_events, |this| {
     EXPECT_EQ!((data, 8192, 0), (got[2].0, got[2].4, got[2].6));
     EXPECT_TRUE!(!got.iter().any(|e| e.0 == rw13b_t(tr_peer_event__Type::Error)));
     EXPECT_TRUE!(!o.active_left);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // a Cancel of a request the peer made is answered with a Reject on a fast-extension connection (BEP 6), not without it; a
@@ -837,7 +858,8 @@ TEST_F!(SessionTest, rw13b_cancel_fext_reject_path, |this| {
     let o = bug04_feed_with(this, tor, false, false, None, Rw13aAct::Call(|p| p.test_push_peer_request(peer_request { index: 0, offset: 0, length: 16384 })), &rw13a_msg(8, &cancel_body), Rw13aAct::None);
     EXPECT_EQ!(Vec::<Rw13bEvent>::new(), o.rich);
     EXPECT_EQ!(rw13a_msg(5, &[0xFF, 0xFF, 0xFF, 0xFF, 0x80]), o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ut_pex: the message sent on receipt of the peer's LTEP handshake (sent[1]) and the one the timer sends (sent[2])
@@ -854,7 +876,8 @@ TEST_F!(SessionTest, rw13b_ut_pex_sent_on_receipt_of_handshake, |this| {
     EXPECT_EQ!(Vec::<Rw13bEvent>::new(), o.rich);
     EXPECT_TRUE!(o.ut_pex_sendable);
     // a private torrent never sends ut_pex: the handshake is answered and nothing else
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // LTEP handshake: GotPort is published (port from the dictionary) before our own handshake answer is written; the
@@ -870,7 +893,8 @@ TEST_F!(SessionTest, rw13b_ltep_handshake_port_event_then_reply, |this| {
     EXPECT_EQ!(rw13a_ltep_handshake(0), sent[0]);
     EXPECT_EQ!(rw13a_msg(20, b"\x07de"), sent[1]);
     EXPECT_TRUE!(o.ut_pex_sendable);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ut_metadata on a magnet: the peer's handshake, a Reject from it, a Data for a piece out of range and a Request we cannot
@@ -888,7 +912,8 @@ TEST_F!(SessionTest, rw13b_metadata_messages_events_and_bytes, |this| {
     EXPECT_EQ!(Vec::<Rw13bEvent>::new(), o.rich);
     let sent = rw13a_split(&o.out);
     EXPECT_EQ!(rw13a_msg(20, b"\x05d8:msg_typei2e5:piecei3ee"), *sent.last().unwrap());
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // sending a Cancel for an outstanding request publishes SentCancel (the request already unset) and writes the Cancel
@@ -903,7 +928,8 @@ TEST_F!(SessionTest, rw13b_cancel_block_request_event_and_bytes, |this| {
     EXPECT_EQ!(1, got.len());
     EXPECT_EQ!((rw13b_t(tr_peer_event__Type::ClientSentCancel), 2, 16384, 16384, 0), (got[0].0, got[0].2, got[0].3, got[0].4, got[0].6));
     EXPECT_EQ!(rw13a_msg(8, &[0, 0, 0, 2, 0, 0, 0x40, 0, 0, 0, 0x40, 0]), o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // request_blocks publishes one SentRequest per span (the requests set by then) after writing the Requests; a later
@@ -936,5 +962,6 @@ TEST_F!(SessionTest, rw13b_request_blocks_and_timeout_events_and_bytes, |this| {
     let req = |i: u32, off: u32| rw13a_msg(6, &[i.to_be_bytes(), off.to_be_bytes(), 16384u32.to_be_bytes()].concat());
     let can = |i: u32, off: u32| rw13a_msg(8, &[i.to_be_bytes(), off.to_be_bytes(), 16384u32.to_be_bytes()].concat());
     EXPECT_EQ!(rw13a_cat(&[rw13a_msg(2, &[]), req(0, 0), req(0, 16384), req(2, 0), can(0, 0), can(0, 16384), can(2, 0)]), o.out);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });

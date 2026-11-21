@@ -426,13 +426,9 @@ TEST_F!(SessionTest, rw27_start_stop_verify_trace, |this| {
     });
     on_session(session, || ());
     rec(&lines, "-- remove".to_string());
-    on_session(session, move || {
-        tr_torrentRemove(
-            torr_mut(p as *mut tr_torrent),
-            false,
-            None,
-            std::ptr::null_mut(),
-        )
+    // SAFETY: p is the live torrent with no reference to it live (the fn's contract); nothing reads it afterwards
+    on_session(session, move || unsafe {
+        tr_torrentRemove(p as *mut tr_torrent, false, None, std::ptr::null_mut())
     });
     on_session(session, || ());
     let out = dump(&lines);

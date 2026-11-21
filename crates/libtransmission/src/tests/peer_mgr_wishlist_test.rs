@@ -4166,5 +4166,6 @@ TEST_F!(SessionTest, a11_bug02_known_peer_from_count_after_prune, |this| {
             EXPECT_TRUE!(*c <= 15);
         }
     }
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });

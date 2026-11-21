@@ -206,8 +206,9 @@ TEST_F!(SessionTest, c37_signal_order_trace, |this| {
     steps(Box::new(|t| unsafe { tr_torrentStop(t) }));
     on_session(session, || ());
     rec(&lines, "TRACE -- remove".to_string());
-    steps(Box::new(|t| {
-        tr_torrentRemove(torr_mut(t), false, None, std::ptr::null_mut())
+    // SAFETY: t is the live torrent the step is given; no reference to it is live across the call
+    steps(Box::new(|t| unsafe {
+        tr_torrentRemove(t, false, None, std::ptr::null_mut())
     }));
     on_session(session, || ());
     let out = lines.lock().unwrap().clone();

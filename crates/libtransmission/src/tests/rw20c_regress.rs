@@ -204,7 +204,8 @@ fn rw20c_upkeep_after_timeouts(tor: *mut tr_torrent, done: &dyn Fn() -> bool) ->
 }
 
 fn rw20c_remove(tor: *mut tr_torrent) {
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 }
 
 // completions are delivered in the order they arrive, each with its events in upstream order, and each completion's events

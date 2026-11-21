@@ -194,10 +194,13 @@ impl Session {
         let h2 = hash.clone();
         let tor_ptr = SessionPtr::new(tor);
         on_session(self, move || {
-            // SAFETY: tor is live until the removal below runs; the reference is the only one in use on this thread.
-            let tor_ref = unsafe { &mut *tor_ptr.get() };
-            *h2.lock().unwrap() = *tor_ref.info_hash();
-            tr_torrentRemove(tor_ref, false, None, std::ptr::null_mut());
+            let tor = tor_ptr.get();
+            // SAFETY: tor is live until the removal below runs; the info-hash read's reborrow ends with its statement, so
+            // no reference to it is live across tr_torrentRemove (its contract)
+            unsafe {
+                *h2.lock().unwrap() = *(*tor).info_hash();
+                tr_torrentRemove(tor, false, None, std::ptr::null_mut());
+            }
         });
         let h = *hash.lock().unwrap();
         let sess = self.session as usize;

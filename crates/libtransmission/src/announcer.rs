@@ -4163,6 +4163,7 @@ mod uns03_golden {
                 "files-filled-with-zeroes at www.sub.example.com:80",
             ]
         );
-        tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+        // SAFETY: tor is the live fixture torrent with no reference to it live; nothing reads it afterwards
+        unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
     });
 }

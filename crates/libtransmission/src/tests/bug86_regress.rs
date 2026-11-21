@@ -87,7 +87,8 @@ static COMPLETENESS_HITS: AtomicUsize = AtomicUsize::new(0);
 
 fn remove_now(tor: *mut tr_torrent) {
     // tr_torrentRemove runs synchronously on the session thread and frees the torrent before it returns
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 }
 
 fn on_ratio_hit(_s: *mut tr_session, tor: *mut tr_torrent, _ud: *mut c_void) {

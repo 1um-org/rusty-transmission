@@ -303,7 +303,8 @@ struct TestIncompleteDirData {
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, true, nullptr, nullptr);
-    tr_torrentRemove(torr_mut(tor), true, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, true, None, std::ptr::null_mut()) };
 //| }
 });
 //|
@@ -404,7 +405,8 @@ TEST_F!(MoveTest, setLocation, |this| {
 //|
 //|     // cleanup
 //|     tr_torrentRemove(tor, true, nullptr, nullptr);
-    tr_torrentRemove(torr_mut(tor), true, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, true, None, std::ptr::null_mut()) };
 //| }
 });
 //|

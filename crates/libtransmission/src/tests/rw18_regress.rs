@@ -2261,7 +2261,8 @@ fn rw19b_g24k_completeness(
 ) {
     RW19B_G24K_HITS.fetch_add(1, Ordering::SeqCst);
     // tr_torrentRemove runs inline on the session thread and frees the torrent before it returns
-    crate::torrent::tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { crate::torrent::tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 }
 
 // G24k: a start whose completeness callback removes (frees) the torrent: start_in_session_thread returns at the BUG-86
@@ -2528,6 +2529,65 @@ fn rw19b_metainfo_completed_date_done_after_recheck() {
         got,
         Some((true, true, 1)),
         "metainfo used, date_done_ = date_added_ after the recheck"
+    );
+    rw19_stop(fx, saved);
+}
+
+// --- RW-19b S7c goldens (design RW-19b-S7-design.md r3 sec. 5: G36, G36b). Appended (D-697: no line above changed).
+// Same rules as the S7a/S7b goldens: one session-thread closure each (one `unsafe` block), snapshot returned, asserts on
+// the test thread; the removed torrent is only looked up by id afterwards (never handed to `torr()` or the teardown);
+// paths are owned by the closure, the ctor is freed, the session is closed by `rw19_stop`.
+
+// G36: tr_torrentRemove on the session thread removes inline (upstream `run_in_session_thread` runs the removal at once
+// there): on return the torrent is no longer in the session table. Snapshot `torrents_.get(id).is_null()` = true.
+// Kills: M36 (`run_for_torrent_with` in tr_torrentRemove -> `queue_session_thread`): false.
+#[test]
+fn rw19b_remove_on_session_thread_is_inline() {
+    let (fx, _g, saved) = rw19_start("rw19b-g36");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g36", false);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement; after
+    // tr_torrentRemove the torrent is only looked up by id (it is freed)
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let id = (*t).id();
+        crate::torrent::tr_torrentRemove(t, false, None, std::ptr::null_mut());
+        (*s).torrents_.get(id).is_null()
+    });
+    assert_eq!(got, Some(true), "removed on return");
+    rw19_stop(fx, saved);
+}
+
+// G36b: tr_torrentRemove marks the torrent as deleting before the inline removal frees it, so the free removes its resume
+// file (and does not save it again). The resume file is written in the closure first. Snapshot (resume file before,
+// after, torrent gone) = (true, false, true).
+// Kills: M36b (the `is_deleting_` store moved below `run_for_torrent_with`): the free keeps and re-saves the resume
+// file, (true, true, true), and the late store writes freed memory (ASan heap-use-after-free).
+#[test]
+fn rw19b_remove_marks_deleting_before_inline_free() {
+    let (fx, _g, saved) = rw19_start("rw19b-g36b");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g36b", false);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement; after
+    // tr_torrentRemove the torrent is only looked up by id (it is freed)
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let id = (*t).id();
+        (*t).set_dirty(true);
+        (*t).save_resume_file();
+        let resume = String::from_utf8_lossy(&(*t).resume_file()).into_owned();
+        let before = std::path::Path::new(&resume).exists();
+        crate::torrent::tr_torrentRemove(t, false, None, std::ptr::null_mut());
+        (
+            before,
+            std::path::Path::new(&resume).exists(),
+            (*s).torrents_.get(id).is_null(),
+        )
+    });
+    assert_eq!(
+        got,
+        Some((true, false, true)),
+        "resume file written, removed by the free, torrent gone"
     );
     rw19_stop(fx, saved);
 }

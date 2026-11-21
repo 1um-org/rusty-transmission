@@ -122,7 +122,8 @@ TEST_F!(
             tier.scrapeAt = 0;
         }
         drop(_lock);
-        tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+        // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
     }
 );
 
@@ -173,7 +174,8 @@ TEST_F!(
             tier.announce_events.clear();
         }
         drop(_lock);
-        tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+        // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
     }
 );
 
@@ -207,5 +209,6 @@ TEST_F!(SessionTest, rw20b_torrent_facing_lookups, |this| {
         EXPECT_EQ!(torr(tor).is_running(), can);
         rw20b_announcer(tor).tiers[1].isRunning = false;
     }
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });

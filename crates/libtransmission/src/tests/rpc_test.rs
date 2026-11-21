@@ -52,7 +52,8 @@ fn exec_sync(session: *mut tr_session, request: &mut tr_variant) -> tr_variant {
 struct RemoveTorrentGuard(*mut crate::torrent::tr_torrent);
 impl Drop for RemoveTorrentGuard {
     fn drop(&mut self) {
-        tr_torrentRemove(torr_mut(self.0), false, None, std::ptr::null_mut());
+        // SAFETY: self.0 is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { tr_torrentRemove(self.0, false, None, std::ptr::null_mut()) };
     }
 }
 //|

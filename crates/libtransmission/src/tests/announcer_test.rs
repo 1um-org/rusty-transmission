@@ -492,7 +492,8 @@ TEST_F!(SessionTest, phase6_announcer_reset_keeps_callback, |this| {
     EXPECT_TRUE!(bug23_announcer(tor).callback.is_some());
     bug23_set_trackers(tor, "http://b1.example/announce");
     EXPECT_TRUE!(bug23_announcer(tor).callback.is_some());
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 TEST_F!(SessionTest, phase6_announcer_next_manual_announce_is_minimum, |this| {
@@ -512,7 +513,8 @@ TEST_F!(SessionTest, phase6_announcer_next_manual_announce_is_minimum, |this| {
     EXPECT_EQ!(Some(3000), tr_announcerNextManualAnnounce(torr(tor)));
     tiers[0].isRunning = false;
     tiers[1].isRunning = false;
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 TEST_F!(SessionTest, phase6_announcer_reset_merges_tier_events, |this| {
@@ -529,7 +531,8 @@ TEST_F!(SessionTest, phase6_announcer_reset_merges_tier_events, |this| {
     let tiers = &bug23_announcer(tor).tiers;
     ASSERT_EQ!(1, tiers.len());
     EXPECT_TRUE!(tiers[0].announce_events.iter().any(|e| *e == TR_ANNOUNCE_EVENT_COMPLETED));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 TEST_F!(SessionTest, phase6_announcer_tracker_view_saturates_counts, |this| {
@@ -546,7 +549,8 @@ TEST_F!(SessionTest, phase6_announcer_tracker_view_saturates_counts, |this| {
     EXPECT_EQ!(Some(i32::MAX), view.leecherCount);
     EXPECT_EQ!(Some(i32::MAX), view.downloadCount);
     EXPECT_EQ!(Some(i32::MAX), view.downloader_count);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ANNOUNCER-B2 end to end: a huge interval stored by onAnnounceDone must not overflow the time sums
@@ -567,7 +571,8 @@ TEST_F!(SessionTest, phase6_announcer_done_huge_interval_clamped, |this| {
     EXPECT_EQ!(i32::MAX as i64, tier.announceMinIntervalSec);
     EXPECT_TRUE!(tier.manualAnnounceAllowedAt > tr_time());
     EXPECT_TRUE!(tier.announceAt > tr_time());
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // UB-announcer-200: a null scrape error message logs an empty message instead of panicking
@@ -584,7 +589,8 @@ TEST_F!(SessionTest, phase6_announcer_scrape_error_null_message, |this| {
     crate::announcer::on_scrape_done_helpers::on_scrape_error(session, tier, None);
     tr_logSetLevel(old_level);
     EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // ---
@@ -680,7 +686,8 @@ TEST_F!(SessionTest, rw20_announce_done_event_order, |this| {
     let tier = &bug23_announcer(tor).tiers[0];
     EXPECT_EQ!(b"Success".to_vec(), tier.last_announce_str);
     EXPECT_FALSE!(tier.isRunning);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 TEST_F!(SessionTest, rw20_announce_done_error_events_and_rotation, |this| {
@@ -733,7 +740,8 @@ TEST_F!(SessionTest, rw20_announce_done_error_events_and_rotation, |this| {
     rw20_announce_done(tor, TR_ANNOUNCE_EVENT_NONE, true, &response);
     EXPECT_TRUE!(log.borrow().is_empty());
     EXPECT_EQ!(Some(1), bug23_announcer(tor).tiers[0].current_tracker_index_);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 TEST_F!(SessionTest, rw20_scrape_done_fields_and_events, |this| {
@@ -784,7 +792,8 @@ TEST_F!(SessionTest, rw20_scrape_done_fields_and_events, |this| {
     EXPECT_EQ!(1, tier.trackers[0].consecutive_failures);
     let view = rw20_view(tor, 0);
     EXPECT_EQ!(b"Could not connect to tracker".to_vec(), rw20_cstr(&view.lastScrapeResult));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 TEST_F!(SessionTest, rw20_tracker_view_fields_for_rpc, |this| {
@@ -814,7 +823,8 @@ TEST_F!(SessionTest, rw20_tracker_view_fields_for_rpc, |this| {
     let allowed = bug23_announcer(tor).tiers[0].manualAnnounceAllowedAt;
     EXPECT_EQ!(Some(allowed), tr_announcerNextManualAnnounce(torr(tor)));
     EXPECT_TRUE!(allowed > tr_time());
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // RW-20 golden: the stop requests of removed torrents are queued by removeTorrent (only for tiers that are running and have announced
@@ -847,7 +857,8 @@ TEST_F!(SessionTest, rw20_stop_flush_at_shutdown, |this| {
         }
     }
     crate::announcer::announce_test_sink::uninstall();
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // RW-20 golden: a callback that re-enters the announcer (a manual announce from inside the Warning event) does not change the order
@@ -874,5 +885,6 @@ TEST_F!(SessionTest, rw20_event_order_with_reentrant_callback, |this| {
     let types: Vec<u8> = log.borrow().iter().map(|e| e.0).collect();
     EXPECT_EQ!(vec![tr_tracker_event__Type::ErrorClear.0, tr_tracker_event__Type::Warning.0, tr_tracker_event__Type::Peers.0, tr_tracker_event__Type::Counts.0], types);
     EXPECT_TRUE!(bug23_announcer(tor).tiers[0].announce_events.len() > before);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });

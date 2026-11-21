@@ -105,7 +105,8 @@ fn start(this: &mut SessionTest, tor: *mut tr_torrent) {
 
 fn remove(this: &mut SessionTest, tor: *mut tr_torrent) {
     let id = tr_torrentId(torr(tor));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
     let sess = this.session();
     assert!(poll(|| tr_torrentFindFromId(sess, id).is_none()));
 }

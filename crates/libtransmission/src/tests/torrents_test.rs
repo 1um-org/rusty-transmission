@@ -135,7 +135,8 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     expected_log_size += 1;
 //|
 //|     tr_torrentRemove(nullptr, false, {}, nullptr);
-    tr_torrentRemove(&mut orphan, false, None, std::ptr::null_mut());
+    // SAFETY: orphan is a live local torrent with a null session (the null-session check is the case under test)
+    unsafe { tr_torrentRemove(&mut *orphan as *mut tr_torrent, false, None, std::ptr::null_mut()) };
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|

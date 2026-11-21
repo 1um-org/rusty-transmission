@@ -155,7 +155,8 @@ TEST_F!(
                 writeln!(f, "{label}\t{v:?}").unwrap();
             }
         }
-        crate::torrent::tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+        // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { crate::torrent::tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
         // per request: jsonrpc seeder/leecher/download/downloader (2 trackers each) + manual, then the same for the legacy form
         let m = i32::MAX as i64;
         assert_eq!(

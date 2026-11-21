@@ -1,0 +1,264 @@
+=== RW-19b S7c mutations; tree: tip 93d07ce8 + S7c goldens (rw18_regress.rs); Linux dev container (scripts/dev.sh); each mutation applied by target/s7scratch/mut7c.py (exact text), torrent.rs restored by git checkout after each base run
+
+=== M36 base: tr_torrentRemove: run_for_torrent_with queued (queue_session_thread) (filter rw19b_remove)
+M36_base applied
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index 75ea2d70..394ee6e5 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -4633,9 +4633,9 @@ tor.is_deleting_ = true;
+ // delete_user_data is only handed back to delete_func on the session thread, as upstream
+ let delete_user_data = shim::SendPtr::new(delete_user_data);
+ let (session, id) = (tor.session, tor.id());
+-run_for_torrent_with(session, id, false, move |tor| {
++{ let sp_ = SessionPtr::new(session); unsafe { tr_session::queue_session_thread(session, move || run_for_torrent_with(sp_.get(), id, false, move |tor| {
+     tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data.get());
+-}, || {});
++}, || {})) }; } // M36
+ //| }
+ }
+ //|
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 2 tests
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... FAILED
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free stdout ----
+
+thread 'tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2586:5:
+assertion `left == right` failed: resume file written, removed by the free, torrent gone
+  left: Some((true, true, false))
+ right: Some((true, false, true))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw18_regress::rw19b_remove_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19b_remove_on_session_thread_is_inline' (287) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2556:5:
+assertion `left == right` failed: removed on return
+  left: Some(false)
+ right: Some(true)
+
+
+failures:
+    tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free
+    tests::rw18_regress::rw19b_remove_on_session_thread_is_inline
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 1926 filtered out; finished in 0.08s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+
+=== M36b base: tr_torrentRemove: the is_deleting_ store moved below run_for_torrent_with (filter rw19b_remove)
+M36b_base applied
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index 75ea2d70..09817ece 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -4626,7 +4626,6 @@ pub fn tr_torrentRemove(tor: &mut tr_torrent, delete_flag: bool, delete_func: tr
+ tr_return_if_fail!(tr_isTorrent(tor));
+ //|
+ //|     tor->is_deleting_ = true;
+-tor.is_deleting_ = true;
+ //|
+ //|     tor->session->run_in_session_thread(tr_torrentRemoveInSessionThread, tor, delete_flag, delete_func, delete_user_data);
+ // [deviation: torrent.582] re-resolved by id on the session thread (a torrent being deleted is still removed; a second remove finds nothing and is a no-op)
+@@ -4636,6 +4635,7 @@ let (session, id) = (tor.session, tor.id());
+ run_for_torrent_with(session, id, false, move |tor| {
+     tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data.get());
+ }, || {});
++tor.is_deleting_ = true; // M36b: store below run_for_torrent_with
+ //| }
+ }
+ //|
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 2 tests
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... FAILED
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+
+failures:
+
+---- tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free stdout ----
+
+thread 'tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2586:5:
+assertion `left == right` failed: resume file written, removed by the free, torrent gone
+  left: Some((true, true, true))
+ right: Some((true, false, true))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1926 filtered out; finished in 0.95s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+
+=== stage runs: tree = S7c stage (uncommitted), torrent.rs restored from the saved stage copy target/s7scratch/torrent.rs.s7c after each run
+
+=== M36 S7c: tr_torrentRemove: run_for_torrent_with queued (queue_session_thread) (filter rw19b_remove)
+M36 applied
++}, || {})) }; } // M36
+ //| }
+ }
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.29s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 2 tests
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... FAILED
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free stdout ----
+
+thread 'tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2587:5:
+assertion `left == right` failed: resume file written, removed by the free, torrent gone
+  left: Some((true, true, false))
+ right: Some((true, false, true))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw18_regress::rw19b_remove_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19b_remove_on_session_thread_is_inline' (287) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2557:5:
+assertion `left == right` failed: removed on return
+  left: Some(false)
+ right: Some(true)
+
+
+failures:
+    tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free
+    tests::rw18_regress::rw19b_remove_on_session_thread_is_inline
+
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 1926 filtered out; finished in 0.09s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+
+=== M36b S7c: tr_torrentRemove: the is_deleting_ store moved below run_for_torrent_with (filter rw19b_remove)
+M36b applied
+ //|     tor->is_deleting_ = true;
+-tor.is_deleting_ = true;
++// SAFETY: M36b (mutation): late store
++unsafe { (*tor).is_deleting_ = true; } // M36b: store below run_for_torrent_with
++unsafe { (*tor).is_deleting_ = true; } // M36b: store below run_for_torrent_with
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.48s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 2 tests
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... FAILED
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+
+failures:
+
+---- tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free stdout ----
+
+thread 'tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2587:5:
+assertion `left == right` failed: resume file written, removed by the free, torrent gone
+  left: Some((true, true, true))
+ right: Some((true, false, true))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 1926 filtered out; finished in 1.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+--- full diff of the M36b S7c mutation (the line above is printed twice by the log filter)
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index 75ea2d70..16c1010f 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -4618,7 +4618,14 @@ impl tr_torrent {
+ //|
+ //| void tr_torrentRemove(tr_torrent* tor, bool delete_flag, tr_fileFunc delete_func, void* delete_user_data)
+ //| {
+-pub fn tr_torrentRemove(tor: &mut tr_torrent, delete_flag: bool, delete_func: tr_fileFunc, delete_user_data: *mut c_void) {
++// [deviation: torrent.557] RW-19b S7c (item 36): the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`, the tr_torrentStop form): on the session thread the removal runs inline and frees the torrent before this returns, so no `&mut tr_torrent` parameter may be protected across it. A block-local `tr_isTorrent` over `tr_isTorrent_ptr` keeps the logged `tr_isTorrent(tor)` text.
++/// # Safety
++/// `tor` must be null or a live torrent with no reference to it live; the torrent may be freed before this returns.
++// SAFETY: the caller upholds the `# Safety` contract above
++pub unsafe fn tr_torrentRemove(tor: *mut tr_torrent, delete_flag: bool, delete_func: tr_fileFunc, delete_user_data: *mut c_void) {
++    fn tr_isTorrent(tor: *const tr_torrent) -> bool {
++        tr_isTorrent_ptr(tor)
++    }
+ //|     using namespace start_stop_helpers;
+ // [no-equivalent: using-directive]
+ //|
+@@ -4626,16 +4633,21 @@ pub fn tr_torrentRemove(tor: &mut tr_torrent, delete_flag: bool, delete_func: tr
+ tr_return_if_fail!(tr_isTorrent(tor));
+ //|
+ //|     tor->is_deleting_ = true;
+-tor.is_deleting_ = true;
++// SAFETY: tor is live (tr_isTorrent above) and unreferenced (contract); the reborrows end with the block, before the
++// removal below (inline on the session thread) frees the torrent
++let (session, id) = unsafe {
++((*tor).session, (*tor).id())
++};
+ //|
+ //|     tor->session->run_in_session_thread(tr_torrentRemoveInSessionThread, tor, delete_flag, delete_func, delete_user_data);
+ // [deviation: torrent.582] re-resolved by id on the session thread (a torrent being deleted is still removed; a second remove finds nothing and is a no-op)
+ // delete_user_data is only handed back to delete_func on the session thread, as upstream
+ let delete_user_data = shim::SendPtr::new(delete_user_data);
+-let (session, id) = (tor.session, tor.id());
+ run_for_torrent_with(session, id, false, move |tor| {
+     tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data.get());
+ }, || {});
++// SAFETY: M36b (mutation): late store
++unsafe { (*tor).is_deleting_ = true; } // M36b: store below run_for_torrent_with
+ //| }
+ }
+ //|
+
+=== S7c goldens at the tip (93d07ce8 + goldens), ASan (container; target/s7scratch/asan1.sh: scripts/asan.sh flags, CARGO_TARGET_DIR=/w/target/linux-asan), no mutation (filter rw19b_remove)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 34.24s
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... ok
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1926 filtered out; finished in 2.05s
+rc=0
+
+=== M36b base, ASan (asan1.sh; filter rw19b_remove_marks_deleting)
+M36b_base applied
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... =================================================================
+==282==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbfa3de0f18 at pc 0xaaaad432d3d0 bp 0xfbffa0acc870 sp 0xfbffa0acc868
+    #0 0xaaaad432d3cc in libtransmission::torrent::tr_torrentRemove /w/crates/libtransmission/src/torrent.rs:4638:1
+    #1 0xaaaad4aeaccc in libtransmission::tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free::{closure#0} /w/crates/libtransmission/src/tests/rw18_regress.rs:2579:9
+    #2 0xaaaad4ada240 in libtransmission::tests::rw18_regress::rw19_on_session::<(bool, bool, bool), libtransmission::tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free::{closure#0}>::{closure#0} /w/crates/libtransmission/src/tests/rw18_regress.rs:644:33
+    #3 0xaaaad4bc98e8 in <() as libtransmission::session_thread::tr_session_thread__Args<libtransmission::tests::rw18_regress::rw19_on_session<(bool, bool, bool), libtransmission::tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free::{closure#0}>::{closure#0}>>::apply /w/crates/libtransmission/src/session_thread.rs:122:9
+    #4 0xaaaad3d40798 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::tests::rw18_regress::rw19_on_session<(bool, bool, bool), libtransmission::tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free::{closure#0}>::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1960:87
+    #5 0xaaaad5071cb4 in <<libtransmission::session::tr_session>::run_in_session_thread<libtransmission::tests::rw18_regress::rw19_on_session<(bool, bool, bool), libtransmission::tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free::{closure#0}>::{closure#0}, ()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #6 0xaaaad4acaf10 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2466:9
+    #7 0xaaaad39691bc in <libtransmission::session_thread::tr_session_thread_impl>::on_work_available /w/crates/libtransmission/src/session_thread.rs:708:13
+    #8 0xaaaad3968e14 in <libtransmission::session_thread::tr_session_thread_impl>::on_work_available_static /w/crates/libtransmission/src/session_thread.rs:683:9
+    #9 0xaaaad636de7c in event_process_active_single_queue event.c
+    #0 0xaaaad38d0d20 in free (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf+0x580d20) (BuildId: 5d547571cb115840132378dc4dec161f995db4e5)
+    #1 0xaaaad5f707d0 in std::sys::alloc::unix::dealloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:65:14
+
+=== S7c goldens at the stage, ASan (asan1.sh), no mutation (filter rw19b_remove)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.69s
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... ok
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1926 filtered out; finished in 1.97s
+rc=0
+
+=== M36b S7c, ASan (asan1.sh; filter rw19b_remove_marks_deleting)
+M36b applied
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... =================================================================
+==282==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbfa07e0f18 at pc 0xaaaacbd6f3e0 bp 0xfbff9d4cc850 sp 0xfbff9d4cc848
+    #0 0xaaaacbd6f3dc in libtransmission::torrent::tr_torrentRemove /w/crates/libtransmission/src/torrent.rs:4650:10
+    #1 0xaaaacc47246c in libtransmission::tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free::{closure#0} /w/crates/libtransmission/src/tests/rw18_regress.rs:2580:9
+    #0 0xaaaacb2e1ae8 in free (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf+0x581ae8) (BuildId: 85126ce04fdabaa0d33fbee8ca080d66e2eec6a8)
+    #1 0xaaaacd27b79c in std::sys::alloc::unix::dealloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:65:14

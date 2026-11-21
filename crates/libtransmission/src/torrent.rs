@@ -4618,7 +4618,14 @@ impl tr_torrent {
 //|
 //| void tr_torrentRemove(tr_torrent* tor, bool delete_flag, tr_fileFunc delete_func, void* delete_user_data)
 //| {
-pub fn tr_torrentRemove(tor: &mut tr_torrent, delete_flag: bool, delete_func: tr_fileFunc, delete_user_data: *mut c_void) {
+// [deviation: torrent.557] RW-19b S7c (item 36): the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`, the tr_torrentStop form): on the session thread the removal runs inline and frees the torrent before this returns, so no `&mut tr_torrent` parameter may be protected across it. A block-local `tr_isTorrent` over `tr_isTorrent_ptr` keeps the logged `tr_isTorrent(tor)` text.
+/// # Safety
+/// `tor` must be null or a live torrent with no reference to it live; the torrent may be freed before this returns.
+// SAFETY: the caller upholds the `# Safety` contract above
+pub unsafe fn tr_torrentRemove(tor: *mut tr_torrent, delete_flag: bool, delete_func: tr_fileFunc, delete_user_data: *mut c_void) {
+    fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+        tr_isTorrent_ptr(tor)
+    }
 //|     using namespace start_stop_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -4626,13 +4633,17 @@ pub fn tr_torrentRemove(tor: &mut tr_torrent, delete_flag: bool, delete_func: tr
 tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->is_deleting_ = true;
-tor.is_deleting_ = true;
+// SAFETY: tor is live (tr_isTorrent above) and unreferenced (contract); the reborrows end with the block, before the
+// removal below (inline on the session thread) frees the torrent
+let (session, id) = unsafe {
+(*tor).is_deleting_ = true;
+((*tor).session, (*tor).id())
+};
 //|
 //|     tor->session->run_in_session_thread(tr_torrentRemoveInSessionThread, tor, delete_flag, delete_func, delete_user_data);
 // [deviation: torrent.582] re-resolved by id on the session thread (a torrent being deleted is still removed; a second remove finds nothing and is a no-op)
 // delete_user_data is only handed back to delete_func on the session thread, as upstream
 let delete_user_data = shim::SendPtr::new(delete_user_data);
-let (session, id) = (tor.session, tor.id());
 run_for_torrent_with(session, id, false, move |tor| {
     tr_torrentRemoveInSessionThread(tor, delete_flag, delete_func, delete_user_data.get());
 }, || {});

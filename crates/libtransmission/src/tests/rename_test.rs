@@ -75,7 +75,8 @@ impl RenameTest {
 impl RenameTest {
     pub(crate) fn torrentRemoveAndWait(&mut self, tor: *mut tr_torrent, expected_torrent_count: usize) {
 //|         tr_torrentRemove(tor, false, nullptr, nullptr);
-        tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+        // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 //|         auto const test = [this, expected_torrent_count]()
 //|         {
         let mut test = || -> bool {

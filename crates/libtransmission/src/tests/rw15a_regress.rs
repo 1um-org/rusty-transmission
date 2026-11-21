@@ -105,7 +105,8 @@ TEST_F!(SessionTest, rw15a_new_torrent_has_empty_swarm, |this| {
         tr_peerMgrGetPeers(torr(tor), TR_AF_INET.0, TR_PEERS_INTERESTING, 50).len()
     );
     EXPECT_EQ!(0u64, tr_peerMgrGetDesiredAvailable(torr(tor)));
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });
 
 // Two torrents have two independent swarms: pex entries added to one never show in the other, and removing one
@@ -144,7 +145,8 @@ TEST_F!(
 
         let id_a = tr_torrentId(torr(a));
         let id_b = tr_torrentId(torr(b));
-        tr_torrentRemove(torr_mut(a), false, None, std::ptr::null_mut());
+        // SAFETY: a is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { tr_torrentRemove(a, false, None, std::ptr::null_mut()) };
         let sess = this.session();
         EXPECT_TRUE!(waitFor(
             &mut || tr_torrentFindFromId(sess, id_a).is_none(),
@@ -158,7 +160,8 @@ TEST_F!(
             tr_peerMgrAddPex(torr(b), TR_PEER_FROM_DHT, &[mk_pex(b"9.9.2.1:51413")])
         );
         EXPECT_EQ!(3usize, known_total(b));
-        tr_torrentRemove(torr_mut(b), false, None, std::ptr::null_mut());
+        // SAFETY: b is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { tr_torrentRemove(b, false, None, std::ptr::null_mut()) };
         EXPECT_TRUE!(waitFor(
             &mut || tr_torrentFindFromId(sess, id_b).is_none(),
             crate::shim::milliseconds::from(crate::shim::seconds(10))
@@ -174,14 +177,16 @@ TEST_F!(
         let a = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
         tr_peerMgrAddPex(torr(a), TR_PEER_FROM_PEX, &[mk_pex(b"8.8.1.1:51413")]);
         EXPECT_EQ!(1usize, known_total(a));
-        tr_torrentRemove(torr_mut(a), false, None, std::ptr::null_mut());
+        // SAFETY: a is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { tr_torrentRemove(a, false, None, std::ptr::null_mut()) };
         let b = other_magnet(
             this,
             b"magnet:?xt=urn:btih:00000000000000000000000000000000000000bb",
         );
         EXPECT_EQ!(0usize, known_total(b));
         EXPECT_EQ!(0u16, tor_stat(b).peersConnected);
-        tr_torrentRemove(torr_mut(b), false, None, std::ptr::null_mut());
+        // SAFETY: b is a live torrent of the test with no reference to it live across the call (the fn's contract)
+        unsafe { tr_torrentRemove(b, false, None, std::ptr::null_mut()) };
     }
 );
 
@@ -265,5 +270,6 @@ TEST_F!(SessionTest, rw15a_wishlist_mediator_answers, |this| {
     // observed on the unchanged code: the first block is still piece 0's (all four pieces are equally rare)
     EXPECT_EQ!(0u32, seq[0].begin);
     EXPECT_TRUE!(span.begin > 0);
-    tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
 });

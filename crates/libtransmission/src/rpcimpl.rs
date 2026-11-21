@@ -466,7 +466,9 @@ fn torrentRemove(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResu
         if (status.0 & TR_RPC_NOREMOVE.0) == 0 {
             // the notification callback may have removed the torrent itself (BUG-86c)
             if let Some(tor) = find_live_torrent(session, id) {
-                tr_torrentRemove(torrent_mut(tor), delete_flag, None, std::ptr::null_mut());
+                // SAFETY: tor was just found live by id on this (session) thread and no reference to it is live; the
+                // removal may free it, and nothing reads it afterwards
+                unsafe { tr_torrentRemove(tor, delete_flag, None, std::ptr::null_mut()) };
             }
         }
     }
