@@ -427,6 +427,7 @@ pub mod rw20c_regress;
 pub mod rw22_regress;
 pub mod rw27_regress;
 pub mod rw29_regress;
+pub mod rw31c_watchdir;
 pub mod tb17_regress;
 pub mod uns06b_regress;
 pub mod uns07b_regress;
