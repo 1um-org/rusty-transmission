@@ -71,3 +71,8 @@ Changed test lines (18 old lines replaced by 7 new ones, plus 2 `use` lines adde
 - `rw23_tests::ev_buf_owns_and_frees_its_buffer`: `EvBuf::new()` -> `seam::new_buf()`; the `SAFETY` comment and `unsafe { evbuffer_get_length(..) }` -> `seam::buf_len(&buf)`. Reason: the length read is a libevent call. `buf.add(b"abc")` unchanged.
 
 OWNER exceptions (no counterpart outside evhttp): none. Each of the five asserts something phase 2 keeps (design sec. 5.1): over-long unix path refused, no listener after construction, a request without a connection is rejected or ignored, a reply buffer holds what was added. Test names are unchanged although three mention evhttp terms (`null_request`, `trampoline`, `ev_buf`); renaming is not part of this ruling.
+
+## Phase-2 carry-overs (COORD 93)
+- (i) Q7 (D-19048) overrides design 5.1 "each is adapted": the five tests keep their bodies. Phase 2 implements the seam helpers (rpc_server.rs ~2766-2818) and puts design 5.1's stronger checks (has_connection()==false, peer()==None, no reply bytes for unknown ConnId or stale seq) as asserts INSIDE the helpers request_without_connection/trampoline (rpc_server.rs ~2799/2804), so they cannot pass vacuously.
+- (ii) The expected text "evbuffer_new returned null" at rpc_server.rs ~2970 will be stale but stays (body unmodified).
+- (iii) D-19048 rulings Q1, Q8, Q11, Q12 as in PLAN-units-rewrites.md (RW-31b2, RW-31d-U, RW-31d).
