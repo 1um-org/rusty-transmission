@@ -2380,7 +2380,7 @@ return None;
 //|     {
 impl tr_swarm {
 // [deviation: peer_mgr.673] RW-19b item 25: the torrent's session comes from the caller (tr_peerMgrAddPex reads it from its `tor` argument), so no torrent byte is read through `self.tor` on the pex path
-pub fn ensure_info_exists(&mut self, session: *mut tr_session, socket_address: &tr_socket_address, flags: u8, from: tr_peer_from) -> PeerInfoPtr {
+pub(crate) fn ensure_info_exists(&mut self, session: *mut tr_session, socket_address: &tr_socket_address, flags: u8, from: tr_peer_from) -> PeerInfoPtr {
 //|         TR_ASSERT(socket_address.is_valid());
 TR_ASSERT!(socket_address.is_valid());
 //|         TR_ASSERT(from < TR_PEER_FROM_N_TYPES);
@@ -4374,7 +4374,7 @@ pub fn add_incoming(&mut self, mut socket: tr_peer_socket) {
 //|
 //| size_t tr_peerMgrAddPex(tr_torrent* tor, tr_peer_from from, tr_pex const* pex, size_t n_pex)
 //| {
-// [deviation: peer_mgr.673] RW-15f item 4: the torrent by `&tr_torrent` (safe fn); the lock is the swarm's session lock (the same session mutex as the manager's)
+// [deviation: peer_mgr.673] RW-15f item 4: the torrent by `&tr_torrent` (safe fn); RW-19b item 25: the lock is the torrent's session lock read from `tor` (the same session mutex as the manager's), and the session is passed to ensure_info_exists
 pub fn tr_peerMgrAddPex(tor: &tr_torrent, from: tr_peer_from, pex: &[tr_pex]) -> usize {
 // BUG-55b: the pointer and count are one slice now (an empty slice has a dangling non-null pointer and adds nothing).
 //|     size_t n_used = 0;

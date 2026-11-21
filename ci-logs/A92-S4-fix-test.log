@@ -1,0 +1,75 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.22s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/d4646ec4b706bef9/out/libtransmission-d4646ec4b706bef9)
+
+running 61 tests
+test tests::c40_regress::SessionTest_c40_bug55b_add_pex_slice_adds_the_peers ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestBlockAfterBlockCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPieceAfterPieceCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPiecesThatAreNotWanted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestPiecesThatClientHas ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestSameBlockTwice ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_doesNotRequestTooManyBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBadPieceResetsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBitfieldIncrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotBlockResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotChokeResetsRequestedBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveAllDoesNotAffectOrder ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotHaveIncrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResetsBlock ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_gotRejectResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_onlyRequestBlocksThePeerHas ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_peerDisconnectDecrementsReplication ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersHighPriorityPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersNearlyCompletePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_prefersRarerPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_requestOverFullyRequestedPieceDoesNotUnwrapEmptySet ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentCancelResetsBlocks ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sentRequestsResortsPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownload ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_sequentialDownloadFromPieceResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAdd ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListAddHad ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_setFileWantedUpdatesCandidateListRemove ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingPriorityResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_settingSequentialDownloadResortsCandidates ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrent ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselected2ConsecutivePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentDeselectedPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGot2ConsectutiveBadPieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentGotBadPieceSurroundingCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyCompleted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyCompletedPiece ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPartiallyWanted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentPreviouslyCompletedPieceCorrupted ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelected2ConsecutivePieces ... ok
+test tests::peer_mgr_wishlist_test::PeerMgrWishlistTest_unalignedTorrentSelectedPiece ... ok
+test tests::peer_mgr_wishlist_test::SessionTest_a11_bug02_known_peer_from_count_after_prune ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_pex_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_ut_pex_sent_on_receipt_of_handshake ... ok
+test tests::rw18_regress::rw19b_alt_setter_applies_schedule_inline ... ok
+test tests::rw18_regress::rw19b_alt_use_alt_speed_user_inline ... ok
+test tests::rw18_regress::rw19b_init_loads_blocklist ... ok
+test tests::rw18_regress::rw19b_miri_alt_mediator_reenters ... ok
+test tests::rw18_regress::rw19b_miri_alt_setter_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_alt_use_alt_speed_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19b_now_timer_applies_scheduler_change ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+test tests::rw18_regress::rw19b_peer_read_flushes_overlapping_cache ... ok
+test tests::rw18_regress::rw19b_reload_blocklists_observer ... ok
+test tests::rw18_regress::rw19b_session_set_alt_schedule_order ... ok
+test tests::rw18_regress::rw19b_set_content_observer ... ok
+
+test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 1662 filtered out; finished in 22.61s
+
+[2026-11-21T14:38:45.819+0000] session.rs:6856: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T14:38:46.774+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-21T14:38:46.819+0000] session.rs:6856: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T14:38:47.616+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-21T14:38:47.662+0000] session.rs:6856: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T14:38:48.603+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
