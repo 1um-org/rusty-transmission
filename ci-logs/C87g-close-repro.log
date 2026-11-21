@@ -1,0 +1,696 @@
+# C87g session_close reply repro (worker of COORD 87, 2026-11-21). Linux container rusty-transmission/dev:latest (reference: rusty-transmission/reference:4.1.4), --network none.
+# C87 = target/wt/C87-gate release build of c2a74d20; base = c0849c41 (B83L) release build; fixA = c2a74d20 + fixA-prototype.diff (below), scratch only, never committed.
+# Each round: fresh config (tools/rpcdiff/settings.json), start daemon -f, [priv: torrent_add priv.torrent (HTTP tracker), sleep 1], session_close (409 dance), then poll-connect the RPC port every 5 ms.
+# rpc_closed_after_ms = request send -> RPC port refused (main reached tr_sessionClose -> closeImplPart1 -> rpc_server_ = None). 'pin1' = daemon run under taskset -c 0.
+
+======== c87.log
+round 0: 200 exit_rc=0 exit_after_ms=80
+round 1: 200 exit_rc=0 exit_after_ms=75
+round 2: 200 exit_rc=0 exit_after_ms=95
+round 3: RemoteDisconnected exit_rc=0 exit_after_ms=71
+round 4: 200 exit_rc=0 exit_after_ms=73
+round 5: 200 exit_rc=0 exit_after_ms=70
+round 6: 200 exit_rc=0 exit_after_ms=71
+round 7: 200 exit_rc=0 exit_after_ms=75
+round 8: 200 exit_rc=0 exit_after_ms=68
+round 9: 200 exit_rc=0 exit_after_ms=72
+round 10: 200 exit_rc=0 exit_after_ms=65
+round 11: 200 exit_rc=0 exit_after_ms=72
+round 12: 200 exit_rc=0 exit_after_ms=74
+round 13: 200 exit_rc=0 exit_after_ms=73
+round 14: 200 exit_rc=0 exit_after_ms=83
+round 15: 200 exit_rc=0 exit_after_ms=84
+round 16: 200 exit_rc=0 exit_after_ms=87
+round 17: 200 exit_rc=0 exit_after_ms=84
+round 18: 200 exit_rc=0 exit_after_ms=72
+round 19: 200 exit_rc=0 exit_after_ms=89
+SUMMARY mode=priv daemon=/rt/transmission-daemon rounds=20 ok200=19 lost=1 other=0 exit_ms_min=65 exit_ms_max=95
+round 0: 200 exit_rc=0 exit_after_ms=81
+round 1: 200 exit_rc=0 exit_after_ms=81
+round 2: 200 exit_rc=0 exit_after_ms=79
+round 3: 200 exit_rc=0 exit_after_ms=84
+round 4: 200 exit_rc=0 exit_after_ms=74
+round 5: 200 exit_rc=0 exit_after_ms=81
+round 6: 200 exit_rc=0 exit_after_ms=80
+round 7: 200 exit_rc=0 exit_after_ms=69
+round 8: 200 exit_rc=0 exit_after_ms=67
+round 9: 200 exit_rc=0 exit_after_ms=67
+round 10: 200 exit_rc=0 exit_after_ms=68
+round 11: 200 exit_rc=0 exit_after_ms=67
+round 12: 200 exit_rc=0 exit_after_ms=72
+round 13: 200 exit_rc=0 exit_after_ms=68
+round 14: 200 exit_rc=0 exit_after_ms=67
+round 15: 200 exit_rc=0 exit_after_ms=69
+round 16: 200 exit_rc=0 exit_after_ms=67
+round 17: 200 exit_rc=0 exit_after_ms=70
+round 18: 200 exit_rc=0 exit_after_ms=71
+round 19: 200 exit_rc=0 exit_after_ms=76
+SUMMARY mode=none daemon=/rt/transmission-daemon rounds=20 ok200=20 lost=0 other=0 exit_ms_min=67 exit_ms_max=84
+
+======== ref.log
+round 0: 200 exit_rc=0 exit_after_ms=1016
+round 1: 200 exit_rc=0 exit_after_ms=1054
+round 2: 200 exit_rc=0 exit_after_ms=1037
+round 3: 200 exit_rc=0 exit_after_ms=1045
+round 4: 200 exit_rc=0 exit_after_ms=1025
+round 5: 200 exit_rc=0 exit_after_ms=1058
+round 6: 200 exit_rc=0 exit_after_ms=1108
+round 7: 200 exit_rc=0 exit_after_ms=1032
+round 8: 200 exit_rc=0 exit_after_ms=1059
+round 9: 200 exit_rc=0 exit_after_ms=1075
+round 10: 200 exit_rc=0 exit_after_ms=1072
+round 11: 200 exit_rc=0 exit_after_ms=1040
+round 12: 200 exit_rc=0 exit_after_ms=1053
+round 13: 200 exit_rc=0 exit_after_ms=1028
+round 14: 200 exit_rc=0 exit_after_ms=1035
+round 15: 200 exit_rc=0 exit_after_ms=1027
+round 16: 200 exit_rc=0 exit_after_ms=1032
+round 17: 200 exit_rc=0 exit_after_ms=1021
+round 18: 200 exit_rc=0 exit_after_ms=1024
+round 19: 200 exit_rc=0 exit_after_ms=1028
+SUMMARY mode=priv daemon=/usr/local/bin/transmission-daemon rounds=20 ok200=20 lost=0 other=0 exit_ms_min=1016 exit_ms_max=1108
+
+======== ref2.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=1005 exit_after_ms=1085
+round 1: 200 exit_rc=0 rpc_closed_after_ms=964 exit_after_ms=1051
+round 2: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1025
+round 3: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1041
+round 4: 200 exit_rc=0 rpc_closed_after_ms=950 exit_after_ms=1020
+round 5: 200 exit_rc=0 rpc_closed_after_ms=958 exit_after_ms=1035
+round 6: 200 exit_rc=0 rpc_closed_after_ms=953 exit_after_ms=1032
+round 7: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1035
+round 8: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1025
+round 9: 200 exit_rc=0 rpc_closed_after_ms=947 exit_after_ms=1029
+SUMMARY mode=priv daemon=/usr/local/bin/transmission-daemon rounds=10 ok200=10 lost=0 other=0 rpc_closed_ms_min=947 rpc_closed_ms_max=1005 exit_ms_min=1020 exit_ms_max=1085
+round 0: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1030
+round 1: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1021
+round 2: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1025
+round 3: 200 exit_rc=0 rpc_closed_after_ms=965 exit_after_ms=1036
+round 4: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1018
+round 5: 200 exit_rc=0 rpc_closed_after_ms=966 exit_after_ms=1041
+round 6: 200 exit_rc=0 rpc_closed_after_ms=964 exit_after_ms=1037
+round 7: 200 exit_rc=0 rpc_closed_after_ms=969 exit_after_ms=1056
+round 8: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1041
+round 9: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1047
+SUMMARY mode=none daemon=/usr/local/bin/transmission-daemon rounds=10 ok200=10 lost=0 other=0 rpc_closed_ms_min=951 rpc_closed_ms_max=969 exit_ms_min=1018 exit_ms_max=1056
+
+======== base.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=980 exit_after_ms=1044
+round 1: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1023
+round 2: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1020
+round 3: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1023
+round 4: 200 exit_rc=0 rpc_closed_after_ms=947 exit_after_ms=1010
+round 5: 200 exit_rc=0 rpc_closed_after_ms=963 exit_after_ms=1032
+round 6: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1025
+round 7: 200 exit_rc=0 rpc_closed_after_ms=966 exit_after_ms=1088
+round 8: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1024
+round 9: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1034
+round 10: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1014
+round 11: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1030
+round 12: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1033
+round 13: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1032
+round 14: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1025
+round 15: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1025
+round 16: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1023
+round 17: 200 exit_rc=0 rpc_closed_after_ms=953 exit_after_ms=1017
+round 18: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1021
+round 19: 200 exit_rc=0 rpc_closed_after_ms=975 exit_after_ms=1038
+round 20: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1020
+round 21: 200 exit_rc=0 rpc_closed_after_ms=950 exit_after_ms=1014
+round 22: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1018
+round 23: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1020
+round 24: 200 exit_rc=0 rpc_closed_after_ms=976 exit_after_ms=1039
+round 25: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1022
+round 26: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1066
+round 27: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1032
+round 28: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1019
+round 29: 200 exit_rc=0 rpc_closed_after_ms=958 exit_after_ms=1021
+round 30: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1024
+round 31: 200 exit_rc=0 rpc_closed_after_ms=945 exit_after_ms=1093
+round 32: 200 exit_rc=0 rpc_closed_after_ms=949 exit_after_ms=1031
+round 33: 200 exit_rc=0 rpc_closed_after_ms=948 exit_after_ms=1017
+round 34: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1040
+round 35: 200 exit_rc=0 rpc_closed_after_ms=927 exit_after_ms=993
+round 36: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1035
+round 37: 200 exit_rc=0 rpc_closed_after_ms=953 exit_after_ms=1025
+round 38: 200 exit_rc=0 rpc_closed_after_ms=942 exit_after_ms=1019
+round 39: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1023
+SUMMARY mode=priv daemon=/rt/transmission-daemon rounds=40 ok200=40 lost=0 other=0 rpc_closed_ms_min=927 rpc_closed_ms_max=980 exit_ms_min=993 exit_ms_max=1093
+
+======== c87b.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=85
+round 1: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=89
+round 2: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=80
+round 3: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=80
+round 4: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=81
+round 5: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=83
+round 6: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=87
+round 7: RemoteDisconnected exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=78
+round 8: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=85
+round 9: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=87
+round 10: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=84
+round 11: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=89
+round 12: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=77
+round 13: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=86
+round 14: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=81
+round 15: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=78
+round 16: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=83
+round 17: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=91
+round 18: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=79
+round 19: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=89
+round 20: 200 exit_rc=0 rpc_closed_after_ms=15 exit_after_ms=89
+round 21: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=91
+round 22: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=83
+round 23: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=85
+round 24: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=82
+round 25: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=79
+round 26: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=88
+round 27: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=87
+round 28: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=79
+round 29: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=85
+round 30: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=78
+round 31: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=96
+round 32: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=79
+round 33: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=88
+round 34: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=87
+round 35: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=78
+round 36: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=82
+round 37: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=81
+round 38: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=78
+round 39: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=93
+SUMMARY mode=priv daemon=/rt/transmission-daemon rounds=40 ok200=39 lost=1 other=0 rpc_closed_ms_min=5 rpc_closed_ms_max=15 exit_ms_min=77 exit_ms_max=96
+
+======== cpu05-C87.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=83
+round 1: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=76
+round 2: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=81
+round 3: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=80
+round 4: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=84
+round 5: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=79
+round 6: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=82
+round 7: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=85
+round 8: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=89
+round 9: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=90
+round 10: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=89
+round 11: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=82
+round 12: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=86
+round 13: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=97
+round 14: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=81
+round 15: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=81
+round 16: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=81
+round 17: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=95
+round 18: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=92
+round 19: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=80
+round 20: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=80
+round 21: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=80
+round 22: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=86
+round 23: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=88
+round 24: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=90
+round 25: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=81
+round 26: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=92
+round 27: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=92
+round 28: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=90
+round 29: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=80
+SUMMARY mode=none daemon=/rt/transmission-daemon rounds=30 ok200=30 lost=0 other=0 rpc_closed_ms_min=5 rpc_closed_ms_max=9 exit_ms_min=76 exit_ms_max=97
+round 0: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=88
+round 1: 200 exit_rc=0 rpc_closed_after_ms=12 exit_after_ms=90
+round 2: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=87
+round 3: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=85
+round 4: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=80
+round 5: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=84
+round 6: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=86
+round 7: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=79
+round 8: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=97
+round 9: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=91
+round 10: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=85
+round 11: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=89
+round 12: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=79
+round 13: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=82
+round 14: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=81
+round 15: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=81
+round 16: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=80
+round 17: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=83
+round 18: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=93
+round 19: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=85
+round 20: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=79
+round 21: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=93
+round 22: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=85
+round 23: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=85
+round 24: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=90
+round 25: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=90
+round 26: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=85
+round 27: 200 exit_rc=0 rpc_closed_after_ms=16 exit_after_ms=89
+round 28: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=90
+round 29: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=88
+SUMMARY mode=priv daemon=/rt/transmission-daemon rounds=30 ok200=30 lost=0 other=0 rpc_closed_ms_min=5 rpc_closed_ms_max=16 exit_ms_min=79 exit_ms_max=97
+
+======== cpu05-base.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1035
+round 1: 200 exit_rc=0 rpc_closed_after_ms=980 exit_after_ms=1055
+round 2: 200 exit_rc=0 rpc_closed_after_ms=975 exit_after_ms=1047
+round 3: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1022
+round 4: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1044
+round 5: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1024
+round 6: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1047
+round 7: 200 exit_rc=0 rpc_closed_after_ms=967 exit_after_ms=1039
+round 8: 200 exit_rc=0 rpc_closed_after_ms=974 exit_after_ms=1054
+round 9: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1035
+round 10: 200 exit_rc=0 rpc_closed_after_ms=978 exit_after_ms=1062
+round 11: 200 exit_rc=0 rpc_closed_after_ms=970 exit_after_ms=1045
+round 12: 200 exit_rc=0 rpc_closed_after_ms=973 exit_after_ms=1051
+round 13: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1038
+round 14: 200 exit_rc=0 rpc_closed_after_ms=966 exit_after_ms=1041
+round 15: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1036
+round 16: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1027
+round 17: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1048
+round 18: 200 exit_rc=0 rpc_closed_after_ms=971 exit_after_ms=1042
+round 19: 200 exit_rc=0 rpc_closed_after_ms=971 exit_after_ms=1043
+round 20: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1041
+round 21: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1041
+round 22: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1042
+round 23: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1045
+round 24: 200 exit_rc=0 rpc_closed_after_ms=969 exit_after_ms=1049
+round 25: 200 exit_rc=0 rpc_closed_after_ms=973 exit_after_ms=1049
+round 26: 200 exit_rc=0 rpc_closed_after_ms=969 exit_after_ms=1051
+round 27: 200 exit_rc=0 rpc_closed_after_ms=971 exit_after_ms=1045
+round 28: 200 exit_rc=0 rpc_closed_after_ms=963 exit_after_ms=1037
+round 29: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1041
+SUMMARY mode=none daemon=/rt/transmission-daemon rounds=30 ok200=30 lost=0 other=0 rpc_closed_ms_min=954 rpc_closed_ms_max=980 exit_ms_min=1022 exit_ms_max=1062
+round 0: 200 exit_rc=0 rpc_closed_after_ms=953 exit_after_ms=1027
+round 1: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1045
+round 2: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1033
+round 3: 200 exit_rc=0 rpc_closed_after_ms=963 exit_after_ms=1041
+round 4: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1082
+round 5: 200 exit_rc=0 rpc_closed_after_ms=964 exit_after_ms=1048
+round 6: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1025
+round 7: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1033
+round 8: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1029
+round 9: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1032
+round 10: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1033
+round 11: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1043
+round 12: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1027
+round 13: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1031
+round 14: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1046
+round 15: 200 exit_rc=0 rpc_closed_after_ms=945 exit_after_ms=1025
+round 16: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1040
+round 17: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1041
+round 18: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1039
+round 19: 200 exit_rc=0 rpc_closed_after_ms=953 exit_after_ms=1031
+round 20: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1031
+round 21: 200 exit_rc=0 rpc_closed_after_ms=948 exit_after_ms=1026
+round 22: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1037
+round 23: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1150
+round 24: 200 exit_rc=0 rpc_closed_after_ms=941 exit_after_ms=1021
+round 25: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1040
+round 26: 200 exit_rc=0 rpc_closed_after_ms=949 exit_after_ms=1029
+round 27: 200 exit_rc=0 rpc_closed_after_ms=958 exit_after_ms=1034
+round 28: 200 exit_rc=0 rpc_closed_after_ms=963 exit_after_ms=1018
+round 29: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1031
+SUMMARY mode=priv daemon=/rt/transmission-daemon rounds=30 ok200=30 lost=0 other=0 rpc_closed_ms_min=941 rpc_closed_ms_max=968 exit_ms_min=1018 exit_ms_max=1150
+
+======== c87-connclose.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=84
+round 1: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=91
+round 2: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=84
+round 3: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=83
+round 4: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=89
+round 5: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=84
+round 6: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=89
+round 7: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=92
+round 8: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=93
+round 9: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=84
+round 10: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=82
+round 11: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=91
+round 12: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=115
+round 13: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=84
+round 14: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=86
+round 15: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=82
+round 16: 200 exit_rc=0 rpc_closed_after_ms=16 exit_after_ms=94
+round 17: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=79
+round 18: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=82
+round 19: 200 exit_rc=0 rpc_closed_after_ms=12 exit_after_ms=89
+round 20: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=89
+round 21: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=85
+round 22: 200 exit_rc=0 rpc_closed_after_ms=13 exit_after_ms=96
+round 23: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=83
+round 24: 200 exit_rc=0 rpc_closed_after_ms=4 exit_after_ms=129
+round 25: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=78
+round 26: 200 exit_rc=0 rpc_closed_after_ms=12 exit_after_ms=87
+round 27: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=87
+round 28: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=92
+round 29: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=94
+round 30: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=87
+round 31: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=84
+round 32: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=87
+round 33: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=88
+round 34: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=88
+round 35: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=82
+round 36: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=88
+round 37: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=84
+round 38: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=90
+round 39: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=84
+SUMMARY mode=priv daemon=/rt/transmission-daemon rounds=40 ok200=40 lost=0 other=0 rpc_closed_ms_min=4 rpc_closed_ms_max=16 exit_ms_min=78 exit_ms_max=129
+round 0: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=91
+round 1: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=80
+round 2: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=92
+round 3: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=83
+round 4: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=85
+round 5: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=87
+round 6: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=85
+round 7: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=91
+round 8: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=86
+round 9: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=82
+round 10: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=67
+round 11: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=88
+round 12: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=93
+round 13: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=86
+round 14: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=82
+round 15: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=79
+round 16: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=84
+round 17: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=78
+round 18: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=89
+round 19: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=86
+round 20: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=78
+round 21: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=88
+round 22: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=82
+round 23: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=89
+round 24: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=87
+round 25: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=78
+round 26: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=80
+round 27: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=93
+round 28: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=85
+round 29: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=95
+round 30: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=81
+round 31: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=84
+round 32: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=83
+round 33: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=88
+round 34: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=78
+round 35: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=84
+round 36: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=83
+round 37: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=82
+round 38: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=94
+round 39: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=85
+SUMMARY mode=none daemon=/rt/transmission-daemon rounds=40 ok200=40 lost=0 other=0 rpc_closed_ms_min=5 rpc_closed_ms_max=9 exit_ms_min=67 exit_ms_max=95
+
+======== pin1-C87.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=78
+round 1: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=77
+round 2: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=75
+round 3: RemoteDisconnected exit_rc=0 rpc_closed_after_ms=1 exit_after_ms=70
+round 4: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=74
+round 5: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=75
+round 6: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=78
+round 7: RemoteDisconnected exit_rc=0 rpc_closed_after_ms=1 exit_after_ms=72
+round 8: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=73
+round 9: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=78
+round 10: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=75
+round 11: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=81
+round 12: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=84
+round 13: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=82
+round 14: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=84
+round 15: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=82
+round 16: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=84
+round 17: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=83
+round 18: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=77
+round 19: RemoteDisconnected exit_rc=0 rpc_closed_after_ms=1 exit_after_ms=70
+SUMMARY mode=none daemon=taskset -c 0 /rt/transmission-daemon rounds=20 ok200=17 lost=3 other=0 rpc_closed_ms_min=1 rpc_closed_ms_max=8 exit_ms_min=70 exit_ms_max=84
+round 0: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=82
+round 1: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=85
+round 2: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=75
+round 3: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=94
+round 4: 200 exit_rc=0 rpc_closed_after_ms=4 exit_after_ms=75
+round 5: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=87
+round 6: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=81
+round 7: 200 exit_rc=0 rpc_closed_after_ms=4 exit_after_ms=90
+round 8: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=94
+round 9: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=87
+round 10: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=85
+round 11: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=77
+round 12: 200 exit_rc=0 rpc_closed_after_ms=4 exit_after_ms=83
+round 13: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=89
+round 14: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=89
+round 15: 200 exit_rc=0 rpc_closed_after_ms=11 exit_after_ms=90
+round 16: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=87
+round 17: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=86
+round 18: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=88
+round 19: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=90
+SUMMARY mode=priv daemon=taskset -c 0 /rt/transmission-daemon rounds=20 ok200=20 lost=0 other=0 rpc_closed_ms_min=4 rpc_closed_ms_max=11 exit_ms_min=75 exit_ms_max=94
+
+======== pin1-base.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=975 exit_after_ms=1056
+round 1: 200 exit_rc=0 rpc_closed_after_ms=965 exit_after_ms=1046
+round 2: 200 exit_rc=0 rpc_closed_after_ms=979 exit_after_ms=1069
+round 3: 200 exit_rc=0 rpc_closed_after_ms=976 exit_after_ms=1054
+round 4: 200 exit_rc=0 rpc_closed_after_ms=970 exit_after_ms=1048
+round 5: 200 exit_rc=0 rpc_closed_after_ms=973 exit_after_ms=1043
+round 6: 200 exit_rc=0 rpc_closed_after_ms=963 exit_after_ms=1032
+round 7: 200 exit_rc=0 rpc_closed_after_ms=964 exit_after_ms=1032
+round 8: 200 exit_rc=0 rpc_closed_after_ms=964 exit_after_ms=1052
+round 9: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1031
+round 10: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1031
+round 11: 200 exit_rc=0 rpc_closed_after_ms=967 exit_after_ms=1057
+round 12: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1028
+round 13: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1023
+round 14: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1028
+round 15: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1033
+round 16: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1024
+round 17: 200 exit_rc=0 rpc_closed_after_ms=1044 exit_after_ms=1109
+round 18: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1028
+round 19: 200 exit_rc=0 rpc_closed_after_ms=967 exit_after_ms=1037
+SUMMARY mode=none daemon=taskset -c 0 /rt/transmission-daemon rounds=20 ok200=20 lost=0 other=0 rpc_closed_ms_min=954 rpc_closed_ms_max=1044 exit_ms_min=1023 exit_ms_max=1109
+round 0: 200 exit_rc=0 rpc_closed_after_ms=958 exit_after_ms=1029
+round 1: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1040
+round 2: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1038
+round 3: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1050
+round 4: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1022
+round 5: 200 exit_rc=0 rpc_closed_after_ms=948 exit_after_ms=1025
+round 6: 200 exit_rc=0 rpc_closed_after_ms=958 exit_after_ms=1030
+round 7: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1038
+round 8: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1021
+round 9: 200 exit_rc=0 rpc_closed_after_ms=944 exit_after_ms=1026
+round 10: 200 exit_rc=0 rpc_closed_after_ms=1005 exit_after_ms=1081
+round 11: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1036
+round 12: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1047
+round 13: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1034
+round 14: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1035
+round 15: 200 exit_rc=0 rpc_closed_after_ms=958 exit_after_ms=1032
+round 16: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1032
+round 17: 200 exit_rc=0 rpc_closed_after_ms=947 exit_after_ms=1029
+round 18: 200 exit_rc=0 rpc_closed_after_ms=950 exit_after_ms=1023
+round 19: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1030
+SUMMARY mode=priv daemon=taskset -c 0 /rt/transmission-daemon rounds=20 ok200=20 lost=0 other=0 rpc_closed_ms_min=944 rpc_closed_ms_max=1005 exit_ms_min=1021 exit_ms_max=1081
+
+======== pin1-fixA.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=965 exit_after_ms=1038
+round 1: 200 exit_rc=0 rpc_closed_after_ms=966 exit_after_ms=1046
+round 2: 200 exit_rc=0 rpc_closed_after_ms=980 exit_after_ms=1052
+round 3: 200 exit_rc=0 rpc_closed_after_ms=971 exit_after_ms=1040
+round 4: 200 exit_rc=0 rpc_closed_after_ms=973 exit_after_ms=1046
+round 5: 200 exit_rc=0 rpc_closed_after_ms=970 exit_after_ms=1047
+round 6: 200 exit_rc=0 rpc_closed_after_ms=964 exit_after_ms=1042
+round 7: 200 exit_rc=0 rpc_closed_after_ms=973 exit_after_ms=1053
+round 8: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1042
+round 9: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1038
+round 10: 200 exit_rc=0 rpc_closed_after_ms=950 exit_after_ms=1033
+round 11: 200 exit_rc=0 rpc_closed_after_ms=964 exit_after_ms=1033
+round 12: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1034
+round 13: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1033
+round 14: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1031
+round 15: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1041
+round 16: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1026
+round 17: 200 exit_rc=0 rpc_closed_after_ms=958 exit_after_ms=1036
+round 18: 200 exit_rc=0 rpc_closed_after_ms=960 exit_after_ms=1038
+round 19: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1038
+round 20: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1027
+round 21: 200 exit_rc=0 rpc_closed_after_ms=973 exit_after_ms=1048
+round 22: 200 exit_rc=0 rpc_closed_after_ms=971 exit_after_ms=1043
+round 23: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1040
+round 24: 200 exit_rc=0 rpc_closed_after_ms=971 exit_after_ms=1054
+round 25: 200 exit_rc=0 rpc_closed_after_ms=967 exit_after_ms=1051
+round 26: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1044
+round 27: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1049
+round 28: 200 exit_rc=0 rpc_closed_after_ms=972 exit_after_ms=1053
+round 29: 200 exit_rc=0 rpc_closed_after_ms=964 exit_after_ms=1037
+round 30: 200 exit_rc=0 rpc_closed_after_ms=969 exit_after_ms=1052
+round 31: 200 exit_rc=0 rpc_closed_after_ms=961 exit_after_ms=1037
+round 32: 200 exit_rc=0 rpc_closed_after_ms=959 exit_after_ms=1039
+round 33: 200 exit_rc=0 rpc_closed_after_ms=956 exit_after_ms=1030
+round 34: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1031
+round 35: 200 exit_rc=0 rpc_closed_after_ms=953 exit_after_ms=1029
+round 36: 200 exit_rc=0 rpc_closed_after_ms=982 exit_after_ms=1066
+round 37: 200 exit_rc=0 rpc_closed_after_ms=966 exit_after_ms=1041
+round 38: 200 exit_rc=0 rpc_closed_after_ms=968 exit_after_ms=1048
+round 39: 200 exit_rc=0 rpc_closed_after_ms=972 exit_after_ms=1047
+SUMMARY mode=none daemon=taskset -c 0 /rt/transmission-daemon rounds=40 ok200=40 lost=0 other=0 rpc_closed_ms_min=950 rpc_closed_ms_max=982 exit_ms_min=1026 exit_ms_max=1066
+round 0: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1026
+round 1: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1018
+round 2: 200 exit_rc=0 rpc_closed_after_ms=945 exit_after_ms=1029
+round 3: 200 exit_rc=0 rpc_closed_after_ms=953 exit_after_ms=1024
+round 4: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1023
+round 5: 200 exit_rc=0 rpc_closed_after_ms=952 exit_after_ms=1022
+round 6: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1030
+round 7: 200 exit_rc=0 rpc_closed_after_ms=950 exit_after_ms=1029
+round 8: 200 exit_rc=0 rpc_closed_after_ms=951 exit_after_ms=1026
+round 9: 200 exit_rc=0 rpc_closed_after_ms=944 exit_after_ms=1023
+round 10: 200 exit_rc=0 rpc_closed_after_ms=950 exit_after_ms=1084
+round 11: 200 exit_rc=0 rpc_closed_after_ms=949 exit_after_ms=1019
+round 12: 200 exit_rc=0 rpc_closed_after_ms=947 exit_after_ms=1020
+round 13: 200 exit_rc=0 rpc_closed_after_ms=944 exit_after_ms=1020
+round 14: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1036
+round 15: 200 exit_rc=0 rpc_closed_after_ms=955 exit_after_ms=1020
+round 16: 200 exit_rc=0 rpc_closed_after_ms=954 exit_after_ms=1029
+round 17: 200 exit_rc=0 rpc_closed_after_ms=962 exit_after_ms=1040
+round 18: 200 exit_rc=0 rpc_closed_after_ms=957 exit_after_ms=1036
+round 19: 200 exit_rc=0 rpc_closed_after_ms=947 exit_after_ms=1026
+SUMMARY mode=priv daemon=taskset -c 0 /rt/transmission-daemon rounds=20 ok200=20 lost=0 other=0 rpc_closed_ms_min=944 rpc_closed_ms_max=962 exit_ms_min=1018 exit_ms_max=1084
+
+======== pin1-c87-40.log
+round 0: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=76
+round 1: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=79
+round 2: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=81
+round 3: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=86
+round 4: 200 exit_rc=0 rpc_closed_after_ms=10 exit_after_ms=80
+round 5: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=79
+round 6: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=92
+round 7: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=88
+round 8: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=93
+round 9: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=94
+round 10: 200 exit_rc=0 rpc_closed_after_ms=9 exit_after_ms=84
+round 11: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=87
+round 12: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=78
+round 13: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=78
+round 14: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=81
+round 15: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=77
+round 16: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=77
+round 17: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=83
+round 18: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=81
+round 19: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=83
+round 20: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=75
+round 21: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=80
+round 22: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=76
+round 23: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=71
+round 24: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=74
+round 25: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=78
+round 26: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=76
+round 27: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=76
+round 28: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=75
+round 29: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=77
+round 30: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=87
+round 31: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=79
+round 32: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=81
+round 33: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=78
+round 34: 200 exit_rc=0 rpc_closed_after_ms=6 exit_after_ms=82
+round 35: 200 exit_rc=0 rpc_closed_after_ms=5 exit_after_ms=77
+round 36: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=86
+round 37: 200 exit_rc=0 rpc_closed_after_ms=8 exit_after_ms=79
+round 38: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=88
+round 39: 200 exit_rc=0 rpc_closed_after_ms=7 exit_after_ms=80
+SUMMARY mode=none daemon=taskset -c 0 /rt/transmission-daemon rounds=40 ok200=40 lost=0 other=0 rpc_closed_ms_min=5 rpc_closed_ms_max=10 exit_ms_min=71 exit_ms_max=94
+
+======== fixA-prototype.diff
+diff --git a/crates/daemon/src/daemon.rs b/crates/daemon/src/daemon.rs
+index f5734d43..545e2869 100644
+--- a/crates/daemon/src/daemon.rs
++++ b/crates/daemon/src/daemon.rs
+@@ -630,13 +630,17 @@ fn apply_option(map: &mut tr_variant__Map, c: i32, optsv: &[u8]) -> bool {
+ /// Called by libevent once a second.
+ // SAFETY: libevent calls this with the arg registered in start(): the DaemonRt in its stable Box, which outlives the event.
+ unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
+-    (*(arg as *const DaemonRt)).periodic_update();
++    let rt = &*(arg as *const DaemonRt);
++    rt.periodic_update();
++    if rt.stop.requested.load(Ordering::Acquire) {
++        rt.stop.request();
++    }
+ }
+ 
+ fn on_rpc_callback(_session: *mut tr_session, r#type: tr_rpc_callback_type, _tor: *mut tr_torrent, arg: *mut c_void) -> tr_rpc_callback_status {
+     if r#type == TR_RPC_SESSION_CLOSE {
+         // SAFETY: arg is the StopHandle given as RPC user data (set_rpc_callback); it is a field of the DaemonRt in its stable Box, which outlives the session thread (joined in tr_sessionClose). StopHandle is Sync.
+-        unsafe { &*(arg as *const StopHandle) }.request();
++        unsafe { &*(arg as *const StopHandle) }.requested.store(true, Ordering::Release);
+     }
+     TR_RPC_OK
+ }
+
+======== close_repro.py (final version; c87.log, ref.log ran an earlier version without the rpc_closed timing; Connection: close added from c87-connclose.log on)
+#!/usr/bin/env python3
+# session_close reply repro: N rounds of (fresh config, start daemon, [torrent_add priv], session_close),
+# counting HTTP 200 replies vs connection closed without response. Runs inside the Linux container.
+import http.client, json, os, shutil, subprocess, sys, time
+
+daemon, settings, mode, n = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+torrent = "/data/torrents/priv.torrent"
+
+
+def post(body, sid=None, timeout=10):
+    c = http.client.HTTPConnection("127.0.0.1", 9091, timeout=timeout)
+    h = {"Content-Type": "application/json", "Connection": "close"}
+    if sid:
+        h["X-Transmission-Session-Id"] = sid
+    c.request("POST", "/transmission/rpc", json.dumps(body), h)
+    r = c.getresponse()
+    data = r.read()
+    sid2 = r.getheader("X-Transmission-Session-Id")
+    c.close()
+    return r.status, data, sid2
+
+
+def rpc(body):
+    st, data, sid = post(body)
+    if st == 409:
+        st, data, _ = post(body, sid)
+    return st, data
+
+
+ok = lost = other = 0
+exit_ms = []
+closed_ms = []
+for i in range(n):
+    cfg = f"/tmp/cfg{i}"
+    shutil.rmtree(cfg, ignore_errors=True)
+    os.makedirs(cfg)
+    os.makedirs("/dl", exist_ok=True)
+    shutil.copy(settings, cfg + "/settings.json")
+    p = subprocess.Popen(daemon.split() + ["-f", "-g", cfg], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(200):
+        try:
+            rpc({"jsonrpc": "2.0", "method": "session_get", "id": 1})
+            break
+        except Exception:
+            time.sleep(0.05)
+    if mode == "priv":
+        rpc({"jsonrpc": "2.0", "method": "torrent_add", "params": {"filename": torrent, "download_dir": "/dl"}, "id": 2})
+        time.sleep(1.0)
+    t0 = time.monotonic()
+    try:
+        st, data = rpc({"jsonrpc": "2.0", "method": "session_close", "id": 3})
+        if st == 200:
+            ok += 1
+            res = "200"
+        else:
+            other += 1
+            res = str(st)
+    except Exception as e:
+        lost += 1
+        res = type(e).__name__
+    import socket
+    refused_ms = None
+    while time.monotonic() - t0 < 30:
+        try:
+            socket.create_connection(("127.0.0.1", 9091), timeout=1).close()
+            time.sleep(0.005)
+        except OSError:
+            refused_ms = int((time.monotonic() - t0) * 1000)
+            break
+    try:
+        rc = p.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        rc = "timeout"
+    ms = int((time.monotonic() - t0) * 1000)
+    exit_ms.append(ms)
+    print(f"round {i}: {res} exit_rc={rc} rpc_closed_after_ms={refused_ms} exit_after_ms={ms}", flush=True)
+    closed_ms.append(refused_ms)
+print(f"SUMMARY mode={mode} daemon={daemon} rounds={n} ok200={ok} lost={lost} other={other} "
+      f"rpc_closed_ms_min={min(closed_ms)} rpc_closed_ms_max={max(closed_ms)} exit_ms_min={min(exit_ms)} exit_ms_max={max(exit_ms)}", flush=True)
