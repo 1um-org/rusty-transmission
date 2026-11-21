@@ -186,7 +186,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Proposed fix: arm the io from the loop thread (move the `set_callbacks` / arm of `startHandshake` into `run_in_session_thread`); the test lines change, so the change is its own unit with its reason per changed line (test-wide unit, not RW-31c).
 - Link: UB-peer_io-002.
 - Scheduled: with the test-wide units, not in cell B94.
-- Status: open.
+- Status: done on B95-H32, lands with B95 (D-10230; record docs/audit/batches/B95/HK-32.md).
 
 ### HK-31 C87 daemon-loop failure "RPC server did not answer within 30 s" (OWNER D-19047)
 - What: pre-fix C87 daemon-loop failure "RPC server did not answer within 30 s" (`ci-logs/hang-C87g-daemon-fail-parallel-29.log` on branch C87g). Suspected cause: the test helper `free_port()` releases the port before the daemon binds it; another process takes it; the RPC bind retries at +5/+15/+30 s (`rpc_server.rs` ~1984-1988, 2244-2252, debug log only).
