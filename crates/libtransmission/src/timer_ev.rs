@@ -518,6 +518,7 @@ fn ev_ctl(ev: &AtomicPtr<event>, add: Option<Option<libc::timeval>>) -> i32 {
 }
 
 type SourceCb = Arc<Mutex<Box<dyn FnMut(i32) + Send>>>;
+// [deviation: timer_ev.007]
 // RW-31c W3: the two kinds of socket source. `Fd` (FdWatch): persistent READ, registered at add and re-registered READABLE
 // after each callback. `Io` (IoWatch): one-shot READ and WRITE per direction, registered only while a direction is armed
 // (libevent's two non-persistent events on one fd; epoll refuses a second registration of the fd).
@@ -903,6 +904,8 @@ impl Bridge {
             }
             ready
         };
+        // [deviation: timer_ev.008] the ready sockets of one poll are served in epoll's report order (all kinds: FdWatch
+        // and IoWatch sources), not in libevent's active-queue order
         for (token, r, w) in ready {
             let (fd, cb) = {
                 let mut st = lk(&self.state);

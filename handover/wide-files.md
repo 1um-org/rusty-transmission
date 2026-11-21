@@ -332,5 +332,14 @@ Stage W2 (session.rs BoundSocket on the mio bridge; D-10022), line numbers of 2c
 - DEVIATIONS.md — session.612, CORRECTION session.563 (locator 4493 -> 4563)
 - docs/audit/batches/B94/W2-tests-old-code.log, W2-tests-new-code.log
 Not touched in W2: timer_ev.rs, net.rs, peer_io.rs, Cargo.toml, vendor/.
-W3 (peer_io.rs, timer_ev.rs 476-865) per design sec. 3.7; not started.
+Stage W3 (tr_peerIo read/write readiness on the mio bridge; design r4; D-10030), line numbers of 2c048030 (track A holds the rest of peer_io.rs, D-647; :943-947 untouched):
+- crates/libtransmission/src/timer_ev.rs — bridge section :476-865 and the new IoWatch after FdWatch (step 2: SourceKind Fd/Io, add_io, set_armed, sync_io, remove_io, run_io, (token, r, w) readiness, Fd-only re-register, cfg(test) io pause hook); anchors timer_ev.007, timer_ev.008
+- crates/libtransmission/src/peer_io.rs — fields :730-731; new :893, :895, :912-913; create :956-957 (OWNER ruling: WeakPtr before set_socket); set_socket :1143-1152 (+ io_closure_call, cfg(test) branch counters and io_watch_for_test after it); close :1181-1185; did_write_wrapper comment :1271; event_write_cb :1400-1403; try_read comment :1602; event_read_cb :1642-1648; event_enable/disable/poll_event :1684-1779
+- crates/libtransmission/src/tests/rw31c_peer_io.rs — new (10 goldens, step 1; + 2 new-code-only tests)
+- crates/libtransmission/src/tests/rw31c_bridge_io.rs — new (5 tests, step 2)
+- crates/libtransmission/src/tests/mod.rs — two lines (`pub mod rw31c_bridge_io;`, `pub mod rw31c_peer_io;`)
+- DEVIATIONS.md — peer_io.123-.128, WITHDRAWN peer_io.112, timer_ev.007 (io sources), timer_ev.008 (shared socket-order row), CORRECTION session.612 (points to timer_ev.008)
+- UPSTREAM_BUGS.md — UB-peer_io-002
+- docs/audit/batches/B94/W3-tests-old-code.log, W3-tests-new-code.log, W3-asan.log
+Not touched in W3: peer_io.rs outside the ranges above, session.rs, net.rs, handshake.rs, existing tests, Cargo.toml, vendor/.
 Re-checked with `scripts/dev.sh cargo clippy --workspace --all-targets -- -D warnings`: rc 0.

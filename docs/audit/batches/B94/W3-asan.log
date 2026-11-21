@@ -1,0 +1,24 @@
+# B94 RW-31c W3: filtered ASan in the Linux container, commit f8f65fe9: scripts/asan.sh test tests::rw31c_peer_io tests::rw31c_bridge_io (includes the two 1000-iteration cross-thread tests); script rc 0; load at start 18.29
+=== asan test 2026-11-21T14:52:01Z: 2 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::rw31c_bridge_io	rc=0	clean	5 passed; 0 failed; 0 ignored (1 result lines)
+tests::rw31c_peer_io	rc=1	LEAK-EXIT+LEAK(harness,harness-test:140)	12 passed; 0 failed; 0 ignored (1 result lines)
+test-tests__rw31c_bridge_io.txt:test tests::rw31c_bridge_io::rw31c_bridge_io_remove_in_own_callback_does_not_wait ... ok
+test-tests__rw31c_bridge_io.txt:test tests::rw31c_bridge_io::rw31c_bridge_io_last_fdwatch_dropped_io_still_fires ... ok
+test-tests__rw31c_bridge_io.txt:test tests::rw31c_bridge_io::rw31c_bridge_io_cross_thread_remove_waits_for_lock_free_closure ... ok
+test-tests__rw31c_bridge_io.txt:test tests::rw31c_bridge_io::rw31c_bridge_io_cross_thread_remove_waits_for_running_callback ... ok
+test-tests__rw31c_bridge_io.txt:test tests::rw31c_bridge_io::rw31c_bridge_io_set_armed_register_modify_deregister ... ok
+test-tests__rw31c_bridge_io.txt:test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1729 filtered out; finished in 0.51s
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_more_ready_than_initial_nevent ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_read_is_one_shot_until_reenabled ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_disabled_in_read_cb_does_not_fire ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_drop_in_closure_on_loop_thread ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_reconnect_inside_read_cb ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_fd_number_reused_after_close ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_freed_in_read_cb_skips_write_cb ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_cross_thread_drop_read_armed_peer_closes ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_both_ready_later_armed_runs_first ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_is_one_shot_until_reenabled ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_only_armed_sees_reset_and_refused_connect ... ok
+test-tests__rw31c_peer_io.txt:test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_cross_thread_drop_with_callbacks_set_no_deadlock ... ok
+test-tests__rw31c_peer_io.txt:test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1722 filtered out; finished in 9.42s
+# verdict: pass (LEAK-EXIT with only the accepted harness / harness-test classes: the tests' leaked Rec records, Rec::new is Box::leak by design); no AddressSanitizer error
