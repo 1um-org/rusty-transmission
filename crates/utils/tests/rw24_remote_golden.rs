@@ -120,6 +120,31 @@ fn check(name: &str, args: &[&str]) {
 
 // `challenge`: the stub answers 401 + WWW-Authenticate until the request carries an Authorization header.
 // `refused`: nothing listens on the port (the stub's port is closed again before the run).
+// Replace the port only where it is a port: after the host `127.0.0.1:` (HK-33). A plain
+// replace of the digits also hit data such as the hashString "abcdef0123456789" with port 3456.
+fn norm_port(s: &str, port: u16) -> String {
+    s.replace(&format!("127.0.0.1:{port}"), "127.0.0.1:PORT")
+}
+
+#[test]
+fn norm_port_only_in_port_context() {
+    assert_eq!(
+        norm_port("\"hashString\": \"abcdef0123456789\"", 3456),
+        "\"hashString\": \"abcdef0123456789\""
+    );
+    assert_eq!(
+        norm_port(
+            "http://127.0.0.1:3456/transmission/rpc/ 3456 abcdef0123456789",
+            3456
+        ),
+        "http://127.0.0.1:PORT/transmission/rpc/ 3456 abcdef0123456789"
+    );
+    assert_eq!(
+        norm_port("Host: 127.0.0.1:3456", 3456),
+        "Host: 127.0.0.1:PORT"
+    );
+}
+
 fn check_with(name: &str, args: &[&str], challenge: bool, refused: bool) {
     let stub = start_stub(challenge);
     let port = if refused {
@@ -140,8 +165,8 @@ fn check_with(name: &str, args: &[&str], challenge: bool, refused: bool) {
         "args: {}\nexit: {}\n--- stdout\n{}--- stderr\n{}--- requests\n{}",
         args.join(" "),
         out.status.code().unwrap_or(-1),
-        String::from_utf8_lossy(&out.stdout).replace(&port.to_string(), "PORT"),
-        String::from_utf8_lossy(&out.stderr).replace(&port.to_string(), "PORT"),
+        norm_port(&String::from_utf8_lossy(&out.stdout), port),
+        norm_port(&String::from_utf8_lossy(&out.stderr), port),
         stub.log.lock().unwrap().concat()
     );
     let p = golden_path(name);
