@@ -18,7 +18,7 @@ fn mt19937_cc_10000th_value() {
     for _ in 0..9999 {
         a.operator_call();
     }
-//|   VERIFY( a() == 4123659995ul );
+    //|   VERIFY( a() == 4123659995ul );
     assert_eq!(a.operator_call(), 4123659995u32);
 }
 
@@ -100,14 +100,19 @@ fn values_cc_style_all_sizes_a0() {
         );
         let mut eng = std_mt19937::new(5489);
         test_discrete_dist(
-            || uniform_int_below::<u64, u128>(b as u64, || std_uniform_int_distribution_ull(&mut eng)) as usize,
+            || {
+                uniform_int_below::<u64, u128>(b as u64, || {
+                    std_uniform_int_distribution_ull(&mut eng)
+                }) as usize
+            },
             |n| uniform_int_pdf(n, 0, b as i64),
         );
         let mut eng = std_mt19937::new(5489);
         test_discrete_dist(
             || {
-                uniform_int_below::<usize, u128>(b as usize, || std_uniform_int_distribution_ull(&mut eng) as usize)
-                    as usize
+                uniform_int_below::<usize, u128>(b as usize, || {
+                    std_uniform_int_distribution_ull(&mut eng) as usize
+                }) as usize
             },
             |n| uniform_int_pdf(n, 0, b as i64),
         );
@@ -121,7 +126,7 @@ macro_rules! range_test {
         #[test]
         fn $name() {
             let mut eng = std_mt19937::new(5489);
-            let mut draw = $draw(&mut eng);
+            let mut draw = || ($draw)(&mut eng);
             let max = <$T>::MAX;
             for b in [0 as $T, 1, 2, 3, 100 as $T, max / 2, max - 1, max] {
                 let mut seen_hi = false;
@@ -142,11 +147,20 @@ macro_rules! range_test {
         }
     };
 }
-range_test!(range_u8, u8, u16, |e: &mut std_mt19937| move || e.operator_call() as u8);
-range_test!(range_u16, u16, u32, |e: &mut std_mt19937| move || e.operator_call() as u16);
-range_test!(range_u32, u32, u64, |e: &mut std_mt19937| move || e.operator_call());
-range_test!(range_u64, u64, u128, |e: &mut std_mt19937| move || std_uniform_int_distribution_ull(e));
-range_test!(range_usize, usize, u128, |e: &mut std_mt19937| move || std_uniform_int_distribution_ull(e) as usize);
+range_test!(range_u8, u8, u16, |e: &mut std_mt19937| e.operator_call()
+    as u8);
+range_test!(range_u16, u16, u32, |e: &mut std_mt19937| e.operator_call()
+    as u16);
+range_test!(range_u32, u32, u64, |e: &mut std_mt19937| e.operator_call());
+range_test!(range_u64, u64, u128, |e: &mut std_mt19937| {
+    std_uniform_int_distribution_ull(e)
+});
+range_test!(
+    range_usize,
+    usize,
+    u128,
+    |e: &mut std_mt19937| std_uniform_int_distribution_ull(e) as usize
+);
 
 // std_uniform_int_distribution_ull: range is all of u64, nothing beyond the type to check; both words
 // contribute (high word first), checked for the 64-bit spread.
@@ -180,14 +194,14 @@ fn shuffle_1_cc_permutation() {
         let mut v2 = vref.clone();
         shuffle(&mut v1, &mut g1);
         shuffle(&mut v2, &mut g2);
-//|       if (size >= 10) { VERIFY( !std::equal(v1.begin(), v1.end(), vref.begin()) );
-//|         VERIFY( !std::equal(v2...vref...) );  VERIFY( !std::equal(v1.begin(), v1.end(), v2.begin()) ); }
+        //|       if (size >= 10) { VERIFY( !std::equal(v1.begin(), v1.end(), vref.begin()) );
+        //|         VERIFY( !std::equal(v2...vref...) );  VERIFY( !std::equal(v1.begin(), v1.end(), v2.begin()) ); }
         if size >= 10 {
             assert_ne!(v1, vref);
             assert_ne!(v2, vref);
             assert_ne!(v1, v2);
         }
-//|       for each ind: find vref[ind] in v1 and v2 (VERIFY found), erase it;  VERIFY( v1.empty() ); VERIFY( v2.empty() );
+        //|       for each ind: find vref[ind] in v1 and v2 (VERIFY found), erase it;  VERIFY( v1.empty() ); VERIFY( v2.empty() );
         for x in &vref {
             let p1 = v1.iter().position(|y| y == x);
             let p2 = v2.iter().position(|y| y == x);

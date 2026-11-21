@@ -42,4 +42,4 @@
 - mt19937_64, minstd_rand0, minstd_rand, ranlux24 etc. and other distributions: not provided.
 
 ## Counts and changes
-Test run pending (slot busy at commit time; the COORD re-dispatches the cargo run). random.rs unchanged.
+Test run: `cargo test -p libtransmission --lib shim::random`: test result: ok. 11 passed; 0 failed; 0 ignored (incl. existing matches_libstdcxx). Clippy -D warnings clean; fmt --check clean. Only change to random_libtests.rs: range_test! macro closure lifetime fix (draw closure built inside the macro) plus rustfmt; no input or expected value changed. random.rs unchanged.
