@@ -1,0 +1,5 @@
+HK-29 reproduction, scratch worktree B86-H29x at 18dc8d67, 2026-11-21. Target dir: <worktree>/target/linux (bind mount /w/target/linux); asan: /w/target/linux-asan.
+try 1 (cold target, 2 at once): scripts/dev.sh cargo build --workspace --all-targets x2   rc 0 / 0, 74 s. No rcgu/could not compile. "Blocking waiting for file lock on build directory" printed by run 2 (flock works).
+try 2 (target deleted, 2 different cmds at once): cargo build --workspace --all-targets  +  cargo test --workspace --no-run   rc 0 / 0, 78 s. Run 2 printed "Blocking waiting for file lock on build directory".
+try 3 (asan, target deleted): 2x scripts/dev.sh env CARGO_TARGET_DIR=/w/target/linux-asan RUSTFLAGS=-Zsanitizer=address ... CFLAGS=-fsanitize=address ... cargo +$NIGHTLY build --target aarch64-unknown-linux-gnu -p daemon -p utils -p libtransmission --bins   rc 0 / 0, 45 s. Both printed "Blocking waiting for file lock on package cache"; one printed "...on build directory".
+Result: not shown in 3 tries.
