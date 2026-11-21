@@ -325,5 +325,12 @@ Stage W1 (watchdir on the mio bridge; inotify on libc; no Cargo or vendor change
 - DEVIATIONS.md — watchdir_inotify.011-.014
 - docs/audit/batches/B94/* — design, test logs
 Not touched in W1: watchdir.rs, watchdir_base.rs, timer_ev.rs (the bridge is used as it is), Cargo.toml, vendor/.
-W2 (session.rs BoundSocket) and W3 (peer_io.rs, timer_ev.rs 476-865) per design sec. 2.6 and 3.7; not started.
+Stage W2 (session.rs BoundSocket on the mio bridge; D-10022), line numbers of 2c048030 (track A holds the rest of session.rs, D-647):
+- crates/libtransmission/src/session.rs — onCanRead :199-208, struct :219-225 (+1 line), new :4532-4582, Drop :4584-4602; :3705-3706 and the caller :5385 unchanged
+- crates/libtransmission/src/tests/rw31c_listener.rs — new (5 tests)
+- crates/libtransmission/src/tests/mod.rs — one line (`pub mod rw31c_listener;`)
+- DEVIATIONS.md — session.612, CORRECTION session.563 (locator 4493 -> 4563)
+- docs/audit/batches/B94/W2-tests-old-code.log, W2-tests-new-code.log
+Not touched in W2: timer_ev.rs, net.rs, peer_io.rs, Cargo.toml, vendor/.
+W3 (peer_io.rs, timer_ev.rs 476-865) per design sec. 3.7; not started.
 Re-checked with `scripts/dev.sh cargo clippy --workspace --all-targets -- -D warnings`: rc 0.

@@ -197,12 +197,12 @@ pub type tr_session__BoundSocket__IncomingCallback = fn(tr_socket_t, *mut c_void
 //|         static void onCanRead(evutil_socket_t fd, short /*what*/, void* vself)
 //|         {
 impl tr_session__BoundSocket {
-    pub extern "C" fn onCanRead(fd: tr_socket_t, _what: i16, vself: *mut c_void) {
+    // [deviation: session.612] called by the FdWatch closure with cb_ and cb_data_ (copied into it) instead of the BoundSocket and `what`
+    pub fn onCanRead(fd: tr_socket_t, cb: tr_session__BoundSocket__IncomingCallback, cb_data: usize) {
 //|             auto* const self = static_cast<BoundSocket*>(vself);
-        let self_ = vself as *mut tr_session__BoundSocket;
+        // [deviation: session.612] no BoundSocket is reached: the callback and its data are the arguments
 //|             self->cb_(fd, self->cb_data_);
-        // SAFETY: vself is the BoundSocket passed as cb_data when the event was created; it is live while the event exists (as upstream)
-        unsafe { ((*self_).cb_)(fd, (*self_).cb_data_) };
+        cb(fd, cb_data as *mut c_void);
 //|         }
     }
 }
@@ -221,7 +221,8 @@ pub struct tr_session__BoundSocket {
     pub cb_: tr_session__BoundSocket__IncomingCallback,
     pub cb_data_: *mut c_void,
     pub socket_: tr_socket_t,
-    pub ev_: crate::utils_ev::evhelpers::event_unique_ptr,
+    // [deviation: session.612] the listener event is a watch on the base's mio bridge (None: not registered)
+    pub ev_: Option<crate::timer_ev::FdWatch>,
 }
 //|
 //|     class AltSpeedMediator final : public tr_session_alt_speeds::Mediator
@@ -4534,35 +4535,18 @@ impl tr_session__BoundSocket {
     /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
     // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
     pub unsafe fn new(evbase: *mut tr_libevent_sys::event_base, addr: &tr_address, port: tr_port, cb: tr_session__BoundSocket__IncomingCallback, cb_data: *mut c_void) -> Box<Self> {
-        // SAFETY: this_ptr is freshly allocated and is not shared until it is turned back into a Box at the end.
-        let this_ptr: *mut tr_session__BoundSocket = Box::into_raw(Box::new(tr_session__BoundSocket {
+        let mut this = Box::new(tr_session__BoundSocket {
             cb_: cb,
             cb_data_: cb_data,
             socket_: tr_netBindTCP(addr, port, false),
-            ev_: crate::utils_ev::evhelpers::event_unique_ptr::default(),
-        }));
-        // SAFETY: this_ptr is live and the event keeps it as its callback argument, as upstream.
-        unsafe {
-            (*this_ptr).ev_ = crate::utils_ev::evhelpers::event_unique_ptr::new(tr_libevent_sys::event_new(
-                evbase,
-                (*this_ptr).socket_,
-                (tr_libevent_sys::EV_READ | tr_libevent_sys::EV_PERSIST) as i16,
-                Some(tr_session__BoundSocket::onCanRead),
-                this_ptr as *mut c_void,
-            ));
-            // [deviation: session.563] a null event (event_new out of memory) gives the inert BoundSocket, as for an invalid socket; upstream passes it to event_add(NULL). this_ptr is taken back exactly once on this return.
-            if (*this_ptr).ev_.get().is_null() {
-                tr_logAddError!(bformat!("Couldn't create the listening event for port {}", port.host()));
-                return Box::from_raw(this_ptr);
-            }
-        }
+            // [deviation: session.612] the event_new line: no watch yet; it is registered at the event_add line below (the closure does not hold `this`)
+            ev_: None,
+        });
 //|     if (!is_valid_socket(socket_))
 //|     {
-        // SAFETY: this_ptr is live and is only read here, before it is handed back.
-        if !is_valid_socket(unsafe { (*this_ptr).socket_ }) {
+        if !is_valid_socket(this.socket_) {
 //|         return;
-            // SAFETY: this_ptr came from Box::into_raw above and is taken back exactly once here.
-            return unsafe { Box::from_raw(this_ptr) };
+            return this;
 //|     }
         }
 //|
@@ -4573,11 +4557,15 @@ impl tr_session__BoundSocket {
         // [deviation: session.251]
         tr_logAddInfo!(shim::fmt_runtime(__!(b"Listening to incoming peer connections on {hostport}"), &[("hostport", &shim::B(&tr_socket_address::display_name(addr, port)))]));
 //|     event_add(ev_.get(), nullptr);
-        // SAFETY: the event was created above and stays live until this BoundSocket drops it, as upstream.
-        unsafe { tr_libevent_sys::event_add((*this_ptr).ev_.get(), std::ptr::null()) };
+        // [deviation: session.612] one FdWatch (persistent READ on the base's mio bridge) replaces event_new and event_add; it lives until this BoundSocket drops it
+        let (cb, cb_data) = (this.cb_, this.cb_data_ as usize);
+        this.ev_ = crate::timer_ev::FdWatch::new(evbase, this.socket_, Box::new(move |fd| tr_session__BoundSocket::onCanRead(fd, cb, cb_data)));
+        // [deviation: session.563] a failed registration (null base, or epoll refused the socket) logs an error and gives the inert BoundSocket (socket bound, no callback); upstream never checks the event
+        if this.ev_.is_none() {
+            tr_logAddError!(bformat!("Couldn't create the listening event for port {}", port.host()));
+        }
 //| }
-        // SAFETY: this_ptr came from Box::into_raw above and is taken back exactly once here.
-        unsafe { Box::from_raw(this_ptr) }
+        this
     }
 }
 //|
@@ -4586,7 +4574,8 @@ impl tr_session__BoundSocket {
 impl Drop for tr_session__BoundSocket {
     fn drop(&mut self) {
 //|     ev_.reset();
-        self.ev_.clear();
+        // [deviation: session.612] dropping the FdWatch deregisters the socket from the bridge, before it is closed below; no callback runs after it
+        self.ev_ = None;
 //|
 //|     if (is_valid_socket(socket_))
 //|     {
