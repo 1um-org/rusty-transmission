@@ -263,6 +263,7 @@ fn uns07r_set_queue_position_marks_other_torrent_changed() {
         Some(false),
         "the second torrent is quiet before the move"
     );
+    // SAFETY: as above
     let after = on_session(fx.session, move || unsafe {
         let tor = &mut *(a as *mut tr_torrent);
         let pos = tor.queue_position();
