@@ -304,7 +304,7 @@ MockTimerMaker wraps its EvTimerMaker. The stage proceeds.
 What changed (files exactly the S5 list; `cargo check --workspace --tests` forced no other file):
 - timer.rs: `TimerMaker::create`, `create__2`, `create__3` take `&self`. timer_ev.rs: the trait impl and the inherent
   `EvTimerMaker::create` take `&self`.
-- session.rs: `tr_session::timerMaker(&self) -> &dyn TimerMaker` (`as_deref()`); the five session mediators' inherent
+- session.rs: `tr_session::timerMaker(&self) -> &dyn TimerMaker` (`as_deref()`); the four session mediators' inherent
   `timer_maker`/`timerMaker` and their trait impls take `&self` and return `&dyn TimerMaker` (lines 391, 431, 490, 537,
   712, 748, 823, 847). The callers `(*this).timerMaker().create__2(..)` (:6716, :8359-8363) compile unchanged.
 - Mediator traits: handshake.rs:54, tr_lpd.rs:108, ip_cache.rs:90, port_forwarding.rs:63, tr_dht.rs:259 ->
@@ -510,3 +510,7 @@ D-685: nothing moved or merged. RW-19 final (S0-S7) from the post-B83 base 1228 
 1231 booked; from the pre-B83 base 1238 the booked total is -4 as designed (S0 0, S1 -1, S2 -6, S3 +2, S4 +2, S5 0, S6 -1,
 S7 0), measured -6 (the S3 and S4 merges, review r3 L3). Tests 607: RW-19's own Δt +38 (S0 +28, S2 -1, S4 +7, S6 +4; B83 added
 +6), inside the revised estimate +28..+43 (stage 0 note).
+
+Known stale comments (S5 review LOW-2, LOW-3; both outside RW-19's files, home RW-19b):
+- peer_io.rs:945 SAFETY comment still says `&mut tr_session` ... (`timerMaker`); it is now `&tr_session`. peer_io.rs is outside RW-19's files; home RW-19b.
+- peer_mgr.rs:1566 holds `NonNull<dyn TimerMaker>` made from `cast_mut`; it is only read, never `as_mut`. Note only; home RW-19b.
