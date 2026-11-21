@@ -275,6 +275,7 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - What: replace `signalfd`/`event_new` signal handling; event base guard goes.
 - Where: `crates/daemon/src/daemon.rs`, `daemon_posix.rs`.
 - Medium · GDC smoke (SIGTERM, SIGHUP), daemon tests from RW-25 · RW-31b, RW-25 · y · sonnet · M
+- Status (C87, D-9301/D-9302): done. Signals on signal-hook-mio (main blocks HUP/INT/TERM, parked `tr-signals` thread, daemon mio::Poll); StopHandle = atomic flag + Waker. The daemon libevent base is lock-enabled and stays on libevent; its remaining libevent sites moved to RW-31f.
 
 ### RW-31f flip the driver; drop evthread and `tr-libevent-sys`
 - What: session thread runs `mio::Poll` directly; cross-thread work via std `mpsc` + `mio::Waker` (replaces `event_active`, `session_thread.rs:533`); delete evthread lock callbacks, `shim::Mutex::lock_raw/unlock_raw`, `RecursiveRawGuard` raw parts (`shim/conc.rs:69-91, 296-334, 823-831`); remove `tr-libevent-sys` (no oracle needed: behaviour is gated by GS/GRPC).
