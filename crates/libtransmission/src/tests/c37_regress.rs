@@ -187,11 +187,13 @@ TEST_F!(SessionTest, c37_signal_order_trace, |this| {
         tr_torrent::emit_pending_signals(t);
     }));
     steps(Box::new(|t| {
-        tr_torrentSetFileDLs(torr_mut(t), &[1 as tr_file_index_t], false);
+        // SAFETY: t is the live torrent the step is given; no reference to it is live across the call
+        unsafe { tr_torrentSetFileDLs(t, &[1 as tr_file_index_t], false) };
         tr_torrent::emit_pending_signals(t);
     }));
     steps(Box::new(|t| {
-        tr_torrentSetFileDLs(torr_mut(t), &[1 as tr_file_index_t], true);
+        // SAFETY: t is the live torrent the step is given; no reference to it is live across the call
+        unsafe { tr_torrentSetFileDLs(t, &[1 as tr_file_index_t], true) };
         tr_torrent::emit_pending_signals(t);
     }));
     steps(Box::new(|t| torr_mut(t).set_sequential_download(true)));
@@ -257,7 +259,8 @@ TEST_F!(
         on_session(session, move || {
             let t = tor_addr as *mut tr_torrent;
             torr_mut(t).set_dirty(false);
-            tr_torrentSetFileDLs(torr_mut(t), &[0 as tr_file_index_t], false);
+            // SAFETY: t is the live fixture torrent on the session thread; no reference to it is live across the call
+            unsafe { tr_torrentSetFileDLs(t, &[0 as tr_file_index_t], false) };
             tr_torrent::emit_pending_signals(t);
         });
         let v = seen.lock().unwrap().clone();

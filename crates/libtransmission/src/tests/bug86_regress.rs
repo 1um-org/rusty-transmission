@@ -179,9 +179,8 @@ TEST_F!(
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, Some(on_completeness), std::ptr::null_mut());
             // file 0 holds the corrupted piece: not wanting it completes the wanted set
-            // The `&mut tr_torrent` of the public tr_torrentSetFileDLs is live across the synchronous callback by contract (a rest:
-            // BUG-55a / RW-19 give set_files_wanted a raw receiver); nothing reads the torrent after the call.
-            tr_torrentSetFileDLs(torr_mut(tor), &[0], false);
+            // SAFETY: tor is the live fixture torrent, no reference to it is live; the call frees it and nothing reads it after
+            unsafe { tr_torrentSetFileDLs(tor, &[0], false) };
             // SAFETY: as above
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());

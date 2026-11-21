@@ -907,9 +907,18 @@ impl tr_torrent {
 //|     void init_files_wanted(tr_file_index_t const* files, size_t n_files, bool wanted)
 //|     {
 impl tr_torrent {
+    // [deviation: torrent.557] RW-19b S7e: calls the raw queued fn on the caller's own pointer and drains; bootstrapping runs
+    // no recheck, so no callback can free the torrent here (the BUG-86 gone check of the old wrapper cannot fire)
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn init_files_wanted(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
+        let this = self as *mut tr_torrent;
 //|         set_files_wanted(files, n_files, wanted, /*is_bootstrapping*/ true);
-        self.set_files_wanted__2(files, n_files, wanted, true);
+        // SAFETY: this comes from the caller's `&mut self` (its provenance) and is the only access until return;
+        // files..files+n_files is the caller's range, as upstream; nothing in the bootstrapping call frees the torrent
+        unsafe {
+            tr_torrent::set_files_wanted__2_queued(this, files, n_files, wanted, true);
+            tr_torrent::emit_pending_signals(this);
+        }
 //|     }
     }
 }
@@ -917,9 +926,26 @@ impl tr_torrent {
 //|     void set_files_wanted(tr_file_index_t const* files, size_t n_files, bool wanted)
 //|     {
 impl tr_torrent {
-    pub fn set_files_wanted(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
+    // [deviation: torrent.557] RW-19b S7e (form E1, D-19050): raw receiver; upstream's private overload
+    // set_files_wanted(.., is_bootstrapping) is folded into this public twin with `false` (same calls, same order), its
+    // drain kept here. The recheck may remove (free) the torrent through a completeness callback (BUG-86), so no `&mut` may
+    // be protected across it. No production caller (DC-02 candidate, OWNER D-19050 S7e ruling).
+    /// # Safety
+    /// `this` must be a live torrent with no reference to it live, and `files..files+n_files` valid indices; the torrent
+    /// may be freed before this returns.
+    // SAFETY: the caller upholds the `# Safety` contract above
+    pub(crate) unsafe fn set_files_wanted(this: *mut tr_torrent, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
 //|         set_files_wanted(files, n_files, wanted, /*is_bootstrapping*/ false);
-        self.set_files_wanted__2(files, n_files, wanted, false);
+        // SAFETY: this is live (contract); the registration read ends with its statement, nothing of the torrent is
+        // referenced across the queued call, and after it the torrent is read only when the table still holds it
+        unsafe {
+            // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
+            let reg = (*this).registration();
+            tr_torrent::set_files_wanted__2_queued(this, files, n_files, wanted, false);
+            if !tr_torrent::registered_torrent_gone(reg) {
+                tr_torrent::emit_pending_signals(this);
+            }
+        }
 //|     }
     }
 }
@@ -2473,30 +2499,39 @@ impl tr_torrent {
 //|     void set_files_wanted(tr_file_index_t const* files, size_t n_files, bool wanted, bool is_bootstrapping)
 //|     {
 impl tr_torrent {
-    // BUG-55c: the raw `files` range is read here (it moved from the file_piece_map setter); BUG-55a owns the signature of this function
-    #[allow(clippy::not_unsafe_ptr_arg_deref)]
-    pub fn set_files_wanted__2_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
+    // BUG-55c: the raw `files` range is read here (it moved from the file_piece_map setter)
+    // [deviation: torrent.557] RW-19b S7e (form E1, D-19050): raw receiver `this: *mut tr_torrent` (BUG-55a / RW-19 home):
+    // the recheck may free the torrent through a completeness callback (BUG-86), and the bootstrapping callers
+    // (init_files_wanted) pass their own `&mut self` pointer, so a by-id body would write under their protector (N2).
+    /// # Safety
+    /// `this` must be a live torrent and `files..files+n_files` valid indices; unless `is_bootstrapping`, no reference to
+    /// the torrent may be live across the call and the torrent may be freed before this returns.
+    // SAFETY: the caller upholds the `# Safety` contract above
+    pub(crate) unsafe fn set_files_wanted__2_queued(this: *mut tr_torrent, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
+// SAFETY: this is live (contract) and files..files+n_files is the caller's range, as upstream; every `(*this)` reborrow
+// ends with its statement and none is live at recheck_completeness_queued, which may free the torrent (nothing reads it
+// after; the guard holds only the session mutex)
+unsafe {
 //|         auto const lock = unique_lock();
-let lock = self.session_lock();
+let lock = tr_torrent::unique_lock(this);
 //|
 //|         files_wanted_.set(files, n_files, wanted);
-// SAFETY: files..files+n_files is the caller's range, as upstream.
-self.files_wanted_.set__2(unsafe { shim::slice_from_raw_parts(files, n_files) }, wanted);
+(*this).files_wanted_.set__2(shim::slice_from_raw_parts(files, n_files), wanted);
 //|         completion_.invalidate_size_when_done();
-self.completion_.invalidate_size_when_done();
+(*this).completion_.invalidate_size_when_done();
 //|         files_wanted_changed_.emit(this, files, n_files, wanted);
 // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
-self.pending_signals_.push_back(tr_torrent__PendingSignal::FilesWantedChanged(self.signal_files(files, n_files), wanted));
+(*this).pending_signals_.push_back(tr_torrent__PendingSignal::FilesWantedChanged((*this).signal_files(files, n_files), wanted));
 //|
 //|         if (!is_bootstrapping)
 //|         {
 if !is_bootstrapping {
 //|             set_dirty();
-self.set_dirty(true);
+(*this).set_dirty(true);
 //|             recheck_completeness();
-// SAFETY: self is live; this fn is `&mut self` (home RW-19 / BUG-55a for the raw form), so only the call-scoped part is raw
-unsafe { tr_torrent::recheck_completeness_queued(self as *mut tr_torrent) };
+tr_torrent::recheck_completeness_queued(this);
 //|         }
+}
 }
 //|     }
 } }
@@ -2907,17 +2942,9 @@ impl tr_torrent {
             tr_torrent::emit_pending_signals(self as *mut tr_torrent);
         }
     }
-    pub fn set_files_wanted__2(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool, is_bootstrapping: bool) {
-        // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
-        let reg = self.registration();
-        self.set_files_wanted__2_queued(files, n_files, wanted, is_bootstrapping);
-        if !tr_torrent::registered_torrent_gone(reg) {
-            tr_torrent::emit_pending_signals(self as *mut tr_torrent);
-        }
-    }
-    pub fn set_files_wanted_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
-        self.set_files_wanted__2_queued(files, n_files, wanted, false);
-    }
+    // RW-19b S7e: `set_files_wanted__2(&mut self)` (registration, the queued call, the BUG-86 gone check, the drain) is
+    // folded into the raw `set_files_wanted` and `init_files_wanted`; `set_files_wanted_queued(&mut self)` is gone, its
+    // callers (tr_torrentSetFileDLs, rpcimpl set_file_dls) call the raw queued fn with `false`.
     // RW-19b S7b: `recheck_completeness(&mut self)` (registration, the raw recheck, the BUG-86 gone check, the drain) is
     // inlined at its two callers, the raw set_download_dir and on_metainfo_completed.
     pub fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
@@ -6831,13 +6858,21 @@ impl tr_torrent {
 //|
 //| void tr_torrentSetFileDLs(tr_torrent* tor, tr_file_index_t const* files, tr_file_index_t n_files, bool wanted)
 //| {
-pub fn tr_torrentSetFileDLs(tor: &mut tr_torrent, files: &[tr_file_index_t], wanted: bool) {
+// [deviation: torrent.557] RW-19b S7e (form E1, D-19050): the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`, the tr_torrentStart form): its recheck may remove (free) the torrent through a completeness callback (BUG-86), so no `&mut tr_torrent` parameter may be protected across it. A block-local `tr_isTorrent` over `tr_isTorrent_ptr` keeps the logged `tr_isTorrent(tor)` text.
+/// # Safety
+/// `tor` must be null or a live torrent with no reference to it live; the torrent may be freed before this returns.
+// SAFETY: the caller upholds the `# Safety` contract above
+pub unsafe fn tr_torrentSetFileDLs(tor: *mut tr_torrent, files: &[tr_file_index_t], wanted: bool) {
+    fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+        tr_isTorrent_ptr(tor)
+    }
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->set_files_wanted(files, n_files, wanted);
-    // BUG-13: the `&mut` is live for the whole call, so the signals are only queued here (BUG-11c order: never emit under a live `&mut`); the caller drains them with `tr_torrent::emit_pending_signals` after the borrow ends.
-    tor.set_files_wanted_queued(files.as_ptr(), files.len(), wanted);
+    // BUG-13: the signals are only queued here (BUG-11c order); the caller drains them with `tr_torrent::emit_pending_signals` when the torrent is still live.
+    // SAFETY: tor is live (tr_isTorrent above) and unreferenced (contract); the queued call may free it, nothing reads it after
+    unsafe { tr_torrent::set_files_wanted__2_queued(tor, files.as_ptr(), files.len(), wanted, false) };
 
 //| }
 }

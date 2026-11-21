@@ -963,9 +963,11 @@ fn set_sequential_download_from_piece(tor: &mut tr_torrent, piece: tr_piece_inde
     tor.set_sequential_download_from_piece_queued(piece);
     Ok(())
 }
-fn set_file_dls(tor: &mut tr_torrent, wanted: bool, files_vec: &tr_variant__Vector) -> Result<(), RpcError> {
-    let indices = get_file_indices(tor, files_vec)?;
-    tor.set_files_wanted_queued(indices.as_ptr(), indices.len(), wanted);
+fn set_file_dls(tor: *mut tr_torrent, wanted: bool, files_vec: &tr_variant__Vector) -> Result<(), RpcError> {
+    let indices = get_file_indices(torrent_ref(tor), files_vec)?;
+    // SAFETY: tor is the live table pointer `apply` holds on this (session) thread and no reference to it is live; the
+    // call may free it, and `gated` looks it up by id before it drains
+    unsafe { tr_torrent::set_files_wanted__2_queued(tor, indices.as_ptr(), indices.len(), wanted, false) };
     Ok(())
 }
 // sets the edited announce list; an unchanged list is the SET_ANNOUNCE_LIST error
@@ -1103,9 +1105,9 @@ impl<'a> TorrentSetArgs<'a> {
         let alive = || tr_torrentFindFromId(session_ref(session), id).is_some_and(|t| std::ptr::eq(t as *const tr_torrent, tor as *const tr_torrent));
         // [deviation: torrent.590] BUG-11c: `emit_pending_signals` runs after each queued file/sequential setter, when
         // no `&mut tr_torrent` is live; it emits the signals the call queued.
-        let gated = |res: &mut Result<(), RpcError>, f: &dyn Fn(&mut tr_torrent) -> Result<(), RpcError>| {
+        let gated = |res: &mut Result<(), RpcError>, f: &dyn Fn(*mut tr_torrent) -> Result<(), RpcError>| {
             if res.is_ok() && !gone.get() {
-                *res = f(torrent_mut(tor));
+                *res = f(tor);
                 if alive() {
                     tr_torrent::emit_pending_signals(tor);
                 }
@@ -1140,7 +1142,7 @@ impl<'a> TorrentSetArgs<'a> {
         }
         for (files, priority) in [(self.priority_high, TR_PRI_HIGH), (self.priority_low, TR_PRI_LOW), (self.priority_normal, TR_PRI_NORMAL)] {
             if let Some(files) = files {
-                gated(&mut res, &|t| set_file_priorities(t, priority, files));
+                gated(&mut res, &|t| set_file_priorities(torrent_mut(t), priority, files));
                 if gone.get() {
                     return (res, true);
                 }
@@ -1157,7 +1159,7 @@ impl<'a> TorrentSetArgs<'a> {
             }
         }
         if let Some(piece) = self.sequential_download_from_piece {
-            gated(&mut res, &|t| set_sequential_download_from_piece(t, piece));
+            gated(&mut res, &|t| set_sequential_download_from_piece(torrent_mut(t), piece));
             if gone.get() {
                 return (res, true);
             }

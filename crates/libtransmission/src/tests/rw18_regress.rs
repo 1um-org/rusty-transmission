@@ -2331,7 +2331,7 @@ fn rw19b_complete_verify_breaks_head() {
             Some(rw19b_g24h_completeness),
             std::ptr::null_mut(),
         );
-        crate::torrent::tr_torrentSetFileDLs(&mut *t, &[0], false);
+        crate::torrent::tr_torrentSetFileDLs(t, &[0], false);
         tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
         tr_sessionSetCompleteVerifyEnabled(&mut *s, false);
         (
@@ -2649,6 +2649,292 @@ fn rw19b_start_now_bypasses_full_queue_inline() {
         got,
         Some((true, true, true)),
         "slot held by A; B queued by Start; started by StartNow"
+    );
+    rw19_stop(fx, saved);
+}
+
+// --- RW-19b S7e goldens (design RW-19b-S7-design.md r3 sec. 2.2, form E1, OWNER ruling D-19050 S7e). Appended (D-697: no
+// line above changed). Same rules as the S7a-S7d goldens: one session-thread closure each (one `unsafe` block), snapshot
+// returned, asserts on the test thread; own static counters; every session callback set in the closure is reset there and
+// every observer tag is dropped there; a removed torrent is only looked up by id; the session is closed by `rw19_stop`.
+// Torrent: `rw19b_s7_torrent(.., corrupt_a = true)` (TR_LEECH, stopped; file 0 holds the only bad piece, so unwanting it
+// completes the wanted set and the recheck runs the completeness callback).
+
+fn rw19b_s7e_count(
+    hits: &'static std::sync::atomic::AtomicUsize,
+) -> crate::observable::SimpleObservable__Observer<(
+    *mut tr_torrent,
+    *const crate::transmission::tr_file_index_t,
+    crate::transmission::tr_file_index_t,
+    bool,
+)> {
+    Box::new(move |_a| {
+        hits.fetch_add(1, Ordering::SeqCst);
+    })
+}
+
+static RW19B_G7EA_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static RW19B_G7EA_SIGS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g7ea_completeness(
+    _tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G7EA_HITS.fetch_add(1, Ordering::SeqCst);
+}
+
+// G7e-a: tr_torrentSetFileDLs (not bootstrapping) sets the wanted flag, rechecks inline (the completeness callback runs
+// once) and only queues files_wanted_changed_ (BUG-13: the caller drains). Snapshot (signals before the drain, wanted(0),
+// hits, signals after `emit_pending_signals`) = (0, false, 1, 1).
+// Kills: M7e-a (SetFileDLs passes `is_bootstrapping = true`): no recheck, (0, false, 0, 1); M7e-b (SetFileDLs drains
+// itself): (1, false, 1, 1).
+#[test]
+fn rw19b_set_file_dls_rechecks_inline_and_queues() {
+    let (fx, _g, saved) = rw19_start("rw19b-g7ea");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g7ea", true);
+    RW19B_G7EA_HITS.store(0, Ordering::SeqCst);
+    RW19B_G7EA_SIGS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let tag = (*t)
+            .files_wanted_changed_
+            .observe(rw19b_s7e_count(&RW19B_G7EA_SIGS));
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g7ea_completeness),
+            std::ptr::null_mut(),
+        );
+        crate::torrent::tr_torrentSetFileDLs(t, &[0], false);
+        let before = RW19B_G7EA_SIGS.load(Ordering::SeqCst);
+        let wanted = (*t).file_is_wanted(0);
+        tr_torrent::emit_pending_signals(t);
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        drop(tag);
+        (
+            before,
+            wanted,
+            RW19B_G7EA_HITS.load(Ordering::SeqCst),
+            RW19B_G7EA_SIGS.load(Ordering::SeqCst),
+        )
+    });
+    assert_eq!(
+        got,
+        Some((0, false, 1, 1)),
+        "queued, unwanted, one completeness callback, drained once"
+    );
+    rw19_stop(fx, saved);
+}
+
+static RW19B_G7EB_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static RW19B_G7EB_SIGS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g7eb_completeness(
+    _tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G7EB_HITS.fetch_add(1, Ordering::SeqCst);
+}
+
+// G7e-b: init_files_wanted is the bootstrapping path (upstream `set_files_wanted(.., /*is_bootstrapping*/ true)`): it sets
+// the flag and emits files_wanted_changed_ before it returns, and neither marks the torrent dirty nor rechecks. Snapshot
+// (wanted(0), dirty, hits, signals) = (false, false, 0, 1).
+// Kills: M7e-c (init passes `is_bootstrapping = false`): the recheck runs, (false, false, 1, 1); M7e-d (init's drain
+// removed): (false, false, 0, 0).
+#[test]
+fn rw19b_init_files_wanted_bootstraps_and_emits() {
+    let (fx, _g, saved) = rw19_start("rw19b-g7eb");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g7eb", true);
+    RW19B_G7EB_HITS.store(0, Ordering::SeqCst);
+    RW19B_G7EB_SIGS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let tag = (*t)
+            .files_wanted_changed_
+            .observe(rw19b_s7e_count(&RW19B_G7EB_SIGS));
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g7eb_completeness),
+            std::ptr::null_mut(),
+        );
+        (*t).set_dirty(false);
+        let files: [crate::transmission::tr_file_index_t; 1] = [0];
+        (*t).init_files_wanted(files.as_ptr(), files.len(), false);
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        drop(tag);
+        (
+            (*t).file_is_wanted(0),
+            (*t).is_dirty(),
+            RW19B_G7EB_HITS.load(Ordering::SeqCst),
+            RW19B_G7EB_SIGS.load(Ordering::SeqCst),
+        )
+    });
+    assert_eq!(
+        got,
+        Some((false, false, 0, 1)),
+        "unwanted, not dirty, no recheck, emitted once"
+    );
+    rw19_stop(fx, saved);
+}
+
+static RW19B_G7EC_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static RW19B_G7EC_SIGS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g7ec_completeness(
+    _tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G7EC_HITS.fetch_add(1, Ordering::SeqCst);
+}
+
+// G7e-c: set_files_wanted (upstream's public member; no production caller, DC-02 candidate) is the non-bootstrapping
+// path that drains itself: it rechecks inline (one callback) and has emitted files_wanted_changed_ on return. Snapshot
+// (wanted(0), hits, signals) = (false, 1, 1).
+// Kills: M7e-e (its drain removed): (false, 1, 0); M7e-f (it passes `is_bootstrapping = true`): (false, 0, 1).
+#[test]
+fn rw19b_set_files_wanted_rechecks_and_drains() {
+    let (fx, _g, saved) = rw19_start("rw19b-g7ec");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g7ec", true);
+    RW19B_G7EC_HITS.store(0, Ordering::SeqCst);
+    RW19B_G7EC_SIGS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let tag = (*t)
+            .files_wanted_changed_
+            .observe(rw19b_s7e_count(&RW19B_G7EC_SIGS));
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g7ec_completeness),
+            std::ptr::null_mut(),
+        );
+        let files: [crate::transmission::tr_file_index_t; 1] = [0];
+        tr_torrent::set_files_wanted(t, files.as_ptr(), files.len(), false);
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        drop(tag);
+        (
+            (*t).file_is_wanted(0),
+            RW19B_G7EC_HITS.load(Ordering::SeqCst),
+            RW19B_G7EC_SIGS.load(Ordering::SeqCst),
+        )
+    });
+    assert_eq!(
+        got,
+        Some((false, 1, 1)),
+        "unwanted, one completeness callback, drained on return"
+    );
+    rw19_stop(fx, saved);
+}
+
+static RW19B_G7ED_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g7ed_completeness(
+    tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G7ED_HITS.fetch_add(1, Ordering::SeqCst);
+    // tr_torrentRemove runs inline on the session thread and frees the torrent before it returns
+    // SAFETY: tor is a live torrent of the test with no reference to it live across the call (the fn's contract)
+    unsafe { crate::torrent::tr_torrentRemove(tor, false, None, std::ptr::null_mut()) };
+}
+
+// G7e-d: set_files_wanted whose completeness callback removes (frees) the torrent: the BUG-86 gone check after the queued
+// call skips the drain, and nothing reads the torrent afterwards (no observer: its tag would outlive the torrent).
+// Snapshot (hits, gone) = (1, true).
+// Kills: MB86e (the gone check in set_files_wanted removed: the drain reads the freed torrent; ASan heap-use-after-free).
+#[test]
+fn rw19b_set_files_wanted_callback_removes_torrent() {
+    let (fx, _g, saved) = rw19_start("rw19b-g7ed");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g7ed", true);
+    RW19B_G7ED_HITS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement; after the call
+    // the torrent is only looked up by id (it is freed)
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let id = (*t).id();
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g7ed_completeness),
+            std::ptr::null_mut(),
+        );
+        let files: [crate::transmission::tr_file_index_t; 1] = [0];
+        tr_torrent::set_files_wanted(t, files.as_ptr(), files.len(), false);
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        (
+            RW19B_G7ED_HITS.load(Ordering::SeqCst),
+            (*s).torrents_.get(id).is_null(),
+        )
+    });
+    assert_eq!(got, Some((1, true)), "one callback, torrent gone");
+    rw19_stop(fx, saved);
+}
+
+static RW19B_G7EE_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static RW19B_G7EE_SIGS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g7ee_completeness(
+    _tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G7EE_HITS.fetch_add(1, Ordering::SeqCst);
+}
+
+// G7e-e: rpc torrent-set files-unwanted (rpcimpl `set_file_dls` through `gated`) rechecks inline (one callback) and the
+// gated wrapper drains the queued signal. Snapshot (success, wanted(0), hits, signals) = (true, false, 1, 1).
+// Kills: M7e-g (set_file_dls passes `is_bootstrapping = true`): (true, false, 0, 1).
+#[test]
+fn rw19b_rpc_files_unwanted_rechecks_and_drains() {
+    let (fx, _g, saved) = rw19_start("rw19b-g7ee");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g7ee", true);
+    RW19B_G7EE_HITS.store(0, Ordering::SeqCst);
+    RW19B_G7EE_SIGS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let id = (*t).id();
+        let tag = (*t)
+            .files_wanted_changed_
+            .observe(rw19b_s7e_count(&RW19B_G7EE_SIGS));
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g7ee_completeness),
+            std::ptr::null_mut(),
+        );
+        let resp = rw19_rpc(
+            s,
+            &format!(
+                r#"{{"method":"torrent-set","arguments":{{"ids":[{id}],"files-unwanted":[0]}},"tag":19}}"#
+            ),
+        );
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        drop(tag);
+        (
+            resp.contains(r#""result":"success""#),
+            (*t).file_is_wanted(0),
+            RW19B_G7EE_HITS.load(Ordering::SeqCst),
+            RW19B_G7EE_SIGS.load(Ordering::SeqCst),
+        )
+    });
+    assert_eq!(
+        got,
+        Some((true, false, 1, 1)),
+        "success, unwanted, one completeness callback, drained once"
     );
     rw19_stop(fx, saved);
 }

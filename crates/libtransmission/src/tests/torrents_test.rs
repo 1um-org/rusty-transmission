@@ -256,7 +256,8 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     expected_log_size += 1;
 //|
 //|     tr_torrentSetFileDLs(nullptr, nullptr, 0, false);
-    tr_torrentSetFileDLs(&mut orphan, &[], false);
+    // SAFETY: orphan is a live local torrent with a null session (the null-session check is the case under test)
+    unsafe { tr_torrentSetFileDLs(&mut *orphan as *mut tr_torrent, &[], false) };
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
