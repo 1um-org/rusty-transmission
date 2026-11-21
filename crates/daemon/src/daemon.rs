@@ -85,6 +85,11 @@ impl SessionRef {
         // SAFETY: the session is live; `stop` is a field of the daemon in its stable Box, which outlives the session (the guard closes the session, joining its thread, before start returns).
         unsafe { tr_sessionSetRPCCallback(self.0, Some(on_rpc_callback), stop as *const StopHandle as *mut c_void) }
     }
+    /// Closes the session (frees it). The one place that calls `tr_sessionClose`; the caller must not use the session afterwards.
+    fn close(self, timeout_secs: usize) {
+        // SAFETY: the session is live and this is its last use (SessionGuard::drop, or start() on a contended config dir, which is never saved); tr_sessionClose frees it.
+        unsafe { tr_sessionClose(self.0, timeout_secs) }
+    }
     fn load_torrents(&self, ctor: &mut tr_ctor) {
         // SAFETY: the session is live and ctor is a live tr_ctor.
         unsafe { tr_sessionLoadTorrents(self.0, ctor) };
@@ -100,8 +105,7 @@ struct SessionGuard<'a> {
 impl Drop for SessionGuard<'_> {
     fn drop(&mut self) {
         self.session.save_settings(&self.rt.config_dir, &self.rt.settings);
-        // SAFETY: the session is live and this is its last use; tr_sessionClose frees it.
-        unsafe { tr_sessionClose(self.session.0, 15) }; // default argument of tr_sessionClose (transmission.h:258)
+        self.session.close(15); // default argument of tr_sessionClose (transmission.h:258)
         self.rt.session.set(None);
     }
 }
@@ -776,8 +780,7 @@ impl DaemonRt {
             // [deviation: daemon.204]
             let errmsg = libtransmission::shim::fmt_runtime(__!(b"Another process is already using '{path}'."), &[("path", &libtransmission::shim::B(&self.config_dir))]);
             self.log(TR_LOG_ERROR, &errmsg);
-            // SAFETY: the session was just created and is closed only here (a contended session is never saved).
-            unsafe { tr_sessionClose(session.0, 1) };
+            session.close(1);
             return Err(StartError::ConfigDirContended);
         }
         session.set_rpc_callback(&self.stop);
