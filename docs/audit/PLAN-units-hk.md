@@ -178,3 +178,12 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
 - Low · G0 offline; GDC · HK-01 · y · sonnet · S
+
+### HK-32 handshake_test arms a live io from the test thread (OWNER ruling 2026-11-21, COORD 94)
+- What: the test thread arms and enables a live `tr_peerIo` (`startHandshake` on the test thread calls `set_callbacks` and arms READ/WRITE through `tr_handshake::new`) while the bandwidth pulse calls `set_enabled` on the same io on the loop thread. Test-only data race; upstream has the same race (handshake-test.cc). Source: UB-peer_io-002, residual part.
+- Where: `crates/libtransmission/src/tests/handshake_test.rs` `startHandshake` (:436-450, `tr_handshake::new` at :446); the test-thread socket closes `tr_net_close_socket(sock)` at :533, :583, :638, :730, :810, :965; ios made on the test thread by `createIncomingIo` (:321) and `createOutgoingIo` (:355), and the `rw12_*` helpers (:986-1011). Analysis `docs/audit/batches/B94/RW-31c-design.md` sec. 3.3.2 and sec. 7 Q4.
+- Why not fixed in RW-31c: D-697 (existing test lines are not changed in a migration); upstream has the same race; the pulse re-arms every 500 ms, so the window recurs. Recorded as residual in the UB-peer_io-002 row.
+- Proposed fix: arm the io from the loop thread (move the `set_callbacks` / arm of `startHandshake` into `run_in_session_thread`); the test lines change, so the change is its own unit with its reason per changed line (test-wide unit, not RW-31c).
+- Link: UB-peer_io-002.
+- Scheduled: with the test-wide units, not in cell B94.
+- Status: open.
