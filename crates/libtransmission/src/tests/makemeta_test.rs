@@ -94,7 +94,7 @@ impl MakemetaTest {
 //|             auto filename = tr_pathbuf{ top, '/', "test.XXXXXX" };
             let mut filename = tr_pathbuf::new__2((top, &b'/', b"test.XXXXXX"));
 //|             createTmpfileWithContents(std::data(filename), std::data(payload), std::size(payload));
-            SandboxedTest::createTmpfileWithContents(filename.data() as *mut c_char, payload.as_ptr() as *const c_void, payload.len());
+            SandboxedTest::createTmpfileWithContents(filename.data() as *mut c_char, &payload, payload.len());
 //|             tr_sys_path_native_separators(std::data(filename));
             tr_sys_path_native_separators(filename.data() as *mut c_char);
 //|

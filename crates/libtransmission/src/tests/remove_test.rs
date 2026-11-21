@@ -353,7 +353,7 @@ impl RemoveTest {
             // [deviation: remove_test.001]
             let mut walk = tr_pathbuf::new__2((&cs(parent), &b'/', files.path(i)));
 //|             createFileWithContents(walk, std::data(Content), std::size(Content));
-            SandboxedTest::createFileWithContents(walk.operator_string_view(), RemoveTest::Content.as_ptr() as *const c_void, RemoveTest::Content.len());
+            SandboxedTest::createFileWithContents(walk.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
 //|             paths.emplace(walk);
             paths.insert(walk.sv().to_vec());
 //|
@@ -487,7 +487,7 @@ TEST_F!(RemoveTest, RemovesLeftoverJunk, |this| {
 //|     auto const junk_file = tr_pathbuf{ parent, "/alice_in_wonderland_librivox/"sv, JunkBasename };
     let junk_file = tr_pathbuf::new__2((&parent, sv!("/alice_in_wonderland_librivox/"), RemoveTest::JunkBasename));
 //|     createFileWithContents(junk_file, std::data(Content), std::size(Content));
-    SandboxedTest::createFileWithContents(junk_file.operator_string_view(), RemoveTest::Content.as_ptr() as *const c_void, RemoveTest::Content.len());
+    SandboxedTest::createFileWithContents(junk_file.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
 //|     expected_tree.emplace(junk_file);
     expected_tree.insert(junk_file.sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
@@ -525,7 +525,7 @@ TEST_F!(RemoveTest, LeavesSiblingsAlone, |this| {
 //|     auto const junk_file = tr_pathbuf{ parent, '/', JunkBasename };
     let junk_file = tr_pathbuf::new__2((&parent, &b'/', RemoveTest::JunkBasename));
 //|     createFileWithContents(junk_file, std::data(Content), std::size(Content));
-    SandboxedTest::createFileWithContents(junk_file.operator_string_view(), RemoveTest::Content.as_ptr() as *const c_void, RemoveTest::Content.len());
+    SandboxedTest::createFileWithContents(junk_file.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
 //|     expected_tree.emplace(junk_file);
     expected_tree.insert(junk_file.sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
@@ -535,7 +535,7 @@ TEST_F!(RemoveTest, LeavesSiblingsAlone, |this| {
 //|     auto const non_junk_file = tr_pathbuf{ parent, '/', NonJunkBasename };
     let non_junk_file = tr_pathbuf::new__2((&parent, &b'/', RemoveTest::NonJunkBasename));
 //|     createFileWithContents(non_junk_file, std::data(Content), std::size(Content));
-    SandboxedTest::createFileWithContents(non_junk_file.operator_string_view(), RemoveTest::Content.as_ptr() as *const c_void, RemoveTest::Content.len());
+    SandboxedTest::createFileWithContents(non_junk_file.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
 //|     expected_tree.emplace(non_junk_file);
     expected_tree.insert(non_junk_file.sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
@@ -571,7 +571,7 @@ TEST_F!(RemoveTest, LeavesNonJunkAlone, |this| {
 //|     auto const nonjunk_file = tr_pathbuf{ parent, "/alice_in_wonderland_librivox/"sv, NonJunkBasename };
     let nonjunk_file = tr_pathbuf::new__2((&parent, sv!("/alice_in_wonderland_librivox/"), RemoveTest::NonJunkBasename));
 //|     createFileWithContents(nonjunk_file, std::data(Content), std::size(Content));
-    SandboxedTest::createFileWithContents(nonjunk_file.operator_string_view(), RemoveTest::Content.as_ptr() as *const c_void, RemoveTest::Content.len());
+    SandboxedTest::createFileWithContents(nonjunk_file.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
 //|     expected_tree.emplace(nonjunk_file);
     expected_tree.insert(nonjunk_file.sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));

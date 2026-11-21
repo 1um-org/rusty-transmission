@@ -469,7 +469,7 @@ impl SandboxedTest {
 //|     static void blockingFileWrite(tr_sys_file_t fd, void const* data, size_t data_len, tr_error* error = nullptr)
 //|     {
 impl SandboxedTest {
-    pub(crate) fn blockingFileWrite(fd: tr_sys_file_t, data: *const c_void, data_len: usize, error: Option<&mut tr_error>) {
+    pub(crate) fn blockingFileWrite(fd: tr_sys_file_t, data: &[u8], data_len: usize, error: Option<&mut tr_error>) {
 //|         auto local_error = tr_error{};
         let mut local_error = tr_error::new();
         // [deviation: test_fixtures.010]
@@ -485,8 +485,8 @@ impl SandboxedTest {
 //|         uint64_t n_left = data_len;
         let mut n_left: u64 = data_len as u64;
 //|         auto const* left = static_cast<uint8_t const*>(data);
-        // SAFETY: the caller passes `data` valid for reads of `data_len` bytes; a zero length never dereferences it.
-        let mut left: &[u8] = if data_len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(data as *const u8, data_len) } };
+        // RW-29: the caller's slice; data_len bytes of it are written (a shorter slice is a caller bug and panics here).
+        let mut left: &[u8] = &data[..data_len];
 //|         while (n_left > 0)
 //|         {
         while n_left > 0 {
@@ -516,7 +516,7 @@ impl SandboxedTest {
 //|     static void createTmpfileWithContents(char* tmpl, void const* payload, size_t n)
 //|     {
 impl SandboxedTest {
-    pub(crate) fn createTmpfileWithContents(tmpl: *mut c_char, payload: *const c_void, n: usize) {
+    pub(crate) fn createTmpfileWithContents(tmpl: *mut c_char, payload: &[u8], n: usize) {
 //|         auto const tmperr = errno;
         let tmperr = errno();
 //|
@@ -555,7 +555,7 @@ impl SandboxedTest {
 //|     static void createFileWithContents(std::string_view path, void const* payload, size_t n)
 //|     {
 impl SandboxedTest {
-    pub(crate) fn createFileWithContents(path: &[u8], payload: *const c_void, n: usize) {
+    pub(crate) fn createFileWithContents(path: &[u8], payload: &[u8], n: usize) {
 //|         auto const tmperr = errno;
         let tmperr = errno();
 //|
@@ -586,7 +586,7 @@ impl SandboxedTest {
 impl SandboxedTest {
     pub(crate) fn createFileWithContents__2(path: &[u8], payload: &[u8]) {
 //|         createFileWithContents(path, std::data(payload), std::size(payload));
-        SandboxedTest::createFileWithContents(path, payload.as_ptr() as *const c_void, payload.len());
+        SandboxedTest::createFileWithContents(path, payload, payload.len());
 //|     }
     }
 }
@@ -596,7 +596,8 @@ impl SandboxedTest {
 impl SandboxedTest {
     pub(crate) fn createFileWithContents__3(path: &[u8], payload: *const c_void) {
 //|         createFileWithContents(path, payload, strlen(static_cast<char const*>(payload)));
-        SandboxedTest::createFileWithContents(path, payload, c_sv(payload as *const c_char).len());
+        let payload = c_sv(payload as *const c_char);
+        SandboxedTest::createFileWithContents(path, payload, payload.len());
 //|     }
     }
 }

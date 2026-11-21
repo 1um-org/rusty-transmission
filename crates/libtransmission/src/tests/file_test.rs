@@ -2276,7 +2276,7 @@ TEST_F!(FileTest, dirOpen, |this| {
 //|     auto constexpr Contents = "hello, world!"sv;
     const Contents: &[u8] = sv!("hello, world!");
 //|     createFileWithContents(file, std::data(Contents), std::size(Contents));
-    SandboxedTest::createFileWithContents(file.sv(), Contents.as_ptr() as *const c_void, Contents.len());
+    SandboxedTest::createFileWithContents(file.sv(), Contents, Contents.len());
 //|
 //|     // path does not exist
 //|     auto err = tr_error{};

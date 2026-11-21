@@ -156,7 +156,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     auto const filename = tr_pathbuf{ sandboxDir(), "/first_dir/hello.txt"sv };
     let filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/first_dir/hello.txt")));
 //|     createFileWithContents(std::string{ filename }, std::data(Contents), std::size(Contents));
-    SandboxedTest::createFileWithContents(filename.sv(), Contents.as_ptr() as *const c_void, Contents.len());
+    SandboxedTest::createFileWithContents(filename.sv(), Contents, Contents.len());
 //|
 //|     auto files = tr_torrent_files{};
     let mut files = tr_torrent_files::new();
@@ -235,7 +235,7 @@ TEST_F!(TorrentFilesTest, hasAnyLocalData, |this| {
 //|     auto const filename = tr_pathbuf{ sandboxDir(), "/first_dir/hello.txt"sv };
     let filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/first_dir/hello.txt")));
 //|     createFileWithContents(std::string{ filename }, std::data(Contents), std::size(Contents));
-    SandboxedTest::createFileWithContents(filename.sv(), Contents.as_ptr() as *const c_void, Contents.len());
+    SandboxedTest::createFileWithContents(filename.sv(), Contents, Contents.len());
 //|
 //|     auto files = tr_torrent_files{};
     let mut files = tr_torrent_files::new();

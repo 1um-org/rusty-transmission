@@ -267,3 +267,78 @@ fn rw29_rimraf_temp_tree() {
     Sandbox::rimraf(&join(sandbox.path(), b"does-not-exist"), false);
     assert!(os_path(&keep).is_file());
 }
+
+fn open_for_write(path: &[u8]) -> crate::file::tr_sys_file_t {
+    use crate::file::*;
+    let fd = tr_sys_file_open(
+        crate::shim::c_str(path).as_ptr(),
+        (TR_SYS_FILE_WRITE.0 as i32)
+            | (TR_SYS_FILE_CREATE.0 as i32)
+            | (TR_SYS_FILE_TRUNCATE.0 as i32),
+        0o600,
+        None,
+    );
+    assert!(fd >= 0);
+    fd
+}
+
+// blockingFileWrite: writes data_len bytes of the slice, a zero length writes nothing, a bad fd reports the error
+#[test]
+fn rw29_blocking_file_write() {
+    let sandbox = Sandbox::new();
+
+    let big = join(sandbox.path(), b"big.bin");
+    let data: Vec<u8> = (0..(1024 * 1024 + 3)).map(|i| (i % 251) as u8).collect();
+    let fd = open_for_write(&big);
+    let mut error = crate::error::tr_error::new();
+    SandboxedTest::blockingFileWrite(fd, &data, data.len(), Some(&mut error));
+    assert!(!error.operator_bool());
+    crate::file::tr_sys_file_close(fd, None);
+    assert_eq!(std::fs::read(os_path(&big)).unwrap(), data);
+
+    // data_len shorter than the slice: only data_len bytes
+    let part = join(sandbox.path(), b"part.bin");
+    let fd = open_for_write(&part);
+    SandboxedTest::blockingFileWrite(fd, &data, 10, None);
+    crate::file::tr_sys_file_close(fd, None);
+    assert_eq!(std::fs::read(os_path(&part)).unwrap(), &data[..10]);
+
+    let empty = join(sandbox.path(), b"empty.bin");
+    let fd = open_for_write(&empty);
+    let mut error = crate::error::tr_error::new();
+    SandboxedTest::blockingFileWrite(fd, b"", 0, Some(&mut error));
+    assert!(!error.operator_bool());
+    crate::file::tr_sys_file_close(fd, None);
+    assert_eq!(std::fs::read(os_path(&empty)).unwrap(), b"");
+
+    // a failing write (fd opened read-only) sets the error and stops; with no out-parameter the local one is used
+    let fd = crate::file::tr_sys_file_open(
+        crate::shim::c_str(&big).as_ptr(),
+        crate::file::TR_SYS_FILE_READ.0 as i32,
+        0,
+        None,
+    );
+    assert!(fd >= 0);
+    let mut error = crate::error::tr_error::new();
+    SandboxedTest::blockingFileWrite(fd, b"abc", 3, Some(&mut error));
+    assert!(error.operator_bool());
+    SandboxedTest::blockingFileWrite(fd, b"abc", 3, None);
+    crate::file::tr_sys_file_close(fd, None);
+    assert_eq!(std::fs::read(os_path(&big)).unwrap(), data);
+}
+
+// createFileWithContents (3-argument form) and createTmpfileWithContents write n bytes of the slice
+#[test]
+fn rw29_create_file_with_contents_slice() {
+    let sandbox = Sandbox::new();
+    let p = join(sandbox.path(), b"sub/three-arg.bin");
+    SandboxedTest::createFileWithContents(&p, b"abcdef", 4);
+    assert_eq!(std::fs::read(os_path(&p)).unwrap(), b"abcd");
+
+    let mut tmpl = join(sandbox.path(), b"tmp/file-XXXXXX");
+    tmpl.push(0);
+    SandboxedTest::createTmpfileWithContents(tmpl.as_mut_ptr().cast(), b"payload", 7);
+    tmpl.pop();
+    assert!(!tmpl.ends_with(b"XXXXXX"));
+    assert_eq!(std::fs::read(os_path(&tmpl)).unwrap(), b"payload");
+}

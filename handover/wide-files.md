@@ -314,3 +314,4 @@ Files (11):
 
 Not touched: every production file under crates/*/src outside tests/, move_test.rs (settings() keeps `*mut`), rename_test.rs, blocklist_test.rs, timer_test.rs, dht_test.rs, tools/.
 Hot: test_fixtures.rs (every test module imports it), session_test.rs (lines 817-836 only; RW-19b may touch other lines).
+Re-checked after the signature changes (S1-S3) with `scripts/dev.sh cargo check --workspace --tests`: rc 0, no other file needed a change (the 11 files above are the full list).
