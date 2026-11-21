@@ -403,6 +403,7 @@ pub mod c30_ses_regress;
 pub mod c30_tor_regress;
 pub mod c37_regress;
 pub mod c40_regress;
+pub mod c97_getaddrinfo;
 pub mod p02f_rapidjson_dtoatest;
 pub mod p02f_rapidjson_encodedstreamtest;
 pub mod p02f_rapidjson_itoatest;

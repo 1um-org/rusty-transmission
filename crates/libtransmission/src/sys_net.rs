@@ -1781,6 +1781,65 @@ pub(crate) fn sys_close(fd: tr_socket_t) {
 //| 	return 0;
 //| #endif
 //| }
+// evutil_getaddrinfo, native branch (USE_NATIVE_GETADDRINFO; Linux and macOS both have getaddrinfo) as a safe call: hints are
+// built from the arguments (the C `hints_in`, family/socktype/flags only), the result is every address of the list as a
+// SocketAddr, or the EAI error code. First-result-only is the caller's choice (http.c bind_socket_ai uses the first).
+// [no-equivalent: evutil.c 1399-1403: `#ifndef AI_ADDRCONFIG` fake-it block, Linux and macOS define AI_ADDRCONFIG]
+// [no-equivalent: evutil.c 1405-1413: `#ifndef AI_NUMERICSERV` fake-it block, Linux and macOS define AI_NUMERICSERV]
+// [no-equivalent: evutil.c 1425-1439: `#ifdef _WIN32` block]
+// [no-equivalent: evutil.c need_numeric_port_hack/apply_numeric_port_hack: need_numeric_port_hack() is 0 on these systems]
+// [no-equivalent: evutil.c need_socktype_protocol_hack/apply_socktype_protocol_hack: 0 on these systems; it only fills ai_protocol]
+// [no-equivalent: evutil.c `#else` branch (no native getaddrinfo: evutil_adjust_hints_for_addrconfig_, gethostbyname, addrinfo_from_hostent)]
+// [no-equivalent: evutil.c evutil_set_evdns_getaddrinfo_fn_ / evdns_getaddrinfo (the evdns path is not part of the native branch)]
+// [no-equivalent: evutil.c ALL_NONNATIVE_AI_FLAGS clearing: with every AI_* flag native, the mask is only EVUTIL_AI_LIBEVENT_ALLOCATED, which no caller passes]
+// [no-equivalent: evutil.c `hints_in == NULL` default (PF_UNSPEC): the family is a parameter here]
+pub(crate) fn sys_getaddrinfo(nodename: Option<&str>, servname: Option<&str>, family: i32, socktype: i32, flags: i32) -> Result<Vec<std::net::SocketAddr>, i32> {
+    use std::ffi::CString;
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+    // an embedded NUL cannot name a host or service: the C string would end there
+    let node = match nodename.map(CString::new) {
+        Some(Ok(s)) => Some(s),
+        Some(Err(_)) => return Err(libc::EAI_NONAME),
+        None => None,
+    };
+    let serv = match servname.map(CString::new) {
+        Some(Ok(s)) => Some(s),
+        Some(Err(_)) => return Err(libc::EAI_NONAME),
+        None => None,
+    };
+    let mut hints = libc::addrinfo::zeroed();
+    hints.ai_family = family;
+    hints.ai_socktype = socktype;
+    hints.ai_flags = flags;
+    let mut res: *mut libc::addrinfo = std::ptr::null_mut();
+    // SAFETY: node, serv and hints are live for the call (null for None); res is a valid out pointer that getaddrinfo sets.
+    let err = unsafe { libc::getaddrinfo(node.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()), serv.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()), &hints, &mut res) };
+    if err != 0 {
+        return Err(err);
+    }
+    let list = AddrInfoList(res);
+    let mut out = Vec::new();
+    // SAFETY: list.0 is the list getaddrinfo() returned (nodes valid until list drops); each ai_addr points at ai_addrlen readable bytes; they are copied out, no reference outlives this block.
+    unsafe {
+        let mut ai = list.0;
+        while !ai.is_null() {
+            let a = &*ai;
+            let b = std::slice::from_raw_parts(a.ai_addr as *const u8, a.ai_addrlen as usize);
+            // sockaddr_in / sockaddr_in6 layout (port at 2, address after it) is the same on Linux and macOS apart from the leading len/family bytes
+            if a.ai_family == libc::AF_INET && b.len() >= 8 {
+                out.push(SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(b[4], b[5], b[6], b[7]), u16::from_be_bytes([b[2], b[3]]))));
+            } else if a.ai_family == libc::AF_INET6 && b.len() >= 28 {
+                let mut o = [0u8; 16];
+                o.copy_from_slice(&b[8..24]);
+                let flow = u32::from_be_bytes([b[4], b[5], b[6], b[7]]);
+                let scope = u32::from_ne_bytes([b[24], b[25], b[26], b[27]]);
+                out.push(SocketAddr::V6(SocketAddrV6::new(Ipv6Addr::from(o), u16::from_be_bytes([b[2], b[3]]), flow, scope)));
+            }
+            ai = a.ai_next;
+        }
+    }
+    Ok(out)
+}
 //|
 //| void
 //| evutil_freeaddrinfo(struct evutil_addrinfo *ai)
@@ -1799,6 +1858,15 @@ pub(crate) fn sys_close(fd: tr_socket_t) {
 //| 		ai = next;
 //| 	}
 //| }
+// evutil_freeaddrinfo, native branch (the list is not EVUTIL_AI_LIBEVENT_ALLOCATED, so libc freeaddrinfo): RAII, freed once when the owner drops.
+// [no-equivalent: evutil.c evutil_freeaddrinfo `while (ai)` loop: frees libevent-allocated lists (evutil_getaddrinfo_common_), never built on the native path]
+struct AddrInfoList(*mut libc::addrinfo);
+impl Drop for AddrInfoList {
+    fn drop(&mut self) {
+        // SAFETY: self.0 is the non-null list getaddrinfo() returned, freed once here.
+        unsafe { libc::freeaddrinfo(self.0) };
+    }
+}
 //|
 //| static evdns_getaddrinfo_fn evdns_getaddrinfo_impl = NULL;
 //| static evdns_getaddrinfo_cancel_fn evdns_getaddrinfo_cancel_impl = NULL;
@@ -2973,4 +3041,6 @@ pub(crate) fn sys_close(fd: tr_socket_t) {
 //| 	evutil_free_secure_rng_globals_();
 //| 	evutil_free_sock_err_globals();
 //| }
-// [no-equivalent: evutil.c 462-2765: libevent functions Transmission does not call or that are not ported; see docs/audit/batches/P02/C84-P02c-net-note.md]
+// [no-equivalent: evutil.c 462-1384: libevent functions Transmission does not call or that are not ported; see docs/audit/batches/P02/C84-P02c-net-note.md]
+// [no-equivalent: evutil.c 1385-1590 (evutil_getaddrinfo, evutil_freeaddrinfo) are ported as sys_getaddrinfo / AddrInfoList above, except the branches named there]
+// [no-equivalent: evutil.c 1591-2765: libevent functions Transmission does not call or that are not ported; see docs/audit/batches/P02/C84-P02c-net-note.md]
