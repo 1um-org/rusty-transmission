@@ -1400,26 +1400,18 @@ fn print_peers_impl(peers: &tr_variant__Vector) {
     // [deviation: remote.203] fmt::print becomes bprint! (libraries.md 5.1)
     bprint!("{:<40}  {:<12}  {:<5} {:>8}  {:>8}  {}\n", "Address", "Flags", "Done", "Down", "Up", "Client");
     for peer_var in peers.iter() {
-        let peer = peer_var.get_if__2::<tr_variant__Map>();
-        if peer.is_none() {
+        let Some(peer) = peer_var.get_if__2::<tr_variant__Map>() else {
             continue;
-        }
-        let peer = peer.unwrap();
+        };
         let address = peer.value_if::<&[u8]>(TR_KEY_address);
         let client = peer.value_if::<&[u8]>(TR_KEY_client_name);
         let flagstr = peer.value_if::<&[u8]>(TR_KEY_flag_str);
         let progress = peer.value_if::<f64>(TR_KEY_progress);
         let rate_to_client = peer.value_if::<i64>(TR_KEY_rate_to_client);
         let rate_to_peer = peer.value_if::<i64>(TR_KEY_rate_to_peer);
-        if address.is_some() && client.is_some() && progress.is_some() && flagstr.is_some() && rate_to_client.is_some() && rate_to_peer.is_some() {
-            let (address, client, progress, flagstr, rate_to_client, rate_to_peer) = (
-                address.unwrap(),
-                client.unwrap(),
-                progress.unwrap(),
-                flagstr.unwrap(),
-                rate_to_client.unwrap(),
-                rate_to_peer.unwrap(),
-            );
+        if let (Some(address), Some(client), Some(progress), Some(flagstr), Some(rate_to_client), Some(rate_to_peer)) =
+            (address, client, progress, flagstr, rate_to_client, rate_to_peer)
+        {
             // [deviation: remote.204] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
             bprint!(
                 "{:<40}  {:<12}  {:<5} {:8.1}  {:8.1}  {}\n",
@@ -1498,9 +1490,8 @@ fn print_pieces(result: &tr_variant__Map) {
     }
 }
 fn print_port_test(result: &tr_variant__Map) {
-    { let mut is_open = result.value_if::<bool>(TR_KEY_port_is_open);
-    if is_open.is_some() {
-        let is_open = is_open.unwrap();
+    { let is_open = result.value_if::<bool>(TR_KEY_port_is_open);
+    if let Some(is_open) = is_open {
         // [deviation: remote.212] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("Port is open: {}\n", shim::B(yes_no(is_open)));
     } }
@@ -1525,10 +1516,11 @@ fn print_torrent_list(result: &tr_variant__Map) {
     let mut tptrs: Vec<&tr_variant__Map> = Vec::new();
     tptrs.reserve(torrents.len());
     for t_var in torrents.iter() {
-        { let mut t = t_var.get_if__2::<tr_variant__Map>();
-        if t.is_some() && t.unwrap().value_if::<i64>(TR_KEY_id).is_some() {
-            tptrs.push(t.unwrap());
-        } }
+        if let Some(t) = t_var.get_if__2::<tr_variant__Map>() {
+            if t.value_if::<i64>(TR_KEY_id).is_some() {
+                tptrs.push(t);
+            }
+        }
     }
     tptrs.sort_unstable_by(|f, s| {
         const Min: i64 = i64::MIN;
@@ -1540,32 +1532,20 @@ fn print_torrent_list(result: &tr_variant__Map) {
     let mut total_up: i64 = 0;
     let mut total_down: i64 = 0;
     for t in tptrs.iter() {
-        let mut o_tor_id = t.value_if::<i64>(TR_KEY_id);
-        let mut o_eta = t.value_if::<i64>(TR_KEY_eta);
-        let mut o_status = t.value_if::<i64>(TR_KEY_status);
-        let mut o_up = t.value_if::<i64>(TR_KEY_rate_upload);
-        let mut o_down = t.value_if::<i64>(TR_KEY_rate_download);
-        let mut o_size_when_done = t.value_if::<i64>(TR_KEY_size_when_done);
-        let mut o_left_until_done = t.value_if::<i64>(TR_KEY_left_until_done);
-        let mut o_ratio = t.value_if::<f64>(TR_KEY_upload_ratio);
-        let mut o_name = t.value_if::<&[u8]>(TR_KEY_name);
-        if o_eta.is_none()
-            || o_tor_id.is_none()
-            || o_left_until_done.is_none()
-            || o_name.is_none()
-            || o_down.is_none()
-            || o_up.is_none()
-            || o_size_when_done.is_none()
-            || o_status.is_none()
-            || o_ratio.is_none()
-        {
+        let o_tor_id = t.value_if::<i64>(TR_KEY_id);
+        let o_eta = t.value_if::<i64>(TR_KEY_eta);
+        let o_status = t.value_if::<i64>(TR_KEY_status);
+        let o_up = t.value_if::<i64>(TR_KEY_rate_upload);
+        let o_down = t.value_if::<i64>(TR_KEY_rate_download);
+        let o_size_when_done = t.value_if::<i64>(TR_KEY_size_when_done);
+        let o_left_until_done = t.value_if::<i64>(TR_KEY_left_until_done);
+        let o_ratio = t.value_if::<f64>(TR_KEY_upload_ratio);
+        let o_name = t.value_if::<&[u8]>(TR_KEY_name);
+        let (Some(eta), Some(tor_id), Some(left_until_done), Some(name), Some(down), Some(up), Some(size_when_done), Some(_status), Some(ratio)) =
+            (o_eta, o_tor_id, o_left_until_done, o_name, o_down, o_up, o_size_when_done, o_status, o_ratio)
+        else {
             continue;
-        }
-        let eta = o_eta.unwrap();
-        let up = o_up.unwrap();
-        let down = o_down.unwrap();
-        let size_when_done = o_size_when_done.unwrap();
-        let left_until_done = o_left_until_done.unwrap();
+        };
         let eta_str: Vec<u8> = if left_until_done != 0 || eta != -1 { eta_to_string(eta) } else { b"Done".to_vec() };
         let error_mark: u8 = if t.value_if::<i64>(TR_KEY_error).unwrap_or(0) != 0 { b'*' } else { b' ' };
         let done_str: Vec<u8> = if size_when_done != 0 {
@@ -1578,16 +1558,16 @@ fn print_torrent_list(result: &tr_variant__Map) {
         // [deviation: remote.214] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
         bprint!(
             "{:>6}{}  {:>5}  {:>9}  {:<9}  {:8.1}  {:8.1}  {:>5}  {:<11}  {}\n",
-            o_tor_id.unwrap(),
+            tor_id,
             shim::B(&[error_mark]),
             shim::B(&done_str),
             shim::B(&strlsize(size_when_done - left_until_done)),
             shim::B(&eta_str),
             Speed::new__3(up, SpeedUnits::Byps).count(SpeedUnits::KByps),
             Speed::new__3(down, SpeedUnits::Byps).count(SpeedUnits::KByps),
-            shim::B(&strlratio2(o_ratio.unwrap())),
+            shim::B(&strlratio2(ratio)),
             shim::B(&get_status_string(*t)),
-            shim::B(o_name.unwrap())
+            shim::B(name)
         );
         total_up += up;
         total_down += down;
@@ -1820,8 +1800,9 @@ fn print_session(result: &tr_variant__Map) {
     let peer_limit = result.value_if::<i64>(TR_KEY_peer_limit_global);
     let idle_seeding_limit = result.value_if::<i64>(TR_KEY_idle_seeding_limit);
     let seed_ratio_limit = result.value_if::<f64>(TR_KEY_seed_ratio_limit);
-    if alt_down.is_some() && alt_enabled.is_some() && alt_begin.is_some() && alt_time_enabled.is_some() && alt_end.is_some() && alt_day.is_some() && alt_up.is_some() && peer_limit.is_some() && down_limit.is_some() && down_enabled.is_some() && up_limit.is_some() && up_enabled.is_some() && seed_ratio_limit.is_some() && speed_ratio_limited.is_some() && idle_seeding_limited.is_some() && idle_seeding_limit.is_some() {
-        let (alt_down, alt_enabled, alt_begin, alt_time_enabled, alt_end, alt_day, alt_up, peer_limit, down_limit, down_enabled, up_limit, up_enabled, seed_ratio_limit, speed_ratio_limited, idle_seeding_limited, idle_seeding_limit) = (alt_down.unwrap(), alt_enabled.unwrap(), alt_begin.unwrap(), alt_time_enabled.unwrap(), alt_end.unwrap(), alt_day.unwrap(), alt_up.unwrap(), peer_limit.unwrap(), down_limit.unwrap(), down_enabled.unwrap(), up_limit.unwrap(), up_enabled.unwrap(), seed_ratio_limit.unwrap(), speed_ratio_limited.unwrap(), idle_seeding_limited.unwrap(), idle_seeding_limit.unwrap());
+    if let (Some(alt_down), Some(alt_enabled), Some(alt_begin), Some(alt_time_enabled), Some(alt_end), Some(alt_day), Some(alt_up), Some(peer_limit), Some(down_limit), Some(down_enabled), Some(up_limit), Some(up_enabled), Some(seed_ratio_limit), Some(speed_ratio_limited), Some(idle_seeding_limited), Some(idle_seeding_limit)) =
+        (alt_down, alt_enabled, alt_begin, alt_time_enabled, alt_end, alt_day, alt_up, peer_limit, down_limit, down_enabled, up_limit, up_enabled, seed_ratio_limit, speed_ratio_limited, idle_seeding_limited, idle_seeding_limit)
+    {
 // [deviation: remote.288] fmt::print without arguments becomes bprint! (libraries.md 5.1)
         bprint!("\n");
 // [deviation: remote.289] fmt::print without arguments becomes bprint! (libraries.md 5.1)
@@ -1879,39 +1860,23 @@ fn print_session(result: &tr_variant__Map) {
                 alt_end / 60,
                 alt_end % 60);
 // [deviation: remote.296] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
-            if (alt_day & TR_SCHED_SUN.0 as i64) != 0 {
 // [deviation: remote.297] fmt::print without arguments becomes bprint! (libraries.md 5.1)
-                bprint!("Sun ");
-            }
 // [deviation: remote.298] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
-            if (alt_day & TR_SCHED_MON.0 as i64) != 0 {
 // [deviation: remote.299] fmt::print without arguments becomes bprint! (libraries.md 5.1)
-                bprint!("Mon ");
-            }
 // [deviation: remote.1600] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
-            if (alt_day & TR_SCHED_TUES.0 as i64) != 0 {
 // [deviation: remote.1601] fmt::print without arguments becomes bprint! (libraries.md 5.1)
-                bprint!("Tue ");
-            }
 // [deviation: remote.1602] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
-            if (alt_day & TR_SCHED_WED.0 as i64) != 0 {
 // [deviation: remote.1603] fmt::print without arguments becomes bprint! (libraries.md 5.1)
-                bprint!("Wed ");
-            }
 // [deviation: remote.1604] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
-            if (alt_day & TR_SCHED_THURS.0 as i64) != 0 {
 // [deviation: remote.1605] fmt::print without arguments becomes bprint! (libraries.md 5.1)
-                bprint!("Thu ");
-            }
 // [deviation: remote.1606] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
-            if (alt_day & TR_SCHED_FRI.0 as i64) != 0 {
 // [deviation: remote.1607] fmt::print without arguments becomes bprint! (libraries.md 5.1)
-                bprint!("Fri ");
-            }
 // [deviation: remote.1608] TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile)
-            if (alt_day & TR_SCHED_SAT.0 as i64) != 0 {
 // [deviation: remote.1609] fmt::print without arguments becomes bprint! (libraries.md 5.1)
-                bprint!("Sat ");
+            for (bit, name) in [(TR_SCHED_SUN, b"Sun "), (TR_SCHED_MON, b"Mon "), (TR_SCHED_TUES, b"Tue "), (TR_SCHED_WED, b"Wed "), (TR_SCHED_THURS, b"Thu "), (TR_SCHED_FRI, b"Fri "), (TR_SCHED_SAT, b"Sat ")] {
+                if (alt_day & bit.0 as i64) != 0 {
+                    bprint!("{}", shim::B(name));
+                }
             }
 // [deviation: remote.1610] fmt::print without arguments becomes bprint! (libraries.md 5.1)
             bprint!("\n");
@@ -2447,11 +2412,11 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
                 if tadd.has_value() {
                     status |= flush(rpcurl, &mut tadd, config);
                 }
-                { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
-                    let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+                { if let Some(tset_map) = tset.get_if::<tr_variant__Map>() {
+                    let params = tset_map.find_if::<tr_variant__Map>(TR_KEY_params);
                     TR_ASSERT!(params.is_some());
-                    if params.is_some() {
-                        add_id_arg__2(params.as_mut().unwrap(), config, b"");
+                    if let Some(params) = params {
+                        add_id_arg__2(params, config, b"");
                         status |= flush(rpcurl, &mut tset, config);
                     }
                 }
@@ -2500,11 +2465,11 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
                 if tadd.has_value() {
                     status |= flush(rpcurl, &mut tadd, config);
                 }
-                { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
-                    let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+                { if let Some(tset_map) = tset.get_if::<tr_variant__Map>() {
+                    let params = tset_map.find_if::<tr_variant__Map>(TR_KEY_params);
                     TR_ASSERT!(params.is_some());
-                    if params.is_some() {
-                        add_id_arg__2(params.as_mut().unwrap(), config, b"");
+                    if let Some(params) = params {
+                        add_id_arg__2(params, config, b"");
                         status |= flush(rpcurl, &mut tset, config);
                     }
                 }
@@ -2530,15 +2495,15 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
                 // [no-equivalent: trailing break; the match arm ends the case]
                 }
             TR_OPT_UNK_C => {
-                { let mut tadd_map = tadd.get_if::<tr_variant__Map>(); if tadd_map.is_some() {
-                    let mut params = tadd_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+                { if let Some(tadd_map) = tadd.get_if::<tr_variant__Map>() {
+                    let params = tadd_map.find_if::<tr_variant__Map>(TR_KEY_params);
                     TR_ASSERT!(params.is_some());
-                    if params.is_some() {
+                    if let Some(params) = params {
                         { let metainfo = get_encoded_metainfo(optarg); if !metainfo.is_empty() {
-                            params.as_mut().unwrap().try_emplace(TR_KEY_metainfo, metainfo);
+                            params.try_emplace(TR_KEY_metainfo, metainfo);
                         }
                         else {
-                            params.as_mut().unwrap().try_emplace(TR_KEY_filename, optarg_sv);
+                            params.try_emplace(TR_KEY_filename, optarg_sv);
                         }
                         }
                     }
@@ -2557,11 +2522,11 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
             }
         }
         else if step_mode == MODE_TORRENT_GET {
-            { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
-                let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+            { if let Some(tset_map) = tset.get_if::<tr_variant__Map>() {
+                let params = tset_map.find_if::<tr_variant__Map>(TR_KEY_params);
                 TR_ASSERT!(params.is_some());
-                if params.is_some() {
-                    add_id_arg__2(params.as_mut().unwrap(), config, b"");
+                if let Some(params) = params {
+                    add_id_arg__2(params, config, b"");
                     status |= flush(rpcurl, &mut tset, config);
                 }
             }
@@ -2645,11 +2610,11 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
         }
         else if step_mode == MODE_TORRENT_START_STOP {
             let is_stop = c == 83 /* 'S' */;
-            { let mut tadd_map = tadd.get_if::<tr_variant__Map>(); if tadd_map.is_some() {
-                let mut params = tadd_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+            { if let Some(tadd_map) = tadd.get_if::<tr_variant__Map>() {
+                let params = tadd_map.find_if::<tr_variant__Map>(TR_KEY_params);
                 TR_ASSERT!(params.is_some());
-                if params.is_some() {
-                    params.as_mut().unwrap().insert_or_assign(TR_KEY_paused, is_stop);
+                if let Some(params) = params {
+                    params.insert_or_assign(TR_KEY_paused, is_stop);
                 }
             }
             else {
@@ -2676,11 +2641,11 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
                 }
                 }
             };
-            { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
-                let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+            { if let Some(tset_map) = tset.get_if::<tr_variant__Map>() {
+                let params = tset_map.find_if::<tr_variant__Map>(TR_KEY_params);
                 TR_ASSERT!(params.is_some());
-                if params.is_some() {
-                    add_id_arg__2(params.as_mut().unwrap(), config, b"");
+                if let Some(params) = params {
+                    add_id_arg__2(params, config, b"");
                     status |= flush(rpcurl, &mut tset, config);
                 }
             }
@@ -2740,11 +2705,11 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
                 // [no-equivalent: trailing break; the match arm ends the case]
                 }
             961 => {
-                { let mut tadd_map = tadd.get_if::<tr_variant__Map>(); if tadd_map.is_some() {
-                    let mut params = tadd_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+                { if let Some(tadd_map) = tadd.get_if::<tr_variant__Map>() {
+                    let params = tadd_map.find_if::<tr_variant__Map>(TR_KEY_params);
                     TR_ASSERT!(params.is_some());
-                    if params.is_some() {
-                        params.as_mut().unwrap().try_emplace(TR_KEY_download_dir, optarg_sv);
+                    if let Some(params) = params {
+                        params.try_emplace(TR_KEY_download_dir, optarg_sv);
                     }
                 }
                 else {
@@ -2793,11 +2758,11 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
     if tadd.has_value() {
         status |= flush(rpcurl, &mut tadd, config);
     }
-    { let mut tset_map = tset.get_if::<tr_variant__Map>(); if tset_map.is_some() {
-        let mut params = tset_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
+    { if let Some(tset_map) = tset.get_if::<tr_variant__Map>() {
+        let params = tset_map.find_if::<tr_variant__Map>(TR_KEY_params);
         TR_ASSERT!(params.is_some());
-        if params.is_some() {
-            add_id_arg__2(params.as_mut().unwrap(), config, b"");
+        if let Some(params) = params {
+            add_id_arg__2(params, config, b"");
             status |= flush(rpcurl, &mut tset, config);
         }
     }
@@ -2810,10 +2775,13 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
 fn parse_port_string(sv: &[u8], port: &mut u16) -> bool {
     let mut remainder: &[u8] = b"";
     let mut parsed = tr_num_parse::<u16>(sv, Some(&mut remainder), 10);
-    let mut ok = parsed.is_some() && remainder.is_empty();
-    if ok {
-        *port = parsed.unwrap();
-    }
+    let ok = match parsed {
+        Some(p) if remainder.is_empty() => {
+            *port = p;
+            true
+        }
+        _ => false,
+    };
     return ok;
 }
 // [deviation: remote.1622] returns false on an unparsable port (A14-B10)

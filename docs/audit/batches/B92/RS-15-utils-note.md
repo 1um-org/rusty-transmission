@@ -1,6 +1,6 @@
 # B92-U: RS-15 utils part (note)
 
-Tests: `cargo test -p utils` 96 passed before, 97 after (fix round 1 added no tests) (new `show::rs15_tests::second_field_order_matches_compare_second_field`); `cargo test -p libtransmission --lib tr_getopt` 0 tests match, before and after (no tr_getopt tests under crates/libtransmission/tests either). clippy -p utils --all-targets clean, cargo fmt --all --check clean. Run in the dev container (host has no cmake).
+Tests: `cargo test -p utils` 96 passed before, 97 after (new `show::rs15_tests::second_field_order_matches_compare_second_field`; fix rounds 1 and 2 added no tests); `cargo test -p libtransmission --lib tr_getopt` 0 tests match, before and after (no tr_getopt tests under crates/libtransmission/tests either). clippy -p utils --all-targets clean, cargo fmt --all --check clean. Run in the dev container (host has no cmake).
 Unsafe: unchanged (remote 6, show 4, edit 1, create 1 by grep; scripts/count-unsafe.sh crates/utils prints 0).
 
 ## Done
@@ -15,6 +15,10 @@ Unsafe: unchanged (remote 6, show 4, edit 1, create 1 by grep; scripts/count-uns
 ## Fix round 1 (review R-U)
 - create.rs and show.rs counted loops (`while i < n`) became `for i in 0..n` (create.rs file loop, show.rs webseeds and files loops); `//|` lines unchanged.
 - remote.rs: `is_none()`/`unwrap()` chains became `let ... else` (print_file_list, print_peers, print_pieces, print_trackers, print_torrent_list/others using the torrents idiom); the `'cont` index loops became `for`/`enumerate` with `continue`; `ensure_sset`/`ensure_tset`/`ensure_tadd` call one `ensure_request` helper (params reserve kept per caller); the Yes/No sites use `yes_no`. Output bytes unchanged.
+
+## Fix round 2 (review R-U2)
+
+- remote.rs: the seven weekday `if` blocks of print_session are one `for` over a (TR_SCHED_*, name) table in the same order (remote.296-299/1600-1609 comments kept above it). The remaining `is_none()`/`unwrap()` chains became `if let`/`let ... else`: print_peers_impl, print_port_test, print_torrent_list (both the torrents filter and the `o_*` chain), print_session, the `tset_map`/`tadd_map`/`params` blocks of the option loop and the final flush, and parse_port_string. Left as is: the `ensure_request` existence tests (documented NLL restructure, DEV remote.358-360), `result.unwrap()` in the print dispatch and `errmsg.is_none()`, which are not option-chain destructures. Output, exit codes and request JSON unchanged.
 
 ## Changed lines of existing tests (reason)
 - p6_u18_utils.rs: `run_edit` body replaced by a call to `common::run_edit("p6_u18", ..)` (shared helper, same temp-file name format); `use`/`mod common` added; `edit_replace_with_one_argument_fails`: `assert!(!out.status.success())` replaced by exit code 1 + stderr + stdout asserts (stronger).
