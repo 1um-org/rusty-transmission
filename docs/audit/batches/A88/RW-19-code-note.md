@@ -37,8 +37,8 @@ Evidence:
 | what | result |
 |---|---|
 | goldens on the base | `cargo test -p libtransmission --lib tests::rw18_regress`: 14 passed (2 rw18 + 12 rw19), 0 failed |
-| base mutations | 12 of 12 killed: `S0-mutations.md` (one log per mutation kept as scratch, not committed) |
-| Miri (base) | both rw19_miri tests: the expected Stacked Borrows error (protected `&mut self` popped by the raw read); `S0-mutations.md` sec. Miri |
+| base mutations | 12 of 12 killed: `S0-mutations.md`; logs `ci-logs/A88-S0-mutations.log` (review S01 MEDIUM-1) |
+| Miri (base) | both rw19_miri tests: the expected Stacked Borrows error (protected `&mut self` popped by the raw read); `S0-mutations.md` sec. Miri; log `ci-logs/A88-S0-miri-base.log` |
 | fmt / devcheck | `cargo fmt --all --check` rc 0; devcheck run before the commit |
 
 Unsafe (count-unsafe, base 1801 = production 1238 + tests 563):
@@ -50,6 +50,8 @@ Unsafe (count-unsafe, base 1801 = production 1238 + tests 563):
 closures and their raw torrent reads (G3-G6: 2-3 each), the two C-API registrations and their resets (G2, G7), the
 callback and observer reads (4), the fixture reload, and 7 in the two Miri tests (each raw call and the `Box::from_raw`).
 No production change.
+Tests range (review S01 LOW-2, accepted): stage 0 measured Δt +28 (estimate was +10..+20); the RW-19 total test
+estimate is now +28..+43 with the S2-S6 rows. No stop rule applies (it is on production Δp).
 
 ## Stage 1: peer manager owner (item 17), session receivers (item 19), manager pointers (item 29)
 

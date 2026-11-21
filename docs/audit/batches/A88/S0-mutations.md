@@ -8,6 +8,10 @@ with `git checkout -- <path>`; `git status` was clean (only the golden file modi
 
 **Killed 12 of 12.** Every golden passes on the unmutated base (14/14 in `tests::rw18_regress`: 2 rw18 + 12 rw19).
 
+Logs (review S01 MEDIUM-1): the 12 mutation runs and the two base runs are in `ci-logs/A88-S0-mutations.log` (one header
+line per run: mutation id, command, rc; full logs, none trimmed); the Miri base runs in `ci-logs/A88-S0-miri-base.log`
+(compile lines trimmed, as its header says). None was lost; nothing was re-run.
+
 Failing line = the assert of the committed file that fired (the runs were made before `cargo fmt`; the message text is the
 same, the line is mapped to the formatted file).
 
@@ -37,4 +41,4 @@ ac8310ba64). Both tests end in the expected Stacked Borrows error on the base (e
   `(*bl).num_rules()`; the protected tag is `set_enabled(&mut self)`).
 - rw19_miri_alt_load_mediator_reads_owner: the same error at rw18_regress.rs:1149 (the mediator's
   `(*owner).speed_limit(TR_UP)`; the protected tag is `load(&mut self)`).
-After S3 both must be rc 0 under the same command.
+Log: `ci-logs/A88-S0-miri-base.log`. After S3 both must be rc 0 under the same command.

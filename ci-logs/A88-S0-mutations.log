@@ -1,0 +1,435 @@
+# A88 RW-19 S0: base mutation runs (worker 88-C1 logs, collected by 88-C3). Base: A88-RW19 S0 goldens on 70b1baa3.
+# Each run: scripts/dev.sh cargo test -p libtransmission --lib <filter> in the Linux dev container, after
+# `python3 target/s0-mut/mut.py <id>` mutated the source; reverted with git checkout -- <file> afterwards.
+# rc: not written to the logs at run time; every mutation log ends in cargo's "error: test failed", which cargo
+# prints only with exit status 101, so rc is given as 101 (inferred). Logs are complete (no trimming; each < 61 lines).
+# Line numbers in the panics are those of the pre-fmt draft; S0-mutations.md maps them to the committed file.
+
+===== BASE s0-base-run1.log | command: scripts/dev.sh cargo test -p libtransmission --lib rw19_ | rc 101 (inferred from the result line) =====
+# note: first base run (22:33:16), on an earlier G6 draft: its assert is at line 994, the G6 assert in the mutation runs is at 997 (3 lines added). G6 failed with activity already CHECK_WAIT before the verify (the verify-on-add); the final G6 waits for TR_STATUS_STOPPED first (code note, Stage 0). run2 (22:33:51) is the base on the final goldens: 12/12 passed.
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 29.89s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 12 tests
+test tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id ... ok
+test tests::rw18_regress::rw19_blocklist_set_enabled_observer ... ok
+test tests::rw18_regress::rw19_miri_alt_load_mediator_reads_owner ... ok
+test tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19_rpc_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... ok
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... ok
+test tests::rw18_regress::rw19_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_set_location_off_thread_stores_moving ... ok
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_stop_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_verify_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_verify_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19_verify_on_session_thread_is_inline' (396) panicked at crates/libtransmission/src/tests/rw18_regress.rs:994:5:
+assertion `left == right` failed: verify queued on return
+  left: Some((tr_torrent_activity(1), tr_torrent_activity(1)))
+ right: Some((tr_torrent_activity(0), tr_torrent_activity(1)))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_verify_on_session_thread_is_inline
+
+test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 1491 filtered out; finished in 8.74s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== BASE s0-base-run2.log | command: scripts/dev.sh cargo test -p libtransmission --lib rw19_ | rc 0 (inferred from the result line) =====
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.58s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 12 tests
+test tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id ... ok
+test tests::rw18_regress::rw19_blocklist_set_enabled_observer ... ok
+test tests::rw18_regress::rw19_miri_alt_load_mediator_reads_owner ... ok
+test tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19_rpc_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... ok
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... ok
+test tests::rw18_regress::rw19_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_set_location_off_thread_stores_moving ... ok
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_stop_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_verify_on_session_thread_is_inline ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 1491 filtered out; finished in 9.31s
+
+===== MUTATION M1 | command: python3 target/s0-mut/mut.py M1; scripts/dev.sh cargo test -p libtransmission --lib rw19_blocklist_set_enabled_observer; git checkout -- <file> | rc 101 (inferred) =====
+M1: crates/libtransmission/src/session.rs:2281 hunk 1
+ crates/libtransmission/src/session.rs            |   2 +-
+ crates/libtransmission/src/tests/rw18_regress.rs | 498 +++++++++++++++++++++++
+ 2 files changed, 499 insertions(+), 1 deletion(-)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.01s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_blocklist_set_enabled_observer ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_blocklist_set_enabled_observer stdout ----
+
+thread 'tests::rw18_regress::rw19_blocklist_set_enabled_observer' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:748:5:
+assertion `left == right` failed: one emit, after the settings write and every setEnabled
+  left: [(false, true)]
+ right: [(true, true)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_blocklist_set_enabled_observer
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M1b | command: python3 target/s0-mut/mut.py M1b; scripts/dev.sh cargo test -p libtransmission --lib rw19_blocklist_set_enabled_observer; git checkout -- <file> | rc 101 (inferred) =====
+M1b: crates/libtransmission/src/blocklist.rs:1225 hunk 1
+M1b: crates/libtransmission/src/blocklist.rs:1235 hunk 2
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.92s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_blocklist_set_enabled_observer ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_blocklist_set_enabled_observer stdout ----
+
+thread 'tests::rw18_regress::rw19_blocklist_set_enabled_observer' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:748:5:
+assertion `left == right` failed: one emit, after the settings write and every setEnabled
+  left: [(true, false)]
+ right: [(true, true)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_blocklist_set_enabled_observer
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.10s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M1d | command: python3 target/s0-mut/mut.py M1d; scripts/dev.sh cargo test -p libtransmission --lib rw19_; git checkout -- <file> | rc 101 (inferred) =====
+M1d: crates/libtransmission/src/blocklist.rs:1234 hunk 1
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.74s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 12 tests
+test tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id ... ok
+test tests::rw18_regress::rw19_blocklist_set_enabled_observer ... FAILED
+test tests::rw18_regress::rw19_miri_alt_load_mediator_reads_owner ... ok
+test tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw ... FAILED
+test tests::rw18_regress::rw19_rpc_session_set_blocklist_observer ... FAILED
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... ok
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... ok
+test tests::rw18_regress::rw19_session_set_blocklist_observer ... FAILED
+test tests::rw18_regress::rw19_set_location_off_thread_stores_moving ... ok
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_stop_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_verify_on_session_thread_is_inline ... ok
+
+failures:
+
+---- tests::rw18_regress::rw19_blocklist_set_enabled_observer stdout ----
+
+thread 'tests::rw18_regress::rw19_blocklist_set_enabled_observer' (287) panicked at crates/libtransmission/src/tests/rw18_regress.rs:748:5:
+assertion `left == right` failed: one emit, after the settings write and every setEnabled
+  left: []
+ right: [(true, true)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw stdout ----
+
+thread 'tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw' (292) panicked at crates/libtransmission/src/tests/rw18_regress.rs:1066:5:
+assertion `left == right` failed
+  left: None
+ right: Some(0)
+
+---- tests::rw18_regress::rw19_rpc_session_set_blocklist_observer stdout ----
+
+thread 'tests::rw18_regress::rw19_rpc_session_set_blocklist_observer' (293) panicked at crates/libtransmission/src/tests/rw18_regress.rs:778:5:
+assertion `left == right` failed: one emit from the RPC row, after the write and the setEnabled loop
+  left: []
+ right: [(true, true)]
+
+---- tests::rw18_regress::rw19_session_set_blocklist_observer stdout ----
+
+thread 'tests::rw18_regress::rw19_session_set_blocklist_observer' (305) panicked at crates/libtransmission/src/tests/rw18_regress.rs:763:5:
+assertion `left == right` failed: one emit from tr_sessionSet, after the write and the setEnabled loop
+  left: []
+ right: [(true, true)]
+
+
+failures:
+    tests::rw18_regress::rw19_blocklist_set_enabled_observer
+    tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw
+    tests::rw18_regress::rw19_rpc_session_set_blocklist_observer
+    tests::rw18_regress::rw19_session_set_blocklist_observer
+
+test result: FAILED. 8 passed; 4 failed; 0 ignored; 0 measured; 1491 filtered out; finished in 6.95s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M2 | command: python3 target/s0-mut/mut.py M2; scripts/dev.sh cargo test -p libtransmission --lib rw19_session_set_alt_callback_sees_new_limit_old_rpc; git checkout -- <file> | rc 101 (inferred) =====
+M2: crates/libtransmission/src/session.rs:5295 hunk 1
+M2: crates/libtransmission/src/session.rs:5299 hunk 2
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 26.19s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc stdout ----
+
+thread 'tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:831:5:
+assertion `left == right` failed: callback: new speed limit, old RPC port, new is_active
+  left: [(100, 9091, true)]
+ right: [(111, 9091, true)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.16s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M2b | command: python3 target/s0-mut/mut.py M2b; scripts/dev.sh cargo test -p libtransmission --lib rw19_session_set_alt_callback_sees_new_limit_old_rpc; git checkout -- <file> | rc 101 (inferred) =====
+M2b: crates/libtransmission/src/session.rs:5298 hunk 1
+M2b: crates/libtransmission/src/session.rs:5306 hunk 2
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.60s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc stdout ----
+
+thread 'tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:831:5:
+assertion `left == right` failed: callback: new speed limit, old RPC port, new is_active
+  left: [(111, 51413, true)]
+ right: [(111, 9091, true)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M2c | command: python3 target/s0-mut/mut.py M2c; scripts/dev.sh cargo test -p libtransmission --lib rw19_session_set_alt_callback_sees_new_limit_old_rpc; git checkout -- <file> | rc 101 (inferred) =====
+M2c: crates/libtransmission/src/session_alt_speeds.rs:554 hunk 1
+M2c: crates/libtransmission/src/session_alt_speeds.rs:560 hunk 2
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.69s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc stdout ----
+
+thread 'tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:831:5:
+assertion `left == right` failed: callback: new speed limit, old RPC port, new is_active
+  left: [(111, 9091, false)]
+ right: [(111, 9091, true)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.05s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M3 | command: python3 target/s0-mut/mut.py M3; scripts/dev.sh cargo test -p libtransmission --lib rw19_add_torrent_swarm_keyed_by_new_id; git checkout -- <file> | rc 101 (inferred) =====
+M3: crates/libtransmission/src/session.rs:8400 hunk 1
+M3: crates/libtransmission/src/session.rs:8409 hunk 2
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.54s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id stdout ----
+
+thread 'tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:888:5:
+the swarm is keyed by the torrent's id
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M4 | command: python3 target/s0-mut/mut.py M4; scripts/dev.sh cargo test -p libtransmission --lib rw19_stop_on_session_thread_is_inline; git checkout -- <file> | rc 101 (inferred) =====
+M4: crates/libtransmission/src/torrent.rs:4590 hunk 1
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.61s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_stop_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_stop_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19_stop_on_session_thread_is_inline' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:911:5:
+assertion `left == right` failed: stopped on return
+  left: Some(true)
+ right: Some(false)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_stop_on_session_thread_is_inline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.06s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M5 | command: python3 target/s0-mut/mut.py M5; scripts/dev.sh cargo test -p libtransmission --lib rw19_set_location_on_session_thread_is_inline; git checkout -- <file> | rc 101 (inferred) =====
+M5: crates/libtransmission/src/torrent.rs:5402 hunk 1
+M5: crates/libtransmission/src/torrent.rs:5411 hunk 2
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.26s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_set_location_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19_set_location_on_session_thread_is_inline' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:934:5:
+assertion `left == right` failed: moved on return
+  left: Some(0)
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_set_location_on_session_thread_is_inline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M5b | command: python3 target/s0-mut/mut.py M5b; scripts/dev.sh cargo test -p libtransmission --lib rw19_set_location_off_thread_stores_moving; git checkout -- <file> | rc 101 (inferred) =====
+M5b: crates/libtransmission/src/torrent.rs:5391 hunk 1
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.34s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_set_location_off_thread_stores_moving ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_set_location_off_thread_stores_moving stdout ----
+
+thread 'tests::rw18_regress::rw19_set_location_off_thread_stores_moving' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:968:5:
+assertion `left == right` failed: MOVING stored on the caller's thread before the move is scheduled
+  left: -1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_set_location_off_thread_stores_moving
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M6 | command: python3 target/s0-mut/mut.py M6; scripts/dev.sh cargo test -p libtransmission --lib rw19_verify_on_session_thread_is_inline; git checkout -- <file> | rc 101 (inferred) =====
+M6: crates/libtransmission/src/torrent.rs:6080 hunk 1
+M6: crates/libtransmission/src/torrent.rs:6128 hunk 2
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.73s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_verify_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_verify_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19_verify_on_session_thread_is_inline' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:997:5:
+assertion `left == right` failed: verify queued on return
+  left: Some((tr_torrent_activity(0), tr_torrent_activity(0)))
+ right: Some((tr_torrent_activity(0), tr_torrent_activity(1)))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_verify_on_session_thread_is_inline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.09s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+===== MUTATION M7 | command: python3 target/s0-mut/mut.py M7; scripts/dev.sh cargo test -p libtransmission --lib rw19_rpc_session_set_notifies_after_setters; git checkout -- <file> | rc 101 (inferred) =====
+M7: crates/libtransmission/src/rpcimpl.rs:2098 hunk 1
+M7: crates/libtransmission/src/rpcimpl.rs:2109 hunk 2
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.87s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/81e960a187cf8452/out/libtransmission-81e960a187cf8452)
+
+running 1 test
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters stdout ----
+
+thread 'tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:1041:5:
+assertion `left == right` failed: one SESSION_CHANGED notify, after the setter
+  left: [false]
+ right: [true]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1502 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
