@@ -470,3 +470,43 @@ Unsafe (count-unsafe; before = d112ba63, 1833 = p 1230 + t 603):
 D-685: no block merged or moved into an existing block, so booked equals measured. Running total after S6: production
 1229 measured, 1231 booked (post-B83 base 1228; S3 +2, S4 +2, S5 0, S6 -1; the S3 and S4 merges are measured -1 each);
 tests 607.
+
+## Stage 7: dead announcer_udp.rs impl (item 11, announcer_udp part; review r3 A1)
+
+Worker 88-C6 opus. Base: A88-RW19 f73aa601 (S6 + note); track B released announcer_udp*.rs (COORD). Code commit bb005698.
+
+What changed (files exactly the S7 list: announcer_udp.rs, session.rs, plus the design note text; the compiler forced no
+other file; `cargo check --workspace --tests` rc 0, no warning):
+- announcer_udp.rs: the `impl tr_announcer_udp__IntoMediator for &mut crate::session::tr_session__AnnouncerUdpMediator`
+  (dead since S2 removed the session field; grep finds no user in crates, tools or tests) is removed; the trait keeps its
+  one Box impl, so `create(mediator: impl tr_announcer_udp__IntoMediator)` and every caller (session.rs, announcer_udp_test)
+  compile unchanged. The trait's doc text no longer says the session keeps its mediator in a field; a
+  `[deviation: announcer_udp.502]` tag notes the single impl. No `//|` line touched (the file is a rewritten-from file;
+  `git diff` shows no `//|` change). No unsafe in the removed impl.
+- session.rs: the session.581 comment at the create call says the Box impl is the only one (comment only).
+- RW-19-design.md (review S2 LOW-1): C6, the S2 bullet and its records line, the sec. 6 paste lines (S2 without
+  announcer_udp.rs, new S7 line), the "Union S0-S5" line and the records line now put the announcer_udp.rs part in S7.
+- Review r3 L2: nothing runs differently; no assert, unwrap or panic added.
+
+D-697: no existing test line changed (announcer_udp_test.rs builds the announcer with a Box mediator, unchanged).
+
+Records (on the code commit bb005698): DEVIATIONS announcer_udp.502 (lines 1746, 1756; text: the second impl removed in S7).
+DECISIONS D-9461.
+
+No golden and no site mutation for S7 (design sec. 3 (b); review r3 A1: tests are the announcer_udp filter).
+
+Tests (Linux dev container): before = the S6 after run (same code: S6 commit 76d39ac6 differs from that build only by
+three comments), after on the S7 change, the S6 command (it contains the `announcer_udp` filter):
+before 473 passed, 0 failed, 7 ignored; after 473 passed, 0 failed, 7 ignored; the sorted lists of the 480 test names are identical.
+`cargo fmt --all --check` rc 0; line-check session.rs rc 0; devcheck rc 0 (findings 0).
+
+Unsafe (count-unsafe; before = f73aa601, 1836 = p 1229 + t 607): per-file output identical.
+| file | before | after | booked |
+|---|---|---|---|
+| announcer_udp.rs | 13 | 13 | 0: the removed impl held no unsafe |
+| session.rs | 266 | 266 | 0 (comment) |
+| total | 1836 (p 1229, t 607) | 1836 (p 1229, t 607) | **measured Δp 0, Δt 0; booked Δp 0, Δt 0** (review r3 A1 row 0 / 0) |
+D-685: nothing moved or merged. RW-19 final (S0-S7) from the post-B83 base 1228 + 596 (S2 head): production 1229 measured,
+1231 booked; from the pre-B83 base 1238 the booked total is -4 as designed (S0 0, S1 -1, S2 -6, S3 +2, S4 +2, S5 0, S6 -1,
+S7 0), measured -6 (the S3 and S4 merges, review r3 L3). Tests 607: RW-19's own Δt +38 (S0 +28, S2 -1, S4 +7, S6 +4; B83 added
++6), inside the revised estimate +28..+43 (stage 0 note).
