@@ -1,6 +1,6 @@
 // RW-31c W3 (B94, COORD 94) tests for tr_peerIo read/write readiness. Not translated from upstream; no line format, no ledger row.
 // The tests marked G were committed first and green on the libevent events (D-697); they pass unmodified on the mio-bridge
-// io source. See docs/audit/batches/B94/RW-31c-design.md sec. 3.3.6 and 3.4.
+// io source (except rw31c_peer_io_cross_thread_drop_read_armed_peer_closes, whose arming HK-32b moved to the loop thread). See docs/audit/batches/B94/RW-31c-design.md sec. 3.3.6 and 3.4.
 // Every io here has no parent bandwidth, so the session's bandwidth pulse never re-arms it: each arming is the test's own.
 use super::test_fixtures::*;
 use crate::error::tr_error;
@@ -83,7 +83,7 @@ fn rw32_on_loop<A: 'static, R: 'static>(
     let (tx, rx) = mpsc::channel::<RW32Send<Outcome<R>>>();
     let f = RW32Send(f);
     // SAFETY: session is the live session of the fixture; the recv below waits for the closure to finish
-    // A panic in f must not unwind into the extern "C" libevent callback (abort): catch it here and resume it on the test thread.
+    // A panic in f must not unwind into the extern "C" libevent callback (abort): catch it here and resume it on the test thread. After a timeout the queued closure may still run later (accepted edge: a 20 s stalled loop already fails the test).
     unsafe {
         tr_session::run_in_session_thread(
             session,
@@ -849,7 +849,7 @@ fn branches(sp: SessionPtr) -> [usize; 2] {
     on_session(sp, tr_peerIo::rw31c_io_closure_branches_for_test)
 }
 
-// on the test thread, as handshake_test does: an incoming io on a fresh socketpair with the test callbacks set and READ
+// made and dropped on the test thread, armed on the loop thread (HK-32b): an incoming io on a fresh socketpair with the test callbacks set and READ
 // armed; the bridge pause hook is set once per test (first io); the peer end has one byte written, so READ fires
 fn armed_io_with_callbacks(
     session: *mut tr_session,
@@ -866,7 +866,7 @@ fn armed_io_with_callbacks(
     let ud = RW32Send(rec.ud_owned());
     let io_ptr = RW32Send(io.get());
     let bridge_ptr = RW32Send(bridge as *mut Option<Arc<crate::timer_ev::Bridge>>);
-    // SAFETY: see above; the pointer is used only inside the call below, which waits for the closure to finish.
+    // SAFETY: see above; the pointer is used only inside the call below, which waits for the closure to finish (except after a timeout: the accepted edge of rw32_on_loop).
     let hook = RW32Send(unsafe {
         std::mem::transmute::<
             &dyn Fn(&crate::timer_ev::Bridge),
@@ -879,7 +879,7 @@ fn armed_io_with_callbacks(
         move |args| {
             let (io_ptr, ud, bridge_ptr, hook) = args;
             let (io_ptr, bridge_ptr) = (io_ptr.into_inner(), bridge_ptr.into_inner());
-            // SAFETY: io keeps the object alive (the test thread holds it and waits); bridge points to the caller's slot, used by the loop thread only while the caller waits.
+            // SAFETY: io keeps the object alive (the test thread holds it and waits, except after a timeout: the accepted edge of rw32_on_loop); bridge points to the caller's slot, used by the loop thread only while the caller waits (same exception).
             let (io_ref, bridge) = unsafe { (&mut *io_ptr, &mut *bridge_ptr) };
             io_ref.set_callbacks(
                 Some(can_read),
