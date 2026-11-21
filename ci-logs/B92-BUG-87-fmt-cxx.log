@@ -1,139 +1,457 @@
-# B92-BUG-87 fmt shim vs {fmt} (upstream/third-party/fmt, FMT_VERSION 120100), run in the Linux dev container (fix round 2)
-# compiler: g++ (Debian 14.2.0-19) 14.2.0; build: g++ -std=c++17 -DFMT_HEADER_ONLY -I upstream/third-party/fmt/include docs/audit/batches/B92/bug87_fmt_cases.cpp
-# shim texts printed by a throwaway edit of pin() in b67_sh_golden.rs (not committed); old shim = shim/fmt.rs of base d5807140, new shim = branch B92-FM after fix round 2
-# digests (FNV-1a 64): fmt_runtime_specs old 0xd6d7447430118e5e new 0xab0a068ff9b54af9; fmt_strftime unchanged 0x43b1eb63f9c52f45 (old text == new text, no case to compare)
+# B92-BUG-87 fmt shim vs {fmt} (upstream/third-party/fmt, FMT_VERSION 120100), run in the Linux dev container (fix round 3)
+# compiler: g++ (Debian 14.2.0-19) 14.2.0; build: g++ -std=c++17 -DFMT_HEADER_ONLY -I upstream/third-party/fmt/include docs/audit/batches/B92/bug87_fmt_cases.cpp; run: ./a.out docs/audit/batches/B92/bug87_fmt_cases.txt
+# shim texts printed by a throwaway test (not committed) that reads the same case file and writes hex / PANIC text like the C++ program; base = shim/fmt.rs of d5807140, new = branch B92-FM after fix round 3
+# result text: hex of the output bytes decoded here as UTF-8, or PANIC fmt_runtime: <message>; arg sets 0 = a:12345i64 s:"héllo" n:-3.5f64, 1 = a:"text" s:"x" n:7u8, 2 = a:'c' s:true n:0.1f32; chrono lines: `"<fmt>" <time_t>` with fmt::gmtime vs fmt_strftime_gmt
+# b67 digests (FNV-1a 64): fmt_runtime_specs base 0xd6d7447430118e5e new 0xde59b4ef0bcb774b; fmt_strftime unchanged 0x43b1eb63f9c52f45 (strftime text equals base)
+# the three raw-byte cases of b67_sh_fmt_runtime_specs (B argument) print the same text on base and new (not compared with {fmt}: no bytes API in the C++ program)
 
-## C++ output, result = hex of bytes or PANIC <what()>
-"{a:.3}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:.3}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:10.2}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:10.2}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:x>3.1}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:x>3.1}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:.0}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:.0}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:08.3}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:08.3}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:>.2}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:>.2}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:x}" 0 33303339
-"{a:10x}" 0 20202020202033303339
-"{s:.2}" 2 PANIC fmt_runtime: invalid format specifier
-"{n:06}" 0 2d3030332e35
-"{n:.1}" 0 2d34
-"{n:.1}" 1 PANIC fmt_runtime: invalid format specifier
-"{n:.1}" 2 302e31
-"{" 0 PANIC fmt_runtime: invalid format string
-"{" 1 PANIC fmt_runtime: invalid format string
-"{" 2 PANIC fmt_runtime: invalid format string
-"{a" 0 PANIC fmt_runtime: missing '}' in format string
-"{a" 1 PANIC fmt_runtime: missing '}' in format string
-"{a" 2 PANIC fmt_runtime: missing '}' in format string
-"{zz}" 0 PANIC fmt_runtime: argument not found
-"{zz}" 1 PANIC fmt_runtime: argument not found
-"{zz}" 2 PANIC fmt_runtime: argument not found
-"{9}" 0 PANIC fmt_runtime: argument not found
-"{9}" 1 PANIC fmt_runtime: argument not found
-"{9}" 2 PANIC fmt_runtime: argument not found
-"{a:99999999999999999999}" 0 PANIC fmt_runtime: number is too big
-"{a:99999999999999999999}" 1 PANIC fmt_runtime: number is too big
-"{a:99999999999999999999}" 2 PANIC fmt_runtime: number is too big
-"{a:.99999999999999999999}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:.99999999999999999999}" 1 PANIC fmt_runtime: number is too big
-"{a:.99999999999999999999}" 2 PANIC fmt_runtime: invalid format specifier
-"{ a }" 0 PANIC fmt_runtime: invalid format string
-"{ a }" 1 PANIC fmt_runtime: invalid format string
-"{ a }" 2 PANIC fmt_runtime: invalid format string
-"{a:>8.3x}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:>8.3x}" 2 PANIC fmt_runtime: invalid format specifier
+## b67 changed from base: 66 cases
+EQ   "{a:08}" 1: base='0000text' new='PANIC fmt_runtime: format specifier requires numeric argument' fmt='PANIC fmt_runtime: format specifier requires numeric argument'
+EQ   "{a:08}" 2: base='0000000c' new='PANIC fmt_runtime: invalid format specifier for char' fmt='PANIC fmt_runtime: invalid format specifier for char'
+EQ   "{a:0}" 1: base='text' new='PANIC fmt_runtime: format specifier requires numeric argument' fmt='PANIC fmt_runtime: format specifier requires numeric argument'
+EQ   "{a:0}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier for char' fmt='PANIC fmt_runtime: invalid format specifier for char'
+EQ   "{a:.3}" 0: base='123' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.3}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:10.2}" 0: base='        12' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:10.2}" 2: base='c         ' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:x>3.1}" 0: base='xx1' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:x>3.1}" 2: base='xxc' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.0}" 0: base='' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.0}" 2: base='' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:5.}" 0: base='12345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:5.}" 1: base='text ' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:5.}" 2: base='c    ' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:00}" 0: base='12345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:00}" 1: base='text' new='PANIC fmt_runtime: format specifier requires numeric argument' fmt='PANIC fmt_runtime: format specifier requires numeric argument'
+EQ   "{a:00}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:08.3}" 0: base='00000123' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:08.3}" 1: base='00000tex' new='PANIC fmt_runtime: format specifier requires numeric argument' fmt='PANIC fmt_runtime: format specifier requires numeric argument'
+EQ   "{a:08.3}" 2: base='0000000c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:>.2}" 0: base='12' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:>.2}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:z}" 0: base='12345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:z}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:z}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:x}" 0: base='12345' new='3039' fmt='3039'
+EQ   "{a:x}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:x}" 2: base='c' new='63' fmt='63'
+EQ   "{a:10x}" 0: base='     12345' new='      3039' fmt='      3039'
+EQ   "{a:10x}" 1: base='text      ' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:10x}" 2: base='c         ' new='        63' fmt='        63'
+EQ   "{s:.2}" 2: base='tr' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:06}" 0: base='00-3.5' new='-003.5' fmt='-003.5'
+EQ   "{n:.1}" 0: base='-' new='-4' fmt='-4'
+EQ   "{n:.1}" 1: base='7' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:.1}" 2: base='0' new='0.1' fmt='0.1'
+EQ   "{a:{}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:{}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:{}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{a" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{a" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{zz}" 0: base='PANIC fmt_runtime: argument not found: zz' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{zz}" 1: base='PANIC fmt_runtime: argument not found: zz' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{zz}" 2: base='PANIC fmt_runtime: argument not found: zz' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{9}" 0: base='PANIC fmt_runtime: argument index out of range' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{9}" 1: base='PANIC fmt_runtime: argument index out of range' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{9}" 2: base='PANIC fmt_runtime: argument index out of range' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{a:99999999999999999999}" 0: base='PANIC fmt_runtime: width is too big' new='PANIC fmt_runtime: number is too big' fmt='PANIC fmt_runtime: number is too big'
+EQ   "{a:99999999999999999999}" 1: base='PANIC fmt_runtime: width is too big' new='PANIC fmt_runtime: number is too big' fmt='PANIC fmt_runtime: number is too big'
+EQ   "{a:99999999999999999999}" 2: base='PANIC fmt_runtime: width is too big' new='PANIC fmt_runtime: number is too big' fmt='PANIC fmt_runtime: number is too big'
+EQ   "{a:.99999999999999999999}" 0: base='PANIC fmt_runtime: precision is too big' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.99999999999999999999}" 1: base='PANIC fmt_runtime: precision is too big' new='PANIC fmt_runtime: number is too big' fmt='PANIC fmt_runtime: number is too big'
+EQ   "{a:.99999999999999999999}" 2: base='PANIC fmt_runtime: precision is too big' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{ a }" 0: base='PANIC fmt_runtime: argument not found:  a ' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{ a }" 1: base='PANIC fmt_runtime: argument not found:  a ' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{ a }" 2: base='PANIC fmt_runtime: argument not found:  a ' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:>8.3x}" 0: base='     123' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:>8.3x}" 1: base='     tex' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:>8.3x}" 2: base='       c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{:08}" 1: base='0000text' new='PANIC fmt_runtime: format specifier requires numeric argument' fmt='PANIC fmt_runtime: format specifier requires numeric argument'
+EQ   "{:08}" 2: base='0000000c' new='PANIC fmt_runtime: invalid format specifier for char' fmt='PANIC fmt_runtime: invalid format specifier for char'
 
-## new shim output of the same cases (same line format)
-"{a:.3}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:.3}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:10.2}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:10.2}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:x>3.1}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:x>3.1}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:.0}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:.0}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:08.3}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:08.3}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:>.2}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:>.2}" 2 PANIC fmt_runtime: invalid format specifier
-"{a:x}" 0 33303339
-"{a:10x}" 0 20202020202033303339
-"{s:.2}" 2 PANIC fmt_runtime: invalid format specifier
-"{n:06}" 0 2d3030332e35
-"{n:.1}" 0 2d34
-"{n:.1}" 1 PANIC fmt_runtime: invalid format specifier
-"{n:.1}" 2 302e31
-"{" 0 PANIC fmt_runtime: invalid format string
-"{" 1 PANIC fmt_runtime: invalid format string
-"{" 2 PANIC fmt_runtime: invalid format string
-"{a" 0 PANIC fmt_runtime: missing '}' in format string
-"{a" 1 PANIC fmt_runtime: missing '}' in format string
-"{a" 2 PANIC fmt_runtime: missing '}' in format string
-"{zz}" 0 PANIC fmt_runtime: argument not found
-"{zz}" 1 PANIC fmt_runtime: argument not found
-"{zz}" 2 PANIC fmt_runtime: argument not found
-"{9}" 0 PANIC fmt_runtime: argument not found
-"{9}" 1 PANIC fmt_runtime: argument not found
-"{9}" 2 PANIC fmt_runtime: argument not found
-"{a:99999999999999999999}" 0 PANIC fmt_runtime: number is too big
-"{a:99999999999999999999}" 1 PANIC fmt_runtime: number is too big
-"{a:99999999999999999999}" 2 PANIC fmt_runtime: number is too big
-"{a:.99999999999999999999}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:.99999999999999999999}" 1 PANIC fmt_runtime: number is too big
-"{a:.99999999999999999999}" 2 PANIC fmt_runtime: invalid format specifier
-"{ a }" 0 PANIC fmt_runtime: invalid format string
-"{ a }" 1 PANIC fmt_runtime: invalid format string
-"{ a }" 2 PANIC fmt_runtime: invalid format string
-"{a:>8.3x}" 0 PANIC fmt_runtime: invalid format specifier
-"{a:>8.3x}" 2 PANIC fmt_runtime: invalid format specifier
+## b67 unchanged from base: 117 cases
+EQ   "{a}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a}" 1: base='text' new='text' fmt='text'
+EQ   "{a}" 2: base='c' new='c' fmt='c'
+EQ   "{a:}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:}" 1: base='text' new='text' fmt='text'
+EQ   "{a:}" 2: base='c' new='c' fmt='c'
+EQ   "{a:>8}" 0: base='   12345' new='   12345' fmt='   12345'
+EQ   "{a:>8}" 1: base='    text' new='    text' fmt='    text'
+EQ   "{a:>8}" 2: base='       c' new='       c' fmt='       c'
+EQ   "{a:<8}" 0: base='12345   ' new='12345   ' fmt='12345   '
+EQ   "{a:<8}" 1: base='text    ' new='text    ' fmt='text    '
+EQ   "{a:<8}" 2: base='c       ' new='c       ' fmt='c       '
+EQ   "{a:^8}" 0: base=' 12345  ' new=' 12345  ' fmt=' 12345  '
+EQ   "{a:^8}" 1: base='  text  ' new='  text  ' fmt='  text  '
+EQ   "{a:^8}" 2: base='   c    ' new='   c    ' fmt='   c    '
+EQ   "{a:*^9}" 0: base='**12345**' new='**12345**' fmt='**12345**'
+EQ   "{a:*^9}" 1: base='**text***' new='**text***' fmt='**text***'
+EQ   "{a:*^9}" 2: base='****c****' new='****c****' fmt='****c****'
+EQ   "{a:*<9}" 0: base='12345****' new='12345****' fmt='12345****'
+EQ   "{a:*<9}" 1: base='text*****' new='text*****' fmt='text*****'
+EQ   "{a:*<9}" 2: base='c********' new='c********' fmt='c********'
+EQ   "{a:->9}" 0: base='----12345' new='----12345' fmt='----12345'
+EQ   "{a:->9}" 1: base='-----text' new='-----text' fmt='-----text'
+EQ   "{a:->9}" 2: base='--------c' new='--------c' fmt='--------c'
+EQ   "{a:08}" 0: base='00012345' new='00012345' fmt='00012345'
+EQ   "{a:0}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:.3}" 1: base='tex' new='tex' fmt='tex'
+EQ   "{a:10.2}" 1: base='te        ' new='te        ' fmt='te        '
+EQ   "{a:^}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:^}" 1: base='text' new='text' fmt='text'
+EQ   "{a:^}" 2: base='c' new='c' fmt='c'
+EQ   "{a:x>3.1}" 1: base='xxt' new='xxt' fmt='xxt'
+EQ   "{a:.0}" 1: base='' new='' fmt=''
+EQ   "{a:>}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:>}" 1: base='text' new='text' fmt='text'
+EQ   "{a:>}" 2: base='c' new='c' fmt='c'
+EQ   "{a:<}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:<}" 1: base='text' new='text' fmt='text'
+EQ   "{a:<}" 2: base='c' new='c' fmt='c'
+EQ   "{a:0>5}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:0>5}" 1: base='0text' new='0text' fmt='0text'
+EQ   "{a:0>5}" 2: base='0000c' new='0000c' fmt='0000c'
+EQ   "{a:#>5}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:#>5}" 1: base='#text' new='#text' fmt='#text'
+EQ   "{a:#>5}" 2: base='####c' new='####c' fmt='####c'
+EQ   "{a:,^7}" 0: base=',12345,' new=',12345,' fmt=',12345,'
+EQ   "{a:,^7}" 1: base=',text,,' new=',text,,' fmt=',text,,'
+EQ   "{a:,^7}" 2: base=',,,c,,,' new=',,,c,,,' fmt=',,,c,,,'
+EQ   "{a:é>4}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:é>4}" 1: base='text' new='text' fmt='text'
+EQ   "{a:é>4}" 2: base='éééc' new='éééc' fmt='éééc'
+EQ   "{a:^1}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:^1}" 1: base='text' new='text' fmt='text'
+EQ   "{a:^1}" 2: base='c' new='c' fmt='c'
+EQ   "{a:>.2}" 1: base='te' new='te' fmt='te'
+EQ   "{{}}" 0: base='{}' new='{}' fmt='{}'
+EQ   "{{}}" 1: base='{}' new='{}' fmt='{}'
+EQ   "{{}}" 2: base='{}' new='{}' fmt='{}'
+EQ   "{{{a}}}" 0: base='{12345}' new='{12345}' fmt='{12345}'
+EQ   "{{{a}}}" 1: base='{text}' new='{text}' fmt='{text}'
+EQ   "{{{a}}}" 2: base='{c}' new='{c}' fmt='{c}'
+EQ   "{} {}" 0: base='12345 héllo' new='12345 héllo' fmt='12345 héllo'
+EQ   "{} {}" 1: base='text x' new='text x' fmt='text x'
+EQ   "{} {}" 2: base='c true' new='c true' fmt='c true'
+EQ   "{0}{1}" 0: base='12345héllo' new='12345héllo' fmt='12345héllo'
+EQ   "{0}{1}" 1: base='textx' new='textx' fmt='textx'
+EQ   "{0}{1}" 2: base='ctrue' new='ctrue' fmt='ctrue'
+EQ   "{1}{0}" 0: base='héllo12345' new='héllo12345' fmt='héllo12345'
+EQ   "{1}{0}" 1: base='xtext' new='xtext' fmt='xtext'
+EQ   "{1}{0}" 2: base='truec' new='truec' fmt='truec'
+EQ   "{:>4}|{:<4}" 0: base='12345|héllo' new='12345|héllo' fmt='12345|héllo'
+EQ   "{:>4}|{:<4}" 1: base='text|x   ' new='text|x   ' fmt='text|x   '
+EQ   "{:>4}|{:<4}" 2: base='   c|true' new='   c|true' fmt='   c|true'
+EQ   "{s}" 0: base='héllo' new='héllo' fmt='héllo'
+EQ   "{s}" 1: base='x' new='x' fmt='x'
+EQ   "{s}" 2: base='true' new='true' fmt='true'
+EQ   "{s:>6}" 0: base=' héllo' new=' héllo' fmt=' héllo'
+EQ   "{s:>6}" 1: base='     x' new='     x' fmt='     x'
+EQ   "{s:>6}" 2: base='  true' new='  true' fmt='  true'
+EQ   "{s:.2}" 0: base='hé' new='hé' fmt='hé'
+EQ   "{s:.2}" 1: base='x' new='x' fmt='x'
+EQ   "{s:^7}" 0: base=' héllo ' new=' héllo ' fmt=' héllo '
+EQ   "{s:^7}" 1: base='   x   ' new='   x   ' fmt='   x   '
+EQ   "{s:^7}" 2: base=' true  ' new=' true  ' fmt=' true  '
+EQ   "{s:é^7}" 0: base='éhélloé' new='éhélloé' fmt='éhélloé'
+EQ   "{s:é^7}" 1: base='éééxééé' new='éééxééé' fmt='éééxééé'
+EQ   "{s:é^7}" 2: base='étrueéé' new='étrueéé' fmt='étrueéé'
+EQ   "{n}" 0: base='-3.5' new='-3.5' fmt='-3.5'
+EQ   "{n}" 1: base='7' new='7' fmt='7'
+EQ   "{n}" 2: base='0.1' new='0.1' fmt='0.1'
+EQ   "{n:>6}" 0: base='  -3.5' new='  -3.5' fmt='  -3.5'
+EQ   "{n:>6}" 1: base='     7' new='     7' fmt='     7'
+EQ   "{n:>6}" 2: base='   0.1' new='   0.1' fmt='   0.1'
+EQ   "{n:06}" 1: base='000007' new='000007' fmt='000007'
+EQ   "{n:06}" 2: base='0000.1' new='0000.1' fmt='0000.1'
+EQ   "{n:^9}" 0: base='  -3.5   ' new='  -3.5   ' fmt='  -3.5   '
+EQ   "{n:^9}" 1: base='    7    ' new='    7    ' fmt='    7    '
+EQ   "{n:^9}" 2: base='   0.1   ' new='   0.1   ' fmt='   0.1   '
+EQ   "a{a}b{s}c{n}d" 0: base='a12345bhélloc-3.5d' new='a12345bhélloc-3.5d' fmt='a12345bhélloc-3.5d'
+EQ   "a{a}b{s}c{n}d" 1: base='atextbxc7d' new='atextbxc7d' fmt='atextbxc7d'
+EQ   "a{a}b{s}c{n}d" 2: base='acbtruec0.1d' new='acbtruec0.1d' fmt='acbtruec0.1d'
+EQ   "}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "a}b" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "a}b" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "a}b" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "é{a}" 0: base='é12345' new='é12345' fmt='é12345'
+EQ   "é{a}" 1: base='étext' new='étext' fmt='étext'
+EQ   "é{a}" 2: base='éc' new='éc' fmt='éc'
+EQ   "{a:é<5}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:é<5}" 1: base='texté' new='texté' fmt='texté'
+EQ   "{a:é<5}" 2: base='céééé' new='céééé' fmt='céééé'
+EQ   "{:}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{:}" 1: base='text' new='text' fmt='text'
+EQ   "{:}" 2: base='c' new='c' fmt='c'
+EQ   "{:08}" 0: base='00012345' new='00012345' fmt='00012345'
 
-## result: 42 of 42 byte-equal with {fmt}
-## per case, decoded (EQ/DIFF; old shim, new shim, {fmt})
-EQ   "{a:.3}" 0: old='123' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:.3}" 2: old='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:10.2}" 0: old='        12' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:10.2}" 2: old='c         ' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:x>3.1}" 0: old='xx1' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:x>3.1}" 2: old='xxc' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:.0}" 0: old='' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:.0}" 2: old='' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:08.3}" 0: old='00000123' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:08.3}" 2: old='0000000c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:>.2}" 0: old='12' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:>.2}" 2: old='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:x}" 0: old='12345' new='3039' fmt='3039'
-EQ   "{a:10x}" 0: old='     12345' new='      3039' fmt='      3039'
-EQ   "{s:.2}" 2: old='tr' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{n:06}" 0: old='00-3.5' new='-003.5' fmt='-003.5'
-EQ   "{n:.1}" 0: old='-' new='-4' fmt='-4'
-EQ   "{n:.1}" 1: old='7' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{n:.1}" 2: old='0' new='0.1' fmt='0.1'
-EQ   "{" 0: old="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
-EQ   "{" 1: old="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
-EQ   "{" 2: old="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
-EQ   "{a" 0: old="PANIC fmt_runtime: unmatched '{' in format string" new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
-EQ   "{a" 1: old="PANIC fmt_runtime: unmatched '{' in format string" new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
-EQ   "{a" 2: old="PANIC fmt_runtime: unmatched '{' in format string" new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
-EQ   "{zz}" 0: old='PANIC fmt_runtime: argument not found: zz' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
-EQ   "{zz}" 1: old='PANIC fmt_runtime: argument not found: zz' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
-EQ   "{zz}" 2: old='PANIC fmt_runtime: argument not found: zz' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
-EQ   "{9}" 0: old='PANIC fmt_runtime: argument index out of range' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
-EQ   "{9}" 1: old='PANIC fmt_runtime: argument index out of range' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
-EQ   "{9}" 2: old='PANIC fmt_runtime: argument index out of range' new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
-EQ   "{a:99999999999999999999}" 0: old='PANIC fmt_runtime: width is too big' new='PANIC fmt_runtime: number is too big' fmt='PANIC fmt_runtime: number is too big'
-EQ   "{a:99999999999999999999}" 1: old='PANIC fmt_runtime: width is too big' new='PANIC fmt_runtime: number is too big' fmt='PANIC fmt_runtime: number is too big'
-EQ   "{a:99999999999999999999}" 2: old='PANIC fmt_runtime: width is too big' new='PANIC fmt_runtime: number is too big' fmt='PANIC fmt_runtime: number is too big'
-EQ   "{a:.99999999999999999999}" 0: old='PANIC fmt_runtime: precision is too big' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:.99999999999999999999}" 1: old='PANIC fmt_runtime: precision is too big' new='PANIC fmt_runtime: number is too big' fmt='PANIC fmt_runtime: number is too big'
-EQ   "{a:.99999999999999999999}" 2: old='PANIC fmt_runtime: precision is too big' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{ a }" 0: old='PANIC fmt_runtime: argument not found:  a ' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
-EQ   "{ a }" 1: old='PANIC fmt_runtime: argument not found:  a ' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
-EQ   "{ a }" 2: old='PANIC fmt_runtime: argument not found:  a ' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
-EQ   "{a:>8.3x}" 0: old='     123' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
-EQ   "{a:>8.3x}" 2: old='       c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+## other format cases (new field-id and spec cases): 234 cases
+EQ   "{0a}" 0: base='PANIC fmt_runtime: argument not found: 0a' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{0a}" 1: base='PANIC fmt_runtime: argument not found: 0a' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{0a}" 2: base='PANIC fmt_runtime: argument not found: 0a' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{01}" 0: base='héllo' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{01}" 1: base='x' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{01}" 2: base='true' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{0" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{0" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{0" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{zz" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{zz" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{zz" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: argument not found' fmt='PANIC fmt_runtime: argument not found'
+EQ   "{a:" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:>5" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:>5" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:>5" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{:" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{:" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{:" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "b}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "b}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "b}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "{a-b}" 0: base='PANIC fmt_runtime: argument not found: a-b' new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{a-b}" 1: base='PANIC fmt_runtime: argument not found: a-b' new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{a-b}" 2: base='PANIC fmt_runtime: argument not found: a-b' new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{a{}" 0: base='PANIC fmt_runtime: argument not found: a{' new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{a{}" 1: base='PANIC fmt_runtime: argument not found: a{' new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{a{}" 2: base='PANIC fmt_runtime: argument not found: a{' new="PANIC fmt_runtime: missing '}' in format string" fmt="PANIC fmt_runtime: missing '}' in format string"
+EQ   "{0}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{0}" 1: base='text' new='text' fmt='text'
+EQ   "{0}" 2: base='c' new='c' fmt='c'
+EQ   "{1:}" 0: base='héllo' new='héllo' fmt='héllo'
+EQ   "{1:}" 1: base='x' new='x' fmt='x'
+EQ   "{1:}" 2: base='true' new='true' fmt='true'
+EQ   "{1}{}" 0: base='héllo12345' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{1}{}" 1: base='xtext' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{1}{}" 2: base='truec' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{}{0}" 0: base='1234512345' new='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing' fmt='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing'
+EQ   "{}{0}" 1: base='texttext' new='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing' fmt='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing'
+EQ   "{}{0}" 2: base='cc' new='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing' fmt='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing'
+EQ   "{a}{}" 0: base='1234512345' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a}{}" 1: base='texttext' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a}{}" 2: base='cc' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{:{}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{:{}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{:{}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{:{1}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing' fmt='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing'
+EQ   "{:{1}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing' fmt='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing'
+EQ   "{:{1}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing' fmt='PANIC fmt_runtime: cannot switch from automatic to manual argument indexing'
+EQ   "{0:{}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{0:{}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{0:{}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{:{a}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='                              '...(12345 chars) fmt='                              '...(12345 chars)
+EQ   "{:{a}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{:{a}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{0:{2}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{0:{2}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='text   ' fmt='text   '
+EQ   "{0:{2}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{a:{n}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{a:{n}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='text   ' fmt='text   '
+EQ   "{a:{n}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{a:.{n}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.{n}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='text' fmt='text'
+EQ   "{a:.{n}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:{a}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='                              '...(12345 chars) fmt='                              '...(12345 chars)
+EQ   "{n:{a}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{n:{a}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{a:x5}" 0: base='12345' new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:x5}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:x5}" 2: base='c' new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:s}" 0: base='12345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:s}" 1: base='text' new='text' fmt='text'
+EQ   "{a:s}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:s}" 0: base='héllo' new='héllo' fmt='héllo'
+EQ   "{s:s}" 1: base='x' new='x' fmt='x'
+EQ   "{s:s}" 2: base='true' new='true' fmt='true'
+EQ   "{a:c}" 0: base='12345' new='9' fmt='9'
+EQ   "{a:c}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:c}" 2: base='c' new='c' fmt='c'
+EQ   "{a:d}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:d}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:d}" 2: base='c' new='99' fmt='99'
+EQ   "{a:L}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:L}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:L}" 2: base='c' new='c' fmt='c'
+EQ   "{s:L}" 0: base='héllo' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:L}" 1: base='x' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:L}" 2: base='true' new='true' fmt='true'
+EQ   "{a:+}" 0: base='12345' new='+12345' fmt='+12345'
+EQ   "{a:+}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:+}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:+}" 0: base='-3.5' new='-3.5' fmt='-3.5'
+EQ   "{n:+}" 1: base='7' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:+}" 2: base='0.1' new='+0.1' fmt='+0.1'
+EQ   "{a:-}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:-}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:-}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:+}" 0: base='héllo' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:+}" 1: base='x' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:+}" 2: base='true' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{n:" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{n:" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:+08}" 0: base='12345' new='+0012345' fmt='+0012345'
+EQ   "{a:+08}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:+08}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:+08}" 0: base='-3.5' new='-00003.5' fmt='-00003.5'
+EQ   "{n:+08}" 1: base='7' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:+08}" 2: base='0.1' new='+00000.1' fmt='+00000.1'
+EQ   "{n:+.2f}" 0: base='-3.5' new='-3.50' fmt='-3.50'
+EQ   "{n:+.2f}" 1: base='7' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:+.2f}" 2: base='0.1' new='+0.10' fmt='+0.10'
+EQ   "{n:f}" 0: base='-3.5' new='-3.500000' fmt='-3.500000'
+EQ   "{n:f}" 1: base='7' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:f}" 2: base='0.1' new='0.100000' fmt='0.100000'
+EQ   "{n:e}" 0: base='-3.5' new='-3.500000e+00' fmt='-3.500000e+00'
+EQ   "{n:e}" 1: base='7' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:e}" 2: base='0.1' new='1.000000e-01' fmt='1.000000e-01'
+EQ   "{n:G}" 0: base='-3.5' new='-3.5' fmt='-3.5'
+EQ   "{n:G}" 1: base='7' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:G}" 2: base='0.1' new='0.1' fmt='0.1'
+EQ   "{n:08.2f}" 0: base='000000-3' new='-0003.50' fmt='-0003.50'
+EQ   "{n:08.2f}" 1: base='00000007' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:08.2f}" 2: base='0000000.' new='00000.10' fmt='00000.10'
+EQ   "{a:#x}" 0: base='12345' new='0x3039' fmt='0x3039'
+EQ   "{a:#x}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:#x}" 2: base='c' new='0x63' fmt='0x63'
+EQ   "{a:#X}" 0: base='12345' new='0X3039' fmt='0X3039'
+EQ   "{a:#X}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:#X}" 2: base='c' new='0X63' fmt='0X63'
+EQ   "{a:#o}" 0: base='12345' new='030071' fmt='030071'
+EQ   "{a:#o}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:#o}" 2: base='c' new='0143' fmt='0143'
+EQ   "{a:#b}" 0: base='12345' new='0b11000000111001' fmt='0b11000000111001'
+EQ   "{a:#b}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:#b}" 2: base='c' new='0b1100011' fmt='0b1100011'
+EQ   "{a:#B}" 0: base='12345' new='0B11000000111001' fmt='0B11000000111001'
+EQ   "{a:#B}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:#B}" 2: base='c' new='0B1100011' fmt='0B1100011'
+EQ   "{a:#08x}" 0: base='12345' new='0x003039' fmt='0x003039'
+EQ   "{a:#08x}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:#08x}" 2: base='c' new='0x000063' fmt='0x000063'
+EQ   "{a:#}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:#}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:#}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier for char' fmt='PANIC fmt_runtime: invalid format specifier for char'
+EQ   "{s:#}" 0: base='héllo' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:#}" 1: base='x' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:#}" 2: base='true' new='true' fmt='true'
+EQ   "{n:#x}" 0: base='-3.5' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{n:#x}" 1: base='7' new='0x7' fmt='0x7'
+EQ   "{n:#x}" 2: base='0.1' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:b}" 0: base='12345' new='11000000111001' fmt='11000000111001'
+EQ   "{a:b}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:b}" 2: base='c' new='1100011' fmt='1100011'
+EQ   "{a:B}" 0: base='12345' new='11000000111001' fmt='11000000111001'
+EQ   "{a:B}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:B}" 2: base='c' new='1100011' fmt='1100011'
+EQ   "{a:o}" 0: base='12345' new='30071' fmt='30071'
+EQ   "{a:o}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:o}" 2: base='c' new='143' fmt='143'
+EQ   "{a:X}" 0: base='12345' new='3039' fmt='3039'
+EQ   "{a:X}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:X}" 2: base='c' new='63' fmt='63'
+EQ   "{a:xx}" 0: base='12345' new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:xx}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:xx}" 2: base='c' new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:>08}" 0: base='00012345' new='   12345' fmt='   12345'
+EQ   "{a:>08}" 1: base='0000text' new='PANIC fmt_runtime: format specifier requires numeric argument' fmt='PANIC fmt_runtime: format specifier requires numeric argument'
+EQ   "{a:>08}" 2: base='0000000c' new='       c' fmt='       c'
+EQ   "{a:08>}" 0: base='00012345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:08>}" 1: base='0000text' new='PANIC fmt_runtime: format specifier requires numeric argument' fmt='PANIC fmt_runtime: format specifier requires numeric argument'
+EQ   "{a:08>}" 2: base='0000000c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:<<5}" 0: base='12345' new='12345' fmt='12345'
+EQ   "{a:<<5}" 1: base='text<' new='text<' fmt='text<'
+EQ   "{a:<<5}" 2: base='c<<<<' new='c<<<<' fmt='c<<<<'
+EQ   "{a:{<5}" 0: base='12345' new="PANIC fmt_runtime: invalid fill character '{'" fmt="PANIC fmt_runtime: invalid fill character '{'"
+EQ   "{a:{<5}" 1: base='text{' new="PANIC fmt_runtime: invalid fill character '{'" fmt="PANIC fmt_runtime: invalid fill character '{'"
+EQ   "{a:{<5}" 2: base='c{{{{' new="PANIC fmt_runtime: invalid fill character '{'" fmt="PANIC fmt_runtime: invalid fill character '{'"
+EQ   "{a:5.2}" 0: base='   12' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:5.2}" 1: base='te   ' new='te   ' fmt='te   '
+EQ   "{a:5.2}" 2: base='c    ' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{s:5.2}" 0: base='hé   ' new='hé   ' fmt='hé   '
+EQ   "{s:5.2}" 1: base='x    ' new='x    ' fmt='x    '
+EQ   "{s:5.2}" 2: base='tr   ' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.}" 0: base='12345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.}" 1: base='text' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:.}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:{}" 0: base='12345' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:{}" 1: base='text' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:{}" 2: base='c' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:{0}" 0: base='12345' new='PANIC fmt_runtime: unknown format specifier' fmt='PANIC fmt_runtime: unknown format specifier'
+EQ   "{a:{0}" 1: base='text' new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{a:{0}" 2: base='c' new='PANIC fmt_runtime: width/precision is not integer' fmt='PANIC fmt_runtime: width/precision is not integer'
+EQ   "{a:{0a}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{0a}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{0a}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{" 0: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{" 1: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{" 2: base="PANIC fmt_runtime: unmatched '{' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{:}" 0: base='12345' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:{:}" 1: base='text' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:{:}" 2: base='c' new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:{n:}" 0: base='12345' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{n:}" 1: base='text' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{n:}" 2: base='c' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:.{}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.{}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing' fmt='PANIC fmt_runtime: cannot switch from manual to automatic argument indexing'
+EQ   "{a:.{}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.x}" 0: base='12345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:.x}" 1: base='text' new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:.x}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:%}" 0: base='12345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:%}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:%}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:{{}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{{}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{{}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:}}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "{a:}}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "{a:}}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new="PANIC fmt_runtime: unmatched '}' in format string" fmt="PANIC fmt_runtime: unmatched '}' in format string"
+EQ   "}}{{" 0: base='}{' new='}{' fmt='}{'
+EQ   "}}{{" 1: base='}{' new='}{' fmt='}{'
+EQ   "}}{{" 2: base='}{' new='}{' fmt='}{'
+EQ   "{a:^^^5}" 0: base='12345' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:^^^5}" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:^^^5}" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a: }" 0: base='12345' new=' 12345' fmt=' 12345'
+EQ   "{a: }" 1: base='text' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a: }" 2: base='c' new='PANIC fmt_runtime: invalid format specifier' fmt='PANIC fmt_runtime: invalid format specifier'
+EQ   "{a:{ }}" 0: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{ }}" 1: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
+EQ   "{a:{ }}" 2: base="PANIC fmt_runtime: unmatched '}' in format string" new='PANIC fmt_runtime: invalid format string' fmt='PANIC fmt_runtime: invalid format string'
 
-## fmt_strftime: old text == new text (diff empty), so no case is compared
+## chrono (fmt::gmtime, std::tm path): 24 cases
+EQ   "%Ez" 0: base='+0000' new='+00:00' fmt='+00:00'
+EQ   "%Ez" 290088000: base='+0000' new='+00:00' fmt='+00:00'
+EQ   "%Ez" 1700000000: base='+0000' new='+00:00' fmt='+00:00'
+EQ   "%Oz" 0: base='+0000' new='+00:00' fmt='+00:00'
+EQ   "%Oz" 290088000: base='+0000' new='+00:00' fmt='+00:00'
+EQ   "%Oz" 1700000000: base='+0000' new='+00:00' fmt='+00:00'
+EQ   "%%Ez" 0: base='%Ez' new='%Ez' fmt='%Ez'
+EQ   "%%Ez" 290088000: base='%Ez' new='%Ez' fmt='%Ez'
+EQ   "%%Ez" 1700000000: base='%Ez' new='%Ez' fmt='%Ez'
+EQ   "%%Oz" 0: base='%Oz' new='%Oz' fmt='%Oz'
+EQ   "%%Oz" 290088000: base='%Oz' new='%Oz' fmt='%Oz'
+EQ   "%%Oz" 1700000000: base='%Oz' new='%Oz' fmt='%Oz'
+EQ   "%Ez%Oz" 0: base='+0000+0000' new='+00:00+00:00' fmt='+00:00+00:00'
+EQ   "%Ez%Oz" 290088000: base='+0000+0000' new='+00:00+00:00' fmt='+00:00+00:00'
+EQ   "%Ez%Oz" 1700000000: base='+0000+0000' new='+00:00+00:00' fmt='+00:00+00:00'
+EQ   "%FT%T%Ez" 0: base='1970-01-01T00:00:00+0000' new='1970-01-01T00:00:00+00:00' fmt='1970-01-01T00:00:00+00:00'
+EQ   "%FT%T%Ez" 290088000: base='1979-03-12T12:00:00+0000' new='1979-03-12T12:00:00+00:00' fmt='1979-03-12T12:00:00+00:00'
+EQ   "%FT%T%Ez" 1700000000: base='2023-11-14T22:13:20+0000' new='2023-11-14T22:13:20+00:00' fmt='2023-11-14T22:13:20+00:00'
+EQ   "%z" 0: base='+0000' new='+0000' fmt='+0000'
+EQ   "%z" 290088000: base='+0000' new='+0000' fmt='+0000'
+EQ   "%z" 1700000000: base='+0000' new='+0000' fmt='+0000'
+EQ   "%Z" 0: base='GMT' new='GMT' fmt='GMT'
+EQ   "%Z" 290088000: base='GMT' new='GMT' fmt='GMT'
+EQ   "%Z" 1700000000: base='GMT' new='GMT' fmt='GMT'
+
+TOTAL 441 of 441 byte-equal with {fmt} (b67 lines changed from base: 66; chrono lines: 24)

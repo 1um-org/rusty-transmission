@@ -1,12 +1,17 @@
-// BUG-87 evidence: prints, with upstream's bundled {fmt}, the input cases of the shim golden tests
-// b67_sh_fmt_runtime_specs and b67_sh_fmt_strftime whose output changed with BUG-87.
-// Line format equals the golden test texts: `"<format>" <arg set or time_t> <result>`, where result is the hex of the
-// output bytes, or `PANIC fmt_runtime: <what()>` when {fmt} throws (the shim panics with the same message).
+// BUG-87 evidence: prints, with upstream's bundled {fmt}, every case of docs/audit/batches/B92/bug87_fmt_cases.txt: the
+// formats of the shim golden test b67_sh_fmt_runtime_specs (all three arg sets) and the field-id / spec cases found by
+// the BUG-87 review rounds; then the chrono `%Ez`/`%Oz`/`%z`/`%Z` cases of fmt::gmtime (the `std::tm` path of
+// fmt_strftime_gmt). The strftime cases of b67_sh_fmt_strftime are not printed: their output did not change.
+// Line format: `"<format>" <arg set or time_t> <result>`, where result is the hex of the output bytes, or
+// `PANIC fmt_runtime: <what()>` when {fmt} throws (the shim panics with the same message).
 // Build: g++ -std=c++17 -DFMT_HEADER_ONLY -I upstream/third-party/fmt/include docs/audit/batches/B92/bug87_fmt_cases.cpp
+// Run:   ./a.out docs/audit/batches/B92/bug87_fmt_cases.txt
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <fstream>
+#include <iostream>
 #include <string>
 
 #include <fmt/chrono.h>
@@ -56,29 +61,28 @@ static std::string run(char const* f, int set)
     }
 }
 
-int main()
+int main(int argc, char** argv)
 {
-    struct C
+    if (argc < 2)
     {
-        char const* f;
-        int set;
-    };
-    // every (format, arg set) line of b67_sh_fmt_runtime_specs whose text differs between base d5807140 and the fixed shim
-    C const specs[] = {
-        { "{a:.3}", 0 }, { "{a:.3}", 2 }, { "{a:10.2}", 0 }, { "{a:10.2}", 2 },
-        { "{a:x>3.1}", 0 }, { "{a:x>3.1}", 2 }, { "{a:.0}", 0 }, { "{a:.0}", 2 },
-        { "{a:08.3}", 0 }, { "{a:08.3}", 2 }, { "{a:>.2}", 0 }, { "{a:>.2}", 2 },
-        { "{a:x}", 0 }, { "{a:10x}", 0 }, { "{s:.2}", 2 }, { "{n:06}", 0 },
-        { "{n:.1}", 0 }, { "{n:.1}", 1 }, { "{n:.1}", 2 }, { "{", 0 },
-        { "{", 1 }, { "{", 2 }, { "{a", 0 }, { "{a", 1 },
-        { "{a", 2 }, { "{zz}", 0 }, { "{zz}", 1 }, { "{zz}", 2 },
-        { "{9}", 0 }, { "{9}", 1 }, { "{9}", 2 }, { "{a:99999999999999999999}", 0 },
-        { "{a:99999999999999999999}", 1 }, { "{a:99999999999999999999}", 2 }, { "{a:.99999999999999999999}", 0 }, { "{a:.99999999999999999999}", 1 },
-        { "{a:.99999999999999999999}", 2 }, { "{ a }", 0 }, { "{ a }", 1 }, { "{ a }", 2 },
-        { "{a:>8.3x}", 0 }, { "{a:>8.3x}", 2 },
-    };
-    for (auto const& c : specs)
+        std::fprintf(stderr, "usage: %s cases.txt\n", argv[0]);
+        return 2;
+    }
+    std::ifstream in{ argv[1] };
+    std::string l;
+    while (std::getline(in, l))
     {
-        line("\"" + std::string{ c.f } + "\" " + std::to_string(c.set), [&] { return run(c.f, c.set); });
+        auto const tab = l.find('\t');
+        auto const set = std::stoi(l.substr(0, tab));
+        auto const f = l.substr(tab + 1);
+        line("\"" + f + "\" " + std::to_string(set), [&] { return run(f.c_str(), set); });
+    }
+    char const* const tfmts[] = { "%Ez", "%Oz", "%%Ez", "%%Oz", "%Ez%Oz", "%FT%T%Ez", "%z", "%Z" };
+    for (auto const* tf : tfmts)
+    {
+        for (std::time_t const t : { std::time_t{ 0 }, std::time_t{ 290088000 }, std::time_t{ 1700000000 } })
+        {
+            line("\"" + std::string{ tf } + "\" " + std::to_string(t), [&] { return fmt::format(fmt::runtime(std::string{ "{:" } + tf + "}"), fmt::gmtime(t)); });
+        }
     }
 }

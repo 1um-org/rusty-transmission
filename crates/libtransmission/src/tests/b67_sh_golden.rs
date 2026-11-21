@@ -217,7 +217,7 @@ fn b67_sh_fmt_runtime_specs() {
         let r = panic_msg(|| fmt_runtime(fmt, &[("a", &a)]));
         let _ = writeln!(s, "{} {r}", lossy(fmt));
     }
-    pin("fmt_runtime_specs", &s, 0xab0a068ff9b54af9);
+    pin("fmt_runtime_specs", &s, 0xde59b4ef0bcb774b);
 }
 
 #[test]
