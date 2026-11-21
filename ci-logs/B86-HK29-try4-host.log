@@ -1,0 +1,50 @@
+warning: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/daemon/Cargo.toml: unused manifest key `lints.cargo` (may be supported in a future version)
+
+this Cargo does not support nightly features, but if you
+switch to nightly channel you can pass
+`-Zcargo-lints` to enable this feature.
+warning: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/utils/Cargo.toml: unused manifest key `lints.cargo` (may be supported in a future version)
+
+this Cargo does not support nightly features, but if you
+switch to nightly channel you can pass
+`-Zcargo-lints` to enable this feature.
+warning: /Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/libtransmission/Cargo.toml: unused manifest key `lints.cargo` (may be supported in a future version)
+
+this Cargo does not support nightly features, but if you
+switch to nightly channel you can pass
+`-Zcargo-lints` to enable this feature.
+   Compiling proc-macro2 v1.0.107
+   Compiling glob v0.3.4
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling prettyplease v0.2.37
+   Compiling libc v0.2.191
+   Compiling regex-syntax v0.8.11
+   Compiling cfg-if v1.0.5
+   Compiling minimal-lexical v0.2.1
+   Compiling memchr v2.8.3
+   Compiling libloading v0.8.9
+   Compiling bindgen v0.72.1
+   Compiling either v1.19.0
+   Compiling find-msvc-tools v0.1.15
+   Compiling clang-sys v1.9.1
+   Compiling nom v7.1.3
+   Compiling itertools v0.13.0
+   Compiling log v0.4.35
+   Compiling rustc-hash v2.1.3
+   Compiling shlex v2.0.1
+   Compiling shlex v1.3.0
+   Compiling bitflags v2.13.2
+   Compiling regex-automata v0.4.18
+   Compiling cc v1.11.2
+   Compiling cexpr v0.6.0
+   Compiling regex v1.13.1
+   Compiling syn v2.0.119
+   Compiling tr-crcany-sys v0.1.0 (/Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/tr-crcany-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/tr-libpsl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/tr-libb64-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/tr-wildmat-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/tr-libdeflate-sys)
+   Compiling tr-libutp-sys v0.1.0 (/Users/amartins/Desktop/1um/rusty-transmission/target/wt/B86-H29y/crates/tr-libutp-sys)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.54s
+host rc=0
