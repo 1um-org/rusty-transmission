@@ -82,12 +82,24 @@ pub fn fmt_float(x: f64) -> String {
     if let Some(s) = nan_or_inf(x) {
         return s;
     }
-    let sign = if x.is_sign_negative() { "-" } else { "" };
-    if x == 0.0 {
+    shortest_text(x.is_sign_negative(), x == 0.0, &format!("{:e}", x.abs()))
+}
+
+/// [`fmt_float`] for a `float`: the shortest digits that round-trip as an `f32` (`0.1f32` is `0.1`).
+fn fmt_float32(x: f32) -> String {
+    if let Some(s) = nan_or_inf(f64::from(x)) {
+        return s;
+    }
+    shortest_text(x.is_sign_negative(), x == 0.0, &format!("{:e}", x.abs()))
+}
+
+/// The text of a finite value from Rust's `{:e}` of its magnitude (`sci`, e.g. `1.5e-7`).
+fn shortest_text(neg: bool, zero: bool, sci: &str) -> String {
+    let sign = if neg { "-" } else { "" };
+    if zero {
         return format!("{sign}0");
     }
-    let e = format!("{:e}", x.abs());
-    let (mant, exp) = e.split_once('e').expect("exponent");
+    let (mant, exp) = sci.split_once('e').expect("exponent");
     let exp: i32 = exp.parse().expect("exponent value");
     let digits: String = mant.chars().filter(|c| *c != '.').collect();
     let n = digits.len() as i32;
@@ -112,6 +124,43 @@ pub fn fmt_float(x: f64) -> String {
         }
     } else {
         format!("{sign}0.{}{digits}", "0".repeat((-exp - 1) as usize))
+    }
+}
+
+/// `e` / `E` form of a finite magnitude with `prec` digits after the point: `3.925000e+02`.
+fn exp_text(x: f64, prec: usize, upper: bool) -> String {
+    let e = format!("{:.*e}", prec, x.abs());
+    let (mant, exp) = e.split_once('e').expect("exponent");
+    exp_join(mant, exp.parse().expect("exponent value"), upper)
+}
+
+fn exp_join(mant: &str, exp: i32, upper: bool) -> String {
+    format!(
+        "{mant}{}{}{:02}",
+        if upper { 'E' } else { 'e' },
+        if exp < 0 { '-' } else { '+' },
+        exp.abs()
+    )
+}
+
+/// `g` / `G` of a finite magnitude with `prec` significant digits (0 counts as 1): the
+/// `printf("%.*g")` rule without the locale, trailing zeros removed, as fmt's general format.
+fn general_text(x: f64, prec: usize, upper: bool) -> String {
+    let p = prec.max(1);
+    let e = format!("{:.*e}", p - 1, x.abs());
+    let (mant, exp) = e.split_once('e').expect("exponent");
+    let exp: i32 = exp.parse().expect("exponent value");
+    let strip = |t: &str| -> String {
+        if t.contains('.') {
+            t.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            t.to_string()
+        }
+    };
+    if exp < -4 || exp >= p as i32 {
+        exp_join(&strip(mant), exp, upper)
+    } else {
+        strip(&format!("{:.*}", (p as i32 - 1 - exp) as usize, x.abs()))
     }
 }
 
@@ -242,7 +291,37 @@ pub fn fmt_locale_float(x: f64, prec: usize) -> String {
     out
 }
 
-fn strftime_c(fmt: &str, tm: &libc::tm) -> Vec<u8> {
+/// The chrono conversions that fmt writes itself and libc does not (BUG-87 (i)): `%Ez` / `%Oz`
+/// give `+hh:mm` from `tm_gmtoff`, and `%Z` of a UTC time (`gmt`, a `sys_time`) gives `UTC`, not
+/// libc's `GMT`. `%z` is left to libc (`+hhmm`).
+fn chrono_prepass(fmt: &str, tm: &libc::tm, gmt: bool) -> String {
+    let mut out = String::with_capacity(fmt.len());
+    let mut it = fmt.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '%' {
+            out.push(c);
+            continue;
+        }
+        match it.next() {
+            Some('E' | 'O') if it.peek() == Some(&'z') => {
+                it.next();
+                let off = i64::from(tm.tm_gmtoff);
+                let (sign, a) = if off < 0 { ('-', -off) } else { ('+', off) };
+                let _ = write!(out, "{sign}{:02}:{:02}", a / 3600, a % 3600 / 60);
+            }
+            Some('Z') if gmt => out.push_str("UTC"),
+            Some(other) => {
+                out.push('%');
+                out.push(other);
+            }
+            None => out.push('%'),
+        }
+    }
+    out
+}
+
+fn strftime_c(fmt: &str, tm: &libc::tm, gmt: bool) -> Vec<u8> {
+    let fmt = chrono_prepass(fmt, tm, gmt);
     let cfmt = match std::ffi::CString::new(fmt) {
         Ok(c) => c,
         Err(_) => return Vec::new(),
@@ -289,7 +368,7 @@ pub fn fmt_strftime(fmt: &str, t: i64) -> Vec<u8> {
 
 /// `localtime_r` checked: `None` when the conversion fails (the libc result is NULL).
 pub fn fmt_strftime_checked(fmt: &str, t: i64) -> Option<Vec<u8>> {
-    strftime_checked(fmt, t, libc::localtime_r)
+    strftime_checked(fmt, t, libc::localtime_r, false)
 }
 
 /// Same as [`fmt_strftime`] with `gmtime` (`fmt::gmtime`); same failure fallback (SHIM-B8).
@@ -299,7 +378,7 @@ pub fn fmt_strftime_gmt(fmt: &str, t: i64) -> Vec<u8> {
 
 /// `gmtime_r` checked: `None` when the conversion fails.
 pub fn fmt_strftime_gmt_checked(fmt: &str, t: i64) -> Option<Vec<u8>> {
-    strftime_checked(fmt, t, libc::gmtime_r)
+    strftime_checked(fmt, t, libc::gmtime_r, true)
 }
 
 /// Converts `t` with `convert` (`localtime_r` or `gmtime_r`) and formats it; `None` on a conversion failure.
@@ -307,6 +386,7 @@ fn strftime_checked(
     fmt: &str,
     t: i64,
     convert: unsafe extern "C" fn(*const libc::time_t, *mut libc::tm) -> *mut libc::tm,
+    gmt: bool,
 ) -> Option<Vec<u8>> {
     // SAFETY: `convert` writes only into `tm` and reports failure through its return value.
     let tm = unsafe {
@@ -317,14 +397,18 @@ fn strftime_checked(
         }
         tm
     };
-    Some(strftime_c(fmt, &tm))
+    Some(strftime_c(fmt, &tm, gmt))
 }
 
 struct Spec {
     fill: char,
     align: Option<char>,
+    /// The `0` flag.
+    zero: bool,
     width: usize,
     precision: Option<usize>,
+    /// The presentation type letter (`x`, `f`, ...), if any.
+    ty: Option<char>,
 }
 
 /// Consumes the leading ASCII digits of `it` and returns them.
@@ -340,8 +424,10 @@ fn parse_spec(spec: &str) -> Spec {
     let mut s = Spec {
         fill: ' ',
         align: None,
+        zero: false,
         width: 0,
         precision: None,
+        ty: None,
     };
     let is_align = |c: char| matches!(c, '<' | '>' | '^');
     let mut it = spec.chars().peekable();
@@ -355,10 +441,7 @@ fn parse_spec(spec: &str) -> Spec {
         }
         _ => s.align = it.next_if(|&c| is_align(c)),
     }
-    if it.next_if_eq(&'0').is_some() {
-        s.fill = '0';
-        s.align.get_or_insert('>');
-    }
+    s.zero = it.next_if_eq(&'0').is_some();
     let w = take_digits(&mut it);
     if !w.is_empty() {
         // SHIM-B9: an overflowing width is a format error (fmt throws `format_error`).
@@ -375,29 +458,184 @@ fn parse_spec(spec: &str) -> Spec {
             );
         }
     }
+    s.ty = it.next();
     s
 }
 
-fn apply_spec(mut text: String, spec: &Spec, numeric: bool) -> String {
-    if let Some(p) = spec.precision {
-        text = text.chars().take(p).collect();
+// BUG-87 (b): the width of a text in display columns, as {fmt} counts it.
+//| FMT_CONSTEXPR inline auto display_width_of(uint32_t cp) noexcept -> size_t {
+//|   return to_unsigned(
+//|       1 + (cp >= 0x1100 &&
+//|            (cp <= 0x115f ||  // Hangul Jamo init. consonants
+//|             cp == 0x2329 ||  // LEFT-POINTING ANGLE BRACKET
+//|             cp == 0x232a ||  // RIGHT-POINTING ANGLE BRACKET
+//|             // CJK ... Yi except IDEOGRAPHIC HALF FILL SPACE:
+//|             (cp >= 0x2e80 && cp <= 0xa4cf && cp != 0x303f) ||
+//|             (cp >= 0xac00 && cp <= 0xd7a3) ||    // Hangul Syllables
+//|             (cp >= 0xf900 && cp <= 0xfaff) ||    // CJK Compatibility Ideographs
+//|             (cp >= 0xfe10 && cp <= 0xfe19) ||    // Vertical Forms
+//|             (cp >= 0xfe30 && cp <= 0xfe6f) ||    // CJK Compatibility Forms
+//|             (cp >= 0xff00 && cp <= 0xff60) ||    // Fullwidth Forms
+//|             (cp >= 0xffe0 && cp <= 0xffe6) ||    // Fullwidth Forms
+//|             (cp >= 0x20000 && cp <= 0x2fffd) ||  // CJK
+//|             (cp >= 0x30000 && cp <= 0x3fffd) ||
+//|             // Miscellaneous Symbols and Pictographs + Emoticons:
+//|             (cp >= 0x1f300 && cp <= 0x1f64f) ||
+//|             // Supplemental Symbols and Pictographs:
+//|             (cp >= 0x1f900 && cp <= 0x1f9ff))));
+//| }
+fn display_width_of(cp: u32) -> usize {
+    1 + usize::from(
+        cp >= 0x1100
+            && (cp <= 0x115f
+                || cp == 0x2329
+                || cp == 0x232a
+                || ((0x2e80..=0xa4cf).contains(&cp) && cp != 0x303f)
+                || (0xac00..=0xd7a3).contains(&cp)
+                || (0xf900..=0xfaff).contains(&cp)
+                || (0xfe10..=0xfe19).contains(&cp)
+                || (0xfe30..=0xfe6f).contains(&cp)
+                || (0xff00..=0xff60).contains(&cp)
+                || (0xffe0..=0xffe6).contains(&cp)
+                || (0x20000..=0x2fffd).contains(&cp)
+                || (0x30000..=0x3fffd).contains(&cp)
+                || (0x1f300..=0x1f64f).contains(&cp)
+                || (0x1f900..=0x1f9ff).contains(&cp)),
+    )
+}
+
+fn text_width(s: &str) -> usize {
+    s.chars().map(|c| display_width_of(c as u32)).sum()
+}
+
+/// The longest prefix of `s` that fits in `limit` display columns (precision of a string).
+//|   size_t display_width_limit =
+//|       specs.precision < 0 ? SIZE_MAX : to_unsigned(specs.precision);
+//|   ...
+//|     size_t cp_width = display_width_of(cp);
+//|     if (cp_width + display_width <= display_width_limit) {
+//|       display_width += cp_width;
+//|       size += sv.size();
+//|       ...
+//|       return true;
+//|     }
+//|
+//|     return false;
+fn truncate_to_width(s: &str, limit: usize) -> String {
+    let mut width = 0usize;
+    let mut out = String::new();
+    for c in s.chars() {
+        let cp_width = display_width_of(c as u32);
+        if cp_width + width > limit {
+            break;
+        }
+        width += cp_width;
+        out.push(c);
     }
-    let len = text.chars().count();
+    out
+}
+
+/// `text` padded to the spec's width (display columns) with `fill`, aligned `default_align`
+/// unless the spec names one.
+fn pad(text: &str, spec: &Spec, fill: char, default_align: char) -> String {
+    let len = text_width(text);
     if len >= spec.width {
-        return text;
+        return text.to_string();
     }
     let pad = spec.width - len;
-    // fmt right-aligns numbers and left-aligns everything else by default (SHIM-B9: by the
-    // argument's kind, not by what its text looks like).
-    // [deviation: shim.002] SHIM-B9 (BUG-50b): default alignment by argument kind
-    let align = spec.align.unwrap_or(if numeric { '>' } else { '<' });
-    let (l, r) = match align {
+    let (l, r) = match spec.align.unwrap_or(default_align) {
         '>' => (pad, 0),
         '^' => (pad / 2, pad - pad / 2),
         _ => (0, pad),
     };
-    let f = |n: usize| spec.fill.to_string().repeat(n);
+    let f = |n: usize| fill.to_string().repeat(n);
     format!("{}{}{}", f(l), text, f(r))
+}
+
+/// A string, character or bool shown as text: precision cuts by display columns; left-aligned
+/// unless the spec says otherwise (SHIM-B9: by the argument's kind, not by what its text looks like).
+// [deviation: shim.002] SHIM-B9 (BUG-50b): default alignment by argument kind
+fn apply_text(text: String, spec: &Spec) -> String {
+    let text = match spec.precision {
+        Some(p) => truncate_to_width(&text, p),
+        None => text,
+    };
+    // The `0` flag on a non-number keeps the shim's older meaning: zero fill, right-aligned.
+    if spec.zero {
+        return pad(&text, spec, '0', '>');
+    }
+    pad(&text, spec, spec.fill, '<')
+}
+
+/// A number's text (`-` sign included): right-aligned; the `0` flag (without an explicit align)
+/// pads with zeros after the sign, and is ignored when an align is given (BUG-87 (c), (d)).
+/// A non-finite value is padded with spaces.
+fn apply_number(text: &str, spec: &Spec, finite: bool) -> String {
+    let (sign, body) = match text.strip_prefix('-') {
+        Some(b) => ("-", b),
+        None => ("", text),
+    };
+    let len = text_width(text);
+    if spec.zero && spec.align.is_none() && finite && len < spec.width {
+        return format!("{sign}{}{body}", "0".repeat(spec.width - len));
+    }
+    pad(text, spec, spec.fill, '>')
+}
+
+/// An integer's text by its type letter (`d` and none: decimal; `o`, `x`, `X`, `b`, `B`).
+fn int_text(neg: bool, mag: u128, ty: Option<char>) -> String {
+    let digits = match ty {
+        Some('o') => format!("{mag:o}"),
+        Some('x') => format!("{mag:x}"),
+        Some('X') => format!("{mag:X}"),
+        Some('b' | 'B') => format!("{mag:b}"),
+        _ => mag.to_string(),
+    };
+    format!("{}{digits}", if neg { "-" } else { "" })
+}
+
+/// The text of a floating-point argument by its presentation type: shortest digits for none,
+/// fixed (`f`/`F`, precision 6 by default), exponent (`e`/`E`) and general (`g`/`G`, and a bare
+/// precision) forms. Non-finite values are `nan`, `-nan`, `inf`, `-inf` (upper case for `F E G`).
+fn float_text(value: f64, shortest: &str, spec: &Spec) -> String {
+    let upper = matches!(spec.ty, Some('F' | 'E' | 'G'));
+    if let Some(t) = nan_or_inf(value) {
+        return if upper { t.to_uppercase() } else { t };
+    }
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    match spec.ty {
+        Some('f' | 'F') => format!("{sign}{:.*}", spec.precision.unwrap_or(6), value.abs()),
+        Some('e' | 'E') => format!(
+            "{sign}{}",
+            exp_text(value, spec.precision.unwrap_or(6), upper)
+        ),
+        Some('g' | 'G') => format!(
+            "{sign}{}",
+            general_text(value, spec.precision.unwrap_or(6), upper)
+        ),
+        _ => match spec.precision {
+            Some(p) => format!("{sign}{}", general_text(value, p, false)),
+            None => shortest.to_string(),
+        },
+    }
+}
+
+/// The kind of an argument of [`fmt_runtime`] and what a spec needs to format it (SHIM-B9, BUG-87).
+pub enum ArgKind {
+    /// A string, character or other text: its [`FmtArg::escaped`] form.
+    Text,
+    Bool(bool),
+    /// An integer: sign and magnitude.
+    Int {
+        neg: bool,
+        mag: u128,
+    },
+    /// A float or double: the value (for fixed/exponent forms) and the shortest text of its own
+    /// type (`0.1f32` is `0.1`).
+    Float {
+        value: f64,
+        shortest: String,
+    },
 }
 
 /// An argument of [`fmt_runtime`]: its text and its kind (SHIM-B9). Numbers are right-aligned
@@ -407,6 +645,10 @@ pub trait FmtArg: Display {
     fn is_num(&self) -> bool {
         false
     }
+    /// How a spec formats this argument; text unless overridden.
+    fn kind(&self) -> ArgKind {
+        ArgKind::Text
+    }
     /// The text with its bytes [`bescape`](super::strings::bescape)d, so that
     /// [`bdecode`](super::strings::bdecode) restores exactly this text (SHIM-B10).
     fn escaped(&self) -> String {
@@ -414,11 +656,14 @@ pub trait FmtArg: Display {
     }
 }
 
-macro_rules! fmt_arg_num {
+macro_rules! fmt_arg_int {
     ($($t:ty)*) => {$(
         impl FmtArg for $t {
             fn is_num(&self) -> bool {
                 true
+            }
+            fn kind(&self) -> ArgKind {
+                ArgKind::Int { neg: *self < 0, mag: u128::from(self.unsigned_abs()) }
             }
             fn escaped(&self) -> String {
                 self.to_string()
@@ -426,12 +671,92 @@ macro_rules! fmt_arg_num {
         }
     )*};
 }
-fmt_arg_num!(i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64);
+macro_rules! fmt_arg_uint {
+    ($($t:ty)*) => {$(
+        impl FmtArg for $t {
+            fn is_num(&self) -> bool {
+                true
+            }
+            fn kind(&self) -> ArgKind {
+                ArgKind::Int { neg: false, mag: u128::from(*self) }
+            }
+            fn escaped(&self) -> String {
+                self.to_string()
+            }
+        }
+    )*};
+}
+fmt_arg_int!(i8 i16 i32 i64 i128);
+fmt_arg_uint!(u8 u16 u32 u64 u128);
+
+impl FmtArg for isize {
+    fn is_num(&self) -> bool {
+        true
+    }
+    fn kind(&self) -> ArgKind {
+        ArgKind::Int {
+            neg: *self < 0,
+            mag: self.unsigned_abs() as u128,
+        }
+    }
+    fn escaped(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl FmtArg for usize {
+    fn is_num(&self) -> bool {
+        true
+    }
+    fn kind(&self) -> ArgKind {
+        ArgKind::Int {
+            neg: false,
+            mag: *self as u128,
+        }
+    }
+    fn escaped(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl FmtArg for f64 {
+    fn is_num(&self) -> bool {
+        true
+    }
+    fn kind(&self) -> ArgKind {
+        ArgKind::Float {
+            value: *self,
+            shortest: fmt_float(*self),
+        }
+    }
+    fn escaped(&self) -> String {
+        self.to_string()
+    }
+}
+
+impl FmtArg for f32 {
+    fn is_num(&self) -> bool {
+        true
+    }
+    fn kind(&self) -> ArgKind {
+        ArgKind::Float {
+            value: f64::from(*self),
+            shortest: fmt_float32(*self),
+        }
+    }
+    fn escaped(&self) -> String {
+        self.to_string()
+    }
+}
 
 impl FmtArg for str {}
 impl FmtArg for String {}
 impl FmtArg for char {}
-impl FmtArg for bool {}
+impl FmtArg for bool {
+    fn kind(&self) -> ArgKind {
+        ArgKind::Bool(*self)
+    }
+}
 
 /// [`B`](super::strings::B) already writes escaped text.
 impl FmtArg for super::strings::B<'_> {
@@ -450,8 +775,37 @@ impl<T: FmtArg + ?Sized> FmtArg for &T {
     fn is_num(&self) -> bool {
         (**self).is_num()
     }
+    fn kind(&self) -> ArgKind {
+        (**self).kind()
+    }
     fn escaped(&self) -> String {
         (**self).escaped()
+    }
+}
+
+/// An argument formatted by its spec.
+fn format_arg(arg: &dyn FmtArg, spec: &Spec) -> String {
+    match arg.kind() {
+        ArgKind::Text => apply_text(arg.escaped(), spec),
+        ArgKind::Bool(b) => match spec.ty {
+            // fmt: a bool takes the integer types (as 0 / 1) and `s`, not `c`.
+            Some('c') => panic!("fmt_runtime: invalid format specifier"),
+            Some('d' | 'o' | 'x' | 'X' | 'b' | 'B') => {
+                apply_number(&int_text(false, u128::from(b), spec.ty), spec, true)
+            }
+            _ => apply_text(arg.escaped(), spec),
+        },
+        ArgKind::Int { neg, mag } => {
+            let text = int_text(neg, mag, spec.ty);
+            match spec.precision {
+                // SHIM: a precision on an integer cuts its text (fmt rejects it).
+                Some(p) => apply_number(&truncate_to_width(&text, p), spec, true),
+                None => apply_number(&text, spec, true),
+            }
+        }
+        ArgKind::Float { value, shortest } => {
+            apply_number(&float_text(value, &shortest, spec), spec, value.is_finite())
+        }
     }
 }
 
@@ -462,7 +816,8 @@ fn read_field(it: &mut impl Iterator<Item = char>) -> String {
         match it.next() {
             Some('}') => return field,
             Some(ch) => field.push(ch),
-            None => panic!("fmt_runtime: unmatched '{{' in format string"),
+            // fmt: `{` and `{0{}` are `invalid format string`.
+            None => panic!("fmt_runtime: invalid format string"),
         }
     }
 }
@@ -476,12 +831,15 @@ fn select_arg<'a, 'b>(
     if name.is_empty() {
         let a = args
             .get(*next_pos)
-            .unwrap_or_else(|| panic!("fmt_runtime: argument index out of range"));
+            .unwrap_or_else(|| panic!("fmt_runtime: argument not found"));
         *next_pos += 1;
         a
     } else if let Ok(i) = name.parse::<usize>() {
         args.get(i)
-            .unwrap_or_else(|| panic!("fmt_runtime: argument index out of range"))
+            .unwrap_or_else(|| panic!("fmt_runtime: argument not found"))
+    } else if !name.chars().all(|c| c == '_' || c.is_ascii_alphanumeric()) {
+        // fmt: an argument name is an identifier; anything else is not a valid field.
+        panic!("fmt_runtime: invalid format string")
     } else {
         args.iter()
             .find(|(n, _)| *n == name)
@@ -491,8 +849,10 @@ fn select_arg<'a, 'b>(
 
 /// `fmt::format(fmt::runtime(s), fmt::arg("n", v), ...)`. Supports `{name}`, `{name:spec}`,
 /// `{}` (positional, in argument order) and `{{` / `}}`; the spec understands fill, align,
-/// `0`, width and precision (type letters are ignored). Panics on an unknown name, as fmt
-/// throws `format_error`.
+/// `0`, width (display columns), precision and the type letters `d o x X b B` (integers and
+/// bool), `f F e E g G` (floats). Panics with fmt's message on an error, as fmt throws
+/// `format_error`.
+// [deviation: shim.fmt.001] spec grammar subset: see DEVIATIONS.md
 pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn FmtArg)]) -> Vec<u8> {
     let fmt = super::strings::bescape(fmt);
     let mut out = String::new();
@@ -512,11 +872,7 @@ pub fn fmt_runtime(fmt: &[u8], args: &[(&str, &dyn FmtArg)]) -> Vec<u8> {
                 let field = read_field(&mut it);
                 let (name, spec) = field.split_once(':').unwrap_or((field.as_str(), ""));
                 let arg = select_arg(name, args, &mut next_pos);
-                out.push_str(&apply_spec(
-                    arg.1.escaped(),
-                    &parse_spec(spec),
-                    arg.1.is_num(),
-                ));
+                out.push_str(&format_arg(arg.1, &parse_spec(spec)));
             }
             '}' => panic!("fmt_runtime: unmatched '}}' in format string"),
             _ => out.push(c),

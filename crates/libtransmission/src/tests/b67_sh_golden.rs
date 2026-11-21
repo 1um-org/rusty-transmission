@@ -217,7 +217,7 @@ fn b67_sh_fmt_runtime_specs() {
         let r = panic_msg(|| fmt_runtime(fmt, &[("a", &a)]));
         let _ = writeln!(s, "{} {r}", lossy(fmt));
     }
-    pin("fmt_runtime_specs", &s, 0xd6d7447430118e5e);
+    pin("fmt_runtime_specs", &s, 0xb7eae66a7f49a549);
 }
 
 #[test]
@@ -262,7 +262,7 @@ fn b67_sh_fmt_strftime() {
             );
         }
     }
-    pin("fmt_strftime", &s, 0x43b1eb63f9c52f45);
+    pin("fmt_strftime", &s, 0x8a921df35a57f16d);
 }
 
 #[test]

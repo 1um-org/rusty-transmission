@@ -1,8 +1,7 @@
 //! Tests of the {fmt} library (upstream/third-party/fmt/test) for the paths our shim provides
 //! (D-697, D-698; note docs/audit/batches/P02/B92-P02h-fmt-note.md). Original C++ lines are
 //! `//|` comments; inputs and expected strings are unchanged. Every test of this file passes on
-//! the shim as it was written, unmodified, except those marked `#[ignore]`: they fail on the
-//! shim and wait for a BUG number (reason on the attribute).
+//! the shim (the 16 that failed on the first version passed after BUG-87, unmodified).
 
 use super::*;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -112,7 +111,6 @@ fn lib_args_in_different_positions() {
     assert_eq!(fm!("{0}{1}{0}", "abra", "cad"), "abracadabra");
 }
 
-#[ignore = "fails on the shim: `{0}` without arguments panics `argument index out of range`, fmt says `argument not found`"]
 #[test]
 fn lib_arg_errors_index_not_found() {
     // format-test.cc:580
@@ -123,7 +121,6 @@ fn lib_arg_errors_index_not_found() {
     assert!(throw_msg(|| fm!("{0}")).contains("argument not found"));
 }
 
-#[ignore = "fails on the shim: precision counts chars, fmt counts display columns (each cat is 2 wide)"]
 #[test]
 fn lib_display_width_precision() {
     // format-test.cc:605
@@ -199,7 +196,6 @@ fn lib_auto_arg_index() {
     assert_eq!(fm!("{}{}{}", 'a', 'b', 'c'), "abc");
 }
 
-#[ignore = "fails on the shim: `{}` without arguments panics `argument index out of range`, fmt says `argument not found`"]
 #[test]
 fn lib_auto_arg_index_not_found() {
     // format-test.cc:664
@@ -386,7 +382,6 @@ fn lib_fill() {
     assert_eq!(fm!("{0:ж>4}", 42), "жж42");
 }
 
-#[ignore = "fails on the shim: zero fill is put before the sign (`{0:05}` of -42 gives 00-42, fmt gives -0042)"]
 #[test]
 fn lib_zero_flag() {
     // format-test.cc:883
@@ -420,7 +415,6 @@ fn lib_zero_flag() {
     assert_eq!(fm!("{0:07}", -42.0f64), "-000042");
 }
 
-#[ignore = "fails on the shim: with an explicit align the `0` still switches the fill to zero (`{:<05}` of 42 gives 42000, fmt ignores the 0)"]
 #[test]
 fn lib_zero_flag_and_align() {
     // format-test.cc:904
@@ -481,7 +475,6 @@ fn lib_width() {
     assert_eq!(fm!("{:12}", "str"), "str         ");
 }
 
-#[ignore = "fails on the shim: width counts chars, fmt counts display columns (emoji and CJK are 2 wide)"]
 #[test]
 fn lib_width_display_columns() {
     // format-test.cc:915
@@ -863,7 +856,6 @@ fn lib_format_nan_plain() {
     assert_eq!(fmt_float(-nan), "-nan");
 }
 
-#[ignore = "fails on the shim: fmt_runtime prints a NaN argument with Rust Display (NaN), not nan"]
 #[test]
 fn lib_format_nan_width() {
     // format-test.cc:1589
@@ -1241,7 +1233,6 @@ fn lib_chrono_test_tm_test_time() {
     );
 }
 
-#[ignore = "BUG-87 pending: `{` panics `unmatched '{' in format string` and `{0{}` panics `argument not found: 0{` (the field `0{` is read up to the first `}` and looked up as a name); fmt says `invalid format string` for both"]
 #[test]
 fn lib_unmatched_braces_open() {
     // format-test.cc:559
@@ -1256,7 +1247,6 @@ fn lib_unmatched_braces_open() {
     assert!(throw_msg(|| fm!("{0{}")).contains("invalid format string"));
 }
 
-#[ignore = "BUG-87 pending: type letters o/x are ignored: `{0:<4o}` of 0o42 gives `34  `, fmt `42  `"]
 #[test]
 fn lib_align_radix_types() {
     // format-test.cc:683
@@ -1281,7 +1271,6 @@ fn lib_align_radix_types() {
     assert_eq!(fm!("{0:^5x}", 0x42), " 42  ");
 }
 
-#[ignore = "BUG-87 pending: `{:d}` of true gives `true`, fmt `1`; `{:c}` of false is not rejected (fmt: invalid format specifier)"]
 #[test]
 fn lib_format_bool_type_letters() {
     // format-test.cc:1298
@@ -1315,7 +1304,6 @@ fn lib_format_double_runtime_plain() {
     assert_eq!(fm!("{:}", 392.65), "392.65");
 }
 
-#[ignore = "BUG-87 pending: f64 goes through Rust Display: `{}` of 1.9156918820264798e-56 gives 0.000...019156918820264798, fmt 1.9156918820264798e-56"]
 #[test]
 fn lib_format_double_runtime_exponent() {
     // format-test.cc:1554
@@ -1326,7 +1314,6 @@ fn lib_format_double_runtime_exponent() {
     assert_eq!("1.9156918820264798e-56", fm!("{}", 1.9156918820264798e-56));
 }
 
-#[ignore = "BUG-87 pending: type letter f is ignored: `{0:f}` of 392.5f32 gives `392.5`, fmt `392.500000`"]
 #[test]
 fn lib_format_double_runtime_fixed() {
     // format-test.cc:1484
@@ -1374,7 +1361,6 @@ fn lib_prettify_float_runtime() {
     assert_eq!(fm!("{}", 1234e-6), "0.001234");
 }
 
-#[ignore = "BUG-87 pending: f64 goes through Rust Display: `{}` of 1e-5 gives 0.00001, fmt 1e-05 (1e16 gives 10000000000000000, fmt 1e+16)"]
 #[test]
 fn lib_prettify_float_runtime_exponent() {
     // format-test.cc:1574
@@ -1402,7 +1388,6 @@ fn lib_format_nan_infinity_runtime() {
     assert_eq!(fm!("{}", -f64::INFINITY), "-inf");
 }
 
-#[ignore = "BUG-87 pending: NaN goes through Rust Display: `{}` of NaN gives `NaN`, fmt `nan`"]
 #[test]
 fn lib_format_nan_runtime() {
     // format-test.cc:1589
@@ -1475,7 +1460,6 @@ fn lib_chrono_sys_time_z() {
     assert_eq!(fmt_strftime_gmt("%z", 290088000), b"+0000");
 }
 
-#[ignore = "BUG-87 pending: `%Ez` gives `+0000` (libc strftime), fmt `+00:00`"]
 #[test]
 fn lib_chrono_sys_time_ez_oz() {
     // chrono-test.cc:318
@@ -1488,7 +1472,6 @@ fn lib_chrono_sys_time_ez_oz() {
     assert_eq!(fmt_strftime_gmt("%Oz", 290088000), b"+00:00");
 }
 
-#[ignore = "BUG-87 pending: `%Z` of gmtime gives `GMT` (libc strftime), fmt `UTC`"]
 #[test]
 fn lib_chrono_sys_time_zone_name() {
     // chrono-test.cc:318
