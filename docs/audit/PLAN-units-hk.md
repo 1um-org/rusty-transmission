@@ -200,3 +200,10 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Where: `free_port()` test helper; `crates/libtransmission/src/rpc_server.rs`.
 - Task: prove the cause from the daemon's bind-retry log lines, then fix the test helper. Owner: track C, after or beside BUG-89.
 - Status: closed; single-port release-before-bind gap (also cross-test) remains a rare flake risk, reopen if it recurs, now with daemon stderr in the failure output (D-10224). Earlier: cause not shown (B95, D-10220): 0 failures in 534 binary runs with debug log; mechanism shown only by a held-port experiment; no code change; see docs/audit/batches/B95/HK-31.md. Reopen if the failure recurs. Follow-up (D-10221..D-10223): rw25_daemon.rs same-port fix; bug89_daemon.rs (B95-89) needs the same; -p X -P X identical to reference.
+
+### HK-33 rw24_remote_golden port normalisation hit data digits (OWNER ruling 2026-11-21, COORD 96)
+- What: the stub server's ephemeral port was normalised with a plain replace of its digits on the stdout and stderr of `rw24_remote_golden.rs`, so any data holding the same digits was rewritten too. Flaky by port value. Test-only.
+- Where: `crates/utils/tests/rw24_remote_golden.rs` `check_with` (stdout and stderr normalisation, :143-144).
+- Fix: `norm_port` replaces only `127.0.0.1:<port>` with `127.0.0.1:PORT`; new test `norm_port_only_in_port_context`; goldens unchanged. Analysis and changed lines: docs/audit/batches/B95/HK-33.md.
+- Found: B95 gate full ASan run on 46e2b1f6, pkg:utils `golden_list_json`, log ci-logs/asan-fail-pkg_utils-20261121T192139Z.txt (port 3456 inside hashString "abcdef0123456789" became "abcdef012PORT89").
+- Status: done on B95g, lands with B95 (D-10250; record docs/audit/batches/B95/HK-33.md).
