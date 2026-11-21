@@ -578,8 +578,8 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `tr_sessionInit` starts the RPC server (`crates/libtransmission/src/session.rs` ~8331) before main calls `set_rpc_callback` (`crates/daemon/src/daemon.rs` ~827-828). A session-close request in that gap gets 200 (rpcNotify, `session.rs` ~2957, sees no callback) but never stops the daemon. `rpc_func_` is a plain field written on the main thread and read on the session thread (`session.rs` ~7637). Upstream has the same order (daemon.cc:888, 904): latent upstream bug, needs an UPSTREAM_BUGS row.
 - Where: `crates/libtransmission/src/session.rs`, `crates/daemon/src/daemon.rs`; found in the C87 gate (`ci-logs/hang-C87h-daemon-fail-parallel-1.log`); C87 got a test-only wait (commit 8be43501).
 - Fix: the callback is in place before the server can answer; `rpc_func_` is not a plain cross-thread field. Regression test sends session-close in the gap (fails before, passes after).
-- Owner: track C after C87 lands; session.rs line ranges go to the OWNER first (D-647).
-- Status: open.
+- Owner: track C after C87 lands; session.rs line ranges go to the OWNER first (D-647). Done by COORD 96 track B (B95), form D of docs/audit/batches/B95/BUG-89-design.md (D-10210..D-10213); DEV session.613, daemon.260, UB-daemon-002.
+- Status: done on B95-89, lands with B95.
 
 ### BUG-90 BUG-21 escaped the fixed markup of the 409, 421 and web-UI-missing 404 bodies (OWNER ruling, C90)
 - What: BUG-21 (d1885d9b) escaped the whole fixed markup of the 409 and 421 bodies and of the web-UI-missing 404 page; only the inserted text is to be escaped.
