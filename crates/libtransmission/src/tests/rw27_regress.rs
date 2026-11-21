@@ -617,8 +617,7 @@ TEST_F!(SessionTest, rw27_rename_path_outcomes, |this| {
             move |_t: *mut tr_torrent,
                   o: *const std::ffi::c_char,
                   n: *const std::ffi::c_char,
-                  err: i32,
-                  _u: *mut std::ffi::c_void| {
+                  err: i32| {
                 // SAFETY: the callback receives NUL-terminated strings that live for the call
                 let (o, n) = unsafe {
                     (
@@ -629,7 +628,7 @@ TEST_F!(SessionTest, rw27_rename_path_outcomes, |this| {
                 let _ = tx.send(format!("cb old={o} new={n} err={err}"));
             },
         ));
-        tr_torrentRenamePath(torr_mut(tor), old, new, cb, std::ptr::null_mut());
+        tr_torrentRenamePath(torr_mut(tor), old, new, cb);
         rx.recv_timeout(Duration::from_secs(10))
             .expect("rename callback")
     };

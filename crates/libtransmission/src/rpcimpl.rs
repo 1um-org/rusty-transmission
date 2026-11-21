@@ -1262,15 +1262,17 @@ fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_d
     let newname = args_in.value_if::<&[u8]>(TR_KEY_name).unwrap_or(&[]);
     // UNS-07: the reply travels in the closure, in a ManuallyDrop: when the torrent is gone before the session-thread task runs
     // the callback never fires and the reply is leaked, as when it was a raw Box::into_raw pointer (no behaviour change)
-    let mut pending = Some(std::mem::ManuallyDrop::new(idle_data));
+    // UNS-07b: the callback must be `+ Send`; the reply (`Pending`, with its non-Send session pointer and closures) moves to the session thread inside it
+    // SAFETY: the reply is created on the session thread (RPC handlers run there), is moved into the closure whole, and is used only by the callback, which runs once on the session thread
+    let mut pending = Some(unsafe { shim::AssertSend::new(std::mem::ManuallyDrop::new(idle_data)) });
     let callback: tr_torrent_rename_done_func = Some(Box::new(
-        move |tor: *mut tr_torrent, old_path: *const c_char, new_name: *const c_char, error: i32, _user_data: *mut c_void| {
+        move |tor: *mut tr_torrent, old_path: *const c_char, new_name: *const c_char, error: i32| {
             if let Some(p) = pending.take() {
-                torrentRenamePathDone(tor, old_path, new_name, error, std::mem::ManuallyDrop::into_inner(p))
+                torrentRenamePathDone(tor, old_path, new_name, error, std::mem::ManuallyDrop::into_inner(p.into_inner()))
             }
         },
     ));
-    torrent_mut(torrents[0]).rename_path(oldpath, newname, callback, std::ptr::null_mut());
+    torrent_mut(torrents[0]).rename_path(oldpath, newname, callback);
 }
 fn onPortTested(data: Box<Pending>, web_response: &tr_web__FetchResponse) {
     let status = web_response.status;

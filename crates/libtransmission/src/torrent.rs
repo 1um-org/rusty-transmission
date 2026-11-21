@@ -7769,7 +7769,6 @@ pub unsafe fn rename_path_in_session_thread(
     oldpath: &[u8],
     newname: &[u8],
     callback: &mut tr_torrent_rename_done_func,
-    callback_user_data: *mut c_void,
 ) {
 //|     using namespace rename_helpers;
     use rename_helpers::*;
@@ -7842,7 +7841,7 @@ let szold = tr_pathbuf::new__2((oldpath,));
 let sznew = tr_pathbuf::new__2((newname,));
 //|         callback(this, szold.c_str(), sznew.c_str(), error, callback_user_data);
 // szold and sznew are tr_pathbuf (tr_strbuf, which keeps its NUL: tr_strbuf.rs:627), so their c_str is NUL-terminated (torrent.501 withdrawn).
-cb(this, szold.c_str() as *const c_char, sznew.c_str() as *const c_char, error, callback_user_data);
+cb(this, szold.c_str() as *const c_char, sznew.c_str() as *const c_char, error);
 //|     }
 }
 //| }
@@ -7861,7 +7860,6 @@ pub fn rename_path(
     oldpath: &[u8],
     newname: &[u8],
     callback: tr_torrent_rename_done_func,
-    callback_user_data: *mut c_void,
 ) {
 //|     this->session->run_in_session_thread(
 //|         [this, oldpath = std::string(oldpath), newname = std::string(newname), cb = std::move(callback), callback_user_data]()
@@ -7869,12 +7867,11 @@ pub fn rename_path(
 // [deviation: torrent.582] re-resolved by id on the session thread; the callback is not called when the torrent is gone
 let oldpath = oldpath.to_vec();
 let newname = newname.to_vec();
-// SAFETY: callback_user_data is opaque to us and is only handed back to the caller's callback on the session thread, as upstream; the callback is moved whole to the session thread and used only there
-let ud = unsafe { shim::AssertSend::new((callback, callback_user_data)) };
+// UNS-07b: the callback is `+ Send` and moves to the session thread as it is: no AssertSend
+let mut cb = callback;
 run_for_torrent(self.session, self.id(), move |this| {
-    let (mut cb, ud) = ud.into_inner();
     // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
-    unsafe { tr_torrent::rename_path_in_session_thread(this, &oldpath, &newname, &mut cb, ud) };
+    unsafe { tr_torrent::rename_path_in_session_thread(this, &oldpath, &newname, &mut cb) };
 });
 //| }
 }
@@ -7892,7 +7889,6 @@ pub fn tr_torrentRenamePath(
     oldpath: &[u8],
     newname: &[u8],
     callback: tr_torrent_rename_done_func,
-    callback_user_data: *mut c_void,
 ) {
 //|     tr_return_if_fail(tr_isTorrent(tor));
 tr_return_if_fail!(tr_isTorrent(tor));
@@ -7902,7 +7898,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|     newname = newname != nullptr ? newname : "";
 //|
 //|     tor->rename_path(oldpath, newname, std::move(callback), callback_user_data);
-tor.rename_path(oldpath, newname, callback, callback_user_data);
+tor.rename_path(oldpath, newname, callback);
 //| }
 }
 //|

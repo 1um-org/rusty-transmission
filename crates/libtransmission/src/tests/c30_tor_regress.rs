@@ -73,7 +73,7 @@ TEST_F!(
         let tor_s2 = unsafe { shim::AssertSend::new(tor) };
         let worker = std::thread::spawn(move || {
             let tor = tor_s2.into_inner();
-            let cb: tr_torrent_rename_done_func = Some(Box::new(move |_t, _o, _n, _e, _u| {
+            let cb: tr_torrent_rename_done_func = Some(Box::new(move |_t, _o, _n, _e| {
                 calls2.fetch_add(1, Ordering::SeqCst);
             }));
             tr_torrentRenamePath(
@@ -81,7 +81,6 @@ TEST_F!(
                 b"files-filled-with-zeroes/512",
                 b"renamed",
                 cb,
-                std::ptr::null_mut(),
             );
         });
         worker.join().unwrap();

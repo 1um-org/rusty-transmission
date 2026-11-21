@@ -302,7 +302,7 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     expected_log_size += 1;
 //|
 //|     tr_torrentRenamePath(nullptr, nullptr, nullptr, {}, nullptr);
-    tr_torrentRenamePath(&mut orphan, b"", b"", None, std::ptr::null_mut());
+    tr_torrentRenamePath(&mut orphan, b"", b"", None);
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|

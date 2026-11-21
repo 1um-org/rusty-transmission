@@ -217,20 +217,18 @@ impl RenameTest {
 //|         auto const on_rename_done =
 //|             [](tr_torrent* /*tor*/, char const* /*oldpath*/, char const* /*newname*/, int error, void* user_data) noexcept
 //|         {
-        let on_rename_done = |_tor: *mut tr_torrent, _oldpath: *const c_char, _newname: *const c_char, error: i32, user_data: *mut c_void| {
 //|             *static_cast<int*>(user_data) = error;
-            // [upstream-bug: UB-rename_test-200] fixed: state is an Arc<AtomicI32>
-            // SAFETY: user_data is Arc::into_raw of a clone handed to tr_torrentRenamePath below; ManuallyDrop keeps that reference alive, so a late callback after a timed-out wait never touches freed memory.
-            let state = std::mem::ManuallyDrop::new(unsafe { Arc::from_raw(user_data as *const AtomicI32) });
-            state.store(error, Ordering::SeqCst);
+        // [upstream-bug: UB-rename_test-200] fixed: state is an Arc<AtomicI32>, captured by the closure (UNS-07b: no user_data)
+        let state = Arc::new(AtomicI32::new(-1));
+        let state_cb = Arc::clone(&state);
+        let on_rename_done = move |_tor: *mut tr_torrent, _oldpath: *const c_char, _newname: *const c_char, error: i32| {
+            state_cb.store(error, Ordering::SeqCst);
 //|         };
         };
 //|
 //|         int error = -1;
 //|         tr_torrentRenamePath(tor, oldpath, newname, on_rename_done, &error);
-        let state = Arc::new(AtomicI32::new(-1));
-        let state_p = Arc::into_raw(Arc::clone(&state));
-        tr_torrentRenamePath(torr_mut(tor), c_sv(oldpath), c_sv(newname), Some(Box::new(on_rename_done)), state_p as *mut c_void);
+        tr_torrentRenamePath(torr_mut(tor), c_sv(oldpath), c_sv(newname), Some(Box::new(on_rename_done)));
 
 //|         auto test = [&error]()
 //|         {
