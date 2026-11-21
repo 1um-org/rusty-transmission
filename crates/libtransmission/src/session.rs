@@ -4930,12 +4930,21 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
     unsafe {
         tr_session::run_in_session_thread(session, move || {
             let session = session_p.get();
-            // [deviation: session.610] initImpl = head, then setSettings and tr_utp_init on this root, under the head's guard.
+            // [deviation: session.610] initImpl = head, then the blocklist load, the version log, setSettings and
+            // tr_utp_init on this root, under the head's guard.
             // SAFETY: session is the live Box::into_raw root and, on the session thread, no other reference to it is live
-            // during initImpl; the head's `&mut` ends with its statement, setSettings takes the raw root, and tr_utp_init
-            // only stores the root's address, as upstream
+            // during initImpl; the head's `&mut` ends with its statement, the blocklist load borrows only the `blocklists_`
+            // field (`blocklist_dir_` shared), setSettings takes the raw root, and tr_utp_init only stores the root's
+            // address, as upstream
             unsafe {
                 let lock = (*session).initImpl_head(&data);
+                // [deviation: session.610] RW-19b S3a (item 35): initImpl's blocklist load and version log, on the root,
+                // so no `&mut tr_session` is protected across the load's emit (the peer manager's observer).
+                // [deviation: session.253]
+                let blocklist_enabled_now = (*session).blocklist_enabled();
+                (*session).blocklists_.load(&(*session).blocklist_dir_, blocklist_enabled_now);
+                // [deviation: session.255]
+                tr_logAddInfo!(shim::fmt_runtime(__!(b"Transmission version {version} starting"), &[("version", &shim::B(LONG_VERSION_STRING))]));
                 tr_session::setSettings(session, &data.settings, true);
                 tr_utp_init(session);
                 drop(lock);
@@ -5224,9 +5233,10 @@ impl tr_session {
 //| void tr_session::initImpl(init_data& data)
 //| {
 impl tr_session {
-    // [deviation: session.610] initImpl ends after the version log: it returns its lock guard, and the caller (the
-    // session-thread closure of tr_sessionInit) runs setSettings and tr_utp_init on the Box::into_raw root under that
-    // guard, then drops it, so no `&mut tr_session` is live across setSettings__2 and the utp user data is the root.
+    // [deviation: session.610] initImpl ends after tr_logSetQueueEnabled: it returns its lock guard, and the caller (the
+    // session-thread closure of tr_sessionInit) runs the blocklist load, the version log, setSettings and tr_utp_init on
+    // the Box::into_raw root under that guard, then drops it, so no `&mut tr_session` is live across the blocklist emit
+    // or setSettings__2, and the utp user data is the root (RW-19b S3a, item 35).
     pub fn initImpl_head(&mut self, data: &tr_session__init_data) -> crate::shim::RecursiveRawGuard {
 //|     auto lock = unique_lock();
         let lock = self.session_lock();
@@ -5255,14 +5265,13 @@ impl tr_session {
         tr_logSetQueueEnabled(data.message_queuing_enabled);
 //|
 //|     blocklists_.load(blocklist_dir_, blocklist_enabled());
-        // [deviation: session.253]
-        let blocklist_enabled_now = self.blocklist_enabled();
-        self.blocklists_.load(&self.blocklist_dir_, blocklist_enabled_now);
+        // [deviation: session.610] RW-19b S3a (item 35): the blocklist load runs in tr_sessionInit's session-thread
+        // closure, on the root pointer, right after this head returns: its emit reaches the peer manager's observer,
+        // which reads the session through stored pointers, so no `&mut tr_session` may be protected across it.
 //|
 //|     tr_logAddInfo(
 //|         fmt::format(fmt::runtime(_("Transmission version {version} starting")), fmt::arg("version", LONG_VERSION_STRING)));
-        // [deviation: session.255]
-        tr_logAddInfo!(shim::fmt_runtime(__!(b"Transmission version {version} starting"), &[("version", &shim::B(LONG_VERSION_STRING))]));
+        // [deviation: session.610] the version log runs in the same closure, right after the blocklist load (order kept).
 //|
 //|     setSettings(settings, true);
 //|
