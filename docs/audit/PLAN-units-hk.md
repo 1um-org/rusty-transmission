@@ -108,7 +108,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Status: audit done in T71 (D-7705); restores and fixes are code units (HK-20a..e below).
 - HK-20a shim/global.rs tests (2 X: `lazy_once_and_mutable`, `non_sync_payload_in_static`): the subject `UnsafeGlobal` was removed (bc9a760f); the successors are std types, so no restore. Proposed action: deviation rows (draft DEV-T71-g8a in test-audit.md), no code. Holder: free (record rows only). Status: done (D-7802, B72).
 - HK-20b tests/file_test.rs `FileTest.fileTruncate` closed-descriptor scenario (d, D-7700): restore the closed-descriptor case without the fd-reuse race (DISKIO-B17), or a deviation row naming the dropped scenario. Holder: free (no holder line in handover/schedule-3.md). Status (B72, D-7803): done; closed-descriptor case restored with descriptor i32::MAX (no open descriptor can have that number, so no fd-reuse race); the read-only-fd check is kept.
-- HK-20c tests/peer_mgr_wishlist_test.rs `run_n` repeats 3 under `cfg(miri)` instead of 1000 (d, D-6530): keep with a deviation row naming it, or restore 1000 under Miri if time allows. Holder: free.
+- HK-20c tests/peer_mgr_wishlist_test.rs `run_n` repeats 3 under `cfg(miri)` instead of 1000 (d, D-6530): keep with a deviation row naming it, or restore 1000 under Miri if time allows. Holder: free. Status (B86, D-9600): done, record only; DEVIATIONS row peer_mgr_wishlist_test.722.
 - HK-20d tests/bitfield_test.rs `Bitfield.bitwiseAnd` stricter `EXPECT_NEAR` on b (c, D-7703, no row): a record row for the stricter assert, or revert to the baseline line. Holder: A63 (tests/bitfield_test.rs in its file list). STATUS: done on B72f (D-7804): kept as a stricter-only assert, decision row written, no test change; A63 left it untouched.
 - HK-20e (observation D-7704) tests/peer_mgr_wishlist_test.rs: RW-14 (75849437) removed the upstream `//|` C++ comment lines from the baseline file. The OWNER decides whether PORT-02 or a new HK item restores them. Holder: free; OWNER ruling first. STATUS: done on B72-E (D-7801): 2625 `//|` lines restored, comments only.
 
@@ -162,6 +162,18 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Evidence: before (old helper, post sleep 450 ms): `ci-logs/C77-hk28-before.log`, 4 failures in 40 runs, all the named test; after (100 serial runs under load, `runs=100 failed=0`; scale 2 one run passes): `ci-logs/C77-hk28-100.log`.
 - Review fix: the `before` drain now runs on the session thread right before the post step (no pulse window); evidence `ci-logs/C77-hk28-100-r2.log`.
 - Status: done in C77.
+
+### HK-29 container builds sharing one target directory (D-19043)
+- What: two container builds in one target directory at the same time can die on a missing object file (`rcgu.o`) or an ASan compile transient; inferred cause: cargo's own lock is not reliable over the bind mount (D-19043 part 3). Until it lands, RULEBOOK-OPS.md "Builds" applies.
+- Where: `scripts/ci.sh`, `scripts/asan.sh`, the difftest runners. Smallest fix: they wait in the foreground on a lock directory inside the target directory.
+- Reproduce first: two container builds in one target directory at once, in a scratch worktree. Acceptance: the reproduction fails before the fix and passes after; a single run is unchanged in time and output. If not reproducible: no script change, close as "not shown" with the evidence.
+- Occurrences: A88 G0 missing `rcgu.o` of the utils build script (passed on retry); C87 ASan compile transient.
+- Status: open, cell B86.
+
+### HK-30 unsafe count script does not scan shim/ (D-19043 cell B86)
+- What: find whether skipping `crates/*/src/shim/` in the unsafe count is deliberate (a D-line) or a gap. If a gap, the script prints one extra line for shim/ (production and tests) and the old total stays comparable; both figures on the base.
+- Where: `scripts/count-unsafe.sh`; source `handover/coord-89.md`.
+- Status: open, cell B86.
 
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
