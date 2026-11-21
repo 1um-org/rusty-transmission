@@ -767,3 +767,135 @@ TEST_F!(
         dog.beat();
     }
 );
+
+// ---- new code only (W3) ----
+
+// the io closure counters of the session (loop) thread: [failed upgrade, last reference dropped in the closure]
+fn branches(sp: SessionPtr) -> [usize; 2] {
+    on_session(sp, tr_peerIo::rw31c_io_closure_branches_for_test)
+}
+
+// on the test thread, as handshake_test does: an incoming io on a fresh socketpair with the test callbacks set and READ
+// armed; the bridge pause hook is set once per test (first io); the peer end has one byte written, so READ fires
+fn armed_io_with_callbacks(
+    session: *mut tr_session,
+    rec: &'static Rec,
+    bridge: &mut Option<Arc<crate::timer_ev::Bridge>>,
+    pause: Duration,
+    tx: &mpsc::Sender<()>,
+) -> (SharedPtr<tr_peerIo>, UnixStream) {
+    let (ours, mut peer) = pair();
+    // SAFETY: session is the live session of the fixture; the fd is handed over to the io (as handshake_test does).
+    let socket = unsafe { tr_peer_socket::new__2(&*session, &addr(), ours.into_raw_fd()) };
+    let io = tr_peerIo::new_incoming(session, None, socket);
+    // SAFETY: io keeps the object alive; the test thread made it and arms it before the loop can call it back (UB-peer_io-002
+    // note: test-thread arming is the residual of HK-32).
+    let io_ref = unsafe { &mut *io.get() };
+    io_ref.set_callbacks(Some(can_read), Some(did_write), Some(got_error), rec.ud());
+    if bridge.is_none() {
+        let b = io_ref
+            .io_watch_for_test()
+            .expect("a TCP io has a bridge io source")
+            .bridge_for_test()
+            .clone();
+        b.set_io_pause_for_test(Some((pause, tx.clone())));
+        *bridge = Some(b);
+    }
+    io_ref.set_enabled(TR_DOWN, true);
+    peer.write_all(b"x").unwrap();
+    (io, peer)
+}
+
+// new code only (r3/r4, sec. 3.3.6; the libevent code deadlocks in this shape, sec. 3.3.2): as the cross-thread golden, but
+// the callbacks stay set, so a closure that got a strong reference takes the session lock in can_read_wrapper. The bridge
+// pause hook signals when dispatch ENTERS the running window of the read closure, and the test acts only after that signal.
+// Even iterations drop the io at once (the closure's upgrade fails and it returns; the drop waits for it with the session
+// lock held: no deadlock, as the closure takes no lock). Odd iterations hold the session lock until the closure has upgraded,
+// drop the handle and release the lock (the closure holds the last reference and the io's Drop runs inside it, on the loop
+// thread). 1000 iterations under the watchdog; both counters must move.
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_cross_thread_drop_with_callbacks_set_no_deadlock,
+    |this| {
+        let session = this.session_;
+        let sp = SessionPtr::new(session);
+        let before = branches(sp);
+        let rec = Rec::new();
+        rec.log_reads.store(false, Ordering::SeqCst);
+        let (tx, rx) = mpsc::channel::<()>();
+        let mut bridge = None;
+        let dog = Watchdog::new("rw31c_peer_io_cross_thread_drop_with_callbacks_set_no_deadlock");
+        for i in 0..1000 {
+            dog.beat();
+            while rx.try_recv().is_ok() {}
+            let (io, peer) =
+                armed_io_with_callbacks(session, rec, &mut bridge, Duration::from_millis(5), &tx);
+            rx.recv_timeout(scaled(Duration::from_secs(10)))
+                .expect("the read closure of the io did not run");
+            if i % 2 == 0 {
+                drop(io);
+            } else {
+                let reads = rec.reads.load(Ordering::SeqCst);
+                // SAFETY: session is the live session of the fixture; the guard is dropped below on this thread.
+                let lock = unsafe { tr_session::unique_lock(session) };
+                // the closure upgrades after the pause and then waits for this lock in can_read_wrapper (or, when the
+                // pause was over before the lock was taken, it already ran)
+                EXPECT_TRUE!(wait_until(
+                    || io.use_count() == 2 || rec.reads.load(Ordering::SeqCst) != reads
+                ));
+                drop(io);
+                drop(lock);
+            }
+            drop(peer);
+        }
+        dog.beat();
+        if let Some(b) = &bridge {
+            b.set_io_pause_for_test(None);
+        }
+        let after = branches(sp);
+        // failed upgrade (io dropped inside the running window) and last reference dropped inside the closure
+        EXPECT_TRUE!(after[0] > before[0]);
+        EXPECT_TRUE!(after[1] > before[1]);
+    }
+);
+
+// new code only (r4, sec. 3.3.6; second deterministic case): the test thread takes the session lock, waits until the read
+// closure has upgraded its weak handle (it then waits for that lock in can_read_wrapper), drops its handle and releases the
+// lock. The callback runs, and the io's Drop runs inside the closure on the loop thread, where remove_io does not wait
+// for its own thread (a self-wait would hang: watchdog).
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_drop_in_closure_on_loop_thread,
+    |this| {
+        let session = this.session_;
+        let sp = SessionPtr::new(session);
+        let before = branches(sp);
+        let rec = Rec::new();
+        let (tx, rx) = mpsc::channel::<()>();
+        let mut bridge = None;
+        let dog = Watchdog::new("rw31c_peer_io_drop_in_closure_on_loop_thread");
+        let (io, mut peer) =
+            armed_io_with_callbacks(session, rec, &mut bridge, Duration::from_millis(200), &tx);
+        rx.recv_timeout(scaled(Duration::from_secs(10)))
+            .expect("the read closure of the io did not run");
+        // SAFETY: session is the live session of the fixture; the guard is dropped below on this thread.
+        let lock = unsafe { tr_session::unique_lock(session) };
+        EXPECT_TRUE!(wait_until(|| io.use_count() == 2));
+        EXPECT_EQ!(0, rec.reads.load(Ordering::SeqCst));
+        drop(io);
+        drop(lock);
+        dog.beat();
+        EXPECT_TRUE!(wait_until(|| rec.reads.load(Ordering::SeqCst) == 1));
+        // the io's Drop closed its socket
+        EXPECT_TRUE!(peer_sees_eof(&mut peer));
+        dog.beat();
+        if let Some(b) = &bridge {
+            b.set_io_pause_for_test(None);
+        }
+        // counted on the loop thread: the last reference was the closure's, so Drop ran there, inside the closure
+        let after = branches(sp);
+        EXPECT_EQ!(before[0], after[0]);
+        EXPECT_EQ!(before[1] + 1, after[1]);
+        EXPECT_EQ!(vec!["r:x".to_string()], rec.log());
+    }
+);

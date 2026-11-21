@@ -727,8 +727,8 @@ pub struct tr_peerIo {
     client_is_seed_: bool,
     priority_: tr_priority_t,
     pending_events_: i16,
-    event_write_: evhelpers::event_unique_ptr,
-    event_read_: evhelpers::event_unique_ptr,
+    // [deviation: peer_io.123] event_write_ and event_read_ are one bridge io source, armed per direction (RW-31c W3)
+    io_watch_: Option<crate::timer_ev::IoWatch>,
     flush_outbuf_trigger_: Box<dyn Timer>,
     user_data_: *mut c_void,
     got_error_: tr_peerIo__GotError,
@@ -890,9 +890,10 @@ fn get_desired_output_buffer_size(io: &tr_peerIo, now: u64) -> usize {
 //|     , is_incoming_{ is_incoming }
 //| {
 impl tr_peerIo {
-    fn new(session: *mut tr_session, socket: tr_peer_socket, parent_bandwidth: Option<&tr_bandwidth>, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, client_is_seed: bool) -> Box<Self> {
+    // [deviation: peer_io.128] the weak self-handle comes in here, so the io closures that set_socket builds capture it
+    fn new(session: *mut tr_session, socket: tr_peer_socket, parent_bandwidth: Option<&tr_bandwidth>, info_hash: Option<&tr_sha1_digest_t>, is_incoming: bool, client_is_seed: bool, weak_this: &shim::WeakPtr<tr_peerIo>) -> Box<Self> {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
-            weak_this: shim::WeakPtr::new(),
+            weak_this: weak_this.clone(),
             filter_: Default::default(),
             n_decrypt_remain_: None,
             outbuf_info_: Default::default(),
@@ -909,8 +910,7 @@ impl tr_peerIo {
             // every TimerMaker (libevent and the test mocks) returns a timer, so the Option of `create` is resolved here, once
             // SAFETY: the caller passes a live session, as upstream.
             flush_outbuf_trigger_: unsafe { (*session).timerMaker().create() }.expect("the timer maker returns a timer"),
-            event_read_: Default::default(),
-            event_write_: Default::default(),
+            io_watch_: None,
             pending_events_: 0,
             priority_: TR_PRI_NORMAL,
             client_is_seed_: client_is_seed,
@@ -953,8 +953,8 @@ impl tr_peerIo {
         // (`Arc::new_cyclic`; UNS-04), so none of them needs a raw write into the finished pointer.
         let mut bandwidth_ptr: *mut tr_bandwidth = std::ptr::null_mut();
         let io = shim::SharedPtr::from_box_cyclic(|weak_this| {
-            let mut b = tr_peerIo::new(session, socket, parent, info_hash, is_incoming, is_seed);
-            b.weak_this = weak_this.clone();
+            // [deviation: peer_io.128] weak_this is stored by `new`, before its set_socket
+            let mut b = tr_peerIo::new(session, socket, parent, info_hash, is_incoming, is_seed, weak_this);
 //|     io->bandwidth().set_peer(io);
             b.bandwidth__2().set_peer(weak_this.clone());
 //|     io->flush_outbuf_trigger_->set_callback(
@@ -1141,15 +1141,28 @@ impl tr_peerIo {
 //|     {
         if let Some(tcp) = self.socket_.handle.tcp() {
 //|         event_read_.reset(event_new(session_->event_base(), socket_.handle.tcp, EV_READ, &tr_peerIo::event_read_cb, this));
-            // [deviation: peer_io.112]
-            let this_ptr: *mut Self = self;
-            // SAFETY: session_ is the live session and tcp is the descriptor of the socket just stored; this_ptr outlives the events, which close() frees first; libevent contract. The fresh events are owned by nothing else, so the handles may take them over (EvOwned contract).
-            let base = unsafe { (*self.session_).event_base() };
-            // SAFETY: as above; base is the live event base.
-            unsafe { self.event_read_.reset(event_new(base, tcp, EV_READ as i16, Some(tr_peerIo::event_read_cb), this_ptr as *mut c_void)) };
 //|         event_write_.reset(event_new(session_->event_base(), socket_.handle.tcp, EV_WRITE, &tr_peerIo::event_write_cb, this));
-            // SAFETY: as above.
-            unsafe { self.event_write_.reset(event_new(base, tcp, EV_WRITE as i16, Some(tr_peerIo::event_write_cb), this_ptr as *mut c_void)) };
+            // [deviation: peer_io.123] the two non-persistent libevent events are one io source on the base's mio bridge,
+            // armed per direction by event_enable / event_disable; nothing is armed here, as event_new adds nothing
+            // [deviation: peer_io.127] the closures capture the weak self-handle (not `this`) and hold a strong reference
+            // for the whole callback (io_closure_call): a drop on another thread and a running callback never overlap
+            // (UB-peer_io-002). close() and so this function's own close() run on the loop thread only (callers: peer_mgr,
+            // handshake, the io's own callbacks; RW-31c design sec. 3.3.3 and 3.3.5), so the wait in IoWatch's drop is
+            // never reached there; a drop on another thread (handshake_test) waits only for a short lock-free closure.
+            // SAFETY: session_ is the live session, as upstream.
+            let base = unsafe { (*self.session_).event_base() };
+            // SAFETY: AssertSend of the two weak handles: a WeakPtr's operations are the atomic counts of Arc/Weak; the
+            // closures run on the loop thread only and every deref of the io goes through a successful upgrade there
+            // (io_closure_call); a closure may be dropped on any thread (dispatch's clone or remove_io), and dropping a
+            // Weak is an atomic decrement that frees only the Arc block, whose io was dropped when the strong count reached
+            // 0. WeakPtr<tr_peerIo> is not Send by itself (tr_peerIo is not Send + Sync), hence the wrapper.
+            let (weak_r, weak_w) = unsafe { (shim::AssertSend::new(self.weak_this.clone()), shim::AssertSend::new(self.weak_this.clone())) };
+            self.io_watch_ = crate::timer_ev::IoWatch::new(
+                base,
+                tcp,
+                Box::new(move |fd| tr_peerIo::io_closure_call(&weak_r, fd, true)),
+                Box::new(move |fd| tr_peerIo::io_closure_call(&weak_w, fd, false)),
+            );
 //|     }
 //| #ifdef WITH_UTP
 // [no-equivalent: preprocessor directive]
@@ -1172,17 +1185,65 @@ impl tr_peerIo {
 //| }
     }
 }
+// [deviation: peer_io.127] the body of the two bridge io closures of set_socket: upgrade the weak self-handle before any
+// deref; a failed upgrade (the io is being dropped, on any thread) returns without touching it. The strong reference is
+// held across the callback and dropped as the last step, so when it is the last one the io's Drop runs here, on the loop
+// thread, inside the running window of its own closure (remove_io then does not wait). The upstream keep_alive of
+// can_read_wrapper / did_write_wrapper (shared_from_this) stays; on the TCP path this one is the outer reference.
+impl tr_peerIo {
+    fn io_closure_call(weak: &shim::WeakPtr<tr_peerIo>, fd: crate::shim::sys::evutil_socket_t, is_read: bool) {
+        let strong = weak.lock();
+        if strong.is_null() {
+            #[cfg(test)]
+            RW31C_IO_CLOSURE_BRANCHES.with(|c| c.set([c.get()[0] + 1, c.get()[1]]));
+            return;
+        }
+        // SAFETY: strong keeps the io alive for the whole call; the callee may free it only by dropping other references
+        // (this one stays until the drop below), and it runs on the loop thread, as libevent's callback did.
+        unsafe {
+            if is_read {
+                tr_peerIo::event_read_cb(fd, strong.get());
+            } else {
+                tr_peerIo::event_write_cb(fd, strong.get());
+            }
+        }
+        #[cfg(test)]
+        let last = strong.use_count() == 1;
+        drop(strong);
+        // only a counter of this thread is touched after the drop, never the io
+        #[cfg(test)]
+        if last {
+            RW31C_IO_CLOSURE_BRANCHES.with(|c| c.set([c.get()[0], c.get()[1] + 1]));
+        }
+    }
+    // test hook (RW-31c design r4, sec. 3.3.6): per loop thread, how often an io closure found the io gone (failed upgrade,
+    // [0]) and how often it held the last reference across the callback, so the io's Drop ran inside it ([1])
+    #[cfg(test)]
+    pub(crate) fn rw31c_io_closure_branches_for_test() -> [usize; 2] {
+        RW31C_IO_CLOSURE_BRANCHES.with(|c| c.get())
+    }
+    // test hook: the bridge io source of a TCP io (None for uTP or after close)
+    #[cfg(test)]
+    pub(crate) fn io_watch_for_test(&self) -> Option<&crate::timer_ev::IoWatch> {
+        self.io_watch_.as_ref()
+    }
+}
+#[cfg(test)]
+thread_local! {
+    static RW31C_IO_CLOSURE_BRANCHES: std::cell::Cell<[usize; 2]> = const { std::cell::Cell::new([0, 0]) };
+}
 //|
 //| void tr_peerIo::close()
 //| {
 impl tr_peerIo {
     fn close(&mut self) {
 //|     socket_.close();
-        self.socket_.close();
 //|     event_write_.reset();
-        self.event_write_.clear();
 //|     event_read_.reset();
-        self.event_read_.clear();
+        // [deviation: peer_io.126] the bridge watch is dropped (deregistered) BEFORE the socket is closed, so the epoll DEL
+        // runs while the fd number still names this file (a duplicate held by a spawned child would keep a stale entry)
+        self.io_watch_ = None;
+        self.socket_.close();
 //|     inbuf_.clear();
         self.inbuf_.clear();
 //|     outbuf_.clear();
@@ -1269,6 +1330,7 @@ impl tr_peerIo {
     // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across did_write_, which may re-enter it and change outbuf_info_ (D-075(e))
     unsafe fn did_write_wrapper(this: *mut tr_peerIo, mut bytes_transferred: usize) {
 //|     auto const keep_alive = shared_from_this();
+        // [deviation: peer_io.127] on the TCP write callback path the bridge io closure already holds the outer reference
         let keep_alive = (*this).weak_this.lock();
 //|     auto const now = tr_time_msec();
         let now = tr_time_msec();
@@ -1397,10 +1459,12 @@ impl tr_peerIo {
 //| void tr_peerIo::event_write_cb([[maybe_unused]] evutil_socket_t fd, short /*event*/, void* vio)
 //| {
 impl tr_peerIo {
-    // SAFETY: libevent hands back the vio registered in set_socket(), a live tr_peerIo.
-    pub unsafe extern "C" fn event_write_cb(fd: crate::shim::sys::evutil_socket_t, _: std::ffi::c_short, vio: *mut c_void) {
+    // [deviation: peer_io.125] called by the bridge io closure (io_closure_call), not by libevent: no `short` argument, and
+    // vio is typed
+    // SAFETY: the closure passes the io it holds a strong reference to for the whole call, a live tr_peerIo.
+    pub unsafe fn event_write_cb(fd: crate::shim::sys::evutil_socket_t, vio: *mut tr_peerIo) {
 //|     auto* const io = static_cast<tr_peerIo*>(vio);
-        let io = vio as *mut tr_peerIo;
+        let io = vio;
 //|     tr_logAddTraceIo(io, "libevent says this peer socket is ready for writing");
         // [deviation: peer_io.113]
         tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for writing".to_vec());
@@ -1600,6 +1664,7 @@ impl tr_peerIo {
 //|         can_read_wrapper(n_read);
             // [deviation: peer_io.121]
             // [p6-fix: UB-peer_io-001] decide before the call: for a TCP io (event_read_cb holds no ref, and upstream never touches `this` after can_read_wrapper because the io can destruct inside it) `this` is not read afterwards
+            // [deviation: peer_io.127] since RW-31c W3 the bridge io closure around event_read_cb holds a strong reference, so a TCP io stays alive here too; the code is kept unchanged
             let utp_io = (*this).socket_.is_utp();
             // [p6-fix: UB-peer_io-001] a uTP io is reached from the bandwidth pulse only; take a ref as utp_on_read does so that `this` stays valid for the call below
             let keep_alive = if utp_io { (*this).weak_this.lock() } else { shim::SharedPtr::null() };
@@ -1639,13 +1704,15 @@ thread_local! {
 //| void tr_peerIo::event_read_cb([[maybe_unused]] evutil_socket_t fd, short /*event*/, void* vio)
 //| {
 impl tr_peerIo {
-    // SAFETY: libevent hands back the vio registered in set_socket(), a live tr_peerIo.
-    pub unsafe extern "C" fn event_read_cb(fd: crate::shim::sys::evutil_socket_t, _: std::ffi::c_short, vio: *mut c_void) {
+    // [deviation: peer_io.125] called by the bridge io closure (io_closure_call), not by libevent: no `short` argument, and
+    // vio is typed
+    // SAFETY: the closure passes the io it holds a strong reference to for the whole call, a live tr_peerIo.
+    pub unsafe fn event_read_cb(fd: crate::shim::sys::evutil_socket_t, vio: *mut tr_peerIo) {
 //|     static auto constexpr MaxLen = RcvBuf;
         const MaxLen: usize = tr_peerIo::RcvBuf;
 //|
 //|     auto* const io = static_cast<tr_peerIo*>(vio);
-        let io = vio as *mut tr_peerIo;
+        let io = vio;
 //|     tr_logAddTraceIo(io, "libevent says this peer socket is ready for reading");
         // [deviation: peer_io.113]
         tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for reading".to_vec());
@@ -1681,9 +1748,11 @@ impl tr_peerIo {
 //|     bool const need_events = socket_.is_tcp();
         let need_events: bool = self.socket_.is_tcp();
 //|     TR_ASSERT(!need_events || event_read_);
-        TR_ASSERT!(!need_events || !self.event_read_.get().is_null());
+        // [deviation: peer_io.123]
+        TR_ASSERT!(!need_events || self.io_watch_.is_some());
 //|     TR_ASSERT(!need_events || event_write_);
-        TR_ASSERT!(!need_events || !self.event_write_.get().is_null());
+        // [deviation: peer_io.123]
+        TR_ASSERT!(!need_events || self.io_watch_.is_some());
 //|
 //|     if ((event & EV_READ) != 0 && (pending_events_ & EV_READ) == 0)
 //|     {
@@ -1721,9 +1790,11 @@ impl tr_peerIo {
 //|     bool const need_events = socket_.is_tcp();
         let need_events: bool = self.socket_.is_tcp();
 //|     TR_ASSERT(!need_events || event_read_);
-        TR_ASSERT!(!need_events || !self.event_read_.get().is_null());
+        // [deviation: peer_io.123]
+        TR_ASSERT!(!need_events || self.io_watch_.is_some());
 //|     TR_ASSERT(!need_events || event_write_);
-        TR_ASSERT!(!need_events || !self.event_write_.get().is_null());
+        // [deviation: peer_io.123]
+        TR_ASSERT!(!need_events || self.io_watch_.is_some());
 //|
 //|     if ((event & EV_READ) != 0 && (pending_events_ & EV_READ) != 0)
 //|     {
@@ -1769,14 +1840,10 @@ impl tr_peerIo {
         // [deviation: peer_io.113]
         tr_logAddTraceIo!(self, bformat!("{} ready-to-{} polling", if enable { "enabling" } else { "disabling" }, if is_read { "read" } else { "write" }));
         if need_events {
-            let ev = if is_read { self.event_read_.get() } else { self.event_write_.get() };
-            // SAFETY: event_read_ and event_write_ hold the live events created in set_socket(); libevent contract.
-            unsafe {
-                if enable {
-                    event_add(ev, std::ptr::null());
-                } else {
-                    event_del(ev);
-                }
+            // [deviation: peer_io.124] event_add / event_del of the direction's event is set_armed of the io source; it
+            // never waits (libevent's event_del could block on another thread's running callback of that event)
+            if let Some(w) = &self.io_watch_ {
+                w.set_armed(if is_read { crate::timer_ev::IO_READ } else { crate::timer_ev::IO_WRITE }, enable);
             }
         }
         if enable {
