@@ -44,3 +44,9 @@ Analysis: `RW-31e-session-close-analysis.md` (fix A). Base 96c3c8ae.
 - Before (`ci-logs/gr-C87-fixA-before.log`, production code of 96c3c8ae + the new tests): `rpc_stop_takes_effect_at_the_next_status_tick` FAILED (loop ended 201 ms after the add, 77 us after the stop); `RW31E_CLOSE_ROUNDS=200 rw31e_session_close_always_answers_200` FAILED, 51 of 200 rounds lost the 200 (status 0, 0 bytes, exit 0).
 - After (`ci-logs/gr-C87-fixA-after.log`): `cargo test -p daemon` rc 0, 25 tests (lib 8, bin 0, bug50b_writers 2, rw25_daemon 7, rw31e_daemon 6, uns19_daemon 2); `RW31E_CLOSE_ROUNDS=200` 0 of 200 failed. fmt --all --check rc 0; clippy -p daemon --tests 0 warnings; devcheck 0 findings.
 - Signal parity: `ci-logs/C87-sigparity-fixA.log` (harness from 8186d6c9).
+
+## Fix A records (D-19041)
+- `ci-logs/C87-sigparity-fixA.log` header shows head 96c3c8ae because it ran on the uncommitted fix-A tree, before commit 8aa11a79.
+
+## Left for RW-31f
+- stale comment daemon.rs:183 (says a stop is a flag plus a Waker wake; the RPC path is now a flag alone). Not edited here: code is frozen for this unit.
