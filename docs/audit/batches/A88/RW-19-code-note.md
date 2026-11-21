@@ -141,3 +141,75 @@ Unsafe (count-unsafe; before = S1 commit):
 | tests/session_test.rs | 118 | 118 | 0 (blocks moved into the argument / existing outer block) |
 | tests/test_fixtures.rs | 41 | 40 | -1: the call's outer block |
 | total | 1828 (p 1237, t 591) | 1821 (p 1231, t 590) | **Δp -6, Δt -1** (design row: -6 / -1) |
+
+## Stage 3: setSettings/initImpl chain (item 8), set_blocklist_enabled session part (item 9), alt load (item 31)
+
+Worker 88-C3 opus. Base: A88-RW19 rebased onto `port` d5807140 (code e958a99a, cell B83): S0 15300c3f, S1 c4f30a7d,
+S2 b7947bc2, evidence 35138a48 (rebase: one DEVIATIONS.md append conflict in S1, both sides kept, no duplicate id; no
+code conflict). After the rebase the S2 filter set passed 274/0 (264 + 10 new B83 bug86 tests matched by `torrent`/
+`session`); no B83 line calls an API S1/S2 changed (grep of `git diff b04c6882 port -- crates` for tr_peerMgrFree,
+addIncoming, addTorrent, announcer_udp_mediator_, the three S2 getters: no added line).
+
+What changed (files exactly the S3 list: session.rs, session_alt_speeds.rs, blocklist.rs, tests/rw18_regress.rs; the
+compiler forced no other file):
+- initImpl -> `initImpl_head(&mut self, data) -> crate::shim::RecursiveRawGuard`: today's body up to the version log,
+  returning its `lock`. Every initImpl `//|` line stays in the head at its place (review r3 L1), with
+  `[deviation: session.610]` pointing to the caller. The caller (tr_sessionInit's session-thread closure), in its
+  existing block on the Box::into_raw root: `let lock = (*session).initImpl_head(&data); tr_session::setSettings(session,
+  &data.settings, true); tr_utp_init(session); drop(lock);` (review r3 M3). The utp user data is now the root.
+- `pub unsafe fn setSettings(this: *mut tr_session, settings, force)`: one block (the former setSettings__2 block) holds
+  the two upstream TR_ASSERTs, setSettings__2(this, ..), `tr_session_alt_speeds::load(addr_of_mut!((*this).alt_speeds_),
+  ..)`, and the rpc server load/start through `(*this).rpc_server_.as_deref_mut().unwrap()` (the existing unwrap, one, as
+  before). Callers: the init closure above, the tr_sessionSet closure (existing block), rw18_regress.rs `apply_forced`.
+- blocklist.rs: `set_enabled` -> `set_enabled_quiet(&mut self)` (the loop) + `emit_changed(&self)` defined right after
+  it, so `//| changed_.emit();` keeps its place before `//| void Blocklists::load` (L1).
+- session.rs: `set_blocklist_enabled_quiet(&mut self)` = settings write + `set_enabled_quiet`; the wrapper
+  `set_blocklist_enabled` = quiet + `self.blocklists_.emit_changed()` stays for rpcimpl.rs and session_test.rs:382
+  until S6. setSettings__2 and tr_blocklistSetEnabled call `(*this).set_blocklist_enabled_quiet(v);
+  (*this).blocklists_.emit_changed();` in their existing blocks (rw18 trace line after both, unchanged).
+- session_alt_speeds.rs: `pub(crate) unsafe fn load(this: *mut Self, settings)`; the three statements in one block,
+  same order (`settings_ = settings`, update_scheduler, set_active__2); `let this = self` gone.
+- Review r3 L2: no assert, unwrap or panic was added on the session thread or in an `extern "C"` callback. The two
+  TR_ASSERTs of setSettings and initImpl's are upstream's and unchanged; the rpc_server_ unwrap is the pre-existing one.
+- Review r3 L5: `initImpl_head(&mut self)` stays live across the blocklist load emit (`blocklists_.load` emits, the peer
+  manager's observer reads `(*self.torrents_)`); pre-existing, table empty at init. LEFT item 35, home RW-19b with
+  the H-class rests (D-9430).
+
+D-697, changed lines of existing tests (no test removed, no expectation changed):
+| line (S2) | before | after | reason |
+|---|---|---|---|
+| rw18_regress.rs:95 | `(*sp.get()).setSettings(&*vp.get(), true);` | `tr_session::setSettings(sp.get(), &*vp.get(), true);` | item 8: setSettings takes the raw receiver; same call inside the existing block |
+| rw18_regress.rs:1128 | `unsafe { (*bl).set_enabled(true) };` | `unsafe {` / `(*bl).set_enabled_quiet(true);` / `(*bl).emit_changed()` / `};` (rustfmt splits it) | item 9: the split; the S3 call line named in design sec. 3 |
+| rw18_regress.rs:1174 | `unsafe { (*p).load(settings) };` | `unsafe { tr_session_alt_speeds::load(p, settings) };` | item 31: raw `load`; the S3 call line named in design sec. 3 |
+
+Records (on the S3 commit 930b3d29): DEVIATIONS blocklist.107 (set_enabled split), session.609 (quiet + emit at the
+session callers, wrapper kept), session.610 (initImpl head, setSettings and tr_utp_init on the root in the caller),
+session.611 (setSettings raw receiver), session_alt_speeds.008 (raw load). DECISIONS D-9430 (this stage).
+
+Site mutations (on 930b3d29, Linux dev container, `cargo test -p libtransmission --lib rw19_`, reverted with
+`git checkout`, tree clean after each): **3 of 3 killed, each only by its golden** (11 passed, 1 failed, rc 101):
+| mutation | site | failed (only) |
+|---|---|---|
+| M1c | emit_changed removed in tr_blocklistSetEnabled | rw19_blocklist_set_enabled_observer (`[]`) |
+| M1e | emit_changed removed after the quiet call in setSettings__2 | rw19_session_set_blocklist_observer (`[]`) |
+| M1f | emit removed from the kept wrapper set_blocklist_enabled | rw19_rpc_session_set_blocklist_observer (`[]`) |
+Log: `ci-logs/A88-S3-mutations.log`.
+
+Miri (same command as `S0-mutations.md` "Miri (base)", on 930b3d29): rc 0; both rw19_miri tests "clean", failing rows
+0 (the base showed the Stacked Borrows error on both). Log: `ci-logs/A88-S3-miri.log`.
+
+Tests (Linux dev container), before on the rebased S2 head (b7947bc2), after on this change:
+`cargo test -p libtransmission --lib -- rw15 rw18 rw19 rw22 rw27 peer_mgr session torrent blocklist cache announcer_udp`:
+before 274 passed, 0 failed; after 274 passed, 0 failed; the sorted lists of test names are identical. Build: no
+warning. `cargo fmt --all --check` rc 0; line-check (host build of tools/line-check) session.rs, session_alt_speeds.rs,
+blocklist.rs rc 0; devcheck rc 0 (findings 0).
+
+Unsafe (count-unsafe). After S2 the branch read 1821 (p 1231, t 590); B83 moved the base (its own figures: production
+-3, tests +6), so the rebased S2 head reads **1824 (p 1228, t 596)**. S3 against that:
+| file | before | after | booked |
+|---|---|---|---|
+| session.rs | 268 | 268 | setSettings `unsafe fn` +1 (its one block kept); initImpl's utp block merged into the caller's existing block (-1 measured, booked 0, D-685); init/blocklist calls in existing blocks (0) |
+| session_alt_speeds.rs | 7 | 8 | load `unsafe fn` +1; its one block replaces the old set_active__2 block (0) |
+| blocklist.rs | 0 | 0 | 0 |
+| tests/rw18_regress.rs | 32 | 32 | 0 (calls in existing blocks) |
+| total | 1824 (p 1228, t 596) | 1825 (p 1229, t 596) | **measured Δp +1, Δt 0; booked Δp +2, Δt 0** (design row +2 / 0..+1; review r3 L3 predicted measured +1) |
