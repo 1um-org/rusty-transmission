@@ -63,6 +63,53 @@ fn on_session<T: Send + 'static>(sp: SessionPtr, f: impl FnOnce() -> T + Send + 
         .expect("session thread did not run the closure")
 }
 
+// HK-32b: same body as `rw32_on_loop` in handshake_test.rs (a local copy: moving it to a shared module would change lines of
+// handshake_test.rs). Runs `f(args)` on the session (loop) thread and waits for it; a panic of `f` is caught on the loop thread
+// (it must not unwind into the extern "C" libevent callback) and resumed on the test thread.
+struct RW32Send<T>(T);
+// SAFETY: the value is moved to the session thread and used only there while the caller waits; the same holds for the result moved back
+unsafe impl<T> Send for RW32Send<T> {}
+impl<T> RW32Send<T> {
+    fn into_inner(self) -> T {
+        self.0
+    }
+}
+fn rw32_on_loop<A: 'static, R: 'static>(
+    session: *mut tr_session,
+    args: RW32Send<A>,
+    f: impl FnOnce(A) -> R + 'static,
+) -> R {
+    type Outcome<R> = std::thread::Result<R>;
+    let (tx, rx) = mpsc::channel::<RW32Send<Outcome<R>>>();
+    let f = RW32Send(f);
+    // SAFETY: session is the live session of the fixture; the recv below waits for the closure to finish
+    // A panic in f must not unwind into the extern "C" libevent callback (abort): catch it here and resume it on the test thread.
+    unsafe {
+        tr_session::run_in_session_thread(
+            session,
+            move || {
+                let a = args.into_inner();
+                let r =
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (f.into_inner())(a)));
+                let _ = tx.send(RW32Send(r));
+            },
+            (),
+        )
+    };
+    match rx.recv_timeout(scaled(Duration::from_secs(20))) {
+        Ok(r) => match r.into_inner() {
+            Ok(v) => v,
+            Err(p) => std::panic::resume_unwind(p),
+        },
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            panic!("HK-32b: the session thread did not run the arming closure")
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            panic!("HK-32b: the arming closure was dropped without running")
+        }
+    }
+}
+
 // an io handle that crosses to and from the session thread; the io itself is touched only there (or as the test states)
 struct Held(SharedPtr<tr_peerIo>);
 // SAFETY: the handle is only moved between the test thread and the session thread; every deref of the io happens inside an
@@ -757,10 +804,14 @@ TEST_F!(
             // SAFETY: session is the live session of the fixture; the fd is handed over to the io (as handshake_test does).
             let socket = unsafe { tr_peer_socket::new__2(&*session, &addr(), ours.into_raw_fd()) };
             let io = tr_peerIo::new_incoming(session, None, socket);
-            // SAFETY: io keeps the object alive; the test thread made it, as upstream's handshake test does (UB-peer_io-002 note).
-            let io_ref = unsafe { &mut *io.get() };
-            io_ref.clear_callbacks();
-            io_ref.set_enabled(TR_DOWN, true);
+            // HK-32b: the io is armed on the loop thread (the test thread only made and will drop it, which is the point of the test).
+            let io_ptr = RW32Send(io.get());
+            rw32_on_loop(session, io_ptr, |io_ptr| {
+                // SAFETY: the test thread holds `io` and waits in rw32_on_loop, so the object is alive.
+                let io_ref = unsafe { &mut *io_ptr };
+                io_ref.clear_callbacks();
+                io_ref.set_enabled(TR_DOWN, true);
+            });
             drop(peer);
             drop(io);
         }
@@ -810,25 +861,44 @@ fn armed_io_with_callbacks(
     // SAFETY: session is the live session of the fixture; the fd is handed over to the io (as handshake_test does).
     let socket = unsafe { tr_peer_socket::new__2(&*session, &addr(), ours.into_raw_fd()) };
     let io = tr_peerIo::new_incoming(session, None, socket);
-    // SAFETY: io keeps the object alive; the test thread made it and arms it before the loop can call it back (UB-peer_io-002
-    // note: test-thread arming is the residual of HK-32).
-    let io_ref = unsafe { &mut *io.get() };
-    io_ref.set_callbacks(
-        Some(can_read),
-        Some(did_write),
-        Some(got_error),
-        rec.ud_owned(),
+    // HK-32b: the io is armed on the loop thread (rw32_on_loop). The io, the bridge slot and the hook outlive the call, which
+    // waits for the closure; the hook's lifetime is erased only to move it into the 'static closure.
+    let ud = RW32Send(rec.ud_owned());
+    let io_ptr = RW32Send(io.get());
+    let bridge_ptr = RW32Send(bridge as *mut Option<Arc<crate::timer_ev::Bridge>>);
+    // SAFETY: see above; the pointer is used only inside the call below, which waits for the closure to finish.
+    let hook = RW32Send(unsafe {
+        std::mem::transmute::<
+            &dyn Fn(&crate::timer_ev::Bridge),
+            &'static dyn Fn(&crate::timer_ev::Bridge),
+        >(install_hook)
+    });
+    rw32_on_loop(
+        session,
+        RW32Send((io_ptr, ud, bridge_ptr, hook)),
+        move |args| {
+            let (io_ptr, ud, bridge_ptr, hook) = args;
+            let (io_ptr, bridge_ptr) = (io_ptr.into_inner(), bridge_ptr.into_inner());
+            // SAFETY: io keeps the object alive (the test thread holds it and waits); bridge points to the caller's slot, used by the loop thread only while the caller waits.
+            let (io_ref, bridge) = unsafe { (&mut *io_ptr, &mut *bridge_ptr) };
+            io_ref.set_callbacks(
+                Some(can_read),
+                Some(did_write),
+                Some(got_error),
+                ud.into_inner(),
+            );
+            if bridge.is_none() {
+                let b = io_ref
+                    .io_watch_for_test()
+                    .expect("a TCP io has a bridge io source")
+                    .bridge_for_test()
+                    .clone();
+                (hook.into_inner())(&b);
+                *bridge = Some(b);
+            }
+            io_ref.set_enabled(TR_DOWN, true);
+        },
     );
-    if bridge.is_none() {
-        let b = io_ref
-            .io_watch_for_test()
-            .expect("a TCP io has a bridge io source")
-            .bridge_for_test()
-            .clone();
-        install_hook(&b);
-        *bridge = Some(b);
-    }
-    io_ref.set_enabled(TR_DOWN, true);
     peer.write_all(b"x").unwrap();
     (io, peer)
 }
