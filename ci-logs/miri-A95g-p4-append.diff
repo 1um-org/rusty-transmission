@@ -1,0 +1,109 @@
+diff --git a/ci-logs/miri-p4.log b/ci-logs/miri-p4.log
+index 014cd9c8..142bf1dc 100644
+--- a/ci-logs/miri-p4.log
++++ b/ci-logs/miri-p4.log
+@@ -30170,3 +30170,104 @@ tests::resume_test::ResumeTest_savedMtimesListWrittenWithoutZeroLengthFiles	unsu
+       1 test-failed
+      51 timeout
+     284 unsupported
++=== miri.sh 2026-11-21T20:27:51Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++tests::rw18_regress::rw19b_miri_alt_use_alt_speed_reads_owner	clean
++tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw	clean
++tests::rw18_regress::rw19b_miri_alt_setter_reads_owner	clean
++tests::rw18_regress::rw19b_miri_alt_mediator_reenters	other (rc=1)
++--- full output: tests::rw18_regress::rw19b_miri_alt_mediator_reenters
++    Blocking waiting for file lock on package cache
++    Blocking waiting for file lock on package cache
++    Blocking waiting for file lock on package cache
++    Blocking waiting for file lock on build directory
++    Blocking waiting for file lock on build directory
++    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.20s
++     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/b23d12e4a4218e5e/out/libtransmission-b23d12e4a4218e5e)
++error[E0425]: cannot find function `libdeflate_alloc_decompressor` in this scope
++  --> crates/libtransmission/src/tests/uns23_gzip_parity.rs:15:22
++   |
++15 |     let d = unsafe { libdeflate_alloc_decompressor() };
++   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
++   |
++help: consider importing this function
++   |
++ 5 + use tr_libdeflate_sys::libdeflate_alloc_decompressor;
++   |
++
++error[E0425]: cannot find function `libdeflate_gzip_decompress` in this scope
++  --> crates/libtransmission/src/tests/uns23_gzip_parity.rs:20:28
++   |
++20 | ...   let res = unsafe { libdeflate_gzip_decompress(d, body.as_ptr() as *const c_void, body.len(), content.as_mut_ptr() as *mut c_vo...
++   |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
++   |
++help: consider importing this function
++   |
++ 5 + use tr_libdeflate_sys::libdeflate_gzip_decompress;
++   |
++
++error[E0433]: cannot find module or crate `libdeflate_result` in this scope
++  --> crates/libtransmission/src/tests/uns23_gzip_parity.rs:22:13
++   |
++22 |             libdeflate_result::LIBDEFLATE_INSUFFICIENT_SPACE => {
++   |             ^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `libdeflate_result`
++   |
++   = help: if you wanted to use a crate named `libdeflate_result`, use `cargo add libdeflate_result` to add it to your `Cargo.toml`
++help: consider importing this enum
++   |
++ 5 + use tr_libdeflate_sys::libdeflate_result;
++   |
++
++error[E0433]: cannot find module or crate `libdeflate_result` in this scope
++  --> crates/libtransmission/src/tests/uns23_gzip_parity.rs:28:13
++   |
++28 |             libdeflate_result::LIBDEFLATE_BAD_DATA => break if body.len() > CAP { Err(()) } else { Ok(body.to_vec()) },
++   |             ^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `libdeflate_result`
++   |
++   = help: if you wanted to use a crate named `libdeflate_result`, use `cargo add libdeflate_result` to add it to your `Cargo.toml`
++help: consider importing this enum
++   |
++ 5 + use tr_libdeflate_sys::libdeflate_result;
++   |
++
++error[E0433]: cannot find module or crate `libdeflate_result` in this scope
++  --> crates/libtransmission/src/tests/uns23_gzip_parity.rs:29:13
++   |
++29 |             libdeflate_result::LIBDEFLATE_SUCCESS => {
++   |             ^^^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `libdeflate_result`
++   |
++   = help: if you wanted to use a crate named `libdeflate_result`, use `cargo add libdeflate_result` to add it to your `Cargo.toml`
++help: consider importing this enum
++   |
++ 5 + use tr_libdeflate_sys::libdeflate_result;
++   |
++
++error[E0425]: cannot find function `libdeflate_free_decompressor` in this scope
++  --> crates/libtransmission/src/tests/uns23_gzip_parity.rs:37:14
++   |
++37 |     unsafe { libdeflate_free_decompressor(d) };
++   |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not found in this scope
++   |
++help: consider importing this function
++   |
++ 5 + use tr_libdeflate_sys::libdeflate_free_decompressor;
++   |
++
++error[E0425]: cannot find function `libdeflate_alloc_compressor` in this scope
++  --> crates/libtransmission/src/tests/uns23_gzip_parity.rs:43:22
++   |
++43 |     let c = unsafe { libdeflate_alloc_compressor(level) };
++=== summary
++      3 clean
++      1 other
++FAIL: tests::rw18_regress::rw19b_miri_alt_mediator_reenters [other (rc=1)]
++=== miri run: failing rows=1 known=0 xargs_rc=0
++=== miri.sh 2026-11-21T20:30:19Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++tests::rw18_regress::rw19b_miri_alt_mediator_reenters	clean
++tests::rw18_regress::rw19b_miri_alt_use_alt_speed_reads_owner	clean
++tests::rw18_regress::rw19b_miri_alt_setter_reads_owner	clean
++tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw	clean
++=== summary
++      4 clean
++=== miri run: failing rows=0 known=0 xargs_rc=0

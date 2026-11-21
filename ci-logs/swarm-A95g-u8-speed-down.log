@@ -1,0 +1,252 @@
+# swarm scenario u8-speed-down  2026-11-21T23:34:38Z  profile=release  log-level=info  udp-route=0
+# git 56aa9951  rs binary: 4871760 Nov 21 18:59
+# reference image sha256:1c38d3cb4e96  dev image sha256:578fa2a735e7
+ Network swg2_swarm Creating 
+ Network swg2_swarm Created 
+ Volume swg2_ref2-cfg Creating 
+ Volume swg2_ref2-cfg Created 
+ Volume swg2_ref2-dl Creating 
+ Volume swg2_ref2-dl Created 
+ Volume swg2_rs2-cfg Creating 
+ Volume swg2_rs2-cfg Created 
+ Volume swg2_rs2-dl Creating 
+ Volume swg2_rs2-dl Created 
+ Volume swg2_rs1-cfg Creating 
+ Volume swg2_rs1-cfg Created 
+ Volume swg2_rs1-dl Creating 
+ Volume swg2_rs1-dl Created 
+ Volume swg2_ref1-cfg Creating 
+ Volume swg2_ref1-cfg Created 
+ Volume swg2_ref1-dl Creating 
+ Volume swg2_ref1-dl Created 
+ Container swg2-rs2-1 Creating 
+ Container swg2-tracker-1 Creating 
+ Container swg2-ref1-1 Creating 
+ Container swg2-ref2-1 Creating 
+ Container swg2-rs1-1 Creating 
+ Container swg2-tracker-1 Created 
+ Container swg2-rs2-1 Created 
+ Container swg2-ref2-1 Created 
+ Container swg2-rs1-1 Created 
+ Container swg2-ref1-1 Created 
+ Container swg2-ref2-1 Starting 
+ Container swg2-ref1-1 Starting 
+ Container swg2-rs1-1 Starting 
+ Container swg2-tracker-1 Starting 
+ Container swg2-rs2-1 Starting 
+ Container swg2-ref1-1 Started 
+ Container swg2-ref2-1 Started 
+ Container swg2-tracker-1 Started 
+ Container swg2-rs2-1 Started 
+ Container swg2-rs1-1 Started 
+# network swg2_swarm internal=true
+# ---- driver
+ Volume swg2_work Creating 
+ Volume swg2_work Created 
+ Container swg2-webseed-1 Creating 
+ Container swg2-ref2-1 Running 
+ Container swg2-rs1-1 Running 
+ Container swg2-rs2-1 Running 
+ Container swg2-dhtlab-1 Creating 
+ Container swg2-tracker-1 Running 
+ Container swg2-ref1-1 Running 
+ Container swg2-webseed-1 Created 
+ Container swg2-dhtlab-1 Created 
+ Container swg2-webseed-1 Starting 
+ Container swg2-dhtlab-1 Starting 
+ Container swg2-dhtlab-1 Started 
+ Container swg2-webseed-1 Started 
+ Container swg2-driver-run-1fafaffda456 Creating 
+ Container swg2-driver-run-1fafaffda456 Created 
+23:34:39 daemons ready: {"ref1": "4.1.4 (0)", "ref2": "4.1.4 (0)", "rs1": "4.1.4 (0)", "rs2": "4.1.4 (0)"}
+23:34:39 === scenario u8-speed-down: download limits on the DUT: session, per torrent, alt-speed, bandwidth group; measured rate vs limit (U8)
+23:34:39 [rs1] === u8-speed-down
+23:34:40 payload u8speed: generating 1 file(s), 167772160 bytes
+23:35:03 [rs1] measure downloaded_ever: aligned=999074 B/s over 12 ticks (14 edges) plain=1003142 B/s
+23:35:03 [rs1] down session 1000: limit 1000 kB/s measured 999.1 kB/s (ratio 0.999)
+23:35:14 [rs1] measure downloaded_ever: aligned=799302 B/s over 12 ticks (14 edges) plain=800482 B/s
+23:35:14 [rs1] down torrent 800: limit 800 kB/s measured 799.3 kB/s (ratio 0.999)
+23:35:25 [rs1] measure downloaded_ever: aligned=601742 B/s over 12 ticks (14 edges) plain=601570 B/s
+23:35:25 [rs1] down alt-speed 600: limit 600 kB/s measured 601.7 kB/s (ratio 1.003)
+23:35:36 [rs1] measure downloaded_ever: aligned=701726 B/s over 12 ticks (14 edges) plain=699891 B/s
+23:35:36 [rs1] down group 700: limit 700 kB/s measured 701.7 kB/s (ratio 1.002)
+23:35:47 [rs1] measure downloaded_ever: aligned=500476 B/s over 12 ticks (14 edges) plain=500351 B/s
+23:35:47 [rs1] down session 900 + torrent 500: limit 500 kB/s measured 500.5 kB/s (ratio 1.001)
+23:35:58 [rs1] measure downloaded_ever: aligned=400931 B/s over 12 ticks (14 edges) plain=403011 B/s
+23:35:58 [rs1] down session 400 + group 700 honoring session: limit 400 kB/s measured 400.9 kB/s (ratio 1.002)
+23:36:09 [rs1] measure downloaded_ever: aligned=697156 B/s over 12 ticks (14 edges) plain=701658 B/s
+23:36:09 [rs1] down session 400 + group 700 not honoring session: limit 700 kB/s measured 697.2 kB/s (ratio 0.996)
+23:36:09 [rs1] info rates = {"session 1000": {"limit_kBps": 1000, "measured_kBps": 999.1, "ratio": 0.999, "aligned": true, "rate_field_kBps": 999.4}, "torrent 800": {"limit_kBps": 800, "measured_kBps": 799.3, "ratio": 0.999, "aligned": true, "rate_field_kBps": 802.8}, "alt-speed 600": {"limit_kBps": 600, "measured_kBps": 601.7
+23:36:10 [ref1] === u8-speed-down
+23:36:33 [ref1] measure downloaded_ever: aligned=999601 B/s over 12 ticks (14 edges) plain=1000028 B/s
+23:36:33 [ref1] down session 1000: limit 1000 kB/s measured 999.6 kB/s (ratio 1.000)
+23:36:44 [ref1] measure downloaded_ever: aligned=801871 B/s over 12 ticks (14 edges) plain=801768 B/s
+23:36:44 [ref1] down torrent 800: limit 800 kB/s measured 801.9 kB/s (ratio 1.002)
+23:36:55 [ref1] measure downloaded_ever: aligned=600386 B/s over 12 ticks (14 edges) plain=598072 B/s
+23:36:55 [ref1] down alt-speed 600: limit 600 kB/s measured 600.4 kB/s (ratio 1.001)
+23:37:06 [ref1] measure downloaded_ever: aligned=698802 B/s over 12 ticks (14 edges) plain=700452 B/s
+23:37:06 [ref1] down group 700: limit 700 kB/s measured 698.8 kB/s (ratio 0.998)
+23:37:17 [ref1] measure downloaded_ever: aligned=500027 B/s over 12 ticks (14 edges) plain=500337 B/s
+23:37:17 [ref1] down session 900 + torrent 500: limit 500 kB/s measured 500.0 kB/s (ratio 1.000)
+23:37:28 [ref1] measure downloaded_ever: aligned=397579 B/s over 12 ticks (13 edges) plain=398929 B/s
+23:37:28 [ref1] down session 400 + group 700 honoring session: limit 400 kB/s measured 397.6 kB/s (ratio 0.994)
+23:37:39 [ref1] measure downloaded_ever: aligned=698098 B/s over 12 ticks (13 edges) plain=699056 B/s
+23:37:39 [ref1] down session 400 + group 700 not honoring session: limit 700 kB/s measured 698.1 kB/s (ratio 0.997)
+23:37:39 [ref1] info rates = {"session 1000": {"limit_kBps": 1000, "measured_kBps": 999.6, "ratio": 1.0, "aligned": true, "rate_field_kBps": 999.4}, "torrent 800": {"limit_kBps": 800, "measured_kBps": 801.9, "ratio": 1.002, "aligned": true, "rate_field_kBps": 802.8}, "alt-speed 600": {"limit_kBps": 600, "measured_kBps": 600.4, 
+23:37:39 RESULT scenario=u8-speed-down status=PASS rounds=3 passed=3 duration=179.9s
+# ---- container states (service status exit-code oom-killed restart-count finished-at)
+tracker running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+ref2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs1 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+rs2 running exit=0 oom=false restarts=0 0001-01-01T00:00:00Z
+# ---- logs tracker
+23:34:39.324 tracker listening on tcp+udp 6969 config={"interval": 20, "min_interval": 10, "noncompact": 0, "fail": "", "delay": 0.0, "expire": 0, "allow": ""}
+23:34:41.505 SCRAPE proto=http torrents=1 996db74b57c3:s0/c0/l0
+23:34:41.506 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:34:41.933 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.6:51413 id=-TR4140- event=started left=167772160 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:34:50.436 SCRAPE proto=http torrents=1 996db74b57c3:s1/c0/l1
+23:35:01.428 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.6:51413 id=-TR4140- event=none left=158285824 up=0 down=9437184 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:35:01.488 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=none left=0 up=18171720 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:35:21.430 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.6:51413 id=-TR4140- event=none left=143097856 up=0 down=24641536 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:35:21.449 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=none left=0 up=30400038 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:35:41.400 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=none left=0 up=42091099 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:35:41.429 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.6:51413 id=-TR4140- event=none left=130465792 up=0 down=37224448 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:36:01.410 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=none left=0 up=50387981 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:36:01.436 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.6:51413 id=-TR4140- event=none left=121061376 up=0 down=46661632 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:36:09.901 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=stopped left=0 up=56340092 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=1
+23:36:09.932 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.6:51413 id=-TR4140- event=stopped left=115113984 up=0 down=52428800 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+23:36:10.789 SCRAPE proto=http torrents=1 996db74b57c3:s0/c0/l0
+23:36:10.789 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=started left=0 up=0 down=0 numwant=80 compact=True -> peers=0 seeders=1 leechers=0
+23:36:11.374 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.2:51413 id=-TR4140- event=started left=167772160 up=0 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:36:20.381 SCRAPE proto=http torrents=1 996db74b57c3:s1/c0/l1
+23:36:30.394 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=none left=0 up=13556616 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:36:31.380 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.2:51413 id=-TR4140- event=none left=157794304 up=0 down=9830400 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:36:50.397 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=none left=0 up=29038632 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:36:51.386 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.2:51413 id=-TR4140- event=none left=142999552 up=0 down=24641536 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:37:10.423 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=none left=0 up=41599189 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:37:11.371 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.2:51413 id=-TR4140- event=none left=130465792 up=0 down=37224448 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:37:30.480 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=none left=0 up=49896071 down=0 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:37:31.383 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.2:51413 id=-TR4140- event=none left=120864768 up=0 down=46792704 numwant=80 compact=True -> peers=1 seeders=1 leechers=1
+23:37:39.369 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.2:51413 id=-TR4140- event=stopped left=115621888 up=0 down=52035584 numwant=0 compact=True -> peers=0 seeders=1 leechers=0
+23:37:39.388 ANNOUNCE proto=http ih=996db74b57c3 peer=192.168.155.3:51413 id=-TR4140- event=stopped left=0 up=55848182 down=0 numwant=0 compact=True -> peers=0 seeders=0 leechers=0
+# ---- logs ref1
+[2026-11-21T23:34:39.265+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:34:39.265+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-21T23:34:39.265+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-21T23:34:39.265+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-21T23:34:39.266+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-21T23:34:39.266+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-21T23:34:39.266+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-21T23:34:39.266+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-21T23:34:39.266+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-21T23:34:39.266+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-21T23:34:39.266+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-21T23:34:39.266+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-21T23:34:39.266+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-21T23:34:39.786+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-21T23:34:39.786+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-21T23:35:09.266+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:35:09.266+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:35:39.269+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:35:39.269+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:36:09.272+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:36:09.272+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:36:39.269+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:36:39.269+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:37:09.272+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:37:09.272+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:37:39.203+0000] inf u8speed.bin Removing torrent (torrent.cc:800)
+[2026-11-21T23:37:39.203+0000] inf u8speed.bin Pausing torrent (torrent.cc:712)
+[2026-11-21T23:37:39.267+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:37:39.267+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+# ---- logs ref2
+[2026-11-21T23:34:39.285+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:34:39.285+0000] inf session.cc:421 Listening to incoming peer connections on 0.0.0.0:51413 (session.cc:421)
+[2026-11-21T23:34:39.285+0000] inf session.cc:421 Listening to incoming peer connections on [::]:51413 (session.cc:421)
+[2026-11-21T23:34:39.285+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-21T23:34:39.285+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-21T23:34:39.285+0000] inf rpc-server.cc:878 Added '127.0.0.1' to host whitelist (rpc-server.cc:878)
+[2026-11-21T23:34:39.285+0000] inf rpc-server.cc:878 Added '::1' to host whitelist (rpc-server.cc:878)
+[2026-11-21T23:34:39.285+0000] inf rpc-server.cc:1013 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc-server.cc:1013)
+[2026-11-21T23:34:39.285+0000] inf rpc-server.cc:822 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc-server.cc:822)
+[2026-11-21T23:34:39.285+0000] WRN rpc-server.cc:1027 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc-server.cc:1027)
+[2026-11-21T23:34:39.285+0000] inf rpc-server.cc:1037 Serving RPC and Web requests from '/usr/local/share/transmission/public_html' (rpc-server.cc:1037)
+[2026-11-21T23:34:39.285+0000] inf daemon.cc:889 Loading settings from '/cfg' (daemon.cc:889)
+[2026-11-21T23:34:39.286+0000] ERR utils.cc:140 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.cc:140)
+[2026-11-21T23:34:39.787+0000] inf tr-udp.cc:207 Bound UDP IPv4 address 0.0.0.0:51413 (tr-udp.cc:207)
+[2026-11-21T23:34:39.787+0000] inf tr-udp.cc:254 Bound UDP IPv6 address [::]:51413 (tr-udp.cc:254)
+[2026-11-21T23:35:09.287+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:35:09.287+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:35:39.286+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:35:39.286+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:36:09.290+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:36:09.290+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:36:09.610+0000] inf u8speed.bin Removing torrent (torrent.cc:800)
+[2026-11-21T23:36:09.610+0000] inf u8speed.bin Pausing torrent (torrent.cc:712)
+[2026-11-21T23:36:39.289+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:36:39.289+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:37:09.286+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:37:09.286+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:37:39.211+0000] inf u8speed.bin Removing torrent (torrent.cc:800)
+[2026-11-21T23:37:39.211+0000] inf u8speed.bin Pausing torrent (torrent.cc:712)
+[2026-11-21T23:37:39.287+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+[2026-11-21T23:37:39.287+0000] ERR ip-cache.cc:306 Couldn't obtain source address in any IP protocol, no network connections possible (ip-cache.cc:306)
+# ---- logs rs1
+[2026-11-21T23:34:39.322+0000] inf session.rs:4950 Transmission version 4.1.4 (0) starting (session.rs:4950)
+[2026-11-21T23:34:39.322+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:34:39.322+0000] inf session.rs:4560 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4560)
+[2026-11-21T23:34:39.322+0000] inf session.rs:4560 Listening to incoming peer connections on [::]:51413 (session.rs:4560)
+[2026-11-21T23:34:39.322+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:420)
+[2026-11-21T23:34:39.322+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:499)
+[2026-11-21T23:34:39.322+0000] inf rpc_server.rs:2420 Added '127.0.0.1' to host whitelist (rpc_server.rs:2420)
+[2026-11-21T23:34:39.322+0000] inf rpc_server.rs:2420 Added '::1' to host whitelist (rpc_server.rs:2420)
+[2026-11-21T23:34:39.322+0000] inf rpc_server.rs:2701 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2701)
+[2026-11-21T23:34:39.322+0000] WRN rpc_server.rs:2727 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2727)
+[2026-11-21T23:34:39.322+0000] inf rpc_server.rs:2312 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2312)
+[2026-11-21T23:34:39.322+0000] inf daemon.rs:831 Loading settings from '/cfg' (daemon.rs:831)
+[2026-11-21T23:34:39.322+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-21T23:34:39.787+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:420)
+[2026-11-21T23:34:39.787+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:499)
+[2026-11-21T23:35:09.327+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:35:09.327+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:35:39.332+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:35:39.332+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:36:09.329+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:36:09.329+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:36:09.601+0000] inf u8speed.bin Removing torrent (torrent.rs:4704)
+[2026-11-21T23:36:09.601+0000] inf u8speed.bin Pausing torrent (torrent.rs:4500)
+[2026-11-21T23:36:39.326+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:36:39.326+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:37:09.323+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:37:09.323+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:37:39.322+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:37:39.323+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+# ---- logs rs2
+[2026-11-21T23:34:39.321+0000] inf session.rs:4950 Transmission version 4.1.4 (0) starting (session.rs:4950)
+[2026-11-21T23:34:39.321+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:34:39.321+0000] inf session.rs:4560 Listening to incoming peer connections on 0.0.0.0:51413 (session.rs:4560)
+[2026-11-21T23:34:39.321+0000] inf session.rs:4560 Listening to incoming peer connections on [::]:51413 (session.rs:4560)
+[2026-11-21T23:34:39.321+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:420)
+[2026-11-21T23:34:39.321+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:499)
+[2026-11-21T23:34:39.321+0000] inf rpc_server.rs:2420 Added '127.0.0.1' to host whitelist (rpc_server.rs:2420)
+[2026-11-21T23:34:39.321+0000] inf rpc_server.rs:2420 Added '::1' to host whitelist (rpc_server.rs:2420)
+[2026-11-21T23:34:39.321+0000] inf rpc_server.rs:2701 Serving RPC and Web requests on 0.0.0.0:9091/transmission/ (rpc_server.rs:2701)
+[2026-11-21T23:34:39.321+0000] WRN rpc_server.rs:2727 The RPC server has no password and its IP whitelist is disabled. Anyone who can reach it has full control. Consider enabling 'rpc_whitelist_enabled' or setting 'rpc_authentication_required' and 'rpc_password'. (rpc_server.rs:2727)
+[2026-11-21T23:34:39.321+0000] inf rpc_server.rs:2312 Listening for RPC and Web requests on '0.0.0.0:9091' (rpc_server.rs:2312)
+[2026-11-21T23:34:39.321+0000] inf daemon.rs:831 Loading settings from '/cfg' (daemon.rs:831)
+[2026-11-21T23:34:39.322+0000] ERR utils.rs:680 Couldn't read '/cfg/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-21T23:34:39.788+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:51413 (tr_udp.rs:420)
+[2026-11-21T23:34:39.788+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:51413 (tr_udp.rs:499)
+[2026-11-21T23:35:09.324+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:35:09.324+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:35:39.331+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:35:39.331+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:36:09.325+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:36:09.325+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:36:39.326+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:36:39.326+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:37:09.323+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:37:09.323+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:37:39.321+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)
+[2026-11-21T23:37:39.321+0000] ERR ip_cache.rs:802 Couldn't obtain source address in any IP protocol, no network connections possible (ip_cache.rs:802)

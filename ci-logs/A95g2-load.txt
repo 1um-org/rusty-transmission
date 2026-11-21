@@ -1,0 +1,12 @@
+miri start 18.16 11.92 8.13
+miri-rerun start 13.92 13.14 9.57
+hang-build start 15.04 13.64 10.20
+hang start 19.37 15.44 11.14
+hang-parallel start 15.42 14.34 9.91
+hang end 3.23 5.99 9.06
+gpe start 3.36 5.93 9.00
+gpe end 16.83 12.17 10.94
+grpc start 17.25 12.50 11.08
+grpc end 3.77 6.36 9.19
+gs start 5.16 6.40 9.10
+gs end 27.21 21.76 16.44
