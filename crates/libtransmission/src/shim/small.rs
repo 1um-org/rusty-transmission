@@ -235,3 +235,7 @@ mod tests {
         assert_eq!(f.len(), 2);
     }
 }
+
+#[cfg(test)]
+#[path = "small_libtests.rs"]
+mod libtests;
