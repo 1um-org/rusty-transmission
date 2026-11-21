@@ -1606,6 +1606,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Bo
             filename,
             owned_done(
                 // SAFETY: `tr_ctor` is not `Send` (`session_: *mut tr_session`, verify callback). The state is touched and dropped only by `onMetadataFetched_send`, on the session thread; a closure dropped unrun leaks it via `LeakUnrun`, so nothing of it is ever dropped or used on another thread.
+                // The RPC-built `tr_ctor` never sets a verify callback (the only non-`Send` closure field), and `session_` is a raw pointer used solely on the session thread. `tr_rpc_request_exec` is `pub`, so the ctor may be built on the caller's thread, but moving it to the session thread is still sound: the ctor holds no thread-affine state (no callback, no borrowed or `Rc` data), only owned values and the session pointer.
                 unsafe { shim::AssertSend::new(d) },
                 onMetadataFetched_send,
             ),
