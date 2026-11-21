@@ -1104,3 +1104,172 @@ fn rw31d_codec_ascii_case_compare() {
     );
     assert_ne!(evutil_ascii_strncasecmp(b"keep", b"keep-alive", 10), 0);
 }
+
+// ---- S1 review follow-ups (RW-31d-S1-review S1, S2) ----
+
+/// The body limit is EV_UINT64_MAX (http.c 3893-3898, 4261), not EV_SIZE_MAX.
+#[test]
+fn rw31d_codec_max_body_size_is_uint64_max() {
+    assert_eq!(MAX_BODY_SIZE, u64::MAX);
+}
+
+fn libc_strtoll(s: &[u8], base: i32) -> (i64, usize) {
+    let mut c = s.to_vec();
+    c.push(0);
+    let mut endp: *mut libc::c_char = std::ptr::null_mut();
+    // SAFETY: `c` is NUL-terminated and outlives the call; `endp` is a valid out pointer into `c`.
+    let v = unsafe { libc::strtoll(c.as_ptr().cast(), &mut endp, base) };
+    (v, (endp as usize) - (c.as_ptr() as usize))
+}
+
+const STRTOLL_CORPUS: &[&str] = &[
+    "",
+    " ",
+    "0",
+    "-0",
+    "+0",
+    "5",
+    "+5",
+    "-5",
+    "  42",
+    "\t\n\x0b\x0c\r 7",
+    " -7",
+    " +7",
+    "+-5",
+    "-+5",
+    "--5",
+    "++5",
+    "5x",
+    "5 ",
+    "x5",
+    "abc",
+    "-",
+    "+",
+    " -",
+    "0x",
+    "0X",
+    "0x1f",
+    "0X1F",
+    "-0x1f",
+    "+0xff",
+    "0xg",
+    "0x ",
+    " 0x10 ",
+    "1f",
+    "1F",
+    "ff",
+    "fg",
+    "9223372036854775807",
+    "9223372036854775808",
+    "9223372036854775809",
+    "-9223372036854775808",
+    "-9223372036854775809",
+    "99999999999999999999999999999999999999",
+    "-99999999999999999999999999999999999999",
+    "0000000000000000000000000000000000000000000012",
+    "18446744073709551615",
+    "18446744073709551616",
+    "0x7fffffffffffffff",
+    "0x8000000000000000",
+    "0xffffffffffffffff",
+    "0x10000000000000000",
+    "1.5",
+    "1e3",
+    "12abc34",
+    "\x0b5",
+    "\x0c5",
+    "5\t",
+    "0x0x1",
+    "00x1",
+    "0x-1",
+    "4294967296",
+    "4294967297",
+    "-4294967297",
+    "2147483648",
+    "-2147483649",
+];
+
+/// c_strtoll (via evutil_strtoll) agrees with libc strtoll on value and endp, for base 10 and 16.
+#[test]
+fn rw31d_codec_strtoll_matches_libc() {
+    for s in STRTOLL_CORPUS {
+        for base in [10u32, 16] {
+            let ours = evutil_strtoll(s.as_bytes(), base);
+            let libc = libc_strtoll(s.as_bytes(), base as i32);
+            assert_eq!(ours, libc, "{s:?} base {base}");
+        }
+    }
+}
+
+/// The sscanf("%d") stand-in agrees with libc sscanf: success flag, stored int and consumed count (%n).
+#[test]
+fn rw31d_codec_scan_d_matches_libc() {
+    for s in STRTOLL_CORPUS {
+        let mut c = s.as_bytes().to_vec();
+        c.push(0);
+        let (mut v, mut n): (libc::c_int, libc::c_int) = (-12345, -1);
+        // SAFETY: `c` and the format are NUL-terminated; the `%d` and `%n` args are valid c_int out pointers.
+        let r = unsafe {
+            libc::sscanf(
+                c.as_ptr().cast(),
+                b"%d%n\0".as_ptr().cast(),
+                &mut v as *mut libc::c_int,
+                &mut n as *mut libc::c_int,
+            )
+        };
+        let ours = c_scan_d(s.as_bytes(), 0);
+        if r == 1 {
+            assert_eq!(ours, Some((v, n as usize)), "{s:?}");
+        } else {
+            assert_eq!(ours, None, "{s:?}");
+        }
+    }
+}
+
+/// Content-Length handling of evhttp_get_body_length: overflow saturates (accepted, then waits for the body),
+/// leading spaces are stripped and trailing whitespace trimmed by the header parser (http.c 2136-2137), trailing junk fails, and with duplicate
+/// headers evhttp_find_header returns the first.
+#[test]
+fn rw31d_codec_content_length_overflow_space_duplicate() {
+    let bad = ReadAction::Fail(EvhttpRequestError::InvalidHeader);
+    for v in [
+        "9223372036854775807",
+        "9223372036854775808",
+        "99999999999999999999999999",
+    ] {
+        let raw = format!("POST / HTTP/1.1\r\nContent-Length: {v}\r\n\r\n");
+        assert_eq!(read_all(raw.as_bytes()).0, ReadAction::More, "{v}");
+    }
+    let raw = b"POST / HTTP/1.1\r\nContent-Length: -99999999999999999999\r\n\r\n";
+    assert_eq!(read_all(raw).0, bad);
+    for (v, ok) in [
+        ("   2", true),
+        ("\t2", true),
+        ("2 ", true),
+        ("2\t", true),
+        ("2 x", false),
+    ] {
+        let raw = format!("POST / HTTP/1.1\r\nContent-Length:{v}\r\n\r\nab");
+        let (act, req, _, _) = read_all(raw.as_bytes());
+        if ok {
+            assert_eq!(
+                (act, req.input_buffer.as_slice()),
+                (ReadAction::Done, &b"ab"[..]),
+                "{v:?}"
+            );
+        } else {
+            assert_eq!(act, bad, "{v:?}");
+        }
+    }
+    let (act, req, _, _) =
+        read_all(b"POST / HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 9\r\n\r\nabcdefghi");
+    assert_eq!(act, ReadAction::Done);
+    assert_eq!(req.input_buffer, b"ab");
+    let (act, _, _, _) =
+        read_all(b"POST / HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: x\r\n\r\nab");
+    assert_eq!(act, ReadAction::Done);
+    assert_eq!(
+        read_all(b"POST / HTTP/1.1\r\nContent-Length: x\r\nContent-Length: 2\r\n\r\nab").0,
+        bad
+    );
+}

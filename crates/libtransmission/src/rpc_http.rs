@@ -116,7 +116,7 @@ fn c_strtoll(s: &[u8], base: u32) -> (i64, usize) {
 // [gap: Rust-only] one `%d` conversion of sscanf at s[i..]: leading isspace, an optional sign, at least one digit.
 // The value is strtol's (saturating at the 64-bit long limits) stored into an int (truncated, as glibc and BSD do).
 // Returns the value and the index after the digits, or None when there is no digit (the conversion fails).
-fn c_scan_d(s: &[u8], mut i: usize) -> Option<(i32, usize)> {
+pub(crate) fn c_scan_d(s: &[u8], mut i: usize) -> Option<(i32, usize)> {
     while i < s.len() && c_isspace(s[i]) {
         i += 1;
     }
@@ -574,9 +574,19 @@ pub(crate) enum ReadAction {
 }
 
 // The connection limits a server connection gets from struct evhttp (evhttp_new_object, http.c 3678-3679: the
-// headers limit EV_SIZE_MAX, the body limit EV_SIZE_MAX); Transmission never changes them.
+// headers limit EV_SIZE_MAX, the body limit EV_SIZE_MAX); Transmission never changes them. The body limit goes through
+// evhttp_set_max_body_size(ev_ssize_t), so EV_SIZE_MAX arrives as -1 and becomes EV_UINT64_MAX (http.c 3893-3898):
+//| void
+//| evhttp_set_max_body_size(struct evhttp* http, ev_ssize_t max_body_size)
+//| {
+//| 	if (max_body_size < 0)
+//| 		http->default_max_body_size = EV_UINT64_MAX;
+//| 	else
+//| 		http->default_max_body_size = max_body_size;
+//| }
+// and the connection copies it into its ev_uint64_t max_body_size (http.c 4261).
 pub(crate) const MAX_HEADERS_SIZE: usize = usize::MAX;
-pub(crate) const MAX_BODY_SIZE: u64 = usize::MAX as u64;
+pub(crate) const MAX_BODY_SIZE: u64 = u64::MAX;
 // http.c 3680: evhttp_set_default_content_type(http, "text/html; charset=ISO-8859-1")
 pub(crate) const DEFAULT_CONTENT_TYPE: &[u8] = b"text/html; charset=ISO-8859-1";
 pub(crate) const HTTP_NOTIMPLEMENTED: i32 = 501;
