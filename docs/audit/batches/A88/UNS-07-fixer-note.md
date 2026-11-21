@@ -33,3 +33,8 @@ torrent.rs OK (rpcimpl.rs is a rewritten file, no upstream line markers).
 
 ## D-697: changed lines of existing tests
 None. One line added to tests/mod.rs (`pub mod uns07r_regress;`); no existing test line changed, no test removed.
+
+## Review L2: queue golden timing
+`uns07r_set_queue_position_marks_other_torrent_changed` no longer sleeps a fixed 2100 ms before reading the cached
+`tr_time()`: it polls (20 ms step, the file's 30 s `WAIT` deadline) until the second torrent is quiet since
+`tr_time() - 1`, so a lagging clock cache cannot flake it under load. New test file of this cell: no D-697 listing.

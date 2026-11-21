@@ -252,17 +252,17 @@ fn uns07r_set_queue_position_marks_other_torrent_changed() {
         }),
         "verify finished"
     );
-    std::thread::sleep(Duration::from_millis(2100));
-    let when = crate::utils::tr_time() - 1;
+    // the cached tr_time() lags the wall clock: poll (no fixed sleep) until the second torrent is quiet since `when`
+    let mut when = 0;
     // SAFETY: a and b are live torrents; run on the session thread
-    let before = on_session(fx.session, move || unsafe {
-        (*(b as *const tr_torrent)).has_changed_since(when)
+    let quiet = poll(|| {
+        when = crate::utils::tr_time() - 1;
+        let w = when;
+        on_session(fx.session, move || unsafe {
+            (*(b as *const tr_torrent)).has_changed_since(w)
+        }) == Some(false)
     });
-    assert_eq!(
-        before,
-        Some(false),
-        "the second torrent is quiet before the move"
-    );
+    assert!(quiet, "the second torrent is quiet before the move");
     // SAFETY: as above
     let after = on_session(fx.session, move || unsafe {
         let tor = &mut *(a as *mut tr_torrent);
