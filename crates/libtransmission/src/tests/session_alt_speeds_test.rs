@@ -40,7 +40,7 @@ pub type SessionAltSpeedsTest__ChangeReason = tr_session_alt_speeds__ChangeReaso
 //|         void is_active_changed(bool is_active, ChangeReason reason) override
 //|         {
 impl SessionAltSpeedsTest__MockMediator {
-    pub fn is_active_changed(&mut self, is_active: bool, reason: SessionAltSpeedsTest__ChangeReason) {
+    pub fn is_active_changed(&self, is_active: bool, reason: SessionAltSpeedsTest__ChangeReason) {
 //|             changelog_.emplace_back(is_active, reason, time());
         let t = self.time();
         self.changelog_.borrow_mut().push(SessionAltSpeedsTest__MockMediator__Change::new__2(is_active, reason, t));
@@ -51,7 +51,7 @@ impl SessionAltSpeedsTest__MockMediator {
 //|         [[nodiscard]] time_t time() override
 //|         {
 impl SessionAltSpeedsTest__MockMediator {
-    pub fn time(&mut self) -> i64 {
+    pub fn time(&self) -> i64 {
 //|             return current_time_;
         return self.current_time_.get();
 //|         }
@@ -124,7 +124,7 @@ impl Default for SessionAltSpeedsTest__MockMediator {
     }
 }
 impl tr_session_alt_speeds__Mediator for SessionAltSpeedsTest__MockMediator {
-    fn is_active_changed(&mut self, is_active: bool, reason: tr_session_alt_speeds__Mediator__ChangeReason) {
+    fn is_active_changed(&self, is_active: bool, reason: tr_session_alt_speeds__Mediator__ChangeReason) {
         SessionAltSpeedsTest__MockMediator::is_active_changed(self, is_active, reason)
     }
     fn time(&mut self) -> i64 {

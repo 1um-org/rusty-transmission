@@ -1146,7 +1146,7 @@ struct Rw19AltStub {
 }
 impl tr_session_alt_speeds__Mediator for Rw19AltStub {
     fn is_active_changed(
-        &mut self,
+        &self,
         _is_active: bool,
         _reason: tr_session_alt_speeds__Mediator__ChangeReason,
     ) {
@@ -1561,7 +1561,17 @@ fn rw19b_miri_alt_setter_reads_owner() {
     seen.set(None);
     // the call S1 changes (base: what tr_sessionSetAltSpeedDay calls)
     // SAFETY: p is the live box
-    unsafe { (*p).set_weekdays(TR_SCHED_ALL) };
+    unsafe {
+        let d = (*p).set_weekdays_decide(TR_SCHED_ALL);
+        if let Some(a) = d {
+            tr_session_alt_speeds::set_active__2(
+                p,
+                a,
+                tr_session_alt_speeds__Mediator__ChangeReason::Scheduler,
+                false,
+            )
+        }
+    };
     // SAFETY: p is the live box
     let (active, want) = unsafe {
         (
@@ -1592,7 +1602,14 @@ fn rw19b_miri_alt_use_alt_speed_reads_owner() {
     owner.set(p);
     // the call S1 changes (base: what tr_sessionUseAltSpeed calls)
     // SAFETY: p is the live box
-    unsafe { (*p).set_active(true, tr_session_alt_speeds__Mediator__ChangeReason::User) };
+    unsafe {
+        tr_session_alt_speeds::set_active__2(
+            p,
+            true,
+            tr_session_alt_speeds__Mediator__ChangeReason::User,
+            false,
+        )
+    };
     // SAFETY: p is the live box
     let want = unsafe { (*p).speed_limit(TR_UP) }.count(crate::values::SpeedUnits::KByps);
     assert_eq!(seen.get(), Some(want));
@@ -1608,7 +1625,7 @@ struct Rw19bReenterStub {
 }
 impl tr_session_alt_speeds__Mediator for Rw19bReenterStub {
     fn is_active_changed(
-        &mut self,
+        &self,
         is_active: bool,
         _reason: tr_session_alt_speeds__Mediator__ChangeReason,
     ) {

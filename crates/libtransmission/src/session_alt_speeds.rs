@@ -291,7 +291,8 @@ pub type tr_session_alt_speeds__Mediator__ChangeReason = tr_session_alt_speeds__
 // [no-equivalent: pure virtual; implemented in tr_session__AltSpeedMediator]
 //|     };
 pub trait tr_session_alt_speeds__Mediator {
-    fn is_active_changed(&mut self, is_active: bool, reason: tr_session_alt_speeds__Mediator__ChangeReason);
+    // [deviation: session_alt_speeds.007] RW-19b S1 (32c): `&self`, so a callback that re-enters the object reborrows the mediator shared only
+    fn is_active_changed(&self, is_active: bool, reason: tr_session_alt_speeds__Mediator__ChangeReason);
     fn time(&mut self) -> i64;
 }
 //|
@@ -340,11 +341,21 @@ impl tr_session_alt_speeds {
 //|     void set_scheduler_enabled(bool enabled)
 //|     {
 impl tr_session_alt_speeds {
+    // [deviation: session_alt_speeds.009] RW-19b S1 (item 32): the session's field goes through `set_scheduler_enabled_decide` and the
+    // raw caller applies the decision (no `&mut Self` protected across the mediator); this is decide + apply
     pub fn set_scheduler_enabled(&mut self, enabled: bool) {
+        let d = self.set_scheduler_enabled_decide(enabled);
+        if let Some(a) = d {
+            self.set_active(a, tr_session_alt_speeds__ChangeReason::Scheduler);
+        }
+    }
+    // [deviation: session_alt_speeds.009] field write, then update_scheduler, same order; returns the scheduler's decision
+    #[must_use]
+    pub(crate) fn set_scheduler_enabled_decide(&mut self, enabled: bool) -> Option<bool> {
 //|         settings_.scheduler_enabled = enabled;
         self.settings_.scheduler_enabled = enabled;
 //|         update_scheduler();
-        self.update_scheduler();
+        self.update_scheduler()
 //|     }
     } }
 //|
@@ -361,11 +372,21 @@ impl tr_session_alt_speeds {
 //|     void set_start_minute(size_t minute)
 //|     {
 impl tr_session_alt_speeds {
+    // [deviation: session_alt_speeds.009] RW-19b S1 (item 32): the session's field goes through `set_start_minute_decide` and the
+    // raw caller applies the decision (no `&mut Self` protected across the mediator); this is decide + apply
     pub fn set_start_minute(&mut self, minute: usize) {
+        let d = self.set_start_minute_decide(minute);
+        if let Some(a) = d {
+            self.set_active(a, tr_session_alt_speeds__ChangeReason::Scheduler);
+        }
+    }
+    // [deviation: session_alt_speeds.009] field write, then update_scheduler, same order; returns the scheduler's decision
+    #[must_use]
+    pub(crate) fn set_start_minute_decide(&mut self, minute: usize) -> Option<bool> {
 //|         settings_.minute_begin = minute;
         self.settings_.minute_begin = minute;
 //|         update_scheduler();
-        self.update_scheduler();
+        self.update_scheduler()
 //|     }
     } }
 //|
@@ -381,11 +402,21 @@ impl tr_session_alt_speeds {
 //|     void set_end_minute(size_t minute)
 //|     {
 impl tr_session_alt_speeds {
+    // [deviation: session_alt_speeds.009] RW-19b S1 (item 32): the session's field goes through `set_end_minute_decide` and the
+    // raw caller applies the decision (no `&mut Self` protected across the mediator); this is decide + apply
     pub fn set_end_minute(&mut self, minute: usize) {
+        let d = self.set_end_minute_decide(minute);
+        if let Some(a) = d {
+            self.set_active(a, tr_session_alt_speeds__ChangeReason::Scheduler);
+        }
+    }
+    // [deviation: session_alt_speeds.009] field write, then update_scheduler, same order; returns the scheduler's decision
+    #[must_use]
+    pub(crate) fn set_end_minute_decide(&mut self, minute: usize) -> Option<bool> {
 //|         settings_.minute_end = minute;
         self.settings_.minute_end = minute;
 //|         update_scheduler();
-        self.update_scheduler();
+        self.update_scheduler()
 //|     }
     } }
 //|
@@ -401,11 +432,21 @@ impl tr_session_alt_speeds {
 //|     void set_weekdays(tr_sched_day days)
 //|     {
 impl tr_session_alt_speeds {
+    // [deviation: session_alt_speeds.009] RW-19b S1 (item 32): the session's field goes through `set_weekdays_decide` and the
+    // raw caller applies the decision (no `&mut Self` protected across the mediator); this is decide + apply
     pub fn set_weekdays(&mut self, days: tr_sched_day) {
+        let d = self.set_weekdays_decide(days);
+        if let Some(a) = d {
+            self.set_active(a, tr_session_alt_speeds__ChangeReason::Scheduler);
+        }
+    }
+    // [deviation: session_alt_speeds.009] field write, then update_scheduler, same order; returns the scheduler's decision
+    #[must_use]
+    pub(crate) fn set_weekdays_decide(&mut self, days: tr_sched_day) -> Option<bool> {
 //|         settings_.use_on_these_weekdays = days;
         self.settings_.use_on_these_weekdays = days.0 as usize;
 //|         update_scheduler();
-        self.update_scheduler();
+        self.update_scheduler()
 //|     }
     } }
 //|
@@ -557,12 +598,16 @@ impl tr_session_alt_speeds {
     pub(crate) unsafe fn load(this: *mut Self, settings: tr_session_alt_speeds__Settings) {
         // [deviation: session_alt_speeds.004]
         // SAFETY: `this` is live (fn contract); the field write and update_scheduler's `&mut` end with their statements,
-        // and set_active__2 takes the raw pointer (D-075(e))
+        // and both set_active__2 calls take the raw pointer (D-075(e))
         unsafe {
 //|     settings_ = std::move(settings);
         (*this).settings_ = settings;
 //|     update_scheduler();
-        (*this).update_scheduler();
+        // [deviation: session_alt_speeds.009] the scheduler's decision is applied here, on the raw pointer, before the forced set
+        let d = (*this).update_scheduler();
+        if let Some(a) = d {
+            Self::set_active__2(this, a, tr_session_alt_speeds__ChangeReason::Scheduler, false);
+        }
 //|     set_active(settings_.is_active, ChangeReason::LoadSettings, true);
         Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true);
         }
@@ -609,25 +654,28 @@ impl tr_session_alt_speeds {
 //| void tr_session_alt_speeds::update_scheduler()
 //| {
 impl tr_session_alt_speeds {
-    fn update_scheduler(&mut self) {
+    // [deviation: session_alt_speeds.009] returns the scheduler's decision; the caller applies it
+    fn update_scheduler(&mut self) -> Option<bool> {
 //|     update_minutes();
         self.update_minutes();
 //|     scheduler_set_is_active_to_.reset();
         self.scheduler_set_is_active_to_ = None;
 //|     check_scheduler();
-        self.check_scheduler();
+        self.check_scheduler_decide_()
 //| }
     } }
 //|
 //| void tr_session_alt_speeds::check_scheduler()
 //| {
 impl tr_session_alt_speeds {
-    pub fn check_scheduler(&mut self) {
+    // [deviation: session_alt_speeds.009] RW-19b S1 (item 32): today's check_scheduler body, returning the decision
+    // where set_active stood; check_scheduler below applies it, the session's raw callers apply it on the field place
+    pub(crate) fn check_scheduler_decide_(&mut self) -> Option<bool> {
 //|     if (!is_scheduler_enabled())
 //|     {
         if !self.is_scheduler_enabled() {
 //|         return;
-            return;
+            return None;
 //|     }
         }
 //|
@@ -644,11 +692,22 @@ impl tr_session_alt_speeds {
 //|         scheduler_set_is_active_to_ = active;
             self.scheduler_set_is_active_to_ = Some(active);
 //|         set_active(active, ChangeReason::Scheduler);
-            self.set_active(active, tr_session_alt_speeds__ChangeReason::Scheduler);
+            // [deviation: session_alt_speeds.009] the decision is returned; the caller runs set_active(active, Scheduler)
+            return Some(active);
 //|     }
         }
+        None
 //| }
-    } }
+    }
+    // [deviation: session_alt_speeds.009] upstream check_scheduler for a standalone object: decide + apply. The
+    // session's field goes through check_scheduler_decide_ (on_now_timer applies it on the raw pointer)
+    pub fn check_scheduler(&mut self) {
+        let d = self.check_scheduler_decide_();
+        if let Some(a) = d {
+            self.set_active(a, tr_session_alt_speeds__ChangeReason::Scheduler);
+        }
+    }
+}
 //|
 // [deviation: session_alt_speeds.006] pure decision for check_scheduler: Some(new state) when the schedule wants a change at `now_local`
 impl tr_session_alt_speeds {
@@ -670,7 +729,7 @@ impl tr_session_alt_speeds {
 impl tr_session_alt_speeds {
     // [deviation: session_alt_speeds.004]
     // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across the mediator call, which may reach this object through another pointer (D-075(e))
-    unsafe fn set_active__2(this: *mut Self, active: bool, reason: tr_session_alt_speeds__ChangeReason, force: bool) {
+    pub(crate) unsafe fn set_active__2(this: *mut Self, active: bool, reason: tr_session_alt_speeds__ChangeReason, force: bool) {
 //|     if (auto& tgt = settings_.is_active; force || tgt != active)
 //|     {
         // SAFETY: `this` points to a live object (see the function note)

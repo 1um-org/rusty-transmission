@@ -17,7 +17,7 @@ struct P6Mediator {
     now: i64,
 }
 impl tr_session_alt_speeds__Mediator for P6Mediator {
-    fn is_active_changed(&mut self, _is_active: bool, _reason: tr_session_alt_speeds__Mediator__ChangeReason) {}
+    fn is_active_changed(&self, _is_active: bool, _reason: tr_session_alt_speeds__Mediator__ChangeReason) {}
     fn time(&mut self) -> i64 {
         self.now
     }

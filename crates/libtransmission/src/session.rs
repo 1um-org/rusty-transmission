@@ -258,7 +258,7 @@ pub struct tr_session__AltSpeedMediator {
     pub session_: *mut tr_session,
 }
 impl tr_session_alt_speeds__Mediator for tr_session__AltSpeedMediator {
-    fn is_active_changed(&mut self, is_active: bool, reason: tr_session_alt_speeds__Mediator__ChangeReason) {
+    fn is_active_changed(&self, is_active: bool, reason: tr_session_alt_speeds__Mediator__ChangeReason) {
         tr_session__AltSpeedMediator::is_active_changed(self, is_active, reason)
     }
     fn time(&mut self) -> i64 {
@@ -4971,8 +4971,14 @@ impl tr_session {
 //|     tr_timeUpdate(std::chrono::system_clock::to_time_t(now));
         tr_timeUpdate(shim::system_clock::to_time_t(now));
 //|     alt_speeds_.check_scheduler();
-        // SAFETY: as above; field place expression, no `&mut tr_session` is formed; check_scheduler may re-enter the session through the alt-speeds mediator (re-entry path, Miri list)
-        unsafe { (*this).alt_speeds_.check_scheduler() };
+        // [deviation: session_alt_speeds.009] decide on the field, then apply on the field's raw place (RW-19b S1, item 32)
+        // SAFETY: as above; field place expressions, no `&mut tr_session` is formed; the decide `&mut` ends with its statement, and set_active__2 takes the field's raw pointer across the mediator, which may re-enter the session (re-entry path, Miri list)
+        unsafe {
+            let d = (*this).alt_speeds_.check_scheduler_decide_();
+            if let Some(a) = d {
+                tr_session_alt_speeds::set_active__2(std::ptr::addr_of_mut!((*this).alt_speeds_), a, tr_session_alt_speeds__ChangeReason::Scheduler, false);
+            }
+        };
 //|
 //|     // set the timer to kick again right after (10ms after) the next second
 //|     auto const target_time = std::chrono::time_point_cast<std::chrono::seconds>(now) + 1s + 10ms;
@@ -6201,7 +6207,8 @@ impl tr_session__AltSpeedMediator {
 //|
 //| void tr_session::AltSpeedMediator::is_active_changed(bool is_active, tr_session_alt_speeds::ChangeReason reason)
 //| {
-    pub fn is_active_changed(&mut self, is_active: bool, reason: tr_session_alt_speeds__Mediator__ChangeReason) {
+    // [deviation: session_alt_speeds.007] RW-19b S1 (32c): `&self`; the mediator holds only the session pointer
+    pub fn is_active_changed(&self, is_active: bool, reason: tr_session_alt_speeds__Mediator__ChangeReason) {
 //|     auto const in_session_thread = [session = &session_, is_active, reason]()
 //|     {
         let session = self.session_;
@@ -6346,8 +6353,14 @@ pub fn tr_sessionGetAltSpeed_KBps(session: &tr_session, dir: tr_direction) -> us
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionUseAltSpeedTime(session: *mut tr_session, enabled: bool) {
     TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.set_scheduler_enabled(enabled) };
+    // [deviation: session_alt_speeds.009] decide on the field, then apply on the field's raw place (RW-19b S1, item 32)
+    // SAFETY: session is the live session passed by the caller (as upstream); the decide `&mut` ends with its statement, and set_active__2 takes the field's raw pointer across the mediator
+    unsafe {
+        let d = (*session).alt_speeds_.set_scheduler_enabled_decide(enabled);
+        if let Some(a) = d {
+            tr_session_alt_speeds::set_active__2(std::ptr::addr_of_mut!((*session).alt_speeds_), a, tr_session_alt_speeds__ChangeReason::Scheduler, false);
+        }
+    };
 }
 //| bool tr_sessionUsesAltSpeedTime(tr_session const* session)
 //| {
@@ -6371,8 +6384,14 @@ pub fn tr_sessionUsesAltSpeedTime(session: &tr_session) -> bool {
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionSetAltSpeedBegin(session: *mut tr_session, minutes_since_midnight: usize) {
     TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.set_start_minute(minutes_since_midnight) };
+    // [deviation: session_alt_speeds.009] decide on the field, then apply on the field's raw place (RW-19b S1, item 32)
+    // SAFETY: session is the live session passed by the caller (as upstream); the decide `&mut` ends with its statement, and set_active__2 takes the field's raw pointer across the mediator
+    unsafe {
+        let d = (*session).alt_speeds_.set_start_minute_decide(minutes_since_midnight);
+        if let Some(a) = d {
+            tr_session_alt_speeds::set_active__2(std::ptr::addr_of_mut!((*session).alt_speeds_), a, tr_session_alt_speeds__ChangeReason::Scheduler, false);
+        }
+    };
 }
 //| size_t tr_sessionGetAltSpeedBegin(tr_session const* session)
 //| {
@@ -6395,8 +6414,14 @@ pub fn tr_sessionGetAltSpeedBegin(session: &tr_session) -> usize {
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionSetAltSpeedEnd(session: *mut tr_session, minutes_since_midnight: usize) {
     TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.set_end_minute(minutes_since_midnight) };
+    // [deviation: session_alt_speeds.009] decide on the field, then apply on the field's raw place (RW-19b S1, item 32)
+    // SAFETY: session is the live session passed by the caller (as upstream); the decide `&mut` ends with its statement, and set_active__2 takes the field's raw pointer across the mediator
+    unsafe {
+        let d = (*session).alt_speeds_.set_end_minute_decide(minutes_since_midnight);
+        if let Some(a) = d {
+            tr_session_alt_speeds::set_active__2(std::ptr::addr_of_mut!((*session).alt_speeds_), a, tr_session_alt_speeds__ChangeReason::Scheduler, false);
+        }
+    };
 }
 //| size_t tr_sessionGetAltSpeedEnd(tr_session const* session)
 //| {
@@ -6420,8 +6445,14 @@ pub fn tr_sessionGetAltSpeedEnd(session: &tr_session) -> usize {
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionSetAltSpeedDay(session: *mut tr_session, days: tr_sched_day) {
     TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.set_weekdays(days) };
+    // [deviation: session_alt_speeds.009] decide on the field, then apply on the field's raw place (RW-19b S1, item 32)
+    // SAFETY: session is the live session passed by the caller (as upstream); the decide `&mut` ends with its statement, and set_active__2 takes the field's raw pointer across the mediator
+    unsafe {
+        let d = (*session).alt_speeds_.set_weekdays_decide(days);
+        if let Some(a) = d {
+            tr_session_alt_speeds::set_active__2(std::ptr::addr_of_mut!((*session).alt_speeds_), a, tr_session_alt_speeds__ChangeReason::Scheduler, false);
+        }
+    };
 }
 //| tr_sched_day tr_sessionGetAltSpeedDay(tr_session const* session)
 //| {
@@ -6442,8 +6473,9 @@ pub fn tr_sessionGetAltSpeedDay(session: &tr_session) -> tr_sched_day {
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionUseAltSpeed(session: *mut tr_session, enabled: bool) {
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).alt_speeds_.set_active(enabled, tr_session_alt_speeds__ChangeReason::User) };
+    // [deviation: session_alt_speeds.009] set_active__2 on the field's raw place, no `&mut` protected across the mediator (RW-19b S1, item 32)
+    // SAFETY: session is the live session passed by the caller (as upstream); only the field's raw pointer is passed
+    unsafe { tr_session_alt_speeds::set_active__2(std::ptr::addr_of_mut!((*session).alt_speeds_), enabled, tr_session_alt_speeds__ChangeReason::User, false) };
 }
 //| bool tr_sessionUsesAltSpeed(tr_session const* session)
 //| {
