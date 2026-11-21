@@ -597,7 +597,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 
 ### BUG-92 after a `tr_torrentStart` that frees the torrent, rpcimpl.rs:433 and session.rs:5174 pass the freed pointer to client callbacks (A95 S7 design Q6, D-19050)
 - What: in `start_torrents` (`crates/libtransmission/src/rpcimpl.rs:431-433`) and in `on_queue_timer` (`crates/libtransmission/src/session.rs:5161-5174`), a completeness callback that removes the torrent during the start leaves the caller holding a freed pointer, which then goes to the STARTED `rpcNotify` (rpcimpl.rs:433) or to the queue-start client callback (session.rs:5166-5174).
-- Upstream same: rpcimpl.cc:358/:377 and session.cc:723-729 pass the same freed pointer. UPSTREAM_BUGS row to be decided in S7d.
+- Upstream same: rpcimpl.cc:357-358, :376-377 and session.cc:723-729 pass the same freed pointer. UPSTREAM_BUGS UB-rpcimpl-start-001; DEV rpcimpl.510, session.614.
 - Fix (S7d, sec. 2.3 of the design): re-find the torrent by id after the start (`find_live_torrent` in rpcimpl; `torrents_.get(id)` per id in `on_queue_timer`, null means `continue`). 0 extra unsafe. Behaviour change: a client gets no STARTED notify or queue-start callback for a torrent its own completeness callback removed during the start.
 - Tests: B92a and B92b in `bug86_regress.rs`, run under container ASan.
-- Status: fixed in RW-19b S7d (A95); regression tests B92a/B92b under container ASan; UPSTREAM_BUGS row if upstream has the same (to be decided in S7d). OWNER D-19050.
+- Status: fixed in RW-19b S7d (A95, commit 6ef1b6af); tests B92a/B92b (container ASan); upstream has the same use (rpcimpl.cc:357-358, :376-377, session.cc:723-729); UPSTREAM_BUGS UB-rpcimpl-start-001; DEV rpcimpl.510, session.614. OWNER D-19050. Status: fixed on branch A95-RW (gate pending).
