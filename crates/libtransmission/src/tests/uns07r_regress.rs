@@ -258,6 +258,7 @@ fn uns07r_set_queue_position_marks_other_torrent_changed() {
     let quiet = poll(|| {
         when = crate::utils::tr_time() - 1;
         let w = when;
+        // SAFETY: b is a live torrent; read on the session thread
         on_session(fx.session, move || unsafe {
             (*(b as *const tr_torrent)).has_changed_since(w)
         }) == Some(false)
