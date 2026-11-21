@@ -600,6 +600,10 @@ struct ReplyToken {
 impl ReplyToken {
     /// The server, when it is still alive and still in the start that accepted the request.
     fn server(&self) -> Option<Rc<Inner>> {
+        // S5 review SF-2: off the home thread (the session thread) the non-atomic weak count must not be touched, in release builds too
+        if THREAD_MARK.try_with(|m| *m).ok() != Some(self.home) {
+            return None;
+        }
         let server = self.server.upgrade()?;
         (server.generation.get() == self.generation).then_some(server)
     }
@@ -2817,6 +2821,24 @@ mod rw31d_s5_reply_token_tests {
         assert_eq!(Rc::weak_count(&inner), before + 1);
         std::thread::spawn(move || drop(token)).join().unwrap();
         assert_eq!(Rc::weak_count(&inner), before + 1, "R1: a token dropped off its thread changed the weak count");
+        keep(inner);
+    }
+
+    #[test]
+    fn rw31d_reply_token_server_is_none_off_the_home_thread() {
+        let inner = Inner::new(std::ptr::null_mut(), Vec::new());
+        let before = Rc::weak_count(&inner);
+        let token = inner.reply_token();
+        assert!(token.server().is_some(), "on the home thread the live server is returned");
+        // SF-2: used from another thread (any build) it gives None and does not touch the count
+        let t = std::thread::spawn(move || {
+            let got = token.server().is_none();
+            (got, token)
+        });
+        let (none, token) = t.join().unwrap();
+        assert!(none, "SF-2: server() returned the server off its home thread");
+        assert_eq!(Rc::weak_count(&inner), before + 1);
+        drop(token);
         keep(inner);
     }
 
