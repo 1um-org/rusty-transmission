@@ -3656,6 +3656,7 @@ impl tr_session {
 //|     std::unique_ptr<libtransmission::Timer> utp_timer;
 //| };
 // `std::unique_ptr<tr_peerMgr, void (*)(tr_peerMgr*)>` (deleter tr_peerMgrFree, session.cc): a struct holding the raw pointer, freed in Drop
+// (RW-19 S1: the Drop is the deleter; tr_peerMgrFree is gone, see the peer_mgr.683 note at its upstream lines in peer_mgr.rs)
 pub struct tr_session__peer_mgr_unique_ptr {
     pub ptr_: *mut tr_peerMgr,
 }
@@ -3663,8 +3664,9 @@ pub struct tr_session__peer_mgr_unique_ptr {
 impl Drop for tr_session__peer_mgr_unique_ptr {
     fn drop(&mut self) {
         if !self.ptr_.is_null() {
-            // SAFETY: ptr_ is the non-null peer manager this owner created with tr_peerMgrNew and frees exactly once (BUG-55b).
-            unsafe { tr_peerMgrFree(self.ptr_) };
+            // the deleter's body (upstream tr_peerMgrFree: `delete manager;`): the one owner frees the manager once
+            // SAFETY: ptr_ is the non-null peer manager this owner created with tr_peerMgrNew (Box::into_raw) and frees exactly once (BUG-55b).
+            unsafe { drop(Box::from_raw(self.ptr_)) };
         }
     }
 }
@@ -4504,7 +4506,7 @@ impl tr_session {
                 tr_logAddTrace!(bformat!("new incoming connection {} ({})", sock, shim::B(&socket_address.display_name__2())));
 //|         session->addIncoming({ session, socket_address, sock });
                 // SAFETY: session is the live session that accepted this connection, as upstream.
-                unsafe { (*session).addIncoming(tr_peer_socket::new__2(&*session, &socket_address, sock)) };
+                unsafe { tr_session::addIncoming(session, tr_peer_socket::new__2(&*session, &socket_address, sock)) };
 //|     }
             }
         }
@@ -6749,7 +6751,7 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     (*this).announcer_udp_ = None;
 
     (*this).stats().save();
-    // peer_mgr_ reset: the Drop of tr_session__peer_mgr_unique_ptr calls tr_peerMgrFree
+    // peer_mgr_ reset: the Drop of tr_session__peer_mgr_unique_ptr frees the old manager
     (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: std::ptr::null_mut() };
     (*this).openFiles().close_all();
     tr_utp_close(this);
@@ -8383,9 +8385,13 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
 //| }
 //|
 impl tr_session {
-pub fn addIncoming(&mut self, socket: tr_peer_socket) {
-    // SAFETY: peer_mgr_ is this session's live peer manager, used on the session thread (BUG-55b).
-    unsafe { (*self.peer_mgr_.ptr_).add_incoming(socket) };
+// [deviation: session.607] raw receiver: no `&mut tr_session` is live across the manager's add_incoming
+/// # Safety
+/// `this` must be the live session (non-null, aligned), with no reference to it live across the call; the caller holds the session thread, as upstream requires (BUG-55b).
+// SAFETY: the caller upholds the `# Safety` contract above (BUG-55b)
+pub unsafe fn addIncoming(this: *mut tr_session, socket: tr_peer_socket) {
+    // SAFETY: `this` is the live session (raw receiver) and peer_mgr_ its live peer manager, used on the session thread (BUG-55b).
+    unsafe { (*(*this).peer_mgr_.ptr_).add_incoming(socket) };
 }
 //| void tr_session::addTorrent(tr_torrent* tor)
 //| {
@@ -8394,19 +8400,21 @@ pub fn addIncoming(&mut self, socket: tr_peer_socket) {
 //|
 //|     tr_peerMgrAddTorrent(peer_mgr_.get(), tor);
 //| }
+// [deviation: session.607] raw receiver: no `&mut tr_session` is live across tr_peerMgrAddTorrent
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn addTorrent(&mut self, tor: *mut tr_torrent) {
-    let id = self.torrents().add(tor);
-    // SAFETY: tor is a live torrent of this session (as upstream)
-    unsafe { (*tor).init_id(id) };
-    // SAFETY: tor is a live torrent of this session (as upstream)
-    let tor_id = unsafe { (*tor).id() };
-    self.torrent_queue_.add(tor_id);
+pub unsafe fn addTorrent(this: *mut tr_session, tor: *mut tr_torrent) {
+    // SAFETY: `this` is the live session (raw receiver) and tor a live torrent of it (as upstream); the `&mut tr_torrents` ends with its statement
+    unsafe {
+        let id = (*this).torrents().add(tor);
+        (*tor).init_id(id);
+    }
+    // SAFETY: as above; the queue is the session field reached through the place `(*this).torrent_queue_`
+    unsafe { (*this).torrent_queue_.add((*tor).id()) };
 
     // SAFETY: peer_mgr_ is this session's live peer manager and tor is the live torrent being added (BUG-55b).
-    unsafe { tr_peerMgrAddTorrent(self.peer_mgr_.ptr_, tor) };
+    unsafe { tr_peerMgrAddTorrent((*this).peer_mgr_.ptr_, tor) };
 }
 }
 

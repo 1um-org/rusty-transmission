@@ -3706,7 +3706,7 @@ impl tr_peerMgr {
 //|     }
         }
         // [deviation: peer_mgr.661] tr_peerMgr::new returns the Box::into_raw pointer without a re-box (BUG-03)
-        // SAFETY: this_ptr is the single Box::into_raw pointer; the manager is freed only by Box::from_raw in tr_peerMgrFree
+        // SAFETY: this_ptr is the single Box::into_raw pointer; the manager is freed only by Box::from_raw in the Drop of tr_session__peer_mgr_unique_ptr
         this_ptr
     } }
 //|
@@ -4008,22 +4008,17 @@ impl tr_peer {
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
 pub unsafe fn tr_peerMgrNew(session: *mut tr_session) -> *mut tr_peerMgr {
 //|     return new tr_peerMgr{ session, session->timerMaker(), session->torrents(), session->blocklist() };
-    // SAFETY: session is the live session the manager belongs to, as upstream requires
-    return unsafe { tr_peerMgr::new(session, (*session).timerMaker() as *mut dyn TimerMaker, (*session).torrents() as *const tr_torrents as *mut tr_torrents, (*session).blocklist() as *mut Blocklists) };
+    // [deviation: peer_mgr.684] the torrents_/blocklists_ pointers are taken with addr_of_mut! on the session root, not through the accessors' references
+    // SAFETY: session is the live session the manager belongs to, as upstream requires; addr_of_mut! forms no reference
+    return unsafe { tr_peerMgr::new(session, (*session).timerMaker() as *mut dyn TimerMaker, std::ptr::addr_of_mut!((*session).torrents_), std::ptr::addr_of_mut!((*session).blocklists_)) };
 //| }
 }
 //|
 //| void tr_peerMgrFree(tr_peerMgr* manager)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn tr_peerMgrFree(manager: *mut tr_peerMgr) {
+// [deviation: peer_mgr.683] no tr_peerMgrFree: the deleter of session.peer_mgr_ is the Drop of tr_session__peer_mgr_unique_ptr (session.rs), which frees the manager by Box::from_raw
 //|     delete manager;
-    // SAFETY: manager was made by tr_peerMgrNew (Box::into_raw) and is freed only here
-    unsafe { drop(Box::from_raw(manager)); }
 //| }
-}
 //|
 //| // ---
 //|

@@ -164,9 +164,9 @@ TEST_F!(
             // SAFETY: session thread; the fixture session and its manager are live; fd1/fd2 are fresh sockets the peer
             // sockets own; borrows are call-scoped.
             unsafe {
-                (*s).addIncoming(tr_peer_socket::new__2(&*s, &addr, fd1));
+                tr_session::addIncoming(s, tr_peer_socket::new__2(&*s, &addr, fd1));
                 let after1 = (*(*s).peer_mgr_.ptr_).incoming_handshakes.len();
-                (*s).addIncoming(tr_peer_socket::new__2(&*s, &addr, fd2));
+                tr_session::addIncoming(s, tr_peer_socket::new__2(&*s, &addr, fd2));
                 let after2 = (*(*s).peer_mgr_.ptr_).incoming_handshakes.len();
                 (after1, after2)
             }

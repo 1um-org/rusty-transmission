@@ -4893,7 +4893,7 @@ impl tr_torrent {
 //|
 //|     session->addTorrent(this);
         // SAFETY: session is the live session that owns this torrent, as upstream
-        unsafe { (*session).addTorrent(self as *mut Self) };
+        unsafe { tr_session::addTorrent(session, self as *mut Self) };
 //|
 //|     TR_ASSERT(bytes_downloaded_.during_this_session() == 0U);
         TR_ASSERT!(self.bytes_downloaded_.during_this_session() == 0);

@@ -198,7 +198,7 @@ TEST_F!(
             // SAFETY: session is the live fixture session and this runs on its thread; fd is a fresh socket the peer socket owns.
             unsafe {
                 let socket = tr_peer_socket::new__2(&*session, &addr, fd);
-                (*session).addIncoming(socket);
+                tr_session::addIncoming(session, socket);
             }
         });
         EXPECT_EQ!(1usize, incoming_handshakes(session));

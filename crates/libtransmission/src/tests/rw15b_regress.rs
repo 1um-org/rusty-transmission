@@ -135,7 +135,7 @@ impl Remote {
             // SAFETY: session is the live fixture session and this runs on its thread; fd is a fresh socket the peer socket owns.
             unsafe {
                 let socket = tr_peer_socket::new__2(&*session, &addr, fd);
-                (*session).addIncoming(socket);
+                tr_session::addIncoming(session, socket);
             }
         });
         ours.set_read_timeout(Some(Duration::from_millis(50)))
