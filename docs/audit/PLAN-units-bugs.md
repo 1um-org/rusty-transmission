@@ -586,3 +586,18 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `crates/libtransmission/src/rpc_server.rs` (`simple_response_body`); tests `tests/bug90_regress.rs` (black-box, 5 tests); DEVIATIONS row rpc_server.261 corrected.
 - Fix: escape only the inserted text in `simple_response_body` (commits d192be41, f14e2602 on branch C90-T).
 - Status: done on C90-T, lands with C90.
+
+### BUG-91 unlocked `registration()` table read off the session thread (A95 S7 design K9, D-19050)
+- What: `registration()` (`crates/libtransmission/src/session.rs` ~2873) reads `torrents_` with no lock when `set_download_dir` or `on_metainfo_completed` run off the session thread (seed branch). Reads at :2876 and :2884.
+- Where: `crates/libtransmission/src/session.rs` (`registration`, ~2873-2884).
+- Upstream: pre-existing in the port; not in the S7 scope of RW-19b (design A95 RW-19b-S7-design.md, Q4).
+- Fix: read the table under the session lock or move the read to the session thread; regression test fails before, passes after.
+- Medium · GR, G0, GS, RW-19b cell tests · n · sonnet · S
+- Status: open (A95, D-19050); wave 3, OWNER D-19050.
+
+### BUG-92 after a `tr_torrentStart` that frees the torrent, rpcimpl.rs:433 and session.rs:5174 pass the freed pointer to client callbacks (A95 S7 design Q6, D-19050)
+- What: in `start_torrents` (`crates/libtransmission/src/rpcimpl.rs:431-433`) and in `on_queue_timer` (`crates/libtransmission/src/session.rs:5161-5174`), a completeness callback that removes the torrent during the start leaves the caller holding a freed pointer, which then goes to the STARTED `rpcNotify` (rpcimpl.rs:433) or to the queue-start client callback (session.rs:5166-5174).
+- Upstream same: rpcimpl.cc:358/:377 and session.cc:723-729 pass the same freed pointer. UPSTREAM_BUGS row to be decided in S7d.
+- Fix (S7d, sec. 2.3 of the design): re-find the torrent by id after the start (`find_live_torrent` in rpcimpl; `torrents_.get(id)` per id in `on_queue_timer`, null means `continue`). 0 extra unsafe. Behaviour change: a client gets no STARTED notify or queue-start callback for a torrent its own completeness callback removed during the start.
+- Tests: B92a and B92b in `bug86_regress.rs`, run under container ASan.
+- Status: fixed in RW-19b S7d (A95); regression tests B92a/B92b under container ASan; UPSTREAM_BUGS row if upstream has the same (to be decided in S7d). OWNER D-19050.
