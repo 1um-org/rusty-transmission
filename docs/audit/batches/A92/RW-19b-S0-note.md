@@ -50,7 +50,7 @@ the uncommitted hook, so not `git checkout`); `git status` after each run shows 
 | M26a | `Cache::read`: `flush_range` call removed | G26b :1527 | bytes [0 x8, 5A x8], `len()` 1 |
 
 Every kill reason is the one the design states (sec. 4). No golden needed a fix. (The log's G26b line is 1522: it was
-recorded before `cargo fmt` re-wrapped two statements above the assert; the assert is :1527 in this commit.)
+recorded before `cargo fmt` re-wrapped two statements above the assert; the assert is :1527 in this commit.) The M32a run's Miri-setter line 1567 is :1573 here (same fmt shift); its message is lost in interleaved output; that kill is supplementary, G32a :1279 is the design's.
 
 ## Miri (base)
 `MIRI_ONLY=rw19b_miri scripts/miri.sh rw18_regress` (Linux dev container, nightly miri ac8310ba64 2026-11-09,

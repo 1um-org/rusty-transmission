@@ -1363,8 +1363,9 @@ fn rw19b_session_set_alt_schedule_order() {
         m.insert_or_assign(TR_KEY_alt_speed_time_end, 0i64);
         m.insert_or_assign(TR_KEY_alt_speed_enabled, false);
     });
-    let (sp, np) = (fx.session as usize, &next as *const tr_variant as usize);
-    // SAFETY: the live session, on its thread (setSettings' contract); `next` outlives the wait below
+    let sp = fx.session as usize;
+    let np = Box::leak(Box::new(next)) as *const tr_variant as usize;
+    // SAFETY: the live session, on its thread (setSettings' contract); `next` is leaked, so it outlives the closure
     let got = rw19_on_session(fx.session, move || unsafe {
         let s = sp as *mut tr_session;
         rw19b_alt_install(s, rec);
@@ -1378,7 +1379,6 @@ fn rw19b_session_set_alt_schedule_order() {
         Some(vec![(true, false, true), (true, false, true)]),
         "scheduler apply first (false -> true), then the forced LoadSettings emit of the new flag"
     );
-    drop(next);
     rw19_stop(fx, saved);
 }
 
