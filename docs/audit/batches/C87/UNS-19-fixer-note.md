@@ -19,7 +19,7 @@ No removal in C87: daemon.rs has nothing left that UNS-19 alone can remove.
 - `tr_sessionSet/ReloadBlocklists/GetConfigDir/ConfigDirIsContended/SetRPCCallback/LoadTorrents` wrappers and the `SessionRef::as_ref` deref: the libtransmission functions are `unsafe fn` over raw pointers (session.rs, not this cell); home RW-17.
 - `run_in_session_thread` use in `raw_speed_on_session_thread`: unsafe fn in session.rs, RW-17.
 - `on_rpc_callback` deref of the StopHandle user data (daemon.rs:637-639): RW-17 (`tr_sessionSetRPCCallback` is session C API; callback as an owned closure), not RW-31d.
-- libevent sites: daemon.rs 118, 126, 133, 143-144, 633, 885, 894 and daemon_posix.rs 135-136, 184, 189: RW-31f (status line added to its entry).
+- libevent sites: daemon.rs 118, 126, 133, 143-145, 633, 885, 894 and daemon_posix.rs 135-136, 184, 189: RW-31f (status line added to its entry).
 
 ## Tests
 No test changed, none removed. `cargo test -p daemon`: 23 passed (lib 7, bug50b_writers 2, rw25_daemon 7, rw31e_daemon 5, uns19_daemon 2). `cargo fmt --all --check` ok, `cargo clippy -p daemon --tests` 0 warnings, devcheck 0 findings. No DEVIATIONS anchor moved.
