@@ -376,7 +376,7 @@ TEST_F!(WebUtilsTest, urlQueryEntries, |this| {
 //|     auto parsed = tr_url_parsed_t{};
 let mut parsed = tr_url_parsed_t::new();
 //|     parsed.query = "a=1&b=two&c=si&d_has_no_val&e=&f&g=gee"sv;
-parsed.query = sv!("a=1&b=two&c=si&d_has_no_val&e=&f&g=gee") as *const [u8];
+parsed.query = sv!("a=1&b=two&c=si&d_has_no_val&e=&f&g=gee");
 //|
 //|     auto const keyvals = parsed.query_entries();
 let keyvals = parsed.query_entries();

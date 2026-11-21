@@ -72,45 +72,23 @@ use crate::tr_macros::*;
 // [no-equivalent: declaration; definition in source section]
 //| };
 // [deviation: web_utils.100]
-/// Reads a stored view of a tr_url_parsed_t field.
-fn view<'a>(p: *const [u8]) -> &'a [u8] {
-    // SAFETY: every field of a tr_url_parsed_t is either the empty slice or a view into the url buffer (or a literal) that the caller of tr_urlParse keeps alive for as long as it uses the parsed object, as upstream's string_views require.
-    unsafe { &*p }
-}
-
-// [gap: stored string_view; the fields are views into the caller's url buffer, kept as raw slice pointers]
-#[derive(Clone, Copy, Debug)]
-pub struct tr_url_parsed_t {
-    pub scheme: *const [u8],
-    pub authority: *const [u8],
-    pub host: *const [u8],
-    pub host_wo_brackets: *const [u8],
-    pub sitename: *const [u8],
-    pub path: *const [u8],
-    pub query: *const [u8],
-    pub fragment: *const [u8],
-    pub full: *const [u8],
+// [gap: stored string_view; the fields are views into the caller's url buffer (or a literal), borrowed for 'a]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct tr_url_parsed_t<'a> {
+    pub scheme: &'a [u8],
+    pub authority: &'a [u8],
+    pub host: &'a [u8],
+    pub host_wo_brackets: &'a [u8],
+    pub sitename: &'a [u8],
+    pub path: &'a [u8],
+    pub query: &'a [u8],
+    pub fragment: &'a [u8],
+    pub full: &'a [u8],
     pub port: u16,
 }
-impl tr_url_parsed_t {
+impl tr_url_parsed_t<'static> {
     pub fn new() -> Self {
-        Self {
-            scheme: &[] as &[u8] as *const [u8],
-            authority: &[] as &[u8] as *const [u8],
-            host: &[] as &[u8] as *const [u8],
-            host_wo_brackets: &[] as &[u8] as *const [u8],
-            sitename: &[] as &[u8] as *const [u8],
-            path: &[] as &[u8] as *const [u8],
-            query: &[] as &[u8] as *const [u8],
-            fragment: &[] as &[u8] as *const [u8],
-            full: &[] as &[u8] as *const [u8],
-            port: 0,
-        }
-    }
-}
-impl Default for tr_url_parsed_t {
-    fn default() -> Self {
-        Self::new()
+        Self::default()
     }
 }
 //|
@@ -733,14 +711,14 @@ fn getHostWoBrackets(mut host: &[u8]) -> &[u8] {
 //|
 //| std::optional<tr_url_parsed_t> tr_urlParse(std::string_view url)
 //| {
-pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
+pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t<'_>> {
 //|     url = tr_strv_strip(url);
     url = tr_strv_strip(url);
 //|
 //|     auto parsed = tr_url_parsed_t{};
-    let mut parsed = tr_url_parsed_t::new();
+    let mut parsed = tr_url_parsed_t::default();
 //|     parsed.full = url;
-    parsed.full = url as *const [u8];
+    parsed.full = url;
 //|
 //|     // So many magnet links are malformed, e.g. not escaping text
 //|     // in the display name, that we're better off handling magnets
@@ -749,9 +727,9 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|     {
     { let MagnetStart = sv!("magnet:?"); if tr_strv_starts_with__2(url, MagnetStart) {
 //|         parsed.scheme = "magnet"sv;
-        parsed.scheme = sv!("magnet") as *const [u8];
+        parsed.scheme = sv!("magnet");
 //|         parsed.query = url.substr(std::size(MagnetStart));
-        parsed.query = &url[MagnetStart.len()..] as *const [u8];
+        parsed.query = &url[MagnetStart.len()..];
 //|         return parsed;
         return Some(parsed);
 //|     }
@@ -767,11 +745,11 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|
 //|     // scheme
 //|     parsed.scheme = tr_strv_sep(&url, ':');
-    parsed.scheme = tr_strv_sep__3(&mut url, b':') as *const [u8];
+    parsed.scheme = tr_strv_sep__3(&mut url, b':');
 //|     if (std::empty(parsed.scheme))
 //|     {
 // [deviation: web_utils.003]
-    if view(parsed.scheme).is_empty() {
+    if parsed.scheme.is_empty() {
 //|         return std::nullopt;
         return None;
 //|     }
@@ -789,7 +767,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|         auto pos = url.find_first_of("/?#");
         let mut pos = shim::sv_find_first_of(url, b"/?#");
 //|         parsed.authority = url.substr(0, pos);
-        parsed.authority = &url[0..std::cmp::min(pos, url.len())] as *const [u8];
+        parsed.authority = &url[0..std::cmp::min(pos, url.len())];
 //|         url = pos == std::string_view::npos ? ""sv : url.substr(pos);
         url = if pos == usize::MAX { sv!("") } else { &url[pos..] };
 //|
@@ -798,7 +776,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|         // within square brackets ("[" and "]").  This is the only place where
 //|         // square bracket characters are allowed in the URI syntax.
 //|         auto remain = parsed.authority;
-        let mut remain: &[u8] = view(parsed.authority);
+        let mut remain: &[u8] = parsed.authority;
 //|         if (tr_strv_starts_with(remain, '['))
 //|         {
         if tr_strv_starts_with(remain, b'[') {
@@ -812,7 +790,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|             }
             }
 //|             parsed.host = remain.substr(0, pos + 1);
-            parsed.host = &remain[..=pos] as *const [u8];
+            parsed.host = &remain[..=pos];
 //|             remain.remove_prefix(pos + 1);
             remain = &remain[pos + 1..];
 //|         }
@@ -822,7 +800,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|         {
         } else if remain.iter().filter(|e| **e == b':').count() > 1 {
 //|             parsed.host = remain;
-            parsed.host = remain as *const [u8];
+            parsed.host = remain;
 //|             remain = ""sv;
             remain = sv!("");
 //|         }
@@ -832,10 +810,10 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|             pos = remain.find(':');
             pos = shim::sv_find(remain, &b':');
 //|             parsed.host = remain.substr(0, pos);
-            parsed.host = &remain[0..std::cmp::min(pos, remain.len())] as *const [u8];
+            parsed.host = &remain[0..std::cmp::min(pos, remain.len())];
 //|             remain.remove_prefix(std::size(parsed.host));
 // [deviation: web_utils.004]
-            remain = &remain[view(parsed.host).len()..];
+            remain = &remain[parsed.host.len()..];
 //|         }
         }
 //|
@@ -843,7 +821,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|         {
         if remain.is_empty() {
 //|             auto const port = getPortForScheme(parsed.scheme);
-            let port = getPortForScheme(view(parsed.scheme));
+            let port = getPortForScheme(parsed.scheme);
 //|             if (!port)
 //|             {
             if port.is_none() {
@@ -880,9 +858,9 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
         }
 //|
 //|         parsed.host_wo_brackets = getHostWoBrackets(parsed.host);
-        parsed.host_wo_brackets = getHostWoBrackets(view(parsed.host)) as *const [u8];
+        parsed.host_wo_brackets = getHostWoBrackets(parsed.host);
 //|         parsed.sitename = getSiteName(parsed.host);
-        parsed.sitename = getSiteName(view(parsed.host)) as *const [u8];
+        parsed.sitename = getSiteName(parsed.host);
 //|     }
     } }
 //|
@@ -891,7 +869,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|     auto pos = url.find_first_of("?#");
     let mut pos = shim::sv_find_first_of(url, b"?#");
 //|     parsed.path = url.substr(0, pos);
-    parsed.path = &url[0..std::cmp::min(pos, url.len())] as *const [u8];
+    parsed.path = &url[0..std::cmp::min(pos, url.len())];
 //|     url = pos == std::string_view::npos ? ""sv : url.substr(pos);
     url = if pos == usize::MAX { sv!("") } else { &url[pos..] };
 //|
@@ -904,7 +882,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|         pos = url.find('#');
         pos = shim::sv_find(url, &b'#');
 //|         parsed.query = url.substr(0, pos);
-        parsed.query = &url[0..std::cmp::min(pos, url.len())] as *const [u8];
+        parsed.query = &url[0..std::cmp::min(pos, url.len())];
 //|         url = pos == std::string_view::npos ? ""sv : url.substr(pos);
         url = if pos == usize::MAX { sv!("") } else { &url[pos..] };
 //|     }
@@ -915,7 +893,7 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|     {
     if tr_strv_starts_with(url, b'#') {
 //|         parsed.fragment = url.substr(1);
-        parsed.fragment = &url[1..] as *const [u8];
+        parsed.fragment = &url[1..];
 //|     }
     }
 //|
@@ -926,11 +904,11 @@ pub fn tr_urlParse(mut url: &[u8]) -> Option<tr_url_parsed_t> {
 //|
 //| std::optional<tr_url_parsed_t> tr_urlParseTracker(std::string_view url)
 //| {
-pub fn tr_urlParseTracker(url: &[u8]) -> Option<tr_url_parsed_t> {
+pub fn tr_urlParseTracker(url: &[u8]) -> Option<tr_url_parsed_t<'_>> {
 //|     auto const parsed = tr_urlParse(url);
     let parsed = tr_urlParse(url);
 //|     return parsed && tr_isValidTrackerScheme(parsed->scheme) ? parsed : std::nullopt;
-    return if parsed.as_ref().is_some_and(|p| tr_isValidTrackerScheme(view(p.scheme))) { parsed } else { None };
+    return if parsed.as_ref().is_some_and(|p| tr_isValidTrackerScheme(p.scheme)) { parsed } else { None };
 //| }
 }
 //|
@@ -950,7 +928,7 @@ pub fn tr_urlIsValid(url: &[u8]) -> bool {
 //|     auto const parsed = tr_urlParse(url);
     let parsed = tr_urlParse(url);
 //|     return parsed && std::find(std::begin(Schemes), std::end(Schemes), parsed->scheme) != std::end(Schemes);
-    return parsed.as_ref().is_some_and(|p| Schemes.contains(&view(p.scheme)));
+    return parsed.as_ref().is_some_and(|p| Schemes.contains(&p.scheme));
 //| }
 }
 //|
@@ -962,7 +940,7 @@ pub fn tr_urlTrackerLogName(url: &[u8]) -> Vec<u8> {
     { let parsed = tr_urlParse(url); if parsed.is_some() {
 //|         return fmt::format("{:s}://{:s}:{:d}", parsed->scheme, parsed->host, parsed->port);
 // [deviation: web_utils.002]
-        return bformat!("{}://{}:{}", B(view(parsed.as_ref().unwrap().scheme)), B(view(parsed.as_ref().unwrap().host)), parsed.as_ref().unwrap().port);
+        return bformat!("{}://{}:{}", B(parsed.as_ref().unwrap().scheme), B(parsed.as_ref().unwrap().host), parsed.as_ref().unwrap().port);
 //|     }
     } }
 //|
@@ -974,29 +952,29 @@ pub fn tr_urlTrackerLogName(url: &[u8]) -> Vec<u8> {
 //|
 //| std::vector<std::pair<std::string_view, std::string_view>> tr_url_parsed_t::query_entries() const
 //| {
-impl tr_url_parsed_t {
-/// Safe views of the stored fields, borrowed for as long as `self` is (the fields are views into the url buffer the caller of tr_urlParse keeps alive while using the parsed object, as with query_entries()).
-pub fn scheme_bytes(&self) -> &[u8] {
-    view(self.scheme)
+impl<'a> tr_url_parsed_t<'a> {
+/// The stored views (borrowed from the url buffer the object was parsed from).
+pub fn scheme_bytes(&self) -> &'a [u8] {
+    self.scheme
 }
-pub fn host_bytes(&self) -> &[u8] {
-    view(self.host)
+pub fn host_bytes(&self) -> &'a [u8] {
+    self.host
 }
-pub fn sitename_bytes(&self) -> &[u8] {
-    view(self.sitename)
+pub fn sitename_bytes(&self) -> &'a [u8] {
+    self.sitename
 }
-pub fn path_bytes(&self) -> &[u8] {
-    view(self.path)
+pub fn path_bytes(&self) -> &'a [u8] {
+    self.path
 }
-pub fn query_bytes(&self) -> &[u8] {
-    view(self.query)
+pub fn query_bytes(&self) -> &'a [u8] {
+    self.query
 }
-pub fn fragment_bytes(&self) -> &[u8] {
-    view(self.fragment)
+pub fn fragment_bytes(&self) -> &'a [u8] {
+    self.fragment
 }
 pub fn query_entries(&self) -> Vec<(&[u8], &[u8])> {
 //|     auto tmp = query;
-    let mut tmp: &[u8] = view(self.query);
+    let mut tmp: &[u8] = self.query;
 //|     auto ret = std::vector<std::pair<std::string_view, std::string_view>>{};
     let mut ret: Vec<(&[u8], &[u8])> = Vec::new();
 //|     ret.reserve(std::count(std::begin(tmp), std::end(tmp), '&') + 1U);

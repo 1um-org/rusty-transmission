@@ -16,8 +16,7 @@ fn scratch_dir(tag: &str) -> std::path::PathBuf {
 
 fn sitename_of(url: &[u8]) -> Vec<u8> {
     let parsed = tr_urlParseTracker(url).expect("tracker url parses");
-    // SAFETY: sitename points into `parsed`/`url`, both alive here.
-    unsafe { &*parsed.sitename }.to_vec()
+    parsed.sitename.to_vec()
 }
 
 // UB-makemeta-001: a file that is shorter on disk than when the builder scanned it made the checksum

@@ -744,7 +744,7 @@ impl tr_web {
         // session lock; is_idle takes the queue lock under it)
         let med = shared.mediator.get();
         let (proxy_url, bind_v4, bind_v6) = (med.proxyUrl(), med.bind_address_V4(), med.bind_address_V6());
-        let parsed = tr_urlParse(&options.url);
+        let host = tr_urlParse(&options.url).map(|parsed| parsed.host.to_vec());
 
         let mut st = shared.lock();
         if shared.deadline_exists() {
@@ -752,7 +752,7 @@ impl tr_web {
             return;
         }
         let tr_web__FetchOptions { url, done_func, cookies, range, speed_limit_tag, sndbuf, rcvbuf, timeout_secs, on_data_received, ip_proto } = options;
-        let Some(parsed) = parsed else {
+        let Some(host) = host else {
             // [deviation: web.610]
             // BUG-40 (NW-B2): a URL that does not parse can never be driven by libcurl; it completes at once with status 0
             // and did_connect false, outside the lock (the done function may call fetch)
@@ -762,8 +762,6 @@ impl tr_web {
             }
             return;
         };
-        // SAFETY: the host view points into `url`, which is alive here (parsed from it above).
-        let host = unsafe { &*parsed.host }.to_vec();
         st.queued.push_back(Task {
             url,
             host,

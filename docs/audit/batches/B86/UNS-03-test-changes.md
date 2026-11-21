@@ -26,3 +26,12 @@ modules, the only code that follows the output API): `web_utils::uns03_percent_e
 No existing test line changed. The cfg(test) seams follow the API: `web_utils::uns03_percent_encode*` call the safe
 `tr_urlPercentEncode*` with `&mut Vec<u8>` / `&mut tr_urlbuf` (their 2 unsafe blocks are gone), `webseed::uns03_make_url`
 passes `&mut url`. The golden modules are unchanged.
+
+## S3 (tr_url_parsed_t<'a>)
+- crates/libtransmission/src/tests/web_utils_test.rs `urlQueryEntries` :379
+  `parsed.query = sv!("a=1&b=two&c=si&d_has_no_val&e=&f&g=gee") as *const [u8];` -> `parsed.query = sv!("a=1&b=two&c=si&d_has_no_val&e=&f&g=gee");`.
+  Reason: the field is a borrowed slice now (closer to the C++ `parsed.query = "..."sv;`). Same expectations.
+- crates/libtransmission/src/tests/p6_ue_regress.rs sitename helper :19-20: the SAFETY comment line is deleted and
+  `unsafe { &*parsed.sitename }.to_vec()` -> `parsed.sitename.to_vec()`. Reason: the field is a borrowed slice. Same expectations.
+- tests/announce_list_test.rs, tests/rs07b_sitename_golden.rs, announcer_udp.rs, rpcimpl.rs: no change (url_view is the
+  identity over `&[u8]`; `&[u8]` coerces to the `*const [u8]` parameter of rpcimpl's parsed_view_in).

@@ -104,7 +104,7 @@ impl tr_announce_list__tracker_info {
 pub struct tr_announce_list__tracker_info {
     pub announce: tr_interned_string,
     pub scrape: tr_interned_string,
-    pub announce_parsed: tr_url_parsed_t,
+    pub announce_parsed: tr_url_parsed_t<'static>,
     pub tier: tr_tracker_tier_t,
     pub id: tr_tracker_id_t,
 }
@@ -453,7 +453,7 @@ impl tr_announce_list {
 //|     auto const announce_interned = tr_interned_string{ announce_url };
         let announce_interned = tr_interned_string::new__3(announce_url);
 //|     auto const parsed = tr_urlParseTracker(announce_interned.sv());
-        let parsed = tr_urlParseTracker(announce_interned.sv());
+        let parsed = tr_urlParseTracker(announce_interned.sv_static());
 //|     if (!parsed)
 //|     {
         if !parsed.is_some() {
@@ -632,7 +632,7 @@ impl tr_announce_list {
 //| tr_tracker_tier_t tr_announce_list::get_tier(tr_tracker_tier_t tier, tr_url_parsed_t const& announce) const
 //| {
 impl tr_announce_list {
-    fn get_tier(&self, tier: tr_tracker_tier_t, announce: &tr_url_parsed_t) -> tr_tracker_tier_t {
+    fn get_tier(&self, tier: tr_tracker_tier_t, announce: &tr_url_parsed_t<'_>) -> tr_tracker_tier_t {
 //|     auto const is_sibling = [&announce](auto const& tracker)
 //|     {
         let is_sibling = |tracker: &tr_announce_list__tracker_info| {
@@ -667,7 +667,7 @@ impl tr_announce_list {
 //| bool tr_announce_list::can_add(tr_url_parsed_t const& announce) const noexcept
 //| {
 impl tr_announce_list {
-    fn can_add(&self, announce: &tr_url_parsed_t) -> bool {
+    fn can_add(&self, announce: &tr_url_parsed_t<'_>) -> bool {
 //|     // looking at components instead of the full original URL lets
 //|     // us weed out implicit-vs-explicit port duplicates e.g.
 //|     // "http://tracker/announce" + "http://tracker:80/announce"
@@ -940,10 +940,10 @@ mod bug24_tests {
     }
 }
 
-/// UNS-10: the one place that reads a stored view of a `tr_url_parsed_t` field (the fields are raw slice pointers into the caller's URL buffer); concentrated, not removed.
-pub(crate) fn url_view<'a>(p: *const [u8]) -> &'a [u8] {
-    // SAFETY: every field of a tr_url_parsed_t is the empty slice or a view into the URL buffer that the caller of tr_urlParse keeps alive while it uses the parsed object, as upstream's string_views require
-    unsafe { &*p }
+/// UNS-10 / UNS-03: a stored view of a `tr_url_parsed_t` field; the fields are borrowed slices now, so this is the identity
+/// (kept so its callers read as before).
+pub(crate) fn url_view(p: &[u8]) -> &[u8] {
+    p
 }
 
 /// B65 RS-07 golden tests: pin the behaviour of the URL validation prelude, the sibling/same-URL checks, the scrape URL derivation and the `parse` line handling, so that the simplifications of this module keep it.

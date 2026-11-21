@@ -396,8 +396,7 @@ impl tr_webseed_impl {
     fn display_name(&self) -> Vec<u8> {
         if let Some(parsed) = tr_urlParse(&self.base_url) {
             // [deviation: webseed.001]
-            // SAFETY: parsed.host points into base_url, which outlives this call, as upstream
-            let host: &[u8] = unsafe { &*parsed.host };
+            let host: &[u8] = parsed.host;
             return bformat!("{}:{}", shim::B(host), parsed.port);
         }
         self.base_url.clone()

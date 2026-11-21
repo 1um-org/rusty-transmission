@@ -534,8 +534,7 @@ impl tr_magnet_metainfo {
         let parsed = tr_urlParse(magnet_link);
 //|     if (!parsed || parsed->scheme != "magnet"sv)
 //|     {
-        // SAFETY: scheme points into magnet_link, which outlives this call, as upstream assumes.
-        if parsed.is_none() || unsafe { &*parsed.as_ref().unwrap().scheme } != sv!("magnet") {
+        if parsed.is_none() || parsed.as_ref().unwrap().scheme != sv!("magnet") {
 //|         if (error != nullptr)
 //|         {
             if let Some(error) = error.as_deref_mut() {

@@ -1291,7 +1291,7 @@ impl tr_tracker {
 #[repr(C)]
 pub struct tr_tracker {
     pub announce_url: tr_interned_string,
-    pub announce_parsed: tr_url_parsed_t,
+    pub announce_parsed: tr_url_parsed_t<'static>,
     /// UNS-10: the scrape URL, the key of the announcer's `scrape_info_` map (None when the tracker has no scrape URL)
     pub scrape_info: Option<tr_interned_string>,
     pub tracker_id: Vec<u8>,
@@ -1528,9 +1528,8 @@ let tor_name: &[u8] = self.torrent().name();
 //|             fmt::format("{:s} at {:s}:{:d}", tor->name(), tracker->announce_parsed.host, tracker->announce_parsed.port) :
 //|             fmt::format("{:s} at ?", tor->name());
 return if let Some(tracker) = tracker {
-let announce_parsed: &tr_url_parsed_t = &tracker.announce_parsed;
-// SAFETY: the host string of the tracker's parsed URL is live while the tracker is, as upstream requires
-let host: &[u8] = unsafe { &*announce_parsed.host };
+let announce_parsed: &tr_url_parsed_t<'static> = &tracker.announce_parsed;
+let host: &[u8] = announce_parsed.host;
 // [deviation: announcer.100]
 bformat!("{} at {}:{}", shim::B(tor_name), shim::B(host), announce_parsed.port)
 } else {
@@ -2992,8 +2991,7 @@ current_tracker.consecutive_failures = current_tracker.consecutive_failures.wrap
 //|                 current_tracker->announce_parsed.authority,
 //|                 errmsg,
 //|                 current_tracker->getRetryInterval()));
-// SAFETY: authority points into the tracker's interned announce URL, which lives as long as the tracker, as upstream requires
-let authority: &[u8] = unsafe { &*current_tracker.announce_parsed.authority };
+let authority: &[u8] = current_tracker.announce_parsed.authority;
 let retry_interval: i64 = current_tracker.getRetryInterval();
 // [deviation: announcer.200]
 // [upstream-bug: UB-announcer-200]
@@ -3739,10 +3737,8 @@ fn saturate_count(v: i64) -> i32 {
 pub fn trackerView(tor: &tr_torrent, tier_index: usize, tier: &tr_tier, tracker: &tr_tracker) -> tr_tracker_view {
 //|     auto const& announce = tracker.announce_parsed;
 let announce = &tracker.announce_parsed;
-// SAFETY: host and sitename point into the tracker's interned announce URL, which lives as long as the tracker, as upstream requires
-let host: &[u8] = unsafe { &*announce.host };
-// SAFETY: sitename points into the tracker's interned announce URL, which lives as long as the tracker, as upstream requires
-let sitename: &[u8] = unsafe { &*announce.sitename };
+let host: &[u8] = announce.host;
+let sitename: &[u8] = announce.sitename;
 //|     auto const now = tr_time();
 let now = tr_time();
 //|     auto view = tr_tracker_view{};
