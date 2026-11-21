@@ -4099,7 +4099,8 @@ mod handshake_helpers {
 //|     std::shared_ptr<tr_peer_info> peer_info,
 //|     tr_peer_id_t peer_id)
 //| {
-pub fn create_bit_torrent_peer(tor: &mut tr_torrent,
+// [deviation: peer_mgr.685] RW-19b S7a (16-C3): the torrent comes as `&tr_torrent` (upstream `tr_torrent&`): the peer reads it only while it is built, and keeps the table's pointer (tr_peerMsgsImpl::new), so no `&mut` of the torrent is protected across the build.
+pub fn create_bit_torrent_peer(tor: &tr_torrent,
 //|     TR_ASSERT(peer_info);
 io: shim::SharedPtr<tr_peerIo>, peer_info: PeerInfoPtr, peer_id: tr_peer_id_t) {
 //|     TR_ASSERT(tor.swarm != nullptr);
@@ -4295,7 +4296,7 @@ pub unsafe fn on_handshake_done(manager: *mut tr_peerMgr, result: &tr_handshake_
     unsafe { (*result.io.get()).set_bandwidth(Some((*(*swarm).tor).bandwidth__2())); }
 //|     create_bit_torrent_peer(*swarm->tor, result.io, std::move(info), result.peer_id.value_or(tr_peer_id_t{}));
     // SAFETY: swarm->tor is the live torrent of the swarm, as upstream requires
-    create_bit_torrent_peer(unsafe { &mut *(*swarm).tor }, result.io.clone(), info, result.peer_id.unwrap_or_default());
+    create_bit_torrent_peer(unsafe { &*(*swarm).tor }, result.io.clone(), info, result.peer_id.unwrap_or_default());
 //|
 //|     return true;
     return true;

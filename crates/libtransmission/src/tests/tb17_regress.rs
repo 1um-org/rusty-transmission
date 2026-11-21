@@ -146,7 +146,13 @@ TEST_F!(
         on_session(session, move || unsafe {
             let tor = addr as *mut tr_torrent;
             tr_torrentVerify(tor);
-            (*tor).set_location_in_session_thread(&newdir, true, None);
+            tr_torrent::set_location_in_session_thread(
+                (*tor).session,
+                (*tor).id(),
+                &newdir,
+                true,
+                None,
+            );
         });
 
         EXPECT_TRUE!(waitFor(

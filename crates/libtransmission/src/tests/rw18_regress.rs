@@ -2168,3 +2168,181 @@ fn rw19b_metainfo_completion_order() {
     );
     rw19_stop(fx, saved);
 }
+
+// --- RW-19b S7a goldens (design RW-19b-S7-design.md r3 sec. 5: G24a, G24k, G24h). Appended (D-697: no line above
+// changed). One session-thread closure each (one `unsafe` block), snapshot returned, asserts on the test thread; own
+// static counters; every session callback set in the closure is reset there; a removed torrent is only looked up by id.
+use super::test_fixtures::{torr, torr_mut};
+
+// A two-file torrent `name` (files a and b, 16 KiB each, one zero piece each) whose data is written before the add:
+// `corrupt_a` writes file a with ones (piece 0 fails the verify: TR_LEECH, file b complete), else both files hold zeros
+// (TR_SEED). The mtimes are moved one hour ahead so the add verifies the data (as test_fixtures.014, BUG-63). Returns the
+// torrent once the verify on add has finished (paused, stopped, piece 1 checked).
+fn rw19b_s7_torrent(fx: &Fx, name: &str, corrupt_a: bool) -> *mut tr_torrent {
+    let zero_block_sha1: [u8; 20] = [
+        0x89, 0x72, 0x56, 0xb6, 0x70, 0x9e, 0x1a, 0x4d, 0xa9, 0xda, 0xba, 0x92, 0xb6, 0xbd, 0xe3,
+        0x9c, 0xcf, 0xcc, 0xd8, 0xc1,
+    ];
+    let dir = std::path::Path::new(&fx.dir).join(name);
+    std::fs::create_dir_all(&dir).unwrap();
+    let later = std::time::SystemTime::now() + Duration::from_secs(3600);
+    for (f, byte) in [("a", u8::from(corrupt_a)), ("b", 0u8)] {
+        let p = dir.join(f);
+        std::fs::write(&p, vec![byte; 16384]).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&p)
+            .unwrap()
+            .set_modified(later)
+            .unwrap();
+    }
+    let mut benc: Vec<u8> = format!(
+        "d4:infod5:filesld6:lengthi16384e4:pathl1:aeed6:lengthi16384e4:pathl1:beee4:name{}:{}12:piece lengthi16384e6:pieces40:",
+        name.len(),
+        name
+    )
+    .into_bytes();
+    benc.extend_from_slice(&zero_block_sha1);
+    benc.extend_from_slice(&zero_block_sha1);
+    benc.extend_from_slice(b"ee");
+    let mut ctor = crate::torrent_ctor::tr_ctorNew(sess(fx));
+    let mut error = crate::error::tr_error::new();
+    assert!(
+        crate::torrent_ctor::tr_ctorSetMetainfo(
+            &mut ctor,
+            benc.as_ptr() as *const std::ffi::c_char,
+            benc.len(),
+            Some(&mut error)
+        ),
+        "metainfo rejected"
+    );
+    crate::torrent_ctor::tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+    let tor: *mut tr_torrent = crate::torrent::tr_torrentNew(Some(&mut ctor), None);
+    crate::torrent_ctor::tr_ctorFree(ctor);
+    assert!(!tor.is_null(), "torrent not created");
+    let (t, session) = (tor as usize, fx.session as usize);
+    let verified = rw19_poll(|| {
+        rw19_on_session(session as *mut tr_session, move || {
+            let tor = torr(t as *const tr_torrent);
+            tor.activity() == TR_STATUS_STOPPED && tor.has_piece(1)
+        }) == Some(true)
+    });
+    assert!(verified, "the verify on add did not finish");
+    tor
+}
+
+// G24a: tr_torrentStart on the session thread starts inline: `date_started_` (set only in start_in_session_thread) is 0
+// before the call and set on return. Snapshot (before == 0, after != 0).
+// Kills: M24a base (`start`: run_for_torrent -> queue_session_thread), M24b at S7a (the same in `start_by_id`): (true, false).
+#[test]
+fn rw19b_start_on_session_thread_is_inline() {
+    let (fx, _g, saved) = rw19_start("rw19b-g24a");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g24a", false);
+    let t = tor as usize;
+    // SAFETY: t is the live torrent (owned by the session); the call and the reads run on the session thread, and every
+    // `(*t)` / `&mut *t` reborrow ends with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let t = t as *mut tr_torrent;
+        let before = (*t).date_started_;
+        crate::torrent::tr_torrentStart(&mut *t);
+        (before == 0, (*t).date_started_ != 0)
+    });
+    assert_eq!(got, Some((true, true)), "started on return");
+    rw19_stop(fx, saved);
+}
+
+static RW19B_G24K_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g24k_completeness(
+    tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G24K_HITS.fetch_add(1, Ordering::SeqCst);
+    // tr_torrentRemove runs inline on the session thread and frees the torrent before it returns
+    crate::torrent::tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+}
+
+// G24k: a start whose completeness callback removes (frees) the torrent: start_in_session_thread returns at the BUG-86
+// gone check and nothing reads or writes the torrent afterwards. Complete stopped torrent, `completeness_` forced to
+// TR_LEECH (as bug86_regress.rs), a counting and removing completeness callback. Snapshot (hits, gone) = (1, true).
+// Kills: M24k (the gone-return in start_in_session_thread removed: its tail writes freed memory; ASan
+// heap-use-after-free).
+#[test]
+fn rw19b_start_completeness_callback_removes_torrent() {
+    let (fx, _g, saved) = rw19_start("rw19b-g24k");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g24k", false);
+    RW19B_G24K_HITS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement; after
+    // tr_torrentStart the torrent is only looked up by id (it may be freed)
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let id = (*t).id();
+        (*t).completeness_ = TR_LEECH;
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g24k_completeness),
+            std::ptr::null_mut(),
+        );
+        crate::torrent::tr_torrentStart(&mut *t);
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        (
+            RW19B_G24K_HITS.load(Ordering::SeqCst),
+            (*s).torrents_.get(id).is_null(),
+        )
+    });
+    assert_eq!(got, Some((1, true)), "one callback, torrent gone");
+    rw19_stop(fx, saved);
+}
+
+static RW19B_G24H_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g24h_completeness(
+    _tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G24H_HITS.fetch_add(1, Ordering::SeqCst);
+}
+
+// G24h: with complete-verify on, a running torrent whose wanted set becomes complete is verified and the recheck stops
+// there (upstream `tr_torrentVerify(this); return;`): the completeness callback does not run. Partial torrent (file a
+// corrupt), started in the closure, then file a set unwanted. Snapshot (verify_state_ != None, hits) = (true, 0).
+// Kills: M24h (the return after the verify removed; base `return None` in recheck_completeness_head_, S7a `break 'head
+// None` in recheck_completeness_queued): the callback runs, (true, 1).
+#[test]
+fn rw19b_complete_verify_breaks_head() {
+    let (fx, _g, saved) = rw19_start("rw19b-g24h");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g24h", true);
+    RW19B_G24H_HITS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        crate::torrent::tr_torrentStart(&mut *t);
+        let running = (*t).is_running();
+        tr_sessionSetCompleteVerifyEnabled(&mut *s, true);
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g24h_completeness),
+            std::ptr::null_mut(),
+        );
+        crate::torrent::tr_torrentSetFileDLs(&mut *t, &[0], false);
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        tr_sessionSetCompleteVerifyEnabled(&mut *s, false);
+        (
+            running,
+            (*t).verify_state_ != crate::torrent::tr_torrent__VerifyState::None,
+            RW19B_G24H_HITS.load(Ordering::SeqCst),
+        )
+    });
+    assert_eq!(
+        got,
+        Some((true, true, 0)),
+        "running, verify queued, no completeness callback"
+    );
+    rw19_stop(fx, saved);
+}

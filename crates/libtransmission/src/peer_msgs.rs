@@ -1105,7 +1105,20 @@ type ReadResult = (ReadState, usize);
 //|         void* callback_data)
 impl tr_peerMsgsImpl {
     // [deviation: peer_msgs.477] RW-15f item 6: the callback and its data come as one PeerSink
-    pub fn new(torrent_in: &mut tr_torrent, peer_info_in: PeerInfoPtr, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink, weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>) -> Self {
+    // [deviation: peer_msgs.479] RW-19b S7a (16-C3): the torrent comes as `&tr_torrent` (upstream `tr_torrent&`); `tor_` is the session table's pointer to it (its Box root, S5), looked up by id, not a pointer derived from the parameter, so the peer's later writes through `tor_` do not go through a shared (read-only) borrow.
+    pub fn new(torrent_in: &tr_torrent, peer_info_in: PeerInfoPtr, io_in: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink, weak_this: shim::WeakPtr<dyn tr_peerMsgs__virtual>) -> Self {
+//|         : tr_peerMsgs{ torrent_in,           std::move(peer_info_in), peer_id, io_in->is_encrypted(),
+//|                        io_in->is_incoming(), io_in->is_utp() }
+//|         , tor_{ torrent_in }
+        // SAFETY: io_in is the live peer io passed to this constructor; it is only read here and then moved into io_. The
+        // torrent's session is live and its table holds the torrent (registered) under its id; the read ends here.
+        let (base, tor_) = unsafe {
+            let io = &*io_in.get();
+            (
+                tr_peerMsgs::new(torrent_in, peer_info_in, peer_id, io.is_encrypted(), io.is_incoming(), io.is_utp()),
+                (*torrent_in.session).torrents_.get(torrent_in.id()),
+            )
+        };
         let this = Self {
             client_sent_ltep_handshake_: false,
             desired_request_count_: 0,
@@ -1121,15 +1134,8 @@ impl tr_peerMsgsImpl {
             incoming_: tr_incoming::new(),
             peer_reqq_: None,
             pex_timer_: None,
-//|         : tr_peerMsgs{ torrent_in,           std::move(peer_info_in), peer_id, io_in->is_encrypted(),
-//|                        io_in->is_incoming(), io_in->is_utp() }
-            // SAFETY: io_in is the live peer io passed to this constructor; it is only read here and then moved into io_
-            base: unsafe {
-                let io = &*io_in.get();
-                tr_peerMsgs::new(torrent_in, peer_info_in, peer_id, io.is_encrypted(), io.is_incoming(), io.is_utp())
-            },
-//|         , tor_{ torrent_in }
-            tor_: &mut *torrent_in as *mut tr_torrent,
+            base,
+            tor_,
 //|         , io_{ std::move(io_in) }
             io_: io_in,
 //|         , have_{ torrent_in.piece_count() }
@@ -5061,7 +5067,8 @@ impl Drop for tr_peerMsgs {
 //|     void* callback_data)
 //| {
 impl dyn tr_peerMsgs__virtual {
-    pub fn create(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
+    // [deviation: peer_msgs.479] RW-19b S7a (16-C3): `&tr_torrent` along create / create_for_swarm / create_with_sink / tr_peerMsgsImpl::new
+    pub fn create(torrent: &tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, callback: tr_peer_callback_bt, callback_data: *mut c_void) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
 //|     return std::make_shared<tr_peerMsgsImpl>(torrent, std::move(peer_info), std::move(io), peer_id, callback, callback_data);
         // [deviation: peer_msgs.303]
         // RW-15f item 6: the body is create_with_sink (shared with create_for_swarm)
@@ -5070,11 +5077,11 @@ impl dyn tr_peerMsgs__virtual {
     }
     /// RW-15f item 6: `create` for a peer of `swarm` (a copy of the swarm's allocation root): its events go to
     /// `tr_swarm::peer_callback_bt` with that swarm (PeerSink::Swarm).
-    pub fn create_for_swarm(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, swarm: std::ptr::NonNull<crate::peer_mgr::tr_swarm>) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
+    pub fn create_for_swarm(torrent: &tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, swarm: std::ptr::NonNull<crate::peer_mgr::tr_swarm>) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
         Self::create_with_sink(torrent, peer_info, io, peer_id, PeerSink::Swarm(swarm))
     }
     /// RW-15f item 6: the body of `create` (moved here, for either sink), plus the tr_peerMsgsImpl ctor body (UNS-09b).
-    fn create_with_sink(torrent: &mut tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
+    fn create_with_sink(torrent: &tr_torrent, peer_info: PeerInfoPtr, io: shim::SharedPtr<tr_peerIo>, peer_id: tr_peer_id_t, sink: PeerSink) -> shim::SharedPtr<dyn tr_peerMsgs__virtual> {
         // weak_this is set while the object is built (`Arc::new_cyclic`, as peer_io.rs create; UNS-09b)
         let ret: shim::SharedPtr<dyn tr_peerMsgs__virtual> = shim::SharedPtr::from_box_cyclic(|weak_this| {
             let msgs = tr_peerMsgsImpl::new(torrent, peer_info, io, peer_id, sink, weak_this.clone());

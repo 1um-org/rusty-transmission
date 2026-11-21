@@ -4172,14 +4172,15 @@ return tr_sys_path_remove(filename, error);
 //|
 //| void freeTorrent(tr_torrent* tor)
 //| {
-pub fn freeTorrent(tor: Box<tr_torrent>) {
-// [deviation: torrent.591] BUG-13: the torrent is owned here. The doomed_ observers re-enter it by id through the session, so no `Box`/`&mut` may be live during the emit: the Box is released to a raw pointer now and rebuilt for the final drop.
-// RW-15a: the id is read while the Box is still owned (safe), which removes the unsafe read of it after the release
-let tor_id = tor.id();
-let tor: *mut tr_torrent = Box::into_raw(tor);
+// [deviation: torrent.591] BUG-13, RW-19b S7a (F18): the torrent is the raw `tor` (the session table's Box root since S5), rebuilt as a Box only for the final drop. The doomed_ observers re-enter it by id through the session, so no `Box`/`&mut` is live during the emit.
+/// # Safety
+/// `tor` must be a live torrent allocated by `Box` (the pointer the session table holds) with no reference to it live; it
+/// is freed before this returns, exactly once, so the caller does not use it afterwards. Session thread, as upstream.
+// SAFETY: the caller upholds the `# Safety` contract above
+pub unsafe fn freeTorrent(tor: *mut tr_torrent) {
 //|     auto const lock = tor->unique_lock();
-// SAFETY: tor is a live torrent, as upstream
-let lock = unsafe { tr_torrent::unique_lock(tor) };
+// SAFETY: tor is a live torrent (contract); the id read ends with the statement
+let (tor_id, lock) = unsafe { ((*tor).id(), tr_torrent::unique_lock(tor)) };
 //|
 //|     TR_ASSERT(!tor->is_running());
 // SAFETY: tor is a live torrent, as upstream
@@ -4239,16 +4240,24 @@ drop(unsafe { Box::from_raw(tor) });
 //| void tr_torrent::start(bool bypass_queue, std::optional<bool> has_any_local_data)
 //| {
 impl tr_torrent {
-    pub fn start(&mut self, bypass_queue: bool, has_any_local_data: Option<bool>) {
+    // [deviation: torrent.557] RW-19b S7a (form B): `start` goes by torrent id (session pointer and id). The torrent is looked up under the session lock `start` takes (a registered torrent is in the table from addTorrent to freeTorrent, so the lookup does not fail on any traced path), and no reference to it is live across `run_for_torrent`, which runs start_in_session_thread inline on the session thread, where a completeness callback may remove (free) it (BUG-86).
+    pub(crate) fn start_by_id(session: *mut tr_session, id: tr_torrent_id_t, bypass_queue: bool, has_any_local_data: Option<bool>) {
+    // SAFETY: session is the live session (as upstream's `session`); the table pointer is the live torrent's Box root (S5);
+    // every `(*tor)` / `&*tor` / `&mut *tor` reborrow ends with its statement, and none is live at `run_for_torrent`
+    unsafe {
 //|     using namespace start_stop_helpers;
 // [no-equivalent: using-directive]
 //|
 //|     auto const lock = unique_lock();
-let lock = self.session_lock();
+let lock = tr_session::unique_lock(session);
+let tor = (*session).torrents_.get(id);
+if tor.is_null() {
+    return;
+}
 //|
 //|     switch (activity())
 //|     {
-match self.activity() {
+match (*tor).activity() {
 //|     case TR_STATUS_SEED:
 //|     case TR_STATUS_DOWNLOAD:
 TR_STATUS_SEED | TR_STATUS_DOWNLOAD => {
@@ -4284,9 +4293,9 @@ return;
 TR_STATUS_STOPPED => {
 //|         if (!bypass_queue && torrentShouldQueue(this))
 //|         {
-if !bypass_queue && start_stop_helpers::torrentShouldQueue(self) {
+if !bypass_queue && start_stop_helpers::torrentShouldQueue(&*tor) {
 //|             set_is_queued();
-self.set_is_queued(true);
+(*tor).set_is_queued(true);
 //|             return;
 return;
 //|         }
@@ -4303,7 +4312,7 @@ _ => {}
 //|     /* don't allow the torrent to be started if the files disappeared */
 //|     if (set_local_error_if_files_disappeared(this, has_any_local_data))
 //|     {
-if set_local_error_if_files_disappeared(self, has_any_local_data) {
+if set_local_error_if_files_disappeared(&mut *tor, has_any_local_data) {
 //|         return;
 return;
 //|     }
@@ -4312,23 +4321,25 @@ return;
 //|     /* allow finished torrents to be resumed */
 //|     if (tr_torrentIsSeedRatioDone(this))
 //|     {
-if tr_torrentIsSeedRatioDone(self) {
+if tr_torrentIsSeedRatioDone(&*tor) {
 //|         tr_logAddInfoTor(this, _("Restarted manually -- disabling its seed ratio"));
-tr_logAddInfoTor!(self, __!(b"Restarted manually -- disabling its seed ratio").to_vec());
+tr_logAddInfoTor!((*tor), __!(b"Restarted manually -- disabling its seed ratio").to_vec());
 //|         set_seed_ratio_mode(TR_RATIOLIMIT_UNLIMITED);
-self.set_seed_ratio_mode(TR_RATIOLIMIT_UNLIMITED);
+(*tor).set_seed_ratio_mode(TR_RATIOLIMIT_UNLIMITED);
 //|     }
 }
 //|
 //|     is_running_ = true;
-self.is_running_ = true;
+(*tor).is_running_ = true;
 //|     set_dirty();
-self.set_dirty(true);
+(*tor).set_dirty(true);
 //|     session->run_in_session_thread([this]() { start_in_session_thread(); });
 // [deviation: torrent.582] re-resolved by id on the session thread
 // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
-run_for_torrent(self.session, self.id(), |this| unsafe { tr_torrent::start_in_session_thread(this) });
+run_for_torrent(session, id, |this| unsafe { tr_torrent::start_in_session_thread(this) });
+drop(lock);
 //| }
+    }
     }
 }
 //|
@@ -4599,7 +4610,7 @@ tor.set_dirty(true);
 tr_torrent::stop_by_id(session, id);
 //| }
 }
-// [deviation: torrent.557] RW-19 S4: `stop_by_id` is the session-thread step of tr_torrentStop (re-resolved by id, inline on the session thread); `stop_mut` is tr_torrentStop for the callers that hold `&mut self` (set_location_in_session_thread, tr_ioWrite; home RW-19b, items 24/28).
+// [deviation: torrent.557] RW-19 S4: `stop_by_id` is the session-thread step of tr_torrentStop (re-resolved by id, inline on the session thread); `stop_mut` is tr_torrentStop for the callers that hold `&mut self` (tr_ioWrite; home RW-19b, items 24/28; set_location_in_session_thread calls tr_torrentStop since RW-19b S7a).
 impl tr_torrent {
     pub(crate) fn stop_by_id(session: *mut tr_session, id: tr_torrent_id_t) {
         // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
@@ -4693,8 +4704,8 @@ tr_torrent_metainfo::remove_file(resume_dir, tor_ref.name(), tor_ref.info_hash_s
 }
 //|
 //|     freeTorrent(tor);
-// SAFETY: tor was released by Box::into_raw when the session took the torrent and is freed exactly once, here.
-start_stop_helpers::freeTorrent(unsafe { Box::from_raw(tor) });
+// SAFETY: tor is the Box root the session table held (released by Box::into_raw when the session took the torrent), live, with no reference to it live; it is freed exactly once, here.
+unsafe { start_stop_helpers::freeTorrent(tor) };
 
 //| }
 }
@@ -4824,7 +4835,8 @@ impl tr_torrent {
 //|         {
         if self.start_when_stable_ {
 //|             start(false, {});
-        self.start(false, None);
+        // [deviation: torrent.557] RW-19b S7a: `start` by id
+        tr_torrent::start_by_id(self.session, self.id(), false, None);
 //|         }
         } else if self.is_running() {
 //|         else if (is_running())
@@ -5089,7 +5101,8 @@ impl tr_torrent {
 //|         auto const bypass_queue = !has_metainfo; // to fetch metainfo from peers
         let bypass_queue = !has_metainfo;
 //|         start(bypass_queue, has_any_local_data);
-        (*this).start(bypass_queue, has_any_local_data);
+        // [deviation: torrent.557] RW-19b S7a: `start` by id
+        tr_torrent::start_by_id((*this).session, (*this).id(), bypass_queue, has_any_local_data);
 //|     }
         } else {
 //|     else
@@ -5267,10 +5280,19 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
 //| void tr_torrent::set_location_in_session_thread(std::string_view const path, bool move_from_old_path, int volatile* setme_state)
 //| {
 impl tr_torrent {
-    pub fn set_location_in_session_thread(&mut self, path: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
+    // [deviation: torrent.557] RW-19b S7a (form B): by torrent id (session pointer and id), `pub(crate)`: the only caller is the closure of set_location_by_id, which resolved the same id on the same thread with no code between, so the lookup does not fail there (a gone torrent returns before any store). No reference to the torrent is live across tr_torrentStop and tr_torrentVerify, which re-enter it through the table (inline on the session thread).
+    pub(crate) fn set_location_in_session_thread(session: *mut tr_session, id: tr_torrent_id_t, path: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
+    // SAFETY: session is the live session and this runs on its thread (as upstream); the table pointer is the live
+    // torrent's Box root (S5); every `(*tor)` / `&*tor` reborrow ends with its statement, none is live at tr_torrentStop,
+    // set_download_dir's return or tr_torrentVerify
+    unsafe {
 //|     TR_ASSERT(session->am_in_session_thread());
-        let in_session_thread = self.session_ref().am_in_session_thread();
+        let in_session_thread = (*session).am_in_session_thread();
         TR_ASSERT!(in_session_thread);
+        let tor = (*session).torrents_.get(id);
+        if tor.is_null() {
+            return;
+        }
 //|
 //|     auto ok = true;
         let mut ok = true;
@@ -5290,17 +5312,16 @@ impl tr_torrent {
         }
 //|
 //|         // ensure the files are all closed and idle before moving
-        tr_session::close_torrent_files(self.session, self);
+        tr_session::close_torrent_files(session, &*tor);
 //|         session->close_torrent_files(id());
         // [deviation: torrent.581] see verify_was_pending above
-        verify_was_pending = !matches!(self.verify_state_, tr_torrent__VerifyState::None);
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        unsafe { (*self.session).verify_remove(self as *const Self) };
+        verify_was_pending = !matches!((*tor).verify_state_, tr_torrent__VerifyState::None);
+        (*session).verify_remove(tor as *const tr_torrent);
 //|         session->verify_remove(this);
 //|
         let mut error = tr_error::new();
 //|         auto error = tr_error{};
-        ok = self.files().r#move(self.current_dir().sv(), path, self.name(), Some(&mut error));
+        ok = (*tor).files().r#move((*tor).current_dir().sv(), path, (*tor).name(), Some(&mut error));
 //|         ok = files().move(current_dir(), path, name(), &error);
 //|         if (error)
         if error.operator_bool() {
@@ -5313,11 +5334,10 @@ impl tr_torrent {
 //|                     fmt::arg("error", error.message()),
 //|                     fmt::arg("error_code", error.code())));
         // [deviation: torrent.301]
-        let errmsg = shim::fmt_runtime(__!(b"Couldn't move '{old_path}' to '{path}': {error} ({error_code})"), &[("old_path", &B(self.current_dir().sv())), ("path", &B(path)), ("error", &B(error.message())), ("error_code", &error.code())]);
-        self.error().set_local_error(&errmsg);
+        let errmsg = shim::fmt_runtime(__!(b"Couldn't move '{old_path}' to '{path}': {error} ({error_code})"), &[("old_path", &B((*tor).current_dir().sv())), ("path", &B(path)), ("error", &B(error.message())), ("error_code", &error.code())]);
+        (*tor).error().set_local_error(&errmsg);
 //|             tr_torrentStop(this);
-        // [deviation: torrent.557] RW-19 S4: the `&mut self` form of tr_torrentStop (item 24, home RW-19b)
-        self.stop_mut();
+        tr_torrentStop(tor);
 //|         }
         }
 //|     }
@@ -5328,22 +5348,23 @@ impl tr_torrent {
 //|     {
         if ok {
 //|         set_download_dir(path);
-        self.set_download_dir(path, false);
+        // RW-19b S7a: statement-scoped reborrow (set_download_dir does not free here: is_new_torrent is false)
+        (*tor).set_download_dir(path, false);
 //|
 //|         if (move_from_old_path)
 //|         {
         if move_from_old_path {
 //|             incomplete_dir_.clear();
-        self.incomplete_dir_.clear();
+        (*tor).incomplete_dir_.clear();
 //|             current_dir_ = download_dir();
-        self.current_dir_ = self.download_dir();
+        (*tor).current_dir_ = (*tor).download_dir();
 //|         }
         }
 //|     }
         }
         // [deviation: torrent.581] a verify aborted by the move above is queued again, on the new location; tr_torrentVerify stops the torrent if running and the verify-done step restarts it (start_when_stable_).
-        if ok && verify_was_pending && !self.is_deleting_ {
-            self.verify_mut();
+        if ok && verify_was_pending && !(*tor).is_deleting_ {
+            tr_torrentVerify(tor);
         }
 //|
 //|     if (setme_state != nullptr)
@@ -5356,6 +5377,7 @@ impl tr_torrent {
 //|     }
         }
 //| }
+    }
     } }
 //|
 //| namespace
@@ -5419,9 +5441,10 @@ impl tr_torrent {
         // setme_state is written on the session thread only, as upstream
         let state_p = setme_state;
         let loc = location.to_vec();
-        run_for_torrent_with(session, id, true, move |this| {
-            // SAFETY: run_for_torrent_with passes the live torrent found by id, on the session thread
-            unsafe { (*this).set_location_in_session_thread(&loc, move_from_old_path, state_p) };
+        // RW-19b S7a: the closure passes the session and the id; set_location_in_session_thread looks the torrent up
+        let session_p = SessionPtr::new(session);
+        run_for_torrent_with(session, id, true, move |_| {
+            tr_torrent::set_location_in_session_thread(session_p.get(), id, &loc, move_from_old_path, state_p);
         }, move || {
             if let Some(state) = state_p {
                 // [deviation: torrent.592] BUG-13: atomic store, see above.
@@ -6070,7 +6093,8 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|     tor->start_when_stable_ = true;
 tor.start_when_stable_ = true;
 //|     tor->start(false /*bypass_queue*/, {});
-tor.start(false, None);
+// [deviation: torrent.557] RW-19b S7a: `start` by id
+tr_torrent::start_by_id(tor.session, tor.id(), false, None);
 //| }
 }
 //|
@@ -6083,7 +6107,8 @@ tr_return_if_fail!(tr_isTorrent(tor));
 //|     tor->start_when_stable_ = true;
 tor.start_when_stable_ = true;
 //|     tor->start(true /*bypass_queue*/, {});
-tor.start(true, None);
+// [deviation: torrent.557] RW-19b S7a: `start` by id
+tr_torrent::start_by_id(tor.session, tor.id(), true, None);
 //| }
 }
 //|
@@ -6104,8 +6129,8 @@ pub unsafe fn tr_torrentVerify(tor: *mut tr_torrent) {
     tr_torrent::verify_by_id(session, id);
 }
 impl tr_torrent {
-    // [deviation: torrent.557] RW-19 S6: the `&mut self` callers (on_metainfo_completed, set_location_in_session_thread, recheck_completeness_head_,
-    // set_download_dir) keep tr_torrentVerify's `tr_isTorrent` test (a torrent without a session logs and returns) and then go by id.
+    // [deviation: torrent.557] RW-19 S6: the `&mut self` callers (on_metainfo_completed, set_download_dir; set_location_in_session_thread and the
+    // recheck head call tr_torrentVerify since RW-19b S7a) keep tr_torrentVerify's `tr_isTorrent` test (a torrent without a session logs and returns) and then go by id.
     pub(crate) fn verify_mut(&mut self) {
         let tor: &tr_torrent = self;
         tr_return_if_fail!(tr_isTorrent(tor));
@@ -6467,7 +6492,8 @@ impl tr_torrent__VerifyMediator {
                     unsafe {
                         if (*tor).start_when_stable_ {
                             let has_none = (*tor).checked_pieces_.has_none();
-                            (*tor).start(false, Some(!has_none));
+                            // [deviation: torrent.557] RW-19b S7a: `start` by id
+                            tr_torrent::start_by_id((*tor).session, (*tor).id(), false, Some(!has_none));
                         }
                     }
 //|             });
@@ -6628,33 +6654,38 @@ impl tr_torrent {
 //| void tr_torrent::recheck_completeness()
 //| {
 impl tr_torrent {
-    // [deviation: torrent.557] RW-27: the first half of `recheck_completeness` (up to the session callback) runs under a call-scoped `&mut self`; `None` when nothing changed or the verify took over, else the `was_running` the callback gets and the lock the whole function holds. The head itself still re-enters under that `&mut self` through `verify_mut` and `set_location_by_id` (left as a rest, item 24, home RW-19b); only the client callback is moved out of the `&mut`.
-    fn recheck_completeness_head_(&mut self) -> Option<(bool, shim::RecursiveRawGuard)> {
+    // [deviation: torrent.557] RW-27: the receiver is the raw `this: *mut tr_torrent`: `onTorrentCompletenessChanged` takes `this` and the client may re-enter the torrent or remove it. The torrent's own state is touched through call-scoped reborrows that end before the callback.
+    // RW-19b S7a: the head (up to the session callback; RW-27's `recheck_completeness_head_(&mut self)`) is inlined here as the labelled block `'head` on the raw pointer, so no `&mut tr_torrent` is live while tr_torrentVerify and set_location_by_id re-enter the torrent through the table; `None` when nothing changed or the verify took over, else `was_running` and the lock the whole function holds.
+    // SAFETY: the caller passes a live torrent; no reference to it is live across the call
+    pub unsafe fn recheck_completeness_queued(this: *mut tr_torrent) {
+        // SAFETY: this is the live torrent the caller passed; every `(*this)` / `&*this` reborrow ends with its statement
+        // (the status closure's shared reads end with the `status` call), none is live at tr_torrentVerify or set_location_by_id
+        let Some((was_running, _lock)) = (unsafe { 'head: {
 //|     using namespace completeness_helpers;
 // [no-equivalent: using-directive]
 //|
 //|     auto const lock = unique_lock();
-        let lock = self.session_lock();
+        let lock = tr_torrent::unique_lock(this);
 //|
 //|     needs_completeness_check_ = false;
-        self.needs_completeness_check_ = false;
+        (*this).needs_completeness_check_ = false;
 //|
 //|     if (auto const new_completeness = completion_.status(); completeness_ != new_completeness)
 //|     {
-        let new_completeness = self.completion_.status(&|piece| self.piece_is_wanted(piece));
-        if self.completeness_ != new_completeness {
+        let new_completeness = { let tor = &*this; tor.completion_.status(&|piece| tor.piece_is_wanted(piece)) };
+        if (*this).completeness_ != new_completeness {
 //|         bool const recent_change = bytes_downloaded_.during_this_session() != 0U;
-            let recent_change = self.bytes_downloaded_.during_this_session() != 0;
+            let recent_change = (*this).bytes_downloaded_.during_this_session() != 0;
 //|         bool const was_running = is_running();
-            let was_running = self.is_running();
+            let was_running = (*this).is_running();
 //|
 //|         if (new_completeness != TR_LEECH && was_running && session->shouldFullyVerifyCompleteTorrents())
 //|         {
-            if new_completeness != TR_LEECH && was_running && self.session_ref().shouldFullyVerifyCompleteTorrents() {
+            if new_completeness != TR_LEECH && was_running && (*(*this).session).shouldFullyVerifyCompleteTorrents() {
 //|             tr_torrentVerify(this);
-                self.verify_mut();
+                tr_torrentVerify(this);
 //|             return;
-                return None;
+                break 'head None;
 //|         }
             }
 //|
@@ -6666,22 +6697,22 @@ impl tr_torrent {
 //|                 get_completion_string(new_completeness)));
             // [deviation: torrent.401] `fmt::format` becomes `bformat!`; the `char const*` results are wrapped in `B` for `Display`.
             tr_logAddTraceTor!(
-                self,
+                (*this),
                 bformat!(
                     "State changed from {} to {}",
-                    B(get_completion_string(self.completeness_)),
+                    B(get_completion_string((*this).completeness_)),
                     B(get_completion_string(new_completeness))
                 )
             );
 //|
 //|         completeness_ = new_completeness;
-            self.completeness_ = new_completeness;
+            (*this).completeness_ = new_completeness;
 //|
 //|         if (is_done())
 //|         {
-            if self.is_done() {
+            if (*this).is_done() {
 //|             session->close_torrent_files(id());
-                tr_session::close_torrent_files(self.session, self);
+                tr_session::close_torrent_files((*this).session, &*this);
 //|
 //|             if (recent_change)
 //|             {
@@ -6690,38 +6721,31 @@ impl tr_torrent {
 //|                 // ...and one using completed is sent when the download is complete.
 //|                 // No completed is sent if the file was complete when started.
 //|                 tr_announcerTorrentCompleted(this);
-                    tr_announcerTorrentCompleted(self);
+                    tr_announcerTorrentCompleted(&*this);
 //|             }
                 }
 //|             date_done_ = tr_time();
-                self.date_done_ = tr_time();
+                (*this).date_done_ = tr_time();
 //|
 //|             if (current_dir() == incomplete_dir())
 //|             {
-                if self.current_dir() == self.incomplete_dir() {
+                if (*this).current_dir() == (*this).incomplete_dir() {
 //|                 set_location(download_dir(), true, nullptr);
-                    tr_torrent::set_location_by_id(self.session, self.id(), self.download_dir().sv(), true, None);
+                    tr_torrent::set_location_by_id((*this).session, (*this).id(), (*this).download_dir().sv(), true, None);
 //|             }
                 }
 //|
 //|             done_.emit(this, recent_change);
                 // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
-                self.pending_signals_.push_back(tr_torrent__PendingSignal::Done(recent_change));
+                (*this).pending_signals_.push_back(tr_torrent__PendingSignal::Done(recent_change));
 //|         }
             }
 //|
             // [deviation: torrent.557] RW-27: the head ends here; the callback below runs with no `&mut tr_torrent` live
-            return Some((was_running, lock));
+            break 'head Some((was_running, lock));
         }
         None
-    }
-}
-impl tr_torrent {
-    // [deviation: torrent.557] RW-27: the receiver is the raw `this: *mut tr_torrent`: `onTorrentCompletenessChanged` takes `this` and the client may re-enter the torrent or remove it. The torrent's own state is touched through call-scoped reborrows that end before the callback.
-    // SAFETY: the caller passes a live torrent; no reference to it is live across the call
-    pub unsafe fn recheck_completeness_queued(this: *mut tr_torrent) {
-        // SAFETY: this is the live torrent the caller passed; the reborrow lasts for the head call only.
-        let Some((was_running, _lock)) = (unsafe { (*this).recheck_completeness_head_() }) else { return };
+        } }) else { return };
 //|         session->onTorrentCompletenessChanged(this, completeness_, was_running);
         // [deviation: torrent.590] BUG-86: the callback may remove the torrent (tr_torrentRemove frees it at once); see `registration`
         // SAFETY: this is live; the field reads end here.
@@ -8306,8 +8330,8 @@ mod bug01_doomed_swarm_tests {
         unsafe { tr_session::run_in_session_thread(this.session_, move || { let _ = barrier_tx.send(()); }, ()) };
         barrier_rx.recv_timeout(std::time::Duration::from_secs(60)).expect("session thread did not drain");
 
-        // SAFETY: tor is the Box::into_raw'ed torrent of this test and is freed exactly once, here.
-        start_stop_helpers::freeTorrent(unsafe { Box::from_raw(tor) });
+        // SAFETY: tor is the Box::into_raw'ed torrent of this test, unreferenced, and is freed exactly once, here.
+        unsafe { start_stop_helpers::freeTorrent(tor) };
         EXPECT_EQ!(frees_in_emit.get(), 0usize);
 
         EXPECT_EQ!(SWARM_FREES.with(|c| c.get()) - before, 1usize);

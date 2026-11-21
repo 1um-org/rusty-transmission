@@ -1,0 +1,493 @@
+=== RW-19b S7a mutations; tree: base 5f59e8c8 + S7a goldens (rw18_regress.rs); Linux dev container; each mutation applied by target/s7scratch/mut.py (exact text), torrent.rs restored by git checkout after the run
+
+=== M24a base: start: run_for_torrent -> queue_session_thread (filter rw19b_start_on_session_thread_is_inline)
+M24a applied
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index eb18cf2a..b1540116 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -4327,7 +4327,7 @@ self.set_dirty(true);
+ //|     session->run_in_session_thread([this]() { start_in_session_thread(); });
+ // [deviation: torrent.582] re-resolved by id on the session thread
+ // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
+-run_for_torrent(self.session, self.id(), |this| unsafe { tr_torrent::start_in_session_thread(this) });
++{ let (s_, id_) = (self.session, self.id()); let sp_ = SessionPtr::new(s_); unsafe { tr_session::queue_session_thread(s_, move || run_for_torrent(sp_.get(), id_, |this| unsafe { tr_torrent::start_in_session_thread(this) })) }; } // M24a
+ //| }
+     }
+ }
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.85s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+running 1 test
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... FAILED
+failures:
+---- tests::rw18_regress::rw19b_start_on_session_thread_is_inline stdout ----
+thread 'tests::rw18_regress::rw19b_start_on_session_thread_is_inline' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2250:5:
+assertion `left == right` failed: started on return
+  left: Some((true, false))
+ right: Some((true, true))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    tests::rw18_regress::rw19b_start_on_session_thread_is_inline
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.07s
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+
+=== M24h base: recheck_completeness_head_: return None after verify_mut removed (filter rw19b_complete_verify_breaks_head)
+Traceback (most recent call last):
+  File "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A95-RW/target/s7scratch/mut.py", line 39, in <module>
+    rep("""                self.verify_mut();
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                return None;""","""                self.verify_mut(); // M24h: return None removed""")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/amartins/Desktop/1um/rusty-transmission/target/wt/A95-RW/target/s7scratch/mut.py", line 8, in rep
+    assert n==1,(sys.argv[1],n,a[:80])
+           ^^^^
+AssertionError: ('M24h_base', 0, '                self.verify_mut();\n                return None;')
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.03s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.89s
+
+rc=0
+(the M24h base run above did not apply: the script's pattern missed the //| line; nothing was mutated, the run is void. Re-run with the fixed pattern:)
+
+=== M24h base (re-run): recheck_completeness_head_: return None after verify_mut removed (filter rw19b_complete_verify_breaks_head)
+M24h_base applied
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index eb18cf2a..0098524e 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -6654,7 +6654,7 @@ impl tr_torrent {
+ //|             tr_torrentVerify(this);
+                 self.verify_mut();
+ //|             return;
+-                return None;
++                // M24h: return None removed
+ //|         }
+             }
+ //|
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.46s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19b_complete_verify_breaks_head stdout ----
+
+thread 'tests::rw18_regress::rw19b_complete_verify_breaks_head' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2342:5:
+assertion `left == right` failed: running, verify queued, no completeness callback
+  left: Some((true, true, 1))
+ right: Some((true, true, 0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19b_complete_verify_breaks_head
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.06s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+
+=== MF18 base: freeTorrent: remove_swarm block moved above the doomed_ emit (filter bug01_swarm_alive_during_doomed_emit)
+MF18 applied
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index eb18cf2a..b74fef46 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -4194,9 +4194,6 @@ let session = unsafe { (*tor).session };
+ //|     tor->doomed_.emit(tor);
+ // [deviation: torrent.552] D-111(a): the signal receiver is reached through the raw `tor` pointer (no `&mut tr_torrent` is used for the call), as at the other emit sites.
+ // SAFETY: tor is a live torrent, as upstream; the `&mut` to `doomed_` stays live while the observers run, and an observer that re-enters the torrent through `tor` and touches `doomed_` aliases it (Phase 4 Miri list, D-106(a), D-111(a)).
+-unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
+-// [deviation: torrent.559] the swarm's observer only stops and unlinks it; free it now, outside the emit
+-// RW-15a: the swarm is owned by the peer manager, which unlinked it from its lookup in on_torrent_doomed; remove_swarm frees it (a no-op when the session has no manager any more)
+ {
+     // SAFETY: session is live, as upstream; its peer manager pointer is null or the live manager
+     let mgr = unsafe { (*session).peer_mgr_.ptr_ };
+@@ -4205,6 +4202,10 @@ unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
+         unsafe { (*mgr).remove_swarm(tor_id) };
+     }
+ }
++// MF18: remove_swarm moved above the emit
++unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
++// [deviation: torrent.559] the swarm's observer only stops and unlinks it; free it now, outside the emit
++// RW-15a: the swarm is owned by the peer manager, which unlinked it from its lookup in on_torrent_doomed; remove_swarm frees it (a no-op when the session has no manager any more)
+ //|
+ //|     session->announcer_->removeTorrent(tor);
+ // SAFETY: session is live, as upstream
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.42s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit ... FAILED
+
+failures:
+
+---- torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit stdout ----
+
+thread 'torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit' (282) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/torrent.rs:8312: Failure
+Expected: (frees_in_emit.get()) == (0usize), actual: 1 vs 0
+
+[  FAILED  ] SessionTest.bug01_swarm_alive_during_doomed_emit (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.91s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+
+=== G24k base, ASan (container; target/s7scratch/asan1.sh: scripts/asan.sh flags, CARGO_TARGET_DIR=/w/target/linux-asan), no mutation
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 56.92s
+     Running unittests src/lib.rs (target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf)
+
+running 1 test
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.93s
+
+rc=0
+
+=== M24k base, ASan: start_in_session_thread: the BUG-86 gone-return removed (filter rw19b_start_completeness_callback_removes_torrent)
+M24k applied
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index eb18cf2a..3b00b2c3 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -4388,9 +4388,7 @@ tor.create_empty_files();
+ let reg = tor.registration();
+ // SAFETY: this is the live torrent the caller passed; `tor` is not used until it is re-derived below
+ unsafe { tr_torrent::recheck_completeness_queued(this) };
+-if tr_torrent::registered_torrent_gone(reg) {
+-    return;
+-}
++let _ = reg; // M24k: gone-return removed
+ // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here: drain the done_ signal
+ tr_torrent::emit_pending_signals(this);
+ //|     set_is_queued(false);
+
+running 1 test
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... =================================================================
+==368==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbf947e0930 at pc 0xaaaac058af10 bp 0xfbff914cbfd0 sp 0xfbff914cbfc8
+READ of size 8 at 0xfdbf947e0930 thread T2
+    #0 0xaaaac058af0c in <libtransmission::torrent::tr_torrent>::emit_pending_signals /w/crates/libtransmission/src/torrent.rs:2836:39
+    #1 0xaaaac058d8d0 in <libtransmission::torrent::tr_torrent>::start_in_session_thread /w/crates/libtransmission/src/torrent.rs:4393:1
+    #2 0xaaaac21eb950 in <libtransmission::torrent::tr_torrent>::start::{closure#0} /w/crates/libtransmission/src/torrent.rs:4330:58
+    #3 0xaaaac21e8c9c in libtransmission::torrent::run_for_torrent_with::<<libtransmission::torrent::tr_torrent>::start::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start::{closure#0}>::{closure#0}>::{closure#0} /w/crates/libtransmission/src/torrent.rs:4356:13
+    #4 0xaaaac209ab34 in <() as libtransmission::session_thread::tr_session_thread__Args<libtransmission::torrent::run_for_torrent_with<<libtransmission::torrent::tr_torrent>::start::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start::{closure#0}>::{closure#0}>::{closure#0}>>::apply /w/crates/libtransmission/src/session_thread.rs:122:9
+    #5 0xaaaabffd1184 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::torrent::run_for_torrent_with<<libtransmission::torrent::tr_torrent>::start::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start::{closure#0}>::{closure#0}>::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1960:87
+    #6 0xaaaac1243fc0 in <<libtransmission::session::tr_session>::run_in_session_thread<libtransmission::torrent::run_for_torrent_with<<libtransmission::torrent::tr_torrent>::start::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start::{closure#0}>::{closure#0}>::{closure#0}, ()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #7 0xaaaac0cdb3a4 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2466:9
+    #8 0xaaaac0c443cc in <libtransmission::session_thread::tr_session_thread_impl>::run /w/crates/libtransmission/src/session_thread.rs:591:13
+    #9 0xaaaac0c50c08 in <libtransmission::session_thread::tr_session_thread_impl as libtransmission::session_thread::tr_session_thread>::run /w/crates/libtransmission/src/session_thread.rs:786:9
+    #10 0xaaaabff9eed4 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::torrent::run_for_torrent_with<<libtransmission::torrent::tr_torrent>::start::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start::{closure#0}>::{closure#0}>::{closure#0}, ()> /w/crates/libtransmission/src/session.rs:1960:66
+--
+    #27 0xaaaabfaab16c in _start (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf+0x4eb16c) (BuildId: 1bbf94719cd6eda1e5d6e3416b9d87ec166fe613)
+
+SUMMARY: AddressSanitizer: heap-use-after-free /w/crates/libtransmission/src/torrent.rs:2836:39 in <libtransmission::torrent::tr_torrent>::emit_pending_signals
+Shadow bytes around the buggy address:
+  0xfdbf947e0680: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf947e0700: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf947e0780: fd fd fd fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfdbf947e0800: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfdbf947e0880: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+=>0xfdbf947e0900: fd fd fd fd fd fd[fd]fd fd fd fd fd fd fd fd fd
+  0xfdbf947e0980: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf947e0a00: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf947e0a80: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf947e0b00: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf947e0b80: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+--
+  process didn't exit successfully: `/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf rw19b_start_completeness_callback_removes_torrent` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.
+rc=1
+
+=== S7a stage code (uncommitted tree: this commit's torrent.rs/peer_msgs.rs/peer_mgr.rs/tb17 + goldens); each mutation applied by target/s7scratch/mut.py, torrent.rs restored from the saved stage copy target/s7scratch/torrent.rs.stage (cmp checked)
+
+=== M24b at S7a: start_by_id: run_for_torrent -> queue_session_thread (filter rw19b_start_on_session_thread_is_inline)
+M24b applied
+--- target/s7scratch/torrent.rs.stage	2026-11-21 14:54:22
++++ crates/libtransmission/src/torrent.rs	2026-11-21 14:54:22
+@@ -4336,7 +4336,7 @@
+ //|     session->run_in_session_thread([this]() { start_in_session_thread(); });
+ // [deviation: torrent.582] re-resolved by id on the session thread
+ // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
+-run_for_torrent(session, id, |this| unsafe { tr_torrent::start_in_session_thread(this) });
++{ let sp_ = SessionPtr::new(session); tr_session::queue_session_thread(session, move || run_for_torrent(sp_.get(), id, |this| unsafe { tr_torrent::start_in_session_thread(this) })); } // M24b
+ drop(lock);
+ //| }
+     }
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19b_start_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19b_start_on_session_thread_is_inline' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2250:5:
+assertion `left == right` failed: started on return
+  left: Some((true, false))
+ right: Some((true, true))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19b_start_on_session_thread_is_inline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.07s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+restored
+
+=== M24h at S7a: recheck_completeness_queued: break 'head None removed (filter rw19b_complete_verify_breaks_head)
+M24h applied
+--- target/s7scratch/torrent.rs.stage	2026-11-21 14:54:22
++++ crates/libtransmission/src/torrent.rs	2026-11-21 14:54:46
+@@ -6685,7 +6685,7 @@
+ //|             tr_torrentVerify(this);
+                 tr_torrentVerify(this);
+ //|             return;
+-                break 'head None;
++                // M24h: break 'head None removed
+ //|         }
+             }
+ //|
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19b_complete_verify_breaks_head stdout ----
+
+thread 'tests::rw18_regress::rw19b_complete_verify_breaks_head' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2342:5:
+assertion `left == right` failed: running, verify queued, no completeness callback
+  left: Some((true, true, 1))
+ right: Some((true, true, 0))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19b_complete_verify_breaks_head
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.09s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+restored
+
+=== MF18 at S7a: freeTorrent: remove_swarm block moved above the doomed_ emit (filter bug01_swarm_alive_during_doomed_emit)
+MF18 applied
+--- target/s7scratch/torrent.rs.stage	2026-11-21 14:54:22
++++ crates/libtransmission/src/torrent.rs	2026-11-21 14:55:01
+@@ -4195,9 +4195,6 @@
+ //|     tor->doomed_.emit(tor);
+ // [deviation: torrent.552] D-111(a): the signal receiver is reached through the raw `tor` pointer (no `&mut tr_torrent` is used for the call), as at the other emit sites.
+ // SAFETY: tor is a live torrent, as upstream; the `&mut` to `doomed_` stays live while the observers run, and an observer that re-enters the torrent through `tor` and touches `doomed_` aliases it (Phase 4 Miri list, D-106(a), D-111(a)).
+-unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
+-// [deviation: torrent.559] the swarm's observer only stops and unlinks it; free it now, outside the emit
+-// RW-15a: the swarm is owned by the peer manager, which unlinked it from its lookup in on_torrent_doomed; remove_swarm frees it (a no-op when the session has no manager any more)
+ {
+     // SAFETY: session is live, as upstream; its peer manager pointer is null or the live manager
+     let mgr = unsafe { (*session).peer_mgr_.ptr_ };
+@@ -4206,6 +4203,10 @@
+         unsafe { (*mgr).remove_swarm(tor_id) };
+     }
+ }
++// MF18: remove_swarm moved above the emit
++unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
++// [deviation: torrent.559] the swarm's observer only stops and unlinks it; free it now, outside the emit
++// RW-15a: the swarm is owned by the peer manager, which unlinked it from its lookup in on_torrent_doomed; remove_swarm frees it (a no-op when the session has no manager any more)
+ //|
+ //|     session->announcer_->removeTorrent(tor);
+ // SAFETY: session is live, as upstream
+
+running 1 test
+test torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit ... FAILED
+
+failures:
+
+---- torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit stdout ----
+
+thread 'torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit' (282) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/torrent.rs:8336: Failure
+Expected: (frees_in_emit.get()) == (0usize), actual: 1 vs 0
+
+[  FAILED  ] SessionTest.bug01_swarm_alive_during_doomed_emit (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    torrent::bug01_doomed_swarm_tests::SessionTest_bug01_swarm_alive_during_doomed_emit
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.90s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+restored
+
+=== M5 at S7a: set_location_by_id's closure body queued (queue_session_thread) (filter rw19_set_location_on_session_thread_is_inline)
+M5 applied
+--- target/s7scratch/torrent.rs.stage	2026-11-21 14:54:22
++++ crates/libtransmission/src/torrent.rs	2026-11-21 14:55:23
+@@ -5444,7 +5444,7 @@
+         // RW-19b S7a: the closure passes the session and the id; set_location_in_session_thread looks the torrent up
+         let session_p = SessionPtr::new(session);
+         run_for_torrent_with(session, id, true, move |_| {
+-            tr_torrent::set_location_in_session_thread(session_p.get(), id, &loc, move_from_old_path, state_p);
++            let sp_ = session_p; unsafe { tr_session::queue_session_thread(sp_.get(), move || tr_torrent::set_location_in_session_thread(sp_.get(), id, &loc, move_from_old_path, state_p)) }; // M5
+         }, move || {
+             if let Some(state) = state_p {
+                 // [deviation: torrent.592] BUG-13: atomic store, see above.
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_set_location_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19_set_location_on_session_thread_is_inline' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:975:5:
+assertion `left == right` failed: moved on return
+  left: Some(0)
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_set_location_on_session_thread_is_inline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1922 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+restored
+
+=== S7a goldens + tb17, ASan, no mutation (filters rw19b_start rw19b_complete_verify tb17)
+
+running 10 tests
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... ok
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... ok
+test tests::tb17_regress::SessionTest_tb17Bug10PieceCheckedIsAppliedOnSessionThread ... ok
+test tests::tb17_regress::SessionTest_tb17Bug10RecheckWhileStatIsPolled ... ok
+test tests::tb17_regress::SessionTest_tb17Bug11aTorrentStatsThroughSharedRef ... ok
+test tests::tb17_regress::SessionTest_tb17Bug64VerifyAbortedByMoveRestartsTorrent ... ok
+test tests::tb17_regress::tb17Bug11aQueueMediatorIsPassedPerCall ... ok
+test tests::tb17_regress::tb17Bug11bCompletionHoldsNoBackPointer ... ok
+test tests::tb17_regress::tb17Bug11bFilesWantedAndPrioritiesTakeMapPerCall ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 1913 filtered out; finished in 7.29s
+
+
+=================================================================
+==282==ERROR: LeakSanitizer: detected memory leaks
+
+Direct leak of 32 byte(s) in 1 object(s) allocated from:
+    #0 0xaaaab67ec394 in malloc (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf+0x57c394) (BuildId: fcb584971d40c875acd718a97045ca4ee9a35535)
+    #1 0xaaaab70a7640 in std::sys::alloc::unix::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+    #2 0xaaaab7ac6018 in <std::alloc::System>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78
+    #3 0xaaaab7ad1d58 in <std::alloc::System as core::alloc::Allocator>::allocate /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:14
+    #4 0xaaaab6bb49dc in <std::alloc::System as core::alloc::global::GlobalAlloc>::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:20
+    #5 0xaaaab78f77f4 in <libtransmission::torrent::bug01_doomed_swarm_tests::CountingAlloc as core::alloc::global::GlobalAlloc>::alloc /w/crates/libtransmission/src/torrent.rs:8288:96
+    #6 0xaaaab78ece90 in __rustc::__rust_alloc /w/crates/libtransmission/src/torrent.rs:8303:19
+    #7 0xaaaab6868678 in alloc::alloc::alloc /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:158:9
+    #8 0xaaaab6868678 in <alloc::alloc::Global>::alloc_impl_runtime /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:335:73
+    #9 0xaaaab6fc7454 in <alloc::alloc::Global>::alloc_impl /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/alloc.rs:457:9
+--
+    #46 0xffff8f64dee8  (/lib/aarch64-linux-gnu/libc.so.6+0xedee8) (BuildId: 5f3926d9963ff284b8173bf3601bbb00c3abad16)
+
+SUMMARY: AddressSanitizer: 339 byte(s) leaked in 12 allocation(s).
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf rw19b_start rw19b_complete_verify tb17` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.
+rc=1
+
+=== M24k at S7a, ASan: start_in_session_thread: the BUG-86 gone-return removed (filter rw19b_start_completeness_callback_removes_torrent)
+M24k applied
+--- target/s7scratch/torrent.rs.stage	2026-11-21 14:54:22
++++ crates/libtransmission/src/torrent.rs	2026-11-21 14:56:13
+@@ -4399,9 +4399,7 @@
+ let reg = tor.registration();
+ // SAFETY: this is the live torrent the caller passed; `tor` is not used until it is re-derived below
+ unsafe { tr_torrent::recheck_completeness_queued(this) };
+-if tr_torrent::registered_torrent_gone(reg) {
+-    return;
+-}
++let _ = reg; // M24k: gone-return removed
+ // [deviation: torrent.590] BUG-11c: no `&mut tr_torrent` is live here: drain the done_ signal
+ tr_torrent::emit_pending_signals(this);
+ //|     set_is_queued(false);
+
+running 1 test
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... =================================================================
+==282==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbf81de0930 at pc 0xaaaade27a304 bp 0xfbff7eacbf70 sp 0xfbff7eacbf68
+READ of size 8 at 0xfdbf81de0930 thread T2
+    #0 0xaaaade27a300 in <libtransmission::torrent::tr_torrent>::emit_pending_signals /w/crates/libtransmission/src/torrent.rs:2836:39
+    #1 0xaaaade27d028 in <libtransmission::torrent::tr_torrent>::start_in_session_thread /w/crates/libtransmission/src/torrent.rs:4404:1
+    #2 0xaaaadf48e198 in <libtransmission::torrent::tr_torrent>::start_by_id::{closure#0} /w/crates/libtransmission/src/torrent.rs:4339:46
+    #3 0xaaaadf48c2f4 in libtransmission::torrent::run_for_torrent_with::<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}>::{closure#0}>::{closure#0} /w/crates/libtransmission/src/torrent.rs:4367:13
+    #4 0xaaaade90803c in <() as libtransmission::session_thread::tr_session_thread__Args<libtransmission::torrent::run_for_torrent_with<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}>::{closure#0}>::{closure#0}>>::apply /w/crates/libtransmission/src/session_thread.rs:122:9
+    #5 0xaaaaddcc92e0 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::torrent::run_for_torrent_with<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}>::{closure#0}>::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1960:87
+    #6 0xaaaadeea81b0 in <<libtransmission::session::tr_session>::run_in_session_thread<libtransmission::torrent::run_for_torrent_with<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}>::{closure#0}>::{closure#0}, ()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #7 0xaaaade94fa00 in <alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send> as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2466:9
+    #8 0xaaaadff4c390 in <libtransmission::session_thread::tr_session_thread_impl>::run /w/crates/libtransmission/src/session_thread.rs:591:13
+    #9 0xaaaadff58578 in <libtransmission::session_thread::tr_session_thread_impl as libtransmission::session_thread::tr_session_thread>::run /w/crates/libtransmission/src/session_thread.rs:786:9
+    #10 0xaaaaddc96fe0 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::torrent::run_for_torrent_with<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}, libtransmission::torrent::run_for_torrent<<libtransmission::torrent::tr_torrent>::start_by_id::{closure#0}>::{closure#0}>::{closure#0}, ()> /w/crates/libtransmission/src/session.rs:1960:66
+--
+    #27 0xaaaadd83bdec in _start (/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf+0x4ebdec) (BuildId: fa27aa5c3ebc83d135aad09f1866faf84d0e713d)
+
+SUMMARY: AddressSanitizer: heap-use-after-free /w/crates/libtransmission/src/torrent.rs:2836:39 in <libtransmission::torrent::tr_torrent>::emit_pending_signals
+Shadow bytes around the buggy address:
+  0xfdbf81de0680: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf81de0700: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf81de0780: fd fd fd fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfdbf81de0800: fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa fa
+  0xfdbf81de0880: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+=>0xfdbf81de0900: fd fd fd fd fd fd[fd]fd fd fd fd fd fd fd fd fd
+  0xfdbf81de0980: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf81de0a00: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf81de0a80: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf81de0b00: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+  0xfdbf81de0b80: fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd fd
+--
+  process didn't exit successfully: `/w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf rw19b_start_completeness_callback_removes_torrent` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.
+rc=1
+restored
+
+=== note on the clean ASan run above (rc=1): no AddressSanitizer error; the LeakSanitizer report is tb17's. Split runs at the stage tree:
+--- goldens alone (filters rw19b_start rw19b_complete_verify):
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... ok
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1920 filtered out; finished in 2.80s
+rc=0
+--- tb17 alone: 7 passed, LeakSanitizer only, every leak allocated in the test harness (shim/gtest.rs:640/642 `begin`, harness class, as scripts/asan.sh's verdict accepts); no AddressSanitizer error:
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 1916 filtered out; finished in 3.88s
+SUMMARY: AddressSanitizer: 339 byte(s) leaked in 12 allocation(s).
+rc=1
+stacks through gtest.rs:640/642 begin: 8
+leak records: 12
+(all 12 leak records are allocated in shim::gtest::begin, gtest.rs:640, :641 or :642 (4 each); the count line above matched :640/:642 only)
