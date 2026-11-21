@@ -293,3 +293,24 @@ Files (25):
 
 Not touched: net.rs, utils.rs, blocklist.rs, session.rs, tests/test_fixtures.rs, clients.rs (Q5), log.rs, crates/daemon/*, tools/.
 Hot: announcer.rs web.rs (one hunk)
+
+## RW-29 (cell B89, COORD 91; design docs/audit/batches/B89/RW-29-design.md r2)
+
+Unit: `tests/test_fixtures.rs` helpers plus the UNS-16 rests (depthFirstWalk, rimraf, blockingFileWrite; `sync()` kept, D-9701). Test code only: no production file is edited.
+API change (test helpers): `depthFirstWalk(&[u8], &mut dyn FnMut(&[u8]))`, `file_func_t = Box<dyn FnMut(&[u8])>`; `createFileWithContents(path, &[u8], n)`; `createTmpfileWithContents(tmpl, &[u8], n)`; `blockingFileWrite(fd, &[u8], len, error)`; SessionTest private fields (settings_, verify notifier). Re-check: see the line at the end of this section.
+
+Files (11):
+- crates/libtransmission/src/tests/test_fixtures.rs — all stages (helpers, private fields)
+- crates/libtransmission/src/tests/rw29_regress.rs — new: the rw29 tests
+- crates/libtransmission/src/tests/mod.rs — one line `pub mod rw29_regress;`
+- crates/libtransmission/src/tests/remove_test.rs — forced lines: P1 390/392/393/398, P2 356/491/529/539/575
+- crates/libtransmission/src/tests/session_test.rs — forced lines: P1 817/821/822/832/833/835/836 (snapshotDir only)
+- crates/libtransmission/src/tests/file_test.rs — forced line: P2 2279
+- crates/libtransmission/src/tests/copy_test.rs — forced line: P2 60
+- crates/libtransmission/src/tests/torrent_files_test.rs — forced lines: P2 159/238
+- crates/libtransmission/src/tests/makemeta_test.rs — forced line: P3 97
+- DEVIATIONS.md — test_fixtures rows (.001 withdrawn, .007-.012, locators, .016-.017)
+- docs/audit/batches/B89/RW-29-design.md, docs/audit/batches/B89/RW-29-test-changes.md — design and changed test lines
+
+Not touched: every production file under crates/*/src outside tests/, move_test.rs (settings() keeps `*mut`), rename_test.rs, blocklist_test.rs, timer_test.rs, dht_test.rs, tools/.
+Hot: test_fixtures.rs (every test module imports it), session_test.rs (lines 817-836 only; RW-19b may touch other lines).
