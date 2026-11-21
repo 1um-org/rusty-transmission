@@ -32,3 +32,23 @@ Pre-fix head evidence (C87g before Fix A):
 Blocked/denied commands:
 - Loops runner on 8f34bfb3: a standalone `sleep 60` was denied and not retried.
 - Pre-fix loops runner: "Blocked: sleep 170 followed by: tail -2 ..." then slept via `docker exec ... sleep N` (a workaround, slip).
+
+## Re-gate on 8be43501 (D-19047, COORD 93)
+
+Head C87g 8be43501; only code change vs gated 8f34bfb3 is crates/daemon/tests/rw31e_daemon.rs (D-19047). Load is `uptime` (1/5/15-minute averages). Loops ran in the Linux dev container swc-c87r-run (compose project name swc, `docker run -d`, build dir C87-gate2/target/linux) WITHOUT the SYS_PTRACE capability (ordered not to use it): the harness copy hang-c87r.sh (hang-c87h.sh with C87h renamed C87r) would write gdb stacks only on a hang; there was none.
+
+| Gate | Result | Evidence | Load start / end |
+|---|---|---|---|
+| fmt | cargo fmt --all --check rc 0 | C87r-fmt.log (empty) | 8.89 6.36 4.51 (C87r-load-step0.txt) |
+| devcheck | 0 findings (1836 DEV rows, 290 withdrawn, 1546 active) | C87r-check.log | see C87r-load-step1.txt |
+| unsafe | TOTAL unsafe=1812 (SAFETY=1868), equal to the C87h record | count-unsafe-C87r.log | see C87r-load-step1.txt |
+| G0 | scripts/ci.sh rc 0, CI PASSED, summed 1873 / 0 / 12, equal to the C87h record. test-names vs base ci-B92.log: base 1876, new 1885, missing 0 | ci-C87r.log, .rc, test-names-C87r.log | 17.23 14.61 9.72 / 15.86 16.62 14.25 (C87r-load-g0.txt) |
+| full ASan | scripts/asan.sh test rc 0; 184 groups (same as base and C87h); 83 clean + 101 known leak-exit classes, identical class split to C87h (96 harness, 5 other, same labels); pkg:daemon 25 passed | asan-C87r-full.log, .rc | 8.50 6.40 4.55 / 6.17 9.08 6.38 (C87r-load-asan.txt) |
+| hang loops, lib (rw10 rw13a filter) | 60 serial + 30 parallel = 90 runs, 0 hangs, 0 failures | hang-C87r-lib.log | 4.80 6.86 5.97 at start (C87r-load-loops.txt); about 25 at 12:09 (other agents); 2.50 3.29 4.52 at end |
+| hang loops, daemon | 390 runs (100 serial + 30 parallel iterations x 3 binaries), 0 hangs, 0 failures, no re-run needed | hang-C87r-daemon.log | same series as lib |
+| close regression | rw31e_session_close_always_answers_200, 300 rounds, rc 0, 0 lost (test ok, 338.95 s) | close-C87r.log | in log (0.43 at end) |
+| race (run by the harness, 500 rounds) | FAILED rc 101 after 307.5 s: rw31e_session_close_racing_sigterm, round 293 (conf dir /tmp/rw31e-race293-...), panic at crates/daemon/tests/rw31e_daemon.rs:165:5 "RPC server did not answer within 30 s". The daemon log shows startup, "Serving RPC", then no answer. Same symptom as the unexplained C87g parallel-29 failure. Load 1.45 (not a load timeout). OPEN FINDING, not re-run (not a required step); the race test passed 500 rounds on 8f34bfb3 (race-C87h.log). | race-C87r.log | 1.45 / 1.21 |
+
+Notes:
+- test-names prints 3 NOT-OK unresolved lines: the 2 known b11_child ones plus tests::session_test::SessionTest_honorsSettings. The test's own line is identical in ci-B92.log, ci-C87h.log and ci-C87r.log (log text interleaves before its status); G0 has 0 failed and the summed count equals C87h, so this is a pairing quirk of the tool, not a missing or failed test.
+- Docker: compose project swc had no services; containers swc-c87r-run and (--rm) swc-c87r-build removed; build dir C87-gate2/target kept.

@@ -1,0 +1,32 @@
+RACE START 2026-11-21T17:53:29Z  17:53:29 up 3 days, 14:09,  0 users,  load average: 1.45, 1.05, 1.04
+
+running 1 test
+test rw31e_session_close_racing_sigterm has been running for over 60 seconds
+
+thread 'rw31e_session_close_racing_sigterm' (80556) panicked at crates/daemon/tests/rw31e_daemon.rs:165:5:
+RPC server did not answer within 30 s: [2026-11-21T17:58:05.604+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+[2026-11-21T17:58:05.605+0000] inf ip_cache.rs:952 Cached IPv4 source address 192.168.215.4 (ip_cache.rs:952)
+[2026-11-21T17:58:05.628+0000] inf session.rs:4568 Listening to incoming peer connections on 0.0.0.0:43999 (session.rs:4568)
+[2026-11-21T17:58:05.629+0000] inf session.rs:4568 Listening to incoming peer connections on [::]:43999 (session.rs:4568)
+[2026-11-21T17:58:05.629+0000] inf tr_udp.rs:420 Bound UDP IPv4 address 0.0.0.0:43999 (tr_udp.rs:420)
+[2026-11-21T17:58:05.629+0000] inf tr_udp.rs:499 Bound UDP IPv6 address [::]:43999 (tr_udp.rs:499)
+[2026-11-21T17:58:05.629+0000] inf rpc_server.rs:2401 Added '127.0.0.1' to host whitelist (rpc_server.rs:2401)
+[2026-11-21T17:58:05.629+0000] inf rpc_server.rs:2401 Added '::1' to host whitelist (rpc_server.rs:2401)
+[2026-11-21T17:58:05.629+0000] inf rpc_server.rs:2682 Serving RPC and Web requests on 0.0.0.0:43999/transmission/ (rpc_server.rs:2682)
+[2026-11-21T17:58:05.629+0000] inf rpc_server.rs:2690 Whitelist enabled (rpc_server.rs:2690)
+[2026-11-21T17:58:05.629+0000] inf daemon.rs:818 Loading settings from '/tmp/rw31e-race293-80555/conf' (daemon.rs:818)
+[2026-11-21T17:58:05.629+0000] ERR utils.rs:680 Couldn't read '/tmp/rw31e-race293-80555/conf/settings.json': No such file or directory (2) (utils.rs:680)
+[2026-11-21T17:58:05.630+0000] ERR utils.rs:680 Couldn't read '/tmp/rw31e-race293-80555/conf/queue.json': No such file or directory (2) (utils.rs:680)
+[2026-11-21T17:58:06.436+0000] inf ip_cache.rs:650 Cached IPv4 global address 201.92.135.216 (ip_cache.rs:650)
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test rw31e_session_close_racing_sigterm ... FAILED
+
+failures:
+
+failures:
+    rw31e_session_close_racing_sigterm
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 307.53s
+
+RACE rc=101 END 2026-11-21T17:58:37Z  17:58:37 up 3 days, 14:14,  0 users,  load average: 1.21, 1.18, 1.09
