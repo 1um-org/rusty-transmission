@@ -295,6 +295,7 @@ pub fn get_spans(med: &PeerMgrWishlistTest__MockMediator, n_wanted: usize) -> Ve
 // Upstream repeats each check 1000 times because the piece salt is random. Under Miri 1000 repeats
 // of the whole setup take hours (three of these tests passed 3000 s), so Miri repeats 3 times; the
 // checks are the same.
+// [deviation: peer_mgr_wishlist_test.722]
 #[cfg(miri)]
 const NUM_RUNS: i32 = 3;
 #[cfg(not(miri))]
