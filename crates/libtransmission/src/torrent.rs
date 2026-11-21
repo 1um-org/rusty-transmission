@@ -913,8 +913,10 @@ impl tr_torrent {
     pub fn init_files_wanted(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
         let this = self as *mut tr_torrent;
 //|         set_files_wanted(files, n_files, wanted, /*is_bootstrapping*/ true);
-        // SAFETY: this comes from the caller's `&mut self` (its provenance) and is the only access until return;
-        // files..files+n_files is the caller's range, as upstream; nothing in the bootstrapping call frees the torrent
+        // SAFETY: this comes from the caller's `&mut self` (its provenance); files..files+n_files is the caller's range,
+        // as upstream; nothing in the bootstrapping call frees the torrent. It is NOT the only access: emit_pending_signals
+        // re-resolves the registered torrent through the session table and pops the queue while the caller's protected
+        // `&mut self` is live (callers torrent_ctor.rs:699/701, resume.rs:236/237); same as base, rest homed in RW-19b S8
         unsafe {
             tr_torrent::set_files_wanted__2_queued(this, files, n_files, wanted, true);
             tr_torrent::emit_pending_signals(this);

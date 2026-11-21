@@ -102,3 +102,4 @@ thread; each changed call gets one `// SAFETY:` line above. No assertion changed
 | `tr_torrentSetFileDLs(&mut orphan, &[], false);` -> SAFETY + `unsafe { tr_torrentSetFileDLs(&mut *orphan as *mut tr_torrent, &[], false) };` (the S7d Start/StartNow orphan form) | torrents_test.rs:259 | 1 |
 | S7a golden G24h: `crate::torrent::tr_torrentSetFileDLs(&mut *t, ..)` -> `(t, ..)` inside its closure's block (design sec. 5: Δ0) | rw18_regress.rs:2334 | 1 |
 Total: 5 call lines with +1 unsafe each (design Δt +5) + 1 golden line (Δ0). c37_regress.rs:181 (`do_idle_work`) not touched.
+Review F1 (A95): the SAFETY line of init_files_wanted (torrent.rs) corrected (the drain re-resolves the torrent through the session table while the caller's protected `&mut self` is live; callers torrent_ctor.rs:699/701, resume.rs:236/237; same as base); rest recorded in DEVIATIONS.md torrent.590 S7e row, home RW-19b S8 (wave 3). Comment only, no code change.
