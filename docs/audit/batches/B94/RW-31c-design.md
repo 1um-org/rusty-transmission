@@ -1,5 +1,7 @@
 # RW-31c design note: watchdir, session listeners and peer_io on the mio bridge (B94, track B)
 
+Revision r2 (2026-11-21): revised after the opus design review (verdict REVISE; W1 and W2 judged sound). r2 changes: §3.1 readiness mapping and the two source kinds of the bridge; §3.2 close order; §3.3 the holder list and the drop assert; §4, §5 and §7 per the OWNER rulings (D-697 binds, one set of 90 hang loops, timer_ev.rs on the list).
+
 Base: B89 2c048030 (line numbers below are of that commit). Design only: no production code in this commit.
 Inputs: PLAN-units-rewrites.md "### RW-31c" (its "rustix" and "Where" lines are replaced by the OWNER ruling of 2026-11-21: inotify stays on libc, no Cargo or vendor change), RW-31b fixer note (bridge), RW-31-gonogo.md sec. 4, D-19029 (GO with conditions), D-695, D-697, D-647 (track A holds the rest of session.rs and peer_io.rs).
 Three stages; each can land without the next: W1 watchdir, W2 session BoundSocket, W3 peer_io readiness.
@@ -11,7 +13,7 @@ Three stages; each can land without the next: W1 watchdir, W2 session BoundSocke
 - `remove_source` (FdWatch::drop) removes the entry and deregisters under `state`. It deletes the poll event with `event_del_noblock` and then waits on the `idle` Condvar, with the lock released, only when another thread is running that callback (:749-760). From the callback's own thread it never waits, just as libevent's event_del does not wait for its own callback.
 - `mio::Registry` is `Sync`: register, reregister and deregister are plain epoll_ctl calls, safe from any thread. `poll()` runs only on the loop thread, under `self.poll`.
 - W1 and W2 need nothing new: both are persistent READ watches, exactly what FdWatch is.
-- W3 needs one-shot READ and WRITE on one fd. epoll refuses a second registration of the same fd (EEXIST), and FdWatch is READABLE only. So W3 adds an io-source kind to the bridge (sec. 3.1). That code lives in timer_ev.rs, which is not in B94-W's published file list (open question Q1).
+- W3 needs one-shot READ and WRITE on one fd. epoll refuses a second registration of the same fd (EEXIST), and FdWatch is READABLE only. So W3 adds an io-source kind to the bridge (sec. 3.1). That code lives in timer_ev.rs:476-865, which the OWNER ruling puts on B94-W's list for W3 (r2; was Q1).
 
 ## 1. Stage W1: watchdir_inotify.rs (bufferevent becomes an FdWatch)
 
@@ -67,7 +69,7 @@ Rust after W1, in the same file:
   - `watchdir_inotify.012`: bufferevent_read → drain from the owned buffer; the header is decoded with from_ne_bytes.
   - `watchdir_inotify.013`: Drop removes the FdWatch where upstream disables and frees the bufferevent.
   - A CORRECTION row for .003: the null check is now a failed registration.
-- D-697: does not bind formally (sec. 4). Its discipline is applied: goldens first on the old code, and no existing test changed.
+- D-697 applies (OWNER ruling, sec. 4): goldens first on the old code, existing tests pass unmodified, every changed existing test line listed with its reason.
 - Existing tests that must pass unmodified:
   - watchdir_test.rs `WatchDirTest` construct, initialScan and watch, each in NATIVE and GENERIC mode (DISABLED_retry stays ignored).
   - timer_test.rs `RW31_fdWatchLevelTriggeredDispatchAndDrop` and `RW31_dropLastFdWatchWhileLoopRunsCallback`.
@@ -104,7 +106,7 @@ Rust after W1, in the same file:
   - GS u8-watch ×3.
   - Full `scripts/asan.sh test` rc 0 (D-692).
   - G0 equal to base.
-  - Hang loops (sec. 5).
+  - Covered by the one set of 90 hang loops on the final gated head (sec. 5).
   - count-unsafe, devcheck and line-check.
 
 ### 1.6 Files and lines (2c048030)
@@ -185,7 +187,7 @@ Rust after W2:
   - GPe (difftest-peer, lock target/gpe2.lock).
   - Full asan.sh rc 0.
   - G0.
-  - Hang loops (sec. 5).
+  - Covered by the one set of 90 hang loops on the final gated head (sec. 5).
 
 ### 2.6 Files and lines
 - session.rs:
@@ -197,18 +199,30 @@ Rust after W2:
 
 ## 3. Stage W3: peer_io.rs read/write readiness on the bridge
 
-### 3.1 Bridge extension (timer_ev.rs, bridge section; see Q1)
+### 3.1 Bridge extension (timer_ev.rs:476-865, on the list for W3 by OWNER ruling)
+Two source kinds after W3 (r2):
+- `Fd` (FdWatch, unchanged): persistent READ, registered at add, re-registered READABLE after each callback.
+- `Io` (IoWatch, new): one-shot READ and WRITE per direction, registered only while a direction is armed.
+- `BridgeSource` gets a `kind` field; every place that today assumes "every source is an Fd source" is changed for the `Io` kind (the two listed below are the only ones in timer_ev.rs:476-865).
+
+The poll event and io sources (r2, review point 2):
+- Today `remove_source` deletes the bridge's epoll-fd event when `sources` is empty (timer_ev.rs:755-758), and `add_source` adds it again (:737-745).
+- `add_io` registers nothing with epoll until a direction is armed, but the io source must keep the poll event on: `add_io` adds the poll event exactly as `add_source` does (when `poll_ev_added` is false). `sources` counts both kinds, so the event is deleted only when the last source of either kind is gone. An io source with nothing armed keeps the event on; that costs nothing, because an empty epoll set never becomes readable.
+- The persistent path re-registers READABLE after each callback (:799-802). That branch is taken only for `Fd` sources; an `Io` token skips it (a READABLE re-register would arm a direction the io did not ask for, and would drop its WRITE interest).
+- New test (rw31c_bridge_io.rs): `rw31c_bridge_io_last_fdwatch_dropped_io_still_fires`: an FdWatch and an IoWatch with READ armed on one base; drop the FdWatch (the last Fd source); make the io's fd readable; the io's read callback runs.
+
 New kind `IoWatch` (RAII, like FdWatch):
-- `Bridge::add_io(fd, on_read: Box<dyn FnMut(i32)+Send>, on_write: Box<dyn FnMut(i32)+Send>) -> io::Result<token>` records the source with nothing armed and does not register yet.
+- `Bridge::add_io(fd, on_read: Box<dyn FnMut(i32)+Send>, on_write: Box<dyn FnMut(i32)+Send>) -> io::Result<token>` records the source with nothing armed and does not register yet (it does add the poll event, see above).
 - `IoWatch::set_armed(dir, on: bool)` is libevent's event_add / event_del of a non-persistent event. Under `state` it updates `armed`, `arm_seq[dir]` and, when disarming, clears `active[dir]`. It then sets the epoll registration to the union of the armed directions: register (ADD) when it was empty, reregister (MOD) when it changes, deregister (DEL) when it becomes empty. It never waits: event_del of the caller's own or an idle event does not wait either, and only another thread's running callback could.
 - Drop (`remove_io`): remove the source and deregister under `state`, then `wait_not_running(Source(token))`. This is the same rule as `remove_source`.
 - Dispatch for an io token, in `dispatch_ready`, with readiness bits r and w from mio:
-  1. Under `state`, take `fired = ready ∩ armed`, set `armed -= fired` (libevent deletes a non-persistent event before its callback, event.c:1648-1650), and set `active = fired`.
+  1. Readiness to bits (r2, review point 1): `r = is_readable | is_read_closed | is_error`, `w = is_writable | is_write_closed | is_error`. This is libevent's epoll mapping (epoll.c:489-492): EPOLLERR, and EPOLLHUP without EPOLLRDHUP, give EV_READ|EV_WRITE, so an io with only WRITE armed sees a reset or a refused connect through its write callback. mio's `is_write_closed` is EPOLLHUP or (EPOLLOUT and EPOLLERR); `is_read_closed` is EPOLLHUP or (EPOLLIN and EPOLLRDHUP); `is_error` is EPOLLERR. The events are collected into the `ready` list as (token, r, w), not tokens only. Golden test (rw31c_peer_io.rs, G): `rw31c_peer_io_write_only_armed_sees_reset_and_refused_connect`: (a) an io with only WRITE armed whose peer resets the connection (SO_LINGER 0 close) and (b) an outgoing io to a closed local port (refused connect), each with only WRITE armed: the write callback runs (and reports the error through the usual try_write path).
+  Then, under `state`, take `fired = ready ∩ armed`, set `armed -= fired` (libevent deletes a non-persistent event before its callback, event.c:1648-1650), and set `active = fired`.
   2. Re-register to the remaining armed union, or deregister if it is empty. This is done before any callback, so a re-arm inside the callback does an ADD or MOD that re-evaluates readiness: this is the level behaviour.
   3. Order the fired directions by `arm_seq`, the later-armed direction first. libevent puts each newly added event at the head of the fd's list (evmap.c:346) and activates in list order (evmap.c:434).
   4. For each direction, re-lock `state`. If the source is gone or `active[dir]` was cleared since, skip it: libevent's event_del also removes an already-active event. Otherwise clear the bit, set `running`, unlock and call the closure.
-  5. After the callbacks there is no re-register (one-shot).
-- The persistent `FdWatch` path is unchanged. Unsafe: 0 (mio Registry calls are safe).
+  5. After the callbacks there is no re-register (one-shot); the `Fd` re-register branch (:799-802) is skipped for io tokens.
+- The persistent `FdWatch` path is unchanged apart from carrying the r/w bits it ignores. Unsafe: 0 (mio Registry calls are safe).
 
 ### 3.2 peer_io design
 - Fields: `event_write_` and `event_read_` (:730-731) become `io_watch_: Option<IoWatch>`. `pending_events_` stays an i16 with the libevent EV_READ and EV_WRITE values: rs03_peer_wire_golden.rs:413-421 reads it through `pending_events()`.
@@ -217,7 +231,12 @@ New kind `IoWatch` (RAII, like FdWatch):
   - Its closures capture `io = this as usize` and call `tr_peerIo::event_read_cb(fd, io)` / `event_write_cb(fd, io)`.
   - Those two fns keep their names and bodies but lose `extern "C"` and the unused `short` argument.
   - The uTP branch is unchanged (no events).
-- `close` (:1179-1197): upstream order kept, `socket_.close()` then `io_watch_ = None`. Closing first auto-removes the epoll entry. The DEL that follows fails with EBADF or ENOENT and is ignored (remove_source already ignores it, :752-753). A new fd that reuses the number has its own token, so a stale ready token finds no source and is skipped.
+- `close` (:1179-1197), r2 (review point 3): `io_watch_ = None` (deregister) runs BEFORE `socket_.close()`, a reorder of the upstream `socket_.close(); event_write_.reset(); event_read_.reset();` (peer_io.rs:1179-1185).
+  - Why: closing an fd removes its epoll entry only when no other descriptor refers to the same open file. Peer sockets are made without SOCK_CLOEXEC (sys_net.rs:98 `libc::socket(domain, type, 0)`), and scripts are spawned with fork/exec (subprocess_posix.rs:31, `Command`), so a child spawned while the socket is open holds a duplicate. The epoll entry then outlives `close()` and keeps reporting a file the io no longer owns; the later DEL by fd number then fails (EBADF) or, if the number is reused, hits the wrong file.
+  - Upstream has the same latent window (libevent's epoll_ctl DEL after close fails with EBADF and is ignored, epoll.c), but its stale reports only reach evmap entries of that fd number. Deregistering first makes the DEL run while the number still names this file, so no stale entry is left at all; the reorder changes nothing else (the socket is not read or written between the two steps).
+  - W1 (Drop: watch_ = None before inotify_rm_watch and close) and W2 (ev_ = None before tr_net_close_socket) already use this order.
+  - New DEVIATIONS row `peer_io.126`: close() drops the bridge watch before closing the socket (upstream closes first). The `//|` lines stay in upstream order above the reordered Rust, with the row tag.
+  - A new fd that reuses the number has its own token, so a stale ready token finds no source and is skipped.
 - `event_enable` / `event_disable` / `poll_event` (:1677-1790): the TR_ASSERTs become `io_watch_.is_some()`. The `event_add` / `event_del` pair becomes `io_watch_.set_armed(dir, enable)`. The `pending_events_` bookkeeping, the trace lines and the RS-03 helper are unchanged.
 - One-shot semantics:
   - `event_read_cb` / `event_write_cb` clear the `pending_events_` bit first, as upstream.
@@ -233,11 +252,19 @@ New kind `IoWatch` (RAII, like FdWatch):
 
 ### 3.3 Threads and locks (D-19029 cond. 4)
 - Base: the session base (lock-enabled).
-- Who creates and drops a tr_peerIo: it is a `SharedPtr`. Its owners (handshake, peer_msgs, peer_mgr) live on the session thread. Shutdown runs in closeImplPart1 on the session thread. Tests create and drop ios inside `run_in_session_thread` (peer_msgs_test.rs:280-300, rs03_peer_wire_golden.rs:395-425).
-- So `set_armed` and `remove_io` always run on the loop thread and never wait.
-- Today: `tr_peerIo::drop` holds the session lock (:1112) and calls `event_disable`, which calls the BLOCKING libevent `event_del` (:1778) under that lock. It is safe only because of the same-thread rule.
-- After W3 that libevent call under a lock is gone: `set_armed` never waits. The only remaining wait (`remove_io` from another thread while the loop runs this io's callback) is the event_del rule, so it cannot add a deadlock that event_del did not already have.
-- The invariant "last tr_peerIo reference dropped on the session thread, or with the loop stopped" is written into the SAFETY note of `set_socket`. The cross-thread review checks every `SharedPtr<tr_peerIo>` holder for it.
+- Who creates and drops a tr_peerIo (r2, review point 4): it is a `SharedPtr`. Every strong holder at 2c048030 (grep `SharedPtr<tr_peerIo>` and `weak_this.lock()` / `peer_.lock()` outside tests):
+  1. `tr_peerIo::create` / `new_incoming` / `new_outgoing` return value (peer_io.rs:940, :1003, :1021). Production callers: peer_mgr.rs:4361 (incoming accept, inside the listener callback on the session thread) and peer_mgr.rs:6912 (outgoing, from the reconnect pulse timer on the session thread).
+  2. `tr_handshake::peer_io_` (handshake.rs:156). Handshakes are owned by peer_mgr (incoming handshakes of the session, outgoing ones of the swarm); created at (1), destroyed in the done callback, the handshake timeout timer, swarm teardown or closeImplPart1, all on the session thread.
+  3. `tr_handshake__Result::io` (handshake.rs:33, built at :425): a temporary handed to the done callback (peer_mgr.rs:4298) on the session thread and dropped there.
+  4. `tr_peerMsgsImpl::io_` (peer_msgs.rs:1963; set through create/create_for_swarm :5062-5075 from peer_mgr.rs:4104). peer_msgs objects are owned by the swarm's peer list and freed by the swarm's peer removal, the torrent stop/remove path, and closeImplPart1, all on the session thread.
+  5. `tr_bandwidth::allocate` (bandwidth.rs:965 `refs`, :872 `shared` from the node's `WeakPtr` peer_): temporaries of the bandwidth pulse timer on the session thread.
+  6. `can_read_wrapper`'s `keep_alive` (peer_io.rs:1447, upstream shared_from_this): runs inside the io's own read callback, on the loop thread; this is where the last reference most often drops (UB-peer_io-001).
+  - Weak only (not owners): `tr_peerIo::weak_this` (:747), the bandwidth node `peer_` (bandwidth.rs:498).
+  - Production therefore drops the last reference only on the session thread, or after the loop has stopped (closeImplPart1 and session teardown).
+- Tests: rs03_peer_wire_golden.rs:395-425 and peer_msgs_test.rs:280-300 create and drop inside `run_in_session_thread`. handshake_test.rs (createIncomingIo :321, createOutgoingIo :355) creates ios on the test thread and drops them there while the session loop runs, exactly as upstream handshake-test.cc does. Those drops happen after the handshake result is in, with no callback of that io running; they are legal under the rule below.
+- Why it matters: `tr_peerIo::drop` holds the session lock (peer_io.rs:1112) across `event_disable` and `close`, i.e. across `remove_io`. If another thread runs this io's read callback, `remove_io` waits for it, and that callback blocks on the same session lock in `can_read_wrapper` (:1445): deadlock. Today the same shape exists with the blocking libevent `event_del` (:1778) under that lock.
+- Assert (new, W3): `remove_io` is told by its caller whether waiting is allowed. `tr_peerIo`'s path (`io_watch_ = None` from `close` and from drop) passes "not allowed", and the wait branch of `remove_io` has `TR_ASSERT(false)` for it ("tr_peerIo dropped on another thread while its callback runs: would deadlock on the session lock"), before it waits. The check is made under `state` at the same moment the wait would start, so it is exact (no race between check and wait). This is the reviewer's "session thread, or loop not running" assert in its precise form: a plain `tr_amInEventThread(session_) || loop stopped` check in drop would fire on the legal handshake_test drops above (D-697: those tests must pass unmodified). On the session thread or with a stopped loop the wait branch is never reached, so the assert cannot fire in production; the handshake_test drops reach `remove_io` with no callback running and do not fire it either.
+- `set_armed` never waits. The invariant and the holder list above go into the SAFETY note of `set_socket`. The cross-thread review re-checks the holder list on the final head (grep as above).
 - The closures run only on the loop thread. `Send` is satisfied by the usize capture.
 
 ### 3.4 1:1 form, deviations, tests
@@ -246,6 +273,7 @@ New kind `IoWatch` (RAII, like FdWatch):
   - `peer_io.124`: `event_add` / `event_del` in poll_event become `set_armed`, which never blocks on the loop thread.
   - `peer_io.125`: event_read_cb / event_write_cb lose the libevent callback signature.
   - `timer_ev.007`: bridge io sources. They are one-shot per direction. Both ready means the later-armed direction runs first. A direction disarmed, or a source removed, by an earlier callback of the round does not fire.
+  - `peer_io.126` (r2): close() drops the bridge watch before closing the socket (sec. 3.2).
   - The socket-order row of RW-31b is extended to peer sockets.
 - Existing tests that must pass unmodified:
   - rs03_peer_wire_golden.rs (9, including the pending_events loop).
@@ -263,10 +291,13 @@ New kind `IoWatch` (RAII, like FdWatch):
   - `rw31c_peer_io_partial_read_reported_again_after_reenable` (G; level behaviour)
   - `rw31c_peer_io_fd_number_reused_after_close` (G)
   - `rw31c_peer_io_more_ready_than_initial_nevent` (G; 100 ios ready at once, all served)
+  - `rw31c_peer_io_write_only_armed_sees_reset_and_refused_connect` (G; r2, sec. 3.1 step 1)
 - New tests in `tests/rw31c_bridge_io.rs` (new code only):
   - set_armed register, modify and deregister transitions
   - a cross-thread `remove_io` waits for the running callback (the watchdog shape of RW31_dropLastFdWatchWhileLoopRunsCallback)
   - no self-wait
+  - `rw31c_bridge_io_last_fdwatch_dropped_io_still_fires` (r2, sec. 3.1)
+  - the `remove_io` "wait not allowed" assert fires in the cross-thread-while-running shape (debug build, inside the Linux container; r2, sec. 3.3)
 
 ### 3.5 Unsafe budget
 - peer_io.rs: 42 before, 41 after (−1).
@@ -289,7 +320,7 @@ New kind `IoWatch` (RAII, like FdWatch):
   - GPe.
   - Full asan.sh rc 0.
   - G0.
-  - 90 hang loops (sec. 5).
+  - The one set of 90 hang loops (sec. 5).
   - Recommended: a 30-minute soak-like run, C69 shape, compose project swb, compared with the base.
 
 ### 3.7 Files and lines
@@ -302,16 +333,16 @@ New kind `IoWatch` (RAII, like FdWatch):
   - :1635-1650 (event_read_cb)
   - :1680-1790 (event_enable/disable/poll_event)
 - Drop (:1107-1122) and reconnect (:1218-1260) are unchanged.
-- timer_ev.rs: :476-865 (bridge section: IoWatch, add_io, set_armed, remove_io, and the io branch of dispatch_ready) — Q1.
+- timer_ev.rs: :476-865 (bridge section: source kind, IoWatch, add_io (poll event on), set_armed, remove_io with its wait assert, the (token, r, w) ready list, the io branch of dispatch_ready and the Fd-only re-register). On the list by OWNER ruling (r2).
 - New: tests/rw31c_peer_io.rs, tests/rw31c_bridge_io.rs, plus one line each in tests/mod.rs.
 
 ## 4. D-697 and D-695
 - D-695 (1:1 with the C line above) covers C that we port ourselves. RW-31c ports none: it swaps libevent events onto the vendored mio crate through the RW-31b bridge, which D-695 accepts. The Transmission C++ lines of the three files stay `//|` 1:1.
 - D-697 binds RW-31d. For "any other unit of this kind" it requires asking the OWNER first.
-- Reading here: only W1's re-implementation of bufferevent's buffering rules is "our own design replacing C". Default without a ruling: the D-697 discipline is applied to all three stages, as RW-31b did:
-  - Goldens (G) are committed and green on the old code first.
-  - No existing test is removed or changed. Any line that has to change is listed with its reason in the unit record.
-  - This is open question Q2.
+- OWNER ruling (r2; was Q2): D-697 applies to RW-31c, all three stages:
+  - The tests that cover the old behaviour are migrated or kept first: goldens (G) are committed and green on the old code before the stage's code change.
+  - The new code passes them, and every existing test, unmodified. New tests may be added; none is removed.
+  - Every changed line of an existing test is listed with its reason in the stage's record (expected: none).
 
 ## 5. Hang loops, and how the C77 scripts apply
 - `ci-logs/C77-rw31-serial.sh`:
@@ -321,11 +352,11 @@ New kind `IoWatch` (RAII, like FdWatch):
   - Runs 4 workers × 25 runs of the filter `TimerTest_RW31`.
   - Reuse it as `ci-logs/B94-rw31c-par.sh`. The filter, per stage, is `TimerTest_RW31` plus the stage's own tests: W1 `WatchDir rw31c_watchdir`; W2 `rw31c_listener rebind_same_port rw18`; W3 `rw31c_peer_io rw31c_bridge_io rs03 peer_msgs handshake p6_ub_peer_io`.
 - These two give fast stress, 120 runs per stage. They have no watchdog and no stacks, so they do not satisfy cond. 4 on their own.
-- The 90 hang loops with stacks (D-19029 cond. 4):
-  - Use the `ci-logs/hang-C84r.sh` shape: stall 300 s, then gdb `thread apply all bt`, run inside the Linux container with `--cap-add SYS_PTRACE` (D-19004).
-  - Write it as `ci-logs/hang-B94.sh` with `$BIN rw10 rw13a rw31c`: 45 serial plus 45 parallel runs on the stage's final rebased head.
-  - Run one set per landing. If W1 and W2 land together, one set covers both.
-  - Cond. 5: one rw13a no-result hang stops the stage until it has stacks and a cause.
+- The 90 hang loops with stacks (D-19029 cond. 4), per OWNER ruling (r2; was Q3):
+  - One set only, on the final gated head of RW-31c (after the last stage that lands in B94), not one per stage.
+  - 60 serial runs plus 30 parallel runs of the filter `rw10 rw13a` (plus `rw31c` as an extra filter term), with stacks.
+  - Use the `ci-logs/hang-C84r.sh` shape: stall 300 s, then gdb `thread apply all bt`, run inside the Linux container with `--cap-add SYS_PTRACE` (D-19004). Written as `ci-logs/hang-B94.sh`.
+  - Cond. 5: one rw13a no-result hang stops RW-31c until it has stacks and a cause.
 - Load: the 1-minute load is below 20 at the start, and the start and end load averages go into the gate record (D-19000, D-19005).
 
 ## 6. Summary per stage
@@ -333,11 +364,10 @@ New kind `IoWatch` (RAII, like FdWatch):
 |---|---|---|---|---|---|
 | W1 | watchdir_inotify.rs 15 → 7 | −8 | 8 bufferevent_* | watchdir_test (6 instances), timer_test RW31 fdWatch ×2 | tests/rw31c_watchdir.rs (5) |
 | W2 | session.rs 266 → 260 | −6 | event_new, event_add (+ the event_free inside the deleter) | session rebind test, rw18_regress, session_test | tests/rw31c_listener.rs (4) |
-| W3 | peer_io.rs 42 → 41; timer_ev.rs 9 → 9 | −1 | 2 event_new, event_add/event_del (blocking event_del under the session lock gone) | rs03 golden, peer_msgs_test, handshake_test, p6_ub_peer_io_001 ×3 | tests/rw31c_peer_io.rs (9), rw31c_bridge_io.rs (3) |
+| W3 | peer_io.rs 42 → 41; timer_ev.rs 9 → 9 | −1 | 2 event_new, event_add/event_del (blocking event_del under the session lock gone) | rs03 golden, peer_msgs_test, handshake_test, p6_ub_peer_io_001 ×3 | tests/rw31c_peer_io.rs (10), rw31c_bridge_io.rs (5) |
 
 Total: count-unsafe TOTAL 1771 → 1756 (−15).
 
 ## 7. Open questions for the OWNER
-- Q1 (blocks W3 only): W3 needs the bridge io source in timer_ev.rs:476-865, which is not in B94-W's published file list. No track holds timer_ev.rs at present, and RW-31f will rewrite it later. Proposal: COORD 94 adds `timer_ev.rs (bridge section 476-865)` to inflight-B before W3 starts.
-- Q2: confirm that D-697 is applied voluntarily (goldens first, existing tests unmodified) rather than formally. Default: applied.
-- Q3: the 90 hang loops of cond. 4: one set per landed stage (default), or one set for the whole of RW-31c if all three land together.
+- Q1, Q2, Q3 of r1 are answered by the OWNER rulings (r2): timer_ev.rs 476-865 is on the list for W3; D-697 applies; one set of 90 hang loops (60 serial + 30 parallel, rw10/rw13a, stacks in the Linux container) on the final gated head.
+- No open question in r2.
