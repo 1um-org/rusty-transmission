@@ -487,6 +487,8 @@ impl EvTimerMaker {
 //   A timer armed inside a callback waits for the next round, as in libevent.
 // - Like libevent's event_del, disarm (stop, drop) and remove_source from a thread other than the one running that very callback wait
 //   until the callback has returned; from inside the callback itself they do not wait.
+// - RW-31c W3: an io source (IoWatch, tr_peerIo) is one-shot READ and WRITE on one socket, registered with epoll only while a
+//   direction is armed; a fired direction is disarmed before its callback, and nothing is re-registered after it.
 use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, Weak};
 use std::thread::ThreadId;
@@ -516,9 +518,41 @@ fn ev_ctl(ev: &AtomicPtr<event>, add: Option<Option<libc::timeval>>) -> i32 {
 }
 
 type SourceCb = Arc<Mutex<Box<dyn FnMut(i32) + Send>>>;
+// RW-31c W3: the two kinds of socket source. `Fd` (FdWatch): persistent READ, registered at add and re-registered READABLE
+// after each callback. `Io` (IoWatch): one-shot READ and WRITE per direction, registered only while a direction is armed
+// (libevent's two non-persistent events on one fd; epoll refuses a second registration of the fd).
+enum SourceKind {
+    Fd,
+    Io(IoSource),
+}
+// direction index of an io source: 0 READ, 1 WRITE
+pub(crate) const IO_READ: usize = 0;
+pub(crate) const IO_WRITE: usize = 1;
+struct IoSource {
+    // on_read is BridgeSource::cb
+    on_write: SourceCb,
+    // event_add'ed and not yet fired (libevent: pending)
+    armed: [bool; 2],
+    // arming order (st.seq) of each direction: of two directions ready in one round, the later-armed runs first
+    arm_seq: [u64; 2],
+    // fired in the current dispatch round and not run yet; cleared by a disarm (libevent's event_del also removes an active event)
+    active: [bool; 2],
+    // what epoll holds for the fd now (None: not registered)
+    registered: Option<mio::Interest>,
+}
 struct BridgeSource {
     fd: i32,
     cb: SourceCb,
+    kind: SourceKind,
+}
+// the epoll interest of the armed directions of an io source (None: nothing armed)
+fn io_interest(armed: [bool; 2]) -> Option<mio::Interest> {
+    match armed {
+        [true, true] => Some(mio::Interest::READABLE | mio::Interest::WRITABLE),
+        [true, false] => Some(mio::Interest::READABLE),
+        [false, true] => Some(mio::Interest::WRITABLE),
+        [false, false] => None,
+    }
 }
 struct Armed {
     gen: u64,
@@ -567,6 +601,9 @@ pub(crate) struct Bridge {
     state: Mutex<BridgeState>,
     idle: Condvar,
     next_id: AtomicU64,
+    // RW-31c test hook: before an io closure runs, signal the test and sleep this long (see set_io_pause_for_test)
+    #[cfg(test)]
+    io_pause: Mutex<Option<(std::time::Duration, std::sync::mpsc::Sender<()>)>>,
 }
 static BRIDGES: Mutex<Vec<(usize, Weak<Bridge>)>> = Mutex::new(Vec::new());
 // The poll's event array starts at INITIAL_NEVENT and doubles, up to MAX_NEVENT, after a poll that filled it (dispatch_ready), as libevent's epoll backend does.
@@ -605,6 +642,8 @@ impl Bridge {
             state: Mutex::new(BridgeState::default()),
             idle: Condvar::new(),
             next_id: AtomicU64::new(1),
+            #[cfg(test)]
+            io_pause: Mutex::new(None),
         });
         // SAFETY: base is a live event_base supplied by the caller; the events are owned by the bridge, which frees them in Drop, and the callbacks only look the bridge up by key, so they never touch a freed one.
         unsafe {
@@ -726,7 +765,7 @@ impl Bridge {
             st.seq += 1;
             let token = st.seq as usize;
             // inserted before registering: the first readiness may be polled at once and must find its source
-            st.sources.insert(token, BridgeSource { fd, cb: Arc::new(Mutex::new(cb)) });
+            st.sources.insert(token, BridgeSource { fd, cb: Arc::new(Mutex::new(cb)), kind: SourceKind::Fd });
             token
         };
         if let Err(e) = self.registry.register(&mut mio::unix::SourceFd(&fd), mio::Token(token), mio::Interest::READABLE) {
@@ -749,8 +788,18 @@ impl Bridge {
     pub(crate) fn remove_source(&self, token: usize) {
         let mut st = lk(&self.state);
         if let Some(src) = st.sources.remove(&token) {
-            // the descriptor may already be closed (then epoll dropped it itself): the error is of no interest
-            let _ = self.registry.deregister(&mut mio::unix::SourceFd(&src.fd));
+            // an io source is in epoll only while a direction is armed
+            let registered = match &src.kind {
+                SourceKind::Fd => true,
+                SourceKind::Io(io) => io.registered.is_some(),
+            };
+            if registered {
+                // the descriptor may already be closed (then epoll dropped it itself): the error is of no interest
+                let _ = self.registry.deregister(&mut mio::unix::SourceFd(&src.fd));
+            }
+            // the closures drop here, under `state`, unless dispatch still holds a clone (a running callback); neither
+            // their drop nor this function locks a closure's own mutex (RW-31c design r4, sec. 3.3.3)
+            drop(src);
         }
         if st.sources.is_empty() && st.poll_ev_added {
             ev_ctl(&self.poll_ev, None);
@@ -758,19 +807,87 @@ impl Bridge {
         }
         drop(self.wait_not_running(st, Running::Source(token)));
     }
+    // ---- io sources (RW-31c W3) ----
+    // an io source on fd with nothing armed: on_read(fd) / on_write(fd) run on the event loop once per arming of their
+    // direction (set_armed), as libevent's non-persistent EV_READ and EV_WRITE events. Nothing is registered with epoll
+    // until a direction is armed, but the bridge poll event is added now, so the source keeps it on (design r2, sec. 3.1).
+    pub(crate) fn add_io(&self, fd: i32, on_read: Box<dyn FnMut(i32) + Send>, on_write: Box<dyn FnMut(i32) + Send>) -> std::io::Result<usize> {
+        let mut st = lk(&self.state);
+        if !st.poll_ev_added {
+            if ev_ctl(&self.poll_ev, Some(None)) != 0 {
+                return Err(std::io::Error::other("event_add of the bridge poll event failed"));
+            }
+            st.poll_ev_added = true;
+        }
+        st.seq += 1;
+        let token = st.seq as usize;
+        let io = IoSource { on_write: Arc::new(Mutex::new(on_write)), armed: [false; 2], arm_seq: [0; 2], active: [false; 2], registered: None };
+        st.sources.insert(token, BridgeSource { fd, cb: Arc::new(Mutex::new(on_read)), kind: SourceKind::Io(io) });
+        Ok(token)
+    }
+    // event_add (on) / event_del (off) of direction `dir` of an io source. Never waits: libevent's event_del waits only for
+    // another thread's running callback of that event, and a one-shot direction's callback is already disarmed when it runs.
+    pub(crate) fn set_armed(&self, token: usize, dir: usize, on: bool) {
+        let mut st = lk(&self.state);
+        st.seq += 1;
+        let seq = st.seq;
+        let Some(src) = st.sources.get_mut(&token) else { return };
+        let fd = src.fd;
+        let SourceKind::Io(io) = &mut src.kind else { return };
+        if on {
+            // event_add of a pending event changes nothing (its place in the fd's list stays)
+            if !io.armed[dir] {
+                io.armed[dir] = true;
+                io.arm_seq[dir] = seq;
+            }
+        } else {
+            io.armed[dir] = false;
+            io.active[dir] = false;
+        }
+        self.sync_io(fd, token, io);
+    }
+    // point the epoll registration of an io source at the union of its armed directions: ADD when it was not
+    // registered, MOD when the set changes (or is re-armed: a MOD re-evaluates readiness, which gives the level
+    // behaviour of a re-added libevent event), DEL when nothing is armed. Called under `state`; epoll_ctl never blocks.
+    fn sync_io(&self, fd: i32, token: usize, io: &mut IoSource) {
+        let want = io_interest(io.armed);
+        let r = match (io.registered, want) {
+            (None, None) => Ok(()),
+            (None, Some(i)) => self.registry.register(&mut mio::unix::SourceFd(&fd), mio::Token(token), i),
+            (Some(_), Some(i)) => self.registry.reregister(&mut mio::unix::SourceFd(&fd), mio::Token(token), i),
+            (Some(_), None) => self.registry.deregister(&mut mio::unix::SourceFd(&fd)),
+        };
+        // a failed ADD leaves nothing registered; a failed MOD or DEL means the fd is gone from epoll (closed) either way
+        io.registered = if r.is_ok() { want } else { None };
+    }
+    // the io source of `token` stops; when another thread runs one of its callbacks right now, wait for it to return
+    pub(crate) fn remove_io(&self, token: usize) {
+        self.remove_source(token);
+    }
+    // test hook (RW-31c r3/r4): with Some((d, tx)), dispatch sends on tx and then sleeps d after it marked an io callback
+    // running and released `state`, before it calls the closure, so a test can act inside the running window
+    #[cfg(test)]
+    pub(crate) fn set_io_pause_for_test(&self, pause: Option<(std::time::Duration, std::sync::mpsc::Sender<()>)>) {
+        *lk(&self.io_pause) = pause;
+    }
     extern "C" fn on_poll(_: evutil_socket_t, _: c_short, key: *mut c_void) {
         if let Some(bridge) = Bridge::lookup(key as usize) {
             bridge.dispatch_ready();
         }
     }
     fn dispatch_ready(&self) {
-        let ready: Vec<usize> = {
+        // (token, r, w): libevent's epoll mapping (epoll.c:489-492): EPOLLERR, and EPOLLHUP without EPOLLRDHUP, give
+        // EV_READ|EV_WRITE, so an io with only WRITE armed sees a reset or a refused connect through its write callback
+        let ready: Vec<(usize, bool, bool)> = {
             let mut guard = lk(&self.poll);
             let (poll, events) = &mut *guard;
             if poll.poll(events, Some(std::time::Duration::ZERO)).is_err() {
                 return;
             }
-            let ready: Vec<usize> = events.iter().map(|e| e.token().0).collect();
+            let ready: Vec<(usize, bool, bool)> = events
+                .iter()
+                .map(|e| (e.token().0, e.is_readable() || e.is_read_closed() || e.is_error(), e.is_writable() || e.is_write_closed() || e.is_error()))
+                .collect();
             // mio passes events.capacity() to epoll_wait as maxevents; `>=`: Vec may round the capacity up
             // epoll.c:508: 	if (res == epollop->nevents && epollop->nevents < MAX_NEVENT) {
             // epoll.c:509: 		/* We used all of the event space this time.  We should
@@ -786,10 +903,35 @@ impl Bridge {
             }
             ready
         };
-        for token in ready {
+        for (token, r, w) in ready {
             let (fd, cb) = {
                 let mut st = lk(&self.state);
-                let Some((fd, cb)) = st.sources.get(&token).map(|s| (s.fd, s.cb.clone())) else { continue };
+                let Some(src) = st.sources.get_mut(&token) else { continue };
+                if let SourceKind::Io(io) = &mut src.kind {
+                    let fd = src.fd;
+                    // libevent deletes a non-persistent event before its callback (event.c:1648-1650): the fired
+                    // directions are disarmed now, and epoll is set to what stays armed BEFORE any callback, so a re-arm
+                    // inside a callback is an ADD or MOD that re-evaluates readiness
+                    let fired = [r && io.armed[IO_READ], w && io.armed[IO_WRITE]];
+                    for d in [IO_READ, IO_WRITE] {
+                        if fired[d] {
+                            io.armed[d] = false;
+                            io.active[d] = true;
+                        }
+                    }
+                    self.sync_io(fd, token, io);
+                    // the later-armed direction first: libevent puts a newly added event at the head of the fd's list
+                    // (evmap.c:346) and activates in list order (evmap.c:434)
+                    let order = if io.arm_seq[IO_WRITE] > io.arm_seq[IO_READ] { [IO_WRITE, IO_READ] } else { [IO_READ, IO_WRITE] };
+                    drop(st);
+                    for d in order {
+                        if fired[d] {
+                            self.run_io(token, d);
+                        }
+                    }
+                    continue;
+                }
+                let (fd, cb) = (src.fd, src.cb.clone());
                 st.running = Some((Running::Source(token), std::thread::current().id()));
                 (fd, cb)
             };
@@ -797,10 +939,41 @@ impl Bridge {
             // no lock of the bridge is held, as the callback may add or remove sources and timers
             (lk(&cb))(fd);
             // edge-triggered epoll: re-register so a socket that is still readable is reported again (level-triggered, as libevent); still marked running, so a remove_source from another thread waits and the fd cannot be closed under us
+            // only for an Fd source: the token cannot have become an io source (tokens are never reused)
             if lk(&self.state).sources.contains_key(&token) {
                 let _ = self.registry.reregister(&mut mio::unix::SourceFd(&fd), mio::Token(token), mio::Interest::READABLE);
             }
         }
+    }
+    // run the fired direction `dir` of io source `token`, unless the source is gone or the direction was disarmed since
+    // (libevent's event_del, or event_free, also takes an active event off the active queue). One-shot: nothing is
+    // re-registered afterwards.
+    fn run_io(&self, token: usize, dir: usize) {
+        let (fd, cb) = {
+            let mut st = lk(&self.state);
+            let Some(src) = st.sources.get_mut(&token) else { return };
+            let fd = src.fd;
+            let SourceKind::Io(io) = &mut src.kind else { return };
+            if !io.active[dir] {
+                return;
+            }
+            io.active[dir] = false;
+            let cb = if dir == IO_READ { src.cb.clone() } else { io.on_write.clone() };
+            st.running = Some((Running::Source(token), std::thread::current().id()));
+            (fd, cb)
+        };
+        let _running = RunGuard(self);
+        #[cfg(test)]
+        {
+            let pause = lk(&self.io_pause).clone();
+            if let Some((d, tx)) = pause {
+                let _ = tx.send(());
+                std::thread::sleep(d);
+            }
+        }
+        // no lock of the bridge is held; the closure runs on dispatch's own clone, so a drop of the source inside it
+        // (or on another thread, which then waits for `running`) does not free it under us
+        (lk(&cb))(fd);
     }
     // test hook: entries in the deadline queue (live and stale)
     #[cfg(test)]
@@ -861,5 +1034,46 @@ impl FdWatch {
 impl Drop for FdWatch {
     fn drop(&mut self) {
         self.bridge.remove_source(self.token);
+    }
+}
+// RW-31c W3: the owner side of an io source (one-shot READ and WRITE on one socket, libevent's two non-persistent events
+// of tr_peerIo). Dropping it stops the callbacks, waiting only for one of them that another thread runs right now (the
+// socket itself stays the caller's to close, after the drop).
+pub(crate) struct IoWatch {
+    bridge: Arc<Bridge>,
+    token: usize,
+}
+impl IoWatch {
+    // None when base is null or the bridge poll event cannot be added
+    pub(crate) fn new(base: *mut event_base, fd: i32, on_read: Box<dyn FnMut(i32) + Send>, on_write: Box<dyn FnMut(i32) + Send>) -> Option<IoWatch> {
+        if base.is_null() {
+            return None;
+        }
+        let bridge = Bridge::for_base(base);
+        let token = bridge.add_io(fd, on_read, on_write).ok()?;
+        Some(IoWatch { bridge, token })
+    }
+    // event_add (on) or event_del (off) of direction IO_READ or IO_WRITE; never waits
+    pub(crate) fn set_armed(&self, dir: usize, on: bool) {
+        self.bridge.set_armed(self.token, dir, on);
+    }
+    // test hook: the bridge of this watch (pause hook, registration state)
+    #[cfg(test)]
+    pub(crate) fn bridge_for_test(&self) -> &Arc<Bridge> {
+        &self.bridge
+    }
+    // test hook: what epoll holds for this source now: (READ, WRITE) interest, None when not registered
+    #[cfg(test)]
+    pub(crate) fn registered_for_test(&self) -> Option<(bool, bool)> {
+        let st = lk(&self.bridge.state);
+        match st.sources.get(&self.token).map(|s| &s.kind) {
+            Some(SourceKind::Io(io)) => io.registered.map(|i| (i.is_readable(), i.is_writable())),
+            _ => None,
+        }
+    }
+}
+impl Drop for IoWatch {
+    fn drop(&mut self) {
+        self.bridge.remove_io(self.token);
     }
 }
