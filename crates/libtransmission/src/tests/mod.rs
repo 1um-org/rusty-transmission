@@ -437,6 +437,7 @@ pub mod rw31c_peer_io;
 pub mod rw31c_watchdir;
 pub mod rw31d_access;
 pub mod rw31d_common;
+pub mod rw31d_conn_extra;
 pub mod rw31d_evhttp_conn;
 pub mod rw31d_evhttp_parse;
 pub mod rw31d_rpc_http;
