@@ -11,3 +11,5 @@ Head C87g 8f34bfb3 on port 18dc8d67. Code frozen. Evidence in ci-logs/. Load is 
 
 Notes:
 - test-names prints 2 NOT-OK "unresolved" lines (shim::strings::write_tests::full_device_write_is_an_error, writes_to_a_regular_file_succeed). Known b11_child design (the parent's ok lands on the child's line); the same lines are in ci-B92.log. Not a missing name.
+
+| full ASan | scripts/asan.sh test rc 0; 184 groups vs 184 on base (asan-B92-full.log); group classification (83 clean, 101 known leak-exit classes) identical to base; pkg:daemon 25 passed | asan-C87h-full.log, .rc | 16.79 16.02 16.43 / 21.03 22.06 19.15 |
