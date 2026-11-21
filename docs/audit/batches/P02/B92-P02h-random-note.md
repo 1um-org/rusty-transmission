@@ -43,3 +43,5 @@
 
 ## Counts and changes
 Test run: `cargo test -p libtransmission --lib shim::random`: test result: ok. 11 passed; 0 failed; 0 ignored (incl. existing matches_libstdcxx). Clippy -D warnings clean; fmt --check clean. Only change to random_libtests.rs: range_test! macro closure lifetime fix (draw closure built inside the macro) plus rustfmt; no input or expected value changed. random.rs unchanged.
+
+Review-2 fix (comments only, no Rust line changed): every `//|` line is now one verbatim line of the cited gcc-14 libstdc++ testsuite file (mt19937.cc, values.cc, shuffle/1.cc, util/testsuite_random.h `return 1.0 / (b - a + 1.0);`). The testDiscreteDist and uniform_int_pdf descriptions are plain `//` comments marked "summary".

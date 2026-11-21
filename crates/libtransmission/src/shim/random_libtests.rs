@@ -6,8 +6,9 @@
 
 use super::*;
 
-//| // 26_numerics/random/mt19937.cc, test01 ([rand.predef]: the 10000th invocation of a
-//| // default-constructed mt19937 produces 4123659995):
+// 26_numerics/random/mt19937.cc, test01 (the 10000th invocation of a default-constructed mt19937 produces 4123659995):
+//| // 26.4.5 Engines and egine adaptors with predefined parameters [rand.predef]
+//| // 26.4.5 [3]
 //|   std::mt19937 a;
 // default-constructed mt19937 uses default_seed = 5489u ([rand.eng.mers]).
 // [changed from the testsuite: the shim has no discard(); a loop of 9999 calls stands in]
@@ -23,7 +24,8 @@ fn mt19937_cc_10000th_value() {
 }
 
 // ---- testsuite_random.h helpers ----
-//| double uniform_int_pdf(int k, int a, int b) { if (k < 0 || k < a || k > b) return 0.0; return 1.0 / (b - a + 1.0); }
+// summary of util/testsuite_random.h uniform_int_pdf: 0.0 outside [a, b] (and for k < 0), else the last line:
+//|       return 1.0 / (b - a + 1.0);
 fn uniform_int_pdf(k: i64, a: i64, b: i64) -> f64 {
     if k < 0 || k < a || k > b {
         return 0.0;
@@ -31,9 +33,8 @@ fn uniform_int_pdf(k: i64, a: i64, b: i64) -> f64 {
     1.0 / ((b - a + 1) as f64)
 }
 
-//| testDiscreteDist<BINS = 100, N = 100000>(f, pdf): count[f()] over N draws, then per bin:
-//|   double d = std::abs(count[i] - N * p[i]); double s = d / std::sqrt(N * p[i]);
-//|   status_i = (s > 5) && (d > 1);   (for p[i] == 0: status_i = (count[i] != 0);)  VERIFY( !status_i );
+// summary of util/testsuite_random.h testDiscreteDist<BINS = 100, N = 100000>(f, pdf): count[f()] over N draws in
+// bins [0, BINS); per bin d = |count - N * p|; p != 0: fail if s = d / sqrt(N * p) > 5 && d > 1; p == 0: fail if count != 0.
 fn test_discrete_dist(mut f: impl FnMut() -> usize, pdf: impl Fn(i64) -> f64) {
     const BINS: usize = 100;
     const N: usize = 100000;
@@ -74,8 +75,18 @@ fn values_cc_uid1_0_2() {
 }
 
 // values.cc, a != 0 cases: not reachable, the shim provides only [0, n-1]:
-//|   std::uniform_int_distribution<> uid2(3, 7);    testDiscreteDist<ARGS>(buid2, ... uniform_int_pdf(n, 3, 7));
-//|   std::uniform_int_distribution<> uid3(1, 20);   testDiscreteDist<ARGS>(buid3, ... uniform_int_pdf(n, 1, 20));
+//|   std::uniform_int_distribution<> uid2(3, 7);
+//|   auto buid2 = std::bind(uid2, eng);
+//|   testDiscreteDist<ARGS>(buid2, [](int n) { return uniform_int_pdf(n, 3, 7); } );
+//|   std::uniform_int_distribution<> uid3(1, 20);
+//|   auto buid3 = std::bind(uid3, eng);
+//|   testDiscreteDist<ARGS>(buid3, [](int n) { return uniform_int_pdf(n, 1, 20); } );
+//|   shifted<(std::uint64_t(1) << 16)> s16e;
+//|   auto buid4 = std::bind(uid3, s16e);
+//|   testDiscreteDist<ARGS>(buid4, [](int n) { return uniform_int_pdf(n, 1, 20); } );
+//|   shifted<(std::uint64_t(1) << 32)> s32e;
+//|   auto buid5 = std::bind(uid3, s32e);
+//|   testDiscreteDist<ARGS>(buid5, [](int n) { return uniform_int_pdf(n, 1, 20); } );
 // (uid3 over `shifted<1<<16>` / `shifted<1<<32>` engines: the shim takes only a URBG whose range is [0, T::MAX].)
 
 // Same check, same testDiscreteDist, over every integer size and code path of uniform_int_below
@@ -178,11 +189,14 @@ fn uniform_int_distribution_ull_uses_both_words() {
 }
 
 // 25_algorithms/shuffle/1.cc, test01 (permutation property; sizes 0..50):
-//|   for (unsigned size = 0; size < 50; ++size) {
-//|     std::vector<int> vref(size); std::iota(vref.begin(), vref.end(), 0);
-//|     std::vector<int> v1(vref), v2(vref);
-//|     std::ranlux48_base g1(size), g2(size + 1);
-//|     std::shuffle(v1.begin(), v1.end(), g1); std::shuffle(v2.begin(), v2.end(), g2);
+//|   for (unsigned size = 0; size < 50; ++size)
+//|     {
+//|       std::vector<int> vref(size);
+//|       std::iota(vref.begin(), vref.end(), 0);
+//|       std::vector<int> v1(vref), v2(vref);
+//|       std::ranlux48_base g1(size), g2(size + 1);
+//|       std::shuffle(v1.begin(), v1.end(), g1);
+//|       std::shuffle(v2.begin(), v2.end(), g2);
 // [changed: ranlux48_base is not provided; two independent tr_urbg<usize> stand in (the only URBG shuffle takes)]
 #[test]
 fn shuffle_1_cc_permutation() {
@@ -194,14 +208,28 @@ fn shuffle_1_cc_permutation() {
         let mut v2 = vref.clone();
         shuffle(&mut v1, &mut g1);
         shuffle(&mut v2, &mut g2);
-        //|       if (size >= 10) { VERIFY( !std::equal(v1.begin(), v1.end(), vref.begin()) );
-        //|         VERIFY( !std::equal(v2...vref...) );  VERIFY( !std::equal(v1.begin(), v1.end(), v2.begin()) ); }
+        //|       if (size >= 10)
+        //| 	{
+        //| 	  VERIFY( !std::equal(v1.begin(), v1.end(), vref.begin()) );
+        //| 	  VERIFY( !std::equal(v2.begin(), v2.end(), vref.begin()) );
+        //| 	  VERIFY( !std::equal(v1.begin(), v1.end(), v2.begin()) );
+        //| 	}
         if size >= 10 {
             assert_ne!(v1, vref);
             assert_ne!(v2, vref);
             assert_ne!(v1, v2);
         }
-        //|       for each ind: find vref[ind] in v1 and v2 (VERIFY found), erase it;  VERIFY( v1.empty() ); VERIFY( v2.empty() );
+        //|       for (unsigned ind = 0; ind < size; ++ind)
+        //| 	{
+        //| 	  auto it1 = std::find(v1.begin(), v1.end(), vref[ind]);
+        //| 	  auto it2 = std::find(v2.begin(), v2.end(), vref[ind]);
+        //| 	  VERIFY( it1 != v1.end() );
+        //| 	  VERIFY( it2 != v2.end() );
+        //| 	  v1.erase(it1);
+        //| 	  v2.erase(it2);
+        //| 	}
+        //|       VERIFY( v1.empty() );
+        //|       VERIFY( v2.empty() );
         for x in &vref {
             let p1 = v1.iter().position(|y| y == x);
             let p2 = v2.iter().position(|y| y == x);
