@@ -18,9 +18,8 @@
 // a `ReadAction` instead, so that the S2 state machine performs the call; the evcon->state assignments are made on
 // the `EvconState` the caller passes in.
 //
-// TODO(RW-31d S1 getaddrinfo hook): make_addrinfo (http.c 4429-4455) and the native branch of evutil_getaddrinfo
-// (evutil.c 1385 ff.) that it calls belong in sys_net.rs as `sys_getaddrinfo` (design 1.2 item 21, re-check sec. 3,
-// Q12). sys_net.rs is not granted to this stage, so neither is ported here yet; S1's remaining hunk adds them there.
+// make_addrinfo (http.c 4429-4456) and bind_socket/create_bind_socket_nonblock (4390-4478) are ported below with the
+// native branch of evutil_getaddrinfo as `crate::sys_net::sys_getaddrinfo` (design r4 1.2 item 21, S1g; wired at S2).
 
 // ---- Rust-only support: the C library behaviour the ported code relies on ----
 
@@ -3179,8 +3178,194 @@ pub(crate) fn evhttp_request_get_host(req: &mut EvhttpRequest) -> Option<Vec<u8>
     host
 }
 
-// [no-equivalent: http.c 4172-4478 (connection accessors, the listener, bind_socket, make_addrinfo): S2 and the
-// getaddrinfo hook named at the top of this file]
+// [no-equivalent: http.c 4172-4389 (the connection accessors, evhttp_get_request_connection, evhttp_get_request,
+// name_from_addr): the server connection and the listener are own design in rpc_conn.rs (design r4 7.1, D-10301 (B)),
+// each behaviour naming its http.c function there]
+
+// The listener socket as evhttp_bind_socket makes it (bind_socket(address, port, 1)); the caller (rpc_conn.rs
+// Listener::listen, evhttp_accept_socket_with_handle) puts it in the listening state with backlog 128.
+//| /* Create a non-blocking socket and bind it */
+//| static evutil_socket_t
+//| create_bind_socket_nonblock(struct evutil_addrinfo *ai, int reuse)
+//| {
+// `ai` is the first result of make_addrinfo (None: an unbound socket). The socket is returned owned: dropping it is
+// evutil_closesocket.
+pub(crate) fn create_bind_socket_nonblock(
+    ai: Option<std::net::SocketAddr>,
+    reuse: bool,
+) -> Option<socket2::Socket> {
+    //| 	evutil_socket_t fd;
+    //|
+    //| 	int on = 1, r;
+    //| 	int serrno;
+    //|
+    //| 	/* Create listen socket */
+    //| 	fd = evutil_socket_(ai ? ai->ai_family : AF_INET,
+    //| 	    SOCK_STREAM|EVUTIL_SOCK_NONBLOCK|EVUTIL_SOCK_CLOEXEC, 0);
+    // [gap: Rust-only] socket2 sets close-on-exec at creation (SOCK_CLOEXEC on Linux, FD_CLOEXEC elsewhere), as
+    // EVUTIL_SOCK_CLOEXEC; EVUTIL_SOCK_NONBLOCK is set right after it
+    let domain = match ai {
+        Some(a) => socket2::Domain::for_address(a),
+        None => socket2::Domain::IPV4,
+    };
+    let fd = match socket2::Socket::new(domain, socket2::Type::STREAM, None) {
+        Ok(fd) if fd.set_nonblocking(true).is_ok() => fd,
+        //| 	if (fd == -1) {
+        //| 			event_sock_warn(-1, "socket");
+        //| 			return (-1);
+        //| 	}
+        Ok(_) | Err(_) => {
+            // libevent's default log (no event_set_log_callback in Transmission): stderr, "[warn] msg: strerror"
+            eprintln!("[warn] socket: {}", std::io::Error::last_os_error());
+            return None;
+        }
+    };
+    //|
+    //| 	if (setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, (void *)&on, sizeof(on))<0)
+    //| 		goto out;
+    //| 	if (reuse) {
+    //| 		if (evutil_make_listen_socket_reuseable(fd) < 0)
+    //| 			goto out;
+    //| 	}
+    //|
+    if fd.set_keepalive(true).is_err() {
+        return None;
+    }
+    if reuse {
+        if crate::sys_net::sys_make_listen_socket_reuseable(std::os::fd::AsRawFd::as_raw_fd(&fd))
+            < 0
+        {
+            return None;
+        }
+    }
+    //| 	if (ai != NULL) {
+    //| 		r = bind(fd, ai->ai_addr, (ev_socklen_t)ai->ai_addrlen);
+    //| 		if (r == -1)
+    //| 			goto out;
+    //| 	}
+    //|
+    //| 	return (fd);
+    //|
+    if let Some(ai) = ai {
+        if fd.bind(&socket2::SockAddr::from(ai)).is_err() {
+            return None;
+        }
+    }
+    Some(fd)
+    //|  out:
+    //| 	serrno = EVUTIL_SOCKET_ERROR();
+    //| 	evutil_closesocket(fd);
+    //| 	EVUTIL_SET_SOCKET_ERROR(serrno);
+    //| 	return (-1);
+    //| }
+    // the `out:` path is the early `return None` above: `fd` drops there (evutil_closesocket) and the socket error
+    // stays with the caller through std::io::Error::last_os_error until another call changes it
+}
+
+//|
+//| static struct evutil_addrinfo *
+//| make_addrinfo(const char *address, ev_uint16_t port)
+//| {
+// The resolved list, in getaddrinfo order; None when resolution failed (the warning is written as in the C).
+pub(crate) fn make_addrinfo(
+    address: Option<&[u8]>,
+    port: u16,
+) -> Option<Vec<std::net::SocketAddr>> {
+    //| 	struct evutil_addrinfo *ai = NULL;
+    //|
+    //| 	struct evutil_addrinfo hints;
+    //| 	char strport[NI_MAXSERV];
+    //| 	int ai_result;
+    //|
+    //| 	memset(&hints, 0, sizeof(hints));
+    //| 	hints.ai_family = AF_UNSPEC;
+    //| 	hints.ai_socktype = SOCK_STREAM;
+    //| 	/* turn NULL hostname into INADDR_ANY, and skip looking up any address
+    //| 	 * types we don't have an interface to connect to. */
+    //| 	hints.ai_flags = EVUTIL_AI_PASSIVE|EVUTIL_AI_ADDRCONFIG;
+    //| 	evutil_snprintf(strport, sizeof(strport), "%d", port);
+    // [no-equivalent: the hints struct: sys_getaddrinfo takes family, socktype and flags; memset is its zeroed hints]
+    let strport = format!("{port}");
+    // a host name that is not UTF-8 cannot be passed as &str; getaddrinfo would not resolve it either
+    let ai = match address.map(std::str::from_utf8) {
+        Some(Err(_)) => Err(libc::EAI_NONAME),
+        Some(Ok(a)) => crate::sys_net::sys_getaddrinfo(
+            Some(a),
+            Some(&strport),
+            libc::AF_UNSPEC,
+            libc::SOCK_STREAM,
+            libc::AI_PASSIVE | libc::AI_ADDRCONFIG,
+        ),
+        None => crate::sys_net::sys_getaddrinfo(
+            None,
+            Some(&strport),
+            libc::AF_UNSPEC,
+            libc::SOCK_STREAM,
+            libc::AI_PASSIVE | libc::AI_ADDRCONFIG,
+        ),
+    };
+    //| 	if ((ai_result = evutil_getaddrinfo(address, strport, &hints, &ai))
+    //| 	    != 0) {
+    //| 		if (ai_result == EVUTIL_EAI_SYSTEM)
+    //| 			event_warn("getaddrinfo");
+    //| 		else
+    //| 			event_warnx("getaddrinfo: %s",
+    //| 			    evutil_gai_strerror(ai_result));
+    //| 		return (NULL);
+    //| 	}
+    match ai {
+        Ok(ai) => Some(ai),
+        Err(ai_result) => {
+            if ai_result == libc::EAI_SYSTEM {
+                eprintln!("[warn] getaddrinfo: {}", std::io::Error::last_os_error());
+            } else {
+                // [gap: Rust-only] evutil_gai_strerror (gai_strerror) needs an unsafe C-string read: the code is written
+                eprintln!("[warn] getaddrinfo: error {ai_result}");
+            }
+            None
+        }
+    }
+    //|
+    //| 	return (ai);
+    //| }
+}
+
+//|
+//| static evutil_socket_t
+//| bind_socket(const char *address, ev_uint16_t port, int reuse)
+//| {
+pub(crate) fn bind_socket(
+    address: Option<&[u8]>,
+    port: u16,
+    reuse: bool,
+) -> Option<socket2::Socket> {
+    //| 	evutil_socket_t fd;
+    //| 	struct evutil_addrinfo *aitop = NULL;
+    //|
+    //| 	/* just create an unbound socket */
+    //| 	if (address == NULL && port == 0)
+    //| 		return create_bind_socket_nonblock(NULL, 0);
+    //|
+    if address.is_none() && port == 0 {
+        return create_bind_socket_nonblock(None, false);
+    }
+    //| 	aitop = make_addrinfo(address, port);
+    //|
+    //| 	if (aitop == NULL)
+    //| 		return (-1);
+    //|
+    let aitop = make_addrinfo(address, port)?;
+    // only the first result is used (ai, not its ai_next); an empty list (no IPv4 or IPv6 entry) is a failure
+    let first = *aitop.first()?;
+    //| 	fd = create_bind_socket_nonblock(aitop, reuse);
+    //|
+    //| 	evutil_freeaddrinfo(aitop);
+    //|
+    //| 	return (fd);
+    //| }
+    // evutil_freeaddrinfo: the Vec of copied addresses drops here
+    create_bind_socket_nonblock(Some(first), reuse)
+}
 
 //| struct evhttp_uri {
 //| 	unsigned flags;
