@@ -1,0 +1,86 @@
+# B: unsafe sites (git show c0849c41 / C87g, comments excluded)
+== c0849c41 daemon.rs
+58:        unsafe { &*self.0 }
+65:        unsafe { tr_sessionSet(self.0, settings) }
+69:        unsafe { tr_sessionReloadBlocklists(self.0) }
+73:        unsafe { std::ffi::CStr::from_ptr(tr_sessionGetConfigDir(self.0)) }.to_bytes().to_vec()
+77:        unsafe { tr_sessionConfigDirIsContended(self.0) }
+85:        unsafe { tr_sessionSetRPCCallback(self.0, Some(on_rpc_callback), rt as *const DaemonRt as
+89:        unsafe { tr_sessionLoadTorrents(self.0, ctor) };
+103:        unsafe { tr_sessionClose(self.session.0, 15) }; // default argument of tr_sessionClose (
+118:        let base = unsafe { event_base_new() };
+127:        unsafe { event_base_dispatch(self.base) }
+136:        unsafe { event_base_free(self.base) };
+146:        unsafe {
+406:    unsafe {
+590:unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *m
+597:        unsafe { &*(arg as *const DaemonRt) }.stop();
+717:        unsafe { event_base_loopexit(base, std::ptr::null()) };
+765:            unsafe { tr_sessionClose(session.0, 1) };
+839:        let status_ev = unsafe { event_new(base, -1, EV_PERSIST as i16, Some(periodic_update_cb)
+848:        if unsafe { event_add(status_ev, &one_sec as *const libc::timeval as *const _) } == -1 {
+942:mod pidfile_tests {
+954:#[cfg(test)]
+955:mod ev_base_tests {
+== c0849c41 daemon_posix.rs
+23:unsafe extern "C" fn handle_signals_cb(fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut 
+28:    let n = unsafe { libc::read(fd, buf.as_mut_ptr() as *mut c_void, buf.len()) };
+56:            unsafe {
+67:    let mask = unsafe {
+79:    let sigfd = unsafe { libc::signalfd(-1, &mask, 0) };
+84:    Ok(unsafe { OwnedFd::from_raw_fd(sigfd) })
+92:    guard.ev = unsafe { event_new(base, guard.fd.as_raw_fd(), (EV_READ | EV_PERSIST) as c_short, 
+97:    if unsafe { event_add(guard.ev, std::ptr::null()) } < 0 {
+110:    match unsafe { libc::fork() } {
+119:    if unsafe { libc::setsid() } == -1 { Err(shim::errno()) } else { Ok(()) }
+126:        unsafe { libc::dup2(file.as_raw_fd(), target) };
+169:#[cfg(test)]
+170:mod error_tests {
+189:#[cfg(test)]
+190:mod sigfd_tests {
+== C87g daemon.rs
+59:        unsafe { &*self.0 }
+66:        unsafe { tr_sessionSet(self.0, settings) }
+70:        unsafe { tr_sessionReloadBlocklists(self.0) }
+74:        unsafe { std::ffi::CStr::from_ptr(tr_sessionGetConfigDir(self.0)) }.to_bytes().to_vec()
+78:        unsafe { tr_sessionConfigDirIsContended(self.0) }
+86:        unsafe { tr_sessionSetRPCCallback(self.0, Some(on_rpc_callback), stop as *const StopHandl
+90:        unsafe { tr_sessionLoadTorrents(self.0, ctor) };
+104:        unsafe { tr_sessionClose(self.session.0, 15) }; // default argument of tr_sessionClose (
+118:        let base = unsafe { event_base_new() };
+126:        unsafe { event_base_dispatch(self.base) }
+133:        unsafe { event_base_free(self.base) };
+143:        unsafe {
+448:    unsafe {
+632:unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *m
+639:        unsafe { &*(arg as *const StopHandle) }.request();
+811:            unsafe { tr_sessionClose(session.0, 1) };
+885:        let status_ev = unsafe { event_new(base, -1, EV_PERSIST as i16, Some(periodic_update_cb)
+894:        if unsafe { event_add(status_ev, &one_sec as *const libc::timeval as *const _) } == -1 {
+989:mod pidfile_tests {
+1001:#[cfg(test)]
+1002:mod ev_base_tests {
+1024:#[cfg(test)]
+1025:mod rw31e_tests {
+1037:    unsafe extern "C" fn send_addr(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c
+1039:        let b = unsafe { Box::from_raw(arg as *mut (mpsc::Sender<usize>, usize)) };
+1061:            let once = unsafe { event_base_once(base.base, -1, EV_TIMEOUT as c_short, Some(send
+== C87g daemon_posix.rs
+37:    unsafe {
+50:    match unsafe { libc::pthread_sigmask(how, set, std::ptr::null_mut()) } {
+92:unsafe extern "C" fn poll_fd_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void
+94:    let state = unsafe { &mut *(arg as *mut SigState) };
+96:    let rt = unsafe { &*state.rt };
+119:        unsafe { event_base_loopexit(state.base, std::ptr::null()) };
+134:            unsafe {
+146:        drop(unsafe { Box::from_raw(self.state.as_ptr()) });
+182:        let poll_fd = unsafe { guard.state.as_ref() }.poll.as_raw_fd();
+184:        guard.ev = unsafe { event_new(base, poll_fd, (EV_READ | EV_PERSIST) as c_short, Some(pol
+189:        if unsafe { event_add(guard.ev, std::ptr::null()) } < 0 {
+209:    match unsafe { libc::fork() } {
+218:    if unsafe { libc::setsid() } == -1 { Err(shim::errno()) } else { Ok(()) }
+225:        unsafe { libc::dup2(file.as_raw_fd(), target) };
+268:#[cfg(test)]
+269:mod error_tests {
+288:#[cfg(test)]
+289:mod sigfd_tests {
