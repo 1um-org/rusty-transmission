@@ -1910,8 +1910,8 @@ impl tr_torrent {
         // SAFETY: this is live (not removed, checked above); the reborrow ends with the statement.
         if unsafe { (*this).is_stopping_ } {
 //|             tr_torrentStop(this);
-            // SAFETY: as above; stop_ptr takes the raw pointer
-            unsafe { tr_torrent::stop_ptr(this) };
+            // SAFETY: as above; tr_torrentStop takes the raw pointer
+            unsafe { tr_torrentStop(this) };
 //|         }
         }
 //|     }
@@ -4566,10 +4566,12 @@ tr_torrentFreeInSessionThread(tor);
 //|
 //| void tr_torrentStop(tr_torrent* tor)
 //| {
-pub fn tr_torrentStop(tor: &mut tr_torrent) {
+// [deviation: torrent.557] RW-19 S4 (item 21): the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`), so no `&mut tr_torrent` parameter is live across the synchronous `stop_now` when the caller is on the session thread (run_for_torrent runs inline there). The former raw twin `stop_ptr` is gone (its caller do_idle_work_queued calls this fn); the session-thread step is `stop_by_id`, shared with `stop_mut` for the `&mut self` callers.
+// SAFETY: the caller passes null or a live torrent; no reference to it is live across the call
+pub unsafe fn tr_torrentStop(tor: *mut tr_torrent) {
 //|     if (!tr_isTorrent(tor))
 //|     {
-if !tr_isTorrent(tor) {
+if !tr_isTorrent_ptr(tor) {
 //|         return;
 return;
 //|     }
@@ -4577,37 +4579,37 @@ return;
 //|
 //|     auto const lock = tor->unique_lock();
 // SAFETY: tor is a live torrent, as upstream
-let lock = unsafe { tr_torrent::unique_lock(tor) };
+let _lock = unsafe { tr_torrent::unique_lock(tor as *const tr_torrent) };
+// SAFETY: tor is live; the reborrow ends with the block.
+let (session, id) = unsafe {
+let tor = &mut *tor;
 //|
 //|     tor->start_when_stable_ = false;
 tor.start_when_stable_ = false;
 //|     tor->set_dirty();
 tor.set_dirty(true);
+(tor.session, tor.id())
+};
 //|     tor->session->run_in_session_thread([tor]() { tor->stop_now(); });
 // [deviation: torrent.582] re-resolved by id on the session thread
-let (session, id) = (tor.session, tor.id());
-// SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
-run_for_torrent(session, id, |tor| unsafe { tr_torrent::stop_now(tor) });
+tr_torrent::stop_by_id(session, id);
 //| }
 }
-// [deviation: torrent.557] RW-27: `tr_torrentStop` for a caller that holds the raw torrent pointer (do_idle_work_queued): the `&mut tr_torrent` parameter of `tr_torrentStop` would be live across the synchronous `stop_now`. Same steps as `tr_torrentStop`; the public `&mut` form stays for its other callers (home RW-19).
+// [deviation: torrent.557] RW-19 S4: `stop_by_id` is the session-thread step of tr_torrentStop (re-resolved by id, inline on the session thread); `stop_mut` is tr_torrentStop for the callers that hold `&mut self` (set_location_in_session_thread, tr_ioWrite; home RW-19b, items 24/28).
 impl tr_torrent {
-    // SAFETY: the caller passes a live torrent; no reference to it is live across the call
-    pub(crate) unsafe fn stop_ptr(this: *mut tr_torrent) {
-        if !tr_isTorrent_ptr(this) {
-            return;
-        }
-        // SAFETY: this is a live torrent, as upstream
-        let _lock = unsafe { tr_torrent::unique_lock(this as *const tr_torrent) };
-        // SAFETY: this is live; the reborrow ends with the block.
-        let (session, id) = unsafe {
-            let tor = &mut *this;
-            tor.start_when_stable_ = false;
-            tor.set_dirty(true);
-            (tor.session, tor.id())
-        };
+    pub(crate) fn stop_by_id(session: *mut tr_session, id: tr_torrent_id_t) {
         // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread
         run_for_torrent(session, id, |tor| unsafe { tr_torrent::stop_now(tor) });
+    }
+    pub(crate) fn stop_mut(&mut self) {
+        if !tr_isTorrent(self) {
+            return;
+        }
+        // SAFETY: self is a live torrent, as upstream
+        let _lock = unsafe { tr_torrent::unique_lock(self) };
+        self.start_when_stable_ = false;
+        self.set_dirty(true);
+        tr_torrent::stop_by_id(self.session, self.id());
     }
 }
 //|
@@ -5298,7 +5300,8 @@ impl tr_torrent {
         let errmsg = shim::fmt_runtime(__!(b"Couldn't move '{old_path}' to '{path}': {error} ({error_code})"), &[("old_path", &B(self.current_dir().sv())), ("path", &B(path)), ("error", &B(error.message())), ("error_code", &error.code())]);
         self.error().set_local_error(&errmsg);
 //|             tr_torrentStop(this);
-        tr_torrentStop(self);
+        // [deviation: torrent.557] RW-19 S4: the `&mut self` form of tr_torrentStop (item 24, home RW-19b)
+        self.stop_mut();
 //|         }
         }
 //|     }
@@ -5382,7 +5385,11 @@ pub fn buildSearchPathArray(tor: &tr_torrent, paths: &mut [&'static [u8]; 4]) ->
 //| void tr_torrent::set_location(std::string_view location, bool move_from_old_path, int volatile* setme_state)
 //| {
 impl tr_torrent {
+    // [deviation: torrent.557] RW-19 S4 (item 22): the body is `set_location_by_id` (torrent id plus session pointer, the MOVING store on the caller's thread, then the move re-resolved by id); this `&mut self` form stays for its callers until S6.
     pub fn set_location(&mut self, location: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
+        tr_torrent::set_location_by_id(self.session, self.id(), location, move_from_old_path, setme_state);
+    }
+    pub(crate) fn set_location_by_id(session: *mut tr_session, id: tr_torrent_id_t, location: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
 //|     if (setme_state != nullptr)
 //|     {
         if let Some(state) = setme_state {
@@ -5399,7 +5406,7 @@ impl tr_torrent {
         // setme_state is written on the session thread only, as upstream
         let state_p = setme_state;
         let loc = location.to_vec();
-        run_for_torrent_with(self.session, self.id(), true, move |this| {
+        run_for_torrent_with(session, id, true, move |this| {
             // SAFETY: run_for_torrent_with passes the live torrent found by id, on the session thread
             unsafe { (*this).set_location_in_session_thread(&loc, move_from_old_path, state_p) };
         }, move || {
@@ -5413,7 +5420,12 @@ impl tr_torrent {
 //|
 //| void tr_torrentSetLocation(tr_torrent* tor, char const* location, bool move_from_old_path, int volatile* setme_state)
 //| {
-pub fn tr_torrentSetLocation(tor: &mut tr_torrent, location: Option<&std::ffi::CStr>, move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
+// [deviation: torrent.557] RW-19 S4 (item 22): the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`), so no `&mut tr_torrent` parameter is live across the inline move on the session thread. A block-local `tr_isTorrent` over `tr_isTorrent_ptr` keeps the logged `tr_isTorrent(tor)` text; the session and id are read, then `set_location_by_id`.
+// SAFETY: the caller passes null or a live torrent (its session may be null); no reference to it is live across the call
+pub unsafe fn tr_torrentSetLocation(tor: *mut tr_torrent, location: Option<&std::ffi::CStr>, move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
+    fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+        tr_isTorrent_ptr(tor)
+    }
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
 //|     tr_return_if_fail(location != nullptr);
@@ -5423,7 +5435,9 @@ pub fn tr_torrentSetLocation(tor: &mut tr_torrent, location: Option<&std::ffi::C
     tr_return_if_fail!(!location.is_empty());
 //|
 //|     tor->set_location(location, move_from_old_path, setme_state);
-    tor.set_location(location, move_from_old_path, setme_state);
+    // SAFETY: tor is live (tr_isTorrent above); the reads end with the block
+    let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
+    tr_torrent::set_location_by_id(session, id, location, move_from_old_path, setme_state);
 //| }
 } 
 //|

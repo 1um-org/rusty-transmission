@@ -249,7 +249,8 @@ fn on_ratio_hit(
     let port = RATIO_B_PORT.load(std::sync::atomic::Ordering::SeqCst);
     let b = stat_of(tor, port, |s| (!s.peerIsChoked, s.peerIsInterested)).unwrap_or((false, false));
     RATIO_HITS.lock().unwrap().push(b);
-    tr_torrentStop(torr_mut(tor));
+    // SAFETY: tor is the live torrent the callback was given, on the session thread; no reference to it is live
+    unsafe { tr_torrentStop(tor) };
 }
 
 // rechoke_pulse: per torrent, stop_if_seed_limit_reached (and the session's ratio-limit callback) runs before the
@@ -324,7 +325,8 @@ fn on_ratio_hit_interleave(
     let port = INTERLEAVE_B_PORT.load(std::sync::atomic::Ordering::SeqCst);
     let b_unchoked = stat_of(first, port, |s| !s.peerIsChoked);
     INTERLEAVE_HITS.lock().unwrap().push(b_unchoked);
-    tr_torrentStop(torr_mut(tor));
+    // SAFETY: tor is the live torrent the callback was given, on the session thread; no reference to it is live
+    unsafe { tr_torrentStop(tor) };
 }
 
 // rechoke_pulse: the loop is one pass per torrent in list order (peer-mgr.cc 2207-2223): the first torrent's

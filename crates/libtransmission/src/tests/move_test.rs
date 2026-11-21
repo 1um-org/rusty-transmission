@@ -360,7 +360,8 @@ TEST_F!(MoveTest, setLocation, |this| {
     // leaked on purpose: a late write from the session thread after a timed-out wait must not hit freed memory
     let state_p: &'static std::sync::atomic::AtomicI32 = Box::leak(Box::new(std::sync::atomic::AtomicI32::new(-1)));
 //|     tr_torrentSetLocation(tor, target_dir, true, &state);
-    tr_torrentSetLocation(torr_mut(tor), Some(std::ffi::CString::new(target_dir.sv()).unwrap().as_c_str()), true, Some(state_p));
+    // SAFETY: tor is the fixture's live torrent; no reference to it is live across the call
+    unsafe { tr_torrentSetLocation(tor, Some(std::ffi::CString::new(target_dir.sv()).unwrap().as_c_str()), true, Some(state_p)) };
 
 
 //|     auto test = [&state]()

@@ -405,7 +405,8 @@ TEST_F!(SessionTest, rw27_start_stop_verify_trace, |this| {
     );
     rec(&lines, "-- stop".to_string());
     on_session(session, move || {
-        tr_torrentStop(torr_mut(p as *mut tr_torrent))
+        // SAFETY: p is the live torrent; no reference to it is live across the call
+        unsafe { tr_torrentStop(p as *mut tr_torrent) }
     });
     on_session(session, || ());
     rec(

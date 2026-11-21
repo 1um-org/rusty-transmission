@@ -946,7 +946,7 @@ fn rw19_stop_on_session_thread_is_inline() {
     );
     // SAFETY: t is the live torrent; the call and the read run on the session thread
     let got = rw19_on_session(fx.session, move || unsafe {
-        crate::torrent::tr_torrentStop(&mut *(t as *mut tr_torrent));
+        crate::torrent::tr_torrentStop(t as *mut tr_torrent);
         (*(t as *const tr_torrent)).is_running()
     });
     assert_eq!(got, Some(false), "stopped on return");
@@ -968,12 +968,7 @@ fn rw19_set_location_on_session_thread_is_inline() {
     let loc = std::ffi::CString::new(format!("{}/moved", fx.dir)).unwrap();
     // SAFETY: t is the live torrent; the call and the read run on the session thread
     let got = rw19_on_session(fx.session, move || unsafe {
-        crate::torrent::tr_torrentSetLocation(
-            &mut *(t as *mut tr_torrent),
-            Some(&loc),
-            false,
-            Some(state),
-        );
+        crate::torrent::tr_torrentSetLocation(t as *mut tr_torrent, Some(&loc), false, Some(state));
         state.load(Ordering::SeqCst)
     });
     let done = rw19_poll(|| state.load(Ordering::SeqCst) == TR_LOC_DONE as i32);
@@ -991,6 +986,14 @@ fn rw19_set_location_off_thread_stores_moving() {
     let tor = rw19_torrent(&fx, b"rw19-g5b");
     let state = rw19_state();
     let loc = std::ffi::CString::new(format!("{}/moved", fx.dir)).unwrap();
+    // the verify a new torrent gets on add finishes first (review S01 LOW-1), so the call exercises only the store
+    let (t, session) = (tor as usize, fx.session as usize);
+    let first_done = rw19_poll(|| {
+        // SAFETY: t is the live torrent; read on the session thread
+        rw19_on_session(session as *mut tr_session, move || unsafe {
+            (*(t as *const tr_torrent)).activity()
+        }) == Some(TR_STATUS_STOPPED)
+    });
     let (held_tx, held_rx) = std::sync::mpsc::channel::<()>();
     let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
     // SAFETY: the session is live; the hold task only waits (no unwrap on the session thread, L2)
@@ -1006,10 +1009,11 @@ fn rw19_set_location_off_thread_stores_moving() {
     };
     let held = held_rx.recv_timeout(RW19_WAIT).is_ok();
     // SAFETY: tor is the live torrent; the session thread is held in the task above and does not touch it
-    crate::torrent::tr_torrentSetLocation(unsafe { &mut *tor }, Some(&loc), false, Some(state));
+    unsafe { crate::torrent::tr_torrentSetLocation(tor, Some(&loc), false, Some(state)) };
     let seen = state.load(Ordering::SeqCst);
     let _ = release_tx.send(());
     let done = rw19_poll(|| state.load(Ordering::SeqCst) == TR_LOC_DONE as i32);
+    assert!(first_done, "the verify on add did not finish");
     assert!(held, "the session thread was not held");
     assert_eq!(
         seen, TR_LOC_MOVING as i32,

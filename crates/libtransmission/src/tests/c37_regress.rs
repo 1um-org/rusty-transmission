@@ -202,7 +202,8 @@ TEST_F!(SessionTest, c37_signal_order_trace, |this| {
     steps(Box::new(|t| tr_torrentStart(torr_mut(t))));
     on_session(session, || ());
     rec(&lines, "TRACE -- stop".to_string());
-    steps(Box::new(|t| tr_torrentStop(torr_mut(t))));
+    // SAFETY: t is the live torrent the step is given; no reference to it is live across the call
+    steps(Box::new(|t| unsafe { tr_torrentStop(t) }));
     on_session(session, || ());
     rec(&lines, "TRACE -- remove".to_string());
     steps(Box::new(|t| {
