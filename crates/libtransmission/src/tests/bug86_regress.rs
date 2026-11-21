@@ -231,8 +231,9 @@ TEST_F!(
             // SAFETY: session thread; the live fixture session, call-scoped borrow (sess_mut contract)
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, Some(on_completeness), std::ptr::null_mut());
-            // The public API takes `&mut tr_torrent`; the callback frees the torrent inside the call and nothing reads it afterwards.
-            tr_torrentSetDownloadDir(torr_mut(tor), Some(new_dir_c.as_c_str()));
+            // The public API takes the raw torrent; the callback frees the torrent inside the call and nothing reads it afterwards.
+            // SAFETY: tor is the live fixture torrent, on the session thread, with no reference to it live (the fn's contract)
+            unsafe { tr_torrentSetDownloadDir(tor, Some(new_dir_c.as_c_str())) };
             // SAFETY: as above
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());

@@ -2346,3 +2346,188 @@ fn rw19b_complete_verify_breaks_head() {
     );
     rw19_stop(fx, saved);
 }
+
+// --- RW-19b S7b goldens (design RW-19b-S7-design.md r3 sec. 5: G24c, G24f, G24g). Appended (D-697: no line above
+// changed). Same rules as the S7a goldens: one session-thread closure each (one `unsafe` block), snapshot returned,
+// asserts on the test thread; own static counters; every session callback set in the closure is reset there; nothing
+// is leaked (paths are owned by the closure, the ctor is freed, the session is closed by `rw19_stop`).
+
+// G24c: tr_torrentSetDownloadDir of a new torrent whose data is not a seed (file a corrupt, and the new directory is
+// empty) verifies inline on the session thread (upstream `tr_torrentVerify(this)` in set_download_dir): on return the
+// torrent is queued for the verify. Snapshot `verify_state_ != None` = true.
+// Kills: M24c base (the verify call in set_download_dir removed), M24d at S7b (`tr_torrentVerify(this)` queued): false.
+#[test]
+fn rw19b_set_download_dir_verifies_inline() {
+    let (fx, _g, saved) = rw19_start("rw19b-g24c");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g24c", true);
+    let other = std::path::Path::new(&fx.dir).join("rw19b-g24c-other");
+    std::fs::create_dir_all(&other).unwrap();
+    let other_c = std::ffi::CString::new(other.to_string_lossy().as_bytes()).unwrap();
+    let t = tor as usize;
+    // SAFETY: t is the live torrent (owned by the session); the call and the read run on the session thread, and every
+    // `(*t)` / `&mut *t` reborrow ends with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let t = t as *mut tr_torrent;
+        crate::torrent::tr_torrentSetDownloadDir(t, Some(other_c.as_c_str()));
+        (*t).verify_state_ != crate::torrent::tr_torrent__VerifyState::None
+    });
+    assert_eq!(got, Some(true), "verify queued on return");
+    rw19_stop(fx, saved);
+}
+
+static RW19B_G24F_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g24f_completeness(
+    _tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G24F_HITS.fetch_add(1, Ordering::SeqCst);
+}
+
+// Sets the mtime of the files a and b in `dir` two hours back (older than a `date_added_` of one hour ago).
+fn rw19b_age_files(dir: &std::path::Path) {
+    let past = std::time::SystemTime::now() - Duration::from_secs(7200);
+    for f in ["a", "b"] {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(dir.join(f))
+            .unwrap()
+            .set_modified(past)
+            .unwrap();
+    }
+}
+
+// G24f: the seed branch of set_download_dir for a new torrent (the data moved to a new directory, every file older than
+// `date_added_`, as bug86_regress.rs's SetDownloadDir test): `set_has_all`, the recheck (its head writes `date_done_ =
+// tr_time()` and the completeness callback runs), then `date_done_ = date_added_` ("Must be after
+// recheck_completeness()"). `date_added_` is one hour back, so it differs from `tr_time()`; `completeness_` is forced to
+// TR_LEECH so the recheck sees a change; the callback counts and does not remove. Snapshot (date_done_ == date_added_,
+// hits) = (true, 1).
+// Kills: M24f (the `date_done_` store moved above the recheck): the head overwrites it with tr_time(): (false, 1).
+#[test]
+fn rw19b_set_download_dir_date_done_after_recheck() {
+    let (fx, _g, saved) = rw19_start("rw19b-g24f");
+    let tor = rw19b_s7_torrent(&fx, "rw19b-g24f", false);
+    let new_dir = std::path::Path::new(&fx.dir).join("rw19b-g24f-dl2");
+    std::fs::create_dir_all(&new_dir).unwrap();
+    std::fs::rename(
+        std::path::Path::new(&fx.dir).join("rw19b-g24f"),
+        new_dir.join("rw19b-g24f"),
+    )
+    .unwrap();
+    rw19b_age_files(&new_dir.join("rw19b-g24f"));
+    let new_dir_c = std::ffi::CString::new(new_dir.to_string_lossy().as_bytes()).unwrap();
+    RW19B_G24F_HITS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement; the callback
+    // does not remove the torrent
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let added = crate::utils::tr_time() - 3600;
+        (*t).date_added_ = added;
+        (*t).completeness_ = TR_LEECH;
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g24f_completeness),
+            std::ptr::null_mut(),
+        );
+        crate::torrent::tr_torrentSetDownloadDir(t, Some(new_dir_c.as_c_str()));
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        (
+            (*t).date_done_ == added,
+            RW19B_G24F_HITS.load(Ordering::SeqCst),
+        )
+    });
+    assert_eq!(
+        got,
+        Some((true, 1)),
+        "date_done_ = date_added_ after the recheck"
+    );
+    rw19_stop(fx, saved);
+}
+
+static RW19B_G24G_HITS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn rw19b_g24g_completeness(
+    _tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    RW19B_G24G_HITS.fetch_add(1, Ordering::SeqCst);
+}
+
+// G24g: the seed branch of on_metainfo_completed (a magnet torrent gets its metainfo from a file while its complete data
+// is on disk and older than `date_added_`, as bug86_regress.rs's SetMetainfoFromFile test): the recheck's head writes
+// `date_done_ = tr_time()`, then `date_done_ = date_added_`. A two-file torrent (zero data, mtimes two hours back) added
+// as a magnet link of its info hash, paused; `date_added_` one hour back; counting (not removing) callback. Snapshot
+// (date_done_ == date_added_, hits) = (true, 1).
+// Kills: M24g (in on_metainfo_completed the `date_done_` store moved above the recheck): (false, 1).
+#[test]
+fn rw19b_metainfo_completed_date_done_after_recheck() {
+    let (fx, _g, saved) = rw19_start("rw19b-g24g");
+    let name = "rw19b-g24g";
+    let zero_block_sha1: [u8; 20] = [
+        0x89, 0x72, 0x56, 0xb6, 0x70, 0x9e, 0x1a, 0x4d, 0xa9, 0xda, 0xba, 0x92, 0xb6, 0xbd, 0xe3,
+        0x9c, 0xcf, 0xcc, 0xd8, 0xc1,
+    ];
+    let data = std::path::Path::new(&fx.dir).join(name);
+    std::fs::create_dir_all(&data).unwrap();
+    for f in ["a", "b"] {
+        std::fs::write(data.join(f), vec![0u8; 16384]).unwrap();
+    }
+    rw19b_age_files(&data);
+    let mut benc: Vec<u8> = format!(
+        "d4:infod5:filesld6:lengthi16384e4:pathl1:aeed6:lengthi16384e4:pathl1:beee4:name{}:{}12:piece lengthi16384e6:pieces40:",
+        name.len(),
+        name
+    )
+    .into_bytes();
+    benc.extend_from_slice(&zero_block_sha1);
+    benc.extend_from_slice(&zero_block_sha1);
+    benc.extend_from_slice(b"ee");
+    let file = std::path::Path::new(&fx.dir).join("rw19b-g24g-source.torrent");
+    std::fs::write(&file, &benc).unwrap();
+    let file_c = std::ffi::CString::new(file.to_string_lossy().as_bytes()).unwrap();
+    let mut metainfo = crate::torrent_metainfo::tr_torrent_metainfo::new();
+    assert!(metainfo.parse_benc(&benc, None), "metainfo rejected");
+    let mut ctor = crate::torrent_ctor::tr_ctorNew(sess(&fx));
+    assert!(
+        ctor.set_metainfo_from_magnet_link(&metainfo.base.magnet(), None),
+        "magnet rejected"
+    );
+    crate::torrent_ctor::tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+    let tor: *mut tr_torrent = crate::torrent::tr_torrentNew(Some(&mut ctor), None);
+    crate::torrent_ctor::tr_ctorFree(ctor);
+    assert!(!tor.is_null(), "magnet torrent not created");
+    RW19B_G24G_HITS.store(0, Ordering::SeqCst);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement;
+    // tr_torrentSetMetainfoFromFile gets the raw torrent with no reference live (its contract); the callback does not
+    // remove the torrent
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
+        let added = crate::utils::tr_time() - 3600;
+        (*t).date_added_ = added;
+        tr_sessionSetCompletenessCallback(
+            &mut *s,
+            Some(rw19b_g24g_completeness),
+            std::ptr::null_mut(),
+        );
+        let used = crate::torrent::tr_torrentSetMetainfoFromFile(t, &metainfo, file_c.as_c_str());
+        tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+        (
+            used,
+            (*t).date_done_ == added,
+            RW19B_G24G_HITS.load(Ordering::SeqCst),
+        )
+    });
+    assert_eq!(
+        got,
+        Some((true, true, 1)),
+        "metainfo used, date_done_ = date_added_ after the recheck"
+    );
+    rw19_stop(fx, saved);
+}

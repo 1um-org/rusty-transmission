@@ -2918,20 +2918,8 @@ impl tr_torrent {
     pub fn set_files_wanted_queued(&mut self, files: *const tr_file_index_t, n_files: usize, wanted: bool) {
         self.set_files_wanted__2_queued(files, n_files, wanted, false);
     }
-    /// Returns true when a completeness callback inside the call removed the torrent (BUG-86): the caller must then return
-    /// at once and not touch `self` (nothing is drained either).
-    #[must_use]
-    pub fn recheck_completeness(&mut self) -> bool {
-        // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
-        let reg = self.registration();
-        // SAFETY: self is live; compat wrapper for `&mut` callers (constructor paths), the live paths call the raw form
-        unsafe { tr_torrent::recheck_completeness_queued(self as *mut tr_torrent) };
-        let gone = tr_torrent::registered_torrent_gone(reg);
-        if !gone {
-            tr_torrent::emit_pending_signals(self as *mut tr_torrent);
-        }
-        gone
-    }
+    // RW-19b S7b: `recheck_completeness(&mut self)` (registration, the raw recheck, the BUG-86 gone check, the drain) is
+    // inlined at its two callers, the raw set_download_dir and on_metainfo_completed.
     pub fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
         self.set_file_priorities_queued(files, file_count, priority);
         tr_torrent::emit_pending_signals(self as *mut tr_torrent);
@@ -4801,53 +4789,68 @@ impl tr_torrent {
 //| {
 impl tr_torrent {
     // [deviation: torrent.590] BUG-86: returns true when a completeness callback removed the torrent (it is freed: the caller must not touch it)
-    pub fn on_metainfo_completed(&mut self) -> bool {
+    // [deviation: torrent.557] RW-19b S7b (form B): the receiver is the raw `this: *mut tr_torrent`: the recheck may free
+    // the torrent (a completeness callback) and tr_torrentVerify / start_by_id re-enter it through the session table, so no
+    // `&mut tr_torrent` is protected across them. Not by id: tr_torrentSetMetainfoFromFile runs on any thread without the
+    // session lock, so a lookup would add an unlocked off-thread read of the table.
+    /// # Safety
+    /// `this` must be a live torrent with no reference to it live; the caller does not touch it after a `true` return.
+    // SAFETY: the caller upholds the `# Safety` contract above
+    pub(crate) unsafe fn on_metainfo_completed(this: *mut tr_torrent) -> bool {
+    // SAFETY: this is live and unreferenced (contract); every `(*this)` / `&*this` / `&mut *this` reborrow ends with its
+    // statement, none is live at tr_torrentVerify, recheck_completeness_queued, emit_pending_signals or start_by_id, and
+    // after the BUG-86 gone check reports the torrent freed nothing of it is touched
+    unsafe {
 //|     // we can look for files now that we know what files are in the torrent
 //|     refresh_current_dir();
-        self.refresh_current_dir();
+        (*this).refresh_current_dir();
 //|
 //|     callScriptIfEnabled(this, TR_SCRIPT_ON_TORRENT_ADDED);
-        callScriptIfEnabled(self, TR_SCRIPT_ON_TORRENT_ADDED);
+        callScriptIfEnabled(&*this, TR_SCRIPT_ON_TORRENT_ADDED);
 //|
 //|     if (session->shouldFullyVerifyAddedTorrents() || !is_new_torrent_a_seed())
 //|     {
-        if self.session_ref().shouldFullyVerifyAddedTorrents() || !self.is_new_torrent_a_seed() {
+        if (*this).session_ref().shouldFullyVerifyAddedTorrents() || !(*this).is_new_torrent_a_seed() {
 //|         // Potentially, we are in `tr_torrent::init`,
 //|         // and we don't want any file created before `tr_torrent::start`
 //|         // so we Verify but we don't Create files.
-        self.verify_mut();
+        tr_torrentVerify(this);
 //|         tr_torrentVerify(this);
 //|     }
 //|     else
 //|     {
         } else {
-        self.completion_.set_has_all();
+        (*this).completion_.set_has_all();
 //|         completion_.set_has_all();
-        if self.recheck_completeness() {
+        // [deviation: torrent.590] RW-19b S7b: recheck_completeness inlined (registration, the raw recheck, BUG-86 gone check, drain)
+        let reg = (*this).registration();
+        tr_torrent::recheck_completeness_queued(this);
+        if tr_torrent::registered_torrent_gone(reg) {
             // [deviation: torrent.590] BUG-86: the completeness callback removed the torrent: nothing of it may be read or written
             return true;
         }
+        tr_torrent::emit_pending_signals(this);
 //|         recheck_completeness();
-        self.date_done_ = self.date_added_; // Must be after recheck_completeness()
+        (*this).date_done_ = (*this).date_added_; // Must be after recheck_completeness()
 //|         date_done_ = date_added_; // Must be after recheck_completeness()
 //|
 //|         if (start_when_stable_)
 //|         {
-        if self.start_when_stable_ {
+        if (*this).start_when_stable_ {
 //|             start(false, {});
         // [deviation: torrent.557] RW-19b S7a: `start` by id
-        tr_torrent::start_by_id(self.session, self.id(), false, None);
+        tr_torrent::start_by_id((*this).session, (*this).id(), false, None);
 //|         }
-        } else if self.is_running() {
+        } else if (*this).is_running() {
 //|         else if (is_running())
 //|         {
-        self.stop_soon();
+        (*this).stop_soon();
 //|             stop_soon();
         }
 //|         }
         }
 //|     }
-    false } }
+    false } } }
 //| }
 //|
 //| void tr_torrent::init(tr_ctor const& ctor)
@@ -5091,7 +5094,7 @@ impl tr_torrent {
         { let has_metainfo = (*this).has_metainfo(); if is_new_torrent && has_metainfo {
 //|         on_metainfo_completed();
         // [deviation: torrent.590] BUG-86: a removing completeness callback freed the torrent: return before reading it; `tr_torrentNew` holds a raw pointer (not a Box) and returns null
-        if (*this).on_metainfo_completed() {
+        if tr_torrent::on_metainfo_completed(this) {
             return true;
         }
 //|     }
@@ -5175,23 +5178,6 @@ impl tr_torrent {
         // SAFETY: as above (the session is the live session that owns this torrent, as upstream)
         unsafe { tr_session::onMetadataCompleted((*this).session, this) };
     }
-    // [deviation: torrent.590] BUG-86: returns early (skips on_announce_list_changed) when a completeness callback removed the torrent
-    #[must_use]
-    fn set_metainfo_finish_(&mut self) -> bool {
-//|     set_dirty();
-        self.set_dirty(true);
-//|     mark_edited();
-        self.mark_edited();
-//|
-//|     on_metainfo_completed();
-        if self.on_metainfo_completed() {
-            return true;
-        }
-//|     this->on_announce_list_changed();
-        self.on_announce_list_changed();
-        false
-//| }
-    }
     // [deviation: torrent.590] RW-19b items 15/15b: upstream's set_metainfo; raw receiver, since the completion it runs
     // may remove (free) the torrent (a completeness callback), so no `&mut tr_torrent` is protected across it
     /// # Safety
@@ -5212,8 +5198,25 @@ impl tr_torrent {
         tr_torrent::emit_pending_signals(this);
         // SAFETY: this is live and no reference to it is held
         unsafe { tr_torrent::set_metainfo_session_(this) };
-        // SAFETY: this is live; the step ends before the function returns
-        unsafe { (*this).set_metainfo_finish_() }
+        // [deviation: torrent.590] RW-19b S7b: the tail (RW-27's `set_metainfo_finish_(&mut self)`) is inlined here on the raw
+        // pointer; BUG-86: returns early (skips on_announce_list_changed) when a completeness callback removed the torrent
+        // SAFETY: this is live; each reborrow ends with its statement, none is live at on_metainfo_completed (which may free
+        // the torrent), and after it reports the torrent gone nothing of it is touched
+        unsafe {
+//|     set_dirty();
+        (*this).set_dirty(true);
+//|     mark_edited();
+        (*this).mark_edited();
+//|
+//|     on_metainfo_completed();
+        if tr_torrent::on_metainfo_completed(this) {
+            return true;
+        }
+//|     this->on_announce_list_changed();
+        (*this).on_announce_list_changed();
+        false
+//| }
+        }
     }
 }
 //|
@@ -5348,8 +5351,8 @@ impl tr_torrent {
 //|     {
         if ok {
 //|         set_download_dir(path);
-        // RW-19b S7a: statement-scoped reborrow (set_download_dir does not free here: is_new_torrent is false)
-        (*tor).set_download_dir(path, false);
+        // RW-19b S7b: the raw set_download_dir (it does not free here: is_new_torrent is false)
+        tr_torrent::set_download_dir(tor, path, false);
 //|
 //|         if (move_from_old_path)
 //|         {
@@ -5511,18 +5514,29 @@ impl tr_torrent {
 //|
 //| void tr_torrentSetDownloadDir(tr_torrent* tor, char const* path)
 //| {
-pub fn tr_torrentSetDownloadDir(tor: &mut tr_torrent, path: Option<&std::ffi::CStr>) {
+// [deviation: torrent.557] RW-19b S7b: the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`, the tr_torrentStop form): set_download_dir of a new torrent may remove (free) it through a completeness callback (BUG-86) and re-enters it through tr_torrentVerify, so no `&mut tr_torrent` parameter may be protected across it. A block-local `tr_isTorrent` over `tr_isTorrent_ptr` keeps the logged `tr_isTorrent(tor)` text.
+/// # Safety
+/// `tor` must be null or a live torrent with no reference to it live; the torrent may be freed before this returns.
+// SAFETY: the caller upholds the `# Safety` contract above
+pub unsafe fn tr_torrentSetDownloadDir(tor: *mut tr_torrent, path: Option<&std::ffi::CStr>) {
+    fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+        tr_isTorrent_ptr(tor)
+    }
 //|     tr_return_if_fail(tr_isTorrent(tor));
     tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     if (tor->download_dir_ != path)
 //|     {
     let path = path.map_or(&b""[..], |p| p.to_bytes());
-    if tor.download_dir_.operator_ne__2(path) {
+    // SAFETY: tor is live (tr_isTorrent above) and unreferenced (contract); the comparison's reborrow ends with its
+    // statement, so none is live at set_download_dir
+    unsafe {
+    if (*tor).download_dir_.operator_ne__2(path) {
 //|         tor->set_download_dir(path, true);
-        tor.set_download_dir(path, true);
+        tr_torrent::set_download_dir(tor, path, true);
 
 //|     }
+    }
     }
 //| }
 }
@@ -6129,13 +6143,8 @@ pub unsafe fn tr_torrentVerify(tor: *mut tr_torrent) {
     tr_torrent::verify_by_id(session, id);
 }
 impl tr_torrent {
-    // [deviation: torrent.557] RW-19 S6: the `&mut self` callers (on_metainfo_completed, set_download_dir; set_location_in_session_thread and the
-    // recheck head call tr_torrentVerify since RW-19b S7a) keep tr_torrentVerify's `tr_isTorrent` test (a torrent without a session logs and returns) and then go by id.
-    pub(crate) fn verify_mut(&mut self) {
-        let tor: &tr_torrent = self;
-        tr_return_if_fail!(tr_isTorrent(tor));
-        tr_torrent::verify_by_id(self.session, self.id());
-    }
+    // RW-19b S7b: RW-19 S6's `verify_mut(&mut self)` is gone: its last callers (on_metainfo_completed, set_download_dir) take
+    // the raw pointer and call tr_torrentVerify, as upstream.
     // [deviation: torrent.557] RW-19 S6: tr_torrentVerify's session-thread step by torrent id: the torrent is looked up under the
     // session lock (gone or deleting -> return, as upstream's `tor != torrents().get(tor_id)` test), so no pointer is taken from a `&mut`.
     pub(crate) fn verify_by_id(session: *mut tr_session, tor_id: tr_torrent_id_t) {
@@ -7477,51 +7486,65 @@ return tr_strv_to_buf_slice(&tr_torrentFindFile(tor, file_num), buf);
 //|
 //| void tr_torrent::set_download_dir(std::string_view path, bool is_new_torrent)
 impl tr_torrent {
-pub fn set_download_dir(&mut self, path: &[u8], is_new_torrent: bool) {
+// [deviation: torrent.557] RW-19b S7b (form B): the receiver is the raw `this: *mut tr_torrent`: for a new torrent the recheck may free it (a completeness callback, BUG-86) and tr_torrentVerify re-enters it through the session table, so no `&mut tr_torrent` is protected across them. Not by id: tr_torrentSetDownloadDir runs on any thread without the session lock, so a lookup would add an unlocked off-thread read of the table.
+/// # Safety
+/// `this` must be a live torrent with no reference to it live; with `is_new_torrent` the torrent may be freed before this
+/// returns.
+// SAFETY: the caller upholds the `# Safety` contract above
+pub(crate) unsafe fn set_download_dir(this: *mut tr_torrent, path: &[u8], is_new_torrent: bool) {
+// SAFETY: this is live and unreferenced (contract); every `(*this)` / `&mut *this` reborrow ends with its statement, none is
+// live at tr_torrentVerify, recheck_completeness_queued or emit_pending_signals, and after the BUG-86 gone check reports the
+// torrent freed nothing of it is touched
+unsafe {
 //| {
 //|     download_dir_ = path;
-self.download_dir_.operator_assign__2(path);
+(*this).download_dir_.operator_assign__2(path);
 //|     mark_edited();
-self.mark_edited();
+(*this).mark_edited();
 //|     set_dirty();
-self.set_dirty(true);
+(*this).set_dirty(true);
 //|     refresh_current_dir();
-self.refresh_current_dir();
+(*this).refresh_current_dir();
 //|
 //|     if (is_new_torrent)
 if is_new_torrent {
 //|     {
 //|         if (session->shouldFullyVerifyAddedTorrents() || !is_new_torrent_a_seed())
-if self.session_ref().shouldFullyVerifyAddedTorrents() || !self.is_new_torrent_a_seed() {
+if (*this).session_ref().shouldFullyVerifyAddedTorrents() || !(*this).is_new_torrent_a_seed() {
 //|         {
 //|             tr_torrentVerify(this);
-self.verify_mut();
+tr_torrentVerify(this);
 //|         }
 }
 //|         else
 else {
 //|         {
 //|             completion_.set_has_all();
-self.completion_.set_has_all();
+(*this).completion_.set_has_all();
 //|             recheck_completeness();
-if self.recheck_completeness() {
+// [deviation: torrent.590] RW-19b S7b: recheck_completeness inlined (registration, the raw recheck, BUG-86 gone check, drain)
+let reg = (*this).registration();
+tr_torrent::recheck_completeness_queued(this);
+if tr_torrent::registered_torrent_gone(reg) {
     // [deviation: torrent.590] BUG-86: the completeness callback removed the torrent: nothing of it may be read or written
     return;
 }
+tr_torrent::emit_pending_signals(this);
 //|             date_done_ = date_added_; // Must be after recheck_completeness()
-self.date_done_ = self.date_added_; // Must be after recheck_completeness()
+(*this).date_done_ = (*this).date_added_; // Must be after recheck_completeness()
 //|         }
 }
 //|     }
 }
 //|     else if (error_.error_type() == TR_STAT_LOCAL_ERROR && !set_local_error_if_files_disappeared(this))
-else if self.error_.error_type() == TR_STAT_LOCAL_ERROR && !set_local_error_if_files_disappeared(self, None) {
+else if (*this).error_.error_type() == TR_STAT_LOCAL_ERROR && !set_local_error_if_files_disappeared(&mut *this, None) {
 //|     {
 //|         error_.clear();
-self.error_.clear();
+(*this).error_.clear();
 //|     }
 }
 //| }
+}
 }
 }
 //|
