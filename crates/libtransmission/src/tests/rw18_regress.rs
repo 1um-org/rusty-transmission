@@ -2014,3 +2014,157 @@ fn rw19b_add_torrent_from_new_registers_root() {
     );
     rw19_stop(fx, saved);
 }
+
+// G15 (RW-19b S6, design sec. 4): the metadata completion of a magnet torrent runs its effects in the upstream order of
+// `set_metainfo`: the `got_metainfo_` observer, then `session->onMetadataCompleted` (the session metadata callback),
+// then the dirty/edited tail; the metadata download is reset only after all of them. Two paths in one closure: item 15
+// (`on_have_all_metainfo`, the step the queued completion runs, after the last metadata piece was stored) and item 15b
+// (`tr_torrentSetMetainfoFromFile`). Each probe records the torrent's state as it sees it. Snapshot: (piece set complete,
+// from-file result, probe lines, end lines).
+// Kills: base and S6 M15 (in `set_metainfo_raw` the drain moved below `set_metainfo_session_`: "cb" before "got");
+// S6 M15r / M15f (the metadata download reset moved above the raw `set_metainfo_raw` call in `on_have_all_metainfo` /
+// `tr_torrentSetMetainfoFromFile`; base: above `set_metainfo` in `use_new_metainfo` / `use_metainfo_from_file`): dl=false.
+static RW19B_G15_REC: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn rw19b_g15_line(tag: &str, t: &tr_torrent) -> String {
+    let exists = |p: Vec<u8>| std::path::Path::new(&*String::from_utf8_lossy(&p)).exists();
+    format!(
+        "{tag} id={} meta={} dl={} dirty={} edited={} tfile={} mfile={}",
+        t.id(),
+        t.has_metainfo(),
+        t.metadata_download_.is_some(),
+        t.is_dirty(),
+        t.date_edited_ != 0,
+        exists(t.torrent_file()),
+        exists(t.magnet_file())
+    )
+}
+
+fn rw19b_g15_rec(line: String) {
+    if let Ok(mut v) = RW19B_G15_REC.lock() {
+        v.push(line);
+    }
+}
+
+fn rw19b_g15_metadata_cb(_s: *mut tr_session, tor: *mut tr_torrent, _ud: *mut c_void) {
+    // L2: records only.
+    // SAFETY: tor is the live torrent onMetadataCompleted passes; read only, the `&` ends with the statement
+    rw19b_g15_rec(rw19b_g15_line("cb", unsafe { &*tor }));
+}
+
+// The info dict of a 64 KiB torrent of four zero pieces named `name`.
+fn rw19b_g15_info(name: &[u8]) -> Vec<u8> {
+    let zero_block_sha1: [u8; 20] = [
+        0x89, 0x72, 0x56, 0xb6, 0x70, 0x9e, 0x1a, 0x4d, 0xa9, 0xda, 0xba, 0x92, 0xb6, 0xbd, 0xe3,
+        0x9c, 0xcf, 0xcc, 0xd8, 0xc1,
+    ];
+    let mut info: Vec<u8> = b"d6:lengthi65536e4:name".to_vec();
+    info.extend_from_slice(format!("{}:", name.len()).as_bytes());
+    info.extend_from_slice(name);
+    info.extend_from_slice(b"12:piece lengthi16384e6:pieces80:");
+    for _ in 0..4 {
+        info.extend_from_slice(&zero_block_sha1);
+    }
+    info.extend_from_slice(b"e");
+    info
+}
+
+type Rw19bG15Snap = (bool, bool, Vec<String>, Vec<String>);
+
+#[test]
+fn rw19b_metainfo_completion_order() {
+    let (fx, _g, saved) = rw19_start("rw19b-g15");
+    if let Ok(mut v) = RW19B_G15_REC.lock() {
+        v.clear();
+    }
+    let info_a = rw19b_g15_info(b"rw19b-g15a");
+    let info_b = rw19b_g15_info(b"rw19b-g15b");
+    let mut torrent_b: Vec<u8> = b"d4:info".to_vec();
+    torrent_b.extend_from_slice(&info_b);
+    torrent_b.extend_from_slice(b"e");
+    let path_b = format!("{}/rw19b-g15b-source.torrent", fx.dir);
+    std::fs::write(&path_b, &torrent_b).unwrap();
+    let session = fx.session as usize;
+    // SAFETY: the live session, on its thread; both torrents are created here and stay live until rw19_stop; every
+    // `(*t)` / `&mut *s` reborrow ends with its statement; the observers and the metadata callback only record
+    let got: Option<Rw19bG15Snap> = rw19_on_session(fx.session, move || unsafe {
+        let s = session as *mut tr_session;
+        let magnet = |info: &[u8]| -> *mut tr_torrent {
+            let hash = crate::crypto_utils::tr_sha1::digest((info,));
+            let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+            let mut ctor = crate::torrent_ctor::tr_ctorNew(&*s);
+            let ok = ctor.set_metainfo_from_magnet_link(hex.as_bytes(), None);
+            crate::torrent_ctor::tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+            let tor = if ok {
+                crate::torrent::tr_torrentNew(Some(&mut ctor), None)
+            } else {
+                std::ptr::null_mut()
+            };
+            crate::torrent_ctor::tr_ctorFree(ctor);
+            tor
+        };
+        let (tor_a, tor_b) = (magnet(&info_a), magnet(&info_b));
+        if tor_a.is_null() || tor_b.is_null() {
+            return (false, false, Vec::new(), Vec::new());
+        }
+        tr_sessionSetMetadataCallback(&mut *s, Some(rw19b_g15_metadata_cb), std::ptr::null_mut());
+        let mut tags = Vec::new();
+        for (t, size) in [(tor_a, info_a.len()), (tor_b, info_b.len())] {
+            (*t).maybe_start_metadata_transfer(size as i64);
+            (*t).set_dirty(false);
+            (*t).date_edited_ = 0;
+            let tp = t as usize;
+            tags.push((*t).got_metainfo_.observe(Box::new(move |_a| {
+                rw19b_g15_rec(rw19b_g15_line("got", &*(tp as *const tr_torrent)))
+            })));
+        }
+        // item 15: the last metadata piece is stored, then the completion step the queued closure runs
+        let full = (*tor_a)
+            .metadata_download_
+            .as_deref_mut()
+            .map(|m| m.set_metadata_piece(0, &info_a))
+            .unwrap_or(false);
+        if full {
+            tr_torrent::on_have_all_metainfo(tor_a);
+        }
+        // item 15b
+        let mut metainfo = crate::torrent_metainfo::tr_torrent_metainfo::new();
+        let parsed = metainfo.parse_benc(&torrent_b, None);
+        let set = match std::ffi::CString::new(path_b) {
+            Ok(c) if parsed => crate::torrent::tr_torrentSetMetainfoFromFile(tor_b, &metainfo, &c),
+            _ => false,
+        };
+        drop(tags);
+        tr_sessionSetMetadataCallback(&mut *s, None, std::ptr::null_mut());
+        let end = vec![
+            rw19b_g15_line("end", &*tor_a),
+            rw19b_g15_line("end", &*tor_b),
+        ];
+        (full, set, rw19b_snapshot(&RW19B_G15_REC), end)
+    });
+    let (full, set, rec, end) = got.expect("session thread did not answer");
+    for l in rec.iter().chain(end.iter()) {
+        println!("G15 {l}");
+    }
+    assert!(full, "the one metadata piece completes the download");
+    assert!(set, "tr_torrentSetMetainfoFromFile accepted the metainfo");
+    let probe = |tag: &str, id: i32, dl: bool, tail: bool| {
+        format!("{tag} id={id} meta=true dl={dl} dirty={tail} edited={tail} tfile=true mfile=false")
+    };
+    assert_eq!(
+        rec,
+        vec![
+            probe("got", 1, true, false),
+            probe("cb", 1, true, false),
+            probe("got", 2, true, false),
+            probe("cb", 2, true, false),
+        ],
+        "probe order: got_metainfo_, then onMetadataCompleted, both before the tail and the download reset"
+    );
+    assert_eq!(
+        end,
+        vec![probe("end", 1, false, true), probe("end", 2, false, true)],
+        "end state: tail run, download reset"
+    );
+    rw19_stop(fx, saved);
+}

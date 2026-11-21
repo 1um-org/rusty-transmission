@@ -351,8 +351,9 @@ TEST_F!(
                 Some(on_completeness_magnet),
                 std::ptr::null_mut(),
             );
-            // The public API takes `&mut tr_torrent`; the callback frees the torrent inside the call and nothing reads it afterwards.
-            let _ = tr_torrentSetMetainfoFromFile(torr_mut(tor), &metainfo, file_c.as_c_str());
+            // The public API takes the raw torrent; the callback frees the torrent inside the call and nothing reads it afterwards.
+            // SAFETY: tor is the live fixture torrent, on the session thread, with no reference to it live (the fn's contract)
+            let _ = unsafe { tr_torrentSetMetainfoFromFile(tor, &metainfo, file_c.as_c_str()) };
             // SAFETY: as above
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());

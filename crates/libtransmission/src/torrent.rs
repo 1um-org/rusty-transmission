@@ -3380,10 +3380,18 @@ pub fn tr_torrentFindFromMagnetLink<'a>(session: &'a tr_session, magnet_link: Op
 //|
 //| bool tr_torrentSetMetainfoFromFile(tr_torrent* tor, tr_torrent_metainfo const* metainfo, char const* filename)
 //| {
-pub fn tr_torrentSetMetainfoFromFile(tor: &mut tr_torrent, metainfo: &tr_torrent_metainfo, filename: &std::ffi::CStr) -> bool {
+// [deviation: torrent.590] RW-19b item 15b: `tor` is the raw pointer (the tr_torrentStop form): the metainfo step may remove (free) the torrent (a completeness callback), so no `&mut tr_torrent` parameter may be protected across it
+/// # Safety
+/// `tor` must be a live torrent registered in its session, with no reference to it live; the caller is on the session
+/// thread, as upstream.
+// SAFETY: the caller upholds the `# Safety` contract above
+pub unsafe fn tr_torrentSetMetainfoFromFile(tor: *mut tr_torrent, metainfo: &tr_torrent_metainfo, filename: &std::ffi::CStr) -> bool {
+    // SAFETY: tor is live and unreferenced (contract); each `(*tor)` / `&*tor` reborrow ends with its statement,
+    // `set_metainfo_raw` gets the raw pointer with no reference live, and nothing reads the torrent after it reports it gone
+    unsafe {
 //|     if (tr_torrentHasMetadata(tor))
 //|     {
-    if tr_torrentHasMetadata(tor) {
+    if tr_torrentHasMetadata(&*tor) {
 //|         return false;
         return false;
 //|     }
@@ -3392,11 +3400,14 @@ pub fn tr_torrentSetMetainfoFromFile(tor: &mut tr_torrent, metainfo: &tr_torrent
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     tor->use_metainfo_from_file(metainfo, filename, &error);
-    let mut gone = false;
-    tor.use_metainfo_from_file(metainfo, filename.as_ptr(), Some(&mut error), &mut gone);
-    // [deviation: torrent.590] BUG-86: a completeness callback removed (freed) the torrent: `tor` is not touched
-    if gone {
-        return true;
+    // [deviation: torrent.590] RW-19b item 15b: use_metainfo_from_file's `set_metainfo(*metainfo)` and
+    // `metadata_download_.reset()` steps run here, on the raw pointer, after its head succeeded
+    if (*tor).use_metainfo_from_file(filename.as_ptr(), Some(&mut error)) {
+        // BUG-86: a completeness callback removed (freed) the torrent: `tor` is not touched
+        if tr_torrent::set_metainfo_raw(tor, metainfo.clone()) {
+            return true;
+        }
+        (*tor).metadata_download_ = None;
     }
 //|     if (error)
 //|     {
@@ -3410,8 +3421,8 @@ pub fn tr_torrentSetMetainfoFromFile(tor: &mut tr_torrent, metainfo: &tr_torrent
 //|                 fmt::arg("error_code", error.code())));
         // [deviation: torrent.200] `fmt::format(fmt::runtime(...), fmt::arg(...))` becomes `shim::fmt_runtime` with the same named fields (runtime format string, R4.25).
         {
-            let msg = crate::shim::fmt_runtime(__!(b"Couldn't use metainfo from '{path}' for '{magnet}': {error} ({error_code})"), &[("path", &crate::shim::B(filename.to_bytes())), ("magnet", &crate::shim::B(&tor.magnet()[..])), ("error", &crate::shim::B(error.message())), ("error_code", &error.code())]);
-            tor.error().set_local_error(&msg);
+            let msg = crate::shim::fmt_runtime(__!(b"Couldn't use metainfo from '{path}' for '{magnet}': {error} ({error_code})"), &[("path", &crate::shim::B(filename.to_bytes())), ("magnet", &crate::shim::B(&(*tor).magnet()[..])), ("error", &crate::shim::B(error.message())), ("error_code", &error.code())]);
+            (*tor).error().set_local_error(&msg);
         }
 //|         return false;
         return false;
@@ -3420,6 +3431,7 @@ pub fn tr_torrentSetMetainfoFromFile(tor: &mut tr_torrent, metainfo: &tr_torrent
 //|
 //|     return true;
     return true;
+    }
 //| }
 }
 //|
@@ -5123,7 +5135,7 @@ impl tr_torrent {
 //| void tr_torrent::set_metainfo(tr_torrent_metainfo tm)
 //| {
 impl tr_torrent {
-    // [deviation: torrent.590] RW-27: set_metainfo is three steps (install and queue `got_metainfo_`; `session->onMetadataCompleted`; the dirty/edited/announce-list tail) so that the queued signal is drained with no `&mut tr_torrent` live between the first and the second; `set_metainfo` and `set_metainfo_raw` below run them in this order.
+    // [deviation: torrent.590] RW-27: set_metainfo is three steps (install and queue `got_metainfo_`; `session->onMetadataCompleted`; the dirty/edited/announce-list tail) so that the queued signal is drained with no `&mut tr_torrent` live between the first and the second; `set_metainfo_raw` below runs them in this order (RW-19b items 15/15b: it is the only entry; the `&mut self` wrapper `set_metainfo` is gone, its two callers pass the raw pointer).
     fn set_metainfo_install_(&mut self, tm: tr_torrent_metainfo) {
 //|     TR_ASSERT(!has_metainfo());
         TR_ASSERT!(!self.has_metainfo());
@@ -5142,7 +5154,7 @@ impl tr_torrent {
 //|     got_metainfo_.emit(this);
         // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
         self.pending_signals_.push_back(tr_torrent__PendingSignal::GotMetainfo);
-        // the drain follows in `set_metainfo` / `set_metainfo_raw`, before `session->onMetadataCompleted`
+        // the drain follows in `set_metainfo_raw`, before `session->onMetadataCompleted`
     }
 //|     session->onMetadataCompleted(this);
     // SAFETY: this is the live torrent and its session is live, as upstream; no reference to the torrent is live
@@ -5166,12 +5178,6 @@ impl tr_torrent {
         self.on_announce_list_changed();
         false
 //| }
-    }
-    // The single entry point for a caller with a `&mut`: the signal is drained as in the raw form (the caller's `&mut` is live: DEFERRED to the callers, torrent_magnet.rs set_metadata_piece).
-    #[must_use]
-    pub fn set_metainfo(&mut self, tm: tr_torrent_metainfo) -> bool {
-        // SAFETY: self is the live torrent; the raw form derives call-scoped references from the pointer
-        unsafe { tr_torrent::set_metainfo_raw(self as *mut Self, tm) }
     }
     // [deviation: torrent.590] RW-27: the raw entry: no `&mut tr_torrent` is live while `got_metainfo_` is emitted or `session->onMetadataCompleted` runs.
     // SAFETY: the caller passes a live torrent in a session and holds no reference to it

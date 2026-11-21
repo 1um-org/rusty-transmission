@@ -1,0 +1,129 @@
+=== M15 on base 457127d7 + G15 (torrent.rs mutated by target/s6scratch/mut.py M15; Linux dev container) ===
+M15 applied to crates/libtransmission/src/torrent.rs
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index 80b50ae6..1c4600e1 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -5179,9 +5179,9 @@ impl tr_torrent {
+     pub unsafe fn set_metainfo_raw(this: *mut tr_torrent, tm: tr_torrent_metainfo) -> bool {
+         // SAFETY: this is live; each reborrow ends before the next raw step
+         unsafe { (*this).set_metainfo_install_(tm) };
+-        tr_torrent::emit_pending_signals(this);
+         // SAFETY: this is live and no reference to it is held
+         unsafe { tr_torrent::set_metainfo_session_(this) };
++        tr_torrent::emit_pending_signals(this);
+         // SAFETY: this is live; the step ends before the function returns
+         unsafe { (*this).set_metainfo_finish_() }
+     }
+test tests::rw18_regress::rw19b_metainfo_completion_order ... FAILED
+thread 'tests::rw18_regress::rw19b_metainfo_completion_order' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2151:5:
+assertion `left == right` failed: probe order: got_metainfo_, then onMetadataCompleted, both before the tail and the download reset
+  left: ["cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+ right: ["got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1919 filtered out; finished in 0.05s
+rc=101
+=== M15r on base (use_new_metainfo: metadata_download_ reset moved above set_metainfo) ===
+M15r-base applied to crates/libtransmission/src/torrent_magnet.rs
+diff --git a/crates/libtransmission/src/torrent_magnet.rs b/crates/libtransmission/src/torrent_magnet.rs
+index a71c62a7..74eef84c 100644
+--- a/crates/libtransmission/src/torrent_magnet.rs
++++ b/crates/libtransmission/src/torrent_magnet.rs
+@@ -599,6 +599,7 @@ impl tr_torrent {
+ //|
+ //|     // tor should keep this metainfo
+ //|     set_metainfo(metainfo);
++    self.metadata_download_ = None;
+     if self.set_metainfo(metainfo) {
+         *gone = true;
+         return true;
+test tests::rw18_regress::rw19b_metainfo_completion_order ... FAILED
+thread 'tests::rw18_regress::rw19b_metainfo_completion_order' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2151:5:
+assertion `left == right` failed: probe order: got_metainfo_, then onMetadataCompleted, both before the tail and the download reset
+  left: ["got id=1 meta=true dl=false dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=false dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+ right: ["got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1919 filtered out; finished in 0.04s
+rc=101
+=== M15f on base (use_metainfo_from_file: metadata_download_ reset moved above set_metainfo) ===
+M15f-base applied to crates/libtransmission/src/torrent_magnet.rs
+diff --git a/crates/libtransmission/src/torrent_magnet.rs b/crates/libtransmission/src/torrent_magnet.rs
+index a71c62a7..63e919af 100644
+--- a/crates/libtransmission/src/torrent_magnet.rs
++++ b/crates/libtransmission/src/torrent_magnet.rs
+@@ -415,6 +415,7 @@ impl tr_torrent {
+ //|
+ //|     // tor should keep this metainfo
+ //|     set_metainfo(*metainfo);
++        self.metadata_download_ = None;
+         if self.set_metainfo(metainfo.clone()) {
+             *gone = true;
+             return true;
+test tests::rw18_regress::rw19b_metainfo_completion_order ... FAILED
+thread 'tests::rw18_regress::rw19b_metainfo_completion_order' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2151:5:
+assertion `left == right` failed: probe order: got_metainfo_, then onMetadataCompleted, both before the tail and the download reset
+  left: ["got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=false dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=false dirty=false edited=false tfile=true mfile=false"]
+ right: ["got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1919 filtered out; finished in 0.04s
+rc=101
+=== G15 on S6 (uncommitted stage tree): test result line ===
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1919 filtered out (rw19b_metainfo_completion_order)
+=== M15 on S6 (set_metainfo_raw: drain moved below set_metainfo_session_) ===
+M15 applied to crates/libtransmission/src/torrent.rs
+--- target/s6scratch/torrent.rs.s6	2026-11-21 14:18:56
++++ crates/libtransmission/src/torrent.rs	2026-11-21 14:19:18
+@@ -5185,9 +5185,9 @@
+     pub unsafe fn set_metainfo_raw(this: *mut tr_torrent, tm: tr_torrent_metainfo) -> bool {
+         // SAFETY: this is live; each reborrow ends before the next raw step
+         unsafe { (*this).set_metainfo_install_(tm) };
+-        tr_torrent::emit_pending_signals(this);
+         // SAFETY: this is live and no reference to it is held
+         unsafe { tr_torrent::set_metainfo_session_(this) };
++        tr_torrent::emit_pending_signals(this);
+         // SAFETY: this is live; the step ends before the function returns
+         unsafe { (*this).set_metainfo_finish_() }
+     }
+test tests::rw18_regress::rw19b_metainfo_completion_order ... FAILED
+thread 'tests::rw18_regress::rw19b_metainfo_completion_order' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2151:5:
+assertion `left == right` failed: probe order: got_metainfo_, then onMetadataCompleted, both before the tail and the download reset
+  left: ["cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+ right: ["got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1919 filtered out; finished in 0.05s
+rc=101
+=== M15r on S6 (on_have_all_metainfo: metadata_download_ reset moved above set_metainfo_raw) ===
+M15r applied to crates/libtransmission/src/torrent_magnet.rs
+--- target/s6scratch/torrent_magnet.rs.s6	2026-11-21 14:18:56
++++ crates/libtransmission/src/torrent_magnet.rs	2026-11-21 14:19:35
+@@ -636,7 +636,7 @@
+     { let mut error = tr_error::new(); let ok = match (*this).use_new_metainfo(Some(&mut error)) {
+         // [deviation: torrent.590] RW-19b item 15: the `set_metainfo(metainfo)` step of use_new_metainfo, on the raw pointer;
+         // BUG-86: true = a completeness callback removed (freed) the torrent: touch nothing
+-        Some(metainfo) => { if tr_torrent::set_metainfo_raw(this, metainfo) { return; } true }
++        Some(metainfo) => { (*this).metadata_download_ = None; if tr_torrent::set_metainfo_raw(this, metainfo) { return; } true }
+         None => false,
+     };
+     if !ok {
+test tests::rw18_regress::rw19b_metainfo_completion_order ... FAILED
+thread 'tests::rw18_regress::rw19b_metainfo_completion_order' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2151:5:
+assertion `left == right` failed: probe order: got_metainfo_, then onMetadataCompleted, both before the tail and the download reset
+  left: ["got id=1 meta=true dl=false dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=false dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+ right: ["got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1919 filtered out; finished in 0.04s
+rc=101
+=== M15f on S6 (tr_torrentSetMetainfoFromFile: metadata_download_ reset moved above set_metainfo_raw) ===
+M15f applied to crates/libtransmission/src/torrent.rs
+--- target/s6scratch/torrent.rs.s6	2026-11-21 14:18:56
++++ crates/libtransmission/src/torrent.rs	2026-11-21 14:19:53
+@@ -3404,6 +3404,7 @@
+     // `metadata_download_.reset()` steps run here, on the raw pointer, after its head succeeded
+     if (*tor).use_metainfo_from_file(filename.as_ptr(), Some(&mut error)) {
+         // BUG-86: a completeness callback removed (freed) the torrent: `tor` is not touched
++        (*tor).metadata_download_ = None;
+         if tr_torrent::set_metainfo_raw(tor, metainfo.clone()) {
+             return true;
+         }
+test tests::rw18_regress::rw19b_metainfo_completion_order ... FAILED
+thread 'tests::rw18_regress::rw19b_metainfo_completion_order' (282) panicked at crates/libtransmission/src/tests/rw18_regress.rs:2151:5:
+assertion `left == right` failed: probe order: got_metainfo_, then onMetadataCompleted, both before the tail and the download reset
+  left: ["got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=false dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=false dirty=false edited=false tfile=true mfile=false"]
+ right: ["got id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=1 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "got id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false", "cb id=2 meta=true dl=true dirty=false edited=false tfile=true mfile=false"]
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1919 filtered out; finished in 0.07s
+rc=101

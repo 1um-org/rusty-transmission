@@ -397,9 +397,11 @@ impl tr_torrent {
 //| bool tr_torrent::use_metainfo_from_file(tr_torrent_metainfo const* metainfo, char const* filename_in, tr_error* error)
 //| {
 impl tr_torrent {
-    // [deviation: torrent.590] BUG-86: `gone` is set when the metainfo's completeness callback removed (freed) the torrent; the function then touches nothing more
-    pub fn use_metainfo_from_file(&mut self, metainfo: &tr_torrent_metainfo, filename_in: *const c_char, error: Option<&mut tr_error>, gone: &mut bool) -> bool {
-        *gone = false;
+    // [deviation: torrent.590] BUG-86, RW-19b item 15b: the head only (copy the .torrent file, remove the .magnet file). Its
+    // `set_metainfo(*metainfo)` and `metadata_download_.reset()` steps run in the caller tr_torrentSetMetainfoFromFile on
+    // the raw pointer (`set_metainfo_raw`): a completeness callback there may remove (free) the torrent, and no `&mut` of
+    // it may be live (protected) across that free. `metainfo` stays with the caller, so it is not a parameter here.
+    pub fn use_metainfo_from_file(&mut self, filename_in: *const c_char, error: Option<&mut tr_error>) -> bool {
 //|     // add .torrent file
 //|     if (!tr_sys_path_copy(filename_in, torrent_file().c_str(), error))
 //|     {
@@ -415,13 +417,10 @@ impl tr_torrent {
 //|
 //|     // tor should keep this metainfo
 //|     set_metainfo(*metainfo);
-        if self.set_metainfo(metainfo.clone()) {
-            *gone = true;
-            return true;
-        }
+        // [deviation: torrent.590] RW-19b item 15b: runs in tr_torrentSetMetainfoFromFile (`set_metainfo_raw`, raw pointer)
 //|
 //|     metadata_download_.reset();
-        self.metadata_download_ = None;
+        // [deviation: torrent.590] RW-19b item 15b: runs in tr_torrentSetMetainfoFromFile after `set_metainfo_raw`, unless the torrent is gone
 //|
 //|     return true;
         return true;
@@ -520,9 +519,10 @@ pub fn build_metainfo_except_info_dict(tm: &tr_torrent_metainfo) -> tr_variant {
 //| {
 impl tr_torrent {
     // [deviation: torrent_magnet.106]
-    // [deviation: torrent.590] BUG-86: `gone` as for use_metainfo_from_file
-    pub fn use_new_metainfo(&mut self, mut error: Option<&mut tr_error>, gone: &mut bool) -> bool {
-    *gone = false;
+    // [deviation: torrent.590] BUG-86, RW-19b item 15: the head only (checksum, parse, save the .torrent file, remove the
+    // .magnet file); it returns the metainfo (None = upstream's `false`). Its `set_metainfo(metainfo)` step runs in the
+    // caller on_have_all_metainfo on the raw pointer (`set_metainfo_raw`), for the reason given at use_metainfo_from_file.
+    pub fn use_new_metainfo(&mut self, mut error: Option<&mut tr_error>) -> Option<tr_torrent_metainfo> {
 //|     using namespace set_metadata_piece_helpers;
 // [no-equivalent: using-directive]
 //|
@@ -536,7 +536,7 @@ impl tr_torrent {
 //|     {
     if tr_sha1::digest((m.as_ref().unwrap().get_metadata().as_slice(),)) != *self.info_hash() {
 //|         return false;
-        return false;
+        return None;
 //|     }
     }
 //|
@@ -560,7 +560,7 @@ impl tr_torrent {
         }
 //|
 //|         return false;
-        return false;
+        return None;
 //|     }
     }
 //|
@@ -580,7 +580,7 @@ impl tr_torrent {
 //|     {
     if !metainfo.parse_benc(&benc, None) {
 //|         return false;
-        return false;
+        return None;
 //|     }
     }
 //|
@@ -589,7 +589,7 @@ impl tr_torrent {
 //|     {
     if !tr_file_save(&self.torrent_file(), &benc, error) {
 //|         return false;
-        return false;
+        return None;
 //|     }
     }
 //|
@@ -599,13 +599,10 @@ impl tr_torrent {
 //|
 //|     // tor should keep this metainfo
 //|     set_metainfo(metainfo);
-    if self.set_metainfo(metainfo) {
-        *gone = true;
-        return true;
-    }
+    // [deviation: torrent.590] RW-19b item 15: runs in on_have_all_metainfo (`set_metainfo_raw`, raw pointer)
 //|
 //|     return true;
-    return true;
+    return Some(metainfo);
 //| }
     }
 }
@@ -613,12 +610,22 @@ impl tr_torrent {
 //| void tr_torrent::on_have_all_metainfo()
 //| {
 impl tr_torrent {
-    pub fn on_have_all_metainfo(&mut self) {
+    // [deviation: torrent.590] RW-19b item 15: raw receiver: the completion may remove (free) the torrent (a completeness
+    // callback inside `set_metainfo`), so no `&mut tr_torrent` is held (protected) across it; the caller is the queued
+    // closure of set_metadata_piece_slice
+    /// # Safety
+    /// `this` must be a live torrent registered in its session, with no reference to it live; the caller is on the
+    /// session thread, as upstream.
+    // SAFETY: the caller upholds the `# Safety` contract above
+    pub unsafe fn on_have_all_metainfo(this: *mut tr_torrent) {
+    // SAFETY: this is live and unreferenced (contract); every `(*this)` step is a reborrow that ends with its statement,
+    // `set_metainfo_raw` gets the raw pointer with no reference live, and nothing reads the torrent after it reports it gone
+    unsafe {
 //|     auto& m = metadata_download_;
-// [no-equivalent: local reference alias; self.metadata_download_ is used at each use]
+// [no-equivalent: local reference alias; (*this).metadata_download_ is used at each use]
 //|     if (!m)
 //|     {
-    if self.metadata_download_.is_none() {
+    if (*this).metadata_download_.is_none() {
 //|         return;
         return;
 //|     }
@@ -626,9 +633,12 @@ impl tr_torrent {
 //|
 //|     if (auto error = tr_error{}; !use_new_metainfo(&error)) /* drat. */
 //|     {
-    { let mut error = tr_error::new(); let mut gone = false; let ok = self.use_new_metainfo(Some(&mut error), &mut gone);
-    // [deviation: torrent.590] BUG-86: the torrent was removed by a completeness callback: it is freed, touch nothing
-    if gone { return; }
+    { let mut error = tr_error::new(); let ok = match (*this).use_new_metainfo(Some(&mut error)) {
+        // [deviation: torrent.590] RW-19b item 15: the `set_metainfo(metainfo)` step of use_new_metainfo, on the raw pointer;
+        // BUG-86: true = a completeness callback removed (freed) the torrent: touch nothing
+        Some(metainfo) => { if tr_torrent::set_metainfo_raw(this, metainfo) { return; } true }
+        None => false,
+    };
     if !ok {
 //|         auto msg = std::string_view{ error && !std::empty(error.message()) ? error.message() : "unknown error" };
         let mut msg: &[u8] = if error.operator_bool() && !error.message().is_empty() { error.message() } else { b"unknown error" };
@@ -636,12 +646,13 @@ impl tr_torrent {
 //|             this,
 //|             fmt::format("Couldn't parse magnet metainfo: '{error}'. Redownloading metadata", fmt::arg("error", msg)));
 // [deviation: torrent_magnet.005]
-        tr_logAddWarnTor!(self, shim::fmt_runtime(b"Couldn't parse magnet metainfo: '{error}'. Redownloading metadata", &[("error", &shim::B(msg))]));
+        tr_logAddWarnTor!((*this), shim::fmt_runtime(b"Couldn't parse magnet metainfo: '{error}'. Redownloading metadata", &[("error", &shim::B(msg))]));
 //|     }
     } }
 //|
 //|     m.reset();
-    self.metadata_download_ = None;
+    (*this).metadata_download_ = None;
+    }
 //| }
     }
 }
@@ -740,12 +751,13 @@ impl tr_torrent {
         unsafe { tr_session::queue_session_thread(self.session, move || {
 //|                 if (auto* tor = s->torrents().get(id); tor != nullptr)
 //|                 {
-            // SAFETY: the session thread runs this closure while the session that s points to is alive
-            let mut tor = unsafe { (*s.get()).torrents().get(id) };
+            // SAFETY: the session thread runs this closure while the session that s points to is alive; place access to the
+            // table (C6: a shared retag of `torrents_` only, not a write retag of the whole session)
+            let tor = unsafe { (*s.get()).torrents_.get(id) };
             if !tor.is_null() {
 //|                     tor->on_have_all_metainfo();
-                // SAFETY: tor is the live torrent registered under id, checked non-null above
-                unsafe { (*tor).on_have_all_metainfo() };
+                // SAFETY: tor is the live torrent registered under id, checked non-null above; no reference to it is live
+                unsafe { tr_torrent::on_have_all_metainfo(tor) };
 //|                 }
             }
 //|             });
