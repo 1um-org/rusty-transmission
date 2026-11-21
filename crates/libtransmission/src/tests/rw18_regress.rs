@@ -608,3 +608,573 @@ fn rw18_each_setting_force_false() {
     stop(fx);
     tr_logSetLevel(saved);
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// RW-19 goldens (A88, RW-19-design.md r3 sec. 3; appended, D-697: no line above changed). Not translated from upstream;
+// no line format, no ledger row. Each passes on the base (b04c6882) and is killed by its named mutation (logs in
+// docs/audit/batches/A88/S0-mutations.md). Review r3 L2: nothing that can panic runs on the session thread or inside a
+// callback or observer; those only record, and every assert runs on the test thread after the wait. A failing assert
+// therefore leaves the session open (never closed half-way); the test process exits normally.
+use crate::blocklist::Blocklists;
+use crate::net::tr_address;
+use crate::observable::ObserverTag;
+use crate::session_alt_speeds::{
+    tr_session_alt_speeds, tr_session_alt_speeds__Mediator,
+    tr_session_alt_speeds__Mediator__ChangeReason, tr_session_alt_speeds__Settings,
+};
+use crate::torrent::tr_torrent;
+use std::ffi::c_void;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const RW19_WAIT: Duration = Duration::from_secs(30);
+
+// Runs `f` on the session thread and returns what it computed (None: no answer in time). `f` must not panic (L2).
+fn rw19_on_session<T: Send + 'static>(
+    session: *mut tr_session,
+    f: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (tx, rx) = std::sync::mpsc::channel::<T>();
+    // SAFETY: the session is live; the closure only computes and sends, and rx waits for it below.
+    unsafe {
+        tr_session::run_in_session_thread(
+            session,
+            move || {
+                let _ = tx.send(f());
+            },
+            (),
+        )
+    };
+    rx.recv_timeout(RW19_WAIT).ok()
+}
+
+// Polls `cond` on the test thread until it holds or the wait runs out.
+fn rw19_poll(mut cond: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + RW19_WAIT;
+    while Instant::now() < end {
+        if cond() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    cond()
+}
+
+// The session's log level is process-global (BUG-69): the rw19 session tests hold the lock the rw18 tests take.
+fn rw19_start(label: &str) -> (Fx, std::sync::MutexGuard<'static, ()>, tr_log_level) {
+    let g = crate::shim::gtest::global_state_lock();
+    let saved = tr_logGetLevel();
+    let (fx, _) = start(label);
+    (fx, g, saved)
+}
+
+fn rw19_stop(fx: Fx, saved: tr_log_level) {
+    stop(fx);
+    tr_logSetLevel(saved);
+}
+
+// --- blocklist fixture (G1a-G1c, review r2 L3) ---
+// Address A lies in the one rule (10.0.0.0/8) of the fixture's blocklist file.
+const RW19_A: &[u8] = b"10.1.2.3";
+type Rw19BlRecords = Arc<Mutex<Vec<(bool, bool)>>>;
+
+// A rule set containing A, loaded with the blocklist off; then an observer on `blocklists_.changed_`, registered AFTER
+// the load (load emits too), that records (blocklist_enabled(), blocklists_.contains(A)) per emit.
+fn rw19_blocklist_fixture(fx: &Fx) -> (Rw19BlRecords, ObserverTag) {
+    let dir = format!("{}/blocklists", fx.dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(format!("{dir}/level1"), "10.5.6.7/8\n").unwrap();
+    let sp = fx.session as usize;
+    // SAFETY: the live session, on its thread (tr_sessionReloadBlocklists' contract)
+    let loaded = rw19_on_session(fx.session, move || unsafe {
+        tr_sessionReloadBlocklists(sp as *mut tr_session);
+        (
+            tr_blocklistGetRuleCount(sp as *const tr_session),
+            (*(sp as *const tr_session)).blocklist_enabled(),
+        )
+    });
+    assert_eq!(
+        loaded,
+        Some((1, false)),
+        "fixture: one rule loaded, blocklist off"
+    );
+    let rec: Rw19BlRecords = Default::default();
+    let r = rec.clone();
+    let a = tr_address::from_string(RW19_A).unwrap();
+    let session = fx.session;
+    // SAFETY: the session is live; registering only adds the observer to the signal's list.
+    let tag = unsafe {
+        (*fx.session).blocklists_.observe_changes(move |()| {
+            // SAFETY: the observer runs inside an emit of the live session's blocklists and only reads (L2: no panic)
+            let got = unsafe {
+                (
+                    (*session).blocklist_enabled(),
+                    (*session).blocklists_.contains(&a),
+                )
+            };
+            if let Ok(mut v) = r.lock() {
+                v.push(got);
+            }
+        })
+    };
+    (rec, tag)
+}
+
+fn rw19_records<T: Clone>(rec: &Mutex<Vec<T>>) -> Vec<T> {
+    rec.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+// RPC request through tr_rpc_request_exec__2; returns the compact JSON response.
+fn rw19_rpc(session: *mut tr_session, request: &str) -> String {
+    let out: std::rc::Rc<std::cell::RefCell<Option<Vec<u8>>>> = Default::default();
+    let out2 = out.clone();
+    crate::rpcimpl::tr_rpc_request_exec__2(
+        session,
+        request.as_bytes(),
+        Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
+            let mut serde_tmp = tr_variant_serde::json();
+            let serde = serde_tmp.inplace().compact();
+            *out2.borrow_mut() = Some(serde.to_string(&resp));
+        })),
+    );
+    let text = out
+        .borrow()
+        .as_ref()
+        .map(|v| String::from_utf8_lossy(v).to_string());
+    text.unwrap_or_else(|| "<no response>".to_string())
+}
+
+const RW19_RPC_BLOCKLIST_ON: &str =
+    r#"{"method":"session-set","arguments":{"blocklist-enabled":true},"tag":19}"#;
+const RW19_RPC_SUCCESS: &str = r#"{"arguments":{},"result":"success","tag":19}"#;
+
+// G1a: entry tr_blocklistSetEnabled: settings write, each blocklist's setEnabled, then the emit.
+// Kills: M1 (settings write below set_enabled: enabled false), M1b (emit above the setEnabled loop: contains false),
+// M1d (emit removed: no record); at S3 M1c (emit_changed removed at the tr_blocklistSetEnabled site: no record).
+#[test]
+fn rw19_blocklist_set_enabled_observer() {
+    let (fx, _g, saved) = rw19_start("rw19-g1a");
+    let (rec, tag) = rw19_blocklist_fixture(&fx);
+    let sp = fx.session as usize;
+    // SAFETY: the live session, on its thread (the entry's contract)
+    let ran = rw19_on_session(fx.session, move || unsafe {
+        tr_blocklistSetEnabled(sp as *mut tr_session, true)
+    });
+    let got = rw19_records(&rec);
+    assert!(ran.is_some(), "session thread did not answer");
+    assert_eq!(
+        got,
+        vec![(true, true)],
+        "one emit, after the settings write and every setEnabled"
+    );
+    drop(tag);
+    rw19_stop(fx, saved);
+}
+
+// G1b: entry tr_sessionSet with blocklist-enabled true -> setSettings__2's blocklist step.
+// Kills: M1d (no record); at S3 M1e (emit_changed removed after the quiet call in setSettings__2: no record).
+#[test]
+fn rw19_session_set_blocklist_observer() {
+    let (fx, _g, saved) = rw19_start("rw19-g1b");
+    let (rec, tag) = rw19_blocklist_fixture(&fx);
+    let _ = apply(&fx, &|m| {
+        m.insert_or_assign(TR_KEY_blocklist_enabled, true);
+    });
+    let got = rw19_records(&rec);
+    assert_eq!(
+        got,
+        vec![(true, true)],
+        "one emit from tr_sessionSet, after the write and the setEnabled loop"
+    );
+    drop(tag);
+    rw19_stop(fx, saved);
+}
+
+// G1c: RPC session-set {"blocklist-enabled": true} -> the rpcimpl blocklist row.
+// Kills: M1d (no record); at S3 M1f (emit removed from the kept wrapper set_blocklist_enabled), at S6 M1g (emit_changed
+// removed from the rpcimpl row): no record.
+#[test]
+fn rw19_rpc_session_set_blocklist_observer() {
+    let (fx, _g, saved) = rw19_start("rw19-g1c");
+    let (rec, tag) = rw19_blocklist_fixture(&fx);
+    let resp = rw19_rpc(fx.session, RW19_RPC_BLOCKLIST_ON);
+    let got = rw19_records(&rec);
+    assert_eq!(resp, RW19_RPC_SUCCESS);
+    assert_eq!(
+        got,
+        vec![(true, true)],
+        "one emit from the RPC row, after the write and the setEnabled loop"
+    );
+    drop(tag);
+    rw19_stop(fx, saved);
+}
+
+// G2: setSettings order: setSettings__2, then the alt-speeds load, then the rpc-server load; inside load
+// `settings_ = settings` before the forced set_active__2. The alt-speed callback (fired by load, force=true) records
+// the session speed limit, the RPC port and its is_active argument.
+// Kills: M2 (alt load above setSettings__2: old speed limit), M2b (rpc-server load above the alt load: new RPC port),
+// M2c (`settings_ = settings` below set_active__2: old is_active).
+type Rw19AltRecords = Mutex<Vec<(usize, u16, bool)>>;
+
+fn rw19_alt_cb(session: *mut tr_session, is_active: bool, _by_user: bool, user_data: *mut c_void) {
+    // L2: records only.
+    // SAFETY: session is the live session calling back; user_data is the test's leaked record.
+    let (rec, got) = unsafe {
+        (
+            &*(user_data as *const Rw19AltRecords),
+            (
+                tr_sessionGetSpeedLimit_KBps(&*session, TR_UP),
+                tr_sessionGetRPCPort(&*session),
+                is_active,
+            ),
+        )
+    };
+    if let Ok(mut v) = rec.lock() {
+        v.push(got);
+    }
+}
+
+#[test]
+fn rw19_session_set_alt_callback_sees_new_limit_old_rpc() {
+    let (fx, _g, saved) = rw19_start("rw19-g2");
+    let old_limit = tr_sessionGetSpeedLimit_KBps(sess(&fx), TR_UP);
+    let old_rpc = tr_sessionGetRPCPort(sess(&fx));
+    let old_active = tr_sessionUsesAltSpeed(sess(&fx));
+    let new_limit = old_limit + 11;
+    let new_rpc = if old_rpc == 51413 { 51414 } else { 51413 };
+    let rec: &'static Rw19AltRecords = Box::leak(Box::default());
+    // SAFETY: the session is live; registering stores the function and its data.
+    unsafe {
+        tr_sessionSetAltSpeedFunc(
+            &mut *fx.session,
+            Some(rw19_alt_cb),
+            rec as *const Rw19AltRecords as *mut c_void,
+        )
+    };
+    let _ = apply(&fx, &|m| {
+        m.insert_or_assign(TR_KEY_speed_limit_up, new_limit as i64);
+        m.insert_or_assign(TR_KEY_alt_speed_enabled, !old_active);
+        m.insert_or_assign(TR_KEY_rpc_port, new_rpc as i64);
+    });
+    let got = rw19_records(rec);
+    assert_eq!(
+        got,
+        vec![(new_limit, old_rpc, !old_active)],
+        "callback: new speed limit, old RPC port, new is_active"
+    );
+    assert_eq!(
+        tr_sessionGetRPCPort(sess(&fx)),
+        new_rpc,
+        "the RPC port is loaded after the alt speeds"
+    );
+    // SAFETY: as above
+    unsafe { tr_sessionSetAltSpeedFunc(&mut *fx.session, None, std::ptr::null_mut()) };
+    rw19_stop(fx, saved);
+}
+
+// --- torrent fixture (G3-G6): a paused 64 KiB torrent of four zero pieces, no data on disk ---
+fn rw19_torrent(fx: &Fx, name: &[u8]) -> *mut tr_torrent {
+    let zero_block_sha1: [u8; 20] = [
+        0x89, 0x72, 0x56, 0xb6, 0x70, 0x9e, 0x1a, 0x4d, 0xa9, 0xda, 0xba, 0x92, 0xb6, 0xbd, 0xe3,
+        0x9c, 0xcf, 0xcc, 0xd8, 0xc1,
+    ];
+    let mut benc: Vec<u8> = b"d4:infod6:lengthi65536e4:name".to_vec();
+    benc.extend_from_slice(format!("{}:", name.len()).as_bytes());
+    benc.extend_from_slice(name);
+    benc.extend_from_slice(b"12:piece lengthi16384e6:pieces80:");
+    for _ in 0..4 {
+        benc.extend_from_slice(&zero_block_sha1);
+    }
+    benc.extend_from_slice(b"ee");
+    let mut ctor = crate::torrent_ctor::tr_ctorNew(sess(fx));
+    let mut error = crate::error::tr_error::new();
+    assert!(
+        crate::torrent_ctor::tr_ctorSetMetainfo(
+            &mut ctor,
+            benc.as_ptr() as *const std::ffi::c_char,
+            benc.len(),
+            Some(&mut error)
+        ),
+        "metainfo rejected"
+    );
+    crate::torrent_ctor::tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+    let tor: *mut tr_torrent = crate::torrent::tr_torrentNew(Some(&mut ctor), None);
+    crate::torrent_ctor::tr_ctorFree(ctor);
+    assert!(!tor.is_null(), "torrent not created");
+    tor
+}
+
+// G3: addTorrent order init_id -> queue add -> tr_peerMgrAddTorrent: the swarm is keyed by the new id.
+// Kills: M3 (tr_peerMgrAddTorrent above init_id: the swarm is keyed under the old id, swarm_ptr() null).
+#[test]
+fn rw19_add_torrent_swarm_keyed_by_new_id() {
+    let (fx, _g, saved) = rw19_start("rw19-g3");
+    let tor = rw19_torrent(&fx, b"rw19-g3");
+    let t = tor as usize;
+    // SAFETY: t is the live torrent; read on the session thread
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let tor = &*(t as *const tr_torrent);
+        (tor.id(), !tor.swarm_ptr().is_null(), tor.queue_position())
+    });
+    let (id, has_swarm, pos) = got.expect("session thread did not answer");
+    assert_ne!(id, 0, "the torrent has its id");
+    assert!(has_swarm, "the swarm is keyed by the torrent's id");
+    assert_eq!(pos, 0, "queue position assigned");
+    rw19_stop(fx, saved);
+}
+
+// G4: tr_torrentStop on the session thread stops inline (C2): not running on return.
+// Kills: M4 (run_for_torrent in tr_torrentStop replaced by queue_session_thread: still running on return).
+#[test]
+fn rw19_stop_on_session_thread_is_inline() {
+    let (fx, _g, saved) = rw19_start("rw19-g4");
+    let tor = rw19_torrent(&fx, b"rw19-g4");
+    let t = tor as usize;
+    // SAFETY: tor is the live torrent; the test thread is its only user here
+    crate::torrent::tr_torrentStart(unsafe { &mut *tor });
+    let session = fx.session as usize;
+    let running = move || {
+        // SAFETY: t is the live torrent; read on the session thread
+        rw19_on_session(session as *mut tr_session, move || unsafe {
+            (*(t as *const tr_torrent)).is_running()
+        })
+    };
+    assert!(
+        rw19_poll(|| running() == Some(true)),
+        "torrent did not start"
+    );
+    // SAFETY: t is the live torrent; the call and the read run on the session thread
+    let got = rw19_on_session(fx.session, move || unsafe {
+        crate::torrent::tr_torrentStop(&mut *(t as *mut tr_torrent));
+        (*(t as *const tr_torrent)).is_running()
+    });
+    assert_eq!(got, Some(false), "stopped on return");
+    rw19_stop(fx, saved);
+}
+
+fn rw19_state() -> &'static AtomicI32 {
+    Box::leak(Box::new(AtomicI32::new(-1)))
+}
+
+// G5: tr_torrentSetLocation on the session thread moves inline: TR_LOC_DONE on return.
+// Kills: M5 (the move closure queued: TR_LOC_MOVING on return).
+#[test]
+fn rw19_set_location_on_session_thread_is_inline() {
+    let (fx, _g, saved) = rw19_start("rw19-g5");
+    let tor = rw19_torrent(&fx, b"rw19-g5");
+    let t = tor as usize;
+    let state = rw19_state();
+    let loc = std::ffi::CString::new(format!("{}/moved", fx.dir)).unwrap();
+    // SAFETY: t is the live torrent; the call and the read run on the session thread
+    let got = rw19_on_session(fx.session, move || unsafe {
+        crate::torrent::tr_torrentSetLocation(
+            &mut *(t as *mut tr_torrent),
+            Some(&loc),
+            false,
+            Some(state),
+        );
+        state.load(Ordering::SeqCst)
+    });
+    let done = rw19_poll(|| state.load(Ordering::SeqCst) == TR_LOC_DONE as i32);
+    assert_eq!(got, Some(TR_LOC_DONE as i32), "moved on return");
+    assert!(done);
+    rw19_stop(fx, saved);
+}
+
+// G5b: off the session thread, TR_LOC_MOVING is stored on the caller's thread before the move is scheduled. The
+// session thread is held by a queued task, so the move (queued after it, FIFO) cannot have run when the state is read.
+// Kills: M5b (the MOVING store removed: -1 read on return); at S4 M5c (the same store removed from set_location_by_id).
+#[test]
+fn rw19_set_location_off_thread_stores_moving() {
+    let (fx, _g, saved) = rw19_start("rw19-g5b");
+    let tor = rw19_torrent(&fx, b"rw19-g5b");
+    let state = rw19_state();
+    let loc = std::ffi::CString::new(format!("{}/moved", fx.dir)).unwrap();
+    let (held_tx, held_rx) = std::sync::mpsc::channel::<()>();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    // SAFETY: the session is live; the hold task only waits (no unwrap on the session thread, L2)
+    unsafe {
+        tr_session::run_in_session_thread(
+            fx.session,
+            move || {
+                let _ = held_tx.send(());
+                let _ = release_rx.recv_timeout(RW19_WAIT);
+            },
+            (),
+        )
+    };
+    let held = held_rx.recv_timeout(RW19_WAIT).is_ok();
+    // SAFETY: tor is the live torrent; the session thread is held in the task above and does not touch it
+    crate::torrent::tr_torrentSetLocation(unsafe { &mut *tor }, Some(&loc), false, Some(state));
+    let seen = state.load(Ordering::SeqCst);
+    let _ = release_tx.send(());
+    let done = rw19_poll(|| state.load(Ordering::SeqCst) == TR_LOC_DONE as i32);
+    assert!(held, "the session thread was not held");
+    assert_eq!(
+        seen, TR_LOC_MOVING as i32,
+        "MOVING stored on the caller's thread before the move is scheduled"
+    );
+    assert!(done, "the move did not finish");
+    rw19_stop(fx, saved);
+}
+
+// G6: tr_torrentVerify on the session thread queues the verify inline: TR_STATUS_CHECK_WAIT on return (the worker's
+// later state changes are posted to the session thread, which the closure holds).
+// Kills: M6 (the verify closure queued: the old activity, TR_STATUS_STOPPED).
+#[test]
+fn rw19_verify_on_session_thread_is_inline() {
+    let (fx, _g, saved) = rw19_start("rw19-g6");
+    let tor = rw19_torrent(&fx, b"rw19-g6");
+    let t = tor as usize;
+    let session = fx.session as usize;
+    let idle = || {
+        // SAFETY: t is the live torrent; read on the session thread
+        rw19_on_session(session as *mut tr_session, move || unsafe {
+            (*(t as *const tr_torrent)).activity()
+        }) == Some(TR_STATUS_STOPPED)
+    };
+    // a new torrent without resume data is verified once on add: wait for that one first
+    let first_done = rw19_poll(idle);
+    // SAFETY: t is the live torrent; the call and the reads run on the session thread
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let before = (*(t as *const tr_torrent)).activity();
+        crate::torrent::tr_torrentVerify(&mut *(t as *mut tr_torrent));
+        (before, (*(t as *const tr_torrent)).activity())
+    });
+    let finished = rw19_poll(idle);
+    assert!(first_done, "the verify on add did not finish");
+    assert_eq!(
+        got,
+        Some((TR_STATUS_STOPPED, TR_STATUS_CHECK_WAIT)),
+        "verify queued on return"
+    );
+    assert!(finished, "the verify did not finish");
+    rw19_stop(fx, saved);
+}
+
+// G7: RPC session-set {"blocklist-enabled": true}: the TR_RPC_SESSION_CHANGED callback runs after the setters and
+// sees the new value; the answer is "success".
+// Kills: M7 (rpcNotify above the setter loop: the callback sees false).
+type Rw19RpcRecords = Mutex<Vec<bool>>;
+
+fn rw19_rpc_cb(
+    session: *mut tr_session,
+    kind: tr_rpc_callback_type,
+    _tor: *mut tr_torrent,
+    user_data: *mut c_void,
+) -> tr_rpc_callback_status {
+    if kind == TR_RPC_SESSION_CHANGED {
+        // L2: records only.
+        // SAFETY: session is the live session calling back; user_data is the test's leaked record.
+        let (rec, enabled) = unsafe {
+            (
+                &*(user_data as *const Rw19RpcRecords),
+                (*session).blocklist_enabled(),
+            )
+        };
+        if let Ok(mut v) = rec.lock() {
+            v.push(enabled);
+        }
+    }
+    TR_RPC_OK
+}
+
+#[test]
+fn rw19_rpc_session_set_notifies_after_setters() {
+    let (fx, _g, saved) = rw19_start("rw19-g7");
+    let rec: &'static Rw19RpcRecords = Box::leak(Box::default());
+    // SAFETY: the session is live; registering stores the function and its data.
+    unsafe {
+        tr_sessionSetRPCCallback(
+            fx.session,
+            Some(rw19_rpc_cb),
+            rec as *const Rw19RpcRecords as *mut c_void,
+        )
+    };
+    let resp = rw19_rpc(fx.session, RW19_RPC_BLOCKLIST_ON);
+    let got = rw19_records(rec);
+    // SAFETY: as above
+    unsafe { tr_sessionSetRPCCallback(fx.session, None, std::ptr::null_mut()) };
+    assert_eq!(resp, RW19_RPC_SUCCESS);
+    assert_eq!(
+        got,
+        vec![true],
+        "one SESSION_CHANGED notify, after the setter"
+    );
+    rw19_stop(fx, saved);
+}
+
+// --- Miri tests (design r3 sec. 3): pure Rust, no libevent. Each pins a re-entry shape the design removes in S3: a
+// callee reaches its owner through a raw pointer while the owner's method runs. They pass under `cargo test`; under
+// Miri the base form is the expected Stacked Borrows error (`MIRI_ONLY=rw19_miri scripts/miri.sh rw18_regress`), and
+// after S3 they pass there too. Their call lines are S3's D-697 lines.
+
+// Blocklists' changed_ observer reads the blocklists through the raw root while the emit runs.
+#[test]
+fn rw19_miri_blocklists_emit_reads_through_raw() {
+    let bl: *mut Blocklists = Box::into_raw(Box::new(Blocklists::new()));
+    let seen: std::rc::Rc<std::cell::Cell<Option<usize>>> = Default::default();
+    let seen2 = seen.clone();
+    // SAFETY: bl is the live box; the observer reads it through the raw root only during an emit
+    let tag = unsafe {
+        (*bl).observe_changes(move |()| {
+            // SAFETY: bl is live while the box is (freed below, after the tag)
+            seen2.set(Some(unsafe { (*bl).num_rules() }));
+        })
+    };
+    // the call S3 changes (base: `set_enabled(&mut self)`, which emits)
+    // SAFETY: bl is the live box
+    unsafe { (*bl).set_enabled(true) };
+    assert_eq!(seen.get(), Some(0));
+    drop(tag);
+    // SAFETY: bl came from Box::into_raw above and is freed once
+    drop(unsafe { Box::from_raw(bl) });
+}
+
+// tr_session_alt_speeds' mediator reads its owner through a raw pointer from the forced set_active__2 inside load.
+struct Rw19AltStub {
+    owner: std::rc::Rc<std::cell::Cell<*const tr_session_alt_speeds>>,
+    seen: std::rc::Rc<std::cell::Cell<Option<f64>>>,
+}
+impl tr_session_alt_speeds__Mediator for Rw19AltStub {
+    fn is_active_changed(
+        &mut self,
+        _is_active: bool,
+        _reason: tr_session_alt_speeds__Mediator__ChangeReason,
+    ) {
+        let owner = self.owner.get();
+        if !owner.is_null() {
+            // SAFETY: owner is the live boxed object this mediator belongs to (set right after its Box::into_raw)
+            let limit = unsafe { (*owner).speed_limit(TR_UP) };
+            let kbps = limit.count(crate::values::SpeedUnits::KByps);
+            self.seen.set(Some(kbps));
+        }
+    }
+    fn time(&mut self) -> i64 {
+        0
+    }
+}
+
+#[test]
+fn rw19_miri_alt_load_mediator_reads_owner() {
+    let owner: std::rc::Rc<std::cell::Cell<*const tr_session_alt_speeds>> =
+        std::rc::Rc::new(std::cell::Cell::new(std::ptr::null()));
+    let seen: std::rc::Rc<std::cell::Cell<Option<f64>>> = Default::default();
+    let stub = Rw19AltStub {
+        owner: owner.clone(),
+        seen: seen.clone(),
+    };
+    let p: *mut tr_session_alt_speeds =
+        Box::into_raw(Box::new(tr_session_alt_speeds::new(Box::new(stub))));
+    owner.set(p);
+    let settings = tr_session_alt_speeds__Settings::new();
+    // the call S3 changes (base: `load(&mut self)`, whose forced set_active__2 calls the mediator)
+    // SAFETY: p is the live box
+    unsafe { (*p).load(settings) };
+    // SAFETY: p is the live box
+    let want = unsafe { (*p).speed_limit(TR_UP) }.count(crate::values::SpeedUnits::KByps);
+    assert_eq!(seen.get(), Some(want));
+    // SAFETY: p came from Box::into_raw above and is freed once
+    drop(unsafe { Box::from_raw(p) });
+}
