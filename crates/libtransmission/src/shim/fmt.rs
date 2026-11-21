@@ -37,6 +37,7 @@ impl<P> From<FormatToNResult<P>> for usize {
 /// `fmt::format_to_n(buf, n, ...)`: writes at most `n` bytes (`n` is clamped to `buf.len()`), never a NUL; `size` is the
 /// length of the complete output, as in {fmt}. `out` is `buf + min(n, size)`, computed without a dereference (it keeps
 /// {fmt}'s `result.out == buffer + k` form; the shim never reads or writes through it).
+// [deviation: shim.fmt.003] format_to_n over a safe &mut [E]: see DEVIATIONS.md
 pub fn format_to_n<E: FmtByte>(
     buf: &mut [E],
     n: usize,
@@ -1686,15 +1687,13 @@ mod tests {
     #[test]
     fn format_to_n_truncates_without_nul() {
         let mut buf = [0xAAu8; 8];
-        // SAFETY: buf has 8 bytes.
-        let r = unsafe { format_to_n(&mut buf[..], 4, format_args!("ab{}", 12345)) };
+        let r = format_to_n(&mut buf[..], 4, format_args!("ab{}", 12345));
         assert_eq!(r.size, 7);
         assert_eq!(&buf[..5], b"ab12\xAA");
         // SAFETY: both pointers derive from buf.
         assert_eq!(unsafe { r.out.offset_from(buf.as_ptr()) }, 4);
         let mut cbuf = [0i8; 8];
-        // SAFETY: cbuf has 8 bytes.
-        let r2 = unsafe { format_to_n(&mut cbuf[..], 8, format_args!("xyz")) };
+        let r2 = format_to_n(&mut cbuf[..], 8, format_args!("xyz"));
         // SAFETY: r2.out points inside cbuf.
         unsafe { *r2.out = 0 };
         assert_eq!(cbuf[..4], [b'x' as i8, b'y' as i8, b'z' as i8, 0]);

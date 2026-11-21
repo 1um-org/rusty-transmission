@@ -13,8 +13,9 @@ modules, the only code that follows the output API): `web_utils::uns03_percent_e
 ## S1 (format_to_n over a slice)
 - crates/libtransmission/src/shim/fmt.rs `format_to_n_truncates_without_nul` (shim own test) :1690
   `format_to_n(buf.as_mut_ptr(), 4, ..)` -> `format_to_n(&mut buf[..], 4, ..)` and :1697 `format_to_n(cbuf.as_mut_ptr(), 8, ..)`
-  -> `format_to_n(&mut cbuf[..], 8, ..)`. Reason: the API takes a slice. The `unsafe { }` wrappers, the `offset_from` and
-  `*r2.out = 0` lines stay (unused_unsafe is allowed; `out` derives from that same borrow and nothing uses the buffer in between).
+  -> `format_to_n(&mut cbuf[..], 8, ..)`. Reason: the API takes a slice. Review fix r1: the `unsafe { }` wrappers around the two safe `format_to_n`
+  calls and their two `// SAFETY:` comments (buf has 8 bytes / cbuf has 8 bytes) are removed (the calls are safe); the `offset_from` and
+  `*r2.out = 0` lines and their SAFETY comments stay (`out` derives from that same borrow and nothing uses the buffer in between).
 - crates/libtransmission/src/shim/fmt_libtests.rs `lib_format_to_n` (format-test.cc:2217-2250, D-9510): the SAFETY line :981
   reworded and the 6 call lines :982, :994, :1015, :1027, :1039, :1051 `unsafe { format_to_n(base, n, ..) }` ->
   `format_to_n(unsafe { std::slice::from_raw_parts_mut(base, 4) }, n, ..)`, which rustfmt splits into 5 lines each (new
