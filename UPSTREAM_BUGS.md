@@ -1167,3 +1167,13 @@ Append-only note (HK-32, D-10230, B95-H32; the entry above is not edited):
 Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 
 - UB-peer_io-002 (HK-32b): rw31c_peer_io's `rw31c_peer_io_cross_thread_drop_read_armed_peer_closes` and `armed_io_with_callbacks` arm the io on the session thread (local `rw32_on_loop`, same as HK-32); tests/rs03_peer_wire_golden.rs already armed inside `run_in_session_thread` closures. Io creation and the final drop stay on the test thread by design (RW-31c W3). Accepted edge as in HK-32: after a 20 s timeout the queued closure may still run. Status now: fixed in port (TCP, RW-31c W3); test-thread arming fixed in the tests (HK-32, HK-32b).
+
+## UB-inout-002
+- upstream: libtransmission/inout.cc:93-96 (get_fd found-branch), :146-149 (read_or_write_bytes); libtransmission/open-files.cc:190-198 (tr_open_files::get logs "Couldn't open" and returns {})
+- rust: crates/libtransmission/src/inout.rs   (anchor: `// [upstream-bug: UB-inout-002]`, get_fd found-branch)
+- kind: logic
+- what: a write (or read) to an existing file that cannot be opened is dropped with only a log line. get_fd returns the failed open as {} with `error` unset, read_or_write_bytes returns on `!fd`, tr_ioWrite returns 0 and the torrent gets no local error. Only the create branch (file not found) sets "Couldn't get '{path}'".
+- why-bug: the data is lost silently and the torrent keeps running with no error shown; the Cache counts the span as written and drops it.
+- severity: moderate
+- translated-as: fixed in port (BUG-88, A95, DEV inout.014): the found-branch sets the same "Couldn't get '{path}': {error} ({error_code})" error as the create branch, so tr_ioWrite returns nonzero and tr_ioWrite_failed gives the torrent its local error. Test `tests::bug88_regress::Bug88Test_write_to_existing_unopenable_path_reports_error`.
+- status: fixed in port (BUG-88, A95)

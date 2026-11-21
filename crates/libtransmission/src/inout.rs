@@ -217,6 +217,10 @@ return fd;
 //|     }
 } }
 //|
+// [deviation: inout.014]
+let mut open_failed = false;
+// [deviation: inout.014]
+let mut err: i32 = libc::ENOENT;
 //|     // does the file exist?
 //|     auto const file_size = tor.file_size(file_index);
 let file_size: u64 = tor.file_size(file_index);
@@ -230,16 +234,22 @@ let prealloc = if writable && tor.file_is_wanted(file_index) { session.prealloca
 //|         return open_files.get(tor_id, file_index, writable, found->filename(), prealloc, file_size);
 // [deviation: inout.003]
 // [deviation: inout.004]
-return session.open_files.get__2(tor_id, file_index, writable, found.as_ref().unwrap().filename().sv(), prealloc, file_size);
+// [deviation: inout.014]
+// [upstream-bug: UB-inout-002]
+// upstream returns the failed open as {} with `error` unset (the data is dropped, no local error); here it is an error, reported below
+let fd = session.open_files.get__2(tor_id, file_index, writable, found.as_ref().unwrap().filename().sv(), prealloc, file_size);
+if fd.is_some() { return fd; }
+open_failed = true;
+err = errno();
+if err == 0 { err = libc::EIO; }
 //|     }
 } }
 //|
 //|     // do we want to create it?
 //|     auto err = ENOENT;
-let mut err: i32 = libc::ENOENT;
 //|     if (writable)
 //|     {
-if writable {
+if writable && !open_failed {
 //|         auto const base = tor.current_dir();
 let base = tor.current_dir();
 //|         auto const suffix = session.isIncompleteFileNamingEnabled() ? tr_torrent_files::PartialFileSuffix : ""sv;
