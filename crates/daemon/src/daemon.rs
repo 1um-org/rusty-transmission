@@ -222,6 +222,30 @@ const MyName: &[u8] = b"transmission-daemon";
 // [deviation: daemon.108] LONG_VERSION_STRING expanded to its reference-build value "4.1.4 (0)" (version.rs)
 const Usage: &std::ffi::CStr = c"Transmission 4.1.4 (0)  https://transmissionbt.com/\nA fast and easy BitTorrent client\n\ntransmission-daemon is a headless Transmission session that can be\ncontrolled via transmission-qt, transmission-remote, or its web interface.\n\nUsage: transmission-daemon [options]";
 type Arg = tr_option__Arg;
+// RS-15: the option codes that have no short letter (and the letters parse_args matches on) by name; the values are the reference's.
+const OPT_PAUSED: i32 = 800;
+const OPT_LOG_LEVEL: i32 = 810;
+const OPT_LOG_ERROR: i32 = 811;
+const OPT_LOG_INFO: i32 = 812;
+const OPT_LOG_DEBUG: i32 = 813;
+const OPT_PREFERRED_TRANSPORTS: i32 = 830;
+const OPT_UTP: i32 = 831;
+const OPT_NO_UTP: i32 = 832;
+const OPT_ENCRYPTION_REQUIRED: i32 = 910;
+const OPT_ENCRYPTION_PREFERRED: i32 = 911;
+const OPT_ENCRYPTION_TOLERATED: i32 = 912;
+const OPT_INCOMPLETE_DIR: i32 = 941;
+const OPT_NO_INCOMPLETE_DIR: i32 = 942;
+const OPT_DEFAULT_TRACKERS: i32 = 943;
+const OPT_GLOBAL_SEEDRATIO: i32 = 953;
+const OPT_NO_GLOBAL_SEEDRATIO: i32 = 954;
+const OPT_SEQUENTIAL_DOWNLOAD: i32 = 994;
+const OPT_NO_SEQUENTIAL_DOWNLOAD: i32 = 995;
+const OPT_DUMP_SETTINGS: i32 = b'd' as i32;
+const OPT_LOGFILE: i32 = b'e' as i32;
+const OPT_FOREGROUND: i32 = b'f' as i32;
+const OPT_CONFIG_DIR: i32 = b'g' as i32;
+const OPT_VERSION: i32 = b'V' as i32;
 // [deviation: daemon.108] the TR_DEFAULT_* and LONG_VERSION_STRING macro pieces of the description strings are expanded to their reference-build values (transmission.rs, version.rs)
 const Options: [tr_option; 48] = [
     tr_option { val: b'a' as i32, longName: b"allowed", description: b"Allowed IP addresses. (Default: 127.0.0.1,::1)", shortName: b"a", arg: Arg::Required, argName: b"<list>" },
@@ -229,10 +253,10 @@ const Options: [tr_option; 48] = [
     tr_option { val: b'B' as i32, longName: b"no-blocklist", description: b"Disable peer blocklists", shortName: b"B", arg: Arg::None, argName: b"" },
     tr_option { val: b'c' as i32, longName: b"watch-dir", description: b"Where to watch for new torrent files", shortName: b"c", arg: Arg::Required, argName: b"<directory>" },
     tr_option { val: b'C' as i32, longName: b"no-watch-dir", description: b"Disable the watch-dir", shortName: b"C", arg: Arg::None, argName: b"" },
-    tr_option { val: 941, longName: b"incomplete-dir", description: b"Where to store new torrents until they're complete", shortName: b"", arg: Arg::Required, argName: b"<directory>" },
-    tr_option { val: 942, longName: b"no-incomplete-dir", description: b"Don't store incomplete torrents in a different location", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_INCOMPLETE_DIR, longName: b"incomplete-dir", description: b"Where to store new torrents until they're complete", shortName: b"", arg: Arg::Required, argName: b"<directory>" },
+    tr_option { val: OPT_NO_INCOMPLETE_DIR, longName: b"no-incomplete-dir", description: b"Don't store incomplete torrents in a different location", shortName: b"", arg: Arg::None, argName: b"" },
     tr_option { val: b'd' as i32, longName: b"dump-settings", description: b"Dump the settings and exit", shortName: b"d", arg: Arg::None, argName: b"" },
-    tr_option { val: 943, longName: b"default-trackers", description: b"Trackers for public torrents to use automatically", shortName: b"", arg: Arg::Required, argName: b"<list>" },
+    tr_option { val: OPT_DEFAULT_TRACKERS, longName: b"default-trackers", description: b"Trackers for public torrents to use automatically", shortName: b"", arg: Arg::Required, argName: b"<list>" },
     tr_option { val: b'e' as i32, longName: b"logfile", description: b"Dump the log messages to this filename", shortName: b"e", arg: Arg::Required, argName: b"<filename>" },
     tr_option { val: b'f' as i32, longName: b"foreground", description: b"Run in the foreground instead of daemonizing", shortName: b"f", arg: Arg::None, argName: b"" },
     tr_option { val: b'g' as i32, longName: b"config-dir", description: b"Where to look for configuration files", shortName: b"g", arg: Arg::Required, argName: b"<path>" },
@@ -242,34 +266,34 @@ const Options: [tr_option; 48] = [
     tr_option { val: b'u' as i32, longName: b"username", description: b"Set username for authentication", shortName: b"u", arg: Arg::Required, argName: b"<username>" },
     tr_option { val: b'v' as i32, longName: b"password", description: b"Set password for authentication", shortName: b"v", arg: Arg::Required, argName: b"<password>" },
     tr_option { val: b'V' as i32, longName: b"version", description: b"Show version number and exit", shortName: b"V", arg: Arg::None, argName: b"" },
-    tr_option { val: 810, longName: b"log-level", description: b"Must be 'critical', 'error', 'warn', 'info', 'debug', or 'trace'.", shortName: b"", arg: Arg::Required, argName: b"<level>" },
-    tr_option { val: 811, longName: b"log-error", description: b"Deprecated. Use --log-level=error", shortName: b"", arg: Arg::None, argName: b"" },
-    tr_option { val: 812, longName: b"log-info", description: b"Deprecated. Use --log-level=info", shortName: b"", arg: Arg::None, argName: b"" },
-    tr_option { val: 813, longName: b"log-debug", description: b"Deprecated. Use --log-level=debug", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_LOG_LEVEL, longName: b"log-level", description: b"Must be 'critical', 'error', 'warn', 'info', 'debug', or 'trace'.", shortName: b"", arg: Arg::Required, argName: b"<level>" },
+    tr_option { val: OPT_LOG_ERROR, longName: b"log-error", description: b"Deprecated. Use --log-level=error", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_LOG_INFO, longName: b"log-info", description: b"Deprecated. Use --log-level=info", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_LOG_DEBUG, longName: b"log-debug", description: b"Deprecated. Use --log-level=debug", shortName: b"", arg: Arg::None, argName: b"" },
     tr_option { val: b'w' as i32, longName: b"download-dir", description: b"Where to save downloaded data", shortName: b"w", arg: Arg::Required, argName: b"<path>" },
-    tr_option { val: 800, longName: b"paused", description: b"Pause all torrents on startup", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_PAUSED, longName: b"paused", description: b"Pause all torrents on startup", shortName: b"", arg: Arg::None, argName: b"" },
     tr_option { val: b'o' as i32, longName: b"dht", description: b"Enable distributed hash tables (DHT)", shortName: b"o", arg: Arg::None, argName: b"" },
     tr_option { val: b'O' as i32, longName: b"no-dht", description: b"Disable distributed hash tables (DHT)", shortName: b"O", arg: Arg::None, argName: b"" },
     tr_option { val: b'y' as i32, longName: b"lpd", description: b"Enable local peer discovery (LPD)", shortName: b"y", arg: Arg::None, argName: b"" },
     tr_option { val: b'Y' as i32, longName: b"no-lpd", description: b"Disable local peer discovery (LPD)", shortName: b"Y", arg: Arg::None, argName: b"" },
-    tr_option { val: 830, longName: b"preferred-transports", description: b"Comma-separated list specifying preference of transport protocols", shortName: b"", arg: Arg::Required, argName: b"<protocol(s)>" },
-    tr_option { val: 831, longName: b"utp", description: b"*DEPRECATED* Enable \xc2\xb5TP for peer connections", shortName: b"", arg: Arg::None, argName: b"" },
-    tr_option { val: 832, longName: b"no-utp", description: b"*DEPRECATED* Disable \xc2\xb5TP for peer connections", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_PREFERRED_TRANSPORTS, longName: b"preferred-transports", description: b"Comma-separated list specifying preference of transport protocols", shortName: b"", arg: Arg::Required, argName: b"<protocol(s)>" },
+    tr_option { val: OPT_UTP, longName: b"utp", description: b"*DEPRECATED* Enable \xc2\xb5TP for peer connections", shortName: b"", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_NO_UTP, longName: b"no-utp", description: b"*DEPRECATED* Disable \xc2\xb5TP for peer connections", shortName: b"", arg: Arg::None, argName: b"" },
     tr_option { val: b'P' as i32, longName: b"peerport", description: b"Port for incoming peers (Default: 51413)", shortName: b"P", arg: Arg::Required, argName: b"<port>" },
     tr_option { val: b'm' as i32, longName: b"portmap", description: b"Enable portmapping via NAT-PMP or UPnP", shortName: b"m", arg: Arg::None, argName: b"" },
     tr_option { val: b'M' as i32, longName: b"no-portmap", description: b"Disable portmapping", shortName: b"M", arg: Arg::None, argName: b"" },
     tr_option { val: b'L' as i32, longName: b"peerlimit-global", description: b"Maximum overall number of peers (Default: 200)", shortName: b"L", arg: Arg::Required, argName: b"<limit>" },
     tr_option { val: b'l' as i32, longName: b"peerlimit-torrent", description: b"Maximum number of peers per torrent (Default: 50)", shortName: b"l", arg: Arg::Required, argName: b"<limit>" },
-    tr_option { val: 910, longName: b"encryption-required", description: b"Encrypt all peer connections", shortName: b"er", arg: Arg::None, argName: b"" },
-    tr_option { val: 911, longName: b"encryption-preferred", description: b"Prefer encrypted peer connections", shortName: b"ep", arg: Arg::None, argName: b"" },
-    tr_option { val: 912, longName: b"encryption-tolerated", description: b"Prefer unencrypted peer connections", shortName: b"et", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_ENCRYPTION_REQUIRED, longName: b"encryption-required", description: b"Encrypt all peer connections", shortName: b"er", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_ENCRYPTION_PREFERRED, longName: b"encryption-preferred", description: b"Prefer encrypted peer connections", shortName: b"ep", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_ENCRYPTION_TOLERATED, longName: b"encryption-tolerated", description: b"Prefer unencrypted peer connections", shortName: b"et", arg: Arg::None, argName: b"" },
     tr_option { val: b'i' as i32, longName: b"bind-address-ipv4", description: b"Where to listen for peer connections", shortName: b"i", arg: Arg::Required, argName: b"<ipv4 addr>" },
     tr_option { val: b'I' as i32, longName: b"bind-address-ipv6", description: b"Where to listen for peer connections", shortName: b"I", arg: Arg::Required, argName: b"<ipv6 addr>" },
     tr_option { val: b'r' as i32, longName: b"rpc-bind-address", description: b"Where to listen for RPC connections", shortName: b"r", arg: Arg::Required, argName: b"<ip addr>" },
-    tr_option { val: 953, longName: b"global-seedratio", description: b"All torrents, unless overridden by a per-torrent setting, should seed until a specific ratio", shortName: b"gsr", arg: Arg::Required, argName: b"ratio" },
-    tr_option { val: 954, longName: b"no-global-seedratio", description: b"All torrents, unless overridden by a per-torrent setting, should seed regardless of ratio", shortName: b"GSR", arg: Arg::None, argName: b"" },
-    tr_option { val: 994, longName: b"sequential-download", description: b"Enable sequential download by default", shortName: b"seq", arg: Arg::None, argName: b"" },
-    tr_option { val: 995, longName: b"no-sequential-download", description: b"Disable sequential download by default", shortName: b"SEQ", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_GLOBAL_SEEDRATIO, longName: b"global-seedratio", description: b"All torrents, unless overridden by a per-torrent setting, should seed until a specific ratio", shortName: b"gsr", arg: Arg::Required, argName: b"ratio" },
+    tr_option { val: OPT_NO_GLOBAL_SEEDRATIO, longName: b"no-global-seedratio", description: b"All torrents, unless overridden by a per-torrent setting, should seed regardless of ratio", shortName: b"GSR", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_SEQUENTIAL_DOWNLOAD, longName: b"sequential-download", description: b"Enable sequential download by default", shortName: b"seq", arg: Arg::None, argName: b"" },
+    tr_option { val: OPT_NO_SEQUENTIAL_DOWNLOAD, longName: b"no-sequential-download", description: b"Disable sequential download by default", shortName: b"SEQ", arg: Arg::None, argName: b"" },
     tr_option { val: b'x' as i32, longName: b"pid-file", description: b"Enable PID file", shortName: b"x", arg: Arg::Required, argName: b"<pid-file>" },
     tr_option { val: 0, longName: b"", description: b"", shortName: b"", arg: Arg::None, argName: b"" },
 ];
@@ -279,7 +303,7 @@ fn getConfigDir(args: &[&std::ffi::CStr]) -> Vec<u8> {
     let mut optarg: Option<&std::ffi::CStr> = None;
     let ind: i32 = tr_optind.load(std::sync::atomic::Ordering::Relaxed);
     while { c = tr_getopt(Usage.to_bytes(), args, &Options, &mut optarg); c != TR_OPT_DONE as i32 } {
-        if c == b'g' as i32 {
+        if c == OPT_CONFIG_DIR {
             return optarg.map_or(&b""[..], std::ffi::CStr::to_bytes).to_vec();
         }
     }
@@ -488,33 +512,33 @@ const TOGGLES: &[(i32, &[Set])] = &[
     (b'b' as i32, &[Set::Bool(TR_KEY_blocklist_enabled, true)]),
     (b'B' as i32, &[Set::Bool(TR_KEY_blocklist_enabled, false)]),
     (b'C' as i32, &[Set::Bool(TR_KEY_watch_dir_enabled, false)]),
-    (942, &[Set::Bool(TR_KEY_incomplete_dir_enabled, false)]),
-    (994, &[Set::Bool(TR_KEY_sequential_download, true)]),
-    (995, &[Set::Bool(TR_KEY_sequential_download, false)]),
+    (OPT_NO_INCOMPLETE_DIR, &[Set::Bool(TR_KEY_incomplete_dir_enabled, false)]),
+    (OPT_SEQUENTIAL_DOWNLOAD, &[Set::Bool(TR_KEY_sequential_download, true)]),
+    (OPT_NO_SEQUENTIAL_DOWNLOAD, &[Set::Bool(TR_KEY_sequential_download, false)]),
     (b'o' as i32, &[Set::Bool(TR_KEY_dht_enabled, true)]),
     (b'O' as i32, &[Set::Bool(TR_KEY_dht_enabled, false)]),
     (b't' as i32, &[Set::Bool(TR_KEY_rpc_authentication_required, true)]),
     (b'T' as i32, &[Set::Bool(TR_KEY_rpc_authentication_required, false)]),
     (b'm' as i32, &[Set::Bool(TR_KEY_port_forwarding_enabled, true)]),
     (b'M' as i32, &[Set::Bool(TR_KEY_port_forwarding_enabled, false)]),
-    (800, &[Set::Bool(TR_KEY_start_paused, true)]),
-    (910, &[Set::Int(TR_KEY_encryption, TR_ENCRYPTION_REQUIRED.0 as i64)]),
-    (911, &[Set::Int(TR_KEY_encryption, TR_ENCRYPTION_PREFERRED.0 as i64)]),
-    (912, &[Set::Int(TR_KEY_encryption, TR_CLEAR_PREFERRED.0 as i64)]),
-    (954, &[Set::Bool(TR_KEY_ratio_limit_enabled, false)]),
+    (OPT_PAUSED, &[Set::Bool(TR_KEY_start_paused, true)]),
+    (OPT_ENCRYPTION_REQUIRED, &[Set::Int(TR_KEY_encryption, TR_ENCRYPTION_REQUIRED.0 as i64)]),
+    (OPT_ENCRYPTION_PREFERRED, &[Set::Int(TR_KEY_encryption, TR_ENCRYPTION_PREFERRED.0 as i64)]),
+    (OPT_ENCRYPTION_TOLERATED, &[Set::Int(TR_KEY_encryption, TR_CLEAR_PREFERRED.0 as i64)]),
+    (OPT_NO_GLOBAL_SEEDRATIO, &[Set::Bool(TR_KEY_ratio_limit_enabled, false)]),
     (b'y' as i32, &[Set::Bool(TR_KEY_lpd_enabled, true)]),
     (b'Y' as i32, &[Set::Bool(TR_KEY_lpd_enabled, false)]),
-    (811, &[Set::Int(TR_KEY_message_level, TR_LOG_ERROR.0 as i64)]),
-    (812, &[Set::Int(TR_KEY_message_level, TR_LOG_INFO.0 as i64)]),
-    (813, &[Set::Int(TR_KEY_message_level, TR_LOG_DEBUG.0 as i64)]),
+    (OPT_LOG_ERROR, &[Set::Int(TR_KEY_message_level, TR_LOG_ERROR.0 as i64)]),
+    (OPT_LOG_INFO, &[Set::Int(TR_KEY_message_level, TR_LOG_INFO.0 as i64)]),
+    (OPT_LOG_DEBUG, &[Set::Int(TR_KEY_message_level, TR_LOG_DEBUG.0 as i64)]),
 ];
 
 /// Options with a string argument: the key it is stored under, and the `*_enabled` key that is switched on with it.
 const STRING_OPTS: &[(i32, tr_quark, Option<tr_quark>)] = &[
     (b'a' as i32, TR_KEY_rpc_whitelist, Some(TR_KEY_rpc_whitelist_enabled)),
     (b'c' as i32, TR_KEY_watch_dir, Some(TR_KEY_watch_dir_enabled)),
-    (941, TR_KEY_incomplete_dir, Some(TR_KEY_incomplete_dir_enabled)),
-    (943, TR_KEY_default_trackers, None),
+    (OPT_INCOMPLETE_DIR, TR_KEY_incomplete_dir, Some(TR_KEY_incomplete_dir_enabled)),
+    (OPT_DEFAULT_TRACKERS, TR_KEY_default_trackers, None),
     (b'u' as i32, TR_KEY_rpc_username, None),
     (b'v' as i32, TR_KEY_rpc_password, None),
     (b'w' as i32, TR_KEY_download_dir, None),
@@ -540,9 +564,9 @@ const NUMBER_OPTS: &[(i32, tr_quark, Num)] = &[
 
 fn deprecated_log_flag(c: i32) -> Option<&'static str> {
     match c {
-        811 => Some("error"),
-        812 => Some("info"),
-        813 => Some("debug"),
+        OPT_LOG_ERROR => Some("error"),
+        OPT_LOG_INFO => Some("info"),
+        OPT_LOG_DEBUG => Some("debug"),
         _ => None,
     }
 }
@@ -584,13 +608,13 @@ fn apply_option(map: &mut tr_variant__Map, c: i32, optsv: &[u8]) -> bool {
         return true;
     }
     match c {
-        953 => {
+        OPT_GLOBAL_SEEDRATIO => {
             if let Some(ratio_limit) = tr_num_parse__2::<f64>(optsv, None) {
                 map.insert_or_assign(TR_KEY_ratio_limit, ratio_limit);
             }
             map.insert_or_assign(TR_KEY_ratio_limit_enabled, true);
         }
-        810 => {
+        OPT_LOG_LEVEL => {
             if let Some(level) = tr_logGetLevelFromKey(optsv) {
                 // [deviation: daemon.158] tr_log_level has no tr_variant__Val impl; its integer value is stored as i64.
                 map.insert_or_assign(TR_KEY_message_level, level.0 as i64);
@@ -599,9 +623,9 @@ fn apply_option(map: &mut tr_variant__Map, c: i32, optsv: &[u8]) -> bool {
                 beprint!("{}\n", shim::B(&shim::fmt_runtime(__!(b"Couldn't parse log level '{level}'"), &[("level", &shim::B(optsv))])));
             }
         }
-        830 => set_preferred_transports(map, optsv),
-        831 => utp(map),
-        832 => no_utp(map),
+        OPT_PREFERRED_TRANSPORTS => set_preferred_transports(map, optsv),
+        OPT_UTP => utp(map),
+        OPT_NO_UTP => no_utp(map),
         _ => return false,
     }
     true
@@ -677,17 +701,17 @@ impl DaemonRt {
             }
             // The option argument as a string view (empty when none).
             let optsv: &[u8] = optarg.map_or(&b""[..], std::ffi::CStr::to_bytes);
-            // [deviation: daemon.155] char case labels become their integer code points.
+            // [deviation: daemon.155] char case labels become their integer code points (named OPT_* constants).
             match c {
-                100 /* 'd' */ => *dump_settings = true,
-                101 /* 'e' */ => {
+                OPT_DUMP_SETTINGS => *dump_settings = true,
+                OPT_LOGFILE => {
                     if self.reopen_log_file(optsv) {
                         self.log_file_name = Some(optsv.to_vec());
                     }
                 }
-                102 /* 'f' */ => *foreground = true,
-                103 /* 'g' */ => {} // handled by getConfigDir
-                86 /* 'V' */ => {
+                OPT_FOREGROUND => *foreground = true,
+                OPT_CONFIG_DIR => {} // handled by getConfigDir
+                OPT_VERSION => {
                     // [deviation: daemon.159] fprintf(stderr) becomes beprint! (libraries.md §5.1).
                     // [deviation: daemon.255] D-1612: -V write errors are recorded, so a failed stderr write exits 1 (BUG-50b)
                     beprint!("{} {}\n", shim::B(MyName), shim::B(LONG_VERSION_STRING));
@@ -734,6 +758,23 @@ impl DaemonRt {
         self.stop.request();
     }
 
+    /// Waits up to `patience` for another process to release the config dir lock, polling every `retry_interval`
+    /// (the 1:1 do-while: the first check is before the message, every later one after a sleep).
+    fn wait_for_config_lock(&self, patience: std::time::Duration, retry_interval: std::time::Duration) {
+        let deadline = std::time::Instant::now() + patience;
+        if !libtransmission::config_dir_lock::tr_configDirIsContended(&self.config_dir) {
+            return;
+        }
+        // [deviation: daemon.202]
+        self.log(TR_LOG_INFO, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(&self.config_dir))]));
+        loop {
+            std::thread::sleep(retry_interval);
+            if !(libtransmission::config_dir_lock::tr_configDirIsContended(&self.config_dir) && std::time::Instant::now() < deadline) {
+                break;
+            }
+        }
+    }
+
     /// Runs the daemon: builds the guards, runs the event loop, tears down in the 1:1 order
     /// (watch dir, status event, signals, base, then save + close the session, then the pid file).
     pub fn start(&self) -> Result<(), StartError> {
@@ -760,19 +801,9 @@ impl DaemonRt {
             self.log(TR_LOG_ERROR, &errmsg);
             return Err(StartError::Init);
         }
-        const LockPatience: libtransmission::shim::seconds = libtransmission::shim::seconds(15);
-        const LockRetryInterval: libtransmission::shim::seconds = libtransmission::shim::seconds(1);
-        let deadline = libtransmission::shim::steady_clock::now() + LockPatience;
-        if libtransmission::config_dir_lock::tr_configDirIsContended(&self.config_dir) {
-            // [deviation: daemon.202]
-            self.log(TR_LOG_INFO, &libtransmission::shim::fmt_runtime(__!(b"Waiting for another process to release '{path}'"), &[("path", &libtransmission::shim::B(&self.config_dir))]));
-            loop {
-                libtransmission::shim::sleep_for(LockRetryInterval);
-                if !(libtransmission::config_dir_lock::tr_configDirIsContended(&self.config_dir) && libtransmission::shim::steady_clock::now() < deadline) {
-                    break;
-                }
-            }
-        }
+        const LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_secs(15);
+        const LOCK_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+        self.wait_for_config_lock(LOCK_PATIENCE, LOCK_RETRY_INTERVAL);
         let session = SessionRef(tr_sessionInit(&self.config_dir, true, &self.settings));
         // [deviation: daemon.203]
         tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Loading settings from '{path}'"), &[("path", &libtransmission::shim::B(&self.config_dir))]));
@@ -947,13 +978,14 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 }
 
 // Entry point: tr_main is called from `fn main` with the process arguments.
-pub fn main() {
+pub fn main() -> std::process::ExitCode {
     let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
     let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
     let code = tr_main(&cargs);
     // D-1612: a failed write to stdout/stderr turns success into EXIT_FAILURE.
     // [deviation: daemon.254] D-1612: a failed stdout/stderr/log write makes the exit status 1 (BUG-50b)
-    std::process::exit(libtransmission::shim::strings::output_exit_code(code));
+    // RS-15: the status leaves through `ExitCode` (every code is 0 or 1) instead of `process::exit`.
+    std::process::ExitCode::from(libtransmission::shim::strings::output_exit_code(code) as u8)
 }
 
 #[cfg(all(test, target_os = "linux"))]
