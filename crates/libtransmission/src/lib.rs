@@ -298,6 +298,7 @@ pub mod resume;
 #[macro_use]
 pub mod rpc_server;
 
+mod rpc_conn;
 mod rpc_http;
 
 #[allow(clippy::deprecated_cfg_attr)]

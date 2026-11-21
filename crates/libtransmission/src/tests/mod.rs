@@ -439,6 +439,7 @@ pub mod rw31d_access;
 pub mod rw31d_codec;
 pub mod rw31d_codec_golden;
 pub mod rw31d_common;
+pub mod rw31d_conn_core;
 pub mod rw31d_conn_extra;
 pub mod rw31d_evhttp_conn;
 pub mod rw31d_evhttp_parse;
