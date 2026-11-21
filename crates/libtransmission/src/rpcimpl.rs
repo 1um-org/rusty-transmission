@@ -1242,10 +1242,8 @@ fn torrentRenamePathDone(
     oldpath: *const c_char,
     newname: *const c_char,
     error: i32,
-    user_data: *mut c_void,
+    mut data: Box<tr_rpc_idle_data>,
 ) {
-    // SAFETY: user_data is the Box<Pending> that torrentRenamePath leaked for this callback (the torrent rename callback API carries a void*); this callback runs once and takes it back
-    let mut data = unsafe { Box::from_raw(user_data as *mut tr_rpc_idle_data) };
     data.args_out.try_emplace(TR_KEY_id, torrent_ref(tor).id() as i64);
     data.args_out.try_emplace(TR_KEY_path, oldpath);
     data.args_out.try_emplace(TR_KEY_name, newname);
@@ -1263,12 +1261,17 @@ fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_d
     }
     let oldpath = args_in.value_if::<&[u8]>(TR_KEY_path).unwrap_or(&[]);
     let newname = args_in.value_if::<&[u8]>(TR_KEY_name).unwrap_or(&[]);
+    // UNS-07: the reply travels in the closure, in a ManuallyDrop: when the torrent is gone before the session-thread task runs
+    // the callback never fires and the reply is leaked, as when it was a raw Box::into_raw pointer (no behaviour change)
+    let mut pending = Some(std::mem::ManuallyDrop::new(idle_data));
     let callback: tr_torrent_rename_done_func = Some(Box::new(
-        |tor: *mut tr_torrent, old_path: *const c_char, new_name: *const c_char, error: i32, user_data: *mut c_void| {
-            torrentRenamePathDone(tor, old_path, new_name, error, user_data)
+        move |tor: *mut tr_torrent, old_path: *const c_char, new_name: *const c_char, error: i32, _user_data: *mut c_void| {
+            if let Some(p) = pending.take() {
+                torrentRenamePathDone(tor, old_path, new_name, error, std::mem::ManuallyDrop::into_inner(p))
+            }
         },
     ));
-    torrent_mut(torrents[0]).rename_path(oldpath, newname, callback, Box::into_raw(idle_data) as *mut c_void);
+    torrent_mut(torrents[0]).rename_path(oldpath, newname, callback, std::ptr::null_mut());
 }
 fn onPortTested(data: Box<Pending>, web_response: &tr_web__FetchResponse) {
     let status = web_response.status;
