@@ -568,11 +568,15 @@ struct Inner {
     generation: Cell<u64>,
 }
 
-/// A `Weak<Inner>` that is shared with the session thread through an `Arc`. Other threads (tr_sessionSetRPCEnabled/Port) only clone and drop the `Arc`, whose count is atomic; the `Weak` itself is only upgraded on the session thread. Its own drop happens with the last `Arc`: on the session thread when a queued closure holds the last one, otherwise when the server is destroyed (no closure pending, no reply token alive). A closure still queued when the session thread shuts down is dropped by `tr_session_thread_impl::drop` (session_thread.rs ~532-537) on the closing thread, after `thread_.join()`, so nothing runs concurrently. The test hook `weak_count_for_test` (~:443) reads the count off-thread only while the session thread is parked behind an mpsc handshake.
+/// A `Weak<Inner>` plus the session pointer, for the BUG-80b check before every count change. Holders and where each drops:
+/// (1) `Inner::weak_self` (`Arc<SessionWeak>`) and its `Arc` clones in the listener and connection watch closures and in the pump timer closure: created, run and dropped on the session thread (R2, R4).
+/// (2) `Arc` clones in `run_in_session` closures: any thread clones and drops only the `Arc`, whose count is atomic. The `Weak` inside drops with the last `Arc`: on the session thread when a queued closure or a watch or timer closure holds it, otherwise when the server is destroyed. A closure still queued when the session thread shuts down is dropped by `tr_session_thread_impl::drop` (session_thread.rs 500-533) on the closing thread after `thread_.join()`, so nothing runs concurrently.
+/// (3) Each `ReplyToken` owns a `SessionWeak` by value, made on the session thread by `reply_token()`. The token is `Send` and may move to another thread inside a reply closure. Its `server()` runs only on the session thread. Its `Drop` changes the weak count only on the thread whose mark it stored (the session thread); on any other thread, or when the thread-local mark is gone, it leaks the `Weak` instead (R1, active in release builds).
+/// The test hook `weak_count_for_test` (:317) reads the count off-thread only while the session thread is parked behind an mpsc handshake.
 struct SessionWeak(Weak<Inner>, *mut tr_session);
-// SAFETY: a thread that is not the session thread never calls a method of the Weak (no clone, upgrade or count change through it); the only access is the session thread's `upgrade`, which, like the raw server pointer the old code queued, runs where the server's non-atomic state lives. A shared reference is therefore only used on one thread.
+// SAFETY: no thread but the session thread clones, upgrades or drops the `Weak` inside. Holders (1) stay on the session thread; holders (2) cross threads only inside an `Arc`, whose last drop happens on the session thread or after the session thread is joined; holder (3), `ReplyToken`, may be moved to and dropped on another thread, and its `Drop` then forgets the `Weak` instead of dropping it (R1), so no count changes there. The raw session pointer is only compared (R1 does not read it) or passed to `debug_assert_session_thread` on the session thread.
 unsafe impl Send for SessionWeak {}
-// SAFETY: see Send: `&SessionWeak` is only dereferenced on the session thread.
+// SAFETY: see Send. `&SessionWeak` is only dereferenced (`upgrade`, `weak()`) on the session thread; other threads hold it only through an `Arc` they clone or drop.
 unsafe impl Sync for SessionWeak {}
 impl SessionWeak {
     // A method (not a field read) so that a closure captures the whole `SessionWeak`, which is `Send`.
@@ -584,20 +588,44 @@ impl SessionWeak {
 }
 
 /// What a reply closure holds instead of the server: it cannot reach the request or the server once either is gone.
+/// RW-31d S5 (D-19045, design r4 4.1): `Send` (its `SessionWeak` is), so the reply closure that captures it is `Send`.
 struct ReplyToken {
-    server: Weak<Inner>,
-    /// BUG-80b: for the check before the upgrade (debug builds)
-    session: *mut tr_session,
+    /// the server's `Weak` and the session pointer (BUG-80b check before the upgrade, debug builds)
+    server: SessionWeak,
     generation: u64,
+    /// R1: the mark of the thread that made the token (the session thread)
+    home: u64,
 }
 
 impl ReplyToken {
     /// The server, when it is still alive and still in the start that accepted the request.
     fn server(&self) -> Option<Rc<Inner>> {
-        debug_assert_session_thread(self.session);
         let server = self.server.upgrade()?;
         (server.generation.get() == self.generation).then_some(server)
     }
+}
+
+// R1 (design r4 sec. 5): a token dropped off the thread that made it must not touch the non-atomic weak count. Active in every
+// build. `try_with` does not panic during thread-local teardown: it gives Err there, which takes the leak path as well.
+impl Drop for ReplyToken {
+    fn drop(&mut self) {
+        let here = THREAD_MARK.try_with(|m| *m).ok();
+        if here != Some(self.home) {
+            // a dangling Weak::new() drops without a count change; the server's Weak is leaked, never dropped here
+            std::mem::forget(std::mem::replace(&mut self.server.0, Weak::new()));
+        }
+    }
+}
+
+// R1: per-thread marks, never reused (unlike a thread-local address)
+static NEXT_MARK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+thread_local! {
+    static THREAD_MARK: u64 = NEXT_MARK.fetch_add(1, Ordering::Relaxed);
+}
+
+/// R1: this thread's mark.
+fn thread_mark() -> u64 {
+    THREAD_MARK.with(|m| *m)
 }
 
 /// BUG-80b: run-time check (debug builds only) of the invariant behind `unsafe impl Sync for SessionWeak`: the server's `Weak` is cloned and upgraded only on the session thread. It takes the session pointer, so it runs BEFORE the count-changing call. Checked only when `session` is non-null (a server without a session, in unit tests, is not) and the session's `session_thread_` is `Some`. It is never `None` in practice (the field is only dropped with the session), so after the join at shutdown it is still `Some` and the check would fail there: no code that clones or upgrades the `Weak` runs after the join (see the BUG-80b note).
@@ -653,7 +681,7 @@ impl Inner {
     }
 
     fn reply_token(&self) -> ReplyToken {
-        ReplyToken { server: self.weak(), session: self.session, generation: self.generation.get() }
+        ReplyToken { server: SessionWeak(self.weak(), self.session), generation: self.generation.get(), home: thread_mark() }
     }
 
     fn invalidate_replies(&self) {
@@ -1509,7 +1537,8 @@ fn handle_rpc_from_json(req: EvRequest, server: &Inner, json: &[u8]) {
 let token = server.reply_token();
 // RW-31d: the closure holds the request's id (connection and request number), not a borrow of the server; the handle is rebuilt on the server the token reaches
 let req_ref = req.req;
-tr_rpc_request_exec__2(server.session, json, Some(Box::new(move |_session: *mut tr_session, content: tr_variant| {
+// RW-31d S5 (D-19045): the closure captures only Send values (ReplyToken, RequestRef); checked at compile time below
+let reply = move |_session: *mut tr_session, content: tr_variant| {
 let Some(server) = token.server() else {
     // the server was stopped or dropped (httpd freed, which freed req) before this async reply finished: drop the response
     return;
@@ -1535,7 +1564,11 @@ req.reply(HTTP_OK, c"OK", response.as_ref());
 //|             evbuffer_free(response);
 drop(response);
 //|         });
-})));
+};
+fn assert_send<T: Send>(t: T) -> T {
+    t
+}
+tr_rpc_request_exec__2(server.session, json, Some(Box::new(assert_send(reply))));
 //| }
 }
 //|
@@ -2753,6 +2786,54 @@ impl Drop for tr_rpc_server {
             self.inner.stop_server();
         }
 //| }
+    }
+}
+
+// RW-31d S5 (design r4 7 S5): rule R1 of the `Send` reply token. New tests (additions, no existing test changed).
+#[cfg(test)]
+mod rw31d_s5_reply_token_tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    // R1 leaks the server's Weak on a foreign drop, so the server's allocation can never be freed; each test keeps its server
+    // alive and reachable (its address in this static) for the rest of the process, so the deliberate leak is no LeakSanitizer
+    // report
+    static KEEP: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+    fn keep(inner: Rc<Inner>) {
+        KEEP.lock().unwrap_or_else(|e| e.into_inner()).push(Rc::into_raw(inner) as usize);
+    }
+
+    #[test]
+    fn rw31d_reply_token_dropped_on_another_thread_leaks_its_weak() {
+        let inner = Inner::new(std::ptr::null_mut(), Vec::new());
+        let before = Rc::weak_count(&inner);
+        // dropped on the thread that made it: the count goes back
+        drop(inner.reply_token());
+        assert_eq!(Rc::weak_count(&inner), before);
+        let token = inner.reply_token();
+        assert_eq!(Rc::weak_count(&inner), before + 1);
+        std::thread::spawn(move || drop(token)).join().unwrap();
+        assert_eq!(Rc::weak_count(&inner), before + 1, "R1: a token dropped off its thread changed the weak count");
+        keep(inner);
+    }
+
+    #[test]
+    fn rw31d_reply_token_dropped_in_a_thread_local_destructor_leaks_its_weak() {
+        thread_local! {
+            static HELD: RefCell<Option<ReplyToken>> = const { RefCell::new(None) };
+        }
+        let inner = Inner::new(std::ptr::null_mut(), Vec::new());
+        let before = Rc::weak_count(&inner);
+        let token = inner.reply_token();
+        std::thread::spawn(move || {
+            // the token drops with HELD, in the thread's thread-local teardown (THREAD_MARK may be gone by then)
+            HELD.with(|h| *h.borrow_mut() = Some(token));
+        })
+        .join()
+        .unwrap();
+        assert_eq!(Rc::weak_count(&inner), before + 1, "R1: a token dropped in a thread-local destructor changed the weak count");
+        keep(inner);
     }
 }
 
