@@ -251,3 +251,7 @@ mod tests {
         assert!(r.ec == Errc::Ok && r.value == 0.0 && r.value.is_sign_negative());
     }
 }
+
+#[cfg(test)]
+#[path = "fast_float_libtests.rs"]
+mod libtests;
