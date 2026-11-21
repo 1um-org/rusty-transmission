@@ -1489,7 +1489,7 @@ impl HandshakeMediator {
 pub unsafe fn new(session: *mut tr_session, timer_maker: *const (dyn TimerMaker + 'static), torrents: *mut tr_torrents) -> Self {
 let mut this = Self {
 session_: std::ptr::NonNull::new(session).expect("session is non-null"),
-timer_maker_: std::ptr::NonNull::new(timer_maker.cast_mut()).expect("timer_maker is non-null"),
+timer_maker_: if timer_maker.is_null() { panic!("timer_maker is non-null") } else { timer_maker },
 torrents_: std::ptr::NonNull::new(torrents).expect("torrents is non-null"),
 };
 //|     }
@@ -1533,8 +1533,8 @@ impl HandshakeMediator {
 // [deviation: timer.001] RW-19 S5 (RW-17b): `&self`, shared access only; the stored pointer comes from `&dyn TimerMaker` (tr_peerMgrNew)
 pub fn timer_maker(&self) -> &dyn TimerMaker {
 //|         return timer_maker_;
-// SAFETY: timer_maker_ outlives the mediator, as upstream; only shared access (TimerMaker::create takes &self)
-return unsafe { self.timer_maker_.as_ref() };
+// SAFETY: timer_maker_ is non-null (checked in `new`) and outlives the mediator, as upstream; only shared access (TimerMaker::create takes &self)
+return unsafe { &*self.timer_maker_ };
 //|     }
 } }
 //|
@@ -1563,7 +1563,8 @@ return len;
 #[repr(C)]
 struct HandshakeMediator {
 session_: std::ptr::NonNull<tr_session>,
-timer_maker_: std::ptr::NonNull<dyn TimerMaker + 'static>,
+// RW-19b L2: a `*const` pointer (read only, made from `&dyn TimerMaker` in tr_peerMgrNew), not a `NonNull` built by `cast_mut`
+timer_maker_: *const (dyn TimerMaker + 'static),
 torrents_: std::ptr::NonNull<tr_torrents>,
 }
 impl HandshakeMediator {
@@ -2378,7 +2379,8 @@ return None;
 //|         tr_peer_from const from)
 //|     {
 impl tr_swarm {
-pub fn ensure_info_exists(&mut self, socket_address: &tr_socket_address, flags: u8, from: tr_peer_from) -> PeerInfoPtr {
+// [deviation: peer_mgr.673] RW-19b item 25: the torrent's session comes from the caller (tr_peerMgrAddPex reads it from its `tor` argument), so no torrent byte is read through `self.tor` on the pex path
+pub fn ensure_info_exists(&mut self, session: *mut tr_session, socket_address: &tr_socket_address, flags: u8, from: tr_peer_from) -> PeerInfoPtr {
 //|         TR_ASSERT(socket_address.is_valid());
 TR_ASSERT!(socket_address.is_valid());
 //|         TR_ASSERT(from < TR_PEER_FROM_N_TYPES);
@@ -2410,12 +2412,10 @@ else {
 //|                             .first->second;
 // [gap: std::function copy]
 // [deviation: peer_mgr.659] add_peer captures the session, not the swarm (BUG-03)
-// SAFETY: tor and its session outlive this swarm, as in upstream; the session is captured once, not re-read through the swarm
-let session: *mut tr_session = unsafe { (*self.tor).session };
 // SAFETY: the session outlives the swarm and so this closure, as in upstream
 let advertised_port: Box<dyn FnMut() -> tr_port> = Box::new(move || unsafe { (*session).advertisedPeerPort() });
-// SAFETY: tor and its session outlive this call, as in upstream
-let global_address = unsafe { (*(*self.tor).session).global_address(socket_address.address().r#type) };
+// SAFETY: session is the live session of this swarm's torrent (the caller passes `tor.session`), as in upstream
+let global_address = unsafe { (*session).global_address(socket_address.address().r#type) };
 let new_info = std::rc::Rc::new(RefCell::new(tr_peer_info::new(socket_address.clone(), flags, from, global_address.unwrap_or(tr_address::new()), advertised_port)));
 peer_info = Some(self.connectable_pool.entry(socket_address.clone()).or_insert(new_info).clone());
 //|             ++stats.known_peer_from_count[from];
@@ -4387,7 +4387,8 @@ pub fn tr_peerMgrAddPex(tor: &tr_torrent, from: tr_peer_from, pex: &[tr_pex]) ->
     let s: &mut tr_swarm = unsafe { &mut *swarm.as_ptr() };
     let manager: *mut tr_peerMgr = s.manager;
 //|     auto const lock = s->manager->unique_lock();
-    let lock = s.session_lock();
+    // RW-19b item 25: the lock is read from the `tor` argument (the same session mutex), not through `s.tor`
+    let lock = tor.session_lock();
 //|
 //|     for (tr_pex const* const end = pex + n_pex; pex != end; ++pex)
 //|     {
@@ -4399,7 +4400,7 @@ pub fn tr_peerMgrAddPex(tor: &tr_torrent, from: tr_peer_from, pex: &[tr_pex]) ->
         // SAFETY: the manager's blocklists_ is the live blocklists of the session, as upstream requires
         if tr_isPex(Some(pex)) && !unsafe { &*(*manager).blocklists_ }.contains(pex.socket_address.address()) && pex.is_valid_for_peers(from) && from != TR_PEER_FROM_INCOMING {
 //|             s->ensure_info_exists(pex->socket_address, pex->flags, from);
-            s.ensure_info_exists(&pex.socket_address, pex.flags, from);
+            s.ensure_info_exists(tor.session, &pex.socket_address, pex.flags, from);
 //|             ++n_used;
             n_used = n_used.wrapping_add(1);
 //|         }

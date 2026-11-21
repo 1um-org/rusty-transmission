@@ -52,7 +52,7 @@ impl tr_torrent_queue {
     pub fn new() -> Self {
         let mut this = Self {
             queue_: Vec::new(),
-            pos_cache_: Vec::new(),
+            pos_cache_: std::cell::Cell::new(Vec::new()),
             is_dirty_: false,
         };
 //|     }
@@ -140,7 +140,8 @@ impl tr_torrent_queue {
 #[repr(C)]
 pub struct tr_torrent_queue {
     queue_: Vec<tr_torrent_id_t>,
-    pos_cache_: Vec<usize>,
+    // [deviation: torrent_queue.003] RW-19b Q: a `Cell`, so `get_pos` takes `&self` (upstream non-const)
+    pos_cache_: std::cell::Cell<Vec<usize>>,
     is_dirty_: bool,
 }
 
@@ -203,7 +204,8 @@ impl tr_torrent_queue {
 //|     auto const uid = static_cast<size_t>(id);
         let uid = id as usize;
 //|     auto const pos = uid < std::size(pos_cache_) ? pos_cache_[uid] : 0U;
-        let pos: usize = if uid < self.pos_cache_.len() { self.pos_cache_[uid] } else { 0 };
+        let pos_cache = self.pos_cache_.get_mut();
+        let pos: usize = if uid < pos_cache.len() { pos_cache[uid] } else { 0 };
 //|     if (pos < std::size(queue_) && queue_[pos] == id)
 //|     {
         if pos < self.queue_.len() && self.queue_[pos] == id {
@@ -230,13 +232,15 @@ impl tr_torrent_queue {
 //| size_t tr_torrent_queue::get_pos(tr_torrent_id_t const id)
 //| {
 impl tr_torrent_queue {
-    pub fn get_pos(&mut self, id: tr_torrent_id_t) -> usize {
+    // [deviation: torrent_queue.003] `&self`: the position cache is taken out of its `Cell`, used, and put back on every return path
+    pub fn get_pos(&self, id: tr_torrent_id_t) -> usize {
+        let mut pos_cache = self.pos_cache_.take();
 //|     auto const uid = static_cast<size_t>(id);
         let uid = id as usize;
 //|     if (auto n_cache = std::size(pos_cache_);
 //|         uid >= n_cache || pos_cache_[uid] >= std::size(queue_) || id != queue_[pos_cache_[uid]])
 //|     {
-        { let mut n_cache = self.pos_cache_.len(); if uid >= n_cache || self.pos_cache_[uid] >= self.queue_.len() || id != self.queue_[self.pos_cache_[uid]] {
+        { let mut n_cache = pos_cache.len(); if uid >= n_cache || pos_cache[uid] >= self.queue_.len() || id != self.queue_[pos_cache[uid]] {
 //|         auto const begin = std::begin(queue_);
             let begin: usize = 0;
 //|         auto const end = std::end(queue_);
@@ -246,20 +250,23 @@ impl tr_torrent_queue {
 //|         if (it == end)
 //|         {
             if it == end {
+                self.pos_cache_.set(pos_cache);
 //|             return MaxQueuePosition;
                 return Self::MaxQueuePosition;
 //|         }
             }
 //|
 //|         pos_cache_.resize(std::max(uid + 1U, n_cache));
-            self.pos_cache_.resize(std::cmp::max(uid.wrapping_add(1), n_cache), 0);
+            pos_cache.resize(std::cmp::max(uid.wrapping_add(1), n_cache), 0);
 //|         pos_cache_[uid] = it - begin;
-            self.pos_cache_[uid] = it.wrapping_sub(begin);
+            pos_cache[uid] = it.wrapping_sub(begin);
 //|     }
         } }
 //|
 //|     return pos_cache_[uid];
-        return self.pos_cache_[uid];
+        let pos = pos_cache[uid];
+        self.pos_cache_.set(pos_cache);
+        return pos;
 //| }
     }
 }

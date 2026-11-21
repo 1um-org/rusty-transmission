@@ -1980,8 +1980,8 @@ impl tr_torrent {
 impl tr_torrent {
     pub fn queue_position(&self) -> usize {
 //|         return session->torrent_queue().get_pos(id());
-        // SAFETY: self.session is the live session that owns this torrent, as upstream.
-        return unsafe { (*self.session).torrent_queue().get_pos(self.id()) };
+        // SAFETY: self.session is the live session that owns this torrent, as upstream; RW-19b Q: a shared place access to the queue field (`get_pos(&self)`), no whole-session retag
+        return unsafe { (*self.session).torrent_queue_.get_pos(self.id()) };
 //|     }
     }
 }
@@ -1993,8 +1993,8 @@ impl tr_torrent {
     pub fn set_queue_position(&mut self, new_pos: usize) {
 //|         for (auto const& changed_id : session->torrent_queue().set_pos(id(), new_pos))
 //|         {
-// SAFETY: self.session is the live session that owns this torrent, as upstream; the queue is not a field of the torrent.
-let changed_ids = unsafe { (*self.session).torrent_queue().set_pos(self.id(), new_pos) };
+// SAFETY: self.session is the live session that owns this torrent, as upstream; the queue is not a field of the torrent; RW-19b Qs: a place access to the queue field, the `&mut` of it ends with this statement
+let changed_ids = unsafe { (*self.session).torrent_queue_.set_pos(self.id(), new_pos) };
 for changed_id in changed_ids.iter().copied() {
 //|             if (auto* const tor = session->torrents().get(changed_id))
 //|             {
@@ -2835,7 +2835,7 @@ impl tr_torrent {
         // SAFETY: tor is the live torrent the caller passes
         let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
         // SAFETY: session is the live session of the torrent (null only for a torrent not yet in a session)
-        let registered = !session.is_null() && unsafe { (*session).torrents().get(id) } == tor;
+        let registered = !session.is_null() && unsafe { (*session).torrents_.get(id) } == tor;
         let mut tor = tor;
         loop {
             // SAFETY: tor is live (checked below after every emit); the field access ends before the emit
@@ -2856,7 +2856,7 @@ impl tr_torrent {
             }
             if registered {
                 // SAFETY: session is live (see above)
-                tor = unsafe { (*session).torrents().get(id) };
+                tor = unsafe { (*session).torrents_.get(id) };
                 if tor.is_null() {
                     return;
                 }
@@ -2881,7 +2881,7 @@ impl tr_torrent {
     fn registered_torrent_gone(reg: (*mut tr_session, tr_torrent_id_t, bool)) -> bool {
         let (session, id, registered) = reg;
         // SAFETY: session is the live session (it outlives its torrents); only the table is read
-        registered && unsafe { (*session).torrents().get(id) }.is_null()
+        registered && unsafe { (*session).torrents_.get(id) }.is_null()
     }
 }
 
@@ -4081,7 +4081,7 @@ torrents.sort_unstable_by(|a, b| {
 });
 //|     auto last_consecutive_pos = torrents.front()->session->torrent_queue().size() - 1U + tr_torrent_queue::MinQueuePosition;
 // SAFETY: torrents is non-empty (checked above) and its entries are live torrents, as upstream
-let mut last_consecutive_pos = unsafe { (*(*torrents[0]).session).torrent_queue().size() }.wrapping_sub(1).wrapping_add(tr_torrent_queue::MinQueuePosition);
+let mut last_consecutive_pos = unsafe { (*(*torrents[0]).session).torrent_queue_.size() }.wrapping_sub(1).wrapping_add(tr_torrent_queue::MinQueuePosition);
 //|     for (auto* const tor : torrents)
 //|     {
 for tor in torrents.iter().copied() {
@@ -4200,7 +4200,7 @@ unsafe { (*session).announcer_.as_deref_mut().unwrap().removeTorrent(&*tor) };
 //|
 //|     session->torrents().remove(tor, tr_time());
 // SAFETY: session is live, as upstream
-unsafe { (*session).torrents().remove(&*tor, tr_time()) };
+unsafe { (*session).torrents_.remove(&*tor, tr_time()) };
 //|
 //|     if (!session->isClosing())
 // SAFETY: the torrent's session is live, as upstream
@@ -4208,7 +4208,7 @@ if !unsafe { (*session).isClosing() } {
 //|     {
 //|         session->torrent_queue().remove(tor->id());
 // SAFETY: session is live and tor is a live torrent, as upstream
-unsafe { (*session).torrent_queue().remove((*tor).id()) };
+unsafe { (*session).torrent_queue_.remove((*tor).id()) };
 //|     }
 }
 //|
@@ -5195,7 +5195,7 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
 //|     if (auto* const duplicate_of = session->torrents().get(metainfo.info_hash()); duplicate_of != nullptr)
 //|     {
         // SAFETY: session is the live session that owns the torrents, as upstream
-        let duplicate_of = unsafe { (*session).torrents().get__2(metainfo.base.info_hash()) };
+        let duplicate_of = unsafe { (*session).torrents_.get__2(metainfo.base.info_hash()) };
         if !duplicate_of.is_null() {
 //|         if (setme_duplicate_of != nullptr)
 //|         {
@@ -6095,7 +6095,7 @@ let lock = tr_session::unique_lock(session as *const tr_session);
 //|
 //|             if (tor != session->torrents().get(tor_id) || tor->is_deleting_)
 //|             {
-let tor = (*session).torrents().get(tor_id);
+let tor = (*session).torrents_.get(tor_id);
 if tor.is_null() || (*tor).is_deleting_ {
 //|                 return;
 return;
@@ -6291,7 +6291,7 @@ impl tr_torrent__VerifyMediator {
             let session = session.get();
             // SAFETY: session is live on the session thread (upstream contract); tor is the live torrent found by id on that thread and is checked non-null before any dereference; the accesses are raw place expressions and no `&mut tr_torrent` is held (D-111(a)).
             unsafe {
-                let tor: *mut tr_torrent = (*session).torrents().get(tor_id);
+                let tor: *mut tr_torrent = (*session).torrents_.get(tor_id);
                 if tor.is_null() || (*tor).is_deleting_ {
                     return;
                 }
@@ -6376,7 +6376,7 @@ impl tr_torrent__VerifyMediator {
                     let session = session.get();
 //|                 auto* const tor = session->torrents().get(tor_id);
                     // SAFETY: session is live on the session thread (upstream contract).
-                    let tor = unsafe { (*session).torrents().get(tor_id) };
+                    let tor = unsafe { (*session).torrents_.get(tor_id) };
 //|                 if (tor == nullptr || tor->is_deleting_)
 //|                 {
                     // SAFETY: tor is checked non-null before the dereference (short-circuit).

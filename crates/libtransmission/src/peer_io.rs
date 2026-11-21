@@ -942,7 +942,7 @@ impl tr_peerIo {
         TR_ASSERT!(!session.is_null());
 //|     auto lock = session->unique_lock();
         // [deviation: peer_io.118]
-        // SAFETY: the caller passes a live session raw pointer; the mutex pointer is derived from it (not from a reference), so the `&mut tr_session` call in `new` (`timerMaker`) does not invalidate the guard; the guard is dropped at the end of this function, as upstream (D-081).
+        // SAFETY: the caller passes a live session raw pointer; the mutex pointer is derived from it (not from a reference), so the `&tr_session` call in `new` (`timerMaker`) does not invalidate the guard; the guard is dropped at the end of this function, as upstream (D-081).
         let mut lock = unsafe { tr_session::unique_lock(session) };
 //|
 //|     auto const io = std::shared_ptr<tr_peerIo>{

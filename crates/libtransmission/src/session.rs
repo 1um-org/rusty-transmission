@@ -4201,8 +4201,8 @@ impl tr_session__DhtMediator {
 impl tr_session__QueueMediator {
     pub fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
 //|     auto const* const tor = session_.torrents().get(id);
-        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
-        let tor = unsafe { (*self.session_).torrents().get(id) };
+        // SAFETY: session_ outlives this mediator (as upstream). RW-19b C6s: a shared place access to the `torrents_` field, so no `&mut tr_session` is formed through session_ while the mediator's owner field (or the caller's borrow) is live; the mediator is invoked from a session-owned object (here a trait-object callback).
+        let tor = unsafe { (*self.session_).torrents_.get(id) };
 //|     return tor != nullptr ? tor->store_filename() : std::string{};
         // SAFETY: tor is a live torrent of this session (as upstream)
         if !tor.is_null() { unsafe { (*tor).store_filename() } } else { Vec::new() }
@@ -4262,8 +4262,8 @@ impl tr_session__LpdMediator {
 //|     auto ret = std::vector<tr_lpd::Mediator::TorrentInfo>{};
         let mut ret: Vec<tr_lpd__Mediator__TorrentInfo> = Vec::new();
 //|     ret.reserve(std::size(session_.torrents()));
-        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
-        let torrents = unsafe { (*self.session_).torrents() };
+        // SAFETY: session_ outlives this mediator (as upstream). RW-19b C6s: a shared place access to the `torrents_` field, so no `&mut tr_session` is formed through session_ while the mediator's owner field (or the caller's borrow) is live; the mediator is invoked from a session-owned object (here a trait-object callback).
+        let torrents = unsafe { &(*self.session_).torrents_ };
         ret.reserve(torrents.size());
 //|     for (auto const* const tor : session_.torrents())
         for &tor in torrents.iter() {
@@ -4404,8 +4404,8 @@ impl tr_session__WebMediator {
         let lock = unsafe { tr_session::unique_lock(self.session_) };
 //|
 //|     auto const* const tor = session_->torrents().get(torrent_id);
-        // SAFETY: session_ outlives this mediator (as upstream). Re-entry class D-106(a)/D-115(a4): `torrents(&mut self)` forms a temporary `&mut tr_session` through session_ while the mediator's owner field (or the caller's borrow) is still live; the mediator is invoked from a session-owned object (here a trait-object callback). Phase 4 Miri list.
-        let tor = unsafe { (*self.session_).torrents().get(torrent_id) };
+        // SAFETY: session_ outlives this mediator (as upstream). RW-19b C6s: a shared place access to the `torrents_` field, so no `&mut tr_session` is formed through session_ while the mediator's owner field (or the caller's borrow) is live; the mediator is invoked from a session-owned object (here a trait-object callback).
+        let tor = unsafe { (*self.session_).torrents_.get(torrent_id) };
 //|     return tor == nullptr ? 0U : tor->bandwidth().clamp(TR_DOWN, byte_count);
         // SAFETY: tor is a live torrent of this session (as upstream)
         if tor.is_null() { 0 } else { unsafe { (*tor).bandwidth().clamp(TR_DOWN, byte_count) } }
@@ -5168,8 +5168,8 @@ impl tr_session {
 //|
 //|         for (auto* tor : get_next_queued_torrents(torrents(), dir, n_wanted))
 //|         {
-            // SAFETY: as above; the `&mut tr_torrents` is a temporary that ends when the candidate vector is built
-            for tor in queue_helpers::get_next_queued_torrents(unsafe { (*this).torrents() }, dir, n_wanted).iter().copied() {
+            // SAFETY: as above; the `&mut tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends when the candidate vector is built
+            for tor in queue_helpers::get_next_queued_torrents(unsafe { &mut (*this).torrents_ }, dir, n_wanted).iter().copied() {
 //|             tr_torrentStartNow(tor);
                 tr_torrentStartNow(torrent_from_ptr_mut(tor));
 //|
@@ -5214,8 +5214,8 @@ impl tr_session {
 //|     for (auto* const tor : torrents())
 //|     {
         // [deviation: session.554] the range-for runs over a snapshot of the torrent pointers (as session.551), so the loop body does not borrow the container while save_resume_file re-enters the session.
-        // SAFETY: as above; the `&mut tr_torrents` is a temporary that ends with the snapshot
-        let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents().iter().copied().collect() };
+        // SAFETY: as above; the `&tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends with the snapshot
+        let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents_.iter().copied().collect() };
         for tor in torrents {
 //|         tor->save_resume_file();
             // SAFETY: tor is a live torrent of the session's container, as upstream.
@@ -6087,8 +6087,8 @@ impl tr_session {
 //|         tr_torrentChangeMyPort(tor);
 //|     }
         // [deviation: session.551] the range-for runs over a snapshot of the torrent pointers (as session.404), so the loop body does not borrow the container.
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); the `&mut tr_torrents` is a temporary that ends with the snapshot, so no borrow is live across tr_torrentChangeMyPort (re-entry path)
-        let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents().iter().copied().collect() };
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); the `&tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends with the snapshot, so no borrow is live across tr_torrentChangeMyPort (re-entry path)
+        let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents_.iter().copied().collect() };
         for tor in torrents {
             tr_torrentChangeMyPort(torrent_from_ptr_mut(tor));
         }
@@ -7385,8 +7385,8 @@ impl tr_session {
 //|         for (auto* const tor : torrents())
 //|         {
             // [deviation: session.404] the loop runs over a snapshot of the torrent list (get_all), so the announcer call does not borrow the torrent container.
-            // SAFETY: `this` is the live session; the temporary `&mut tr_torrents` ends with the snapshot
-            let tors = unsafe { (*this).torrents().get_all() };
+            // SAFETY: `this` is the live session; the temporary `&tr_torrents` place borrow of the field (RW-19b C6s) ends with the snapshot
+            let tors = unsafe { (*this).torrents_.get_all() };
             for tor in tors {
 //|             if (tor->is_public())
 //|             {
@@ -8493,9 +8493,9 @@ pub unsafe fn addIncoming(this: *mut tr_session, socket: tr_peer_socket) {
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn addTorrent(this: *mut tr_session, tor: *mut tr_torrent) {
-    // SAFETY: `this` is the live session (raw receiver) and tor a live torrent of it (as upstream); the `&mut tr_torrents` ends with its statement
+    // SAFETY: `this` is the live session (raw receiver) and tor a live torrent of it (as upstream); the `&mut tr_torrents` is a place borrow of the field (RW-19b A3) and ends with its statement
     unsafe {
-        let id = (*this).torrents().add(tor);
+        let id = (*this).torrents_.add(tor);
         (*tor).init_id(id);
     }
     // SAFETY: as above; the queue is the session field reached through the place `(*this).torrent_queue_`

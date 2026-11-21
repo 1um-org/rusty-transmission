@@ -2639,7 +2639,7 @@ impl tr_peerMsgsImpl {
             // send_ut_pex is a raw receiver.
             // [deviation: peer_msgs.478] UNS-09b r2: the pex timer captures a weak_this clone and locks it per tick, not the raw peer pointer
             let weak_this = (*this).weak_this.clone();
-            let session = &mut *(*this).base.base.session;
+            let session = &*(*this).base.base.session;
             let timer = session
                 .timerMaker()
                 .create__2(Box::new(move || {
