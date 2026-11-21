@@ -32,7 +32,6 @@ fn throw_msg<R>(f: impl FnOnce() -> R) -> String {
     }
 }
 
-
 #[test]
 fn lib_escape() {
     // format-test.cc:544
@@ -82,11 +81,7 @@ fn lib_unmatched_braces_close() {
 #[test]
 fn lib_no_args() {
     // format-test.cc:568
-    // format-test.cc:568-571
     //| TEST(format_test, no_args) { EXPECT_EQ(fmt::format("test"), "test"); }
-    //| 
-    //| TEST(format_test, args_in_different_positions) {
-    //|   EXPECT_EQ(fmt::format("{0}", 42), "42");
     assert_eq!(fm!("test"), "test");
 }
 
@@ -165,8 +160,24 @@ fn lib_named_arg() {
         "42",
         fr(
             "{c}",
-            &[("a", &zero), ("b", &zero), ("c", &42), ("d", &zero), ("e", &zero), ("f", &zero), ("g", &zero), ("h", &zero),
-              ("i", &zero), ("j", &zero), ("k", &zero), ("l", &zero), ("m", &zero), ("n", &zero), ("o", &zero), ("p", &zero)]
+            &[
+                ("a", &zero),
+                ("b", &zero),
+                ("c", &42),
+                ("d", &zero),
+                ("e", &zero),
+                ("f", &zero),
+                ("g", &zero),
+                ("h", &zero),
+                ("i", &zero),
+                ("j", &zero),
+                ("k", &zero),
+                ("l", &zero),
+                ("m", &zero),
+                ("n", &zero),
+                ("o", &zero),
+                ("p", &zero)
+            ]
         )
     );
     // format-test.cc:652-653
@@ -202,11 +213,7 @@ fn lib_auto_arg_index_not_found() {
 #[test]
 fn lib_empty_specs() {
     // format-test.cc:681
-    // format-test.cc:681-684
     //| TEST(format_test, empty_specs) { EXPECT_EQ(fmt::format("{0:}", 42), "42"); }
-    //| 
-    //| TEST(format_test, left_align) {
-    //|   EXPECT_EQ(fmt::format("{0:<4}", 42), "42  ");
     assert_eq!(fm!("{0:}", 42), "42");
 }
 
@@ -644,24 +651,15 @@ fn lib_format_dec() {
     // format-test.cc:1372-1373
     //|   EXPECT_EQ("9223372036854775808",
     //|             fmt::format("{0}", static_cast<__int128_t>(INT64_MAX) + 1));
-    assert_eq!(
-        "9223372036854775808",
-        fm!("{0}", i64::MAX as i128 + 1)
-    );
+    assert_eq!("9223372036854775808", fm!("{0}", i64::MAX as i128 + 1));
     // format-test.cc:1374-1375
     //|   EXPECT_EQ("-9223372036854775809",
     //|             fmt::format("{0}", static_cast<__int128_t>(INT64_MIN) - 1));
-    assert_eq!(
-        "-9223372036854775809",
-        fm!("{0}", i64::MIN as i128 - 1)
-    );
+    assert_eq!("-9223372036854775809", fm!("{0}", i64::MIN as i128 - 1));
     // format-test.cc:1376-1377
     //|   EXPECT_EQ("18446744073709551616",
     //|             fmt::format("{0}", static_cast<__int128_t>(UINT64_MAX) + 1));
-    assert_eq!(
-        "18446744073709551616",
-        fm!("{0}", u64::MAX as i128 + 1)
-    );
+    assert_eq!("18446744073709551616", fm!("{0}", u64::MAX as i128 + 1));
     // format-test.cc:1378-1379
     //|   EXPECT_EQ("170141183460469231731687303715884105727",
     //|             fmt::format("{0}", int128_max));
@@ -978,10 +976,14 @@ fn lib_format_to_n() {
     // format-test.cc:2218
     //|   char buffer[4];
     let mut buffer = [0u8; 4];
+    // `buffer` is only accessed through `base` (derived once) from here on, which keeps every
+    // access valid under Stacked/Tree Borrows.
     let base = buffer.as_mut_ptr();
+    // SAFETY: `base` points to the 4 initialized bytes of `buffer`, which outlives `view`.
+    let view = || unsafe { *(base as *const [u8; 4]) };
     // format-test.cc:2219
     //|   buffer[3] = 'x';
-    buffer[3] = b'x';
+    unsafe { base.add(3).write(b'x') };
     // format-test.cc:2220
     //|   auto result = fmt::format_to_n(buffer, 3, "{}", 12345);
     // SAFETY (all format_to_n calls): `base` is valid for the `n` writable bytes (n <= 4).
@@ -994,7 +996,7 @@ fn lib_format_to_n() {
     assert_eq!(base.wrapping_add(3), result.out);
     // format-test.cc:2223
     //|   EXPECT_EQ("123x", fmt::string_view(buffer, 4));
-    assert_eq!(b"123x", &buffer);
+    assert_eq!(b"123x", &view());
     // format-test.cc:2225
     //|   result = fmt::format_to_n(buffer, 3, "{:s}", "foobar");
     result = unsafe { format_to_n(base, 3, format_args!("{}", "foobar")) };
@@ -1006,16 +1008,16 @@ fn lib_format_to_n() {
     assert_eq!(base.wrapping_add(3), result.out);
     // format-test.cc:2228
     //|   EXPECT_EQ("foox", fmt::string_view(buffer, 4));
-    assert_eq!(b"foox", &buffer);
+    assert_eq!(b"foox", &view());
     // format-test.cc:2230
     //|   buffer[0] = 'x';
-    buffer[0] = b'x';
+    unsafe { base.add(0).write(b'x') };
     // format-test.cc:2231
     //|   buffer[1] = 'x';
-    buffer[1] = b'x';
+    unsafe { base.add(1).write(b'x') };
     // format-test.cc:2232
     //|   buffer[2] = 'x';
-    buffer[2] = b'x';
+    unsafe { base.add(2).write(b'x') };
     // format-test.cc:2233
     //|   result = fmt::format_to_n(buffer, 3, "{}", 'A');
     result = unsafe { format_to_n(base, 3, format_args!("{}", 'A')) };
@@ -1027,7 +1029,7 @@ fn lib_format_to_n() {
     assert_eq!(base.wrapping_add(1), result.out);
     // format-test.cc:2236
     //|   EXPECT_EQ("Axxx", fmt::string_view(buffer, 4));
-    assert_eq!(b"Axxx", &buffer);
+    assert_eq!(b"Axxx", &view());
     // format-test.cc:2238
     //|   result = fmt::format_to_n(buffer, 3, "{}{} ", 'B', 'C');
     result = unsafe { format_to_n(base, 3, format_args!("{}{} ", 'B', 'C')) };
@@ -1039,7 +1041,7 @@ fn lib_format_to_n() {
     assert_eq!(base.wrapping_add(3), result.out);
     // format-test.cc:2241
     //|   EXPECT_EQ("BC x", fmt::string_view(buffer, 4));
-    assert_eq!(b"BC x", &buffer);
+    assert_eq!(b"BC x", &view());
     // format-test.cc:2243
     //|   result = fmt::format_to_n(buffer, 4, "{}", "ABCDE");
     result = unsafe { format_to_n(base, 4, format_args!("{}", "ABCDE")) };
@@ -1048,10 +1050,10 @@ fn lib_format_to_n() {
     assert_eq!(5usize, result.size);
     // format-test.cc:2245
     //|   EXPECT_EQ("ABCD", fmt::string_view(buffer, 4));
-    assert_eq!(b"ABCD", &buffer);
+    assert_eq!(b"ABCD", &view());
     // format-test.cc:2247
     //|   buffer[3] = 'x';
-    buffer[3] = b'x';
+    unsafe { base.add(3).write(b'x') };
     // format-test.cc:2248
     //|   result = fmt::format_to_n(buffer, 3, "{}", std::string(1000, '*'));
     result = unsafe { format_to_n(base, 3, format_args!("{}", "*".repeat(1000))) };
@@ -1060,7 +1062,7 @@ fn lib_format_to_n() {
     assert_eq!(1000usize, result.size);
     // format-test.cc:2250
     //|   EXPECT_EQ("***x", fmt::string_view(buffer, 4));
-    assert_eq!(b"***x", &buffer);
+    assert_eq!(b"***x", &view());
 }
 
 #[test]
@@ -1233,5 +1235,315 @@ fn lib_chrono_test_tm_test_time() {
     assert_eq!(fmt_strftime_gmt("%r", T), b"12:00:00 PM");
     // chrono-test.cc:315
     //|   EXPECT_EQ(fmt::format("{:%Y-%m-%d %H:%M:%S}", time), "1979-03-12 12:00:00");
-    assert_eq!(fmt_strftime_gmt("%Y-%m-%d %H:%M:%S", T), b"1979-03-12 12:00:00");
+    assert_eq!(
+        fmt_strftime_gmt("%Y-%m-%d %H:%M:%S", T),
+        b"1979-03-12 12:00:00"
+    );
+}
+
+#[ignore = "BUG-87 pending: `{` and `{0{}` panic `unmatched '{' in format string`, fmt says `invalid format string`"]
+#[test]
+fn lib_unmatched_braces_open() {
+    // format-test.cc:559
+    //| TEST(format_test, unmatched_braces) {
+    // format-test.cc:560-561
+    //|   EXPECT_THROW_MSG((void)fmt::format(runtime("{")), format_error,
+    //|                    "invalid format string");
+    assert!(throw_msg(|| fm!("{")).contains("invalid format string"));
+    // format-test.cc:564-565
+    //|   EXPECT_THROW_MSG((void)fmt::format(runtime("{0{}")), format_error,
+    //|                    "invalid format string");
+    assert!(throw_msg(|| fm!("{0{}")).contains("invalid format string"));
+}
+
+#[ignore = "BUG-87 pending: type letters o/x are ignored: `{0:<4o}` of 0o42 gives `34  `, fmt `42  `"]
+#[test]
+fn lib_align_radix_types() {
+    // format-test.cc:683
+    //| TEST(format_test, left_align) {
+    // format-test.cc:685
+    //|   EXPECT_EQ(fmt::format("{0:<4o}", 042), "42  ");
+    assert_eq!(fm!("{0:<4o}", 0o42), "42  ");
+    // format-test.cc:686
+    //|   EXPECT_EQ(fmt::format("{0:<4x}", 0x42), "42  ");
+    assert_eq!(fm!("{0:<4x}", 0x42), "42  ");
+    // format-test.cc:702
+    //|   EXPECT_EQ(fmt::format("{0:>4o}", 042), "  42");
+    assert_eq!(fm!("{0:>4o}", 0o42), "  42");
+    // format-test.cc:703
+    //|   EXPECT_EQ(fmt::format("{0:>4x}", 0x42), "  42");
+    assert_eq!(fm!("{0:>4x}", 0x42), "  42");
+    // format-test.cc:719
+    //|   EXPECT_EQ(fmt::format("{0:^5o}", 042), " 42  ");
+    assert_eq!(fm!("{0:^5o}", 0o42), " 42  ");
+    // format-test.cc:720
+    //|   EXPECT_EQ(fmt::format("{0:^5x}", 0x42), " 42  ");
+    assert_eq!(fm!("{0:^5x}", 0x42), " 42  ");
+}
+
+#[ignore = "BUG-87 pending: `{:d}` of true gives `true`, fmt `1`; `{:c}` of false is not rejected (fmt: invalid format specifier)"]
+#[test]
+fn lib_format_bool_type_letters() {
+    // format-test.cc:1298
+    //| TEST(format_test, format_bool) {
+    // format-test.cc:1301
+    //|   EXPECT_EQ(fmt::format("{:d}", true), "1");
+    assert_eq!(fm!("{:d}", true), "1");
+    // format-test.cc:1306-1307
+    //|   EXPECT_THROW_MSG((void)fmt::format(runtime("{:c}"), false), format_error,
+    //|                    "invalid format specifier");
+    assert!(throw_msg(|| fm!("{:c}", false)).contains("invalid format specifier"));
+}
+
+#[ignore = "BUG-87 pending: f64 goes through Rust Display: `{}` of 1.9156918820264798e-56 gives 0.000...019156918820264798, fmt 1.9156918820264798e-56"]
+#[test]
+fn lib_format_double_runtime_plain() {
+    // format-test.cc:1489
+    //| TEST(format_test, format_double) {
+    // format-test.cc:1485
+    //|   EXPECT_EQ(fmt::format("{}", 0.0f), "0");
+    assert_eq!(fm!("{}", 0.0f32), "0");
+    // format-test.cc:1490
+    //|   EXPECT_EQ(fmt::format("{}", 0.0), "0");
+    assert_eq!(fm!("{}", 0.0), "0");
+    // format-test.cc:1492
+    //|   EXPECT_EQ(fmt::format("{:}", 0.0), "0");
+    assert_eq!(fm!("{:}", 0.0), "0");
+    // format-test.cc:1495
+    //|   EXPECT_EQ(fmt::format("{:}", 392.65), "392.65");
+    assert_eq!(fm!("{:}", 392.65), "392.65");
+    // format-test.cc:1569-1570
+    //|   EXPECT_EQ("1.9156918820264798e-56",
+    //|             fmt::format("{}", 1.9156918820264798e-56));
+    assert_eq!("1.9156918820264798e-56", fm!("{}", 1.9156918820264798e-56));
+}
+
+#[ignore = "BUG-87 pending: type letter f is ignored: `{0:f}` of 392.5f32 gives `392.5`, fmt `392.500000`"]
+#[test]
+fn lib_format_double_runtime_fixed() {
+    // format-test.cc:1489
+    //| TEST(format_test, format_double) {
+    // format-test.cc:1486
+    //|   EXPECT_EQ(fmt::format("{0:f}", 392.5f), "392.500000");
+    assert_eq!(fm!("{0:f}", 392.5f32), "392.500000");
+    // format-test.cc:1493
+    //|   EXPECT_EQ(fmt::format("{:f}", 0.0), "0.000000");
+    assert_eq!(fm!("{:f}", 0.0), "0.000000");
+    // format-test.cc:1499
+    //|   EXPECT_EQ(fmt::format("{:f}", 392.65), "392.650000");
+    assert_eq!(fm!("{:f}", 392.65), "392.650000");
+    // format-test.cc:1500
+    //|   EXPECT_EQ(fmt::format("{:F}", 392.65), "392.650000");
+    assert_eq!(fm!("{:F}", 392.65), "392.650000");
+}
+
+#[ignore = "BUG-87 pending: f64 goes through Rust Display: `{}` of 1e-5 gives 0.00001, fmt 1e-05 (1e16 gives 10000000000000000, fmt 1e+16)"]
+#[test]
+fn lib_prettify_float_runtime() {
+    // format-test.cc:1574
+    //| TEST(format_test, prettify_float) {
+    // format-test.cc:1575
+    //|   EXPECT_EQ(fmt::format("{}", 1e-4), "0.0001");
+    assert_eq!(fm!("{}", 1e-4), "0.0001");
+    // format-test.cc:1576
+    //|   EXPECT_EQ(fmt::format("{}", 1e-5), "1e-05");
+    assert_eq!(fm!("{}", 1e-5), "1e-05");
+    // format-test.cc:1577
+    //|   EXPECT_EQ(fmt::format("{}", 1e15), "1000000000000000");
+    assert_eq!(fm!("{}", 1e15), "1000000000000000");
+    // format-test.cc:1578
+    //|   EXPECT_EQ(fmt::format("{}", 1e16), "1e+16");
+    assert_eq!(fm!("{}", 1e16), "1e+16");
+    // format-test.cc:1579
+    //|   EXPECT_EQ(fmt::format("{}", 9.999e-5), "9.999e-05");
+    assert_eq!(fm!("{}", 9.999e-5), "9.999e-05");
+    // format-test.cc:1580
+    //|   EXPECT_EQ(fmt::format("{}", 1e10), "10000000000");
+    assert_eq!(fm!("{}", 1e10), "10000000000");
+    // format-test.cc:1581
+    //|   EXPECT_EQ(fmt::format("{}", 1e11), "100000000000");
+    assert_eq!(fm!("{}", 1e11), "100000000000");
+    // format-test.cc:1582
+    //|   EXPECT_EQ(fmt::format("{}", 1234e7), "12340000000");
+    assert_eq!(fm!("{}", 1234e7), "12340000000");
+    // format-test.cc:1583
+    //|   EXPECT_EQ(fmt::format("{}", 1234e-2), "12.34");
+    assert_eq!(fm!("{}", 1234e-2), "12.34");
+    // format-test.cc:1584
+    //|   EXPECT_EQ(fmt::format("{}", 1234e-6), "0.001234");
+    assert_eq!(fm!("{}", 1234e-6), "0.001234");
+}
+
+#[ignore = "BUG-87 pending: NaN goes through Rust Display: `{}` of NaN gives `NaN`, fmt `nan`"]
+#[test]
+fn lib_format_nan_infinity_runtime() {
+    // format-test.cc:1589
+    //| TEST(format_test, format_nan) {
+    // format-test.cc:1591
+    //|   EXPECT_EQ(fmt::format("{}", nan), "nan");
+    assert_eq!(fm!("{}", f64::NAN), "nan");
+    // format-test.cc:1598
+    //|     EXPECT_EQ(fmt::format("{}", -nan), "-nan");
+    assert_eq!(fm!("{}", -f64::NAN), "-nan");
+    // format-test.cc:1612
+    //|   EXPECT_EQ(fmt::format("{}", inf), "inf");
+    assert_eq!(fm!("{}", f64::INFINITY), "inf");
+    // format-test.cc:1614
+    //|   EXPECT_EQ(fmt::format("{}", -inf), "-inf");
+    assert_eq!(fm!("{}", -f64::INFINITY), "-inf");
+}
+
+#[test]
+fn lib_exponent_range() {
+    // format-test.cc:1026
+    //| TEST(format_test, exponent_range) {
+    // format-test.cc:1027
+    //|   for (int e = -1074; e <= 1023; ++e) (void)fmt::format("{}", std::ldexp(1, e));
+    // ldexp(1, e) built from its bits (e >= -1022 normal, below that subnormal).
+    for e in -1074i32..=1023 {
+        let x = if e >= -1022 {
+            f64::from_bits(((e + 1023) as u64) << 52)
+        } else {
+            f64::from_bits(1u64 << (e + 1074))
+        };
+        let _ = fmt_float(x);
+        let _ = fm!("{}", x);
+    }
+}
+
+#[test]
+fn lib_format_string_view() {
+    // format-test.cc:1748
+    //| TEST(format_test, format_string_view) {
+    // format-test.cc:1749
+    //|   EXPECT_EQ(fmt::format("{}", string_view("test")), "test");
+    assert_eq!(fm!("{}", "test"), "test");
+    // format-test.cc:1751
+    //|   EXPECT_EQ(fmt::format("{}", string_view()), "");
+    assert_eq!(fm!("{}", ""), "");
+}
+
+#[test]
+fn lib_format_std_string_view() {
+    // format-test.cc:1766
+    //| TEST(format_test, format_std_string_view) {
+    // format-test.cc:1767
+    //|   EXPECT_EQ(fmt::format("{}", std::string_view("test")), "test");
+    assert_eq!(fm!("{}", "test"), "test");
+}
+
+#[test]
+fn lib_non_null_terminated_format_string() {
+    // format-test.cc:2117
+    //| TEST(format_test, non_null_terminated_format_string) {
+    // format-test.cc:2118
+    //|   EXPECT_EQ(fmt::format(string_view("{}foo", 2), 42), "42");
+    assert_eq!(
+        String::from_utf8(fmt_runtime(&b"{}foo"[..2], &[("", &42)])).unwrap(),
+        "42"
+    );
+}
+
+#[test]
+fn lib_chrono_sys_time_z() {
+    // chrono-test.cc:318
+    //| TEST(chrono_test, sys_time) {
+    // chrono-test.cc:321
+    //|   test_time(time);
+    assert_eq!(fmt_strftime_gmt("%z", 290088000), b"+0000");
+}
+
+#[ignore = "BUG-87 pending: `%Ez` gives `+0000` (libc strftime), fmt `+00:00`"]
+#[test]
+fn lib_chrono_sys_time_ez_oz() {
+    // chrono-test.cc:318
+    //| TEST(chrono_test, sys_time) {
+    // chrono-test.cc:322
+    //|   EXPECT_EQ(fmt::format("{:%z}", time), "+0000");
+    assert_eq!(fmt_strftime_gmt("%Ez", 290088000), b"+00:00");
+    // chrono-test.cc:323
+    //|   EXPECT_EQ(fmt::format("{:%Ez}", time), "+00:00");
+    assert_eq!(fmt_strftime_gmt("%Oz", 290088000), b"+00:00");
+}
+
+#[ignore = "BUG-87 pending: `%Z` of gmtime gives `GMT` (libc strftime), fmt `UTC`"]
+#[test]
+fn lib_chrono_sys_time_zone_name() {
+    // chrono-test.cc:318
+    //| TEST(chrono_test, sys_time) {
+    // chrono-test.cc:324
+    //|   EXPECT_EQ(fmt::format("{:%Oz}", time), "+00:00");
+    assert_eq!(fmt_strftime_gmt("%Z", 290088000), b"UTC");
+}
+
+#[test]
+fn lib_chrono_format_tm() {
+    // chrono-test.cc:88
+    //| TEST(chrono_test, format_tm) {
+    // chrono-test.cc:96-97
+    //|   EXPECT_EQ(fmt::format("The date is {:%Y-%m-%d %H:%M:%S}.", tm),
+    //|             "The date is 2016-04-25 11:22:33.");
+    // tm 2016-04-25 11:22:33 as time_t through fmt_strftime_gmt (the tm is built inside).
+    const T: i64 = 1461583353;
+    assert_eq!(
+        fmt_strftime_gmt("The date is %Y-%m-%d %H:%M:%S.", T),
+        b"The date is 2016-04-25 11:22:33."
+    );
+    // chrono-test.cc:98
+    //|   EXPECT_EQ(fmt::format("{:%Y}", tm), "2016");
+    assert_eq!(fmt_strftime_gmt("%Y", T), b"2016");
+    // chrono-test.cc:99
+    //|   EXPECT_EQ(fmt::format("{:%C}", tm), "20");
+    assert_eq!(fmt_strftime_gmt("%C", T), b"20");
+    // chrono-test.cc:100
+    //|   EXPECT_EQ(fmt::format("{:%C%y}", tm), fmt::format("{:%Y}", tm));
+    assert_eq!(fmt_strftime_gmt("%C%y", T), fmt_strftime_gmt("%Y", T));
+    // chrono-test.cc:101
+    //|   EXPECT_EQ(fmt::format("{:%e}", tm), "25");
+    assert_eq!(fmt_strftime_gmt("%e", T), b"25");
+    // chrono-test.cc:102
+    //|   EXPECT_EQ(fmt::format("{:%D}", tm), "04/25/16");
+    assert_eq!(fmt_strftime_gmt("%D", T), b"04/25/16");
+    // chrono-test.cc:103
+    //|   EXPECT_EQ(fmt::format("{:%F}", tm), "2016-04-25");
+    assert_eq!(fmt_strftime_gmt("%F", T), b"2016-04-25");
+    // chrono-test.cc:104
+    //|   EXPECT_EQ(fmt::format("{:%T}", tm), "11:22:33");
+    assert_eq!(fmt_strftime_gmt("%T", T), b"11:22:33");
+}
+
+#[test]
+fn lib_chrono_tm_align_first() {
+    // chrono-test.cc:439
+    //| TEST(chrono_test, tm_align) {
+    // chrono-test.cc:441
+    //|   EXPECT_EQ(fmt::format("{:%F %T}", t), "1975-12-29 12:14:16");
+    // make_tm(1975, 12, 29, 12, 14, 16) as time_t.
+    assert_eq!(fmt_strftime_gmt("%F %T", 189087256), b"1975-12-29 12:14:16");
+}
+
+#[test]
+fn lib_chrono_glibc_extensions_tm() {
+    // chrono-test.cc:893
+    //| TEST(chrono_test, glibc_extensions) {
+    // chrono-test.cc:917
+    //|     EXPECT_EQ(fmt::format("{:%I,%H,%M,%S}", tm), "01,01,02,03");
+    // make_tm(1970, 1, 1, 1, 2, 3) as time_t.
+    const T: i64 = 3723;
+    assert_eq!(fmt_strftime_gmt("%I,%H,%M,%S", T), b"01,01,02,03");
+    // chrono-test.cc:918
+    //|     EXPECT_EQ(fmt::format("{:%_I,%_H,%_M,%_S}", tm), " 1, 1, 2, 3");
+    assert_eq!(fmt_strftime_gmt("%_I,%_H,%_M,%_S", T), b" 1, 1, 2, 3");
+    // chrono-test.cc:919
+    //|     EXPECT_EQ(fmt::format("{:%-I,%-H,%-M,%-S}", tm), "1,1,2,3");
+    assert_eq!(fmt_strftime_gmt("%-I,%-H,%-M,%-S", T), b"1,1,2,3");
+    // chrono-test.cc:921
+    //|     EXPECT_EQ(fmt::format("{:%OI,%OH,%OM,%OS}", tm), "01,01,02,03");
+    assert_eq!(fmt_strftime_gmt("%OI,%OH,%OM,%OS", T), b"01,01,02,03");
+    // chrono-test.cc:922
+    //|     EXPECT_EQ(fmt::format("{:%_OI,%_OH,%_OM,%_OS}", tm), " 1, 1, 2, 3");
+    assert_eq!(fmt_strftime_gmt("%_OI,%_OH,%_OM,%_OS", T), b" 1, 1, 2, 3");
+    // chrono-test.cc:923
+    //|     EXPECT_EQ(fmt::format("{:%-OI,%-OH,%-OM,%-OS}", tm), "1,1,2,3");
+    assert_eq!(fmt_strftime_gmt("%-OI,%-OH,%-OM,%-OS", T), b"1,1,2,3");
 }
