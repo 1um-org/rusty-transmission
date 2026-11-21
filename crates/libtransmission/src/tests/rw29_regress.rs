@@ -342,3 +342,73 @@ fn rw29_create_file_with_contents_slice() {
     assert!(!tmpl.ends_with(b"XXXXXX"));
     assert_eq!(std::fs::read(os_path(&tmpl)).unwrap(), b"payload");
 }
+
+// A SessionTest-derived fixture that writes settings before SessionTest::SetUp (IncompleteDirTest pattern,
+// move_test.rs:73), through the safe settings_variant().
+#[repr(C)]
+pub struct Rw29SettingsTest {
+    pub base: SessionTest,
+    settings_before_setup: *mut tr_variant,
+}
+impl crate::shim::gtest::Fixture for Rw29SettingsTest {
+    fn __new() -> Self {
+        Rw29SettingsTest {
+            base: SessionTest::__new(),
+            settings_before_setup: std::ptr::null_mut(),
+        }
+    }
+    fn SetUpTestSuite() {
+        SessionTest::SetUpTestSuite()
+    }
+    fn SetUp(&mut self) {
+        let map = self
+            .base
+            .settings_variant()
+            .get_if::<tr_variant__Map>()
+            .expect("settings is a map");
+        map.insert_or_assign(TR_KEY_download_dir, b"rw29-dl".to_vec());
+        map.insert_or_assign(TR_KEY_speed_limit_down, 77i64);
+        self.settings_before_setup = self.base.settings();
+        self.base.SetUp();
+    }
+    fn TearDown(&mut self) {
+        self.base.TearDown()
+    }
+}
+
+// rw29_settings_lazy_and_stable: settings() is created once and keeps its address; keys written before SetUp reach
+// the session; sessionInit filled the dirs under the sandbox
+crate::TEST_F!(Rw29SettingsTest, rw29_settings_lazy_and_stable, |this| {
+    let p1 = this.base.settings();
+    let p2 = this.base.settings();
+    assert!(!p1.is_null());
+    assert_eq!(p1, p2);
+    assert_eq!(p1, this.settings_before_setup);
+    assert_eq!(p1, this.base.settings_variant() as *mut tr_variant);
+
+    let sandbox = this.base.base.sandboxDir();
+    let dl = join(&sandbox, b"rw29-dl");
+    let inc = join(&sandbox, b"Incomplete");
+    {
+        let map = this
+            .base
+            .settings_variant()
+            .get_if::<tr_variant__Map>()
+            .expect("settings is a map");
+        assert_eq!(map.value_if::<&[u8]>(TR_KEY_download_dir), Some(&dl[..]));
+        assert_eq!(map.value_if::<&[u8]>(TR_KEY_incomplete_dir), Some(&inc[..]));
+        assert_eq!(map.value_if::<i64>(TR_KEY_speed_limit_down), Some(77));
+        assert_eq!(map.value_if::<bool>(TR_KEY_dht_enabled), Some(false));
+    }
+    assert!(os_path(&dl).is_dir());
+
+    let session = this.base.session();
+    assert_eq!(
+        cs(crate::session::tr_sessionGetDownloadDir(session)).to_bytes(),
+        &dl[..]
+    );
+    assert_eq!(
+        crate::session::tr_sessionGetSpeedLimit_KBps(session, crate::transmission::TR_DOWN),
+        77
+    );
+});

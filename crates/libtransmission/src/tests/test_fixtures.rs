@@ -651,54 +651,49 @@ impl Fixture for SandboxedTest {
 //|     tr_session* sessionInit(tr_variant& settings)
 //|     {
 impl SessionTest {
-    fn sessionInit(&mut self, settings: &mut tr_variant) -> *mut tr_session {
+    // RW-29: an associated fn over the SandboxedTest base, so SetUp can lend it next to the settings field.
+    fn sessionInit(base: &SandboxedTest, settings: &mut tr_variant) -> *mut tr_session {
 //|         auto* const settings_map = settings.get_if<tr_variant::Map>();
         // [deviation: test_fixtures.011]
-        let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>().map_or(std::ptr::null_mut(), |m| m as *mut tr_variant__Map);
+        let Some(settings_map) = settings.get_if::<tr_variant__Map>() else {
 //|         EXPECT_NE(settings_map, nullptr);
-        // SHIM-B16: fatal (ASSERT semantics); the pointer is dereferenced below.
-        if settings_map.is_null() {
+            // SHIM-B16: fatal (ASSERT semantics); the map is used below.
             panic!("sessionInit: settings is not a map");
-        }
+        };
 //|
 //|         // download dir
 //|         auto key = TR_KEY_download_dir;
         let mut key = TR_KEY_download_dir;
 //|         auto val = settings_map->value_if<std::string_view>(key).value_or("Downloads"sv);
-        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
-        let mut val: &[u8] = unsafe { (*settings_map).value_if::<&[u8]>(key as tr_quark) }.unwrap_or(sv!("Downloads"));
+        let mut val: &[u8] = settings_map.value_if::<&[u8]>(key as tr_quark).unwrap_or(sv!("Downloads"));
 //|         auto const download_dir = tr_pathbuf{ sandboxDir(), '/', val };
-        let download_dir = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &val));
+        let download_dir = tr_pathbuf::new__2((&base.sandboxDir(), &b'/', &val));
 //|         tr_sys_dir_create(download_dir, TR_SYS_DIR_CREATE_PARENTS, 0700);
         tr_sys_dir_create__2(&download_dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
 //|         (*settings_map)[key] = download_dir.sv();
-        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
-        unsafe { (*settings_map).operator_index(&(key as tr_quark)) }.operator_assign(download_dir.sv());
+        settings_map.operator_index(&(key as tr_quark)).operator_assign(download_dir.sv());
 //|
 //|         // incomplete dir
 //|         key = TR_KEY_incomplete_dir;
         key = TR_KEY_incomplete_dir;
 //|         val = settings_map->value_if<std::string_view>(key).value_or("Incomplete"sv);
-        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
-        val = unsafe { (*settings_map).value_if::<&[u8]>(key as tr_quark) }.unwrap_or(sv!("Incomplete"));
+        val = settings_map.value_if::<&[u8]>(key as tr_quark).unwrap_or(sv!("Incomplete"));
 //|         auto const incomplete_dir = tr_pathbuf{ sandboxDir(), '/', val };
-        let incomplete_dir = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &val));
+        let incomplete_dir = tr_pathbuf::new__2((&base.sandboxDir(), &b'/', &val));
 //|         (*settings_map)[key] = incomplete_dir.sv();
-        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
-        unsafe { (*settings_map).operator_index(&(key as tr_quark)) }.operator_assign(incomplete_dir.sv());
+        settings_map.operator_index(&(key as tr_quark)).operator_assign(incomplete_dir.sv());
 //|
 //|         // blocklists
 //|         tr_sys_dir_create(tr_pathbuf{ sandboxDir(), "/blocklists" }, TR_SYS_DIR_CREATE_PARENTS, 0700);
-        tr_sys_dir_create__2(&tr_pathbuf::new__2((&self.base.sandboxDir(), b"/blocklists")), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
+        tr_sys_dir_create__2(&tr_pathbuf::new__2((&base.sandboxDir(), b"/blocklists")), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
 //|
 //|         applyQuietDefaults(*settings_map);
-        // SAFETY: settings_map is non-null (checked above) and points into `settings`, which outlives this function.
-        self.applyQuietDefaults(unsafe { &mut *settings_map });
+        SessionTest::apply_quiet_defaults(base.verbose_, settings_map);
 //|
 //|         return tr_sessionInit(sandboxDir(), !verbose_, settings);
         // [BUG-78] tr_sessionInit writes the process-global log level/queue: serialize it with the log-state tests (scoped, so a test body holding the lock never nests)
         let _g = crate::shim::gtest::global_state_lock();
-        return tr_sessionInit(&self.base.sandboxDir(), !self.base.verbose_, settings);
+        return tr_sessionInit(&base.sandboxDir(), !base.verbose_, settings);
 //|     }
     }
 }
@@ -1022,15 +1017,26 @@ impl SessionTest {
     pub(crate) fn settings(&mut self) -> *mut tr_variant {
 //|         if (!settings_)
 //|         {
-        if self.settings_.is_null() {
+        if self.settings_.is_none() {
 //|             settings_ = std::make_shared<tr_variant>(tr_variant::make_map(10U));
-            self.settings_ = make_shared(tr_variant::make_map(10));
+            self.settings_ = Some(Box::new(tr_variant::make_map(10)));
 //|         }
         }
 //|
 //|         return settings_.get();
-        return self.settings_.get();
+        // RW-29: the pointer is made from the safe settings_variant(); the variant stays at one address in its Box.
+        return self.settings_variant() as *mut tr_variant;
 //|     }
+    }
+}
+// RW-29: the safe form of settings() (lazy, the same variant every time). Derived fixtures write keys through it
+// before SessionTest::SetUp (IncompleteDirTest pattern) with no unsafe.
+impl SessionTest {
+    fn settings_slot(slot: &mut Option<Box<tr_variant>>) -> &mut tr_variant {
+        slot.get_or_insert_with(|| Box::new(tr_variant::make_map(10)))
+    }
+    pub(crate) fn settings_variant(&mut self) -> &mut tr_variant {
+        SessionTest::settings_slot(&mut self.settings_)
     }
 }
 //|
@@ -1040,12 +1046,16 @@ impl SessionTest {
 //|     {
 impl SessionTest {
     pub(crate) fn applyQuietDefaults(&self, settings_map: &mut tr_variant__Map) {
+        SessionTest::apply_quiet_defaults(self.base.verbose_, settings_map);
+    }
+    // RW-29: the body, over the verbose flag alone, so sessionInit (an associated fn) can call it.
+    fn apply_quiet_defaults(verbose_: bool, settings_map: &mut tr_variant__Map) {
 //|         settings_map.try_emplace(TR_KEY_port_forwarding_enabled, false);
         settings_map.try_emplace(TR_KEY_port_forwarding_enabled as tr_quark, false);
 //|         settings_map.try_emplace(TR_KEY_dht_enabled, false);
         settings_map.try_emplace(TR_KEY_dht_enabled as tr_quark, false);
 //|         settings_map.try_emplace(TR_KEY_message_level, verbose_ ? TR_LOG_DEBUG : TR_LOG_ERROR);
-        settings_map.try_emplace(TR_KEY_message_level as tr_quark, (if self.base.verbose_ { TR_LOG_DEBUG } else { TR_LOG_ERROR }).0 as i64);
+        settings_map.try_emplace(TR_KEY_message_level as tr_quark, (if verbose_ { TR_LOG_DEBUG } else { TR_LOG_ERROR }).0 as i64);
 //|     }
     }
 }
@@ -1062,17 +1072,14 @@ impl SessionTest {
         let mut settings = tr_variant::make_map(0);
 //|         auto* const settings_map = settings.get_if<tr_variant::Map>();
         // [deviation: test_fixtures.012]
-        let settings_map: *mut tr_variant__Map = settings.get_if::<tr_variant__Map>().map_or(std::ptr::null_mut(), |m| m as *mut tr_variant__Map);
-        // SHIM-B16: fatal (ASSERT semantics) before the dereference below.
-        if settings_map.is_null() {
+        let Some(settings_map) = settings.get_if::<tr_variant__Map>() else {
+            // SHIM-B16: fatal (ASSERT semantics); the map is used below.
             panic!("quietSettings: settings is not a map");
-        }
+        };
 //|         settings_map->insert_or_assign(TR_KEY_peer_port_random_on_start, true);
-        // SAFETY: settings_map points into `settings`, which is live; get_if() on a map variant is non-null.
-        unsafe { (*settings_map).insert_or_assign(TR_KEY_peer_port_random_on_start as tr_quark, true); }
+        settings_map.insert_or_assign(TR_KEY_peer_port_random_on_start as tr_quark, true);
 //|         applyQuietDefaults(*settings_map);
-        // SAFETY: settings_map points into `settings`, which is live.
-        self.applyQuietDefaults(unsafe { &mut *settings_map });
+        self.applyQuietDefaults(settings_map);
 //|         return settings;
         return settings;
 //|     }
@@ -1117,9 +1124,8 @@ impl SessionTest {
 //|
 //|         session_ = sessionInit(*settings());
         // [deviation: test_fixtures.009]
-        let settings_ptr = self.settings();
-        // SAFETY: settings_ptr points into the shared tr_variant owned by `settings_`, which outlives the call.
-        self.session_ = self.sessionInit(unsafe { &mut *settings_ptr });
+        let settings = SessionTest::settings_slot(&mut self.settings_);
+        self.session_ = SessionTest::sessionInit(&self.base, settings);
 //|     }
     }
 }
@@ -1131,7 +1137,7 @@ impl SessionTest {
 //|         closeSession();
         self.closeSession();
 //|         settings_.reset();
-        self.settings_.reset();
+        self.settings_ = None;
 //|
 //|         SandboxedTest::TearDown();
         self.base.TearDown();
@@ -1151,7 +1157,7 @@ impl SessionTest {
 #[repr(C)]
 pub struct SessionTest {
     pub base: SandboxedTest,
-    settings_: SharedPtr<tr_variant>,
+    settings_: Option<Box<tr_variant>>,
     pub(crate) session_: *mut tr_session,
     verified_mutex_: Mutex,
     verified_cv_: Condvar,
@@ -1161,7 +1167,7 @@ impl Fixture for SessionTest {
     fn __new() -> Self {
         SessionTest {
             base: SandboxedTest::__new(),
-            settings_: Default::default(),
+            settings_: None,
             session_: std::ptr::null_mut(),
             verified_mutex_: Default::default(),
             verified_cv_: Default::default(),
