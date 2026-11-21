@@ -605,7 +605,13 @@ pub(crate) struct Bridge {
     // RW-31c test hook: before an io closure runs, signal the test and sleep this long (see set_io_pause_for_test)
     #[cfg(test)]
     io_pause: Mutex<Option<(std::time::Duration, std::sync::mpsc::Sender<()>)>>,
+    // RW-31c test hook: like io_pause, but dispatch holds the closure until the test opens the gate (set_io_hold_for_test)
+    #[cfg(test)]
+    io_hold: Mutex<Option<(std::sync::mpsc::Sender<()>, IoGate)>>,
 }
+// test gate of io_hold: false = held, true = open
+#[cfg(test)]
+pub(crate) type IoGate = Arc<(Mutex<bool>, std::sync::Condvar)>;
 static BRIDGES: Mutex<Vec<(usize, Weak<Bridge>)>> = Mutex::new(Vec::new());
 // The poll's event array starts at INITIAL_NEVENT and doubles, up to MAX_NEVENT, after a poll that filled it (dispatch_ready), as libevent's epoll backend does.
 // C lines as plain comments, not `//|`: line-check would need a whole-file `//@ upstream:` section for third-party/libevent/epoll.c.
@@ -645,6 +651,8 @@ impl Bridge {
             next_id: AtomicU64::new(1),
             #[cfg(test)]
             io_pause: Mutex::new(None),
+            #[cfg(test)]
+            io_hold: Mutex::new(None),
         });
         // SAFETY: base is a live event_base supplied by the caller; the events are owned by the bridge, which frees them in Drop, and the callbacks only look the bridge up by key, so they never touch a freed one.
         unsafe {
@@ -871,6 +879,13 @@ impl Bridge {
     pub(crate) fn set_io_pause_for_test(&self, pause: Option<(std::time::Duration, std::sync::mpsc::Sender<()>)>) {
         *lk(&self.io_pause) = pause;
     }
+    // test hook (RW-31c r4): with Some((tx, gate)), dispatch sends on tx at the same point as the pause and then holds the
+    // closure, before it runs, until the gate is open (30 s safety bound), so a test acts while the closure has not yet
+    // upgraded its weak handle
+    #[cfg(test)]
+    pub(crate) fn set_io_hold_for_test(&self, hold: Option<(std::sync::mpsc::Sender<()>, IoGate)>) {
+        *lk(&self.io_hold) = hold;
+    }
     extern "C" fn on_poll(_: evutil_socket_t, _: c_short, key: *mut c_void) {
         if let Some(bridge) = Bridge::lookup(key as usize) {
             bridge.dispatch_ready();
@@ -972,6 +987,14 @@ impl Bridge {
             if let Some((d, tx)) = pause {
                 let _ = tx.send(());
                 std::thread::sleep(d);
+            }
+            let hold = lk(&self.io_hold).clone();
+            if let Some((tx, gate)) = hold {
+                let _ = tx.send(());
+                let (m, cv) = &*gate;
+                let (_open, _) = cv
+                    .wait_timeout_while(lk(m), std::time::Duration::from_secs(30), |open| !*open)
+                    .unwrap_or_else(|e| e.into_inner());
             }
         }
         // no lock of the bridge is held; the closure runs on dispatch's own clone, so a drop of the source inside it

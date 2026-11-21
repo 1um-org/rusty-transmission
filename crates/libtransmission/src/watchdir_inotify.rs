@@ -462,6 +462,9 @@ pub(crate) fn filename_short_read_message(expected_size: usize, actual_size: usi
         ],
     )
 }
+// SAFETY (drop thread): an INotifyWatchdir must be dropped on the loop thread or after the loop has stopped. A drop off the
+// loop thread while the loop runs would race the `&mut self` of the watch callback and the EOF drop of the watch. All
+// current owners do so: daemon.rs:860 drops it after dispatch returned, and the tests drop it on their own loop thread.
 #[repr(C)]
 struct INotifyWatchdir {
     // [deviation: watchdir_inotify.009]

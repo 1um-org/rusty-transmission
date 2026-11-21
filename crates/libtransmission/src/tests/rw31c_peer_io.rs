@@ -770,6 +770,29 @@ TEST_F!(
 
 // ---- new code only (W3) ----
 
+// a Rec the test owns (the goldens' Rec::new leaks by design, D-697): freed by the test once no callback can reach it
+impl Rec {
+    fn owned() -> Box<Rec> {
+        Box::new(Rec {
+            log: Mutex::new(Vec::new()),
+            consume: AtomicBool::new(true),
+            reads: AtomicUsize::new(0),
+            consumed: AtomicUsize::new(0),
+            action: Mutex::new(Action::Nothing),
+            holder: Mutex::new(None),
+            log_reads: AtomicBool::new(true),
+        })
+    }
+    fn ud_owned(&self) -> *mut c_void {
+        self as *const Rec as *mut c_void
+    }
+}
+
+// a weak handle polled by a helper thread, which only reads the atomic strong count (as peer_io.rs's AssertSend does)
+struct SendWeak(crate::shim::WeakPtr<tr_peerIo>);
+// SAFETY: WeakPtr::expired reads the atomic strong count of the Arc; the helper never upgrades or derefs the io.
+unsafe impl Send for SendWeak {}
+
 // the io closure counters of the session (loop) thread: [failed upgrade, last reference dropped in the closure]
 fn branches(sp: SessionPtr) -> [usize; 2] {
     on_session(sp, tr_peerIo::rw31c_io_closure_branches_for_test)
@@ -779,10 +802,9 @@ fn branches(sp: SessionPtr) -> [usize; 2] {
 // armed; the bridge pause hook is set once per test (first io); the peer end has one byte written, so READ fires
 fn armed_io_with_callbacks(
     session: *mut tr_session,
-    rec: &'static Rec,
+    rec: &Rec,
     bridge: &mut Option<Arc<crate::timer_ev::Bridge>>,
-    pause: Duration,
-    tx: &mpsc::Sender<()>,
+    install_hook: &dyn Fn(&crate::timer_ev::Bridge),
 ) -> (SharedPtr<tr_peerIo>, UnixStream) {
     let (ours, mut peer) = pair();
     // SAFETY: session is the live session of the fixture; the fd is handed over to the io (as handshake_test does).
@@ -791,14 +813,19 @@ fn armed_io_with_callbacks(
     // SAFETY: io keeps the object alive; the test thread made it and arms it before the loop can call it back (UB-peer_io-002
     // note: test-thread arming is the residual of HK-32).
     let io_ref = unsafe { &mut *io.get() };
-    io_ref.set_callbacks(Some(can_read), Some(did_write), Some(got_error), rec.ud());
+    io_ref.set_callbacks(
+        Some(can_read),
+        Some(did_write),
+        Some(got_error),
+        rec.ud_owned(),
+    );
     if bridge.is_none() {
         let b = io_ref
             .io_watch_for_test()
             .expect("a TCP io has a bridge io source")
             .bridge_for_test()
             .clone();
-        b.set_io_pause_for_test(Some((pause, tx.clone())));
+        install_hook(&b);
         *bridge = Some(b);
     }
     io_ref.set_enabled(TR_DOWN, true);
@@ -820,42 +847,65 @@ TEST_F!(
         let session = this.session_;
         let sp = SessionPtr::new(session);
         let before = branches(sp);
-        let rec = Rec::new();
+        let rec_box = Rec::owned();
+        let rec: &Rec = &rec_box;
         rec.log_reads.store(false, Ordering::SeqCst);
         let (tx, rx) = mpsc::channel::<()>();
+        let gate: crate::timer_ev::IoGate =
+            Arc::new((Mutex::new(false), std::sync::Condvar::new()));
         let mut bridge = None;
         let dog = Watchdog::new("rw31c_peer_io_cross_thread_drop_with_callbacks_set_no_deadlock");
         for i in 0..1000 {
             dog.beat();
             while rx.try_recv().is_ok() {}
-            let (io, peer) =
-                armed_io_with_callbacks(session, rec, &mut bridge, Duration::from_millis(5), &tx);
+            *gate.0.lock().unwrap() = false;
+            let (io, peer) = armed_io_with_callbacks(session, rec, &mut bridge, &|b| {
+                b.set_io_hold_for_test(Some((tx.clone(), gate.clone())))
+            });
+            // the closure is now held inside its running window, before its upgrade
             rx.recv_timeout(scaled(Duration::from_secs(10)))
                 .expect("the read closure of the io did not run");
             if i % 2 == 0 {
+                // the last handle goes while the closure is held: its upgrade then fails on every even iteration. The
+                // drop waits for the running closure, so a helper opens the gate once the strong count is 0.
+                let weak = SendWeak(crate::shim::WeakPtr::from(&io));
+                let g = gate.clone();
+                let opener = std::thread::spawn(move || {
+                    let weak = weak;
+                    let deadline = Instant::now() + scaled(Duration::from_secs(10));
+                    while !weak.0.expired() && Instant::now() < deadline {
+                        std::thread::sleep(Duration::from_millis(1));
+                    }
+                    *g.0.lock().unwrap() = true;
+                    g.1.notify_all();
+                });
                 drop(io);
+                opener.join().unwrap();
             } else {
-                let reads = rec.reads.load(Ordering::SeqCst);
                 // SAFETY: session is the live session of the fixture; the guard is dropped below on this thread.
                 let lock = unsafe { tr_session::unique_lock(session) };
-                // the closure upgrades after the pause and then waits for this lock in can_read_wrapper (or, when the
-                // pause was over before the lock was taken, it already ran)
-                EXPECT_TRUE!(wait_until(
-                    || io.use_count() == 2 || rec.reads.load(Ordering::SeqCst) != reads
-                ));
+                // the gate opens only now, so the closure upgrades after the lock is taken and then waits for it in
+                // can_read_wrapper
+                *gate.0.lock().unwrap() = true;
+                gate.1.notify_all();
+                EXPECT_TRUE!(wait_until(|| io.use_count() == 2));
                 drop(io);
                 drop(lock);
             }
             drop(peer);
         }
         dog.beat();
+        // the closure of the last (odd) iteration ends after the last reference is dropped in it: counted once per odd iteration
+        EXPECT_TRUE!(wait_until(|| branches(sp)[1] >= before[1] + 500));
         if let Some(b) = &bridge {
-            b.set_io_pause_for_test(None);
+            b.set_io_hold_for_test(None);
         }
         let after = branches(sp);
-        // failed upgrade (io dropped inside the running window) and last reference dropped inside the closure
+        // failed upgrade (io dropped while the closure was held) and last reference dropped inside the closure
         EXPECT_TRUE!(after[0] > before[0]);
         EXPECT_TRUE!(after[1] > before[1]);
+        // no closure can reach rec now: every io is gone and the last closure has returned
+        drop(rec_box);
     }
 );
 
@@ -870,12 +920,14 @@ TEST_F!(
         let session = this.session_;
         let sp = SessionPtr::new(session);
         let before = branches(sp);
-        let rec = Rec::new();
+        let rec_box = Rec::owned();
+        let rec: &Rec = &rec_box;
         let (tx, rx) = mpsc::channel::<()>();
         let mut bridge = None;
         let dog = Watchdog::new("rw31c_peer_io_drop_in_closure_on_loop_thread");
-        let (io, mut peer) =
-            armed_io_with_callbacks(session, rec, &mut bridge, Duration::from_millis(200), &tx);
+        let (io, mut peer) = armed_io_with_callbacks(session, rec, &mut bridge, &|b| {
+            b.set_io_pause_for_test(Some((Duration::from_millis(200), tx.clone())))
+        });
         rx.recv_timeout(scaled(Duration::from_secs(10)))
             .expect("the read closure of the io did not run");
         // SAFETY: session is the live session of the fixture; the guard is dropped below on this thread.
@@ -897,5 +949,7 @@ TEST_F!(
         EXPECT_EQ!(before[0], after[0]);
         EXPECT_EQ!(before[1] + 1, after[1]);
         EXPECT_EQ!(vec!["r:x".to_string()], rec.log());
+        // the socket closed in the io's Drop after can_read returned (peer_sees_eof), so no callback can reach rec now
+        drop(rec_box);
     }
 );
