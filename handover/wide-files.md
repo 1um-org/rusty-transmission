@@ -260,3 +260,36 @@ Unsafe estimate (D-685, grep method): 2385 -> ~2170.
 - PD-8 +284 (D-674): ~211 taken back here; the rest (~34 in the 17 raw fns + their callers) with RW-18/RW-19.
 
 Hot: session.rs (whole C-API section; B60 :8705 and C61-RW31b :915 hunks are outside it), rpcimpl.rs (B60 hunks :2879-3475; ours :3024-3028 adjacent to :3037), daemon.rs (C61-RW25 rewrite: call forms re-applied by whoever integrates second).
+
+## UNS-03 (cell B86, COORD 90; design docs/audit/batches/B86/UNS-03-design.md r2)
+
+API change: shim `format_to_n` takes `&mut [E]` (`FmtByte` for u8/i8 replaces `BytePtr`), safe, {fmt} truncation kept; `tr_urlPercentEncode`/`__2` are safe and write into `&mut impl UrlSink` (Vec<u8>, tr_strbuf); `tr_url_parsed_t<'a>` holds `&'a [u8]` views (stored copies `<'static>` from `sv_static()`); after A88: `OutputIt::put` safe, `SliceCursor` replaces the `*mut T` iterator. Re-checked with `cargo check --workspace --all-targets` on 18dc8d67 (rc 0).
+
+Files (25):
+- crates/libtransmission/src/shim/fmt.rs — S1: safe format_to_n over a slice, FmtByte; own test 2 lines (B1, B2)
+- crates/libtransmission/src/shim/mod.rs — S1: re-export line :35; S4 (after A88): iter re-export :37
+- crates/libtransmission/src/shim/fmt_libtests.rs — S1: lib_format_to_n 6 call lines + 1 SAFETY line (B3)
+- crates/utils/src/remote.rs — S0 golden; S1 format_date (B5); S2 rpc_parse_list_str (A3)
+- crates/utils/src/show.rs — S2: scrape URL percent-encode (A4)
+- crates/libtransmission/src/web_utils.rs — S0 golden + seam; S2 UrlSink, safe tr_urlPercentEncode* (A11); S3 tr_url_parsed_t<'a> (C1, C2)
+- crates/libtransmission/src/announcer_http.rs — S0 golden; S2 announce_url_new, helpers deleted (A5-A8)
+- crates/libtransmission/src/magnet_metainfo.rs — S0 golden; S2 magnet() (A10); S3 scheme check (C6)
+- crates/libtransmission/src/webseed.rs — S0 golden + seam; S2 makeUrl (A9); S3 display_name (C5)
+- crates/libtransmission/src/announce_list.rs — S0 golden; S3 field type, url_view identity (C3)
+- crates/libtransmission/src/announcer.rs — S0 golden; S3 field type, 4 derefs (C4)
+- crates/libtransmission/src/web.rs — S3: lines 747-766 only (C9, OWNER ruling Q1)
+- crates/libtransmission/src/tests/web_utils_test.rs — S3: 1 line (C10)
+- crates/libtransmission/src/tests/p6_ue_regress.rs — S3: 2 lines (C12)
+- crates/libtransmission/src/announcer_udp.rs — no hunk (compiles unchanged through url_view, C7)
+- crates/libtransmission/src/tests/announce_list_test.rs — no hunk (C11)
+- crates/libtransmission/src/tests/rs07b_sitename_golden.rs — no hunk (C13, runs in S3)
+- crates/libtransmission/src/shim/iter.rs — S4 after A88: safe put, SliceCursor (Q2 iii), 2 tests changed
+- crates/libtransmission/src/peer_mgr.rs — S4 after A88 (A12)
+- crates/libtransmission/src/tr_dht.rs — S4 after A88 (A13)
+- crates/libtransmission/src/tests/dht_test.rs — S4 after A88 (A14)
+- crates/libtransmission/src/rpcimpl.rs — S4 after A88, optional (C8)
+- DECISIONS.md, DEVIATIONS.md — records per stage
+- docs/audit/batches/B86/UNS-03-test-changes.md — changed test lines with reasons
+
+Not touched: net.rs, utils.rs, blocklist.rs, session.rs, tests/test_fixtures.rs, clients.rs (Q5), log.rs, crates/daemon/*, tools/.
+Hot: announcer.rs web.rs (one hunk)

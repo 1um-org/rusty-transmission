@@ -1,6 +1,7 @@
 # UNS-03 design: retire `OutputIt` and raw `format_to_n`; `tr_url_parsed_t<'a>`; safe `tr_urlPercentEncode*`
 
 Cell B86 (COORD 90), worker 90-1, design phase only (no code, no cargo). Base `port` 18dc8d67.
+r2 (worker 90-13): COORD rulings Q1-Q5 and two review fixes folded in; see §8. Code stages S0..S3 by worker 90-13; S4 is not part of this run.
 Unit text: `docs/audit/PLAN-units-unsafe.md` UNS-03 (+ D-19027 add `tr_url_parsed_t<'a>`, + UNS-14 rest `tr_urlPercentEncode*`).
 Rulings read: D-685 (a site moved into a macro/helper is not a removal), D-697 (migrations: tests never removed, every changed
 test line listed with its reason), D-19027 (homes), D-9510/D-9512 (shim/fmt_libtests.rs = {fmt} tests migrated 1:1).
@@ -81,7 +82,8 @@ New safe APIs (all in files of the list):
   (as `clients::format_into`), copy through the slice, `out = buf.as_mut_ptr().wrapping_add(k)` (computed safely, never
   dereferenced by the shim; it keeps the {fmt} `result.out == buffer + k` assertions of the library test unmodified), `size` unchanged.
 - `web_utils.rs`: `pub struct tr_url_parsed_t<'a> { pub scheme: &'a [u8], .. pub full: &'a [u8], pub port: u16 }` (derive Clone, Copy,
-  Debug); `new() -> tr_url_parsed_t<'static>`; `tr_urlParse<'a>(url: &'a [u8]) -> Option<tr_url_parsed_t<'a>>` (same for
+  Debug, Default; `Default` stays because `tr_announce_list__tracker_info` (announce_list.rs:103) derives Default while holding a
+  `tr_url_parsed_t<'static>`; the derived default is all empty slices and port 0, as the current `Default`); `new() -> tr_url_parsed_t<'static>`; `tr_urlParse<'a>(url: &'a [u8]) -> Option<tr_url_parsed_t<'a>>` (same for
   `tr_urlParseTracker`); `view()` deleted; the `*_bytes()` accessors stay and return the field (`&'a [u8]`), so
   web_utils_test.rs reads stay unchanged. Stored copies are `tr_url_parsed_t<'static>` parsed from `tr_interned_string::sv_static()`
   (the quark table lives for the process; `sv_static()` returns the same slice as `sv()`, so the views point at the same bytes as today).
@@ -231,3 +233,27 @@ Run through the worktree's `scripts/dev.sh` (Linux container), libtransmission l
   nothing becomes redundant; no new cross-thread use is introduced.
 - R6: announce_list.rs, announcer.rs, magnet_metainfo.rs, shim/mod.rs, shim/fmt_libtests.rs, two test files are outside the
   schedule list (see §5); publish them in inflight-B.txt before S2/S3.
+
+## 8. r2: rulings and review fixes (COORD 90)
+
+- Q1 (OWNER): option (a). S3 may change web.rs lines 747-766 only; no other web.rs line.
+- Q2: option (iii). shim/iter.rs stays as a safe module (S4, after A88; not in this run). With `put` safe, the
+  `impl<T: Copy> OutputIt<T> for *mut T` (iter.rs:23-34) goes. Replacement: `pub struct SliceCursor<'a, T> { buf: &'a mut [T], pos: usize }`
+  with `pub fn new(buf: &'a mut [T]) -> Self`, `pub fn pos(&self) -> usize`, and `impl<T: Copy> OutputIt<T> for SliceCursor<'_, T>`
+  (`put` writes `buf[pos]` and advances; panics past the end, as a bounds check instead of UB), re-exported at shim/mod.rs:37
+  next to `BackInserter`. Changed test lines (each with its reason, all because the raw-pointer iterator no longer exists):
+  - `copy_into_raw_pointer_advances` :124-127: `let base = buf.as_mut_ptr();` -> (deleted line, replaced by
+    `let end = copy(&[1, 2, 3], SliceCursor::new(&mut buf)).pos();` at :125); :127 `assert_eq!(unsafe { end.offset_from(base) }, 3);`
+    -> `assert_eq!(end, 3);`. Reason: the output iterator is a bounds-checked slice cursor; the advance is its position.
+  - `copy_n_into_raw_pointer_writes_prefix` :133-136: same change (`copy_n(&[7, 8, 9], 2, SliceCursor::new(&mut buf)).pos()`,
+    `assert_eq!(end, 2);`). Reason: as above.
+  - The other 5 tests (`copy_n_appends_prefix_to_vec`, `copy_n_past_end_of_src_panics`, `copy_appends_all_to_vec`,
+    `transform_maps_into_vec`, `copy_into_tr_strbuf_grows_past_inline_capacity`) do not change: their `unsafe { }` wrappers
+    become `unused_unsafe`, which lib.rs:14 allows. No test is removed.
+- Q3: tr_dht.rs, tests/dht_test.rs, peer_mgr.rs, rpcimpl.rs, blocklist.rs, session.rs, tests/test_fixtures.rs are held by
+  track A: not touched in S0..S3. S4 (A12, A13, A14, C8, iter.rs per Q2, shim/mod.rs:37) runs later, after A88.
+  Consequence for S2: shim/iter.rs and its re-export stay unchanged in S0..S3 (A12-A14 still use the raw-pointer impl).
+- Q4: `format_to_n` keeps the {fmt} truncation semantics: writes at most `n` (clamped to `buf.len()`), returns the full
+  formatted size; no panic.
+- Q5: no merge of `clients::format_into` / `announcer::format_into_nul`; clients.rs stays out of the list.
+- Review fix (2): `tr_url_parsed_t<'a>` keeps `Default` (see §2).
