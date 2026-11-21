@@ -4123,3 +4123,50 @@ drop(older);
 /// ```
 #[allow(dead_code)]
 const BUG55C_ANNOUNCER_API_DOC: () = ();
+
+/// UNS-03 S0 golden: the tracker view host_and_port / sitename and the tier log name, which read the stored
+/// `announce_parsed` views; pinned on base 18dc8d67 before tr_url_parsed_t<'a>; never edited afterwards.
+#[cfg(test)]
+mod uns03_golden {
+    use super::*;
+    use crate::tests::announcer_test::bug23_announcer;
+    use crate::tests::test_fixtures::*;
+    use crate::TEST_F;
+
+    pub type Uns03TrackerViewTest = SessionTest;
+
+    fn cbuf(b: &[u8]) -> String {
+        let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+        String::from_utf8_lossy(&b[..end]).into_owned()
+    }
+
+    TEST_F!(Uns03TrackerViewTest, host_and_port_sitename_log_name, |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        assert!(!tor.is_null());
+        let c = std::ffi::CString::new(
+            "https://[2001:db8::1]:8443/a/announce?x=1\n\nudp://tracker.example.co.uk:6969/announce\n\nhttp://www.sub.example.com/announce",
+        )
+        .unwrap();
+        assert!(tr_torrentSetTrackerList(torr_mut(tor), Some(c.as_c_str())));
+        let mut got = Vec::new();
+        for n in 0..tr_announcerTrackerCount(torr(tor)) {
+            let v = tr_announcerTracker(torr(tor), n);
+            got.push(format!("{}|{}", cbuf(&v.host_and_port), cbuf(&v.sitename)));
+        }
+        for tier in bug23_announcer(tor).tiers.iter() {
+            got.push(String::from_utf8_lossy(&tier.buildLogName()).into_owned());
+        }
+        assert_eq!(
+            got,
+            [
+                "[2001:db8::1]:8443|[2001:db8::1]",
+                "tracker.example.co.uk:6969|example",
+                "www.sub.example.com:80|example",
+                "files-filled-with-zeroes at [2001:db8::1]:8443",
+                "files-filled-with-zeroes at tracker.example.co.uk:6969",
+                "files-filled-with-zeroes at www.sub.example.com:80",
+            ]
+        );
+        tr_torrentRemove(torr_mut(tor), false, None, std::ptr::null_mut());
+    });
+}

@@ -1458,3 +1458,62 @@ mod rs07_golden {
         assert_eq!(bad.errmsg, b"nope".to_vec());
     }
 }
+
+/// UNS-03 S0 golden: the announce URL of announce_url_new (every optional part: requirecrypto, corrupt, event, trackerid,
+/// ipv4, ipv6) on a real session, pinned on base 18dc8d67 before the output-iterator change; never edited afterwards.
+#[cfg(test)]
+mod uns03_golden {
+    use super::*;
+    use crate::interned_string::tr_interned_string;
+    use crate::tests::test_fixtures::*;
+    use crate::TEST_F;
+
+    pub type Uns03AnnounceUrlTest = SessionTest;
+
+    fn request(base: &[u8]) -> tr_announce_request {
+        let mut req = tr_announce_request::new();
+        req.announce_url = tr_interned_string::new__3(base);
+        req.info_hash = *b"\x00\x01 !*AZaz09-_.%/?#\xfe\xff";
+        req.peer_id = *b"-TR4060-ab%cd ef/g?h";
+        req.port = tr_port::from_host(51413);
+        req.key = 0x00C0FFEE;
+        req.numwant = 80;
+        req.up = 123;
+        req.down = 4567;
+        req.leftUntilComplete = 89;
+        req
+    }
+
+    fn url_of(session: &tr_session, req: &tr_announce_request) -> Vec<u8> {
+        let mut url = tr_urlbuf::new();
+        url.append__2(b"stale text");
+        announce_helpers::announce_url_new(&mut url, session, req);
+        url.sv().to_vec()
+    }
+
+    TEST_F!(Uns03AnnounceUrlTest, every_optional_part, |this| {
+        let plain = request(b"http://t.example/announce");
+        tr_sessionSetEncryption(this.session_mut(), TR_ENCRYPTION_PREFERRED);
+        assert_eq!(
+            url_of(this.session(), &plain),
+            b"http://t.example/announce?info_hash=%00%01%20%21%2AAZaz09-_.%25%2F%3F%23%FE%FF&peer_id=-TR4060-ab%cd ef/g?h\
+&port=51413&uploaded=123&downloaded=4567&left=89&numwant=80&key=00C0FFEE&compact=1&supportcrypto=1"
+                .to_vec()
+        );
+        let ip_cache = this.session().ip_cache_.as_ref().expect("ip cache").clone();
+        assert!(ip_cache.set_global_addr(&tr_address::from_string(b"8.8.4.4").unwrap()));
+        assert!(ip_cache.set_global_addr(&tr_address::from_string(b"2001:4860:4860::8844").unwrap()));
+        let mut full = request(b"http://t.example/announce?pk=a&b");
+        full.corrupt = 42;
+        full.event = TR_ANNOUNCE_EVENT_STARTED;
+        full.tracker_id = b"id with space&amp".to_vec();
+        tr_sessionSetEncryption(this.session_mut(), TR_ENCRYPTION_REQUIRED);
+        assert_eq!(
+            url_of(this.session(), &full),
+            b"http://t.example/announce?pk=a&b&info_hash=%00%01%20%21%2AAZaz09-_.%25%2F%3F%23%FE%FF&peer_id=-TR4060-ab%cd ef/g?h\
+&port=51413&uploaded=123&downloaded=4567&left=89&numwant=80&key=00C0FFEE&compact=1&supportcrypto=1&requirecrypto=1&corrupt=42\
+&event=started&trackerid=id with space&amp&ipv4=8.8.4.4&ipv6=2001%3A4860%3A4860%3A%3A8844"
+                .to_vec()
+        );
+    });
+}

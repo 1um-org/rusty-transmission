@@ -3049,3 +3049,34 @@ mod tests {
         assert!(!get_host_and_port_and_rpc_url(&mut args, &mut host, &mut port, &mut rpcurl, &mut config));
     }
 }
+
+/// UNS-03 S0 goldens: format_date (truncation at N) and rpc_parse_list_str (variant form), pinned on base 18dc8d67 before
+/// the format_to_n and output-iterator changes; never edited afterwards.
+#[cfg(test)]
+mod uns03_golden {
+    use super::*;
+
+    #[test]
+    fn format_date_bytes() {
+        for t in [0i64, 1_000_000_000, 1_700_000_000] {
+            let full = shim::fmt_strftime("%a %b %d %T %Y", t);
+            assert_eq!(full.len(), 24, "C-locale date text is 24 bytes");
+            let mut big = [0xAAu8; 64];
+            assert_eq!(format_date(&mut big, t), &full[..]);
+            assert!(big[24..].iter().all(|&b| b == 0xAA), "no byte past the text is written");
+            let mut small = [0xAAu8; 8];
+            assert_eq!(format_date(&mut small, t), &full[..8]);
+            let mut exact = [0u8; 24];
+            assert_eq!(format_date(&mut exact, t), &full[..]);
+        }
+    }
+
+    #[test]
+    fn rpc_parse_list_str_variants() {
+        let json = |v: &tr_variant| String::from_utf8(tr_variant_serde::json().compact().to_string(v)).unwrap();
+        assert_eq!(json(&rpc_parse_list_str(b"1-3,5")), "[1,2,3,5]");
+        assert_eq!(json(&rpc_parse_list_str(b"7,2,9-10")), "[2,7,9,10]");
+        assert_eq!(json(&rpc_parse_list_str(b"4")), "4");
+        assert_eq!(json(&rpc_parse_list_str(b"x-y")), "\"x-y\"");
+    }
+}

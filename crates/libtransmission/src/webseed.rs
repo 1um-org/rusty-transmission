@@ -818,3 +818,27 @@ mod rw10_slab_tests {
         assert_eq!(core.limiter(|l| l.paused_until_), 0);
     }
 }
+
+// [gap: Rust-only] UNS-03 test seam: makeUrl into a fresh tr_urlbuf, so the S0 golden below stays unmodified while the
+// output API of makeUrl changes (only this seam follows the API).
+#[cfg(test)]
+pub(crate) fn uns03_make_url(base_url: &[u8], name: &[u8]) -> Vec<u8> {
+    let mut url = tr_urlbuf::new();
+    makeUrl(base_url, name, shim::back_inserter(&mut url));
+    url.sv().to_vec()
+}
+
+/// UNS-03 S0 golden: the webseed request URL (makeUrl), pinned on base 18dc8d67 before the percent-encode and
+/// tr_url_parsed_t<'a> changes; never edited afterwards.
+#[cfg(test)]
+mod uns03_golden {
+    use super::*;
+
+    #[test]
+    fn make_url_with_and_without_trailing_slash() {
+        assert_eq!(uns03_make_url(b"http://ws.example/files/", b"dir a/b&c?d#e%f.bin"), b"http://ws.example/files/dir%20a/b&c?d#e%f.bin".to_vec());
+        assert_eq!(uns03_make_url(b"http://ws.example/files/", "x\u{e9}y [1]".as_bytes()), b"http://ws.example/files/x%C3%A9y%20[1]".to_vec());
+        assert_eq!(uns03_make_url(b"http://ws.example/one.bin", b"ignored name"), b"http://ws.example/one.bin".to_vec());
+        assert_eq!(uns03_make_url(b"http://ws.example/files/", b""), b"http://ws.example/files/".to_vec());
+    }
+}

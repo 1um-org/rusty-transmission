@@ -698,3 +698,30 @@ mod u4c_signedness_tests {
         }
     }
 }
+
+/// UNS-03 S0 golden: the magnet link text (name, two trackers, one webseed, reserved characters) and the scheme check of
+/// parseMagnet, pinned on base 18dc8d67 before the percent-encode and tr_url_parsed_t<'a> changes; never edited afterwards.
+#[cfg(test)]
+mod uns03_golden {
+    use super::*;
+
+    #[test]
+    fn magnet_text_round_trip() {
+        let link: &[u8] = b"magnet:?xt=urn:btih:d2354010a3ca4ade5b7427bb093a62a3899ff381&dn=a%20b%26c%2Fd%E2%9C%93\
+&tr=http%3A%2F%2Ftracker.example.com%2Fannounce%3Fk%3Dv&tr=udp%3A%2F%2F%5B%3A%3A1%5D%3A6969\
+&ws=http%3A%2F%2Fweb.example.com%2Fpath%2Bplus%2F";
+        let mut mm = tr_magnet_metainfo::new();
+        assert!(mm.parseMagnet(link, None));
+        assert_eq!(mm.name(), &"a b&c/d\u{2713}".as_bytes().to_vec());
+        assert_eq!(
+            mm.magnet(),
+            b"magnet:?xt=urn:btih:d2354010a3ca4ade5b7427bb093a62a3899ff381&dn=a%20b%26c%2Fd%E2%9C%93\
+&tr=http%3A%2F%2Ftracker.example.com%2Fannounce%3Fk%3Dv&tr=udp%3A%2F%2F%5B%3A%3A1%5D%3A6969\
+&ws=http%3A%2F%2Fweb.example.com%2Fpath%2Bplus%2F"
+                .to_vec()
+        );
+        let mut other = tr_magnet_metainfo::new();
+        assert!(!other.parseMagnet(b"http://example.com/?xt=urn:btih:d2354010a3ca4ade5b7427bb093a62a3899ff381", None));
+        assert!(!other.parseMagnet(b"not a url at all", None));
+    }
+}

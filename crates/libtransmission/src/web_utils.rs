@@ -3595,3 +3595,102 @@ pub(crate) fn psl_ace(rule: &str) -> String {
     psl_port::to_ace(rule)
 }
 
+
+// [gap: Rust-only] UNS-03 test seam: tr_urlPercentEncode into a Vec<u8> and into a tr_urlbuf, so the S0 goldens below stay
+// unmodified while the output API changes (only this seam follows the API).
+#[cfg(test)]
+pub(crate) fn uns03_percent_encode(input: &[u8], escape_reserved: bool) -> (Vec<u8>, Vec<u8>) {
+    let mut v: Vec<u8> = Vec::new();
+    let mut u = tr_urlbuf::new();
+    // SAFETY: both back inserters append to a local buffer this call holds exclusively.
+    unsafe {
+        tr_urlPercentEncode(shim::back_inserter(&mut v), input, escape_reserved);
+        tr_urlPercentEncode(shim::back_inserter(&mut u), input, escape_reserved);
+    }
+    (v, u.sv().to_vec())
+}
+/// UNS-03 test seam: tr_urlPercentEncode(out, digest) into a Vec<u8> and into a tr_urlbuf.
+#[cfg(test)]
+pub(crate) fn uns03_percent_encode_digest(digest: &tr_sha1_digest_t) -> (Vec<u8>, Vec<u8>) {
+    let mut v: Vec<u8> = Vec::new();
+    let mut u = tr_urlbuf::new();
+    // SAFETY: both back inserters append to a local buffer this call holds exclusively.
+    unsafe {
+        tr_urlPercentEncode__2(shim::back_inserter(&mut v), digest);
+        tr_urlPercentEncode__2(shim::back_inserter(&mut u), digest);
+    }
+    (v, u.sv().to_vec())
+}
+
+/// UNS-03 S0 goldens: tr_urlPercentEncode over every byte value and the URL parser views, pinned on base 18dc8d67 before
+/// the output-iterator and tr_url_parsed_t<'a> changes; never edited afterwards.
+#[cfg(test)]
+mod uns03_golden {
+    use super::*;
+
+    // independent oracle from the upstream predicate (web-utils.h:76-105)
+    fn oracle(input: &[u8], escape_reserved: bool) -> Vec<u8> {
+        let mut out = Vec::new();
+        for &ch in input {
+            let unreserved = ch.is_ascii_alphanumeric() || b"-_.~".contains(&ch);
+            let reserved = b"!*();:@&=+$,/?%#[]'".contains(&ch);
+            if unreserved || (!escape_reserved && reserved) {
+                out.push(ch);
+            } else {
+                out.extend_from_slice(format!("%{ch:02X}").as_bytes());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn percent_encode_every_byte_both_modes() {
+        let all: Vec<u8> = (0u8..=255).collect();
+        for esc in [true, false] {
+            let (v, u) = uns03_percent_encode(&all, esc);
+            assert_eq!(v, u, "Vec and tr_urlbuf outputs differ (escape_reserved {esc})");
+            assert_eq!(v, oracle(&all, esc), "escape_reserved {esc}");
+        }
+        assert_eq!(uns03_percent_encode(b"a b/c?d=e&f%~", true).0, b"a%20b%2Fc%3Fd%3De%26f%25~".to_vec());
+        assert_eq!(uns03_percent_encode(b"a b/c?d=e&f%~", false).0, b"a%20b/c?d=e&f%~".to_vec());
+        assert_eq!(uns03_percent_encode(b"", true), (Vec::new(), Vec::new()));
+    }
+
+    #[test]
+    fn percent_encode_digest() {
+        let mut d1 = [0u8; 20];
+        for (i, b) in d1.iter_mut().enumerate() {
+            *b = (i as u8).wrapping_mul(13);
+        }
+        let d2: tr_sha1_digest_t = *b"AZaz09-_.~ !*()'%#[]";
+        let (v1, u1) = uns03_percent_encode_digest(&d1);
+        assert_eq!(v1, u1);
+        assert_eq!(v1, b"%00%0D%1A%274AN%5Bhu%82%8F%9C%A9%B6%C3%D0%DD%EA%F7".to_vec());
+        let (v2, u2) = uns03_percent_encode_digest(&d2);
+        assert_eq!(v2, u2);
+        assert_eq!(v2, b"AZaz09-_.~%20%21%2A%28%29%27%25%23%5B%5D".to_vec());
+    }
+
+    #[test]
+    fn parse_views_and_log_name() {
+        let url: &[u8] = b"  https://[2001:db8::1]:8443/a/b?x=1&y#frag ";
+        let p = tr_urlParse(url).expect("parses");
+        assert_eq!(p.scheme_bytes(), b"https");
+        assert_eq!(p.host_bytes(), b"[2001:db8::1]");
+        assert_eq!(p.sitename_bytes(), b"[2001:db8::1]");
+        assert_eq!(p.path_bytes(), b"/a/b");
+        assert_eq!(p.query_bytes(), b"x=1&y");
+        assert_eq!(p.fragment_bytes(), b"frag");
+        assert_eq!(p.port, 8443);
+        let q: Vec<(Vec<u8>, Vec<u8>)> = p.query_entries().into_iter().map(|(k, v)| (k.to_vec(), v.to_vec())).collect();
+        assert_eq!(q, vec![(b"x".to_vec(), b"1".to_vec()), (b"y".to_vec(), Vec::new())]);
+        assert_eq!(tr_urlTrackerLogName(b"udp://tracker.example.co.uk:6969/announce?passkey=s3cr3t"), b"udp://tracker.example.co.uk:6969".to_vec());
+        assert_eq!(tr_urlTrackerLogName(b"not a url"), b"not a url".to_vec());
+        assert!(tr_urlIsValid(b"ftp://h/x") && !tr_urlIsValid(b"gopher://h/x"));
+        assert!(tr_urlIsValidTracker(b"udp://h:1/x") && !tr_urlIsValidTracker(b"ftp://h/x"));
+        let m = tr_urlParse(b"magnet:?xt=urn:btih:abc&dn=n").expect("magnet parses");
+        assert_eq!((m.scheme_bytes(), m.query_bytes(), m.host_bytes()), (&b"magnet"[..], &b"xt=urn:btih:abc&dn=n"[..], &b""[..]));
+        let d = tr_url_parsed_t::default();
+        assert_eq!((d.scheme_bytes(), d.host_bytes(), d.port), (&b""[..], &b""[..], 0));
+    }
+}

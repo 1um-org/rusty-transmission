@@ -1090,3 +1090,69 @@ mod rs07_golden {
         assert_eq!(list.to_string(), b"http://a.example/announce\n\nhttp://b.example/announce\nhttp://c.example/announce\n".to_vec());
     }
 }
+
+/// UNS-03 S0 golden: every stored view of `announce_parsed` lies inside the interned announce URL and equals a fresh parse
+/// of the same URL; tiering and can_add answers. Pinned on base 18dc8d67 before tr_url_parsed_t<'a>; never edited afterwards.
+#[cfg(test)]
+mod uns03_golden {
+    use super::*;
+
+    #[test]
+    fn stored_views_point_into_the_interned_url() {
+        let mut list = tr_announce_list::new();
+        assert!(list.add(b"https://[2001:db8::1]:8443/a/announce?x=1#f"));
+        assert!(list.add(b"udp://tracker.example.co.uk:6969/announce"));
+        assert!(list.add__2(b"http://tracker.example.co.uk/announce?passkey=1", 0));
+        assert!(!list.add(b"udp://tracker.example.co.uk:6969/announce"), "duplicate is rejected");
+        assert!(!list.add(b"ftp://h/x"), "non-tracker scheme is rejected");
+        let mut rows = Vec::new();
+        for t in list.iter() {
+            let base = t.announce.sv();
+            let lo = base.as_ptr() as usize;
+            let hi = lo + base.len();
+            let p = &t.announce_parsed;
+            let fresh = tr_urlParseTracker(base).expect("stored announce parses");
+            let fields = [
+                (url_view(p.scheme), url_view(fresh.scheme)),
+                (url_view(p.authority), url_view(fresh.authority)),
+                (url_view(p.host), url_view(fresh.host)),
+                (url_view(p.host_wo_brackets), url_view(fresh.host_wo_brackets)),
+                (url_view(p.sitename), url_view(fresh.sitename)),
+                (url_view(p.path), url_view(fresh.path)),
+                (url_view(p.query), url_view(fresh.query)),
+                (url_view(p.fragment), url_view(fresh.fragment)),
+                (url_view(p.full), url_view(fresh.full)),
+            ];
+            for (i, (stored, again)) in fields.iter().enumerate() {
+                assert_eq!(stored, again, "field {i}");
+                if !stored.is_empty() {
+                    let s = stored.as_ptr() as usize;
+                    assert!(lo <= s && s + stored.len() <= hi, "field {i} lies inside the interned announce URL");
+                }
+            }
+            assert_eq!(p.port, fresh.port);
+            rows.push(format!(
+                "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                t.tier,
+                String::from_utf8_lossy(url_view(p.scheme)),
+                String::from_utf8_lossy(url_view(p.authority)),
+                String::from_utf8_lossy(url_view(p.host)),
+                String::from_utf8_lossy(url_view(p.host_wo_brackets)),
+                String::from_utf8_lossy(url_view(p.sitename)),
+                String::from_utf8_lossy(url_view(p.path)),
+                String::from_utf8_lossy(url_view(p.query)),
+                p.port
+            ));
+        }
+        assert_eq!(
+            rows,
+            [
+                "0|https|[2001:db8::1]:8443|[2001:db8::1]|2001:db8::1|[2001:db8::1]|/a/announce|x=1|8443",
+                "1|udp|tracker.example.co.uk:6969|tracker.example.co.uk|tracker.example.co.uk|example|/announce||6969",
+                "1|http|tracker.example.co.uk|tracker.example.co.uk|tracker.example.co.uk|example|/announce|passkey=1|80",
+            ]
+        );
+        let d = tr_announce_list__tracker_info::default();
+        assert_eq!((url_view(d.announce_parsed.host), d.announce_parsed.port), (&b""[..], 0));
+    }
+}
