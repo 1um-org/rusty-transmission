@@ -271,6 +271,7 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - Status (C61, D-6710/D-6720): done; gates in the C61 cell gate. Deferred: utils_ev.rs and session_thread.rs evthread registration to RW-31f; tr_utp, peer_io/listener sockets and watchdir to RW-31c; evhttp to RW-31d; signals to RW-31e. Go/no-go (PD-7) open for the OWNER.
 
 ### RW-31c watchdir_inotify, session bound sockets, peer_io on mio
+- Status (B94, D-10040): done in three stages (W1 watchdir_inotify on the bridge, W2 BoundSocket, W3 peer_io readiness via bridge io sources with weak-capturing closures); design docs/audit/batches/B94/RW-31c-design.md r4; UB-peer_io-002 fixed for TCP, residual HK-32; gate docs/audit/batches/B94/GATE.md.
 - What: inotify via `rustix::fs::inotify`; listener sockets and peer_io read/write readiness as mio sources; `event_new/add/del` gone from these modules.
 - Where: `watchdir_inotify.rs`; `session.rs:4476-4516`; `peer_io.rs:1152-1155, 1700-1782`.
 - High · GS (u8-watch, all transports), GPe, watchdir_test · RW-31b, UNS-09a · n · sonnet · L
