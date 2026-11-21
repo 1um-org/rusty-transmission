@@ -1,0 +1,25 @@
+# HK-32b test-thread arming of live peer ios in rw31c_peer_io.rs and rs03_peer_wire_golden.rs (B95-H32b, D-10231)
+
+Residual named by HK-32. Only `crates/libtransmission/src/tests/rw31c_peer_io.rs` changes. No test removed; `rs03_peer_wire_golden.rs` is unchanged (reason below). Helper: a local copy of `rw32_on_loop`/`RW32Send` with the same body as in `handshake_test.rs` (moving it into a shared module would have changed lines of `handshake_test.rs`). Differences from the original: only the formatting (rustfmt), the 20 s limit goes through `scaled()` (HK-22 ASan scaling, `Duration` imported in this file), and the two panic messages say `HK-32b`. Panic handling is the same: `catch_unwind(AssertUnwindSafe)` on the loop thread, the `Result` sent back, `resume_unwind` on the test thread; `Timeout` and `Disconnected` have their own messages.
+
+## Changed lines of existing tests (old -> new, reason)
+Reason common to both: arming a live io (`set_callbacks`, `clear_callbacks`, `set_enabled`, bridge hook install) now runs on the loop thread instead of racing it from the test thread. The io is still created and dropped on the test thread (that is what the cross-thread-drop goldens test).
+
+1. `rw31c_peer_io_cross_thread_drop_read_armed_peer_closes` (loop body), old:
+   `// SAFETY: io keeps the object alive; the test thread made it, as upstream's handshake test does (UB-peer_io-002 note).` / `let io_ref = unsafe { &mut *io.get() };` / `io_ref.clear_callbacks();` / `io_ref.set_enabled(TR_DOWN, true);`
+   new: a comment line, `let io_ptr = RW32Send(io.get());`, `rw32_on_loop(session, io_ptr, |io_ptr| { let io_ref = unsafe { &mut *io_ptr }; io_ref.clear_callbacks(); io_ref.set_enabled(TR_DOWN, true); });` (with a SAFETY line: the test thread holds `io` and waits). `drop(peer); drop(io);` unchanged. Reason: this test armed READ on the test thread while the loop could already dispatch it.
+2. `armed_io_with_callbacks` (helper of `rw31c_peer_io_cross_thread_drop_with_callbacks_set_no_deadlock`; the doc comment above it still says "on the test thread, as handshake_test does", which now holds for the creation and the drop only), old body after `new_incoming`: the 2-line SAFETY comment, `let io_ref = unsafe { &mut *io.get() };`, `io_ref.set_callbacks(Some(can_read), Some(did_write), Some(got_error), rec.ud_owned());`, `if bridge.is_none() { let b = io_ref.io_watch_for_test().expect(..).bridge_for_test().clone(); install_hook(&b); *bridge = Some(b); }`, `io_ref.set_enabled(TR_DOWN, true);`
+   new: the same statements, in the same order, inside `rw32_on_loop(session, RW32Send((io_ptr, ud, bridge_ptr, hook)), move |args| { .. })`; `install_hook(&b)` becomes `(hook.into_inner())(&b)`; `io_ref` and `bridge` come from raw pointers (`io.get()`, `bridge as *mut Option<Arc<Bridge>>`); `rec.ud_owned()` is evaluated on the test thread before the call; `install_hook` is passed as a `&'static dyn Fn` obtained by `transmute` (lifetime erase only; the call waits for the closure). `peer.write_all(b"x").unwrap(); (io, peer)` unchanged. Reason: arming (callbacks, bridge hook, READ) on the loop thread, hook set before READ as before. A refcount note: no `SharedPtr` clone is moved (raw pointer), so `io.use_count()` assertions in the test are unaffected.
+
+No other line of an existing test changes; the additions are the helper block (about 45 lines) before `struct Held`.
+
+## Unsafe delta
+New `unsafe` in tests: the helper's `unsafe impl Send for RW32Send`, `unsafe { run_in_session_thread }` (as HK-32), `unsafe { &mut *io_ptr }` in site 1, two unsafe blocks in site 2 (pointer deref, `transmute`); two old unsafe blocks (`&mut *io.get()`) are replaced. `scripts/count-unsafe.sh`: 1810 (base 4b74bf73) -> 1813, +3 (all in test code, each with a SAFETY note); SAFETY notes 1870, no MISSING line.
+
+## Sites left, with reason
+- `rs03_peer_wire_golden.rs:291` (`feed_io_with`: `set_callbacks`, `flush`) and `:414-420` (`rs03_peer_io_set_enabled_toggles_pending_events`: `set_enabled`): the io is created and armed inside a `run_in_session_thread` closure, i.e. on the loop thread already; no test-thread access to a live io. Their `unwrap`s inside the closure are unchanged (a panic there is not propagated; not part of the race HK-32 fixed).
+- `rw31c_peer_io.rs`: every other `set_callbacks` / `set_enabled` (`make_io` at ~191, the sites at ~147, 269, 301, 344, 367, 393-394, 489, 502-503, 540, 545, 583, 618, 763 of the old numbering) is inside an `on_session` closure (loop thread); `make_io` is only called from such closures (`on_session` at its call sites, `both_ready`, `write_only_io`). `can_read`'s `set_enabled(TR_UP, false)` runs inside the io's own read callback on the loop thread.
+- The ios of `rw31c_peer_io.rs` have no parent bandwidth (file header), so the bandwidth pulse never touches them; the change keeps them from racing the loop's own dispatch of the READ armed from the test thread.
+
+## Evidence
+rs03_peer_wire_golden: 9 passed once and 20/20 runs green; rw31c_peer_io: 12 passed once and 20/20 runs green (one container script, Linux). `cargo fmt --all -- --check` rc 0; devcheck: findings 0.
