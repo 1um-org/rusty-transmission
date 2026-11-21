@@ -991,13 +991,19 @@ impl<T> RW32Send<T> {
     fn into_inner(self) -> T { self.0 }
 }
 fn rw32_on_loop<A: 'static, R: 'static>(session: *mut tr_session, args: RW32Send<A>, f: impl FnOnce(A) -> R + 'static) -> R {
-    let (tx, rx) = std::sync::mpsc::channel::<RW32Send<R>>();
+    type Outcome<R> = std::thread::Result<R>;
+    let (tx, rx) = std::sync::mpsc::channel::<RW32Send<Outcome<R>>>();
     let f = RW32Send(f);
     // SAFETY: session is the live session of the fixture; the recv below waits for the closure to finish
+    // A panic in f must not unwind into the extern "C" libevent callback (abort): catch it here and resume it on the test thread. After a timeout the queued closure may still run later (accepted edge: a 20 s stalled loop already fails the test).
     unsafe {
-        tr_session::run_in_session_thread(session, move || { let a = args.into_inner(); let r = (f.into_inner())(a); let _ = tx.send(RW32Send(r)); }, ())
+        tr_session::run_in_session_thread(session, move || { let a = args.into_inner(); let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (f.into_inner())(a))); let _ = tx.send(RW32Send(r)); }, ())
     };
-    rx.recv_timeout(std::time::Duration::from_secs(20)).expect("HK-32: the session thread did not run the arming closure").into_inner()
+    match rx.recv_timeout(std::time::Duration::from_secs(20)) {
+        Ok(r) => match r.into_inner() { Ok(v) => v, Err(p) => std::panic::resume_unwind(p) },
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => panic!("HK-32: the session thread did not run the arming closure"),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => panic!("HK-32: the arming closure was dropped without running"),
+    }
 }
 
 // RW-12 golden tests: pin the exact wire bytes, the error paths and the on_done count of the handshake before and after the state-machine rewrite.
