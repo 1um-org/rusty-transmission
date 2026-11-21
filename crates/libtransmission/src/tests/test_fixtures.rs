@@ -83,20 +83,20 @@ impl crate::shim::strings::BEscaped for tr_error {}
 //| {
 //|
 //| using file_func_t = std::function<void(char const* filename)>;
-pub type file_func_t = Box<dyn FnMut(*const c_char)>;
+pub type file_func_t = Box<dyn FnMut(&[u8])>;
 //|
 //| static void depthFirstWalk(char const* path, file_func_t const& func)
 //| {
-pub fn depthFirstWalk(path: *const c_char, func: &mut dyn FnMut(*const c_char)) {
+pub fn depthFirstWalk(path: &[u8], func: &mut dyn FnMut(&[u8])) {
 //|     if (auto const info = tr_sys_path_get_info(path); info && info->isFolder())
 //|     {
 {
-    let info = tr_sys_path_get_info(c_sv(path), 0, None);
+    let info = tr_sys_path_get_info(path, 0, None);
     if info.is_some() && info.as_ref().unwrap().isFolder() {
 //|         if (auto const odir = tr_sys_dir_open(path); odir != TR_BAD_SYS_DIR)
 //|         {
 {
-    let odir = tr_sys_dir_open(c_sv(path), None);
+    let odir = tr_sys_dir_open(path, None);
     if odir != TR_BAD_SYS_DIR {
 //|             for (;;)
 //|             {
@@ -117,10 +117,9 @@ break;
 let name_sv: &[u8] = name.to_bytes();
 if sv!(".") != name_sv && sv!("..") != name_sv {
 //|                     auto const child = fmt::format("{:s}/{:s}"sv, path, name);
-// [deviation: test_fixtures.001]
-let child = format!("{}/{}", B(c_sv(path)), B(name_sv)).into_bytes();
+let child: Vec<u8> = [path, b"/", name_sv].concat();
 //|                     depthFirstWalk(child.c_str(), func);
-depthFirstWalk(c_str(&child).as_ptr(), func);
+depthFirstWalk(&child, func);
 //|                 }
 }
 //|             }
@@ -167,6 +166,19 @@ pub fn test_deadline(d: std::time::Duration) -> std::time::Duration {
 pub fn test_deadline_ms(m: milliseconds) -> milliseconds {
     m * i64::from(test_deadline_scale())
 }
+// RW-29: the one loop of waitFor and waitFor__3 (the two upstream bodies differ only in the deadline scale and the
+// pump between checks). Upstream order: test first, then the strict `now > deadline`, then the pump.
+pub(crate) fn wait_until(deadline: time_point<steady_clock>, test: &mut dyn FnMut() -> bool, pump: &mut dyn FnMut()) -> bool {
+    loop {
+        if test() {
+            return true;
+        }
+        if steady_clock::now() > deadline {
+            return false;
+        }
+        pump();
+    }
+}
 //| inline bool waitFor(std::function<bool()> const& test, std::chrono::milliseconds msec)
 //| {
 pub fn waitFor(test: &mut dyn FnMut() -> bool, msec: milliseconds) -> bool {
@@ -175,27 +187,20 @@ let deadline = steady_clock::now() + test_deadline_ms(msec); // HK-22
 //|
 //|     for (;;)
 //|     {
-loop {
+// RW-29: the loop is wait_until; the lines below are its pieces in upstream order.
 //|         if (test())
 //|         {
-if test() {
 //|             return true;
-return true;
 //|         }
-}
 //|
 //|         if (std::chrono::steady_clock::now() > deadline)
 //|         {
-if steady_clock::now() > deadline {
 //|             return false;
-return false;
 //|         }
-}
 //|
 //|         std::this_thread::sleep_for(10ms);
-sleep_for(milliseconds(10));
+return wait_until(deadline, test, &mut || sleep_for(milliseconds(10)));
 //|     }
-}
 //| }
 }
 //|
@@ -218,28 +223,23 @@ let deadline = steady_clock::now() + msec;
 //|
 //|     for (;;)
 //|     {
-loop {
+// RW-29: the loop is wait_until; the lines below are its pieces in upstream order.
 //|         if (test())
 //|         {
-if test() {
 //|             return true;
-return true;
 //|         }
-}
 //|
 //|         if (std::chrono::steady_clock::now() > deadline)
 //|         {
-if steady_clock::now() > deadline {
 //|             return false;
-return false;
 //|         }
-}
 //|
 //|         event_base_loop(evb, EVLOOP_ONCE | EVLOOP_NONBLOCK);
-// SAFETY: `evb` is a live event_base supplied by the caller, as in upstream.
-unsafe { event_base_loop(evb, (EVLOOP_ONCE | EVLOOP_NONBLOCK) as i32); }
+return wait_until(deadline, test, &mut || {
+    // SAFETY: `evb` is a live event_base supplied by the caller, as in upstream.
+    unsafe { event_base_loop(evb, (EVLOOP_ONCE | EVLOOP_NONBLOCK) as i32); }
+});
 //|     }
-}
 //| }
 }
 //|
@@ -366,25 +366,25 @@ impl Sandbox {
 //|     static void rimraf(std::string const& path, bool verbose = false)
 //|     {
 impl Sandbox {
-    fn rimraf(path: &Vec<u8>, verbose: bool) {
+    pub(crate) fn rimraf(path: &Vec<u8>, verbose: bool) {
 //|         auto remove = [verbose](char const* filename)
 //|         {
-        let mut remove = move |filename: *const c_char| {
+        let mut remove = move |filename: &[u8]| {
 //|             if (verbose)
 //|             {
             if verbose {
 //|                 std::cerr << "cleanup: removing '" << filename << "'\n";
-                eprint!("cleanup: removing '{}'\n", B(c_sv(filename)));
+                eprint!("cleanup: removing '{}'\n", B(filename));
 //|             }
             }
 //|
 //|             tr_sys_path_remove(filename);
-            tr_sys_path_remove(filename, None);
+            tr_sys_path_remove__2(&filename.to_vec(), None);
 //|         };
         };
 //|
 //|         depthFirstWalk(path.c_str(), remove);
-        depthFirstWalk(c_str(path).as_ptr(), &mut remove);
+        depthFirstWalk(path, &mut remove);
 //|     }
     }
 }

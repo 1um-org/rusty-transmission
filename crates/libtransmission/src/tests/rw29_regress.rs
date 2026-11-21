@@ -133,3 +133,137 @@ fn rw29_quiet_settings() {
     );
     assert_eq!(map.size(), 4);
 }
+
+// wait_until: the pump runs between failed checks only, never after success and never after the final false
+#[test]
+fn rw29_wait_until_pumps_between_checks() {
+    let tests = std::cell::Cell::new(0);
+    let pumps = std::cell::Cell::new(0);
+    let far = steady_clock::now() + seconds(60);
+    assert!(wait_until(
+        far,
+        &mut || {
+            tests.set(tests.get() + 1);
+            tests.get() == 3
+        },
+        &mut || pumps.set(pumps.get() + 1)
+    ));
+    assert_eq!((tests.get(), pumps.get()), (3, 2));
+
+    // deadline already passed: one check, no pump
+    let (tests, pumps) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+    let past = steady_clock::now() - milliseconds(1);
+    assert!(!wait_until(
+        past,
+        &mut || {
+            tests.set(tests.get() + 1);
+            false
+        },
+        &mut || pumps.set(pumps.get() + 1)
+    ));
+    assert_eq!((tests.get(), pumps.get()), (1, 0));
+
+    // a short deadline: every pump is followed by one more check, the last check is not followed by a pump
+    let (tests, pumps) = (std::cell::Cell::new(0), std::cell::Cell::new(0));
+    let start = std::time::Instant::now();
+    let soon = steady_clock::now() + milliseconds(20);
+    assert!(!wait_until(
+        soon,
+        &mut || {
+            tests.set(tests.get() + 1);
+            false
+        },
+        &mut || {
+            pumps.set(pumps.get() + 1);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    ));
+    assert!(start.elapsed() >= std::time::Duration::from_millis(20));
+    assert!(pumps.get() >= 1);
+    assert_eq!(tests.get(), pumps.get() + 1);
+}
+
+fn walk(root: &[u8]) -> Vec<Vec<u8>> {
+    let mut seen = Vec::new();
+    depthFirstWalk(root, &mut |p: &[u8]| seen.push(p.to_vec()));
+    seen
+}
+
+// depthFirstWalk: post order (children before their parent, the root last), each entry once, no . or ..
+#[test]
+fn rw29_depth_first_walk_post_order() {
+    let sandbox = Sandbox::new();
+    let root = join(sandbox.path(), b"t");
+    std::fs::create_dir_all(os_path(&join(&root, b"a/b"))).unwrap();
+    std::fs::create_dir_all(os_path(&join(&root, b"a/d"))).unwrap();
+    std::fs::write(os_path(&join(&root, b"a/b/c.txt")), b"c").unwrap();
+    std::fs::write(os_path(&join(&root, b"e.txt")), b"e").unwrap();
+
+    let seen = walk(&root);
+    let expected: std::collections::BTreeSet<Vec<u8>> = [
+        root.clone(),
+        join(&root, b"a"),
+        join(&root, b"a/b"),
+        join(&root, b"a/b/c.txt"),
+        join(&root, b"a/d"),
+        join(&root, b"e.txt"),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(seen.len(), expected.len(), "{:?}", seen);
+    assert_eq!(
+        seen.iter()
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>(),
+        expected
+    );
+    assert_eq!(seen.last(), Some(&root));
+    let pos = |p: &[u8]| seen.iter().position(|s| s == p).unwrap();
+    assert!(pos(&join(&root, b"a/b/c.txt")) < pos(&join(&root, b"a/b")));
+    assert!(pos(&join(&root, b"a/b")) < pos(&join(&root, b"a")));
+    assert!(pos(&join(&root, b"a/d")) < pos(&join(&root, b"a")));
+    assert!(seen
+        .iter()
+        .all(|s| !s.ends_with(b"/.") && !s.ends_with(b"/..")));
+
+    // a plain file is visited once, as itself
+    let file = join(&root, b"e.txt");
+    assert_eq!(walk(&file), vec![file.clone()]);
+}
+
+// depthFirstWalk: a name that is not UTF-8 is handed to the callback under its exact bytes (upstream copies bytes)
+#[test]
+fn rw29_depth_first_walk_non_utf8_name() {
+    let sandbox = Sandbox::new();
+    let root = join(sandbox.path(), b"n");
+    std::fs::create_dir_all(os_path(&root)).unwrap();
+    let odd = join(&root, b"bad-\xff\xfe-name");
+    if std::fs::write(os_path(&odd), b"x").is_err() {
+        // a file system that rejects non-UTF-8 names (macOS APFS); the Linux container runs the check
+        return;
+    }
+    let seen = walk(&root);
+    assert_eq!(seen, vec![odd.clone(), root.clone()]);
+    Sandbox::rimraf(&root, false);
+    assert!(!os_path(&root).exists());
+}
+
+// rimraf: removes a whole tree; a path that does not exist is a no-op
+#[test]
+fn rw29_rimraf_temp_tree() {
+    let sandbox = Sandbox::new();
+    let root = join(sandbox.path(), b"r");
+    std::fs::create_dir_all(os_path(&join(&root, b"x/y/z"))).unwrap();
+    std::fs::create_dir_all(os_path(&join(&root, b"empty"))).unwrap();
+    std::fs::write(os_path(&join(&root, b"x/y/z/f")), b"f").unwrap();
+    std::fs::write(os_path(&join(&root, b"x/g")), b"g").unwrap();
+    let keep = join(sandbox.path(), b"keep.txt");
+    std::fs::write(os_path(&keep), b"k").unwrap();
+
+    Sandbox::rimraf(&root, false);
+    assert!(!os_path(&root).exists());
+    assert!(os_path(&keep).is_file());
+
+    Sandbox::rimraf(&join(sandbox.path(), b"does-not-exist"), false);
+    assert!(os_path(&keep).is_file());
+}

@@ -814,12 +814,11 @@ fn snapshotDir(dir: &Vec<u8>, out: &mut std::collections::BTreeMap<Vec<u8>, Vec<
 //|         dir.c_str(),
 //|         [&out](char const* const path)
 //|         {
-depthFirstWalk(c_str(dir).as_ptr(), &mut |path: *const std::ffi::c_char| {
+depthFirstWalk(dir, &mut |path: &[u8]| {
 //|             if (auto const info = tr_sys_path_get_info(path); !info || !info->isFile())
 //|             {
 {
-    // SAFETY: path is the NUL-terminated entry name that depthFirstWalk passes to this callback.
-    let info = tr_sys_path_get_info(unsafe { cstr_to_sv(path) }, 0, None);
+    let info = tr_sys_path_get_info(path, 0, None);
     if !info.is_some() || !info.as_ref().unwrap().isFile() {
 //|                 return;
 return;
@@ -829,11 +828,9 @@ return;
 //|             auto contents = std::vector<char>{};
 let mut contents = Vec::<u8>::new();
 //|             tr_file_read(path, contents);
-// SAFETY: path is the NUL-terminated entry name that depthFirstWalk passes to this callback.
-ASSERT_TRUE!(tr_file_read(unsafe { cstr_to_sv(path) }, &mut contents, None));
+ASSERT_TRUE!(tr_file_read(path, &mut contents, None));
 //|             out.try_emplace(path, std::data(contents), std::size(contents));
-// SAFETY: path is the NUL-terminated entry name that depthFirstWalk passes to this callback.
-let key = unsafe { cstr_to_sv(path) }.to_vec();
+let key = path.to_vec();
 let value = contents.clone();
 match out.entry(key) { std::collections::btree_map::Entry::Vacant(e) => { e.insert(value); true } std::collections::btree_map::Entry::Occupied(_) => false };
 //|         });

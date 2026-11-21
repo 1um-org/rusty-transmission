@@ -387,15 +387,14 @@ impl RemoveTest {
 //|
 //|         auto file_func = [&filenames](char const* filename)
 //|         {
-        let mut file_func = |filename: *const c_char| {
+        let mut file_func = |filename: &[u8]| {
 //|             filenames.emplace(filename);
-            // SAFETY: filename is a NUL-terminated C string passed by depthFirstWalk(), as upstream.
-            filenames.insert(c_sv(filename).to_vec());
+            filenames.insert(filename.to_vec());
 //|         };
         };
 //|
 //|         libtransmission::test::depthFirstWalk(tr_pathbuf{ parent_dir }, file_func);
-        depthFirstWalk(tr_pathbuf::new__2((parent_dir,)).operator_auto() as *const c_char, &mut file_func);
+        depthFirstWalk(parent_dir, &mut file_func);
 //|
 //|         return filenames;
         return filenames;
