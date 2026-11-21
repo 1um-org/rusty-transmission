@@ -196,27 +196,32 @@ fn rw31d_p09_incomplete_head_then_eof() {
     )));
 }
 
-/// P10. regress_http.c `incomplete_timeout` (3166): an incomplete head and no EOF: the server closes the connection,
-/// without a reply, after its default read timeout (50 s; rpc_server.rs sets none). Ruling R1: stays in the normal
-/// suite, about 50 s.
+/// P10. regress_http.c `incomplete_timeout` (3166): an incomplete head and no EOF. Observed on the evhttp build (phase 1
+/// correction of the inventory, which said the server closes after 50 s): libevent's server side has no default read
+/// timeout (http.c 4334-4336, only with `evhttp_set_timeout`, which rpc_server.rs does not call), so after 55 s the
+/// connection is still open, no reply was sent, and finishing the head gets the normal reply. Ruling R1: stays in the
+/// normal suite, about 55 s.
 #[test]
 fn rw31d_p10_incomplete_head_times_out() {
     let rpc = RpcSession::start(|_| {});
     let mut s = connect(rpc.port);
-    s.set_read_timeout(Some(Duration::from_secs(90))).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(55))).unwrap();
     s.write_all(b"GET /transmission/rpc HTTP/1.1\r\nHost: localhost\r\n")
         .unwrap();
     let start = Instant::now();
+    let mut b = [0u8; 1];
+    match s.read(&mut b) {
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+        other => panic!(
+            "expected the connection to stay open and silent, got {other:?} after {:?}",
+            start.elapsed()
+        ),
+    }
+    s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    s.write_all(b"\r\n").unwrap();
     let mut out = Vec::new();
-    let res = s.read_to_end(&mut out);
-    let took = start.elapsed();
-    assert!(res.is_ok(), "the server did not close within 90 s: {res:?}");
-    assert!(out.is_empty(), "{:?}", String::from_utf8_lossy(&out));
-    assert!(
-        took >= Duration::from_secs(45),
-        "closed after only {took:?}"
-    );
-    assert!(took <= Duration::from_secs(70), "closed after {took:?}");
+    let _ = s.read_to_end(&mut out);
+    assert_eq!(one_response(&out).status, 409, "{:?}", String::from_utf8_lossy(&out));
 }
 
 /// P11. regress_http.c `multi_line_header` (3910): folded header lines are joined to the previous header with one
@@ -325,7 +330,8 @@ fn rw31d_p16_three_mib_target() {
 }
 
 /// P17. regress_http.c `data_length_constraints` (4152), `lingering_close` (4212): a 3 MiB POST body is not refused
-/// (no limit set, not 413): 200 with a JSON reply that is not a success (the body is not JSON).
+/// (no limit set, not 413): 200 with a JSON reply that is not a success (the body is not JSON). Phase 1 correction: the
+/// reply is a JSON-RPC 2.0 error object (`error.code` -32700, no `result` member), not a `result` member.
 #[test]
 fn rw31d_p17_three_mib_body() {
     let rpc = RpcSession::start(|_| {});
@@ -336,8 +342,9 @@ fn rw31d_p17_three_mib_body() {
     assert_eq!(r.status, 200, "{} {}", r.status, r.reason);
     let text = r.body_str();
     assert!(text.trim_start().starts_with('{'), "{text}");
-    assert!(text.contains(r#""result""#), "{text}");
-    assert!(!text.contains(r#""result":"success""#), "{text}");
+    assert!(text.contains(r#""error""#), "{text}");
+    assert!(text.contains(r#""code":-32700"#), "{text}");
+    assert!(!text.contains(r#""result""#), "{text}");
 }
 
 /// P18. A header line without a colon (evhttp_parse_headers_, http.c:2096): 400.

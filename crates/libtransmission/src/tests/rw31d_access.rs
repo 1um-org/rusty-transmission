@@ -49,7 +49,8 @@ const G4_BODY: &[u8] =
     br#"{"jsonrpc":"2.0","method":"session_get","params":{"fields":["version"]},"id":1}"#;
 const G4_401: &str = "<h1>401: Unauthorized</h1>";
 const G4_403: &str = "<h1>403: Forbidden</h1>";
-const G4_421: &str = "<h1>421: Misdirected Request</h1><p>Transmission received your request, but the hostname was unrecognized.</p><p>To fix this, choose one of the following options:<ul><li>Enable password authentication, then any hostname is allowed.</li><li>Add the hostname you want to use to the whitelist in settings.</li></ul></p><p>If you're editing settings.json, see the 'rpc_host_whitelist' and 'rpc_host_whitelist_enabled' entries.</p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/DNS_rebinding\">DNS Rebinding</a> attacks.</p>";
+// The old server HTML-escapes the text after the <h1> (rpc_server.rs simple_response_body, BUG-21): the page shows the markup as text.
+const G4_421: &str = "<h1>421: Misdirected Request</h1>&lt;p&gt;Transmission received your request, but the hostname was unrecognized.&lt;/p&gt;&lt;p&gt;To fix this, choose one of the following options:&lt;ul&gt;&lt;li&gt;Enable password authentication, then any hostname is allowed.&lt;/li&gt;&lt;li&gt;Add the hostname you want to use to the whitelist in settings.&lt;/li&gt;&lt;/ul&gt;&lt;/p&gt;&lt;p&gt;If you&#39;re editing settings.json, see the &#39;rpc_host_whitelist&#39; and &#39;rpc_host_whitelist_enabled&#39; entries.&lt;/p&gt;&lt;p&gt;This requirement has been added to help prevent &lt;a href=&quot;https://en.wikipedia.org/wiki/DNS_rebinding&quot;&gt;DNS Rebinding&lt;/a&gt; attacks.&lt;/p&gt;";
 /// auth.0015-auth.0020: `alice:wrong0` .. `alice:wrong5`.
 const G4_WRONG: [&str; 6] = [
     "Basic YWxpY2U6d3Jvbmcw",
@@ -788,7 +789,16 @@ fn a50_absolute_form_target_is_redirected_before_the_host_check() {
     ));
     assert_eq!(r.status, 301, "{r:?}");
     assert_eq!(r.header("Location"), Some("/transmission/web/"), "{r:?}");
-    g4_std_headers(&r);
+    // Phase 1 correction: the 301 of the redirect does not carry `Connection: close` (the connection stays persistent),
+    // unlike the error pages, so the standard-header check is done here without that one assertion.
+    assert_eq!(r.header("Server"), Some("Transmission"), "{r:?}");
+    assert_eq!(r.header("X-Frame-Options"), Some("SAMEORIGIN"), "{r:?}");
+    assert_eq!(
+        r.header("Content-Security-Policy"),
+        Some("frame-ancestors 'self'"),
+        "{r:?}"
+    );
+    assert_ne!(r.header("Connection"), Some("close"), "{r:?}");
 }
 
 /// A51, rpc_server.rs:1830-1857: the IP-whitelist refusal comes before the authentication check: 403 with no `WWW-Authenticate`.

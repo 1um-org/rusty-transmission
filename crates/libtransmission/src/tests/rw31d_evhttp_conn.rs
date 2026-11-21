@@ -195,7 +195,9 @@ fn rw31d_c03_the_501_page() {
     g2_assert_closed(&mut s, &buf);
 }
 
-/// C04: HEAD with a body: 501, no body bytes in the reply, the connection is closed.
+/// C04: HEAD with a body: 501, the connection is closed. Observed on the evhttp build (phase 1 correction of the inventory,
+/// which said "no body bytes"): libevent's `evhttp_send_error` sends the 501 page body even for HEAD (it has no
+/// Content-Length for HEAD but still adds the page, http.c 2804-2824, 3074-3084); the reply is the exact 501 page.
 /// Source: regress_http.c `http_request_extra_body_test` (line 4606); corpus http.0006 head-rpc. Inventory id C04.
 #[test]
 fn rw31d_c04_head_with_a_body() {
@@ -209,12 +211,11 @@ fn rw31d_c04_head_with_a_body() {
     let (r, used) = parse_response(&out, true)
         .unwrap_or_else(|| panic!("no complete head in {:?}", String::from_utf8_lossy(&out)));
     assert_eq!(r.status, 501, "{r:?}");
-    assert!(r.body.is_empty(), "{r:?}");
+    assert_eq!(r.header("Connection"), Some("close"), "{r:?}");
     assert_eq!(
-        used,
-        out.len(),
-        "bytes after the head of a HEAD reply: {:?}",
-        String::from_utf8_lossy(&out)
+        String::from_utf8_lossy(&out[used..]),
+        "<HTML><HEAD>\n<TITLE>501 Not Implemented</TITLE>\n</HEAD><BODY>\n<H1>Not Implemented</H1>\n</BODY></HTML>\n",
+        "the page evhttp sends after the head of a HEAD reply"
     );
 }
 
@@ -529,26 +530,35 @@ fn rw31d_c14_write_during_a_large_reply() {
     assert_eq!(r.status, 409, "{r:?}");
 }
 
-/// C15: an idle HTTP/1.1 keep-alive connection is closed by the server after the default timeout (50 s) without a
-/// further reply. Waits out the timeout: stays in the normal suite (COORD ruling on R1).
-/// Source: regress_http.c `http_close_detection_test` (line 2370), `http_close_detection_delay_test` (2375), with
-/// evhttp's default idle timeout. Inventory id C15.
+/// C15: an idle HTTP/1.1 keep-alive connection is NOT closed by the server: libevent's server side has no default idle
+/// timeout (`http->timeout` is only used when `evhttp_set_timeout` was called, http.c 4334-4336; rpc_server.rs never
+/// calls it; the 50 s HTTP_READ_TIMEOUT is for client connections). Observed on the evhttp build: after 55 s idle the
+/// connection is still open and serves the next request. Phase 1 correction of the inventory expectation (it said the
+/// server closes after 50 s). Waits out 55 s: stays in the normal suite (COORD ruling on R1).
+/// Source: regress_http.c `http_close_detection_test` (line 2370), `http_close_detection_delay_test` (2375). Inventory id C15.
 #[test]
 fn rw31d_c15_idle_keep_alive_is_closed_by_the_server() {
     let rpc = RpcSession::start(|_| {});
     let mut s = connect(rpc.port);
-    s.set_read_timeout(Some(Duration::from_secs(75))).unwrap();
     s.write_all(&g2_req_no_conn("OPTIONS", "/transmission/rpc", &[], b""))
         .unwrap();
     let mut buf = Vec::new();
     let r = g2_read_response(&mut s, &mut buf, false);
     assert_eq!(r.status, 200, "{r:?}");
-    // the connection is now idle; the server closes it on its own
+    // the connection is now idle for longer than the 50 s a client-side evhttp connection would allow
+    s.set_read_timeout(Some(Duration::from_secs(55))).unwrap();
     let start = Instant::now();
-    g2_assert_closed(&mut s, &buf);
-    let waited = start.elapsed();
-    assert!(
-        waited < Duration::from_secs(70),
-        "closed only after {waited:?}"
-    );
+    let mut b = [0u8; 1];
+    match s.read(&mut b) {
+        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+        other => panic!(
+            "expected the idle connection to stay open, got {other:?} after {:?}",
+            start.elapsed()
+        ),
+    }
+    s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
+    s.write_all(&g2_req_no_conn("GET", "/transmission/rpc", &[], b""))
+        .unwrap();
+    let r = g2_read_response(&mut s, &mut buf, false);
+    assert_eq!(r.status, 409, "{r:?}");
 }

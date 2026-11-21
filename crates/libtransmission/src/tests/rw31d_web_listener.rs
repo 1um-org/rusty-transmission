@@ -11,6 +11,7 @@ use super::test_fixtures::Sandbox;
 use super::utils_test::EnvGuard;
 use crate::quark::*;
 use crate::session::*;
+use crate::torrent::tr_torrent;
 use crate::transmission::*;
 use crate::variant::*;
 use crate::*;
@@ -192,7 +193,18 @@ fn g5_set_rpc_enabled(rs: &RpcSession, on: bool) {
 }
 
 fn g5_have_ipv6_loopback() -> bool {
-    TcpListener::bind("[::1]:0").is_ok()
+    if TcpListener::bind("[::1]:0").is_err() {
+        return false;
+    }
+    // Phase 1 correction: libevent binds with AI_ADDRCONFIG (http.c make_addrinfo), and glibc then refuses "::1"
+    // ("getaddrinfo: address family for nodename not supported") unless a non-loopback IPv6 address is configured. In
+    // the Linux dev container there is only `lo`, so the old server cannot bind [::1] there: skip, as without IPv6.
+    match std::fs::read_to_string("/proc/net/if_inet6") {
+        Ok(t) => t
+            .lines()
+            .any(|l| !l.starts_with("00000000000000000000000000000001")),
+        Err(_) => true,
+    }
 }
 
 /// RFC 1123 date: `Mon, 16 Nov 2026 17:08:19 GMT`.
