@@ -388,7 +388,7 @@ fn strftime_checked(
 ) -> Option<Vec<u8>> {
     // SAFETY: `convert` writes only into `tm` and reports failure through its return value.
     let tm = unsafe {
-        let tt = t as libc::time_t;
+        let tt = libc::time_t::try_from(t).ok()?;
         let mut tm: libc::tm = std::mem::zeroed();
         if convert(&tt, &mut tm).is_null() {
             return None;
