@@ -30,10 +30,10 @@ extern crate libtransmission;
 
 #[cfg_attr(rustfmt, rustfmt::skip)]
 pub mod daemon;
-// RS-15: daemon_posix uses Linux-only facilities (epoll through mio, pthread_sigmask, fork); the reference build is Linux (D-014).
+// RS-15: daemon_posix uses Linux-only facilities (fork/setsid, pthread_sigmask and signal-mask semantics); the reference build is Linux (D-014).
 #[cfg(not(target_os = "linux"))]
 compile_error!(
-    "the daemon crate supports Linux only (daemon_posix needs epoll and POSIX signal masks)"
+    "the daemon crate supports Linux only (daemon_posix needs fork, setsid and Linux signal-mask semantics)"
 );
 #[cfg(target_os = "linux")]
 #[cfg_attr(rustfmt, rustfmt::skip)]

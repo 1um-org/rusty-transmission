@@ -12,6 +12,8 @@ Base 03ef3145. Files: crates/daemon/src/daemon.rs, lib.rs, bin/transmission-daem
 - `let else`, `for ... enumerate`, `parse_args` out-params: already `let else`/`Result` since RW-25; no site left in the daemon.
 - single C stdio helper, `SPEED_K_STR`/`MEM_M_STR`, numarg, create/show/edit/remote helpers, compareSecondField, test strengthening in utils tests, tr_getopt.rs:104: utils part, later cell.
 - Narrowing the crate-wide lint allows (lib.rs): would touch every RW-25 item; home RS-15 utils cell / RW-31f.
+- Double shim import at daemon_posix.rs:11-12 (`use libtransmission::shim;` + `use libtransmission::shim::*;`): kept; the glob does not bring in the module name `shim`, and the file uses `shim::B`, `shim::errno` etc. by path (removing the first line fails to compile, E0433).
+- Review 1 wording fix: the `compile_error!` message and its comment no longer claim epoll (fork/setsid and signal-mask semantics only).
 - Duplicate `use crate::*`, `use libc;`, commented `chdir`: no longer present.
 
 ## Tests

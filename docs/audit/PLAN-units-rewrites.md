@@ -162,6 +162,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `session.rs:4399-7917, 5553-5609, 6870-7177`; callers rpcimpl, daemon, utils, tests.
 - Medium (many call sites, compiler-checked; re-entrant callers keep raw receivers until RW-19) · GRPC, GL, session_test, settings_test · BUG-55a, UNS-18 · n · sonnet · L
 - Status (A63, D-6930, D-6931): done (partial by design): 85 safe / 34 raw with homes; owned init + channel; toggles deduped; SESSION-B13 and timer_maker homed per D-6931.
+- Adds (C87, UNS-19 review 1): the daemon's `on_rpc_callback` StopHandle deref (daemon.rs:640-643) belongs here: `tr_sessionSetRPCCallback` takes `tr_rpc_func` + `*mut c_void` user data, so the RPC callback becomes an owned closure. Also `SessionRef::close` (`unsafe fn`, daemon.rs:89) goes away once `tr_sessionClose` consumes an owning handle.
 
 ### RW-18 `setSettings__2` (session rewrite 2)
 - Design: `let old = mem::replace(&mut self.settings_, new)`, then `apply_*(&mut self, &old, force) -> Vec<Deferred>` steps (log/dirs, bandwidth, listeners with BUG-14 order, udp, lpd/dht/utp, port forwarding), deferred re-entrant calls run after borrows end; one v4/v6 bind helper.
@@ -279,6 +280,7 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - What: session thread runs `mio::Poll` directly; cross-thread work via std `mpsc` + `mio::Waker` (replaces `event_active`, `session_thread.rs:533`); delete evthread lock callbacks, `shim::Mutex::lock_raw/unlock_raw`, `RecursiveRawGuard` raw parts (`shim/conc.rs:69-91, 296-334, 823-831`); remove `tr-libevent-sys` (no oracle needed: behaviour is gated by GS/GRPC).
 - Where: `session_thread.rs`, `shim/conc.rs`, `Cargo.toml` files, `crates/tr-libevent-sys`.
 - High · full G-set: G0, GS (all + u7), GRPC, GW, GPe, GL, GK, GA, GDC NO_CACHE · RW-31c, RW-31d, RW-31e · n · sonnet · L
+- Status (C87, UNS-19 review 1): daemon sites not in "Where" and still to do here: `crates/daemon/src/daemon.rs` event_base_new/dispatch/free (122, 130, 137), event_del/free (148-149), `periodic_update_cb` deref (636), event_new/add (888, 897); `crates/daemon/src/daemon_posix.rs` event_del/free (135-136), event_new/add on the mio poll-fd event (184, 189). The daemon base runs on libevent until this unit.
 
 ### RW-02b `values.rs`, rest of RW-02 (D-636)
 - Design: the part of RW-02 not done in C14 (D-2002): `#[repr(u8)]` unit enums, a distinct `StorageUnits` type, a single type parameter `Value<U>`, `to_string() -> String`; `values_test` uses of the inherent `to_string(buf)` adapted with the same assertions; `tools/difftest/src/bin/difftest-lib.rs` call sites adapted.
