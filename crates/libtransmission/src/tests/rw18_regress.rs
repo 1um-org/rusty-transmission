@@ -1364,12 +1364,14 @@ fn rw19b_session_set_alt_schedule_order() {
         m.insert_or_assign(TR_KEY_alt_speed_enabled, false);
     });
     let sp = fx.session as usize;
-    let np = Box::leak(Box::new(next)) as *const tr_variant as usize;
-    // SAFETY: the live session, on its thread (setSettings' contract); `next` is leaked, so it outlives the closure
+    let np = Box::into_raw(Box::new(next)) as usize;
+    // SAFETY: the live session, on its thread (setSettings' contract); `next` is boxed and freed only by the closure,
+    // after setSettings (which borrows it), so it outlives the call even if the wait below times out
     let got = rw19_on_session(fx.session, move || unsafe {
         let s = sp as *mut tr_session;
         rw19b_alt_install(s, rec);
         tr_session::setSettings(s, &*(np as *const tr_variant), false);
+        drop(Box::from_raw(np as *mut tr_variant));
         let snap = rw19b_snapshot(rec);
         rw19b_alt_remove(s);
         snap
