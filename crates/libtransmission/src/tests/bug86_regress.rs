@@ -442,7 +442,7 @@ TEST_F!(
             let req = format!(
                 r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"files_unwanted":[0],"peer_limit":7,"sequential_download":true,"priority_high":[1]}},"id":1}}"#
             );
-            let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = Default::default();
+            let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
             let out2 = out.clone();
             tr_rpc_request_exec__2(
                 session as *mut tr_session,
@@ -450,13 +450,13 @@ TEST_F!(
                 Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
                     let mut serde_tmp = tr_variant_serde::json();
                     let serde = serde_tmp.inplace();
-                    *out2.borrow_mut() = serde.to_string(&resp);
+                    *out2.lock().unwrap() = serde.to_string(&resp);
                 })),
             );
             // SAFETY: as above
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
-            let text = String::from_utf8_lossy(&out.borrow()).to_string();
+            let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
             (
                 text.contains("\"result\"") && !text.contains("\"error\""),
                 text,
@@ -491,7 +491,7 @@ TEST_F!(
             let req = format!(
                 r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id},{id}],"files_unwanted":[0]}},"id":1}}"#
             );
-            let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = Default::default();
+            let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
             let out2 = out.clone();
             tr_rpc_request_exec__2(
                 session as *mut tr_session,
@@ -499,13 +499,13 @@ TEST_F!(
                 Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
                     let mut serde_tmp = tr_variant_serde::json();
                     let serde = serde_tmp.inplace();
-                    *out2.borrow_mut() = serde.to_string(&resp);
+                    *out2.lock().unwrap() = serde.to_string(&resp);
                 })),
             );
             // SAFETY: as above
             let sess = unsafe { sess_mut(session) };
             tr_sessionSetCompletenessCallback(sess, None, std::ptr::null_mut());
-            let text = String::from_utf8_lossy(&out.borrow()).to_string();
+            let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
             (
                 text.contains("\"result\"") && !text.contains("\"error\""),
                 text,
@@ -563,7 +563,7 @@ fn rpc_success(session: usize, req: String, cb_slot: Option<usize>) -> (bool, St
                 )
             };
         }
-        let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = Default::default();
+        let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
         let out2 = out.clone();
         tr_rpc_request_exec__2(
             session as *mut tr_session,
@@ -571,7 +571,7 @@ fn rpc_success(session: usize, req: String, cb_slot: Option<usize>) -> (bool, St
             Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
                 let mut serde_tmp = tr_variant_serde::json();
                 let serde = serde_tmp.inplace();
-                *out2.borrow_mut() = serde.to_string(&resp);
+                *out2.lock().unwrap() = serde.to_string(&resp);
             })),
         );
         if cb_slot.is_some() {
@@ -580,7 +580,7 @@ fn rpc_success(session: usize, req: String, cb_slot: Option<usize>) -> (bool, St
                 tr_sessionSetRPCCallback(session as *mut tr_session, None, std::ptr::null_mut())
             };
         }
-        let text = String::from_utf8_lossy(&out.borrow()).to_string();
+        let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
         (
             text.contains("\"result\"") && !text.contains("\"error\""),
             text,

@@ -41,12 +41,13 @@ use super::test_fixtures::*;
 // RS-06a: shared test helpers (rpc_test is a 1:1 port; the C++ lambdas that fill `response` are replaced by `exec_sync`).
 /// Runs one request and returns the response the callback received (the handlers reply synchronously for the requests used here).
 fn exec_sync(session: *mut tr_session, request: &mut tr_variant) -> tr_variant {
-    let response = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+    let response = std::sync::Arc::new(std::sync::Mutex::new(tr_variant::new()));
     let response_cb = response.clone();
     tr_rpc_request_exec(session, request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-        *response_cb.borrow_mut() = resp;
+        *response_cb.lock().unwrap() = resp;
     })));
-    response.take()
+    let resp = std::mem::take(&mut *response.lock().unwrap());
+    resp
 }
 /// Removes the torrent when it goes out of scope, so a failed ASSERT (an early return) does not leak it.
 struct RemoveTorrentGuard(*mut crate::torrent::tr_torrent);
@@ -121,12 +122,12 @@ let mut response = tr_variant::new();
 //|         session_,
 //|         Request,
 //|         [&response](tr_session* /*session*/, tr_variant&& resp) { response = std::move(resp); });
-let response_rc = std::rc::Rc::new(std::cell::RefCell::new(tr_variant::new()));
+let response_rc = std::sync::Arc::new(std::sync::Mutex::new(tr_variant::new()));
 let response_cb = response_rc.clone();
 tr_rpc_request_exec__2(this.session_, Request, Some(Box::new(move |_session: *mut tr_session, resp: tr_variant| {
-    *response_cb.borrow_mut() = resp;
+    *response_cb.lock().unwrap() = resp;
 })));
-response = response_rc.take();
+response = std::mem::take(&mut *response_rc.lock().unwrap());
 //|
 //|     auto const* const response_map = response.get_if<tr_variant::Map>();
 let response_map = response.get_if::<tr_variant__Map>();
@@ -1739,16 +1740,16 @@ fn blocklist_plain_body_is_passed_through() {
 // BUG-20 GR: drive the real onBlocklistFetched path with the gzip bomb; it must fail with "blocklist too large" and not replace the blocklist.
 TEST_F!(RpcTest, BlocklistGzipBombRejected, |this| {
     let bomb: &[u8] = include_bytes!("fixtures/blocklist_bomb_256mib_plus1.gz");
-    let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let out2 = out.clone();
     let data = Box::new(tr_rpc_idle_data {
         id: tr_variant::default(),
-        session: this.session_,
+        session: crate::session::SessionPtr::new(this.session_),
         args_out: tr_variant__Map::new(),
         callback: Box::new(move |_s: *mut tr_session, mut resp: tr_variant| {
             let mut serde_tmp = tr_variant_serde::json();
             let serde = serde_tmp.inplace();
-            *out2.borrow_mut() = serde.to_string(&resp);
+            *out2.lock().unwrap() = serde.to_string(&resp);
         }),
         is_jsonrpc: false,
     });
@@ -1756,7 +1757,7 @@ TEST_F!(RpcTest, BlocklistGzipBombRejected, |this| {
     resp.status = 200;
     resp.body = bomb.to_vec();
     onBlocklistFetched_owned(data, &resp);
-    let text = String::from_utf8_lossy(&out.borrow()).to_string();
+    let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
     assert!(text.contains("blocklist too large"), "response: {}", text);
     assert!(!text.contains("blocklist_size")  && !text.contains("blocklist-size"), "response: {}", text);
 });
@@ -1765,14 +1766,14 @@ TEST_F!(RpcTest, BlocklistGzipBombRejected, |this| {
 // Not translated from upstream. Each table row sends -1, 2^16, 2^32+k, i64::MAX (plus a few mode and wrap values) and
 // asserts INVALID_PARAMS naming the key, and an unchanged getter value.
 fn bug19_exec(session: *mut tr_session, request: &str) -> (i64, String, String) {
-    let out: std::rc::Rc<std::cell::RefCell<Vec<u8>>> = Default::default();
+    let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
     let out2 = out.clone();
     tr_rpc_request_exec__2(session, request.as_bytes(), Some(Box::new(move |_s: *mut tr_session, mut resp: tr_variant| {
         let mut serde_tmp = tr_variant_serde::json();
         let serde = serde_tmp.inplace();
-        *out2.borrow_mut() = serde.to_string(&resp);
+        *out2.lock().unwrap() = serde.to_string(&resp);
     })));
-    let text = String::from_utf8_lossy(&out.borrow()).to_string();
+    let text = String::from_utf8_lossy(&out.lock().unwrap()).to_string();
     let mut serde_tmp = tr_variant_serde::json();
     let serde = serde_tmp.inplace();
     let mut parsed = serde.parse(text.as_bytes()).expect("response is JSON");
@@ -2085,7 +2086,7 @@ TEST_F!(RpcTest, Uns18GoldenSessionSetGet, |this| {
 });
 
 TEST_F!(RpcTest, Uns18GoldenBatch, |this| {
-    let out: std::rc::Rc<std::cell::RefCell<Vec<Vec<u8>>>> = Default::default();
+    let out: std::sync::Arc<std::sync::Mutex<Vec<Vec<u8>>>> = Default::default();
     let out2 = out.clone();
     let mut serde_tmp = tr_variant_serde::json();
     let serde = serde_tmp.inplace();
@@ -2095,9 +2096,9 @@ TEST_F!(RpcTest, Uns18GoldenBatch, |this| {
     tr_rpc_request_exec(this.session_, &mut request, Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
         let mut serde_tmp = tr_variant_serde::json();
         let serde = serde_tmp.inplace();
-        out2.borrow_mut().push(serde.to_string(&resp));
+        out2.lock().unwrap().push(serde.to_string(&resp));
     })));
-    let calls = out.borrow();
+    let calls = out.lock().unwrap();
     assert_eq!(calls.len(), 1, "the batch callback runs exactly once");
     assert_eq!(String::from_utf8_lossy(&calls[0]), "[\n    {\n        \"id\": 1,\n        \"jsonrpc\": \"2.0\",\n        \"result\": {\n            \"alt_speed_down\": 50\n        }\n    },\n    {\n        \"error\": {\n            \"code\": -32601,\n            \"message\": \"Method not found\"\n        },\n        \"id\": \"x\",\n        \"jsonrpc\": \"2.0\"\n    },\n    {\n        \"id\": 4,\n        \"jsonrpc\": \"2.0\",\n        \"result\": {\n            \"alt_speed_down\": 55\n        }\n    }\n]");
 });

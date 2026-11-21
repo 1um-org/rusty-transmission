@@ -16,7 +16,7 @@ use crate::TEST_F;
 pub type Rs07bTrackerStatsTest = SessionTest;
 
 fn exec(session: *mut tr_session, request: &str) -> String {
-    let out: std::rc::Rc<std::cell::RefCell<Option<Vec<u8>>>> = Default::default();
+    let out: std::sync::Arc<std::sync::Mutex<Option<Vec<u8>>>> = Default::default();
     let out2 = out.clone();
     tr_rpc_request_exec__2(
         session,
@@ -24,11 +24,12 @@ fn exec(session: *mut tr_session, request: &str) -> String {
         Some(Box::new(move |_s: *mut tr_session, resp: tr_variant| {
             let mut serde_tmp = tr_variant_serde::json();
             let serde = serde_tmp.inplace().compact();
-            *out2.borrow_mut() = Some(serde.to_string(&resp));
+            *out2.lock().unwrap() = Some(serde.to_string(&resp));
         })),
     );
     let text = out
-        .borrow()
+        .lock()
+        .unwrap()
         .as_ref()
         .map(|v| String::from_utf8_lossy(v).to_string());
     text.unwrap_or_default()

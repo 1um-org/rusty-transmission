@@ -31,7 +31,7 @@ pub const CORRUPT_TORRENT: Code = Code(HTTP_ERROR.0 + 1);
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
 pub struct Code(pub i16);
 }
-pub type tr_rpc_response_func = Box<dyn FnMut(*mut tr_session, tr_variant)>;
+pub type tr_rpc_response_func = Box<dyn FnMut(*mut tr_session, tr_variant) + Send>;
 //@ rewritten-from: libtransmission/rpcimpl.cc
 // Rewrite RW-22 (docs/audit/PLAN-units-rewrites.md, D-8420): handler layer. Sync handlers return `Result<Map, RpcError>`,
 // async handlers own their `Pending` reply, numeric arguments go through `arg::<T>`, torrent-set parses into
@@ -205,7 +205,7 @@ pub type RpcResult = Result<tr_variant__Map, RpcError>;
 // [deviation: rpcimpl.101]
 pub(crate) struct Pending { // [deviation: rpcimpl.256] pub(crate) so the BUG-20 GR test can drive onBlocklistFetched
     pub id: tr_variant,
-    pub session: *mut tr_session,
+    pub session: SessionPtr,
     pub args_out: tr_variant__Map,
     pub callback: tr_rpc_response_func,
     pub is_jsonrpc: bool,
@@ -247,10 +247,10 @@ fn tr_rpc_idle_done(data: Box<Pending>, code: Error::Code, errmsg: &[u8]) {
         if !data.is_jsonrpc {
             crate::api_compat::convert(&mut response, crate::api_compat::Style::Tr4);
         }
-        (data.callback)(data.session, response);
+        (data.callback)(data.session.get(), response);
     } else {
         // notification
-        (data.callback)(data.session, tr_variant::default());
+        (data.callback)(data.session.get(), tr_variant::default());
     }
 }
 // [deviation: rpcimpl.503] BUG-19 (A05-B3, X-DEBUG-ASSERTS): upstream narrows every numeric RPC argument with a cast
@@ -1279,13 +1279,13 @@ fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_d
     let newname = args_in.value_if::<&[u8]>(TR_KEY_name).unwrap_or(&[]);
     // UNS-07: the reply travels in the closure, in a ManuallyDrop: when the torrent is gone before the session-thread task runs
     // the callback never fires and the reply is leaked, as when it was a raw Box::into_raw pointer (no behaviour change)
-    // UNS-07b: the callback must be `+ Send`; the reply (`Pending`, with its non-Send session pointer and closures) moves to the session thread inside it
-    // SAFETY: `Pending` is !Send only through its raw session pointer and its response callback. It is moved whole into this closure (no part of it stays on the calling thread) and is used only by the callback, which `rename_path` runs at most once on the session thread, where `tr_rpc_request_exec` delivers async replies (as for torrent-add and port-test). A closure dropped unrun (torrent gone) drops nothing of it: the `ManuallyDrop` leaks it, as at base.
-    let mut pending = Some(unsafe { shim::AssertSend::new(std::mem::ManuallyDrop::new(idle_data)) });
+    // UNS-07b/RW-31d-U: the callback is `+ Send` and `Pending` is `Send` (session is a `SessionPtr`, the callback is `+ Send`), so no `AssertSend` is needed (D-10301 (C)).
+    // The `ManuallyDrop` leak is kept (recorded): a closure dropped unrun (torrent gone) drops nothing of the reply, as at base.
+    let mut pending = Some(std::mem::ManuallyDrop::new(idle_data));
     let callback: tr_torrent_rename_done_func = Some(Box::new(
         move |tor: *mut tr_torrent, old_path: *const c_char, new_name: *const c_char, error: i32| {
             if let Some(p) = pending.take() {
-                torrentRenamePathDone(tor, old_path, new_name, error, std::mem::ManuallyDrop::into_inner(p.into_inner()))
+                torrentRenamePathDone(tor, old_path, new_name, error, std::mem::ManuallyDrop::into_inner(p))
             }
         },
     ));
@@ -1353,7 +1353,7 @@ pub(crate) fn onBlocklistFetched_owned(data: Box<Pending>, web_response: &tr_web
     let status = web_response.status;
     let body = &web_response.body;
     let mut data = data;
-    let session = data.session;
+    let session = data.session.get();
     if status != 200 {
         // we failed to download the blocklist...
         // [deviation: rpcimpl.251] fmt::format(fmt::runtime(_("…")), named args) becomes bformat! with positional args; `_()` is the identity and the literal is passed directly
@@ -1430,7 +1430,7 @@ fn add_torrent_impl(data: Box<Pending>, ctor: &mut tr_ctor) {
         return;
     }
     // SAFETY: session is the live session of this RPC call (as upstream's `session->`)
-    unsafe { tr_session::rpcNotify(data.session, TR_RPC_TORRENT_ADDED, tor) };
+    unsafe { tr_session::rpcNotify(data.session.get(), TR_RPC_TORRENT_ADDED, tor) };
     data.args_out.try_emplace(
         TR_KEY_torrent_added,
         make_torrent_info(torrent_ref(tor), TrFormat::Object, &Fields),
@@ -1445,6 +1445,9 @@ impl add_torrent_idle_data {
     pub fn new(data_in: Box<Pending>, ctor_in: tr_ctor) -> Self {
         Self { data: data_in, ctor: ctor_in }
     }
+}
+fn onMetadataFetched_send(data: shim::AssertSend<add_torrent_idle_data>, web_response: &tr_web__FetchResponse) {
+    onMetadataFetched(data.into_inner(), web_response)
 }
 fn onMetadataFetched(data: add_torrent_idle_data, web_response: &tr_web__FetchResponse) {
     let status = web_response.status;
@@ -1601,7 +1604,11 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Bo
         let d = add_torrent_idle_data::new(idle_data, ctor);
         let mut options = tr_web__FetchOptions::with_closure(
             filename,
-            owned_done(d, onMetadataFetched),
+            owned_done(
+                // SAFETY: `tr_ctor` is not `Send` (`session_: *mut tr_session`, verify callback). The state is touched and dropped only by `onMetadataFetched_send`, on the session thread; a closure dropped unrun leaks it via `LeakUnrun`, so nothing of it is ever dropped or used on another thread.
+                unsafe { shim::AssertSend::new(d) },
+                onMetadataFetched_send,
+            ),
             tr_web__FetchOptions::DefaultTimeoutSecs,
         );
         options.cookies = Some(cookies.to_vec());
@@ -2237,12 +2244,12 @@ static sync_handlers: std::sync::LazyLock<BTreeMap<tr_quark, (SyncHandler, bool)
 });
 /// Wraps a done function that consumes an owned `state`: the fetch closure owns it, so no `void*` round trip. The
 /// web layer calls `done_func` at most once; `done` consumes the state. A request dropped unrun leaks it (as the base).
-fn owned_done<T: 'static>(state: T, done: fn(T, &tr_web__FetchResponse)) -> tr_web__FetchDoneFunc {
-    // SAFETY: the state (non-Send callbacks, raw session pointer) is touched and dropped only by `done`, on the session thread; a closure dropped unrun (web shutdown, torn-down job queue) leaks it via `LeakUnrun`, so nothing of it is ever dropped or used on another thread, as at base where the raw user data was never freed
-    let mut state = crate::web::LeakUnrun::new(unsafe { shim::AssertSend::new(state) });
+fn owned_done<T: Send + 'static>(state: T, done: fn(T, &tr_web__FetchResponse)) -> tr_web__FetchDoneFunc {
+    // `state` is `Send`; a closure dropped unrun (web shutdown, torn-down job queue) leaks it via `LeakUnrun`, as at base where the raw user data was never freed
+    let mut state = crate::web::LeakUnrun::new(state);
     tr_web__FetchOptions::send_done(move |r: &tr_web__FetchResponse| {
         if let Some(s) = state.take() {
-            done(s.into_inner(), r);
+            done(s, r);
         }
     })
 }
@@ -2289,8 +2296,8 @@ params = Some(&empty_params);
 let method_name = map.unwrap().value_if::<&[u8]>(TR_KEY_method).unwrap_or(sv!(""));
 let method_key = tr_quark_new(method_name);
 // [deviation: rpcimpl.402]
-    let mut data: Box<Pending> = Box::new(tr_rpc_idle_data { id: tr_variant::default(), session: std::ptr::null_mut(), args_out: tr_variant__Map::new(), callback: Box::new(noop_response_callback), is_jsonrpc: false });
-data.session = session;
+    let mut data: Box<Pending> = Box::new(tr_rpc_idle_data { id: tr_variant::default(), session: SessionPtr::new(std::ptr::null_mut()), args_out: tr_variant__Map::new(), callback: Box::new(noop_response_callback), is_jsonrpc: false });
+data.session = SessionPtr::new(session);
 data.is_jsonrpc = is_jsonrpc;
 data.callback = callback.unwrap();
 let iter = map.unwrap().find__2(TR_KEY_id); if iter != map.unwrap().end__2() {
@@ -2335,20 +2342,20 @@ let n_requests = requests.len();
 // [deviation: rpcimpl.502]
 // [p6-fix: UB-rpc-401] an empty batch has no request to trigger the callback; answer it once with Invalid Request (JSON-RPC 2.0)
 if n_requests == 0 { let mut callback = callback; (callback.as_mut().unwrap())(session, tr_variant::new__2(build_response(Error::INVALID_REQUEST, tr_variant::new__2(shim::nullptr_t), Error__2::build_data(sv!("batch must not be empty"), tr_variant__Map::new()), true))); return; } // [p6-fix: UB-rpc-401]
-let responses = std::rc::Rc::new(std::cell::RefCell::new((0..n_requests).map(|_| tr_variant::default()).collect::<tr_variant__Vector>()));
-let n_responses = std::rc::Rc::new(std::cell::Cell::new(0usize));
-let cb = std::rc::Rc::new(std::cell::RefCell::new(callback));
+let responses = std::sync::Arc::new(std::sync::Mutex::new((0..n_requests).map(|_| tr_variant::default()).collect::<tr_variant__Vector>()));
+let n_responses = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+let cb = std::sync::Arc::new(std::sync::Mutex::new(callback));
 for i in 0..n_requests {
         let responses_c = responses.clone();
         let n_responses_c = n_responses.clone();
         let cb_c = cb.clone();
 tr_rpc_request_exec_impl(session, &mut requests[i], Some(Box::new(move |s: *mut tr_session, response: tr_variant| {
-                responses_c.borrow_mut()[i] = response;
-n_responses_c.set(n_responses_c.get() + 1); if n_responses_c.get() >= n_requests {
-let mut responses_v = responses_c.borrow_mut(); responses_v.retain(|r| r.has_value());
+                responses_c.lock().unwrap()[i] = response;
+if n_responses_c.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1 >= n_requests {
+let mut responses_v = responses_c.lock().unwrap(); responses_v.retain(|r| r.has_value());
 let v = if !responses_v.is_empty() { tr_variant::new__2(std::mem::take(&mut *responses_v)) } else { tr_variant::default() };
-                    drop(responses_v); // the borrow ends before the final callback runs
-                    (cb_c.borrow_mut().as_mut().unwrap())(s, v);
+                    drop(responses_v); // the lock is released before the final callback runs
+                    (cb_c.lock().unwrap().as_mut().unwrap())(s, v);
 }
 }))
 , true);
