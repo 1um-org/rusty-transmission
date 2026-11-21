@@ -661,8 +661,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
         scrape_url.append(&delimiter);
         scrape_url.append__2(b"info_hash=");
 //|         tr_urlPercentEncode(std::back_inserter(scrape_url), metainfo.info_hash());
-        // SAFETY: scrape_url is a live local String; the back inserter only appends to it for the duration of the call.
-        unsafe { tr_urlPercentEncode__2(shim::back_inserter(&mut scrape_url), metainfo.base.info_hash()) };
+        tr_urlPercentEncode__2(&mut scrape_url, metainfo.base.info_hash());
 // [deviation: show.169] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
 //|         fmt::print("{:s} ... ", scrape_url);
         bprint!("{} ... ", shim::B(scrape_url.sv()));

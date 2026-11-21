@@ -371,12 +371,13 @@ pub fn announce_url_new(url: &mut tr_urlbuf, session: &tr_session, req: &tr_anno
 //|     url.clear();
 url.clear();
 //|     auto out = std::back_inserter(url);
-let mut out = shim::back_inserter(url);
+// [deviation: announcer_http.600]
+let out: &mut tr_urlbuf = url;
 //|
 //|     auto escaped_info_hash = tr_urlbuf{};
 let mut escaped_info_hash = tr_urlbuf::new();
 //|     tr_urlPercentEncode(std::back_inserter(escaped_info_hash), req.info_hash);
-url_percent_encode_digest(&mut escaped_info_hash, &req.info_hash);
+tr_urlPercentEncode__2(&mut escaped_info_hash, &req.info_hash);
 //|
 //|     fmt::format_to(
 //|         out,
@@ -403,7 +404,7 @@ url_percent_encode_digest(&mut escaped_info_hash, &req.info_hash);
 //|         fmt::arg("key", req.key));
 let sep: u8 = if tr_strv_contains(req.announce_url.sv(), b'?') { b'&' } else { b'?' };
 // [deviation: announcer_http.106]
-out = copy_to_strbuf(
+out.append__2(
         &bformat!(
             "{}{}info_hash={}&peer_id={}&port={}&uploaded={}&downloaded={}&left={}&numwant={}&key={:08X}&compact=1&supportcrypto=1",
             B(req.announce_url.sv()),
@@ -417,7 +418,6 @@ out = copy_to_strbuf(
             req.numwant,
             req.key
         ),
-        out,
     );
 //|
 //|     if (session->encryptionMode() == TR_ENCRYPTION_REQUIRED)
@@ -425,7 +425,7 @@ out = copy_to_strbuf(
     if session.encryptionMode() == TR_ENCRYPTION_REQUIRED {
 //|         fmt::format_to(out, "&requirecrypto=1");
         // [deviation: announcer_http.107]
-        out = copy_to_strbuf(&bformat!("&requirecrypto=1"), out);
+        out.append__2(&bformat!("&requirecrypto=1"));
 //|     }
     }
 //|
@@ -434,7 +434,7 @@ out = copy_to_strbuf(
     if req.corrupt != 0 {
 //|         fmt::format_to(out, "&corrupt={}", req.corrupt);
         // [deviation: announcer_http.108]
-        out = copy_to_strbuf(&bformat!("&corrupt={}", req.corrupt), out);
+        out.append__2(&bformat!("&corrupt={}", req.corrupt));
 //|     }
     }
 //|
@@ -445,7 +445,7 @@ out = copy_to_strbuf(
     if !str.is_empty() {
 //|         fmt::format_to(out, "&event={}", str);
         // [deviation: announcer_http.109]
-        out = copy_to_strbuf(&bformat!("&event={}", B(str)), out);
+        out.append__2(&bformat!("&event={}", B(str)));
 //|     }
 } }
 //|
@@ -454,7 +454,7 @@ out = copy_to_strbuf(
     if !req.tracker_id.is_empty() {
 //|         fmt::format_to(out, "&trackerid={}", req.tracker_id);
         // [deviation: announcer_http.110]
-        out = copy_to_strbuf(&bformat!("&trackerid={}", B(&req.tracker_id)), out);
+        out.append__2(&bformat!("&trackerid={}", B(&req.tracker_id)));
 //|     }
     }
 //|
@@ -469,12 +469,12 @@ out = copy_to_strbuf(
         let display_name = ipv4_addr.as_ref().unwrap().display_name(&mut buf);
 //|         fmt::format_to(out, "&ipv4=");
         // [deviation: announcer_http.111]
-        out = copy_to_strbuf(&bformat!("&ipv4="), out);
+        out.append__2(&bformat!("&ipv4="));
 //|         tr_urlPercentEncode(out, display_name);
         let mut encoded = tr_urlbuf::new();
         // [deviation: announcer_http.113]
-        url_percent_encode(&mut encoded, display_name, true);
-        out = copy_to_strbuf(encoded.sv(), out);
+        tr_urlPercentEncode(&mut encoded, display_name, true);
+        out.append__2(&encoded.sv());
 //|     }
 } }
 //|
@@ -489,12 +489,12 @@ out = copy_to_strbuf(
         let display_name = ipv6_addr.as_ref().unwrap().display_name(&mut buf);
 //|         fmt::format_to(out, "&ipv6=");
         // [deviation: announcer_http.112]
-        out = copy_to_strbuf(&bformat!("&ipv6="), out);
+        out.append__2(&bformat!("&ipv6="));
 //|         tr_urlPercentEncode(out, display_name);
         let mut encoded = tr_urlbuf::new();
         // [deviation: announcer_http.114]
-        url_percent_encode(&mut encoded, display_name, true);
-        out = copy_to_strbuf(encoded.sv(), out);
+        tr_urlPercentEncode(&mut encoded, display_name, true);
+        out.append__2(&encoded.sv());
 //|     }
 } }
 //| }
@@ -1069,7 +1069,7 @@ pub fn scrape_url_new(scrape_url: &mut tr_pathbuf, req: &tr_scrape_request) {
 //|         scrape_url.append(delimiter, "info_hash=");
         scrape_url.append__4((delimiter, b"info_hash="));
 //|         tr_urlPercentEncode(std::back_inserter(scrape_url), req.info_hash[i]);
-        url_percent_encode_digest(&mut *scrape_url, hash);
+        tr_urlPercentEncode__2(&mut *scrape_url, hash);
 //|         delimiter = '&';
         delimiter = b'&';
 //|     }
@@ -1385,24 +1385,6 @@ impl<'a> benc::Handler<'a> for ScrapeHandler<'a> {
 fn response_str_to_sv(response_str: *const std::ffi::c_char) -> &'static [u8] {
     // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
     unsafe { cstr_to_sv(response_str) }
-}
-
-/// `fmt::format_to(out, ...)` / `std::copy` into a `std::back_inserter` of a tr_strbuf: appending to a tr_strbuf cannot fail.
-fn copy_to_strbuf<'a, const N: usize>(src: &[u8], out: BackInserter<'a, crate::tr_strbuf::tr_strbuf<u8, N>>) -> BackInserter<'a, crate::tr_strbuf::tr_strbuf<u8, N>> {
-    // SAFETY: OutputIt::put for a tr_strbuf back inserter just appends and has no preconditions.
-    unsafe { shim::copy(src, out) }
-}
-
-/// `tr_urlPercentEncode(std::back_inserter(out), input, escape_reserved)` for a tr_strbuf.
-fn url_percent_encode<const N: usize>(out: &mut crate::tr_strbuf::tr_strbuf<u8, N>, input: &[u8], escape_reserved: bool) {
-    // SAFETY: the inserter appends to a tr_strbuf, which cannot fail.
-    unsafe { tr_urlPercentEncode(shim::back_inserter(out), input, escape_reserved) };
-}
-
-/// `tr_urlPercentEncode(std::back_inserter(out), digest)` for a tr_strbuf.
-fn url_percent_encode_digest<const N: usize>(out: &mut crate::tr_strbuf::tr_strbuf<u8, N>, digest: &tr_sha1_digest_t) {
-    // SAFETY: the inserter appends to a tr_strbuf, which cannot fail.
-    unsafe { tr_urlPercentEncode__2(shim::back_inserter(out), digest) };
 }
 
 /// B65 RS-07 golden tests: the scrape URL derivation and the scrape/announce response parsers, pinned before the loop simplifications.

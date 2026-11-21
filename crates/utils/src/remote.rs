@@ -653,20 +653,8 @@ fn rpc_parse_list_str(str: &[u8]) -> tr_variant {
     if n_values == 1 {
         return tr_variant::new__2(values[0]);
     }
-    let mut num_vec: tr_variant__Vector = Vec::new();
-    num_vec.resize_with(n_values, tr_variant::new);
-    // [deviation: remote.650] shim::copy_n needs an OutputIt<i32>, and no shim iterator assigns an int into a tr_variant element (tr_variant::operator=(int)); this local output iterator does that assignment.
-    struct VariantOut(*mut tr_variant);
-    impl shim::OutputIt<i32> for VariantOut {
-        // SAFETY: this implements the unsafe trait method shim::OutputIt::put; its contract (self.0 valid for one write and advancing it stays within the same allocation) is the one the caller below guarantees.
-        unsafe fn put(&mut self, value: i32) {
-            // SAFETY: the caller of copy_n guarantees self.0 points at an initialised tr_variant inside the destination vector's allocation.
-            *self.0 = tr_variant::new__2(value);
-            self.0 = self.0.add(1);
-        }
-    }
-    // SAFETY: num_vec was resized to n_values just above, and copy_n writes exactly n_values elements, so every write stays inside its allocation.
-    unsafe { shim::copy_n(&values[..], n_values, VariantOut(num_vec.as_mut_ptr())) };
+    // [deviation: remote.650] std::copy_n of the ints into the n_values tr_variant elements (tr_variant::operator=(int)) is a collect of tr_variant::new__2 over the same values, in order.
+    let num_vec: tr_variant__Vector = values[..n_values].iter().map(|&value| tr_variant::new__2(value)).collect();
     return tr_variant::new__2(num_vec);
 }
 fn add_id_arg<'a>(params: &mut tr_variant__Map, mut id_str: &'a [u8], fallback: &'a [u8]) {

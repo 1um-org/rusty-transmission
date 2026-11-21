@@ -446,8 +446,7 @@ impl tr_magnet_metainfo {
 //|         buf += "&dn="sv;
             buf.operator_add_assign(&sv!("&dn="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), name_);
-            // SAFETY: the back-insert iterator only appends to buf, which this call holds exclusively.
-            unsafe { tr_urlPercentEncode(shim::back_inserter(&mut buf), &self.name_, true) };
+            tr_urlPercentEncode(&mut buf, &self.name_, true);
 //|     }
         }
 //|
@@ -457,8 +456,7 @@ impl tr_magnet_metainfo {
 //|         buf += "&tr="sv;
             buf.operator_add_assign(&sv!("&tr="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), tracker.announce.sv());
-            // SAFETY: the back-insert iterator only appends to buf, which this call holds exclusively.
-            unsafe { tr_urlPercentEncode(shim::back_inserter(&mut buf), tracker.announce.sv(), true) };
+            tr_urlPercentEncode(&mut buf, tracker.announce.sv(), true);
 //|     }
         }
 //|
@@ -468,8 +466,7 @@ impl tr_magnet_metainfo {
 //|         buf += "&ws="sv;
             buf.operator_add_assign(&sv!("&ws="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), webseed);
-            // SAFETY: the back-insert iterator only appends to buf, which this call holds exclusively.
-            unsafe { tr_urlPercentEncode(shim::back_inserter(&mut buf), webseed, true) };
+            tr_urlPercentEncode(&mut buf, webseed, true);
 //|     }
         }
 //|

@@ -127,11 +127,33 @@ impl Default for tr_url_parsed_t {
 //| [[nodiscard]] std::string tr_urlTrackerLogName(std::string_view url);
 // [no-equivalent: declaration; definition in source section]
 //|
+// [gap: Rust-only] UNS-03: the back-insert iterators upstream passes to tr_urlPercentEncode (std::back_inserter of a
+// std::string or a tr_strbuf) become a safe append-only sink.
+pub trait UrlSink {
+    fn push_byte(&mut self, b: u8);
+    fn push_bytes(&mut self, s: &[u8]);
+}
+impl UrlSink for Vec<u8> {
+    fn push_byte(&mut self, b: u8) {
+        self.push(b);
+    }
+    fn push_bytes(&mut self, s: &[u8]) {
+        self.extend_from_slice(s);
+    }
+}
+impl<const N: usize> UrlSink for crate::tr_strbuf::tr_strbuf<u8, N> {
+    fn push_byte(&mut self, b: u8) {
+        self.append(&b);
+    }
+    fn push_bytes(&mut self, s: &[u8]) {
+        self.append__2(&s);
+    }
+}
 //| template<typename BackInsertIter>
 //| constexpr void tr_urlPercentEncode(BackInsertIter out, std::string_view input, bool escape_reserved = true)
 //| {
-// SAFETY: out must be valid for OutputIt::put (as upstream's back-insert iterator is); the caller guarantees it.
-pub unsafe fn tr_urlPercentEncode<BackInsertIter: shim::OutputIt<u8>>(mut out: BackInsertIter, input: &[u8], escape_reserved: bool) {
+// [deviation: web_utils.600]
+pub fn tr_urlPercentEncode<O: UrlSink + ?Sized>(out: &mut O, input: &[u8], escape_reserved: bool) {
 //|     auto constexpr IsUnreserved = [](unsigned char ch)
 //|     {
 let IsUnreserved = |ch: u8| -> bool {
@@ -161,7 +183,7 @@ for ch in input.iter().copied() {
 //|         {
 if IsUnreserved(ch) || (!escape_reserved && IsReserved(ch)) {
 //|             out = ch;
-out.put(ch);
+out.push_byte(ch);
 //|         }
 }
 //|         else
@@ -169,7 +191,7 @@ out.put(ch);
 else {
 //|             fmt::format_to(out, "%{:02X}", ch);
 // [deviation: web_utils.001]
-            out = shim::copy(&bformat!("%{:02X}", ch), out);
+            out.push_bytes(&bformat!("%{:02X}", ch));
 //|         }
 }
 //|     }
@@ -180,11 +202,10 @@ else {
 //| template<typename BackInsertIter>
 //| constexpr void tr_urlPercentEncode(BackInsertIter out, tr_sha1_digest_t const& digest)
 //| {
-// SAFETY: out must be valid for OutputIt::put, as for tr_urlPercentEncode; the caller guarantees it.
-pub unsafe fn tr_urlPercentEncode__2<BackInsertIter: shim::OutputIt<u8>>(out: BackInsertIter, digest: &tr_sha1_digest_t) {
+// [deviation: web_utils.600]
+pub fn tr_urlPercentEncode__2<O: UrlSink + ?Sized>(out: &mut O, digest: &tr_sha1_digest_t) {
 //|     tr_urlPercentEncode(out, std::string_view{ reinterpret_cast<char const*>(digest.data()), std::size(digest) });
-    // SAFETY: forwarded from this function's contract (out is valid for OutputIt::put).
-    unsafe { tr_urlPercentEncode(out, &digest[..], true) };
+    tr_urlPercentEncode(out, &digest[..], true);
 //| }
 }
 //|
@@ -3602,11 +3623,8 @@ pub(crate) fn psl_ace(rule: &str) -> String {
 pub(crate) fn uns03_percent_encode(input: &[u8], escape_reserved: bool) -> (Vec<u8>, Vec<u8>) {
     let mut v: Vec<u8> = Vec::new();
     let mut u = tr_urlbuf::new();
-    // SAFETY: both back inserters append to a local buffer this call holds exclusively.
-    unsafe {
-        tr_urlPercentEncode(shim::back_inserter(&mut v), input, escape_reserved);
-        tr_urlPercentEncode(shim::back_inserter(&mut u), input, escape_reserved);
-    }
+    tr_urlPercentEncode(&mut v, input, escape_reserved);
+    tr_urlPercentEncode(&mut u, input, escape_reserved);
     (v, u.sv().to_vec())
 }
 /// UNS-03 test seam: tr_urlPercentEncode(out, digest) into a Vec<u8> and into a tr_urlbuf.
@@ -3614,11 +3632,8 @@ pub(crate) fn uns03_percent_encode(input: &[u8], escape_reserved: bool) -> (Vec<
 pub(crate) fn uns03_percent_encode_digest(digest: &tr_sha1_digest_t) -> (Vec<u8>, Vec<u8>) {
     let mut v: Vec<u8> = Vec::new();
     let mut u = tr_urlbuf::new();
-    // SAFETY: both back inserters append to a local buffer this call holds exclusively.
-    unsafe {
-        tr_urlPercentEncode__2(shim::back_inserter(&mut v), digest);
-        tr_urlPercentEncode__2(shim::back_inserter(&mut u), digest);
-    }
+    tr_urlPercentEncode__2(&mut v, digest);
+    tr_urlPercentEncode__2(&mut u, digest);
     (v, u.sv().to_vec())
 }
 

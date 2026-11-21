@@ -21,3 +21,8 @@ modules, the only code that follows the output API): `web_utils::uns03_percent_e
   lines :982-986, :998-1002, :1023-1027, :1039-1043, :1055-1059, :1071-1075; argument values unchanged). Reason: the API takes a slice; the 4-byte view is
   re-derived from `base` per call so the `base.add(i).write`, `view()` and `base.wrapping_add(k) == result.out` lines and every
   {fmt} input and expected value stay unchanged.
+
+## S2 (percent-encode and output iterators outside A88 files)
+No existing test line changed. The cfg(test) seams follow the API: `web_utils::uns03_percent_encode*` call the safe
+`tr_urlPercentEncode*` with `&mut Vec<u8>` / `&mut tr_urlbuf` (their 2 unsafe blocks are gone), `webseed::uns03_make_url`
+passes `&mut url`. The golden modules are unchanged.

@@ -471,7 +471,7 @@ impl tr_webseed_impl {
         TR_ASSERT!(this_chunk > 0);
         let tag = tor.id();
         let mut url = tr_urlbuf::new();
-        makeUrl(&self.base_url, tor.file_subpath(file_index), shim::back_inserter(&mut url));
+        makeUrl(&self.base_url, tor.file_subpath(file_index), &mut url);
         self.core.limiter(|l| l.task_started());
         let (done_core, data_core) = (self.core.clone(), self.core.clone());
         let mut options = tr_web__FetchOptions::with_closure(
@@ -614,14 +614,11 @@ fn on_data_received(core: &Arc<Core>, key: TaskKey, n_bytes: usize) {
     core.limiter(|l| l.got_data());
 }
 
-fn makeUrl<OutputIt: shim::OutputIt<u8>>(base_url: &[u8], name: &[u8], out: OutputIt) {
+fn makeUrl(base_url: &[u8], name: &[u8], out: &mut tr_urlbuf) {
     // [deviation: webseed.004]
-    // SAFETY: out is a back-insert iterator over a live buffer, as upstream
-    unsafe {
-        let out = shim::copy(base_url, out);
-        if tr_strv_ends_with(base_url, sv!("/")) && !name.is_empty() {
-            tr_urlPercentEncode(out, name, false);
-        }
+    out.append__2(&base_url);
+    if tr_strv_ends_with(base_url, sv!("/")) && !name.is_empty() {
+        tr_urlPercentEncode(out, name, false);
     }
 }
 
@@ -824,7 +821,7 @@ mod rw10_slab_tests {
 #[cfg(test)]
 pub(crate) fn uns03_make_url(base_url: &[u8], name: &[u8]) -> Vec<u8> {
     let mut url = tr_urlbuf::new();
-    makeUrl(base_url, name, shim::back_inserter(&mut url));
+    makeUrl(base_url, name, &mut url);
     url.sv().to_vec()
 }
 
