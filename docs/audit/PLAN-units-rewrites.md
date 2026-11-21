@@ -283,6 +283,7 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - High (HTTP edge cases) · GRPC (incl. HTTP-level corpus), GW, GDC smoke · RW-31b, RW-23 · y · sonnet · L
 - Adds (D-19041): flush pending RPC replies before the RPC server is freed at session close (session_close reply lost in the window of DEV daemon.259, UB-daemon-001); its test is migrated first and passes on the evhttp build (D-697).
 - Adds (A92, D-19045): `tr_rpc_response_func` becomes `+ Send` (reaches rpc_server.rs), which removes the `AssertSend` left at the rpcimpl.rs torrentRenamePath caller by UNS-07b.
+- Status (C90, COORD 93): phase 1 done on branch C90-T: 157 black-box tests in `tests/rw31d_*.rs` (inventory `docs/audit/batches/C90/RW-31d-test-inventory.md`, notes `RW-31d-phase1-notes.md`) pass on the evhttp build except W22 (flush-before-free, UB-daemon-001), marked `cfg_attr(rw31d_evhttp, ignore)` with the cfg emitted by `crates/libtransmission/build.rs`; phase 2 removes only that emit line. BUG-90 fixed first. Design note r3 on branch C90-D (`docs/audit/batches/C90/RW-31d-design.md`, reviews 1 and 2); OWNER questions Q1, Q7, Q8, Q11, Q12 open.
 
 ### RW-31e daemon signals on `signal-hook-mio`
 - What: replace `signalfd`/`event_new` signal handling; event base guard goes.

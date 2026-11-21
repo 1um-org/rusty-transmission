@@ -573,3 +573,16 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - First step: re-read upstream and state what the caller should see (the torrent's local error, as for other write failures), then write the regression test (fails on the base, passes after).
 - Medium · GR, G0, GS, RW-19b cell tests · n · sonnet · S
 - Status: open (A92, D-19045); runs with RW-19b wave 2.
+
+### BUG-89 daemon startup race: RPC server answers before the session-close callback is set (D-19047)
+- What: `tr_sessionInit` starts the RPC server (`crates/libtransmission/src/session.rs` ~8331) before main calls `set_rpc_callback` (`crates/daemon/src/daemon.rs` ~827-828). A session-close request in that gap gets 200 (rpcNotify, `session.rs` ~2957, sees no callback) but never stops the daemon. `rpc_func_` is a plain field written on the main thread and read on the session thread (`session.rs` ~7637). Upstream has the same order (daemon.cc:888, 904): latent upstream bug, needs an UPSTREAM_BUGS row.
+- Where: `crates/libtransmission/src/session.rs`, `crates/daemon/src/daemon.rs`; found in the C87 gate (`ci-logs/hang-C87h-daemon-fail-parallel-1.log`); C87 got a test-only wait (commit 8be43501).
+- Fix: the callback is in place before the server can answer; `rpc_func_` is not a plain cross-thread field. Regression test sends session-close in the gap (fails before, passes after).
+- Owner: track C after C87 lands; session.rs line ranges go to the OWNER first (D-647).
+- Status: open.
+
+### BUG-90 BUG-21 escaped the fixed markup of the 409, 421 and web-UI-missing 404 bodies (OWNER ruling, C90)
+- What: BUG-21 (d1885d9b) escaped the whole fixed markup of the 409 and 421 bodies and of the web-UI-missing 404 page; only the inserted text is to be escaped.
+- Where: `crates/libtransmission/src/rpc_server.rs` (`simple_response_body`); tests `tests/bug90_regress.rs` (black-box, 5 tests); DEVIATIONS row rpc_server.261 corrected.
+- Fix: escape only the inserted text in `simple_response_body` (commits d192be41, f14e2602 on branch C90-T).
+- Status: done on C90-T, lands with C90.

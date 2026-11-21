@@ -187,3 +187,9 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Link: UB-peer_io-002.
 - Scheduled: with the test-wide units, not in cell B94.
 - Status: open.
+
+### HK-31 C87 daemon-loop failure "RPC server did not answer within 30 s" (OWNER D-19047)
+- What: pre-fix C87 daemon-loop failure "RPC server did not answer within 30 s" (`ci-logs/hang-C87g-daemon-fail-parallel-29.log` on branch C87g). Suspected cause: the test helper `free_port()` releases the port before the daemon binds it; another process takes it; the RPC bind retries at +5/+15/+30 s (`rpc_server.rs` ~1984-1988, 2244-2252, debug log only).
+- Where: `free_port()` test helper; `crates/libtransmission/src/rpc_server.rs`.
+- Task: prove the cause from the daemon's bind-retry log lines, then fix the test helper. Owner: track C, after or beside BUG-89.
+- Status: open.
