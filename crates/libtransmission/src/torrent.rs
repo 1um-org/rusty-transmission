@@ -1999,8 +1999,7 @@ let changed_ids = unsafe { (*self.session).torrent_queue().set_pos(self.id(), ne
 for changed_id in changed_ids.iter().copied() {
 //|             if (auto* const tor = session->torrents().get(changed_id))
 //|             {
-// SAFETY: self.session is the live session that owns this torrent, as upstream.
-{ let tor = unsafe { (*self.session).torrents().get(changed_id) }; if !tor.is_null() {
+{ let tor = self.session_ref().torrents__2().get(changed_id); if !tor.is_null() {
 //|                 tor->mark_changed();
                 if std::ptr::eq(tor as *const tr_torrent, self as *const tr_torrent) {
                     self.mark_changed();
@@ -2875,8 +2874,7 @@ impl tr_torrent {
     fn registration(&self) -> (*mut tr_session, tr_torrent_id_t, bool) {
         let session = self.session;
         let id = self.id();
-        // SAFETY: session is the live session of the torrent (null only for a torrent not yet in a session)
-        let registered = !session.is_null() && unsafe { (*session).torrents().get(id) } == self as *const tr_torrent as *mut tr_torrent;
+        let registered = !session.is_null() && self.session_ref().torrents__2().get(id) == self as *const tr_torrent as *mut tr_torrent;
         (session, id, registered)
     }
     /// True when a torrent that was registered before a client callback is no longer in the session's table.
@@ -3902,15 +3900,12 @@ fn callScriptIfEnabled(tor: &tr_torrent, r#type: TrScript) {
 // [no-equivalent: using-directive]
 //|
 //|     auto const* session = tor->session;
-let session = tor.session;
 //|
 //|     if (tr_sessionIsScriptEnabled(session, type))
 //|     {
-// SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-if unsafe { tr_sessionIsScriptEnabled(&*session, r#type) } {
+if tr_sessionIsScriptEnabled(tor.session_ref(), r#type) {
 //|         torrentCallScript(tor, session->script(type));
-// SAFETY: session is live, as upstream
-script_helpers::torrentCallScript(tor, unsafe { (*session).script(r#type) });
+script_helpers::torrentCallScript(tor, tor.session_ref().script(r#type));
 //|     }
 }
 //| }
@@ -4152,8 +4147,7 @@ pub fn torrentShouldQueue(tor: &tr_torrent) -> bool {
 let dir = tor.queue_direction();
 //|
 //|     return tor->session->count_queue_free_slots(dir) == 0;
-// SAFETY: tor and its session are live, as upstream
-return unsafe { (*(*tor).session).count_queue_free_slots(dir) } == 0;
+return tor.session_ref().count_queue_free_slots(dir) == 0;
 //| }
 }
 //|
@@ -4462,8 +4456,7 @@ tor.mark_changed();
 //|
 //|     if (!session->isClosing())
 //|     {
-// SAFETY: the torrent's session is live, as upstream
-if !unsafe { (*tor.session).isClosing() } {
+if !tor.session_ref().isClosing() {
 //|         tr_logAddInfoTor(this, _("Pausing torrent"));
 tr_logAddInfoTor!(tor, __!(b"Pausing torrent").to_vec());
 //|     }
@@ -4869,8 +4862,7 @@ impl tr_torrent {
 //|
 //|     if (tr_sessionIsIncompleteDirEnabled(session))
 //|     {
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        if unsafe { tr_sessionIsIncompleteDirEnabled(&*session) } {
+        if tr_sessionIsIncompleteDirEnabled(self.session_ref()) {
 //|         auto const& dir = ctor.incomplete_dir();
         let dir = ctor.incomplete_dir();
 //|         incomplete_dir_ = !std::empty(dir) ? dir : session->incompleteDir();
@@ -4881,8 +4873,7 @@ impl tr_torrent {
         }
 //|
 //|     bandwidth().set_parent(&session->top_bandwidth_);
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        self.bandwidth__2().set_parent_shared(Some(unsafe { &(*session).top_bandwidth_ }));
+        self.bandwidth__2().set_parent_shared(Some(&self.session_ref().top_bandwidth_));
 //|     bandwidth().set_priority(ctor.bandwidth_priority());
         self.bandwidth().set_priority(ctor.bandwidth_priority());
 //|     error().clear();
@@ -4909,12 +4900,10 @@ impl tr_torrent {
 //|     date_added_ = now_sec;
         self.date_added_ = now_sec;
 //|     set_sequential_download(session->sequential_download());
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        self.set_sequential_download(unsafe { (*session).sequential_download() });
+        self.set_sequential_download(self.session_ref().sequential_download());
         (lock, now_sec)
     }
     fn init_load_resume_(&mut self, ctor: &tr_ctor) -> Option<bool> {
-        let session = self.session;
 //|
 //|     tr_resume::fields_t loaded = {};
         let mut loaded: resume::fields_t = 0;
@@ -4933,8 +4922,7 @@ impl tr_torrent {
 //|         set_dirty(was_dirty);
         self.set_dirty(was_dirty);
 //|         tr_torrent_metainfo::migrate_file(session->torrentDir(), name(), info_hash_string(), ".torrent"sv);
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        tr_torrent_metainfo::migrate_file(unsafe { (*session).torrentDir() }, self.name(), self.info_hash_string().sv(), b".torrent");
+        tr_torrent_metainfo::migrate_file(self.session_ref().torrentDir(), self.name(), self.info_hash_string().sv(), b".torrent");
 //|     }
 //|
 //|     completeness_ = completion_.status();
@@ -4954,13 +4942,11 @@ impl tr_torrent {
 //|         use_speed_limit(TR_UP, false);
         self.use_speed_limit(TR_UP, false);
 //|         set_speed_limit(TR_UP, session->speed_limit(TR_UP));
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        self.set_speed_limit(TR_UP, unsafe { (*session).speed_limit(TR_UP) });
+        self.set_speed_limit(TR_UP, self.session_ref().speed_limit(TR_UP));
 //|         use_speed_limit(TR_DOWN, false);
         self.use_speed_limit(TR_DOWN, false);
 //|         set_speed_limit(TR_DOWN, session->speed_limit(TR_DOWN));
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        self.set_speed_limit(TR_DOWN, unsafe { (*session).speed_limit(TR_DOWN) });
+        self.set_speed_limit(TR_DOWN, self.session_ref().speed_limit(TR_DOWN));
 //|         tr_torrentUseSessionLimits(this, true);
         tr_torrentUseSessionLimits(self, true);
 //|     }
@@ -4972,8 +4958,7 @@ impl tr_torrent {
 //|         set_seed_ratio_mode(TR_RATIOLIMIT_GLOBAL);
         self.set_seed_ratio_mode(TR_RATIOLIMIT_GLOBAL);
 //|         set_seed_ratio(session->desiredRatio());
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        self.set_seed_ratio(unsafe { (*session).desiredRatio() });
+        self.set_seed_ratio(self.session_ref().desiredRatio());
 //|     }
         }
 //|
@@ -4983,9 +4968,8 @@ impl tr_torrent {
 //|         set_idle_limit_mode(TR_IDLELIMIT_GLOBAL);
         self.set_idle_limit_mode(TR_IDLELIMIT_GLOBAL);
 //|         set_idle_limit_minutes(session->idleLimitMinutes());
-        // SAFETY: session is the live session that owns this torrent, as upstream
         // [deviation: torrent.585] BUG-12 (A03-B8): a session value above 65535 is clamped, not wrapped (70000 became 4464)
-        self.set_idle_limit_minutes(u16::try_from(unsafe { (*session).idleLimitMinutes() }).unwrap_or(u16::MAX));
+        self.set_idle_limit_minutes(u16::try_from(self.session_ref().idleLimitMinutes()).unwrap_or(u16::MAX));
 //|     }
         }
 //|
@@ -5018,8 +5002,7 @@ impl tr_torrent {
 //|
 //|     // The copy lands in the config dir, so leave it to the session that holds the dir.
 //|     // is_new_torrent still stands. It describes the torrent, not what this session may write.
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        if is_new_torrent && unsafe { (*session).mayWriteConfigDir() } {
+        if is_new_torrent && self.session_ref().mayWriteConfigDir() {
 //|     if (is_new_torrent && session->mayWriteConfigDir())
 //|     {
         let mut error = tr_error::new();
@@ -5591,8 +5574,7 @@ pub fn stats(&self) -> tr_stat {
 // [deviation: torrent.351] the captureless `IsStalled` lambda becomes a nested fn with the same body (R4.16 form).
 fn IsStalled(tor: &tr_torrent, idle_secs: Option<usize>) -> bool {
 //|         return tor->session->queueStalledEnabled() && idle_secs > tor->session->queueStalledMinutes() * 60U;
-// SAFETY: tor is the live torrent passed by the caller (`self`); its session outlives it.
-return unsafe { (*(*tor).session).queueStalledEnabled() } && idle_secs > Some(unsafe { (*(*tor).session).queueStalledMinutes() } as usize * 60);
+return tor.session_ref().queueStalledEnabled() && idle_secs > Some(tor.session_ref().queueStalledMinutes() as usize * 60);
 //|     };
 }
 //|
@@ -6808,8 +6790,7 @@ impl tr_torrent {
 //|         this->bandwidth_group_ = tr_interned_string{};
             self.bandwidth_group_ = tr_interned_string::new();
 //|         this->bandwidth().set_parent(&this->session->top_bandwidth_);
-            // SAFETY: session is live for the torrent's lifetime (upstream contract).
-            self.bandwidth__2().set_parent_shared(Some(unsafe { &(*session).top_bandwidth_ }));
+            self.bandwidth__2().set_parent_shared(Some(&self.session_ref().top_bandwidth_));
 //|     }
         } else {
 //|     else

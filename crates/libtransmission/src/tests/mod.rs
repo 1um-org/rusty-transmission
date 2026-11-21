@@ -425,5 +425,6 @@ pub mod rw20c_regress;
 pub mod rw22_regress;
 pub mod rw27_regress;
 pub mod tb17_regress;
+pub mod uns07r_regress;
 pub mod uns17a_regress;
 pub mod uns18_regress;
