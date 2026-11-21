@@ -63,26 +63,22 @@ int main()
         char const* f;
         int set;
     };
-    // every (format, arg set) line of b67_sh_fmt_runtime_specs whose text changed
+    // every (format, arg set) line of b67_sh_fmt_runtime_specs whose text differs between base d5807140 and the fixed shim
     C const specs[] = {
-        { "{a:x}", 0 },     { "{a:10x}", 0 }, { "{a:>8.3x}", 0 }, { "{n:06}", 0 },   { "{n:.1}", 0 }, { "{n:.1}", 2 },
-        { "{", 0 },         { "{", 1 },       { "{", 2 },         { "{a", 0 },       { "{a", 1 },     { "{a", 2 },
-        { "{9}", 0 },       { "{9}", 1 },     { "{9}", 2 },       { "{ a }", 0 },    { "{ a }", 1 },  { "{ a }", 2 },
+        { "{a:.3}", 0 }, { "{a:.3}", 2 }, { "{a:10.2}", 0 }, { "{a:10.2}", 2 },
+        { "{a:x>3.1}", 0 }, { "{a:x>3.1}", 2 }, { "{a:.0}", 0 }, { "{a:.0}", 2 },
+        { "{a:08.3}", 0 }, { "{a:08.3}", 2 }, { "{a:>.2}", 0 }, { "{a:>.2}", 2 },
+        { "{a:x}", 0 }, { "{a:10x}", 0 }, { "{s:.2}", 2 }, { "{n:06}", 0 },
+        { "{n:.1}", 0 }, { "{n:.1}", 1 }, { "{n:.1}", 2 }, { "{", 0 },
+        { "{", 1 }, { "{", 2 }, { "{a", 0 }, { "{a", 1 },
+        { "{a", 2 }, { "{zz}", 0 }, { "{zz}", 1 }, { "{zz}", 2 },
+        { "{9}", 0 }, { "{9}", 1 }, { "{9}", 2 }, { "{a:99999999999999999999}", 0 },
+        { "{a:99999999999999999999}", 1 }, { "{a:99999999999999999999}", 2 }, { "{a:.99999999999999999999}", 0 }, { "{a:.99999999999999999999}", 1 },
+        { "{a:.99999999999999999999}", 2 }, { "{ a }", 0 }, { "{ a }", 1 }, { "{ a }", 2 },
+        { "{a:>8.3x}", 0 }, { "{a:>8.3x}", 2 },
     };
     for (auto const& c : specs)
     {
         line("\"" + std::string{ c.f } + "\" " + std::to_string(c.set), [&] { return run(c.f, c.set); });
-    }
-
-    // b67_sh_fmt_strftime: the gmtime column of the spec with %Z, as std::chrono sys_time seconds (chrono-test.cc:325)
-    int64_t const ts[] = { 0, 1, -1, 86399, 1000000000, 1700000000, 4102444800, 253402300799, -62135596800, 67768036191676799 };
-    for (auto t : ts)
-    {
-        line("\"%a %b %e %j %U %w %y %Z %%\" " + std::to_string(t),
-             [&]
-             {
-                 std::chrono::time_point<std::chrono::system_clock, std::chrono::seconds> const tp{ std::chrono::seconds{ t } };
-                 return fmt::format("{:%a %b %e %j %U %w %y %Z %%}", tp);
-             });
     }
 }

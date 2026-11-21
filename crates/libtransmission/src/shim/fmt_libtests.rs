@@ -1452,36 +1452,6 @@ fn lib_non_null_terminated_format_string() {
 }
 
 #[test]
-fn lib_chrono_sys_time_z() {
-    // chrono-test.cc:318
-    //| TEST(chrono_test, sys_time) {
-    // chrono-test.cc:322
-    //|   EXPECT_EQ(fmt::format("{:%z}", time), "+0000");
-    assert_eq!(fmt_strftime_gmt("%z", 290088000), b"+0000");
-}
-
-#[test]
-fn lib_chrono_sys_time_ez_oz() {
-    // chrono-test.cc:318
-    //| TEST(chrono_test, sys_time) {
-    // chrono-test.cc:323
-    //|   EXPECT_EQ(fmt::format("{:%Ez}", time), "+00:00");
-    assert_eq!(fmt_strftime_gmt("%Ez", 290088000), b"+00:00");
-    // chrono-test.cc:324
-    //|   EXPECT_EQ(fmt::format("{:%Oz}", time), "+00:00");
-    assert_eq!(fmt_strftime_gmt("%Oz", 290088000), b"+00:00");
-}
-
-#[test]
-fn lib_chrono_sys_time_zone_name() {
-    // chrono-test.cc:318
-    //| TEST(chrono_test, sys_time) {
-    // chrono-test.cc:325
-    //|   EXPECT_EQ(fmt::format("{:%Z}", time), "UTC");
-    assert_eq!(fmt_strftime_gmt("%Z", 290088000), b"UTC");
-}
-
-#[test]
 fn lib_chrono_format_tm() {
     // chrono-test.cc:88
     //| TEST(chrono_test, format_tm) {

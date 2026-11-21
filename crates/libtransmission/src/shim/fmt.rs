@@ -292,9 +292,9 @@ pub fn fmt_locale_float(x: f64, prec: usize) -> String {
 }
 
 /// The chrono conversions that fmt writes itself and libc does not (BUG-87 (i)): `%Ez` / `%Oz`
-/// give `+hh:mm` from `tm_gmtoff`, and `%Z` of a UTC time (`gmt`, a `sys_time`) gives `UTC`, not
-/// libc's `GMT`. `%z` is left to libc (`+hhmm`).
-fn chrono_prepass(fmt: &str, tm: &libc::tm, gmt: bool) -> String {
+/// give `+hh:mm` from `tm_gmtoff`. `%z` and `%Z` are left to libc (`+hhmm`; `GMT` of glibc's
+/// gmtime, which is what {fmt} prints for a `std::tm`).
+fn chrono_prepass(fmt: &str, tm: &libc::tm) -> String {
     let mut out = String::with_capacity(fmt.len());
     let mut it = fmt.chars().peekable();
     while let Some(c) = it.next() {
@@ -309,7 +309,6 @@ fn chrono_prepass(fmt: &str, tm: &libc::tm, gmt: bool) -> String {
                 let (sign, a) = if off < 0 { ('-', -off) } else { ('+', off) };
                 let _ = write!(out, "{sign}{:02}:{:02}", a / 3600, a % 3600 / 60);
             }
-            Some('Z') if gmt => out.push_str("UTC"),
             Some(other) => {
                 out.push('%');
                 out.push(other);
@@ -320,8 +319,8 @@ fn chrono_prepass(fmt: &str, tm: &libc::tm, gmt: bool) -> String {
     out
 }
 
-fn strftime_c(fmt: &str, tm: &libc::tm, gmt: bool) -> Vec<u8> {
-    let fmt = chrono_prepass(fmt, tm, gmt);
+fn strftime_c(fmt: &str, tm: &libc::tm) -> Vec<u8> {
+    let fmt = chrono_prepass(fmt, tm);
     let cfmt = match std::ffi::CString::new(fmt) {
         Ok(c) => c,
         Err(_) => return Vec::new(),
@@ -368,7 +367,7 @@ pub fn fmt_strftime(fmt: &str, t: i64) -> Vec<u8> {
 
 /// `localtime_r` checked: `None` when the conversion fails (the libc result is NULL).
 pub fn fmt_strftime_checked(fmt: &str, t: i64) -> Option<Vec<u8>> {
-    strftime_checked(fmt, t, libc::localtime_r, false)
+    strftime_checked(fmt, t, libc::localtime_r)
 }
 
 /// Same as [`fmt_strftime`] with `gmtime` (`fmt::gmtime`); same failure fallback (SHIM-B8).
@@ -378,7 +377,7 @@ pub fn fmt_strftime_gmt(fmt: &str, t: i64) -> Vec<u8> {
 
 /// `gmtime_r` checked: `None` when the conversion fails.
 pub fn fmt_strftime_gmt_checked(fmt: &str, t: i64) -> Option<Vec<u8>> {
-    strftime_checked(fmt, t, libc::gmtime_r, true)
+    strftime_checked(fmt, t, libc::gmtime_r)
 }
 
 /// Converts `t` with `convert` (`localtime_r` or `gmtime_r`) and formats it; `None` on a conversion failure.
@@ -386,7 +385,6 @@ fn strftime_checked(
     fmt: &str,
     t: i64,
     convert: unsafe extern "C" fn(*const libc::time_t, *mut libc::tm) -> *mut libc::tm,
-    gmt: bool,
 ) -> Option<Vec<u8>> {
     // SAFETY: `convert` writes only into `tm` and reports failure through its return value.
     let tm = unsafe {
@@ -397,7 +395,7 @@ fn strftime_checked(
         }
         tm
     };
-    Some(strftime_c(fmt, &tm, gmt))
+    Some(strftime_c(fmt, &tm))
 }
 
 struct Spec {
@@ -407,6 +405,9 @@ struct Spec {
     zero: bool,
     width: usize,
     precision: Option<usize>,
+    /// The precision did not fit a number; fmt reports `number is too big` only for kinds that
+    /// accept a precision (see [`format_arg`]).
+    precision_overflow: bool,
     /// The presentation type letter (`x`, `f`, ...), if any.
     ty: Option<char>,
 }
@@ -427,6 +428,7 @@ fn parse_spec(spec: &str) -> Spec {
         zero: false,
         width: 0,
         precision: None,
+        precision_overflow: false,
         ty: None,
     };
     let is_align = |c: char| matches!(c, '<' | '>' | '^');
@@ -447,15 +449,16 @@ fn parse_spec(spec: &str) -> Spec {
         // SHIM-B9: an overflowing width is a format error (fmt throws `format_error`).
         s.width = w
             .parse()
-            .unwrap_or_else(|_| panic!("fmt_runtime: width is too big"));
+            .unwrap_or_else(|_| panic!("fmt_runtime: number is too big"));
     }
     if it.next_if_eq(&'.').is_some() {
         let p = take_digits(&mut it);
         if !p.is_empty() {
-            s.precision = Some(
-                p.parse()
-                    .unwrap_or_else(|_| panic!("fmt_runtime: precision is too big")),
-            );
+            // fmt reports an overflowing precision only when the argument takes a precision.
+            s.precision = Some(p.parse().unwrap_or_else(|_| {
+                s.precision_overflow = true;
+                usize::MAX
+            }));
         }
     }
     s.ty = it.next();
@@ -463,6 +466,7 @@ fn parse_spec(spec: &str) -> Spec {
 }
 
 // BUG-87 (b): the width of a text in display columns, as {fmt} counts it.
+// third-party/fmt/include/fmt/format.h:670-690
 //| FMT_CONSTEXPR inline auto display_width_of(uint32_t cp) noexcept -> size_t {
 //|   return to_unsigned(
 //|       1 + (cp >= 0x1100 &&
@@ -509,6 +513,7 @@ fn text_width(s: &str) -> usize {
 }
 
 /// The longest prefix of `s` that fits in `limit` display columns (precision of a string).
+// third-party/fmt/include/fmt/format.h:2179-2211
 //|   size_t display_width_limit =
 //|       specs.precision < 0 ? SIZE_MAX : to_unsigned(specs.precision);
 //|   ...
@@ -622,8 +627,10 @@ fn float_text(value: f64, shortest: &str, spec: &Spec) -> String {
 
 /// The kind of an argument of [`fmt_runtime`] and what a spec needs to format it (SHIM-B9, BUG-87).
 pub enum ArgKind {
-    /// A string, character or other text: its [`FmtArg::escaped`] form.
+    /// A string or other text: its [`FmtArg::escaped`] form.
     Text,
+    /// A character: text, but a precision is an error.
+    Char,
     Bool(bool),
     /// An integer: sign and magnitude.
     Int {
@@ -638,13 +645,10 @@ pub enum ArgKind {
     },
 }
 
-/// An argument of [`fmt_runtime`]: its text and its kind (SHIM-B9). Numbers are right-aligned
-/// by default, everything else left-aligned, as fmt aligns by argument type.
+/// An argument of [`fmt_runtime`]: its text and its kind (SHIM-B9). [`kind`](FmtArg::kind)
+/// decides the alignment: numbers right-aligned by default, everything else left-aligned, as fmt
+/// aligns by argument type.
 pub trait FmtArg: Display {
-    /// True for integers and floating-point numbers.
-    fn is_num(&self) -> bool {
-        false
-    }
     /// How a spec formats this argument; text unless overridden.
     fn kind(&self) -> ArgKind {
         ArgKind::Text
@@ -659,9 +663,6 @@ pub trait FmtArg: Display {
 macro_rules! fmt_arg_int {
     ($($t:ty)*) => {$(
         impl FmtArg for $t {
-            fn is_num(&self) -> bool {
-                true
-            }
             fn kind(&self) -> ArgKind {
                 ArgKind::Int { neg: *self < 0, mag: u128::from(self.unsigned_abs()) }
             }
@@ -674,9 +675,6 @@ macro_rules! fmt_arg_int {
 macro_rules! fmt_arg_uint {
     ($($t:ty)*) => {$(
         impl FmtArg for $t {
-            fn is_num(&self) -> bool {
-                true
-            }
             fn kind(&self) -> ArgKind {
                 ArgKind::Int { neg: false, mag: u128::from(*self) }
             }
@@ -690,9 +688,6 @@ fmt_arg_int!(i8 i16 i32 i64 i128);
 fmt_arg_uint!(u8 u16 u32 u64 u128);
 
 impl FmtArg for isize {
-    fn is_num(&self) -> bool {
-        true
-    }
     fn kind(&self) -> ArgKind {
         ArgKind::Int {
             neg: *self < 0,
@@ -705,9 +700,6 @@ impl FmtArg for isize {
 }
 
 impl FmtArg for usize {
-    fn is_num(&self) -> bool {
-        true
-    }
     fn kind(&self) -> ArgKind {
         ArgKind::Int {
             neg: false,
@@ -720,9 +712,6 @@ impl FmtArg for usize {
 }
 
 impl FmtArg for f64 {
-    fn is_num(&self) -> bool {
-        true
-    }
     fn kind(&self) -> ArgKind {
         ArgKind::Float {
             value: *self,
@@ -735,9 +724,6 @@ impl FmtArg for f64 {
 }
 
 impl FmtArg for f32 {
-    fn is_num(&self) -> bool {
-        true
-    }
     fn kind(&self) -> ArgKind {
         ArgKind::Float {
             value: f64::from(*self),
@@ -751,7 +737,11 @@ impl FmtArg for f32 {
 
 impl FmtArg for str {}
 impl FmtArg for String {}
-impl FmtArg for char {}
+impl FmtArg for char {
+    fn kind(&self) -> ArgKind {
+        ArgKind::Char
+    }
+}
 impl FmtArg for bool {
     fn kind(&self) -> ArgKind {
         ArgKind::Bool(*self)
@@ -772,9 +762,6 @@ impl<const N: usize> FmtArg for crate::tr_strbuf::tr_strbuf<u8, N> {
 }
 
 impl<T: FmtArg + ?Sized> FmtArg for &T {
-    fn is_num(&self) -> bool {
-        (**self).is_num()
-    }
     fn kind(&self) -> ArgKind {
         (**self).kind()
     }
@@ -785,8 +772,18 @@ impl<T: FmtArg + ?Sized> FmtArg for &T {
 
 /// An argument formatted by its spec.
 fn format_arg(arg: &dyn FmtArg, spec: &Spec) -> String {
-    match arg.kind() {
-        ArgKind::Text => apply_text(arg.escaped(), spec),
+    let kind = arg.kind();
+    // fmt: a precision is an error for integers, bool and char (before any overflow check).
+    if spec.precision.is_some()
+        && matches!(kind, ArgKind::Int { .. } | ArgKind::Bool(_) | ArgKind::Char)
+    {
+        panic!("fmt_runtime: invalid format specifier");
+    }
+    if spec.precision_overflow {
+        panic!("fmt_runtime: number is too big");
+    }
+    match kind {
+        ArgKind::Text | ArgKind::Char => apply_text(arg.escaped(), spec),
         ArgKind::Bool(b) => match spec.ty {
             // fmt: a bool takes the integer types (as 0 / 1) and `s`, not `c`.
             Some('c') => panic!("fmt_runtime: invalid format specifier"),
@@ -795,14 +792,7 @@ fn format_arg(arg: &dyn FmtArg, spec: &Spec) -> String {
             }
             _ => apply_text(arg.escaped(), spec),
         },
-        ArgKind::Int { neg, mag } => {
-            let text = int_text(neg, mag, spec.ty);
-            match spec.precision {
-                // SHIM: a precision on an integer cuts its text (fmt rejects it).
-                Some(p) => apply_number(&truncate_to_width(&text, p), spec, true),
-                None => apply_number(&text, spec, true),
-            }
-        }
+        ArgKind::Int { neg, mag } => apply_number(&int_text(neg, mag, spec.ty), spec, true),
         ArgKind::Float { value, shortest } => {
             apply_number(&float_text(value, &shortest, spec), spec, value.is_finite())
         }
@@ -816,8 +806,19 @@ fn read_field(it: &mut impl Iterator<Item = char>) -> String {
         match it.next() {
             Some('}') => return field,
             Some(ch) => field.push(ch),
-            // fmt: `{` and `{0{}` are `invalid format string`.
-            None => panic!("fmt_runtime: invalid format string"),
+            None => {
+                // fmt: a well-formed argument id without its `}` is `missing '}'`; `{` and
+                // `{0{}` are `invalid format string`.
+                let id = field.split(':').next().unwrap_or("");
+                let ok = !id.is_empty()
+                    && (id.chars().all(|c| c.is_ascii_digit())
+                        || id.chars().all(|c| c == '_' || c.is_ascii_alphanumeric())
+                            && !id.starts_with(|c: char| c.is_ascii_digit()));
+                if ok {
+                    panic!("fmt_runtime: missing '}}' in format string")
+                }
+                panic!("fmt_runtime: invalid format string")
+            }
         }
     }
 }
@@ -843,7 +844,7 @@ fn select_arg<'a, 'b>(
     } else {
         args.iter()
             .find(|(n, _)| *n == name)
-            .unwrap_or_else(|| panic!("fmt_runtime: argument not found: {name}"))
+            .unwrap_or_else(|| panic!("fmt_runtime: argument not found"))
     }
 }
 
@@ -898,13 +899,13 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "width is too big")]
+    #[should_panic(expected = "number is too big")]
     fn b9_overflowing_width_panics() {
         fmt_runtime(b"{s:99999999999999999999}", &[("s", &"x")]);
     }
 
     #[test]
-    #[should_panic(expected = "precision is too big")]
+    #[should_panic(expected = "number is too big")]
     fn b9_overflowing_precision_panics() {
         fmt_runtime(b"{s:.99999999999999999999}", &[("s", &"x")]);
     }
@@ -1012,6 +1013,46 @@ mod tests {
         let mut want = "\u{10FF41}|".as_bytes().to_vec();
         want.push(0xff);
         assert_eq!(out, want);
+    }
+
+    #[test]
+    #[should_panic(expected = "invalid format specifier")]
+    fn runtime_integer_precision_panics() {
+        // fmt: a precision on an integer is rejected (BUG-87 (n)).
+        let _ = fmt_runtime(b"{a:>8.3x}", &[("a", &12345)]);
+    }
+
+    #[test]
+    #[should_panic(expected = "missing '}' in format string")]
+    fn runtime_missing_close_brace_panics() {
+        // fmt: a well-formed field without its `}` (BUG-87 (o)).
+        let _ = fmt_runtime(b"{a", &[("a", &1)]);
+    }
+
+    #[test]
+    fn runtime_error_texts_are_fmts() {
+        // BUG-87 (p): no `: <name>` suffix, `number is too big` for width and precision.
+        let msg = |f: &[u8]| {
+            let e = std::panic::catch_unwind(|| fmt_runtime(f, &[("a", &"x")])).unwrap_err();
+            e.downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
+                .unwrap_or_default()
+        };
+        assert_eq!(msg(b"{b}"), "fmt_runtime: argument not found");
+        // fmt checks the precision of an integer, bool or char before its overflow.
+        let e =
+            std::panic::catch_unwind(|| fmt_runtime(b"{a:.99999999999999999999}", &[("a", &1)]));
+        assert!(format!("{:?}", e.unwrap_err().downcast_ref::<&str>())
+            .contains("invalid format specifier"));
+        assert_eq!(
+            msg(b"{a:99999999999999999999}"),
+            "fmt_runtime: number is too big"
+        );
+        assert_eq!(
+            msg(b"{a:.99999999999999999999}"),
+            "fmt_runtime: number is too big"
+        );
     }
 
     #[test]
