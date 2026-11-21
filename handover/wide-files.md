@@ -315,3 +315,15 @@ Files (11):
 Not touched: every production file under crates/*/src outside tests/, move_test.rs (settings() keeps `*mut`), rename_test.rs, blocklist_test.rs, timer_test.rs, dht_test.rs, tools/.
 Hot: test_fixtures.rs (every test module imports it), session_test.rs (lines 817-836 only; RW-19b may touch other lines).
 Re-checked after the signature changes (S1-S3) with `scripts/dev.sh cargo check --workspace --tests`: rc 0, no other file needed a change (the 11 files above are the full list).
+
+## RW-31c (cell B94, COORD 94; design docs/audit/batches/B94/RW-31c-design.md r2)
+Stage W1 (watchdir on the mio bridge; inotify on libc; no Cargo or vendor change), line numbers of 2c048030:
+- crates/libtransmission/src/watchdir_inotify.rs — imports :9, :39-42; new :94-113; Drop :124-158; init :212-242; onInotifyEvent :246-255; handleInotifyEvent :259-381; fields :383-407 (+ cfg(test) hook InotifyWatchdirTestHandle)
+- crates/libtransmission/src/tests/watchdir_test.rs — additions only: ev_base_for_test, timer_maker_for_test (no existing line changed)
+- crates/libtransmission/src/tests/rw31c_watchdir.rs — new (5 tests)
+- crates/libtransmission/src/tests/mod.rs — one line (`pub mod rw31c_watchdir;`)
+- DEVIATIONS.md — watchdir_inotify.011-.014
+- docs/audit/batches/B94/* — design, test logs
+Not touched in W1: watchdir.rs, watchdir_base.rs, timer_ev.rs (the bridge is used as it is), Cargo.toml, vendor/.
+W2 (session.rs BoundSocket) and W3 (peer_io.rs, timer_ev.rs 476-865) per design sec. 2.6 and 3.7; not started.
+Re-checked with `scripts/dev.sh cargo clippy --workspace --all-targets -- -D warnings`: rc 0.
