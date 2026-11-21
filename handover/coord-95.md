@@ -39,4 +39,4 @@
 - DEV id clash risk with track B: S7d used session.614 because B95 holds session.613.
 
 ## Free disk
-- Start 63 GiB. Before the clean-up 66 GiB; after removing the A95-gate2 and A95-RW worktrees 74 GiB. A95-gate (9.5G build) stays until landing.
+- Start 63 GiB. Before the clean-up 66 GiB. After the clean-up 84 GiB: the A95-gate2 and A95-RW worktrees are removed, and the A95-gate build dir is deleted. Only the A95-gate worktree, with no build dir, stays. No swa containers, heavy locks released.
