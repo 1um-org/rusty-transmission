@@ -433,7 +433,7 @@ return peer_id;
 //|         tr_encryption_mode encryption_mode = TR_CLEAR_PREFERRED)
 //|     {
 impl HandshakeTest {
-pub fn startHandshake(result: &std::sync::Arc<std::sync::Mutex<Option<tr_handshake__Result>>>, mediator: *mut dyn tr_handshake__Mediator, peer_io: &shim::SharedPtr<tr_peerIo>, encryption_mode: tr_encryption_mode) -> Box<tr_handshake> {
+pub fn startHandshake(session: *mut tr_session, result: &std::sync::Arc<std::sync::Mutex<Option<tr_handshake__Result>>>, mediator: *mut dyn tr_handshake__Mediator, peer_io: &shim::SharedPtr<tr_peerIo>, encryption_mode: tr_encryption_mode) -> Box<tr_handshake> {
 //|         return tr_handshake{ mediator,
 //|                              peer_io,
 //|                              encryption_mode,
@@ -443,11 +443,15 @@ pub fn startHandshake(result: &std::sync::Arc<std::sync::Mutex<Option<tr_handsha
 //|                                  return true;
 //|                              } };
 let result__p = std::sync::Arc::clone(result);
-return tr_handshake::new(mediator, peer_io.clone(), encryption_mode, Box::new(move |resin: &tr_handshake__Result| -> bool {
+// HK-32: tr_handshake::new arms the live io (set_callbacks, READ/WRITE): done on the session thread, where the bandwidth pulse's set_enabled also runs
+return rw32_on_loop(session, RW32Send((mediator, peer_io.clone())), move |args: (*mut dyn tr_handshake__Mediator, shim::SharedPtr<tr_peerIo>)| {
+    let (mediator, peer_io) = args;
+    tr_handshake::new(mediator, peer_io, encryption_mode, Box::new(move |resin: &tr_handshake__Result| -> bool {
     // [upstream-bug: UB-handshake_test-250]
     *result__p.lock().unwrap() = Some(resin.clone());
     true
-}));
+}))
+});
 //|     }
 }
 }
@@ -506,7 +510,7 @@ this.sendToClient(sock, &peer_id);
 //|     auto res = std::optional<tr_handshake::Result>{};
 let res: std::sync::Arc<std::sync::Mutex<Option<tr_handshake__Result>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+let handshake = HandshakeTest::startHandshake(this.base.session_, &res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
 ASSERT_TRUE!(waitFor__2(&mut || res.lock().unwrap().is_some(), MaxWaitMsec));
 //|
@@ -558,7 +562,7 @@ this.sendToClient(sock, &HandshakeTest::makeRandomPeerId());
 //|     auto res = std::optional<tr_handshake::Result>{};
 let res: std::sync::Arc<std::sync::Mutex<Option<tr_handshake__Result>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+let handshake = HandshakeTest::startHandshake(this.base.session_, &res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
 ASSERT_TRUE!(waitFor__2(&mut || res.lock().unwrap().is_some(), MaxWaitMsec));
 //|
@@ -608,7 +612,7 @@ this.sendToClient(sock, &peer_id);
 //|     auto res = std::optional<tr_handshake::Result>{};
 let res: std::sync::Arc<std::sync::Mutex<Option<tr_handshake__Result>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+let handshake = HandshakeTest::startHandshake(this.base.session_, &res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|     waitFor([&res] { return res.has_value(); }, MaxWaitMsec);
 ASSERT_TRUE!(waitFor__2(&mut || res.lock().unwrap().is_some(), MaxWaitMsec));
 //|
@@ -658,7 +662,7 @@ let (io, sock) = this.createIncomingIo(this.base.session_);
 //|     auto res = std::optional<tr_handshake::Result>{};
 let res: std::sync::Arc<std::sync::Mutex<Option<tr_handshake__Result>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+let handshake = HandshakeTest::startHandshake(this.base.session_, &res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|
 //|     // Peer->Client data from a successful encrypted handshake recorded
 //|     // in the wild for replay here. This test will play as the peer.
@@ -747,7 +751,7 @@ let (io, sock) = this.createIncomingIo(this.base.session_);
 //|     auto res = std::optional<tr_handshake::Result>{};
 let res: std::sync::Arc<std::sync::Mutex<Option<tr_handshake__Result>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
 //|     auto const handshake = startHandshake(res, &mediator, io);
-let handshake = HandshakeTest::startHandshake(&res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
+let handshake = HandshakeTest::startHandshake(this.base.session_, &res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_CLEAR_PREFERRED);
 //|
 //|     // Peer->Client data from a successful encrypted handshake recorded
 //|     // in the wild for replay here. This test will play as the peer.
@@ -830,7 +834,7 @@ let (io, sock) = this.createOutgoingIo(this.base.session_, &{ this.UbuntuTorrent
 //|     auto res = std::optional<tr_handshake::Result>{};
 let res: std::sync::Arc<std::sync::Mutex<Option<tr_handshake__Result>>> = std::sync::Arc::new(std::sync::Mutex::new(None));
 //|     auto const handshake = startHandshake(res, &mediator, io, TR_ENCRYPTION_PREFERRED);
-let handshake = HandshakeTest::startHandshake(&res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_ENCRYPTION_PREFERRED);
+let handshake = HandshakeTest::startHandshake(this.base.session_, &res, &mut mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, &io, TR_ENCRYPTION_PREFERRED);
 //|
 //|     // Peer->Client data from a successful encrypted handshake recorded
 //|     // in the wild for replay here. This test will play as the peer.
@@ -979,6 +983,23 @@ TEST_F!(HandshakeTest, padLenFromBufferSizeNoWrap, |this| {
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
 
+// HK-32: runs `f(args)` on the session (loop) thread and waits for it. The arming of a live peer io (set_callbacks, READ/WRITE) must not run on the test thread while the bandwidth pulse calls set_enabled on the same io on the loop thread.
+struct RW32Send<T>(T);
+// SAFETY: the value is moved to the session thread and used only there while the caller waits; the same holds for the result moved back
+unsafe impl<T> Send for RW32Send<T> {}
+impl<T> RW32Send<T> {
+    fn into_inner(self) -> T { self.0 }
+}
+fn rw32_on_loop<A: 'static, R: 'static>(session: *mut tr_session, args: RW32Send<A>, f: impl FnOnce(A) -> R + 'static) -> R {
+    let (tx, rx) = std::sync::mpsc::channel::<RW32Send<R>>();
+    let f = RW32Send(f);
+    // SAFETY: session is the live session of the fixture; the recv below waits for the closure to finish
+    unsafe {
+        tr_session::run_in_session_thread(session, move || { let a = args.into_inner(); let r = (f.into_inner())(a); let _ = tx.send(RW32Send(r)); }, ())
+    };
+    rx.recv_timeout(std::time::Duration::from_secs(20)).expect("HK-32: the session thread did not run the arming closure").into_inner()
+}
+
 // RW-12 golden tests: pin the exact wire bytes, the error paths and the on_done count of the handshake before and after the state-machine rewrite.
 type Rw12Results = std::sync::Arc<std::sync::Mutex<Vec<tr_handshake__Result>>>;
 
@@ -986,10 +1007,14 @@ type Rw12Results = std::sync::Arc<std::sync::Mutex<Vec<tr_handshake__Result>>>;
 fn rw12_start(mediator: &mut HandshakeTest__MediatorMock, io: &shim::SharedPtr<tr_peerIo>, mode: tr_encryption_mode) -> (Box<tr_handshake>, Rw12Results) {
     let results: Rw12Results = Default::default();
     let sink = std::sync::Arc::clone(&results);
-    let hs = tr_handshake::new(mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator, io.clone(), mode, Box::new(move |r: &tr_handshake__Result| {
+    let med = mediator as *mut HandshakeTest__MediatorMock as *mut dyn tr_handshake__Mediator;
+    let hs = rw32_on_loop(mediator.session_, RW32Send((med, io.clone())), move |args: (*mut dyn tr_handshake__Mediator, shim::SharedPtr<tr_peerIo>)| {
+        let (med, io) = args;
+        tr_handshake::new(med, io, mode, Box::new(move |r: &tr_handshake__Result| {
         sink.lock().unwrap().push(r.clone());
         true
-    }));
+    }))
+    });
     (hs, results)
 }
 
@@ -1303,10 +1328,14 @@ TEST_F!(HandshakeTest, rw12_timeout_fires_on_done_once_with_failure, |this| {
     let (io, sock) = this.createIncomingIo(this.base.session_);
     let results: Rw12Results = Default::default();
     let sink = std::sync::Arc::clone(&results);
-    let _hs = tr_handshake::new(&mut mediator as *mut Rw12TimerMediator as *mut dyn tr_handshake__Mediator, io.clone(), TR_CLEAR_PREFERRED, Box::new(move |r: &tr_handshake__Result| {
+    let med = &mut mediator as *mut Rw12TimerMediator as *mut dyn tr_handshake__Mediator;
+    let _hs = rw32_on_loop(this.base.session_, RW32Send((med, io.clone())), move |args: (*mut dyn tr_handshake__Mediator, shim::SharedPtr<tr_peerIo>)| {
+        let (med, io) = args;
+        tr_handshake::new(med, io, TR_CLEAR_PREFERRED, Box::new(move |r: &tr_handshake__Result| {
         sink.lock().unwrap().push(r.clone());
         true
-    }));
+    }))
+    });
     EXPECT_TRUE!(results.lock().unwrap().is_empty());
     rw12_fire_timer(&slot);
     {
