@@ -34,7 +34,7 @@ pub use fmt::{
     fmt_alt_octal, fmt_fixed, fmt_float, fmt_locale_float, fmt_locale_int, fmt_runtime,
     fmt_strftime, fmt_strftime_gmt, format_to_n, FmtArg, FmtByte, FormatToNResult,
 };
-pub use iter::{back_inserter, copy, copy_n, transform, BackInserter, OutputIt};
+pub use iter::{back_inserter, copy, copy_n, transform, BackInserter, OutputIt, SliceCursor};
 pub use locale::std_locale;
 pub use ptr::{make_shared, make_shared_cyclic, AssertSend, SendPtr, SharedPtr, WeakPtr};
 pub use slice::{

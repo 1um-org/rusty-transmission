@@ -5277,7 +5277,7 @@ let now_msec = tr_time_msec();
 //|         ret,
 //|         [&now, &now_msec](auto const& peer) { return peer_stat_helpers::get_peer_stats(peer.get(), now, now_msec); });
 // [deviation: peer_mgr.603]
-shim::transform(&peers, shim::back_inserter(&mut ret), |peer| peer_stat_helpers::get_peer_stats(peer.get_unsized(), now, now_msec));
+ret.extend(peers.iter().map(|peer| peer_stat_helpers::get_peer_stats(peer.get_unsized(), now, now_msec)));
 //|
 //|     *setme_count = n;
 // (the count is the slice length)

@@ -36,3 +36,21 @@ passes `&mut url`. The golden modules are unchanged.
   `unsafe { &*parsed.sitename }.to_vec()` -> `parsed.sitename.to_vec()`. Reason: the field is a borrowed slice. Same expectations.
 - tests/announce_list_test.rs, tests/rs07b_sitename_golden.rs, announcer_udp.rs, rpcimpl.rs: no change (url_view is the
   identity over `&[u8]`; `&[u8]` coerces to the `*const [u8]` parameter of rpcimpl's parsed_view_in).
+
+## S4 (after A88, rebased on bec3d33d; COORD ruling Q2 option iii)
+- crates/libtransmission/src/shim/iter.rs `copy_into_raw_pointer_advances` (old :124-127, new :117-120): the line
+  `let base = buf.as_mut_ptr();` is deleted; `let end = unsafe { copy(&[1, 2, 3], base) };` ->
+  `let end = copy(&[1, 2, 3], SliceCursor::new(&mut buf)).pos();`; `assert_eq!(unsafe { end.offset_from(base) }, 3);` ->
+  `assert_eq!(end, 3);`. Reason: the raw-pointer output iterator no longer exists; the output iterator is the bounds-checked
+  `SliceCursor` and its advance is its position. Same buffer expectation `[1, 2, 3, 0]`, same advance 3.
+- crates/libtransmission/src/shim/iter.rs `copy_n_into_raw_pointer_writes_prefix` (old :133-136, new :125-128): same change
+  (`let base` deleted, `copy_n(&[7, 8, 9], 2, SliceCursor::new(&mut buf)).pos()`, `assert_eq!(end, 2);`). Reason: as above.
+  Same buffer expectation `[7, 8, 0, 0]`, same advance 2.
+- The other 5 shim/iter.rs tests are unchanged (their `unsafe { }` wrappers around now-safe calls are `unused_unsafe`, allowed
+  at lib.rs:14). Test names are kept.
+- crates/libtransmission/src/tests/dht_test.rs `DhtTest__MockDht::search` (mock helper, :402):
+  `unsafe { shim::copy_n(shim::slice_from_raw_parts(id, info_hash.len()), info_hash.len(), info_hash.as_mut_ptr()) };` ->
+  `let src = unsafe { shim::slice_from_raw_parts(id, info_hash.len()) };` + `info_hash.copy_from_slice(src);` (2 lines).
+  Reason: the raw-pointer output iterator is gone; std::copy_n into the array is `copy_from_slice` (RULEBOOK), the length is
+  read before the mutable borrow (dht_test.003). Same 20 bytes copied; the raw read of `id` keeps its unsafe.
+- No test removed; no expected value changed. Goldens (`uns03_golden`, `rs07b_sitename_golden`) unchanged.

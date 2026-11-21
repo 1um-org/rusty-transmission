@@ -589,8 +589,7 @@ tracker_map.try_emplace(TR_KEY_id, tracker.id);
 // [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
 tracker_map.try_emplace(TR_KEY_scrape, tr_variant::new__2(tracker.scrape.sv()));
 // [deviation: rpcimpl.507] copies: unmanaged_string() takes only static data (VARIANT-B2)
-// [deviation: rpcimpl.507] RW-21: the sitename is a view into the interned announce string it was parsed from (announce_list.rs); it is re-taken from that string by offset, without a raw dereference
-tracker_map.try_emplace(TR_KEY_sitename, tr_variant::new__2(parsed_view_in(tracker.announce.sv(), tracker.announce_parsed.sitename)));
+tracker_map.try_emplace(TR_KEY_sitename, tr_variant::new__2(tracker.announce_parsed.sitename));
 tracker_map.try_emplace(TR_KEY_tier, tracker.tier);
 vec.push(tr_variant::new__2(tracker_map));
 }
@@ -1470,20 +1469,10 @@ fn onMetadataFetched(data: add_torrent_idle_data, web_response: &tr_web__FetchRe
     // the ctor is dropped here; the idle record was consumed above
     drop(ctor);
 }
-/// RW-21: the slice that the stored view `p` (a field of a `tr_url_parsed_t`) denotes, taken as a sub-slice of `base`, the buffer the URL was parsed from.
-/// The view is always empty or inside `base` (tr_urlParse only cuts the input); an empty or foreign view gives the empty slice.
-fn parsed_view_in<'a>(base: &'a [u8], p: *const [u8]) -> &'a [u8] {
-    let len = p.len();
-    match (p as *const u8 as usize).checked_sub(base.as_ptr() as usize) {
-        Some(start) if len != 0 => start.checked_add(len).and_then(|end| base.get(start..end)).unwrap_or(b""),
-        _ => b"",
-    }
-}
 fn isCurlURL(url: &[u8]) -> bool {
     const Schemes: [&[u8]; 4] = [b"http", b"https", b"ftp", b"sftp"];
     let parsed = tr_urlParse(url);
-    // [deviation: rpcimpl.503] RW-21: the scheme is a view into `url`; it is re-taken from `url` by offset, without a raw dereference
-    return parsed.is_some_and(|p| Schemes.contains(&parsed_view_in(url, p.scheme)));
+    return parsed.is_some_and(|p| Schemes.contains(&p.scheme));
 }
 // [deviation: rpcimpl.503] BUG-19 (A05-B3): the numeric torrent-add arguments are parsed and range-checked once, before a torrent is created.
 // Check order (the first bad value is the one reported): peer_limit, bandwidth_priority, sequential_download_from_piece, then the

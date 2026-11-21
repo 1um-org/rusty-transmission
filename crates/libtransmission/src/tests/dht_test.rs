@@ -399,7 +399,8 @@ let mut info_hash = tr_sha1_digest_t::default();
 //|             std::copy_n(reinterpret_cast<std::byte const*>(id), std::size(info_hash), std::data(info_hash));
 // [deviation: dht_test.003]
 // SAFETY: id points to a 20-byte SHA-1 digest, as the DHT library passes it.
-unsafe { shim::copy_n(shim::slice_from_raw_parts(id, info_hash.len()), info_hash.len(), info_hash.as_mut_ptr()) };
+let src = unsafe { shim::slice_from_raw_parts(id, info_hash.len()) };
+info_hash.copy_from_slice(src);
 //|             searched_.push_back(Searched{ info_hash, tr_port::from_host(port), af });
 self.searched_.push(DhtTest__MockDht__Searched { info_hash, port: tr_port::from_host(port as u16), af });
 //|             return 0;

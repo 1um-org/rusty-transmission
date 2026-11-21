@@ -1032,7 +1032,8 @@ impl tr_dht_impl {
         let mut hash: tr_sha1_digest_t = [0; 20];
 //|         std::copy_n(reinterpret_cast<std::byte const*>(info_hash), std::size(hash), std::data(hash));
         // SAFETY: info_hash points to the 20-byte hash the library passes
-        unsafe { shim::copy_n(shim::slice_from_raw_parts(info_hash, hash.len()), hash.len(), hash.as_mut_ptr()) };
+        let src = unsafe { shim::slice_from_raw_parts(info_hash, hash.len()) };
+        hash.copy_from_slice(src);
 //|
 //|         if (event == DHT_EVENT_VALUES)
 //|         {

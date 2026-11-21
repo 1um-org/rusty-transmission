@@ -4,32 +4,42 @@
 //! An output iterator is anything that accepts values of `T` one at a time. `put` writes one
 //! value and advances the iterator; the algorithms return the advanced iterator, as in C++.
 //!
-//! `put` and the algorithms are `unsafe` because the raw-pointer implementation writes through
-//! a pointer that the safe type system cannot check. This matches the other raw-pointer helpers
-//! in the shim (`slice_from_raw_parts`).
+//! UNS-03 S4: everything here is safe. The raw-pointer iterator (`impl OutputIt<T> for *mut T`)
+//! is replaced by [`SliceCursor`], a bounds-checked cursor over `&mut [T]`: writing past the end
+//! panics instead of being undefined behaviour.
 
 use crate::tr_strbuf::tr_strbuf;
 
 /// C++ `OutputIterator` for values of type `T`.
 pub trait OutputIt<T> {
     /// Writes `value` at the current position and advances to the next position.
-    ///
-    /// # Safety
-    /// Implementation-defined. For `*mut T` the pointer must be valid for writing one `T`, and
-    /// advancing it must stay within (or one past the end of) the same allocation.
-    unsafe fn put(&mut self, value: T);
+    fn put(&mut self, value: T);
 }
 
-// SAFETY (impl): `put` assigns through `*self` and then advances it. The caller guarantees that the
-// pointer is valid for writes of one `T` (see `OutputIt::put`). `T: Copy` means no drop glue runs
-// on the old, possibly uninitialised, value that the assignment overwrites.
-impl<T: Copy> OutputIt<T> for *mut T {
-    unsafe fn put(&mut self, value: T) {
-        unsafe {
-            **self = value;
-            // SAFETY: the caller guarantees the advanced pointer stays in or one past the allocation.
-            *self = self.add(1);
-        }
+/// An output iterator over a mutable slice (the C++ `T*` output iterator, bounds-checked).
+/// Build it with [`SliceCursor::new`]; [`SliceCursor::pos`] is the number of values written.
+pub struct SliceCursor<'a, T> {
+    buf: &'a mut [T],
+    pos: usize,
+}
+
+impl<'a, T> SliceCursor<'a, T> {
+    /// A cursor at the start of `buf`.
+    pub fn new(buf: &'a mut [T]) -> Self {
+        SliceCursor { buf, pos: 0 }
+    }
+
+    /// The current position: how far the cursor has advanced from the start of the slice.
+    pub fn pos(&self) -> usize {
+        self.pos
+    }
+}
+
+impl<T: Copy> OutputIt<T> for SliceCursor<'_, T> {
+    /// Panics when the cursor is at the end of the slice.
+    fn put(&mut self, value: T) {
+        self.buf[self.pos] = value;
+        self.pos += 1;
     }
 }
 
@@ -42,53 +52,37 @@ pub fn back_inserter<C>(container: &mut C) -> BackInserter<'_, C> {
 }
 
 impl<'a, T> OutputIt<T> for BackInserter<'a, Vec<T>> {
-    unsafe fn put(&mut self, value: T) {
+    fn put(&mut self, value: T) {
         self.0.push(value);
     }
 }
 
 impl<'a, const N: usize> OutputIt<u8> for BackInserter<'a, tr_strbuf<u8, N>> {
-    unsafe fn put(&mut self, value: u8) {
+    fn put(&mut self, value: u8) {
         self.0.append(&value);
     }
 }
 
 /// C++ `std::copy_n(src, n, out)`: writes the first `n` elements of `src`, returns the advanced
 /// iterator. Panics if `n > src.len()`.
-///
-/// # Safety
-/// As [`OutputIt::put`] for `out`.
-pub unsafe fn copy_n<T: Copy, O: OutputIt<T>>(src: &[T], n: usize, mut out: O) -> O {
+pub fn copy_n<T: Copy, O: OutputIt<T>>(src: &[T], n: usize, mut out: O) -> O {
     for &value in &src[..n] {
-        // SAFETY: forwarded from this function's contract.
-        unsafe { out.put(value) };
+        out.put(value);
     }
     out
 }
 
 /// C++ `std::copy(first, last, out)` over a slice: writes every element of `src`, returns the
 /// advanced iterator.
-///
-/// # Safety
-/// As [`OutputIt::put`] for `out`.
-pub unsafe fn copy<T: Copy, O: OutputIt<T>>(src: &[T], out: O) -> O {
-    // SAFETY: forwarded from this function's contract.
-    unsafe { copy_n(src, src.len(), out) }
+pub fn copy<T: Copy, O: OutputIt<T>>(src: &[T], out: O) -> O {
+    copy_n(src, src.len(), out)
 }
 
 /// C++ `std::transform(first, last, out, f)` over a slice: writes `f(x)` for every element `x` of
 /// `src`, returns the advanced iterator.
-///
-/// # Safety
-/// As [`OutputIt::put`] for `out`.
-pub unsafe fn transform<S, T, O: OutputIt<T>>(
-    src: &[S],
-    mut out: O,
-    mut f: impl FnMut(&S) -> T,
-) -> O {
+pub fn transform<S, T, O: OutputIt<T>>(src: &[S], mut out: O, mut f: impl FnMut(&S) -> T) -> O {
     for item in src {
-        // SAFETY: forwarded from this function's contract.
-        unsafe { out.put(f(item)) };
+        out.put(f(item));
     }
     out
 }
@@ -121,19 +115,17 @@ mod tests {
     #[test]
     fn copy_into_raw_pointer_advances() {
         let mut buf = [0u8; 4];
-        let base = buf.as_mut_ptr();
-        let end = unsafe { copy(&[1, 2, 3], base) };
+        let end = copy(&[1, 2, 3], SliceCursor::new(&mut buf)).pos();
         assert_eq!(buf, [1, 2, 3, 0]);
-        assert_eq!(unsafe { end.offset_from(base) }, 3);
+        assert_eq!(end, 3);
     }
 
     #[test]
     fn copy_n_into_raw_pointer_writes_prefix() {
         let mut buf = [0u8; 4];
-        let base = buf.as_mut_ptr();
-        let end = unsafe { copy_n(&[7, 8, 9], 2, base) };
+        let end = copy_n(&[7, 8, 9], 2, SliceCursor::new(&mut buf)).pos();
         assert_eq!(buf, [7, 8, 0, 0]);
-        assert_eq!(unsafe { end.offset_from(base) }, 2);
+        assert_eq!(end, 2);
     }
 
     #[test]
