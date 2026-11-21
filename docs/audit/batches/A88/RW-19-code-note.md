@@ -374,3 +374,99 @@ Unsafe (count-unsafe; before = 3a9e8c45, 1833 = p 1230 + t 603): every file unch
 | total | 1833 (p 1230, t 603) | 1833 (p 1230, t 603) | **measured Δp 0, Δt 0; booked Δp 0, Δt 0** (design row 0 / 0) |
 D-685: no block moved or merged, so booked equals measured. Running total after S5: production 1230 measured, 1232
 booked (post-B83 base 1228; S3 +2, S4 +2, S5 0); tests 603.
+
+## Stage 6: sess_set! (item 5), blocklist row (item 9), set_location (item 22), Verify (item 23), R1b (item 34)
+
+Worker 88-C6 opus. Base: A88-RW19 d112ba63 (S5 + note; rebased on B83, so rpcimpl.rs is the post-B83 file). Code commit
+76d39ac6. The design's rpcimpl.rs lines are pre-B83; re-located by name: `sess_set!`/`sess_get!` :301-337, torrentVerify
+:504-514, torrentSetLocation :1236-1253, `SessionSetter`/`session_rows!` :1754-1775, rows :1781-2120, sessionSet :2149.
+
+What changed (files: the S6 list, plus inout.rs for the comment-only review S4 LOW-1 edit the COORD allowed; the compiler
+forced no other file; `cargo check --workspace --tests` rc 0, no warning; rpc_server.rs, api_compat.rs, announcer.rs,
+transmission.rs and crates/daemon untouched):
+- rpcimpl.rs: `SessionSetter` and the `session_rows!` setter closure take `Fn(*mut tr_session, &tr_variant)`; sessionSet
+  calls `setter(session, val)` with its raw session (no `session_mut` across the setter). `sess_set!` binds `let tgt: *mut
+  tr_session = $tgt;` and calls `$f($tgt, ..)` in its one `@call` block (SAFETY text updated): the 12 rows (review r3 L4:
+  alt_speed_enabled, alt_speed_time_begin, alt_speed_time_day, alt_speed_time_enabled, alt_speed_time_end,
+  cache_size_mib, dht_enabled, lpd_enabled, peer_port, pex_enabled, port_forwarding_enabled, utp_enabled) are unchanged
+  text. Of the other 36 setter rows (48 in all, the two script rows included), 34 take `session_mut(tgt)` per expression
+  (safe bridge, 0 unsafe; review r3 L4 expected about 35), the blocklist row is below, and default_trackers passes `tgt` as is to `setDefaultTrackers__raw` (its existing
+  block, `as *mut tr_session` cast gone). Blocklist row: `session_mut(tgt).set_blocklist_enabled_quiet(val);
+  session_ref(tgt).blocklists_.emit_changed();` (tag `[deviation: session.609]`). `sess_get!` removed; the blocklist_size
+  getter calls `tr_blocklistGetRuleCount(src)` (review r3 L4: `src` is already `&tr_session`).
+- rpcimpl.rs handlers, on B83's BUG-86b/86c loops (skip of ids that no longer resolve and the rpcNotify on the live `tor`
+  unchanged): torrentVerify calls `tr_torrent::verify_by_id(session, id)`, torrentSetLocation calls
+  `tr_torrent::set_location_by_id(session, id, location, move_flag, None)`.
+- session.rs: the wrapper `set_blocklist_enabled(&mut self)` is removed; `set_blocklist_enabled_quiet` now carries the
+  wrapper's `//|` body lines (same order; review S3 LOW-1: the comment on the kept wrapper is gone with it, the session.609
+  comment says every caller runs quiet + emit). `tr_blocklistGetRuleCount(session: &tr_session) -> usize` (safe fn, tag
+  `[deviation: session.608]`, the `TR_ASSERT` line goes as in S2).
+- torrent.rs: `pub unsafe fn tr_torrentVerify(tor: *mut tr_torrent)` at the place of the old fn: block-local
+  `tr_isTorrent(*const tr_torrent)` over `tr_isTorrent_ptr` (logged text unchanged; torrents_test invalidArgsAreLogged
+  passes), one block reads session and id, then `verify_by_id`. `pub(crate) fn verify_by_id(session, tor_id)` holds the
+  old body with its `//|` lines and its two blocks (moved, 0): the closure captures the session pointer and the id only,
+  and under the session lock looks the torrent up (`torrents().get(tor_id)`; null or `is_deleting_` -> return, the same
+  test as upstream's `tor != torrents().get(tor_id)`). `set_location(&mut self)` removed; the completeness move calls
+  `set_location_by_id(self.session, self.id(), ..)`.
+- Choice beyond the design (behaviour kept): the four `&mut self` callers of tr_torrentVerify (on_metainfo_completed,
+  set_location_in_session_thread, recheck_completeness_head_, set_download_dir) call a new `verify_mut(&mut self)` =
+  `tr_return_if_fail!(tr_isTorrent(tor))` then `verify_by_id`, as S4's `stop_mut`, instead of calling `verify_by_id`
+  directly: the old call ran that test first (a torrent without a session logs and returns), and `verify_by_id` on a null
+  session would dereference it. 0 unsafe (items 24 LEFT, RW-19b).
+- inout.rs:545 (review S4 LOW-1): the comment is in tag form `// [deviation: torrent.557] RW-19 S4: ..`; the torrent.557
+  row names inout.rs in its caller sentence.
+- Review r3 L1: no `//|` line added, removed or reordered (the three `//|` lines of `set_blocklist_enabled` show in the
+  diff only because the Rust lines around them changed; their order and place in the section are the same); line-check on
+  session.rs, torrent.rs, inout.rs, session_test.rs, blocklist_test.rs, test_fixtures.rs, torrents_test.rs rc 0
+  (rpcimpl.rs, rw18/rw27/tb17_regress.rs carry no `//@ upstream:` section). Review r3 L2: no assert, unwrap or panic added on
+  the session thread or in an `extern "C"` callback.
+- GRPC: no RPC response text, key or order changed: the same setters run in the same key order, the same emit after the
+  same quiet part, the same getters; the handlers' skip and notify are B83's. Nothing found that could change GRPC bytes.
+
+D-697, changed lines of existing tests (no test removed, no expectation changed; lines of d112ba63):
+| line | before | after | reason |
+|---|---|---|---|
+| session_test.rs:382 | `unsafe { (*session).set_blocklist_enabled(value) };` | `unsafe {` / `(*session).set_blocklist_enabled_quiet(value);` / `(*session).blocklists_.emit_changed();` / `};` | item 9: the wrapper is gone; the same two parts in the existing block |
+| blocklist_test.rs:88, :104, :179, :189, :199, :209, :219, :238 | `EXPECT_EQ!(n, unsafe { tr_blocklistGetRuleCount(this.base.session_) });` | `EXPECT_EQ!(n, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));` | item 34: the getter takes `&tr_session`; the block moves into the argument |
+| rw27_regress.rs:490-492 | `on_session(session, move \|\| {` / `tr_torrentVerify(torr_mut(p as *mut tr_torrent))` / `});` | `// SAFETY: ..` / `on_session(session, move \|\| unsafe {` / `tr_torrentVerify(p as *mut tr_torrent)` / `});` | item 23: tr_torrentVerify takes the raw pointer (`torr_mut` hid its unsafe) |
+| rw27_regress.rs:570-572 | same as :490 | same as :490 | item 23, as above |
+| tb17_regress.rs:148 | `tr_torrentVerify(torr_mut(tor));` | `tr_torrentVerify(tor);` | item 23, inside the existing `unsafe` closure |
+| test_fixtures.rs:1006 | `tr_torrentVerify(torr_mut(tor));` | `// SAFETY: ..` / `unsafe { tr_torrentVerify(tor) };` | item 23 |
+| torrents_test.rs:249 | `tr_torrentVerify(&mut orphan);` | `// SAFETY: ..` / `unsafe { tr_torrentVerify(&mut *orphan as *mut tr_torrent) };` | item 23 (`orphan` is a `Box<tr_torrent>`); the null-session case still logs one line |
+| rw18_regress.rs:693 (G1 fixture) | `tr_blocklistGetRuleCount(sp as *const tr_session),` | `tr_blocklistGetRuleCount(&*(sp as *const tr_session)),` | item 34, inside the existing closure block |
+| rw18_regress.rs:1046 (G6) | `crate::torrent::tr_torrentVerify(&mut *(t as *mut tr_torrent));` | `crate::torrent::tr_torrentVerify(t as *mut tr_torrent);` | item 23: the G6 call line (design sec. 4 S6), inside the existing closure block |
+
+Records (on the code commit 76d39ac6): DEVIATIONS rpcimpl.450 (lines 1739, 2136; text: raw setter type, sess_get! gone),
+session.608 (tr_blocklistGetRuleCount added, session.cc:1840), session.609 (wrapper gone, RPC row quiet + emit),
+torrent.557 (lines refreshed; inout.rs named; raw tr_torrentVerify, verify_by_id/verify_mut, set_location(&mut self)
+gone). DECISIONS D-9460 (this stage).
+
+Site mutation (on 76d39ac6, Linux dev container, `cargo test -p libtransmission --lib rw19_`, reverted with `git checkout`,
+tree clean after): **M1g killed, only by its golden** (11 passed, 1 failed, rc 101):
+| mutation | site | failed (only) |
+|---|---|---|
+| M1g | `session_ref(tgt).blocklists_.emit_changed()` removed from the RPC blocklist-enabled row (rpcimpl.rs:1833) | rw19_rpc_session_set_blocklist_observer (`[]`, want `[(true, true)]`) |
+Log: `ci-logs/A88-S6-mutations.log`.
+
+Tests (Linux dev container), before on d112ba63, after on the S6 change:
+`cargo test -p libtransmission --lib -- rw15 rw18 rw19 rw22 rw27 peer_mgr session torrent blocklist cache announcer_udp move c37 inout timer dht handshake lpd ip_cache port_forwarding rpc tb17`
+(the S5 set plus `rpc` (rpcimpl, rpc_server, rw22, rs06) and `tb17`): before 473 passed, 0 failed, 7 ignored; after 473
+passed, 0 failed, 7 ignored; the sorted lists of the 480 test names are identical. The after build was taken before three
+comment-only edits (inout.rs tag, rpcimpl.rs blocklist comment in tag form, torrent.rs caller names); the M1g run rebuilt
+on the commit (its 11 other goldens pass). `cargo fmt --all --check` rc 0; devcheck rc 0 (findings 0).
+
+Unsafe (count-unsafe; before = d112ba63, 1833 = p 1230 + t 603):
+| file | before | after | booked |
+|---|---|---|---|
+| rpcimpl.rs | 28 | 27 | -1: `sess_get!`'s `@call` block (its only user went to `&tr_session`); `sess_set!` keeps its one block; rows via the safe `session_mut`/`session_ref` (0) |
+| session.rs | 268 | 266 | -2: tr_blocklistGetRuleCount `unsafe fn` and its block |
+| torrent.rs | 194 | 196 | +2: tr_torrentVerify `unsafe fn` +1 and its session/id block +1; the two old blocks moved into `verify_by_id` (0, no merge); callers by id or `verify_mut` (0) |
+| inout.rs | 3 | 3 | 0 (comment) |
+| tests/rw27_regress.rs | 6 | 8 | +2: one block per call site (:490, :570) |
+| tests/test_fixtures.rs | 40 | 41 | +1 (:1006) |
+| tests/torrents_test.rs | 17 | 18 | +1 (:249) |
+| tests/session_test.rs, blocklist_test.rs, tb17_regress.rs, rw18_regress.rs | 118, 23, 12, 33 | same | 0 (existing blocks; blocklist blocks moved into the argument) |
+| total | 1833 (p 1230, t 603) | 1836 (p 1229, t 607) | **measured Δp -1, Δt +4; booked Δp -1, Δt +4** (design row -1 / +0..+6) |
+D-685: no block merged or moved into an existing block, so booked equals measured. Running total after S6: production
+1229 measured, 1231 booked (post-B83 base 1228; S3 +2, S4 +2, S5 0, S6 -1; the S3 and S4 merges are measured -1 each);
+tests 607.
