@@ -73,3 +73,25 @@ Changed existing test lines (BUG-87), each with its reason:
 - b67_sh_golden.rs:265 `b67_sh_fmt_strftime`: digest `0x43b1eb63f9c52f45` -> `0x8a921df35a57f16d`. Only the `%Z` lines change, and only the two gmtime columns (`GMT` -> `UTC`); the localtime columns are unchanged.
 - fmt.rs `b9_overflowing_width_panics`, `b9_overflowing_precision_panics`, `runtime_missing_arg_panics`: unchanged and still pass.
 Result: `scripts/dev.sh cargo test -p libtransmission --lib shim::fmt`: `test result: ok. 73 passed; 0 failed; 0 ignored`; `--lib b67`: `36 passed; 0 failed`; clippy `-p libtransmission --lib --tests -- -D warnings` and rustfmt clean.
+
+## BUG-87 digests vs real {fmt} (evidence, B87E)
+Both digests are FNV-1a 64 of the text built by the golden test; the old text was reproduced from the shim of base d5807140 (digests matched the recorded old values) and the new text from the fixed shim, both printed in the Linux container by a throwaway edit of `pin()` (not committed). Program: `docs/audit/batches/B92/bug87_fmt_cases.cpp` (upstream bundled {fmt} 12.1.0, header-only, g++ 14.2.0 in the dev image); log: `ci-logs/B92-BUG-87-fmt-cxx.log`.
+| test | old digest | new digest | reason |
+|---|---|---|---|
+| `b67_sh_fmt_runtime_specs` (b67_sh_golden.rs:220) | 0xd6d7447430118e5e | 0xb7eae66a7f49a549 | the shim now applies type letters, zero flag after the sign, general precision on floats and fmt's error messages |
+| `b67_sh_fmt_strftime` (b67_sh_golden.rs:265) | 0x43b1eb63f9c52f45 | 0x8a921df35a57f16d | `%Z` on the gmtime entries prints `UTC` (as {fmt} sys_time does) instead of `GMT` |
+Changed cases, 28 in all (old shim, new shim, {fmt}; arg set 0 = a:12345 s:"héllo" n:-3.5, 2 = a:'c' s:true n:0.1f). Arguments of `{`, `{a`, `{9}`, `{ a }` do not matter (all 3 sets change alike).
+| case | old shim | new shim | {fmt} | equal |
+|---|---|---|---|---|
+| `{a:x}` set 0 | `12345` | `3039` | `3039` | yes |
+| `{a:10x}` set 0 | `     12345` | `      3039` | `      3039` | yes |
+| `{a:>8.3x}` set 0 | `     123` | `     303` | throws "invalid format specifier" (precision on an integer) | no (shim cuts the text; listed in DEV shim.fmt.002) |
+| `{n:06}` set 0 | `00-3.5` | `-003.5` | `-003.5` | yes |
+| `{n:.1}` set 0 | `-` | `-4` | `-4` | yes |
+| `{n:.1}` set 2 | `0` | `0.1` | `0.1` | yes |
+| `{` sets 0-2 | panic "unmatched '{' in format string" | panic "invalid format string" | "invalid format string" | yes (3) |
+| `{a` sets 0-2 | panic "unmatched '{' in format string" | panic "invalid format string" | "missing '}' in format string" | no (both fail; message text differs) |
+| `{9}` sets 0-2 | panic "argument index out of range" | panic "argument not found" | "argument not found" | yes (3) |
+| `{ a }` sets 0-2 | panic "argument not found:  a " | panic "invalid format string" | "invalid format string" | yes (3) |
+| `%a %b %e %j %U %w %y %Z %%` gmtime column, 10 time values (0, 1, -1, 86399, 1000000000, 1700000000, 4102444800, 253402300799, -62135596800, 67768036191676799) | `... GMT %` | `... UTC %` | `... UTC %` (std::chrono sys_time seconds) | yes (10) |
+Result: 24 of 28 byte-equal with {fmt}. The 4 that differ are all error or invalid-spec cases (`{a:>8.3x}` set 0, `{a` x3): {fmt} also rejects them, the shim's output differs (a cut text for the integer precision, another error message); the shim was not changed in this task, and the `{a:>8.3x}` deviation is stated in DEV shim.fmt.002. The old/new shim texts differ in no other line (186 and 84 lines, diffs in the log).

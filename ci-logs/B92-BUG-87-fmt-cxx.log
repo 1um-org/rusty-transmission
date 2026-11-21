@@ -1,0 +1,274 @@
+# B92-BUG-87 fmt shim vs {fmt} (upstream/third-party/fmt, FMT_VERSION 120100), run in the Linux dev container
+# compiler: g++ (Debian 14.2.0-19) 14.2.0; build: g++ -std=c++17 -DFMT_HEADER_ONLY -I upstream/third-party/fmt/include docs/audit/batches/B92/bug87_fmt_cases.cpp -o /tmp/bug87
+# shim texts printed by a throwaway edit of pin() in b67_sh_golden.rs (not committed), new shim = HEAD 0e15e99d, old shim = shim/fmt.rs of d5807140
+# digests (FNV-1a 64 of the printed text): fmt_runtime_specs old 0xd6d7447430118e5e (recorded, reproduced) new 0xb7eae66a7f49a549; fmt_strftime old 0x43b1eb63f9c52f45 (reproduced) new 0x8a921df35a57f16d
+
+## C++ output (/tmp/bug87), result = hex of bytes or PANIC <what()>
+"{a:x}" 0 33303339
+"{a:10x}" 0 20202020202033303339
+"{a:>8.3x}" 0 PANIC fmt_runtime: invalid format specifier
+"{n:06}" 0 2d3030332e35
+"{n:.1}" 0 2d34
+"{n:.1}" 2 302e31
+"{" 0 PANIC fmt_runtime: invalid format string
+"{" 1 PANIC fmt_runtime: invalid format string
+"{" 2 PANIC fmt_runtime: invalid format string
+"{a" 0 PANIC fmt_runtime: missing '}' in format string
+"{a" 1 PANIC fmt_runtime: missing '}' in format string
+"{a" 2 PANIC fmt_runtime: missing '}' in format string
+"{9}" 0 PANIC fmt_runtime: argument not found
+"{9}" 1 PANIC fmt_runtime: argument not found
+"{9}" 2 PANIC fmt_runtime: argument not found
+"{ a }" 0 PANIC fmt_runtime: invalid format string
+"{ a }" 1 PANIC fmt_runtime: invalid format string
+"{ a }" 2 PANIC fmt_runtime: invalid format string
+"%a %b %e %j %U %w %y %Z %%" 0 546875204a616e202031203030312030302034203730205554432025
+"%a %b %e %j %U %w %y %Z %%" 1 546875204a616e202031203030312030302034203730205554432025
+"%a %b %e %j %U %w %y %Z %%" -1 57656420446563203331203336352035322033203639205554432025
+"%a %b %e %j %U %w %y %Z %%" 86399 546875204a616e202031203030312030302034203730205554432025
+"%a %b %e %j %U %w %y %Z %%" 1000000000 53756e20536570202039203235322033362030203031205554432025
+"%a %b %e %j %U %w %y %Z %%" 1700000000 547565204e6f76203134203331382034362032203233205554432025
+"%a %b %e %j %U %w %y %Z %%" 4102444800 467269204a616e202031203030312030302035203030205554432025
+"%a %b %e %j %U %w %y %Z %%" 253402300799 46726920446563203331203336352035322035203939205554432025
+"%a %b %e %j %U %w %y %Z %%" -62135596800 4d6f6e204a616e202031203030312030302031203031205554432025
+"%a %b %e %j %U %w %y %Z %%" 67768036191676799 57656420446563203331203336352035322033203437205554432025
+
+## new shim output of the same cases (same line format)
+"{a:x}" 0 33303339
+"{a:10x}" 0 20202020202033303339
+"{a:>8.3x}" 0 2020202020333033
+"{n:06}" 0 2d3030332e35
+"{n:.1}" 0 2d34
+"{n:.1}" 2 302e31
+"{" 0 PANIC fmt_runtime: invalid format string
+"{" 1 PANIC fmt_runtime: invalid format string
+"{" 2 PANIC fmt_runtime: invalid format string
+"{a" 0 PANIC fmt_runtime: invalid format string
+"{a" 1 PANIC fmt_runtime: invalid format string
+"{a" 2 PANIC fmt_runtime: invalid format string
+"{9}" 0 PANIC fmt_runtime: argument not found
+"{9}" 1 PANIC fmt_runtime: argument not found
+"{9}" 2 PANIC fmt_runtime: argument not found
+"{ a }" 0 PANIC fmt_runtime: invalid format string
+"{ a }" 1 PANIC fmt_runtime: invalid format string
+"{ a }" 2 PANIC fmt_runtime: invalid format string
+"%a %b %e %j %U %w %y %Z %%" 0 546875204a616e202031203030312030302034203730205554432025
+"%a %b %e %j %U %w %y %Z %%" 1 546875204a616e202031203030312030302034203730205554432025
+"%a %b %e %j %U %w %y %Z %%" -1 57656420446563203331203336352035322033203639205554432025
+"%a %b %e %j %U %w %y %Z %%" 86399 546875204a616e202031203030312030302034203730205554432025
+"%a %b %e %j %U %w %y %Z %%" 1000000000 53756e20536570202039203235322033362030203031205554432025
+"%a %b %e %j %U %w %y %Z %%" 1700000000 547565204e6f76203134203331382034362032203233205554432025
+"%a %b %e %j %U %w %y %Z %%" 4102444800 467269204a616e202031203030312030302035203030205554432025
+"%a %b %e %j %U %w %y %Z %%" 253402300799 46726920446563203331203336352035322035203939205554432025
+"%a %b %e %j %U %w %y %Z %%" -62135596800 4d6f6e204a616e202031203030312030302031203031205554432025
+"%a %b %e %j %U %w %y %Z %%" 67768036191676799 57656420446563203331203336352035322033203437205554432025
+
+## diff cxx new-shim (empty = byte-equal): 24 of 28 byte-equal, 4 differ
+3c3
+< "{a:>8.3x}" 0 PANIC fmt_runtime: invalid format specifier
+---
+> "{a:>8.3x}" 0 2020202020333033
+10,12c10,12
+< "{a" 0 PANIC fmt_runtime: missing '}' in format string
+< "{a" 1 PANIC fmt_runtime: missing '}' in format string
+< "{a" 2 PANIC fmt_runtime: missing '}' in format string
+---
+> "{a" 0 PANIC fmt_runtime: invalid format string
+> "{a" 1 PANIC fmt_runtime: invalid format string
+> "{a" 2 PANIC fmt_runtime: invalid format string
+
+## per case, decoded (EQ/DIFF; old shim, new shim, {fmt})
+EQ   "{a:x}" 0
+   old shim: '12345'
+   new shim: '3039'
+   {fmt}:    '3039'
+EQ   "{a:10x}" 0
+   old shim: '     12345'
+   new shim: '      3039'
+   {fmt}:    '      3039'
+DIFF "{a:>8.3x}" 0
+   old shim: '     123'
+   new shim: '     303'
+   {fmt}:    PANIC fmt_runtime: invalid format specifier
+EQ   "{n:06}" 0
+   old shim: '00-3.5'
+   new shim: '-003.5'
+   {fmt}:    '-003.5'
+EQ   "{n:.1}" 0
+   old shim: '-'
+   new shim: '-4'
+   {fmt}:    '-4'
+EQ   "{n:.1}" 2
+   old shim: '0'
+   new shim: '0.1'
+   {fmt}:    '0.1'
+EQ   "{" 0
+   old shim: PANIC fmt_runtime: unmatched '{' in format string
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: invalid format string
+EQ   "{" 1
+   old shim: PANIC fmt_runtime: unmatched '{' in format string
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: invalid format string
+EQ   "{" 2
+   old shim: PANIC fmt_runtime: unmatched '{' in format string
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: invalid format string
+DIFF "{a" 0
+   old shim: PANIC fmt_runtime: unmatched '{' in format string
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: missing '}' in format string
+DIFF "{a" 1
+   old shim: PANIC fmt_runtime: unmatched '{' in format string
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: missing '}' in format string
+DIFF "{a" 2
+   old shim: PANIC fmt_runtime: unmatched '{' in format string
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: missing '}' in format string
+EQ   "{9}" 0
+   old shim: PANIC fmt_runtime: argument index out of range
+   new shim: PANIC fmt_runtime: argument not found
+   {fmt}:    PANIC fmt_runtime: argument not found
+EQ   "{9}" 1
+   old shim: PANIC fmt_runtime: argument index out of range
+   new shim: PANIC fmt_runtime: argument not found
+   {fmt}:    PANIC fmt_runtime: argument not found
+EQ   "{9}" 2
+   old shim: PANIC fmt_runtime: argument index out of range
+   new shim: PANIC fmt_runtime: argument not found
+   {fmt}:    PANIC fmt_runtime: argument not found
+EQ   "{ a }" 0
+   old shim: PANIC fmt_runtime: argument not found:  a 
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: invalid format string
+EQ   "{ a }" 1
+   old shim: PANIC fmt_runtime: argument not found:  a 
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: invalid format string
+EQ   "{ a }" 2
+   old shim: PANIC fmt_runtime: argument not found:  a 
+   new shim: PANIC fmt_runtime: invalid format string
+   {fmt}:    PANIC fmt_runtime: invalid format string
+EQ   "%a %b %e %j %U %w %y %Z %%" 0
+   old shim: 'Thu Jan  1 001 00 4 70 GMT %'
+   new shim: 'Thu Jan  1 001 00 4 70 UTC %'
+   {fmt}:    'Thu Jan  1 001 00 4 70 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" 1
+   old shim: 'Thu Jan  1 001 00 4 70 GMT %'
+   new shim: 'Thu Jan  1 001 00 4 70 UTC %'
+   {fmt}:    'Thu Jan  1 001 00 4 70 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" -1
+   old shim: 'Wed Dec 31 365 52 3 69 GMT %'
+   new shim: 'Wed Dec 31 365 52 3 69 UTC %'
+   {fmt}:    'Wed Dec 31 365 52 3 69 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" 86399
+   old shim: 'Thu Jan  1 001 00 4 70 GMT %'
+   new shim: 'Thu Jan  1 001 00 4 70 UTC %'
+   {fmt}:    'Thu Jan  1 001 00 4 70 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" 1000000000
+   old shim: 'Sun Sep  9 252 36 0 01 GMT %'
+   new shim: 'Sun Sep  9 252 36 0 01 UTC %'
+   {fmt}:    'Sun Sep  9 252 36 0 01 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" 1700000000
+   old shim: 'Tue Nov 14 318 46 2 23 GMT %'
+   new shim: 'Tue Nov 14 318 46 2 23 UTC %'
+   {fmt}:    'Tue Nov 14 318 46 2 23 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" 4102444800
+   old shim: 'Fri Jan  1 001 00 5 00 GMT %'
+   new shim: 'Fri Jan  1 001 00 5 00 UTC %'
+   {fmt}:    'Fri Jan  1 001 00 5 00 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" 253402300799
+   old shim: 'Fri Dec 31 365 52 5 99 GMT %'
+   new shim: 'Fri Dec 31 365 52 5 99 UTC %'
+   {fmt}:    'Fri Dec 31 365 52 5 99 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" -62135596800
+   old shim: 'Mon Jan  1 001 00 1 01 GMT %'
+   new shim: 'Mon Jan  1 001 00 1 01 UTC %'
+   {fmt}:    'Mon Jan  1 001 00 1 01 UTC %'
+EQ   "%a %b %e %j %U %w %y %Z %%" 67768036191676799
+   old shim: 'Wed Dec 31 365 52 3 47 GMT %'
+   new shim: 'Wed Dec 31 365 52 3 47 UTC %'
+   {fmt}:    'Wed Dec 31 365 52 3 47 UTC %'
+
+## all lines that changed between old and new shim text: diff old new, fmt_runtime_specs (hex)
+82c82
+< "{a:x}" 0 3132333435
+---
+> "{a:x}" 0 33303339
+85c85
+< "{a:10x}" 0 20202020203132333435
+---
+> "{a:10x}" 0 20202020202033303339
+127c127
+< "{n:06}" 0 30302d332e35
+---
+> "{n:06}" 0 2d3030332e35
+130c130
+< "{n:.1}" 0 2d
+---
+> "{n:.1}" 0 2d34
+132c132
+< "{n:.1}" 2 30
+---
+> "{n:.1}" 2 302e31
+142,144c142,144
+< "{" 0 PANIC fmt_runtime: unmatched '{' in format string
+< "{" 1 PANIC fmt_runtime: unmatched '{' in format string
+< "{" 2 PANIC fmt_runtime: unmatched '{' in format string
+---
+> "{" 0 PANIC fmt_runtime: invalid format string
+> "{" 1 PANIC fmt_runtime: invalid format string
+> "{" 2 PANIC fmt_runtime: invalid format string
+148,150c148,150
+< "{a" 0 PANIC fmt_runtime: unmatched '{' in format string
+< "{a" 1 PANIC fmt_runtime: unmatched '{' in format string
+< "{a" 2 PANIC fmt_runtime: unmatched '{' in format string
+---
+> "{a" 0 PANIC fmt_runtime: invalid format string
+> "{a" 1 PANIC fmt_runtime: invalid format string
+> "{a" 2 PANIC fmt_runtime: invalid format string
+157,159c157,159
+< "{9}" 0 PANIC fmt_runtime: argument index out of range
+< "{9}" 1 PANIC fmt_runtime: argument index out of range
+< "{9}" 2 PANIC fmt_runtime: argument index out of range
+---
+> "{9}" 0 PANIC fmt_runtime: argument not found
+> "{9}" 1 PANIC fmt_runtime: argument not found
+> "{9}" 2 PANIC fmt_runtime: argument not found
+166,169c166,169
+< "{ a }" 0 PANIC fmt_runtime: argument not found:  a 
+< "{ a }" 1 PANIC fmt_runtime: argument not found:  a 
+< "{ a }" 2 PANIC fmt_runtime: argument not found:  a 
+< "{a:>8.3x}" 0 2020202020313233
+---
+> "{ a }" 0 PANIC fmt_runtime: invalid format string
+> "{ a }" 1 PANIC fmt_runtime: invalid format string
+> "{ a }" 2 PANIC fmt_runtime: invalid format string
+> "{a:>8.3x}" 0 2020202020333033
+
+## strftime: lines changed (hex; only the 3rd and 4th hex columns = gmtime checked/unchecked, %Z GMT -> UTC)
+13,21c13,21
+< "%a %b %e %j %U %w %y %Z %%" 0 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e20203120303031203030203420373020474d542025 546875204a616e20203120303031203030203420373020474d542025
+< "%a %b %e %j %U %w %y %Z %%" 1 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e20203120303031203030203420373020474d542025 546875204a616e20203120303031203030203420373020474d542025
+< "%a %b %e %j %U %w %y %Z %%" -1 57656420446563203331203336352035322033203639205554432025 57656420446563203331203336352035322033203639205554432025 5765642044656320333120333635203532203320363920474d542025 5765642044656320333120333635203532203320363920474d542025
+< "%a %b %e %j %U %w %y %Z %%" 86399 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e20203120303031203030203420373020474d542025 546875204a616e20203120303031203030203420373020474d542025
+< "%a %b %e %j %U %w %y %Z %%" 1000000000 53756e20536570202039203235322033362030203031205554432025 53756e20536570202039203235322033362030203031205554432025 53756e2053657020203920323532203336203020303120474d542025 53756e2053657020203920323532203336203020303120474d542025
+< "%a %b %e %j %U %w %y %Z %%" 1700000000 547565204e6f76203134203331382034362032203233205554432025 547565204e6f76203134203331382034362032203233205554432025 547565204e6f7620313420333138203436203220323320474d542025 547565204e6f7620313420333138203436203220323320474d542025
+< "%a %b %e %j %U %w %y %Z %%" 4102444800 467269204a616e202031203030312030302035203030205554432025 467269204a616e202031203030312030302035203030205554432025 467269204a616e20203120303031203030203520303020474d542025 467269204a616e20203120303031203030203520303020474d542025
+< "%a %b %e %j %U %w %y %Z %%" 253402300799 46726920446563203331203336352035322035203939205554432025 46726920446563203331203336352035322035203939205554432025 4672692044656320333120333635203532203520393920474d542025 4672692044656320333120333635203532203520393920474d542025
+< "%a %b %e %j %U %w %y %Z %%" -62135596800 4d6f6e204a616e202031203030312030302031203031205554432025 4d6f6e204a616e202031203030312030302031203031205554432025 4d6f6e204a616e20203120303031203030203120303120474d542025 4d6f6e204a616e20203120303031203030203120303120474d542025
+---
+> "%a %b %e %j %U %w %y %Z %%" 0 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025
+> "%a %b %e %j %U %w %y %Z %%" 1 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025
+> "%a %b %e %j %U %w %y %Z %%" -1 57656420446563203331203336352035322033203639205554432025 57656420446563203331203336352035322033203639205554432025 57656420446563203331203336352035322033203639205554432025 57656420446563203331203336352035322033203639205554432025
+> "%a %b %e %j %U %w %y %Z %%" 86399 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025 546875204a616e202031203030312030302034203730205554432025
+> "%a %b %e %j %U %w %y %Z %%" 1000000000 53756e20536570202039203235322033362030203031205554432025 53756e20536570202039203235322033362030203031205554432025 53756e20536570202039203235322033362030203031205554432025 53756e20536570202039203235322033362030203031205554432025
+> "%a %b %e %j %U %w %y %Z %%" 1700000000 547565204e6f76203134203331382034362032203233205554432025 547565204e6f76203134203331382034362032203233205554432025 547565204e6f76203134203331382034362032203233205554432025 547565204e6f76203134203331382034362032203233205554432025
+> "%a %b %e %j %U %w %y %Z %%" 4102444800 467269204a616e202031203030312030302035203030205554432025 467269204a616e202031203030312030302035203030205554432025 467269204a616e202031203030312030302035203030205554432025 467269204a616e202031203030312030302035203030205554432025
+> "%a %b %e %j %U %w %y %Z %%" 253402300799 46726920446563203331203336352035322035203939205554432025 46726920446563203331203336352035322035203939205554432025 46726920446563203331203336352035322035203939205554432025 46726920446563203331203336352035322035203939205554432025
+> "%a %b %e %j %U %w %y %Z %%" -62135596800 4d6f6e204a616e202031203030312030302031203031205554432025 4d6f6e204a616e202031203030312030302031203031205554432025 4d6f6e204a616e202031203030312030302031203031205554432025 4d6f6e204a616e202031203030312030302031203031205554432025
+24c24
+< "%a %b %e %j %U %w %y %Z %%" 67768036191676799 57656420446563203331203336352035322033203437205554432025 57656420446563203331203336352035322033203437205554432025 5765642044656320333120333635203532203320343720474d542025 5765642044656320333120333635203532203320343720474d542025
+---
+> "%a %b %e %j %U %w %y %Z %%" 67768036191676799 57656420446563203331203336352035322033203437205554432025 57656420446563203331203336352035322033203437205554432025 57656420446563203331203336352035322033203437205554432025 57656420446563203331203336352035322033203437205554432025
