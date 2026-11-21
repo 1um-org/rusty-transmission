@@ -659,6 +659,11 @@ impl tr_session_alt_speeds {
         let active = self.is_active_minute(now_local);
         if self.scheduler_set_is_active_to_ != Some(active) { Some(active) } else { None }
     }
+    // RW-19b S0 test hook (golden G32c): forgets the scheduler's last decision, as update_scheduler's reset does.
+    #[cfg(test)]
+    pub(crate) fn rw19b_forget_scheduler_record(&mut self) {
+        self.scheduler_set_is_active_to_ = None;
+    }
 }
 //| void tr_session_alt_speeds::set_active(bool active, ChangeReason reason, bool force)
 //| {

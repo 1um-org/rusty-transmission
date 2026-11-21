@@ -1185,3 +1185,493 @@ fn rw19_miri_alt_load_mediator_reads_owner() {
     // SAFETY: p came from Box::into_raw above and is freed once
     drop(unsafe { Box::from_raw(p) });
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// RW-19b goldens (A92, RW-19b-design.md r3 sec. 4; appended, D-697: no line above changed). Not translated from
+// upstream; no line format, no ledger row. Each builds its whole state itself and runs all its steps in ONE
+// session-thread closure, which ends by taking a snapshot of the records and returns it with any values read; asserts
+// run on the test thread on that snapshot (design F4, C9). Nothing on the session thread or in a callback/observer can
+// panic (L2). Each passes on the base (f3c2ce21) and is killed by its named base mutation
+// (docs/audit/batches/A92/RW-19b-S0-note.md, ci-logs/A92-S0-mutations.log).
+use crate::block_info::tr_block_info;
+
+// (is_active, by_user, tr_sessionUsesAltSpeed) per alt-speed callback
+type Rw19bAltRecords = Mutex<Vec<(bool, bool, bool)>>;
+
+fn rw19b_alt_cb(session: *mut tr_session, is_active: bool, by_user: bool, user_data: *mut c_void) {
+    // L2: records only.
+    // SAFETY: session is the live session calling back; user_data is the test's leaked record.
+    let (rec, got) = unsafe {
+        (
+            &*(user_data as *const Rw19bAltRecords),
+            (is_active, by_user, tr_sessionUsesAltSpeed(&*session)),
+        )
+    };
+    if let Ok(mut v) = rec.lock() {
+        v.push(got);
+    }
+}
+
+fn rw19b_snapshot<T: Clone>(rec: &Mutex<Vec<T>>) -> Vec<T> {
+    if let Ok(v) = rec.lock() {
+        v.clone()
+    } else {
+        Vec::new()
+    }
+}
+
+// Installs the recorder on the live session (session thread).
+/// # Safety
+/// `s` is the live session and the caller runs on its thread.
+// SAFETY: the caller upholds the `# Safety` contract above
+unsafe fn rw19b_alt_install(s: *mut tr_session, rec: &'static Rw19bAltRecords) {
+    // SAFETY: s is the live session (caller's contract); the `&mut` ends with the statement
+    unsafe {
+        tr_sessionSetAltSpeedFunc(
+            &mut *s,
+            Some(rw19b_alt_cb),
+            rec as *const Rw19bAltRecords as *mut c_void,
+        )
+    };
+}
+
+/// # Safety
+/// As rw19b_alt_install.
+// SAFETY: the caller upholds the `# Safety` contract above
+unsafe fn rw19b_alt_remove(s: *mut tr_session) {
+    // SAFETY: as rw19b_alt_install
+    unsafe { tr_sessionSetAltSpeedFunc(&mut *s, None, std::ptr::null_mut()) };
+}
+
+// G32a's steps: Day(0), Begin(0), End(0), UseAltSpeedTime(true) (empty schedule: no record), then Day(ALL)
+// (begin 0 / end 0 = every minute of every day: the scheduler turns alt speeds on whatever the clock).
+/// # Safety
+/// As rw19b_alt_install.
+// SAFETY: the caller upholds the `# Safety` contract above
+unsafe fn rw19b_alt_schedule_all(s: *mut tr_session) {
+    // SAFETY: s is the live session, on its thread (caller's contract)
+    unsafe {
+        tr_sessionSetAltSpeedDay(s, tr_sched_day(0));
+        tr_sessionSetAltSpeedBegin(s, 0);
+        tr_sessionSetAltSpeedEnd(s, 0);
+        tr_sessionUseAltSpeedTime(s, true);
+        tr_sessionSetAltSpeedDay(s, TR_SCHED_ALL);
+    }
+}
+
+// G32a: the setter path applies the scheduler decision inline.
+// Kills: base M32a (set_weekdays' field write below update_scheduler: []); at S1 M32b (apply removed at the
+// tr_sessionSetAltSpeedDay site: []).
+#[test]
+fn rw19b_alt_setter_applies_schedule_inline() {
+    let (fx, _g, saved) = rw19_start("rw19b-g32a");
+    let rec: &'static Rw19bAltRecords = Box::leak(Box::default());
+    let sp = fx.session as usize;
+    // SAFETY: the live session, on its thread (the entries' contract)
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let s = sp as *mut tr_session;
+        rw19b_alt_install(s, rec);
+        rw19b_alt_schedule_all(s);
+        let snap = rw19b_snapshot(rec);
+        rw19b_alt_remove(s);
+        snap
+    });
+    assert_eq!(
+        got,
+        Some(vec![(true, false, true)]),
+        "the empty schedule changes nothing; Day(ALL) turns alt speeds on, by the scheduler"
+    );
+    rw19_stop(fx, saved);
+}
+
+// G32b: G32a, then UseAltSpeed(false) emits inline, by the user.
+// Kills: base M32c (tr_sessionUseAltSpeed's set_active queued: the 2nd record is missing); at S1 M32d (reason
+// Scheduler: by_user false).
+#[test]
+fn rw19b_alt_use_alt_speed_user_inline() {
+    let (fx, _g, saved) = rw19_start("rw19b-g32b");
+    let rec: &'static Rw19bAltRecords = Box::leak(Box::default());
+    let sp = fx.session as usize;
+    // SAFETY: the live session, on its thread (the entries' contract)
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let s = sp as *mut tr_session;
+        rw19b_alt_install(s, rec);
+        rw19b_alt_schedule_all(s);
+        tr_sessionUseAltSpeed(s, false);
+        let snap = rw19b_snapshot(rec);
+        rw19b_alt_remove(s);
+        snap
+    });
+    assert_eq!(
+        got,
+        Some(vec![(true, false, true), (false, true, false)]),
+        "the user's UseAltSpeed(false) emits inline with by_user true"
+    );
+    rw19_stop(fx, saved);
+}
+
+// G32c: the now timer applies a scheduler change, and records it (F3).
+// R1 (G32a), R2 UseAltSpeed(false), the record forgotten (S0 hook), timer -> R3, UseAltSpeed(false) -> R4, timer:
+// the record equals the decision, nothing.
+// Kills: base M32e (record write removed in check_scheduler: the last timer flips again, a 5th record); base M32f
+// (check_scheduler call removed from on_now_timer: [R1, R2]); at S1 M32g (apply removed at on_now_timer: [R1, R2]).
+#[test]
+fn rw19b_now_timer_applies_scheduler_change() {
+    let (fx, _g, saved) = rw19_start("rw19b-g32c");
+    let rec: &'static Rw19bAltRecords = Box::leak(Box::default());
+    let sp = fx.session as usize;
+    // SAFETY: the live session, on its thread (the entries' contract); the hook's `&mut` of the alt_speeds_ field ends
+    // with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let s = sp as *mut tr_session;
+        rw19b_alt_install(s, rec);
+        rw19b_alt_schedule_all(s);
+        tr_sessionUseAltSpeed(s, false);
+        (*s).alt_speeds_.rw19b_forget_scheduler_record();
+        tr_session::on_now_timer(s);
+        tr_sessionUseAltSpeed(s, false);
+        tr_session::on_now_timer(s);
+        let snap = rw19b_snapshot(rec);
+        rw19b_alt_remove(s);
+        snap
+    });
+    assert_eq!(
+        got,
+        Some(vec![
+            (true, false, true),
+            (false, true, false),
+            (true, false, true),
+            (false, true, false),
+        ]),
+        "R1 scheduler, R2 user, R3 timer (scheduler), R4 user; the last timer keeps the user's choice"
+    );
+    rw19_stop(fx, saved);
+}
+
+// G32d: tr_session::setSettings (tr_sessionSet's step, force false) loads the alt speeds: the scheduler apply flips
+// false -> true, then the forced LoadSettings set re-emits the now-true flag.
+// Kills: base M32h (load's forced set_active__2 above update_scheduler: [(false,false,false),(true,false,true)]); at
+// S1 M32i (the scheduler apply moved below the forced call: the same).
+#[test]
+fn rw19b_session_set_alt_schedule_order() {
+    let (fx, _g, saved) = rw19_start("rw19b-g32d");
+    let rec: &'static Rw19bAltRecords = Box::leak(Box::default());
+    let next = edited(&fx, &|m| {
+        m.insert_or_assign(TR_KEY_alt_speed_time_enabled, true);
+        m.insert_or_assign(TR_KEY_alt_speed_time_day, TR_SCHED_ALL.0 as i64);
+        m.insert_or_assign(TR_KEY_alt_speed_time_begin, 0i64);
+        m.insert_or_assign(TR_KEY_alt_speed_time_end, 0i64);
+        m.insert_or_assign(TR_KEY_alt_speed_enabled, false);
+    });
+    let (sp, np) = (fx.session as usize, &next as *const tr_variant as usize);
+    // SAFETY: the live session, on its thread (setSettings' contract); `next` outlives the wait below
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let s = sp as *mut tr_session;
+        rw19b_alt_install(s, rec);
+        tr_session::setSettings(s, &*(np as *const tr_variant), false);
+        let snap = rw19b_snapshot(rec);
+        rw19b_alt_remove(s);
+        snap
+    });
+    assert_eq!(
+        got,
+        Some(vec![(true, false, true), (true, false, true)]),
+        "scheduler apply first (false -> true), then the forced LoadSettings emit of the new flag"
+    );
+    drop(next);
+    rw19_stop(fx, saved);
+}
+
+// --- blocklist fixture without A (G35a, G35b): level1 holds one rule that does not contain A ---
+fn rw19b_blocklist_fixture_without_a(fx: &Fx) -> String {
+    let dir = format!("{}/blocklists", fx.dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(format!("{dir}/level1"), "192.0.2.0/24\n").unwrap();
+    dir
+}
+
+// Registers the A88-shape observer (blocklist_enabled(), blocklists_.contains(A)) on the live session's blocklists.
+/// # Safety
+/// As rw19b_alt_install.
+// SAFETY: the caller upholds the `# Safety` contract above
+unsafe fn rw19b_bl_observe(s: *mut tr_session, a: tr_address, rec: Rw19BlRecords) -> ObserverTag {
+    let sp = s as usize;
+    // SAFETY: s is the live session (caller's contract); registering only adds the observer to the signal's list
+    unsafe {
+        (*s).blocklists_.observe_changes(move |()| {
+            let session = sp as *const tr_session;
+            // SAFETY: the observer runs inside an emit of the live session's blocklists and only reads (L2: no panic)
+            let got = unsafe {
+                (
+                    (*session).blocklist_enabled(),
+                    (*session).blocklists_.contains(&a),
+                )
+            };
+            if let Ok(mut v) = rec.lock() {
+                v.push(got);
+            }
+        })
+    }
+}
+
+// G35a: tr_sessionReloadBlocklists emits after the lists are replaced.
+// Kills: base M35a (emit above `blocklists_ = load_folder(..)` in Blocklists::load: the old lists, [(true,false)]); at
+// S3b M35c (emit removed at the tr_sessionReloadBlocklists site: []).
+#[test]
+fn rw19b_reload_blocklists_observer() {
+    let (fx, _g, saved) = rw19_start("rw19b-g35a");
+    let dir = rw19b_blocklist_fixture_without_a(&fx);
+    let a = tr_address::from_string(RW19_A).unwrap();
+    let rec: Rw19BlRecords = Default::default();
+    let sp = fx.session as usize;
+    // SAFETY: the live session, on its thread (the entries' contract)
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let s = sp as *mut tr_session;
+        tr_blocklistSetEnabled(s, true);
+        tr_sessionReloadBlocklists(s);
+        let tag = rw19b_bl_observe(s, a, rec.clone());
+        let wrote = std::fs::write(format!("{dir}/level1"), "10.5.6.7/8\n").is_ok();
+        tr_sessionReloadBlocklists(s);
+        let snap = rw19b_snapshot(&*rec);
+        drop(tag);
+        (wrote, snap)
+    });
+    assert_eq!(
+        got,
+        Some((true, vec![(true, true)])),
+        "one emit, after the new lists (containing A) are in place"
+    );
+    rw19_stop(fx, saved);
+}
+
+// G35b: tr_blocklistSetContent emits after the primary list is pushed, and not when the file cannot be read.
+// Kills: base M35b (emit above the push in update_primary_blocklist: [(true,false)]); at S3b M35d (emit removed at
+// the tr_blocklistSetContent site: []), M35e (emit made unconditional there: a 2nd record on the failing call).
+#[test]
+fn rw19b_set_content_observer() {
+    let (fx, _g, saved) = rw19_start("rw19b-g35b");
+    let _ = rw19b_blocklist_fixture_without_a(&fx);
+    let content = format!("{}/rw19b-content.txt", fx.dir);
+    std::fs::write(&content, "10.5.6.7/8\n").unwrap();
+    let missing = format!("{}/rw19b-missing.txt", fx.dir);
+    let a = tr_address::from_string(RW19_A).unwrap();
+    let rec: Rw19BlRecords = Default::default();
+    let sp = fx.session as usize;
+    // SAFETY: the live session, on its thread (the entries' contract)
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let s = sp as *mut tr_session;
+        tr_blocklistSetEnabled(s, true);
+        tr_sessionReloadBlocklists(s);
+        let tag = rw19b_bl_observe(s, a, rec.clone());
+        let n1 = tr_blocklistSetContent(s, Some(content.as_bytes()));
+        let snap1 = rw19b_snapshot(&*rec);
+        let n2 = tr_blocklistSetContent(s, Some(missing.as_bytes()));
+        let snap2 = rw19b_snapshot(&*rec);
+        drop(tag);
+        (n1, snap1, n2, snap2)
+    });
+    assert_eq!(
+        got,
+        Some((1, vec![(true, true)], 0, vec![(true, true)])),
+        "one emit after the push (A now blocked); none on the failing call"
+    );
+    rw19_stop(fx, saved);
+}
+
+// G26b: a peer read crossing a block boundary flushes the cached block it covers before reading the disk.
+// Block 1 is written to disk, block 0 is cached; the read [BlockSize-8, BlockSize+8) is not a cache hit (F6).
+// Kills: base M26a (flush_range removed from Cache::read: [0 x 8, 0x5A x 8], block 0 still cached); at S2 M26c (the
+// flush range starts at `last`: the same).
+#[test]
+fn rw19b_peer_read_flushes_overlapping_cache() {
+    let (fx, _g, saved) = rw19_start("rw19b-g26b");
+    let tor = rw19_torrent(&fx, b"rw19b-g26b");
+    let (t, session) = (tor as usize, fx.session as usize);
+    // the verify a new torrent gets on add finishes first, so nothing else touches its files
+    let first_done = rw19_poll(|| {
+        // SAFETY: t is the live torrent; read on the session thread
+        rw19_on_session(session as *mut tr_session, move || unsafe {
+            (*(t as *const tr_torrent)).activity()
+        }) == Some(TR_STATUS_STOPPED)
+    });
+    let bs = tr_block_info::BlockSize as usize;
+    // SAFETY: the live session and torrent, on the session thread; each `&mut` (torrent, cache) ends with its statement
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let s = session as *mut tr_session;
+        let tor = t as *mut tr_torrent;
+        let loc1 = (*tor).block_loc(1);
+        let w1 = crate::inout::tr_ioWrite(&mut *tor, &loc1, &vec![0x5Au8; bs]);
+        let w0 = match (*s).cache.as_deref_mut() {
+            Some(c) => c.write_block_in(
+                &(*s).torrents_,
+                (*tor).id(),
+                0,
+                Some(Box::new(vec![0xA5u8; bs])),
+            ),
+            None => -1,
+        };
+        let loc = (*tor).byte_loc((bs - 8) as u64);
+        let mut buf = [0u8; 16];
+        let (rc, len) = match (*s).cache.as_deref_mut() {
+            Some(c) => (
+                c.read_block_slice(&(*s).torrents_, &*tor, &loc, &mut buf),
+                c.len(),
+            ),
+            None => (-1, usize::MAX),
+        };
+        (w1, w0, rc, buf, len)
+    });
+    let mut want = [0x5Au8; 16];
+    want[..8].fill(0xA5);
+    assert!(first_done, "the verify on add did not finish");
+    assert_eq!(
+        got,
+        Some((0, 0, 0, want, 0)),
+        "rc 0, bytes [0xA5 x 8, 0x5A x 8], the cache flushed (len 0)"
+    );
+    rw19_stop(fx, saved);
+}
+
+// --- RW-19b Miri tests (design r3 sec. 4): session-less, pub API only. Under `cargo test` they pass; under Miri
+// (`MIRI_ONLY=rw19b_miri scripts/miri.sh rw18_regress`) the base form is the expected Stacked Borrows error, rc 0
+// after their stage (S1, S3b), whose D-697 lines are the marked call lines and the stub's signature line.
+
+// Alt setter at base: `set_weekdays(&mut self)` stays protected while the scheduler's set_active reaches the
+// mediator, which reads the owner through the raw root (Rw19AltStub; time() = 0 is in every minute of the
+// begin 0 / end 0 schedule).
+#[test]
+fn rw19b_miri_alt_setter_reads_owner() {
+    let owner: std::rc::Rc<std::cell::Cell<*const tr_session_alt_speeds>> =
+        std::rc::Rc::new(std::cell::Cell::new(std::ptr::null()));
+    let seen: std::rc::Rc<std::cell::Cell<Option<f64>>> = Default::default();
+    let stub = Rw19AltStub {
+        owner: owner.clone(),
+        seen: seen.clone(),
+    };
+    let p: *mut tr_session_alt_speeds =
+        Box::into_raw(Box::new(tr_session_alt_speeds::new(Box::new(stub))));
+    owner.set(p);
+    let mut settings = tr_session_alt_speeds__Settings::new();
+    settings.scheduler_enabled = true;
+    settings.use_on_these_weekdays = 0;
+    settings.minute_begin = 0;
+    settings.minute_end = 0;
+    // SAFETY: p is the live box; load holds no reference across its mediator call
+    unsafe { tr_session_alt_speeds::load(p, settings) };
+    seen.set(None);
+    // the call S1 changes (base: what tr_sessionSetAltSpeedDay calls)
+    // SAFETY: p is the live box
+    unsafe { (*p).set_weekdays(TR_SCHED_ALL) };
+    // SAFETY: p is the live box
+    let (active, want) = unsafe {
+        (
+            (*p).is_active(),
+            (*p).speed_limit(TR_UP)
+                .count(crate::values::SpeedUnits::KByps),
+        )
+    };
+    assert!(active, "the scheduler turned alt speeds on");
+    assert_eq!(seen.get(), Some(want));
+    // SAFETY: p came from Box::into_raw above and is freed once
+    drop(unsafe { Box::from_raw(p) });
+}
+
+// Alt user set at base: `set_active(&mut self)` stays protected while the mediator reads the owner through the raw
+// root. No libc.
+#[test]
+fn rw19b_miri_alt_use_alt_speed_reads_owner() {
+    let owner: std::rc::Rc<std::cell::Cell<*const tr_session_alt_speeds>> =
+        std::rc::Rc::new(std::cell::Cell::new(std::ptr::null()));
+    let seen: std::rc::Rc<std::cell::Cell<Option<f64>>> = Default::default();
+    let stub = Rw19AltStub {
+        owner: owner.clone(),
+        seen: seen.clone(),
+    };
+    let p: *mut tr_session_alt_speeds =
+        Box::into_raw(Box::new(tr_session_alt_speeds::new(Box::new(stub))));
+    owner.set(p);
+    // the call S1 changes (base: what tr_sessionUseAltSpeed calls)
+    // SAFETY: p is the live box
+    unsafe { (*p).set_active(true, tr_session_alt_speeds__Mediator__ChangeReason::User) };
+    // SAFETY: p is the live box
+    let want = unsafe { (*p).speed_limit(TR_UP) }.count(crate::values::SpeedUnits::KByps);
+    assert_eq!(seen.get(), Some(want));
+    // SAFETY: p came from Box::into_raw above and is freed once
+    drop(unsafe { Box::from_raw(p) });
+}
+
+// Mediator re-entry (32c): the stub's is_active_changed calls set_active on its owner once. At base the outer
+// mediator call holds a protected `&mut` of the stub and the inner one reborrows it from the same Box.
+struct Rw19bReenterStub {
+    owner: std::rc::Rc<std::cell::Cell<*mut tr_session_alt_speeds>>,
+    done: std::cell::Cell<bool>,
+}
+impl tr_session_alt_speeds__Mediator for Rw19bReenterStub {
+    fn is_active_changed(
+        &mut self,
+        is_active: bool,
+        _reason: tr_session_alt_speeds__Mediator__ChangeReason,
+    ) {
+        let owner = self.owner.get();
+        if !self.done.get() && !owner.is_null() {
+            self.done.set(true);
+            // SAFETY: owner is the live boxed object this mediator belongs to (set right after its Box::into_raw)
+            unsafe {
+                (*owner).set_active(
+                    !is_active,
+                    tr_session_alt_speeds__Mediator__ChangeReason::User,
+                )
+            };
+        }
+    }
+    fn time(&mut self) -> i64 {
+        0
+    }
+}
+
+#[test]
+fn rw19b_miri_alt_mediator_reenters() {
+    let owner: std::rc::Rc<std::cell::Cell<*mut tr_session_alt_speeds>> =
+        std::rc::Rc::new(std::cell::Cell::new(std::ptr::null_mut()));
+    let stub = Rw19bReenterStub {
+        owner: owner.clone(),
+        done: std::cell::Cell::new(false),
+    };
+    let p: *mut tr_session_alt_speeds =
+        Box::into_raw(Box::new(tr_session_alt_speeds::new(Box::new(stub))));
+    owner.set(p);
+    // outer call, the same at S0 and S1: load holds no reference to the object across its forced set_active__2
+    // SAFETY: p is the live box
+    unsafe { tr_session_alt_speeds::load(p, tr_session_alt_speeds__Settings::default()) };
+    // SAFETY: p is the live box
+    let active = unsafe { (*p).is_active() };
+    assert!(active, "the re-entering mediator flipped the flag once");
+    // SAFETY: p came from Box::into_raw above and is freed once
+    drop(unsafe { Box::from_raw(p) });
+}
+
+// Blocklists::load at base: `load(&mut self)` stays protected across its emit, and the observer reads the
+// blocklists through the raw root.
+#[test]
+fn rw19b_miri_blocklists_load_emit_reads_through_raw() {
+    let bl: *mut Blocklists = Box::into_raw(Box::new(Blocklists::new()));
+    let seen: std::rc::Rc<std::cell::Cell<Option<usize>>> = Default::default();
+    let seen2 = seen.clone();
+    // SAFETY: bl is the live box; the observer reads it through the raw root only during an emit
+    let tag = unsafe {
+        (*bl).observe_changes(move |()| {
+            // SAFETY: bl is live while the box is (freed below, after the tag)
+            seen2.set(Some(unsafe { (*bl).num_rules() }));
+        })
+    };
+    let folder =
+        std::env::temp_dir().join(format!("rw19b-miri-no-such-dir-{}", std::process::id()));
+    let folder = folder.to_string_lossy().into_owned();
+    // the call S3b changes (base: `load(&mut self)`, which emits)
+    // SAFETY: bl is the live box
+    unsafe { (*bl).load(folder.as_bytes(), true) };
+    assert_eq!(seen.get(), Some(0));
+    drop(tag);
+    // SAFETY: bl came from Box::into_raw above and is freed once
+    drop(unsafe { Box::from_raw(bl) });
+}
