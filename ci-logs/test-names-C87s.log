@@ -1,0 +1,5 @@
+MISSING tr-libutp-sys/link [tests/link.rs] init_set_callback_userdata_destroy
+MISSING tr-wildmat-sys/link [tests/link.rs] matches
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::full_device_write_is_an_error
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::writes_to_a_regular_file_succeed
+base=1876 new=1885 missing=2 not_ok=2

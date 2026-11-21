@@ -53,5 +53,41 @@ Notes:
 - test-names prints 3 NOT-OK unresolved lines: the 2 known b11_child ones plus tests::session_test::SessionTest_honorsSettings. The test's own line is identical in ci-B92.log, ci-C87h.log and ci-C87r.log (log text interleaves before its status); G0 has 0 failed and the summed count equals C87h, so this is a pairing quirk of the tool, not a missing or failed test.
 - Docker: compose project swc had no services; containers swc-c87r-run and (--rm) swc-c87r-build removed; build dir C87-gate2/target kept.
 
-| Finding (COORD 93) | Race 500 on 8be43501 failed round 293 (rw31e_session_close_racing_sigterm); cause: free_port collision, -p == -P (both log lines 0.0.0.0:43999); log ci-logs/race-C87r.log; fixed test-only in crates/daemon/tests/rw31e_daemon.rs (this commit, see RW-31e-test-changes.md "Race round 293"). |
+| Finding | Detail |
 |---|---|
+| Race 500 round 293 (COORD 93) | Race 500 on 8be43501 failed round 293 (rw31e_session_close_racing_sigterm); cause: free_port collision, -p == -P (both log lines 0.0.0.0:43999); log ci-logs/race-C87r.log; fixed test-only in crates/daemon/tests/rw31e_daemon.rs (this commit, see RW-31e-test-changes.md "Race round 293"). |
+
+## Final re-gate on 2bc4c1f0 (COORD 93)
+
+Head C87g 2bc4c1f0; only code change vs gated 8f34bfb3 is crates/daemon/tests/rw31e_daemon.rs (distinct RPC and peer ports in the rw31e tests, test-only). Load is `uptime` (1/5/15-minute averages). Steps 1-3 ran in C87-gate (detached `docker run -d` copies of the dev.sh invocation, same mounts and environment as scripts/dev.sh, containers swc-c87s-g0, swc-c87s-asan, rc from `docker wait`); the loops ran in C87-gate2 (detached, build dir C87-gate2/target/linux) WITHOUT the SYS_PTRACE capability and without any `--cap-add`.
+
+| Gate | Result | Evidence | Load start / end |
+|---|---|---|---|
+| fmt | cargo fmt --all --check rc 0 | C87s-fmt.log | 3.28 3.19 4.15 / same |
+| devcheck | 0 findings (1836 DEV rows, 290 withdrawn, 1546 active) | C87s-check.log | 3.26 3.19 4.15 |
+| unsafe | TOTAL unsafe=1812 (SAFETY=1868), equal to C87r | count-unsafe-C87s.log | same as above |
+| G0 | scripts/ci-inner.sh rc 0, CI PASSED, summed 1873 / 0 / 12, equal to C87r | ci-C87s.log, .rc | 3.06 3.14 4.11 / 17.88 11.49 7.69 (C87s-load-g0.txt) |
+| test-names vs base ci-B92.log | base 1876, new 1885, missing 2, not_ok 2 (see finding 1) | test-names-C87s.log | |
+| full ASan | scripts/asan.sh test (same env as asan.sh: IN_CONTAINER=1, target/linux-asan, ASAN_JOBS=4, ASAN_TEST_TIMEOUT=500) rc 0; 184 groups; 83 clean + 101 known leak-exit classes, class split identical to C87r (96 harness, 5 other labels); pkg:daemon 25 passed | asan-C87s-full.log, .rc | 15.88 11.27 7.66 (start 14.12 11.16 7.70) / 19.54 18.61 11.82 (C87s-load-asan.txt) |
+| build (loops) | cargo test --no-run -p libtransmission -p daemon in C87-gate2, rc 0, only rw31e_daemon rebuilt; test binary hashes unchanged | (docker logs, not saved) | 17.00 18.09 11.72 (C87s-load-build.txt) |
+| hang loops, daemon | 390 runs (100 serial + 30 parallel iterations x 3 binaries), 0 hangs, 0 failures, no re-run; 18:27:56Z to 21:06:43Z | hang-C87s-daemon.log | start 4.25 4.52 2.46 (container uptime), host 12.65 16.99 11.50 (C87s-load-loops.txt) / 0.11 0.63 1.23 |
+| race (500 rounds) | rw31e_session_close_racing_sigterm, RW31E_RACE_ROUNDS=500, rc 0, ok, 480.00 s, 0 failures | race-C87s.log | 0.11 0.63 1.23 / 0.32 0.38 0.86 |
+| close regression | rw31e_session_close_always_answers_200, RW31E_CLOSE_ROUNDS=300, rc 0, ok, 341.52 s, 0 lost | close-C87s.log | 0.32 0.38 0.86 / 0.20 0.29 0.67; host end 2.58 2.82 3.48 (C87s-load-loops.txt) |
+
+Launch form of the loops (OWNER's order), scratch copy hang-c87s.sh of hang-c87r.sh in C87-gate2 (C87r renamed C87s, the lib loops removed because libtransmission is unchanged; order daemon serial 1-100, daemon parallel 4 threads 1-30, race, close; uncommitted):
+
+```
+docker run -d --name swc-c87s-run \
+  -v /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C87-gate2:/w \
+  -v /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C87-gate/ci-logs:/logs \
+  rusty-transmission/dev:latest bash /w/hang-c87s.sh
+```
+
+The build ran as `docker run -d --name swc-c87s-build --user $(id -u):$(id -g) -v C87-gate2:/w -v rusty-transmission-cargo-registry:/cargo -w /w -e HOME=/tmp -e CARGO_HOME=/cargo -e RUSTUP_HOME=/usr/local/rustup -e CARGO_TARGET_DIR=/w/target/linux -e CARGO_BUILD_JOBS=4 -e TMPDIR=/tmp rusty-transmission/dev:latest cargo test --no-run -p libtransmission -p daemon`.
+
+Findings:
+1. test-names reports 2 MISSING (tr-libutp-sys/link init_set_callback_userdata_destroy, tr-wildmat-sys/link matches). Both tests ran and passed ("test ... ok" lines 2056 and 2100 of ci-C87s.log; the summed counts 1873/0/12 equal C87r). Cause: the log was taken with `docker logs`, which merged stdout and stderr, so cargo's "Running unittests ..." header of the next binary landed between the test lines and was attributed to the wrong binary (tool reports MISMATCH tr-libutp-sys/link tool=1 result-line=0). Interleaving of this kind is the HK-25 class; the C87r log came from the plain `scripts/ci.sh` stream and did not show it. Not a test failure, not re-run.
+2. G0 end load 17.88 and ASan end load 19.54 stayed below 20; no run started at a load above 20.
+3. Round 293 failure of the C87r race did not recur (500 of 500).
+
+Housekeeping: containers swc-c87s-g0, swc-c87s-asan, swc-c87s-build, swc-c87s-run removed by name; ci-logs/asan-p4.log restored with git checkout; build dirs kept.
