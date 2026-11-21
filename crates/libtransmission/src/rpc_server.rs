@@ -1180,8 +1180,8 @@ req.add_header(c"Content-Security-Policy", b"frame-ancestors 'self'");
 //| }
 }
 //|
-// [deviation: rpc_server.261] BUG-21 (A05-B10): the body of the simple (error) responses; `text` is HTML-escaped
-pub(crate) fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
+// [deviation: rpc_server.261] BUG-21 (A05-B10): the body of the simple (error) responses; the inserted part of `text` is HTML-escaped (BUG-90: the fixed markup of the 409, 421 and web-UI-missing 404 pages is not)
+fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
     let mut out = format!("<h1>{}: ", code).into_bytes();
     out.extend_from_slice(code_text);
     out.extend_from_slice(b"</h1>");
@@ -1189,8 +1189,11 @@ pub(crate) fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> 
     // 421: no inserted text. 409: the session id after "<code>X-Transmission-Session-Id: " (up to the closing "</code></p>"). Other codes: all of `text` is inserted (the request URI, the file name).
     const CODE409_OPEN: &[u8] = b"<code>X-Transmission-Session-Id: ";
     const CODE409_CLOSE: &[u8] = b"</code></p>";
+    // the web-UI-missing 404 (upstream/libtransmission/rpc-server.cc:312): fixed markup, no inserted text; matched exactly, so a 404 with any other text is still all inserted
+    const WEB_UI_MISSING: &[u8] = b"<p>Couldn't find Transmission's web interface files!</p><p>Users: to tell Transmission where to look, set the TRANSMISSION_WEB_HOME environment variable to the folder where the web interface's index.html is located.</p><p>Package Builders: to set a custom default at compile time, #define PACKAGE_DATA_DIR in libtransmission/platform.c or tweak tr_getClutchDir() by hand.</p>";
     let (head, inserted, tail): (&[u8], &[u8], &[u8]) = match code {
         421 => (text, b"", b""),
+        404 if text == WEB_UI_MISSING => (text, b"", b""),
         409 => match text.windows(CODE409_OPEN.len()).position(|w| w == CODE409_OPEN) {
             Some(i) if text.ends_with(CODE409_CLOSE) => {
                 let start = i + CODE409_OPEN.len();

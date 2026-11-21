@@ -27,7 +27,7 @@ Slow tests: P10 and C15 each about 55 s plus the 30 s tail only on failure (they
 - H34 (name kept, `post_host_evil_is_200`): the host whitelist is ON by default (empty list, no password), so `Host: evil.example` gets 421 with the DNS-rebinding page, not 200. New: 421 and body starts with the `<h1>421` heading.
 - W18: in the container only `lo` has IPv6 (`/proc/net/if_inet6`); libevent binds with AI_ADDRCONFIG, glibc then fails `getaddrinfo` for `::1` ("address family for nodename not supported"), the server never listens on [::1]. `g5_have_ipv6_loopback` now also requires, on Linux, a non-loopback IPv6 address in `/proc/net/if_inet6`; otherwise the test prints its skip line and returns (it passes without running its assertions in the container). Not a tautology on a host with IPv6; the new code must pass it there. Environment limit, not a server defect.
 
-No test removed or renamed. Files not touched: rpc_server.rs, rpcimpl.rs, session.rs, test_fixtures.rs, crates/daemon.
+No test removed or renamed. Files not touched: rpcimpl.rs, session.rs, test_fixtures.rs, crates/daemon. rpc_server.rs: only `simple_response_body` and its deviation comment (BUG-90, see Review-2).
 
 ## A50 (note)
 A50 cannot test the URI-host lookup (rpc_server.rs virtual_host) on the old code: the absolute-form target does not start with the rpc url, so the 301 to `/transmission/web/` is sent first and the host check is never reached. The stale "not run here" NOTE in the test is dropped; the asserted 301 is the value seen on the evhttp build.
@@ -51,3 +51,10 @@ Fixes applied (BUG-90 d192be41 + the changes above); Linux container, worktree C
 | W22 alone: `-- --ignored rw31d_web_listener::rw31d_session_close_reply_is_flushed_before_the_server_is_freed` (the name has no "w22"; the filter `rw31d_web_listener::w22` matches 0 tests) | failed as expected: 45 of 50 replies lost, 46.9 s |
 | `bug90` + `rpc_test` | 40 passed, 0 failed, 2 ignored (bug90: 4, rpc_test: 36 + 2 ignored) |
 | `cargo fmt --all --check` | rc 0 (after `cargo fmt --all` on the touched test files; formatting only, after the runs) |
+
+## Review-2 changes
+Made after the second opus review of BUG-90.
+- rpc_server.rs `simple_response_body` (lines ~1183-1215): the web-UI-missing 404 page (fixed markup, rpc-server.cc:312) is matched exactly (`404 if text == WEB_UI_MISSING`) and not escaped; any other 404 text is still all inserted and escaped. Reason: same over-escape as the 409/421 pages. Visibility back to private `fn` (as at 582a0c62). Comment at line 1183 corrected: only the inserted part of `text` is escaped.
+- bug90_regress.rs: all tests rewritten as black-box socket tests (rw31d_common helpers); names kept, none removed. 409 tests read the server's own session id from the reply and assert the full page; 421 uses host whitelist on with a foreign Host; 404 test GETs `/transmission/<x>&` with a valid id; the escaping of arbitrary inserted text remains covered by the in-module unit tests in rpc_server.rs. Reason: no dependence on an internal function, survives phase 2.
+- bug90_regress.rs: new `bug90_404_web_ui_missing_is_fixed_markup_unescaped` (no web dir found, as W11, skipped if a system web dir exists). Before the fix it failed with the escaped page; after, it passes.
+- DEVIATIONS.md row rpc_server.261: line refs 1012, 1048 -> 1183, 1248; text mentions the 404 page.
