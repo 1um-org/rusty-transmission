@@ -15,8 +15,9 @@ curl = { version = "0.4", default-features = false }
 curl-sys = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 libc = "0.2"
-# libevent to mio (RW-31b, PD-7): the poll the bridge registers with libevent; os-poll for Poll, os-ext for SourceFd on raw descriptors
-mio = { version = "1", default-features = false, features = ["os-poll", "os-ext"] }
+# libevent to mio (RW-31b, PD-7): the poll the bridge registers with libevent; os-poll for Poll, os-ext for SourceFd on raw descriptors.
+# RW-31e (option D): default features on and `net`, the set the daemon's signal-hook-mio unifies to, so -p libtransmission and --workspace build one mio.
+mio = { version = "1", features = ["os-poll", "os-ext", "net"] }
 openssl = "0.10"
 paste = "1"
 socket2 = "0.6"

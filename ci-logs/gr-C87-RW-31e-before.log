@@ -1,0 +1,52 @@
+# RW-31e before-run: pre-change daemon code (ca58fc18 + Cargo deps + new tests), Sat Nov 21 00:54:17 UTC 2026
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 27.87s
+     Running unittests src/lib.rs (target/linux/debug/build/daemon/ee4c91ebcd146c5a/out/daemon-ee4c91ebcd146c5a)
+
+running 1 test
+test daemon::rw31e_before::stop_from_another_thread_ends_the_loop ... FAILED
+
+failures:
+
+---- daemon::rw31e_before::stop_from_another_thread_ends_the_loop stdout ----
+
+thread 'daemon::rw31e_before::stop_from_another_thread_ends_the_loop' (4283) panicked at crates/daemon/src/daemon.rs:1003:62:
+dispatch did not return within 10 s: Timeout
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    daemon::rw31e_before::stop_from_another_thread_ends_the_loop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 10.21s
+
+error: test failed, to rerun pass `-p daemon --lib`
+rc=0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.82s
+     Running tests/rw31e_daemon.rs (target/linux/debug/build/daemon/1cfd371583764f2e/out/rw31e_daemon-1cfd371583764f2e)
+
+running 5 tests
+test rw31e_rpc_session_close_exits_zero ... ok
+test rw31e_session_close_racing_sigterm ... ok
+test rw31e_sighup_reopens_log_file ... ok
+test rw31e_signal_mask_per_thread ... FAILED
+test rw31e_sigterm_during_startup_is_handled_after_start ... ok
+
+failures:
+
+---- rw31e_signal_mask_per_thread stdout ----
+
+thread 'rw31e_signal_mask_per_thread' (4873) panicked at crates/daemon/tests/rw31e_daemon.rs:237:5:
+assertion `left == right` failed: phase 1 sample 0: expected exactly one tr-signals task: [(4874, "transmission-da", 16387), (4875, "transmission-da", 16387), (4876, "transmission-da", 16387)]
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    rw31e_signal_mask_per_thread
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.74s
+
+error: test failed, to rerun pass `-p daemon --test rw31e_daemon`
+rc=0
+# note: the rc= lines above are the rc of the grep filter, not of cargo; the test results are the 'test result:' lines

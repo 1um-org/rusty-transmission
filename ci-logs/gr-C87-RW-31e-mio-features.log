@@ -1,0 +1,21 @@
+== cargo tree -e features -i mio -p libtransmission
+mio v1.2.5
+├── mio feature "default"
+├── mio feature "log"
+├── mio feature "net"
+├── mio feature "os-ext"
+└── mio feature "os-poll"
+== cargo tree -e features -i mio -p daemon
+mio v1.2.5
+├── mio feature "default"
+├── mio feature "log"
+├── mio feature "net"
+├── mio feature "os-ext"
+└── mio feature "os-poll"
+== --workspace
+mio v1.2.5
+├── mio feature "default"
+├── mio feature "log"
+├── mio feature "net"
+├── mio feature "os-ext"
+└── mio feature "os-poll"

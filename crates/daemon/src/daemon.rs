@@ -1,8 +1,8 @@
 //@ rewritten-from: daemon/daemon.h
 //@ rewritten-from: daemon/daemon.cc
-// RW-25: the daemon rewritten on typed state. `DaemonRt` lives in a stable Box (tr_main) and every libevent/RPC/signal callback
-// receives a shared pointer to it through one trampoline; mutable state is in Cell/RefCell fields, so no `&mut` is ever live
-// across a re-entry. start() builds RAII guards (event base, signal fd + event, session, pid file) and returns a Result.
+// RW-25: the daemon rewritten on typed state. `DaemonRt` lives in a stable Box (tr_main) and every libevent/signal callback
+// on the main thread receives a shared pointer to it; mutable state is in Cell/RefCell fields, so no `&mut` is ever live
+// across a re-entry. RW-31e: the RPC callback (session thread) receives only `&StopHandle` (Sync), never `&DaemonRt`. start() builds RAII guards (event base, signal fd + event, session, pid file) and returns a Result.
 // The 1:1 version is `git show <last-1to1>:crates/daemon/src/daemon.rs` (see the RW-25 fixer note).
 use crate::*;
 use libtransmission::error::*;
@@ -10,7 +10,8 @@ use libtransmission::quark::*;
 use libtransmission::session::*;
 use libtransmission::variant::*;
 use std::cell::{Cell, RefCell};
-use std::sync::atomic::{AtomicPtr, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 use std::ffi::{c_char, c_int, c_short, c_void};
 use tr_libevent_sys::*;
 use libtransmission::shim::*;
@@ -80,9 +81,9 @@ impl SessionRef {
         // A63 RW-17 (port 5cb3cb11): tr_sessionSaveSettings takes the session, the config dir bytes and the settings by reference.
         tr_sessionSaveSettings(self.as_ref(), config_dir, settings)
     }
-    fn set_rpc_callback(&self, rt: &DaemonRt) {
-        // SAFETY: the session is live; `rt` is the daemon in its stable Box, which outlives the session (the guard closes the session before start returns).
-        unsafe { tr_sessionSetRPCCallback(self.0, Some(on_rpc_callback), rt as *const DaemonRt as *mut c_void) }
+    fn set_rpc_callback(&self, stop: &StopHandle) {
+        // SAFETY: the session is live; `stop` is a field of the daemon in its stable Box, which outlives the session (the guard closes the session, joining its thread, before start returns).
+        unsafe { tr_sessionSetRPCCallback(self.0, Some(on_rpc_callback), stop as *const StopHandle as *mut c_void) }
     }
     fn load_torrents(&self, ctor: &mut tr_ctor) {
         // SAFETY: the session is live and ctor is a live tr_ctor.
@@ -105,22 +106,20 @@ impl Drop for SessionGuard<'_> {
     }
 }
 
-/// Owns the libevent base; freed when dropped.
-struct EventBase<'a> {
-    base: *mut event_base,
-    published: &'a AtomicPtr<event_base>,
+/// Owns the libevent base; freed when dropped. Only the main thread uses it (RW-31e: no pointer to it is published).
+pub(crate) struct EventBase {
+    pub(crate) base: *mut event_base,
 }
 
-impl<'a> EventBase<'a> {
-    /// Creates the base and publishes it in `published` (read by the session thread); the drop clears it before the free.
-    fn new(published: &'a AtomicPtr<event_base>) -> Option<EventBase<'a>> {
+impl EventBase {
+    /// Creates the base. Call `tr_evthread_init` first (start() does) so the base is lock-enabled.
+    pub(crate) fn new() -> Option<EventBase> {
         // SAFETY: event_base_new takes no arguments.
         let base = unsafe { event_base_new() };
         if base.is_null() {
             return None;
         }
-        published.store(base, Ordering::Release);
-        Some(EventBase { base, published })
+        Some(EventBase { base })
     }
     fn dispatch(&self) -> c_int {
         // SAFETY: self.0 is the live base owned by this guard.
@@ -128,10 +127,8 @@ impl<'a> EventBase<'a> {
     }
 }
 
-impl Drop for EventBase<'_> {
+impl Drop for EventBase {
     fn drop(&mut self) {
-        // Cleared first: the RPC session-close callback runs on the session thread and must not loop-exit a freed base.
-        self.published.store(std::ptr::null_mut(), Ordering::Release);
         // SAFETY: self.base is the live base owned by this guard and is freed only here.
         unsafe { event_base_free(self.base) };
     }
@@ -166,18 +163,39 @@ struct Live<'a> {
     watchdir: Option<Box<dyn Watchdir>>,
     status: Option<TimerEvent>,
     sig: Option<crate::daemon_posix::SigGuard>,
-    base: Option<EventBase<'a>>,
+    base: Option<EventBase>,
     session: Option<SessionGuard<'a>>,
     pidfile: Option<PidFile>,
 }
 
-/// The daemon. Built once, boxed, and shared by reference with every callback.
+/// The stop request (SIGINT, SIGTERM, RPC session-close). Sync: the session thread reaches it through the RPC callback.
+/// `request` stores the flag and wakes the daemon's mio Poll; the main thread then calls `event_base_loopexit` on its own
+/// base in the poll-fd callback (daemon_posix.rs). It lives in the `DaemonRt` Box, past the session thread's join.
+#[derive(Default)]
+pub(crate) struct StopHandle {
+    pub(crate) requested: AtomicBool,
+    pub(crate) waker: OnceLock<mio::Waker>,
+}
+
+impl StopHandle {
+    // [deviation: daemon.257] RW-31e: no thread but main touches the base; a stop is a flag plus a Waker wake, valid until the DaemonRt drops
+    pub(crate) fn request(&self) {
+        self.requested.store(true, Ordering::Release);
+        if let Some(waker) = self.waker.get() {
+            // A failed wake leaves the flag set; it is read on the next poll-fd callback. After the Poll closed, the
+            // write goes to the Waker's own eventfd, which nobody watches any more (harmless).
+            let _ = waker.wake();
+        }
+    }
+}
+
+/// The daemon. Built once, boxed, and shared by reference with every main-thread callback.
 pub struct DaemonRt {
     pub(crate) config_dir: Vec<u8>,
     pub(crate) settings: tr_variant,
     log_file_name: Option<Vec<u8>>,
     pub(crate) log_stream: RefCell<LogSink>,
-    pub(crate) ev_base: AtomicPtr<event_base>,
+    pub(crate) stop: StopHandle,
     pub(crate) session: Cell<Option<SessionRef>>,
     pub(crate) seen_hup: Cell<bool>,
 }
@@ -189,7 +207,7 @@ impl Default for DaemonRt {
             settings: tr_variant::default(),
             log_file_name: None,
             log_stream: RefCell::new(LogSink::None),
-            ev_base: AtomicPtr::new(std::ptr::null_mut()),
+            stop: StopHandle::default(),
             session: Cell::new(None),
             seen_hup: Cell::new(false),
         }
@@ -593,8 +611,8 @@ unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: 
 
 fn on_rpc_callback(_session: *mut tr_session, r#type: tr_rpc_callback_type, _tor: *mut tr_torrent, arg: *mut c_void) -> tr_rpc_callback_status {
     if r#type == TR_RPC_SESSION_CLOSE {
-        // SAFETY: arg is the DaemonRt given as RPC user data; it lives in its stable Box for as long as the session exists, and stop only reads Cell fields through a shared reference.
-        unsafe { &*(arg as *const DaemonRt) }.stop();
+        // SAFETY: arg is the StopHandle given as RPC user data (set_rpc_callback); it is a field of the DaemonRt in its stable Box, which outlives the session thread (joined in tr_sessionClose). StopHandle is Sync.
+        unsafe { &*(arg as *const StopHandle) }.request();
     }
     TR_RPC_OK
 }
@@ -707,14 +725,9 @@ impl DaemonRt {
     }
 
     /// Ends the event loop (SIGINT, SIGTERM, RPC session-close).
+    /// RW-31e: a request (StopHandle::request); the main thread loop-exits its own base, so a stop after the base is freed touches nothing.
     pub(crate) fn stop(&self) {
-        // [deviation: daemon.257] upstream-inherited use-after-free: a stop() after the base is freed (RPC session-close during shutdown) is a no-op
-        let base = self.ev_base.load(Ordering::Acquire);
-        if base.is_null() {
-            return; // the base is already freed (shutdown in progress): nothing to stop
-        }
-        // SAFETY: base is the live event base published by start() and cleared before it is freed; a null timeout is allowed.
-        unsafe { event_base_loopexit(base, std::ptr::null()) };
+        self.stop.request();
     }
 
     /// Runs the daemon: builds the guards, runs the event loop, tears down in the 1:1 order
@@ -726,11 +739,13 @@ impl DaemonRt {
             return Err(StartError::Unreachable);
         };
         // setup event state
-        live.base = EventBase::new(&self.ev_base);
+        // [deviation: daemon.258] RW-31e: libevent threading is initialised before the base, so the daemon base is lock-enabled and notifiable
+        <dyn libtransmission::session_thread::tr_session_thread>::tr_evthread_init();
+        live.base = EventBase::new();
         // errno is captured where the failure happens, before any guard drop can touch it
         let mut error_code = libtransmission::shim::errno();
         if let Some(base) = &live.base {
-            match crate::daemon_posix::setup_signals(base.base, self) {
+            match crate::daemon_posix::SigGuard::new(base.base, self, &[libc::SIGHUP, libc::SIGINT, libc::SIGTERM]) {
                 Ok(sig) => live.sig = Some(sig),
                 Err(code) => error_code = code,
             }
@@ -765,7 +780,7 @@ impl DaemonRt {
             unsafe { tr_sessionClose(session.0, 1) };
             return Err(StartError::ConfigDirContended);
         }
-        session.set_rpc_callback(self);
+        session.set_rpc_callback(&self.stop);
         session.save_settings(&self.config_dir, &self.settings);
         live.session = Some(SessionGuard { session, rt: self });
         let pidfile_name = map.value_if::<&[u8]>(TR_KEY_pidfile).unwrap_or(b"");
@@ -814,7 +829,7 @@ impl DaemonRt {
     /// loop is logged and falls through to the normal shutdown (as the `goto CLEANUP` of the 1:1 code did).
     // [deviation: daemon.200] `goto CLEANUP` becomes an early return from run(); start() then runs the shutdown.
     fn run<'a>(&'a self, live: &mut Live<'a>, map: &tr_variant__Map, session: SessionRef) {
-        let base = self.ev_base.load(Ordering::Acquire);
+        let base = live.base.as_ref().map_or(std::ptr::null_mut(), |b| b.base);
         if map.value_if::<bool>(TR_KEY_watch_dir_enabled).unwrap_or(false) {
             let force_generic = map.value_if::<bool>(TR_KEY_watch_dir_force_generic).unwrap_or(false);
             let dir = map.value_if::<&[u8]>(TR_KEY_watch_dir).unwrap_or(b"");
@@ -957,14 +972,108 @@ mod ev_base_tests {
 
     // RW-25 fix-up: the published base is cleared before the free, so the RPC session-close callback
     // (session thread, during tr_sessionClose) skips loopexit instead of using a freed base.
+    // RW-31e: no base is published any more; stop() is a request (flag + Waker) and touches no base.
     #[test]
     fn stop_after_base_is_freed_is_a_noop() {
         let rt = DaemonRt::default();
-        let base = EventBase::new(&rt.ev_base).expect("event base");
-        assert_eq!(rt.ev_base.load(Ordering::Acquire), base.base);
+        let base = EventBase::new().expect("event base");
+        let sig = crate::daemon_posix::SigGuard::new(base.base, &rt, &[]).expect("sig guard");
+        assert!(rt.stop.waker.get().is_some());
         rt.stop(); // live base: loopexit is accepted
+        drop(sig);
         drop(base);
-        assert!(rt.ev_base.load(Ordering::Acquire).is_null());
+        assert!(rt.stop.requested.load(Ordering::Acquire));
         rt.stop(); // freed base: must not touch it
+    }
+}
+
+// RW-31e (C87): a stop from another thread (the RPC session-close path) ends the daemon loop, and stops racing the
+// teardown are harmless. No test here installs an action for HUP, INT or TERM or spawns `tr-signals` (`&[]` signals).
+#[cfg(test)]
+mod rw31e_tests {
+    use super::*;
+    use crate::daemon_posix::SigGuard;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    // The leaked DaemonRt of the dispatcher thread, kept reachable for LeakSanitizer.
+    static LEAKED: AtomicUsize = AtomicUsize::new(0);
+
+    // One-shot zero-timeout event: sends the stop address once dispatch is running (review 3, note 3).
+    // SAFETY: arg is the Box<(Sender, usize)> given to event_base_once by the test; libevent calls this exactly once.
+    unsafe extern "C" fn send_addr(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
+        // SAFETY: see above; the Box is reclaimed here, once.
+        let b = unsafe { Box::from_raw(arg as *mut (mpsc::Sender<usize>, usize)) };
+        let _ = b.0.send(b.1);
+    }
+
+    // Before RW-31e the cross-thread event_base_loopexit queued on a base that was not notifiable, so dispatch stayed in
+    // epoll_wait (FAIL by the 10-s timeout, ci-logs/gr-C87-RW-31e-before.log). Now the stop wakes the daemon's mio Poll.
+    #[test]
+    fn stop_from_another_thread_ends_the_loop() {
+        let (addr_tx, addr_rx) = mpsc::channel::<usize>();
+        let (rc_tx, rc_rx) = mpsc::channel::<c_int>();
+        // The dispatcher is never joined: a hang fails the test by the timeout below and is left to process exit.
+        std::thread::spawn(move || {
+            // As start() does. The pass does not depend on it: the stop arrives through the Waker, not a base notify.
+            <dyn libtransmission::session_thread::tr_session_thread>::tr_evthread_init();
+            // DaemonRt is !Sync: only this thread ever holds `&DaemonRt`; the test thread gets `&StopHandle`.
+            let rt: &'static DaemonRt = Box::leak(Box::new(DaemonRt::default()));
+            LEAKED.store(rt as *const DaemonRt as usize, Ordering::SeqCst);
+            let base = EventBase::new().expect("event base");
+            let sig = SigGuard::new(base.base, rt, &[]).expect("sig guard");
+            let arg = Box::into_raw(Box::new((addr_tx, &rt.stop as *const StopHandle as usize)));
+            let zero = libc::timeval { tv_sec: 0, tv_usec: 0 };
+            // SAFETY: base is live; send_addr reclaims arg exactly once; zero outlives the call.
+            let once = unsafe { event_base_once(base.base, -1, EV_TIMEOUT as c_short, Some(send_addr), arg as *mut c_void, &zero as *const libc::timeval as *const _) };
+            assert_eq!(once, 0);
+            let rc = base.dispatch();
+            drop(sig);
+            drop(base);
+            let _ = rc_tx.send(rc);
+        });
+        let addr = addr_rx.recv_timeout(Duration::from_secs(10)).expect("dispatcher did not start");
+        std::thread::sleep(Duration::from_millis(200));
+        let t_stop = Instant::now();
+        on_rpc_callback(std::ptr::null_mut(), TR_RPC_SESSION_CLOSE, std::ptr::null_mut(), addr as *mut c_void);
+        let rc = rc_rx.recv_timeout(Duration::from_secs(10)).expect("dispatch did not return within 10 s");
+        assert_eq!(rc, 0, "dispatch returned {rc} (1 = no events)");
+        assert!(t_stop.elapsed() < Duration::from_secs(2), "{:?}", t_stop.elapsed());
+    }
+
+    struct SetOnDrop<'a>(&'a AtomicBool);
+    impl Drop for SetOnDrop<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::Release);
+        }
+    }
+
+    // DEV daemon.257: stop requests racing the teardown (SigGuard and base dropped) and continuing after it. Each round has
+    // a fresh DaemonRt (fresh StopHandle, empty OnceLock); late requests hit the round's own Waker eventfd. Pinned under ASan.
+    #[test]
+    fn stop_racing_teardown_is_harmless() {
+        <dyn libtransmission::session_thread::tr_session_thread>::tr_evthread_init();
+        for round in 0..200 {
+            let rt = DaemonRt::default();
+            let done = AtomicBool::new(false);
+            std::thread::scope(|s| {
+                let stop = &rt.stop;
+                let done_ref = &done;
+                s.spawn(move || {
+                    while !done_ref.load(Ordering::Acquire) {
+                        stop.request();
+                        std::thread::yield_now();
+                    }
+                });
+                let _done = SetOnDrop(&done);
+                let base = EventBase::new().expect("event base");
+                let sig = SigGuard::new(base.base, &rt, &[]).expect("sig guard");
+                let rc = base.dispatch();
+                drop(sig);
+                drop(base);
+                assert_eq!(rc, 0, "round {round}");
+            });
+        }
     }
 }

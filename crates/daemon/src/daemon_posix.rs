@@ -1,15 +1,20 @@
 //@ rewritten-from: daemon/daemon-posix.cc
-// RW-25: signal handling and daemonizing for the POSIX daemon. The signal fd is an `OwnedFd` inside `SigGuard`, which also
-// owns the libevent signal event; `spawn` returns a Result. Crate choice: std first (File, OpenOptions, OwnedFd); fork,
-// setsid and dup2 have no std equivalent and rustix is not adopted in this project (D-3000, D-6440), so each is one small
-// safe wrapper over the vendored libc.
+// RW-25: signal handling and daemonizing for the POSIX daemon; `spawn` returns a Result. Crate choice: std first (File,
+// OpenOptions); fork, setsid and dup2 have no std equivalent and rustix is not adopted in this project (D-3000, D-6440),
+// so each is one small safe wrapper over the vendored libc.
+// RW-31e (C87): signals arrive through signal-hook handlers and their self-pipe, registered in a daemon-owned mio Poll
+// whose epoll fd is one libevent EV_READ|EV_PERSIST event (the RW-31b bridge pattern); signalfd is gone. Main blocks
+// HUP/INT/TERM once and never unblocks (as the reference); one parked thread, `tr-signals`, unblocks them for itself
+// only, so the handlers run only there.
 use crate::daemon::*;
 use libtransmission::error::*;
 use libtransmission::shim;
 use libtransmission::shim::*;
 use libtransmission::utils::*;
 use std::ffi::{c_int, c_short, c_void};
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::fd::AsRawFd;
+use std::ptr::NonNull;
+use std::sync::atomic::Ordering;
 use tr_libevent_sys::*;
 
 // [deviation: daemon_posix.004] format string closes its parenthesis (BUG-52, A14-B15)
@@ -18,86 +23,180 @@ fn set_system_error(error: &mut tr_error, code: i32, message: &[u8]) {
     error.set(code, bformat!("{}: {} ({})", shim::B(message), shim::B(&tr_strerror(code)), code));
 }
 
-/// Reads one signal from the signalfd; libevent calls this when the descriptor is readable. `arg` is the DaemonRt.
-// SAFETY: libevent passes fd and arg as given to event_new() in setup_signals; arg is the DaemonRt in its stable Box, which outlives the event.
-unsafe extern "C" fn handle_signals_cb(fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
-    let rt = &*(arg as *const DaemonRt);
-    // struct signalfd_siginfo is 128 bytes and starts with the u32 ssi_signo.
-    let mut buf = [0u8; 128];
-    // SAFETY: fd is the signalfd descriptor and buf is a live buffer of exactly the length passed to read().
-    let n = unsafe { libc::read(fd, buf.as_mut_ptr() as *mut c_void, buf.len()) };
-    if n as usize != buf.len() {
-        // [deviation: daemon_posix.002] `assert(msg && 0)` becomes `debug_assert!(false, msg)`: the string-literal conjunct is always false, so the assert always fires in debug builds
-        debug_assert!(false, "Error reading signal descriptor");
-    } else {
-        match u32::from_ne_bytes([buf[0], buf[1], buf[2], buf[3]]) as c_int {
-            libc::SIGHUP => rt.reconfigure(),
-            libc::SIGINT | libc::SIGTERM => rt.stop(),
-            _ => {
-                // [deviation: daemon_posix.003] `assert(msg && 0)` becomes `debug_assert!(false, msg)`, as daemon_posix.002
-                debug_assert!(false, "Unexpected signal");
-            }
+const SIG: mio::Token = mio::Token(0);
+const WAKE: mio::Token = mio::Token(1);
+
+/// The errno of an io::Error (EINVAL when it carries none, e.g. a signal signal-hook refuses).
+fn os_code(e: std::io::Error) -> i32 {
+    e.raw_os_error().unwrap_or(libc::EINVAL)
+}
+
+/// A sigset_t holding `sigs`.
+fn sigset_of(sigs: &[c_int]) -> libc::sigset_t {
+    // SAFETY: set is a live sigset_t owned by this frame (the all-zero bit pattern is a valid value, and sigemptyset initialises it); sigaddset only writes to it.
+    unsafe {
+        let mut set: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut set);
+        for &sig in sigs {
+            libc::sigaddset(&mut set, sig);
         }
+        set
     }
 }
 
-const _: () = assert!(std::mem::size_of::<libc::signalfd_siginfo>() == 128);
+/// Changes the calling thread's mask for `set` (SIG_BLOCK or SIG_UNBLOCK). Err: the error number pthread_sigmask returns.
+fn thread_sigmask(how: c_int, set: &libc::sigset_t) -> Result<(), i32> {
+    // SAFETY: set is a live sigset_t; a null old-mask pointer is allowed by pthread_sigmask().
+    match unsafe { libc::pthread_sigmask(how, set, std::ptr::null_mut()) } {
+        0 => Ok(()),
+        code => Err(code),
+    }
+}
 
-/// The signal descriptor and its libevent event. Dropping deletes and frees the event, then closes the descriptor once.
+/// Spawns `tr-signals`: it unblocks `set` for itself only and stays parked until the process exits. It is the only
+/// thread whose mask lets those signals in, so the kernel delivers every process-directed one to it and the registry
+/// handler (which only writes the signal-hook self-pipe) runs only there. It owns nothing but its stack and the copied
+/// sigset, touches no daemon object, and is never joined (detached; exit_group ends it).
+fn spawn_signal_thread(set: libc::sigset_t) -> Result<(), i32> {
+    std::thread::Builder::new()
+        .name("tr-signals".to_owned())
+        .stack_size(128 * 1024)
+        .spawn(move || {
+            // Cannot fail for SIG_UNBLOCK and a valid set; rw31e_signal_mask_per_thread pins the effect.
+            let rc = thread_sigmask(libc::SIG_UNBLOCK, &set);
+            debug_assert!(rc.is_ok(), "pthread_sigmask(SIG_UNBLOCK) failed: {rc:?}");
+            loop {
+                // Spurious or signal-interrupted wakes just park again.
+                std::thread::park();
+            }
+        })
+        .map(drop)
+        .map_err(os_code)
+}
+
+// Field order is drop order: `signals` (registry unregister, self-pipe close)
+// before `poll` (closes the epoll fd). Do not reorder.
+/// The poll-fd callback's state, behind `Box::into_raw` so moving the `SigGuard` never moves it. Created in
+/// `SigGuard::new`, used only by `poll_fd_cb` on the main thread, freed only in `SigGuard::drop` (main) after the event.
+struct SigState {
+    signals: Option<signal_hook_mio::v1_0::Signals>,
+    events: mio::Events,
+    poll: mio::Poll,
+    base: *mut event_base,
+    rt: *const DaemonRt,
+}
+
+/// Runs on the main thread when the Poll's epoll fd is readable (a signal was written to the self-pipe, or the Waker
+/// was woken by a stop request). Drains the Poll, handles the pending signals, then loop-exits the base if a stop was requested.
+// SAFETY: libevent passes arg as given to event_new() in SigGuard::new: the SigState from Box::into_raw, live until SigGuard::drop deletes this event and then frees it.
+unsafe extern "C" fn poll_fd_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
+    // SAFETY: arg is the live SigState (see above). Exactly one `&mut` to it exists: the callback runs only on main (the only thread that dispatches the daemon base), libevent never nests it (reconfigure and stop never dispatch), and nothing else reaches the state between SigGuard::new and SigGuard::drop (no accessor; the drop runs after dispatch returned; the signal thread holds no pointer to it).
+    let state = unsafe { &mut *(arg as *mut SigState) };
+    // SAFETY: rt is the DaemonRt in its stable Box (tr_main), which outlives the SigGuard; only shared access (Cell/RefCell fields, main only).
+    let rt = unsafe { &*state.rt };
+    // 1. Drain: an error (EINTR or other) counts as no events. Capacity 4 covers both tokens (SIG, WAKE); a leftover
+    //    keeps the epoll fd readable and this level-triggered event fires again.
+    let _ = state.poll.poll(&mut state.events, Some(std::time::Duration::ZERO));
+    // 2. Signals: drain the self-pipe. signal-hook documents pending() as arbitrary order, so the batch is sorted to keep
+    //    the reference order (signalfd dequeues the lowest number first: HUP, INT, TERM).
+    if let Some(signals) = state.signals.as_mut() {
+        let mut batch: Vec<c_int> = signals.pending().collect();
+        batch.sort_unstable();
+        for sig in batch {
+            match sig {
+                libc::SIGHUP => rt.reconfigure(),
+                libc::SIGINT | libc::SIGTERM => rt.stop(),
+                _ => {
+                    // [deviation: daemon_posix.003] `assert(msg && 0)` becomes `debug_assert!(false, msg)`: the string-literal conjunct is always false, so the assert always fires in debug builds
+                    debug_assert!(false, "Unexpected signal");
+                }
+            }
+        }
+    }
+    // 3. Stop: on every call, whatever the drain returned.
+    if rt.stop.requested.load(Ordering::Acquire) {
+        // SAFETY: base is the live daemon base (the SigGuard, and so this event, is dropped before the EventBase); this is main, the thread that dispatches it; a null timeout is allowed.
+        unsafe { event_base_loopexit(state.base, std::ptr::null()) };
+    }
+}
+
+/// The signal state and its libevent event. Holds no Box: the state stays where `Box::into_raw` put it.
+/// Dropping deletes and frees the event, then frees the state (Signals unregister and close, then the Poll closes).
 pub(crate) struct SigGuard {
-    pub(crate) ev: *mut event,
-    pub(crate) fd: OwnedFd,
+    ev: *mut event,
+    state: NonNull<SigState>,
 }
 
 impl Drop for SigGuard {
     fn drop(&mut self) {
         if !self.ev.is_null() {
-            // SAFETY: ev is a live event from event_new() in setup_signals, deleted and freed only here.
+            // SAFETY: ev is a live event from event_new() in SigGuard::new, deleted and freed only here.
             unsafe {
                 event_del(self.ev);
                 event_free(self.ev);
             }
         }
+        // Freeing the state drops `signals` first: signal-hook closes the self-pipe's read end, then unregisters the
+        // handlers; the unregister may wait in the registry half-lock for a handler running on `tr-signals` (bounded:
+        // it only writes the pipe; main cannot interrupt itself there, it is blocked). A handler that runs between the
+        // read-end close and the unregister gets EPIPE from its non-blocking send and raises SIGPIPE on `tr-signals`,
+        // which is ignored process-wide (Rust runtime; session.rs), so it is harmless. After the drop HUP/INT/TERM stay
+        // caught (the registry keeps the action) and are ignored until exit.
+        // SAFETY: state came from Box::into_raw in SigGuard::state and is freed only here, after the event that uses it is gone.
+        drop(unsafe { Box::from_raw(self.state.as_ptr()) });
     }
 }
 
-/// Blocks SIGINT, SIGTERM and SIGHUP and returns a descriptor that reads them.
-fn open_signal_fd() -> Result<OwnedFd, i32> {
-    // SAFETY: mask is a live sigset_t owned by this frame (the all-zero bit pattern is a valid value, and sigemptyset initialises it); a null old-mask pointer is allowed by sigprocmask().
-    let mask = unsafe {
-        let mut mask: libc::sigset_t = std::mem::zeroed();
-        libc::sigemptyset(&mut mask);
-        for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
-            libc::sigaddset(&mut mask, sig);
+impl SigGuard {
+    /// Builds the state: blocks `sigs` on the calling thread (main, before any other thread exists), creates the Poll,
+    /// and when `sigs` is non-empty installs the handlers, registers their self-pipe and spawns `tr-signals`; then the
+    /// Waker goes into `rt.stop`. In-crate tests pass no signals: no action for HUP/INT/TERM and no thread.
+    // [deviation: daemon_posix.006] RW-31e: signal-hook handlers and a self-pipe in a mio Poll replace signalfd; `tr-signals` is the only thread with HUP/INT/TERM unblocked
+    fn state(base: *mut event_base, rt: &DaemonRt, sigs: &[c_int]) -> Result<SigGuard, i32> {
+        let set = sigset_of(sigs);
+        thread_sigmask(libc::SIG_BLOCK, &set)?;
+        let poll = mio::Poll::new().map_err(os_code)?;
+        let events = mio::Events::with_capacity(4);
+        let mut signals = None;
+        if !sigs.is_empty() {
+            let mut s = signal_hook_mio::v1_0::Signals::new(sigs).map_err(os_code)?;
+            poll.registry().register(&mut s, SIG, mio::Interest::READABLE).map_err(os_code)?;
+            // After the actions are installed: a signal that arrives before the thread unblocks stays pending process-wide.
+            spawn_signal_thread(set)?;
+            signals = Some(s);
         }
-        if libc::sigprocmask(libc::SIG_BLOCK, &mask, std::ptr::null_mut()) < 0 {
-            return Err(shim::errno());
+        let waker = mio::Waker::new(poll.registry(), WAKE).map_err(os_code)?;
+        if rt.stop.waker.set(waker).is_err() {
+            // Unreachable: start() runs once per DaemonRt and tr_main builds one.
+            debug_assert!(false, "StopHandle waker already set");
+            return Err(libc::EALREADY);
         }
-        mask
-    };
-    // SAFETY: mask is a live sigset_t; -1 asks signalfd() for a new descriptor.
-    let sigfd = unsafe { libc::signalfd(-1, &mask, 0) };
-    if sigfd < 0 {
-        return Err(shim::errno());
+        let state = Box::new(SigState { signals, events, poll, base, rt: rt as *const DaemonRt });
+        Ok(SigGuard { ev: std::ptr::null_mut(), state: NonNull::from(Box::leak(state)) })
     }
-    // SAFETY: sigfd is a fresh descriptor returned by signalfd above and is owned by nothing else.
-    Ok(unsafe { OwnedFd::from_raw_fd(sigfd) })
-}
 
-/// Blocks the signals, opens the signal fd and registers its event on `base`. `rt` is the daemon in its stable Box.
-pub(crate) fn setup_signals(base: *mut event_base, rt: &DaemonRt) -> Result<SigGuard, i32> {
-    let fd = open_signal_fd()?;
-    let mut guard = SigGuard { ev: std::ptr::null_mut(), fd };
-    // SAFETY: base is the live event base created in start(); rt is the DaemonRt in its stable Box (the callback argument), which outlives the event; the guard frees the event before the base.
-    guard.ev = unsafe { event_new(base, guard.fd.as_raw_fd(), (EV_READ | EV_PERSIST) as c_short, Some(handle_signals_cb), rt as *const DaemonRt as *mut c_void) };
-    if guard.ev.is_null() {
-        return Err(shim::errno());
+    /// The state plus its persistent read event on `base`. `rt` is the daemon in its stable Box. Err: the errno.
+    pub(crate) fn new(base: *mut event_base, rt: &DaemonRt, sigs: &[c_int]) -> Result<SigGuard, i32> {
+        let mut guard = Self::state(base, rt, sigs)?;
+        // SAFETY: the state is live and not borrowed (it was just created); the epoll fd is read, not taken.
+        let poll_fd = unsafe { guard.state.as_ref() }.poll.as_raw_fd();
+        // SAFETY: base is the live event base created in start(); the arg is the SigState, which outlives the event (the guard frees the event first); the guard is dropped before the base.
+        guard.ev = unsafe { event_new(base, poll_fd, (EV_READ | EV_PERSIST) as c_short, Some(poll_fd_cb), guard.state.as_ptr() as *mut c_void) };
+        if guard.ev.is_null() {
+            return Err(shim::errno()); // a setup failure after the state exists goes through the same drop
+        }
+        // SAFETY: guard.ev is the event created above and the timeout argument may be null.
+        if unsafe { event_add(guard.ev, std::ptr::null()) } < 0 {
+            return Err(shim::errno()); // read before the guard drops (event_del, event_free, state)
+        }
+        Ok(guard)
     }
-    // SAFETY: guard.ev is the event created above and the timeout argument may be null.
-    if unsafe { event_add(guard.ev, std::ptr::null()) } < 0 {
-        return Err(shim::errno()); // read before the guard drops (event_del, event_free, close)
+
+    /// A guard with the state only (Poll + Waker, no signals, no event), for the descriptor test.
+    #[cfg(test)]
+    pub(crate) fn for_test(rt: &DaemonRt) -> SigGuard {
+        Self::state(std::ptr::null_mut(), rt, &[]).expect("SigGuard state")
     }
-    Ok(guard)
 }
 
 enum Fork {
@@ -197,9 +296,8 @@ mod sigfd_tests {
     // `DaemonRt` are dropped.
     #[test]
     fn sigfd_is_closed_once() {
-        let (sig_r, sig_w) = std::io::pipe().expect("pipe");
         let daemon = DaemonRt::default();
-        let mut sig: Option<SigGuard> = Some(SigGuard { ev: std::ptr::null_mut(), fd: sig_r.into() });
+        let mut sig: Option<SigGuard> = Some(SigGuard::for_test(&daemon));
         // The cleanup path (start(): `live.sig = None`); the null event is the test's no-event case.
         drop(sig.take());
         // A later open reuses the descriptor number that the cleanup closed.
@@ -210,6 +308,5 @@ mod sigfd_tests {
         later_w.write_all(b"x").expect("write");
         let mut byte = [0u8; 1];
         later_r.read_exact(&mut byte).expect("fd of a later pipe was closed by Drop");
-        drop(sig_w);
     }
 }
