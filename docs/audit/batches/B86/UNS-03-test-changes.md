@@ -9,3 +9,15 @@ No existing test line changed. Added: `web_utils::uns03_golden` (3), `announcer_
 `announcer::uns03_golden` (1, SessionTest), `remote::uns03_golden` (2, utils). Test seams (cfg(test), outside the golden
 modules, the only code that follows the output API): `web_utils::uns03_percent_encode`, `web_utils::uns03_percent_encode_digest`,
 `webseed::uns03_make_url`.
+
+## S1 (format_to_n over a slice)
+- crates/libtransmission/src/shim/fmt.rs `format_to_n_truncates_without_nul` (shim own test) :1690
+  `format_to_n(buf.as_mut_ptr(), 4, ..)` -> `format_to_n(&mut buf[..], 4, ..)` and :1697 `format_to_n(cbuf.as_mut_ptr(), 8, ..)`
+  -> `format_to_n(&mut cbuf[..], 8, ..)`. Reason: the API takes a slice. The `unsafe { }` wrappers, the `offset_from` and
+  `*r2.out = 0` lines stay (unused_unsafe is allowed; `out` derives from that same borrow and nothing uses the buffer in between).
+- crates/libtransmission/src/shim/fmt_libtests.rs `lib_format_to_n` (format-test.cc:2217-2250, D-9510): the SAFETY line :981
+  reworded and the 6 call lines :982, :994, :1015, :1027, :1039, :1051 `unsafe { format_to_n(base, n, ..) }` ->
+  `format_to_n(unsafe { std::slice::from_raw_parts_mut(base, 4) }, n, ..)`, which rustfmt splits into 5 lines each (new
+  lines :982-986, :998-1002, :1023-1027, :1039-1043, :1055-1059, :1071-1075; argument values unchanged). Reason: the API takes a slice; the 4-byte view is
+  re-derived from `base` per call so the `base.add(i).write`, `view()` and `base.wrapping_add(k) == result.out` lines and every
+  {fmt} input and expected value stay unchanged.

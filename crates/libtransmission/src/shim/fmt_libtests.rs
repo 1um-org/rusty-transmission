@@ -978,8 +978,12 @@ fn lib_format_to_n() {
     unsafe { base.add(3).write(b'x') };
     // format-test.cc:2220
     //|   auto result = fmt::format_to_n(buffer, 3, "{}", 12345);
-    // SAFETY (all format_to_n calls): `base` is valid for the `n` writable bytes (n <= 4).
-    let mut result = unsafe { format_to_n(base, 3, format_args!("{}", 12345)) };
+    // SAFETY (all format_to_n calls): `base` points to the 4 bytes of `buffer`; the slice made from it lives only for the call.
+    let mut result = format_to_n(
+        unsafe { std::slice::from_raw_parts_mut(base, 4) },
+        3,
+        format_args!("{}", 12345),
+    );
     // format-test.cc:2221
     //|   EXPECT_EQ(5u, result.size);
     assert_eq!(5usize, result.size);
@@ -991,7 +995,11 @@ fn lib_format_to_n() {
     assert_eq!(b"123x", &view());
     // format-test.cc:2225
     //|   result = fmt::format_to_n(buffer, 3, "{:s}", "foobar");
-    result = unsafe { format_to_n(base, 3, format_args!("{}", "foobar")) };
+    result = format_to_n(
+        unsafe { std::slice::from_raw_parts_mut(base, 4) },
+        3,
+        format_args!("{}", "foobar"),
+    );
     // format-test.cc:2226
     //|   EXPECT_EQ(6u, result.size);
     assert_eq!(6usize, result.size);
@@ -1012,7 +1020,11 @@ fn lib_format_to_n() {
     unsafe { base.add(2).write(b'x') };
     // format-test.cc:2233
     //|   result = fmt::format_to_n(buffer, 3, "{}", 'A');
-    result = unsafe { format_to_n(base, 3, format_args!("{}", 'A')) };
+    result = format_to_n(
+        unsafe { std::slice::from_raw_parts_mut(base, 4) },
+        3,
+        format_args!("{}", 'A'),
+    );
     // format-test.cc:2234
     //|   EXPECT_EQ(1u, result.size);
     assert_eq!(1usize, result.size);
@@ -1024,7 +1036,11 @@ fn lib_format_to_n() {
     assert_eq!(b"Axxx", &view());
     // format-test.cc:2238
     //|   result = fmt::format_to_n(buffer, 3, "{}{} ", 'B', 'C');
-    result = unsafe { format_to_n(base, 3, format_args!("{}{} ", 'B', 'C')) };
+    result = format_to_n(
+        unsafe { std::slice::from_raw_parts_mut(base, 4) },
+        3,
+        format_args!("{}{} ", 'B', 'C'),
+    );
     // format-test.cc:2239
     //|   EXPECT_EQ(3u, result.size);
     assert_eq!(3usize, result.size);
@@ -1036,7 +1052,11 @@ fn lib_format_to_n() {
     assert_eq!(b"BC x", &view());
     // format-test.cc:2243
     //|   result = fmt::format_to_n(buffer, 4, "{}", "ABCDE");
-    result = unsafe { format_to_n(base, 4, format_args!("{}", "ABCDE")) };
+    result = format_to_n(
+        unsafe { std::slice::from_raw_parts_mut(base, 4) },
+        4,
+        format_args!("{}", "ABCDE"),
+    );
     // format-test.cc:2244
     //|   EXPECT_EQ(5u, result.size);
     assert_eq!(5usize, result.size);
@@ -1048,7 +1068,11 @@ fn lib_format_to_n() {
     unsafe { base.add(3).write(b'x') };
     // format-test.cc:2248
     //|   result = fmt::format_to_n(buffer, 3, "{}", std::string(1000, '*'));
-    result = unsafe { format_to_n(base, 3, format_args!("{}", "*".repeat(1000))) };
+    result = format_to_n(
+        unsafe { std::slice::from_raw_parts_mut(base, 4) },
+        3,
+        format_args!("{}", "*".repeat(1000)),
+    );
     // format-test.cc:2249
     //|   EXPECT_EQ(1000u, result.size);
     assert_eq!(1000usize, result.size);

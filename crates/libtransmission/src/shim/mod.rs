@@ -32,7 +32,7 @@ pub use conc::{
 pub use fast_float::{from_chars_f64, FromCharsResult};
 pub use fmt::{
     fmt_alt_octal, fmt_fixed, fmt_float, fmt_locale_float, fmt_locale_int, fmt_runtime,
-    fmt_strftime, fmt_strftime_gmt, format_to_n, BytePtr, FmtArg, FormatToNResult,
+    fmt_strftime, fmt_strftime_gmt, format_to_n, FmtArg, FmtByte, FormatToNResult,
 };
 pub use iter::{back_inserter, copy, copy_n, transform, BackInserter, OutputIt};
 pub use locale::std_locale;

@@ -1006,13 +1006,11 @@ const BandwidthPriorityNames: [&[u8]; 4] = [
 ];
 const _: () = assert!(!BandwidthPriorityNames[BandwidthPriorityNames.len().wrapping_sub(1)].is_empty());
 fn format_date<'a, const N: usize>(buf: &'a mut [u8; N], now: i64) -> &'a [u8] {
-    let mut begin = buf.as_mut_ptr();
     // [deviation: remote.104] fmt chrono spec `{:%a %b %d %T %Y}` on *std::localtime(&now) becomes shim::fmt_strftime (C strftime, C locale) passed to shim::format_to_n as text; same bytes, truncated to N by format_to_n
     // [upstream-bug: UB-remote-100]
-    // SAFETY: begin points at the N bytes of buf, which stay writable for the whole call; format_to_n writes at most N bytes. (The null dereference of std::localtime is the upstream bug above: shim::fmt_strftime uses localtime_r and never dereferences a null.)
-    let mut end = unsafe { shim::format_to_n(begin, N, format_args!("{}", shim::B(&shim::fmt_strftime("%a %b %d %T %Y", now)))) }.out;
-    // SAFETY: end lies in buf after begin (format_to_n advanced it by at most N), so end - begin bytes of buf are initialised and live for 'a.
-    return unsafe { shim::slice_from_raw_parts(begin as *const u8, end.offset_from(begin) as usize) };
+    // (The null dereference of std::localtime is the upstream bug above: shim::fmt_strftime uses localtime_r and never dereferences a null.)
+    let r = shim::format_to_n(&mut buf[..], N, format_args!("{}", shim::B(&shim::fmt_strftime("%a %b %d %T %Y", now))));
+    return &buf[..r.size.min(N)];
 }
 fn print_details(result: &tr_variant__Map) {
     let torrents = result.find_if__2::<tr_variant__Vector>(TR_KEY_torrents);

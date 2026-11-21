@@ -4,25 +4,18 @@ use super::cint::CInt;
 use std::ffi::CStr;
 use std::fmt::{self, Display, Write as _};
 
-/// A byte pointer (`char*` buffers are `*mut c_char`, which is `i8` or `u8` by target).
-pub trait BytePtr: Copy {
-    fn to_u8(self) -> *mut u8;
-    fn from_u8(p: *mut u8) -> Self;
+/// A byte element of a `char` buffer (`c_char` is `i8` or `u8` by target).
+pub trait FmtByte: Copy {
+    fn from_u8(b: u8) -> Self;
 }
-impl BytePtr for *mut u8 {
-    fn to_u8(self) -> *mut u8 {
-        self
-    }
-    fn from_u8(p: *mut u8) -> Self {
-        p
+impl FmtByte for u8 {
+    fn from_u8(b: u8) -> Self {
+        b
     }
 }
-impl BytePtr for *mut i8 {
-    fn to_u8(self) -> *mut u8 {
-        self as *mut u8
-    }
-    fn from_u8(p: *mut u8) -> Self {
-        p as *mut i8
+impl FmtByte for i8 {
+    fn from_u8(b: u8) -> Self {
+        b as i8
     }
 }
 
@@ -41,25 +34,24 @@ impl<P> From<FormatToNResult<P>> for usize {
     }
 }
 
-/// `fmt::format_to_n(buf, n, ...)`: writes at most `n` bytes, never a NUL.
-///
-/// # Safety
-/// `buf` is valid for writes of `n` bytes.
-pub unsafe fn format_to_n<P: BytePtr>(
-    buf: P,
+/// `fmt::format_to_n(buf, n, ...)`: writes at most `n` bytes (`n` is clamped to `buf.len()`), never a NUL; `size` is the
+/// length of the complete output, as in {fmt}. `out` is `buf + min(n, size)`, computed without a dereference (it keeps
+/// {fmt}'s `result.out == buffer + k` form; the shim never reads or writes through it).
+pub fn format_to_n<E: FmtByte>(
+    buf: &mut [E],
     n: usize,
     args: fmt::Arguments<'_>,
-) -> FormatToNResult<P> {
+) -> FormatToNResult<*mut E> {
     let mut s = String::new();
     s.write_fmt(args).expect("formatting failed");
     let s = super::strings::bdecode(&s);
     let size = s.len();
-    let k = size.min(n);
-    let p = buf.to_u8();
-    // SAFETY: caller guarantees `n` writable bytes; `k <= n`.
-    std::ptr::copy_nonoverlapping(s.as_ptr(), p, k);
+    let k = size.min(n).min(buf.len());
+    for (dst, &b) in buf[..k].iter_mut().zip(&s[..k]) {
+        *dst = E::from_u8(b);
+    }
     FormatToNResult {
-        out: P::from_u8(p.add(k)),
+        out: buf.as_mut_ptr().wrapping_add(k),
         size,
     }
 }
@@ -1695,14 +1687,14 @@ mod tests {
     fn format_to_n_truncates_without_nul() {
         let mut buf = [0xAAu8; 8];
         // SAFETY: buf has 8 bytes.
-        let r = unsafe { format_to_n(buf.as_mut_ptr(), 4, format_args!("ab{}", 12345)) };
+        let r = unsafe { format_to_n(&mut buf[..], 4, format_args!("ab{}", 12345)) };
         assert_eq!(r.size, 7);
         assert_eq!(&buf[..5], b"ab12\xAA");
         // SAFETY: both pointers derive from buf.
         assert_eq!(unsafe { r.out.offset_from(buf.as_ptr()) }, 4);
         let mut cbuf = [0i8; 8];
         // SAFETY: cbuf has 8 bytes.
-        let r2 = unsafe { format_to_n(cbuf.as_mut_ptr(), 8, format_args!("xyz")) };
+        let r2 = unsafe { format_to_n(&mut cbuf[..], 8, format_args!("xyz")) };
         // SAFETY: r2.out points inside cbuf.
         unsafe { *r2.out = 0 };
         assert_eq!(cbuf[..4], [b'x' as i8, b'y' as i8, b'z' as i8, 0]);
