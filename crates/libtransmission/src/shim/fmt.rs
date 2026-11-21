@@ -567,32 +567,61 @@ fn is_digit(c: char) -> bool {
     c.is_ascii_digit()
 }
 
-// third-party/fmt/include/fmt/base.h:1325-1342 (INT_MAX is `i32::MAX`)
+// third-party/fmt/include/fmt/base.h:1325-1342 (INT_MAX is `i32::MAX`; `unsigned` is `u32`)
+//|   unsigned value = 0, prev = 0;
+//|   auto p = begin;
 //|   do {
 //|     prev = value;
 //|     value = value * 10 + unsigned(*p - '0');
 //|     ++p;
 //|   } while (p != end && '0' <= *p && *p <= '9');
-//|   ...
+//|   auto num_digits = p - begin;
+//|   begin = p;
+//|   int digits10 = static_cast<int>(sizeof(int) * CHAR_BIT * 3 / 10);
+//|   if (num_digits <= digits10) return static_cast<int>(value);
+//|   // Check for overflow.
+//|   unsigned max = INT_MAX;
 //|   return num_digits == digits10 + 1 &&
 //|                  prev * 10ull + unsigned(p[-1] - '0') <= max
 //|              ? static_cast<int>(value)
 //|              : error_value;
-/// The digits at `*begin` as a number, or `None` when it exceeds `i32::MAX`.
+/// The digits at `*begin` as a number, or `None` when it exceeds `i32::MAX` (fmt's `error_value`).
 fn parse_nonnegative_int(f: &[char], begin: &mut usize, end: usize) -> Option<usize> {
-    let mut value: u64 = 0;
-    while *begin != end && is_digit(f[*begin]) {
-        value = (value * 10 + u64::from(f[*begin] as u32 - '0' as u32)).min(u64::MAX / 16);
-        *begin += 1;
+    let mut value: u32 = 0;
+    let mut prev: u32;
+    let mut p = *begin;
+    loop {
+        prev = value;
+        value = value
+            .wrapping_mul(10)
+            .wrapping_add(f[p] as u32 - '0' as u32);
+        p += 1;
+        if !(p != end && is_digit(f[p])) {
+            break;
+        }
     }
-    (value <= i32::MAX as u64).then_some(value as usize)
+    let num_digits = p - *begin;
+    *begin = p;
+    let digits10 = std::mem::size_of::<i32>() * 8 * 3 / 10;
+    if num_digits <= digits10 {
+        return Some(value as usize);
+    }
+    // Check for overflow.
+    let max = i32::MAX as u64;
+    if num_digits == digits10 + 1
+        && u64::from(prev) * 10 + (f[p - 1] as u32 - '0' as u32) as u64 <= max
+    {
+        Some(value as usize)
+    } else {
+        None
+    }
 }
 
 fn is_name_start(c: char) -> bool {
     c.is_ascii_alphabetic() || c == '_'
 }
 
-// third-party/fmt/include/fmt/base.h:1357-1381
+// third-party/fmt/include/fmt/base.h:1357-1383
 //| FMT_CONSTEXPR auto parse_arg_id(const Char* begin, const Char* end,
 //|                                 Handler&& handler) -> const Char* {
 //|   Char c = *begin;
@@ -646,7 +675,7 @@ fn parse_arg_id(f: &[char], mut begin: usize, end: usize) -> (usize, ArgId) {
     (it, ArgId::Name(f[begin..it].iter().collect()))
 }
 
-// third-party/fmt/include/fmt/base.h:1409-1439, with the `dynamic_spec_handler` of 1395-1406
+// third-party/fmt/include/fmt/base.h:1408-1439, with the `dynamic_spec_handler` of 1395-1406
 //| // Parses integer | "{" [arg_id] "}".
 //| ...
 //|   if ('0' <= *begin && *begin <= '9') {
@@ -770,11 +799,12 @@ fn enter_state(current: &mut State, s: State, valid: bool) {
 //|   ...
 //|   for (;;) {
 //|     switch (c) {
-//|     ... (cases as below)
+//|     ...
 //|     }
 //|     if (begin == end) return begin;
 //|     c = to_ascii(*begin);
 //|   }
+// ("..." above stands for the switch cases, written out in the Rust `match` below)
 fn parse_format_specs(
     f: &[char],
     mut begin: usize,
@@ -998,7 +1028,7 @@ fn text_width(s: &str) -> usize {
 }
 
 /// The longest prefix of `s` that fits in `limit` display columns (precision of a string).
-// third-party/fmt/include/fmt/format.h:2179-2211
+// third-party/fmt/include/fmt/format.h:2179-2221
 //|   size_t display_width_limit =
 //|       specs.precision < 0 ? SIZE_MAX : to_unsigned(specs.precision);
 //|   ...
@@ -1027,7 +1057,7 @@ fn truncate_to_width(s: &str, limit: usize) -> String {
 
 /// `text` padded to the spec's width (display columns) with `fill`; `default_right` is the
 /// default alignment of the kind (numbers right, text left); `numeric` aligns right.
-// third-party/fmt/include/fmt/format.h:1696-1698 (the shift table)
+// third-party/fmt/include/fmt/format.h:1695-1697 (the shift table)
 //|   auto* shifts =
 //|       default_align == align::left ? "\x1f\x1f\x00\x01" : "\x00\x1f\x00\x01";
 //|   size_t left_padding = padding >> shifts[static_cast<int>(specs.align())];
@@ -1332,17 +1362,22 @@ fn format_arg(arg: &dyn FmtArg, spec: &Spec) -> String {
     let kind = arg.kind();
     // `?`, hexfloat and `#` on a float are valid in fmt; the shim does not render them.
     let is_float = matches!(kind, ArgKind::Float { .. });
+    // fmt: check_char_specs runs before anything is written, so `{a:#?}` on a char is an error, not `?` output
+    if let ArgKind::Char(_) = kind {
+        if matches!(spec.ty, Pres::None | Pres::Chr | Pres::Debug)
+            && (spec.align == Align::Numeric || spec.sign != Sign::None || spec.alt)
+        {
+            fail!("invalid format specifier for char");
+        }
+    }
     if spec.ty == Pres::Debug || spec.ty == Pres::HexFloat || (is_float && spec.alt) {
         unsupported();
     }
     match kind {
         ArgKind::Text => apply_text(arg.escaped(), spec),
         ArgKind::Char(c) => {
-            // fmt: check_char_specs
+            // fmt: check_char_specs (its error is raised above)
             if matches!(spec.ty, Pres::None | Pres::Chr) {
-                if spec.align == Align::Numeric || spec.sign != Sign::None || spec.alt {
-                    fail!("invalid format specifier for char");
-                }
                 apply_char(&arg.escaped(), spec)
             } else {
                 // formatted as `unsigned char`
@@ -1438,7 +1473,7 @@ fn on_format_specs(
     end
 }
 
-// third-party/fmt/include/fmt/base.h:1608-1648
+// third-party/fmt/include/fmt/base.h:1608-1652
 //|   ++begin;
 //|   if (begin == end) {
 //|     handler.on_error("invalid format string");
@@ -1841,6 +1876,19 @@ mod tests {
             ("{s:+}", 2, spec),
             ("{a:#}", 1, spec),
             ("{a:#}", 2, chr),
+            ("{a:#?}", 2, chr),
+            ("{a:0?}", 2, chr),
+            ("{a:+?}", 2, spec),
+            (
+                "{a:.00000000003}",
+                1,
+                "PANIC fmt_runtime: number is too big",
+            ),
+            (
+                "{n:.00000000003}",
+                0,
+                "PANIC fmt_runtime: number is too big",
+            ),
             ("{a:z}", 0, spec),
             ("{a:.x}", 0, spec),
             ("{a:.x}", 1, ifs),
