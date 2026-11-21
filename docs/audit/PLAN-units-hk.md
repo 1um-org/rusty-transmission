@@ -169,11 +169,13 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Reproduce first: two container builds in one target directory at once, in a scratch worktree. Acceptance: the reproduction fails before the fix and passes after; a single run is unchanged in time and output. If not reproducible: no script change, close as "not shown" with the evidence.
 - Occurrences: A88 G0 missing `rcgu.o` of the utils build script (passed on retry); C87 ASan compile transient.
 - Status: open, cell B86.
+- Status: closed "not shown" (B86, D-9650): 3 tries of two concurrent container builds in one target directory (2x cargo build --workspace --all-targets; build + test --no-run; 2x the asan.sh build) all rc 0; cargo printed "Blocking waiting for file lock on build directory", so its flock works over the bind mount; no script change; RULEBOOK-OPS "Builds" kept. A missing-rcgu.o transient was already known before concurrent gate runs (handover/coord-brief-audit-batch.md:27, "retry once on a transient missing rcgu.o link failure"). Evidence docs/audit/batches/B86/HK-29-note.md, ci-logs/B86-HK29-repro.log.
 
-### HK-30 unsafe count script does not scan shim/ (D-19043 cell B86)
+### HK-30 unsafe count script does not scan shim/ (OWNER brief to COORD 90, 2026-11-21; source handover/coord-89.md:17)
 - What: find whether skipping `crates/*/src/shim/` in the unsafe count is deliberate (a D-line) or a gap. If a gap, the script prints one extra line for shim/ (production and tests) and the old total stays comparable; both figures on the base.
 - Where: `scripts/count-unsafe.sh`; source `handover/coord-89.md`.
 - Status: open, cell B86.
+- Status: closed, deliberate (B86, D-9660): the exclusion is the rule of RULEBOOK.md:335 ("outside shim/ and *-sys"; script header line 16; D-610 kept shim as a separate figure, D-3300 restates it); no script change. Figures on 18dc8d67: count 1804 (production 1235, tests 569 by /tests/ path); shim/ 98 unsafe in 23 files (production 81, *_libtests.rs 17), 61 SAFETY lines, 40 sites without a SAFETY line above. PLAN.md:100 says "incl. shim" while the script does not (wording only). Evidence docs/audit/batches/B86/HK-30-note.md.
 
 ### UNS-00 Supply-chain gate for new crates (deps.md P2, PD-2)
 - What: `cargo vendor` with `.cargo/config.toml` source replacement (offline Docker `cargo build --locked`, `docker/daemon/Dockerfile:34`); add `cargo deny check advisories` (with a vendored advisory DB snapshot) as `scripts/ci-inner.sh` step `[h]`; `docs/audit/crates.md` table: crate, version, purpose, advisories, own unsafe (cargo-geiger), date checked. Rows are added by each adopting unit.
