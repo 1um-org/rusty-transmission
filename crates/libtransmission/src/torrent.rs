@@ -2907,18 +2907,29 @@ impl tr_torrent {
 // `registration()` before the callback and ask `registered_torrent_gone` after it; they return without touching the torrent when it is gone.
 impl tr_torrent {
     /// (session, id, registered): `registered` is true when the session's table holds this very torrent.
-    fn registration(&self) -> (*mut tr_session, tr_torrent_id_t, bool) {
+    pub(crate) fn registration(&self) -> (*mut tr_session, tr_torrent_id_t, bool) {
         let session = self.session;
         let id = self.id();
-        let registered = !session.is_null() && self.session_ref().torrents__2().get(id) == self as *const tr_torrent as *mut tr_torrent;
+        // [deviation: torrent.590] BUG-91: the table read holds the session lock (this is reached off the session thread through
+        // tr_torrentSetDownloadDir and the metainfo completion); the table's writers (add, remove) hold it too. The guard owns an
+        // `Arc` of the mutex, so it borrows nothing of the session or the torrent, and ends with the statement.
+        let registered = !session.is_null() && {
+            let _lock = self.session_ref().session_lock();
+            self.session_ref().torrents__2().get(id) == self as *const tr_torrent as *mut tr_torrent
+        };
         (session, id, registered)
     }
     /// True when a torrent that was registered before a client callback is no longer in the session's table.
     // [deviation: torrent.594] BUG-86: upstream has no such check; it reads the freed torrent after the callback (torrent.cc:488, :1857)
-    fn registered_torrent_gone(reg: (*mut tr_session, tr_torrent_id_t, bool)) -> bool {
+    pub(crate) fn registered_torrent_gone(reg: (*mut tr_session, tr_torrent_id_t, bool)) -> bool {
         let (session, id, registered) = reg;
-        // SAFETY: session is the live session (it outlives its torrents); only the table is read
-        registered && unsafe { (*session).torrents_.get(id) }.is_null()
+        // [deviation: torrent.590] BUG-91: the table read holds the session lock (off-thread callers, see `registration`)
+        // SAFETY: session is the live session (it outlives its torrents); only the table is read, under the session lock
+        registered && unsafe {
+            let _lock = (*session).session_lock();
+            (*session).torrents_.get(id)
+        }
+        .is_null()
     }
 }
 
@@ -4229,8 +4240,12 @@ unsafe { (*tor).doomed_.emit(((*tor).id(),)) };
 unsafe { (*session).announcer_.as_deref_mut().unwrap().removeTorrent(&*tor) };
 //|
 //|     session->torrents().remove(tor, tr_time());
-// SAFETY: session is live, as upstream
-unsafe { (*session).torrents_.remove(&*tor, tr_time()) };
+// [deviation: torrent.590] BUG-91: the table write holds the session lock, as the off-thread reads in `registration` do
+// SAFETY: session is live, as upstream; the guard owns an `Arc` of the mutex and ends with the block
+unsafe {
+    let _lock = (*session).session_lock();
+    (*session).torrents_.remove(&*tor, tr_time())
+};
 //|
 //|     if (!session->isClosing())
 // SAFETY: the torrent's session is live, as upstream
