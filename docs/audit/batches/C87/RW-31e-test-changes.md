@@ -50,3 +50,11 @@ Cause: the RPC server answers before main registers the RPC callback (set_rpc_ca
 - crates/daemon/tests/rw31e_daemon.rs:136-151 (`session_id`): signature `(port: u16)` becomes `(d: &Daemon, cfg: &Path)`; new settings.json wait loop (panics with d.stderr() after 30 s). Reason: gate the session-close on the callback being registered.
 - crates/daemon/tests/rw31e_daemon.rs:165 (`session_id` timeout panic): message now includes `d.stderr()`. Reason: diagnosability.
 - crates/daemon/tests/rw31e_daemon.rs:175 (`rw31e_rpc_session_close_exits_zero`), :250 (`rw31e_session_close_always_answers_200`), :283 (`rw31e_session_close_racing_sigterm`): call `session_id(&d, &cfg)` instead of `session_id(d.rpc_port)`. Reason: new signature.
+
+## Race round 293 (COORD 93)
+Cause: `free_port()` was called twice in sequence for `-p` (RPC) and `-P` (peer); the kernel can return the same port twice, so both listeners got the same port (both logged 0.0.0.0:43999) and the client reached the peer listener ("RPC server did not answer within 30 s", ci-logs/race-C87r.log). Fix: helper that holds both probe listeners at once. Test-only; no test removed, no assertion weakened.
+- crates/daemon/tests/rw31e_daemon.rs:23-32 (`free_port` replaced by `two_free_ports`): binds both probe listeners, reads both ports, then drops both. Reason: -p and -P always differ.
+- crates/daemon/tests/rw31e_daemon.rs:54 (`start`): `let (rpc_port, peer_port) = two_free_ports();`. Reason: new helper.
+- crates/daemon/tests/rw31e_daemon.rs:58 (`start`): `-P` uses `peer_port`. Reason: distinct from `-p`.
+- crates/daemon/tests/rw31e_daemon.rs:196 (`start_pinned`): `let (rpc_port, peer_port) = two_free_ports();`. Reason: new helper.
+- crates/daemon/tests/rw31e_daemon.rs:215 (`start_pinned`): `-P` uses `peer_port`. Reason: distinct from `-p`.

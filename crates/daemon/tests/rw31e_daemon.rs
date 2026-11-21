@@ -20,12 +20,15 @@ fn tmp(tag: &str) -> PathBuf {
     d
 }
 
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+/// Two distinct free ports: both probe listeners are held at once, so the kernel cannot hand out the same port twice
+/// (round 293: two sequential free_port() calls gave -p and -P the same port).
+fn two_free_ports() -> (u16, u16) {
+    let a = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let b = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    (
+        a.local_addr().unwrap().port(),
+        b.local_addr().unwrap().port(),
+    )
 }
 
 struct Daemon {
@@ -48,11 +51,11 @@ impl Drop for Daemon {
 fn start(cfg: &Path, tag: &str, extra: &[&str]) -> Daemon {
     let out = cfg.join(format!("{tag}.stdout"));
     let err = cfg.join(format!("{tag}.stderr"));
-    let rpc_port = free_port();
+    let (rpc_port, peer_port) = two_free_ports();
     let child = bin()
         .env("HOME", cfg)
         .args(["-f", "-g", cfg.join("conf").to_str().unwrap()])
-        .args(["-p", &rpc_port.to_string(), "-P", &free_port().to_string()])
+        .args(["-p", &rpc_port.to_string(), "-P", &peer_port.to_string()])
         .args(["-O", "-Y", "-M", "-T", "--log-level=info"])
         .args(extra)
         .stdin(Stdio::null())
@@ -190,7 +193,7 @@ fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
     use std::os::unix::process::CommandExt;
     let out = cfg.join(format!("{tag}.stdout"));
     let err = cfg.join(format!("{tag}.stderr"));
-    let rpc_port = free_port();
+    let (rpc_port, peer_port) = two_free_ports();
     // SAFETY: cpu_set_t is plain data (all-zero is the empty set); sched_getaffinity (pid 0: the calling thread) writes
     // at most its size into `allowed`; the CPU_* macros index below CPU_SETSIZE.
     let one: libc::cpu_set_t = unsafe {
@@ -209,7 +212,7 @@ fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
     let mut cmd = bin();
     cmd.env("HOME", cfg)
         .args(["-f", "-g", cfg.join("conf").to_str().unwrap()])
-        .args(["-p", &rpc_port.to_string(), "-P", &free_port().to_string()])
+        .args(["-p", &rpc_port.to_string(), "-P", &peer_port.to_string()])
         .args(["-O", "-Y", "-M", "-T", "--log-level=info"])
         .stdin(Stdio::null())
         .stdout(std::fs::File::create(&out).unwrap())

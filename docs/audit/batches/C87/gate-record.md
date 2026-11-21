@@ -52,3 +52,6 @@ Head C87g 8be43501; only code change vs gated 8f34bfb3 is crates/daemon/tests/rw
 Notes:
 - test-names prints 3 NOT-OK unresolved lines: the 2 known b11_child ones plus tests::session_test::SessionTest_honorsSettings. The test's own line is identical in ci-B92.log, ci-C87h.log and ci-C87r.log (log text interleaves before its status); G0 has 0 failed and the summed count equals C87h, so this is a pairing quirk of the tool, not a missing or failed test.
 - Docker: compose project swc had no services; containers swc-c87r-run and (--rm) swc-c87r-build removed; build dir C87-gate2/target kept.
+
+| Finding (COORD 93) | Race 500 on 8be43501 failed round 293 (rw31e_session_close_racing_sigterm); cause: free_port collision, -p == -P (both log lines 0.0.0.0:43999); log ci-logs/race-C87r.log; fixed test-only in crates/daemon/tests/rw31e_daemon.rs (this commit, see RW-31e-test-changes.md "Race round 293"). |
+|---|---|
