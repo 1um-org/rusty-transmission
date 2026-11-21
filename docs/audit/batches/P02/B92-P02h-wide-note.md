@@ -57,13 +57,11 @@ Adaptations (inputs and expectations same values; operation spelled as the shim 
 16 new tests migrated (10 first round, 6 after review 1); existing 4 shim tests plus 16 new.
 
 ## Test output
-`scripts/dev.sh`-equivalent Linux container (dev image): `cargo test -p libtransmission --lib shim::wide`: `test result: ok. 14 passed; 0 failed`. `cargo test -p libtransmission --lib -- handshake peer_mse`: `test result: ok. 25 passed; 0 failed`. No migrated test failed on the shim.
-
-## Changed existing test lines
-None.
+`scripts/dev.sh`-equivalent Linux container (dev image): `cargo test -p libtransmission --lib shim::wide`: `test result: ok. 20 passed; 0 failed` (round 2, commit 4afefaa7: 4 existing + 16 migrated; clippy and fmt clean). `cargo test -p libtransmission --lib -- handshake peer_mse`: `test result: ok. 25 passed; 0 failed`. No migrated test failed on the shim.
 
 ## Swap
 No crate swap proposed; the shim is small and its tests pass. (A `num-bigint` swap would also do the whole job, but it is Cargo.lock work, held by another track.)
 
-## Changed existing test lines (review 1 round)
+## Changed existing test lines
+None in the first round. After review 1 and review 2:
 Formatting only (`cargo fmt`, whitespace/line wrapping of existing statements in wide_libtests.rs; no value, input or expectation changed), plus the `//|` comment lines of libtest_edge_powm_zero_and_one_exponent and libtest_spot_issue_429_import_export made verbatim (comments, review finding 6).

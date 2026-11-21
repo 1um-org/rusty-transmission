@@ -88,10 +88,10 @@ fn libtest_edge_powm_zero_exponent_modulus_one() {
 // ---- test/test_uintwide_t_edge_cases.cpp:1023-1050 (random loop; fixed spot values) ----
 #[test]
 fn libtest_edge_powm_two() {
-    //|     const auto b_gen = generate_wide_integer_value<...>(true, local_base::dec, digits10_to_get_b);
-    //|     const auto m_gen = generate_wide_integer_value<...>(true, local_base::dec, digits10_to_get_m);
+    //|     const auto b_gen = generate_wide_integer_value<local_uintwide_t_small_unsigned_type>(true, local_base::dec, digits10_to_get_b);
+    //|     const auto m_gen = generate_wide_integer_value<local_uintwide_t_small_unsigned_type>(true, local_base::dec, digits10_to_get_m);
     //|     const auto powm_two_result  = powm(b_gen, 2U, m_gen);
-    //|     const auto powm_two_control = static_cast<...>((b_gen * b_gen) % m_gen);
+    //|     const auto powm_two_control = static_cast<local_uintwide_t_small_unsigned_type>((b_gen * b_gen) % m_gen);
     // b = 5896341853497020780002135772166828 (34 digits), m = 208888978961916786784081374834688172842401 (42 digits),
     // b*b % m = 0xbb031b2523a9d1e7c0c20f842459fb22fd (Python)
     let b = h::<256>("0x122b64c12329dcabee2fa182efaac");
@@ -108,7 +108,7 @@ fn libtest_edge_powm_two() {
 fn libtest_spot_issue_266_inc() {
     //|     local_uint128_t inc_value  ("0x0000000000000001FFFFFFFFFFFFFFFF");
     //|     local_uint128_t inc_value_p(++(local_uint128_t(inc_value)));
-    //|     (inc_value_p > inc_value) && (inc_value_p == local_uint128_t("0x00000000000000020000000000000000"))
+    //|     const auto result_is_ok = ((inc_value_p > inc_value) && (inc_value_p == local_uint128_t("0x00000000000000020000000000000000")));
     // `++x` is `x += 1u8` in the shim; `>` is not provided (ordering is not in the API), checked through the bytes
     let inc_value = h::<128>("0x0000000000000001FFFFFFFFFFFFFFFF");
     let mut inc_value_p = inc_value.clone();
@@ -186,13 +186,26 @@ const BIN_128_SOURCE_OF_BITS_IMPORTED: [u8; 128] = [
 #[test]
 fn libtest_spot_issue_316_import_export_original() {
     //|     auto big_int = local_uint1024_t { };
-    //|     import_bits(big_int, bin_128_source_of_bits_imported.cbegin(), bin_128_source_of_bits_imported.cend());
+    //|     import_bits(big_int,
+    //|                 bin_128_source_of_bits_imported.cbegin(),
+    //|                 bin_128_source_of_bits_imported.cend());
     //|     constexpr auto j = static_cast<int>(INT8_C(50));
     //|     const auto big_int_50 = big_int + j;
     //|     for(auto i = static_cast<int>(INT8_C(0)); i < j; ++i)
     //|       out.fill(static_cast<uint8_t>(UINT8_C(0x55)));
     //|       ++big_int;
-    //|       export_bits(big_int, out.begin(), 8);
+    //|       static_cast<void>
+    //|       (
+    //|         export_bits
+    //|         (
+    //|           big_int,
+    //|           out.begin(),
+    //|           static_cast<unsigned int>
+    //|           (
+    //|             std::numeric_limits<typename import_export_array_type::value_type>::digits
+    //|           )
+    //|         )
+    //|       );
     //|     const auto result_increment_and_export_is_ok = (big_int == big_int_50);
     //|     import_bits(big_int, out.cbegin(), out.cend());
     //|     const auto result_increment_export_and_import_is_ok = (big_int == big_int_50);
@@ -213,9 +226,25 @@ fn libtest_spot_issue_316_import_export_original() {
 
 #[test]
 fn libtest_spot_issue_316_import_export_extended() {
-    //|     import_bits(val_made_from_bits_imported, bin_128_source_of_bits_imported.cbegin(), bin_128_source_of_bits_imported.cend());
-    //|     export_bits(val_made_from_bits_imported, bin_128_made_from_bits_exported.begin(), 8);
-    //|     std::equal(bin_128_source_of_bits_imported.cbegin(), bin_128_source_of_bits_imported.cend(), bin_128_made_from_bits_exported.cbegin());
+    //|     import_bits(val_made_from_bits_imported,
+    //|                 bin_128_source_of_bits_imported.cbegin(),
+    //|                 bin_128_source_of_bits_imported.cend());
+    //|     static_cast<void>
+    //|     (
+    //|       export_bits
+    //|       (
+    //|         val_made_from_bits_imported,
+    //|         bin_128_made_from_bits_exported.begin(),
+    //|         static_cast<unsigned int>
+    //|         (
+    //|           std::numeric_limits<typename import_export_array_type::value_type>::digits
+    //|         )
+    //|       )
+    //|     );
+    //|     const auto result_import_and_export_same_is_ok =
+    //|       std::equal(bin_128_source_of_bits_imported.cbegin(),
+    //|                  bin_128_source_of_bits_imported.cend(),
+    //|                  bin_128_made_from_bits_exported.cbegin());
     let v = UintWide::<1024>::from_be_bytes(&BIN_128_SOURCE_OF_BITS_IMPORTED);
     let exported = v.to_be_bytes();
     assert_eq!(exported.as_slice(), &BIN_128_SOURCE_OF_BITS_IMPORTED[..]);
@@ -227,11 +256,11 @@ fn libtest_spot_shift_111_or_31337() {
     //|     // BitOr[2^111, 31337]
     //|     // 2596148429267413814265248164641385
     //|     local_int512_t value = 1;
-    //|     std::uint32_t to_shift = 111;
-    //|     local_uint512_t value2 = 31337;
+    //|     std::uint32_t to_shift = 111;   // NOLINT(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+    //|     local_uint512_t value2 = 31337; // NOLINT(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
     //|     local_int512_t shift = (value << to_shift);
-    //|     value = shift | static_cast<local_int512_t>(value2);
-    //|     ((value == local_int512_t("2596148429267413814265248164641385")
+    //|     value = shift | static_cast<local_int512_t>(value2); // ::math::wide_integer::int512_t | ::math::wide_integer::uint512_t
+    //|     result_is_ok = ((value == local_int512_t("2596148429267413814265248164641385")) && result_is_ok);
     // unsigned 512 instead of int512 (same bits); `|` is `+=` because bit 111 and 31337 do not overlap;
     // 2596148429267413814265248164641385 given as its hex (Python)
     let mut value = UintWide::<512>::from_u64(1);
@@ -249,8 +278,8 @@ fn libtest_spot_shift_111_or_31337() {
 #[test]
 fn libtest_example002_shl_shr() {
     //|  constexpr uint256_t a("0xF4DF741DE58BCB2F37F18372026EF9CBCFC456CB80AF54D53BDEED78410065DE");
-    //|  constexpr uint256_t c = (a << 67);
-    //|  constexpr uint256_t d = (a >> 79);
+    //|   constexpr uint256_t c = (a << 67); // NOLINT(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+    //|   constexpr uint256_t d = (a >> 79); // NOLINT(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
     //|  const auto result_is_ok = (   (c == "0xBF8C1B901377CE5E7E22B65C057AA6A9DEF76BC208032EF00000000000000000")
     //|                             && (d == "0x1E9BEE83BCB17965E6FE306E404DDF3979F88AD97015E"));
     // `a << 67` and `a >> 79` are `<<=` / `>>=` on a copy
@@ -328,7 +357,7 @@ fn libtest_example012_rsa_2048_round_trip() {
 // ---- test/test_uintwide_t_edge_cases.cpp:1740-1765 (overshift, unsigned; random u, shifts 300..1900 step 100) ----
 #[test]
 fn libtest_edge_overshift_unsigned() {
-    //|    for( ; shift_amount  < static_cast<unsigned>(UINT32_C(2000));
+    //|     for( ; shift_amount  < static_cast<unsigned>(UINT32_C(2000)); // NOLINT(altera-id-dependent-backward-branch)
     //|           shift_amount += static_cast<unsigned>(UINT32_C(100)))
     //|      const auto u_gen = generate_wide_integer_value<local_uintwide_t_small_unsigned_type>();
     //|      const auto u_left_u  = local_uintwide_t_small_unsigned_type(u_gen) << static_cast<std::uint32_t>(shift_amount);
