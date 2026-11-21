@@ -719,26 +719,22 @@ impl SessionTest__ZeroTorrentState {
 //|     {
 impl SessionTest {
     pub(crate) fn createTorrentAndWaitForVerifyDone(&mut self, ctor: &mut tr_ctor) -> *mut tr_torrent {
-        // [deviation: test_fixtures.007]
-        let this_ptr = self as *mut Self;
+        // [deviation: test_fixtures.017]
+        let notifier = self.verified_.clone();
 //|         auto verified_lock = std::unique_lock(verified_mutex_);
-        let mut verified_lock = self.verified_mutex_.lock();
+        let verified_lock = verify_lock(&notifier);
 //|         auto const n_previously_verified = std::size(verified_);
-        let n_previously_verified: usize = self.verified_.len();
+        let n_previously_verified: usize = verified_lock.len();
 //|
 //|         ctor->set_verify_done_callback(
 //|             [this](tr_torrent* const tor)
 //|             {
+        let callback_notifier = notifier.clone();
         ctor.set_verify_done_callback(Some(Box::new(move |tor: *mut tr_torrent| {
 //|                 auto lambda_verified_lock = std::lock_guard{ verified_mutex_ };
-            // SAFETY: this_ptr is the live fixture, which outlives the torrent; verified_ is guarded by verified_mutex_, as upstream.
-            let lambda_verified_lock = unsafe { (*this_ptr).verified_mutex_.lock() };
 //|                 verified_.emplace_back(tor);
-            // SAFETY: as above, the fixture is live and verified_mutex_ is held.
-            unsafe { (*this_ptr).verified_.push(tor); }
 //|                 verified_cv_.notify_one();
-            // SAFETY: as above, the fixture is live.
-            unsafe { (*this_ptr).verified_cv_.notify_one(); }
+            verify_notify(&callback_notifier, tor);
 //|             });
         })));
 //|
@@ -746,18 +742,15 @@ impl SessionTest {
         let tor: *mut tr_torrent = tr_torrentNew(Some(ctor), None);
 //|         auto const stop_waiting = [this, tor, n_previously_verified]()
 //|         {
-        let stop_waiting = move || {
 //|             return std::size(verified_) > n_previously_verified && verified_.back() == tor;
-            // SAFETY: this_ptr is the live fixture; verified_ is guarded by verified_mutex_, held by the waiting thread, as upstream.
-            return unsafe { (*this_ptr).verified_.len() > n_previously_verified && *(*this_ptr).verified_.last().unwrap() == tor };
 //|         };
-        };
+        // RW-29: stop_waiting is verify_wait's predicate (verify_stop_waiting).
 //|
 //|         EXPECT_NE(nullptr, tor);
         EXPECT_NE!(std::ptr::null_mut::<tr_torrent>(), tor);
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
-        if !self.verified_cv_.wait_for(&mut verified_lock, seconds(20 * i64::from(test_deadline_scale())), stop_waiting) {
+        if !verify_wait(&notifier, verified_lock, tor, n_previously_verified, std::time::Duration::from_secs(20 * u64::from(test_deadline_scale()))) {
             panic!("verify did not finish in {} s", 20 * test_deadline_scale());
         }
 //|         return tor;
@@ -971,39 +964,33 @@ impl SessionTest {
 //|     {
 impl SessionTest {
     pub(crate) fn blockingTorrentVerify(&mut self, tor: *mut tr_torrent) {
-        // [deviation: test_fixtures.008]
-        let this_ptr = self as *mut Self;
 //|         EXPECT_NE(nullptr, tor->session);
-        // SAFETY: `tor` is a live torrent supplied by the caller.
         // SHIM-B16: fatal before any dereference of `tor` or its session.
         ASSERT_NE!(std::ptr::null_mut::<tr_torrent>(), tor; "blockingTorrentVerify: null torrent");
-        // SAFETY: tor was checked non-null by the ASSERT_NE above.
-        let uv = unsafe { (*tor).session };
+        let uv = torr(tor).session;
         ASSERT_NE!(std::ptr::null_mut::<tr_session>(), uv; "blockingTorrentVerify: torrent has no session");
 //|         EXPECT_FALSE(tor->session->am_in_session_thread());
-        // SAFETY: `tor` is a live torrent whose session is live.
-        let uv = unsafe { (*(*tor).session).am_in_session_thread() };
+        let uv = session_ref(torr(tor).session).am_in_session_thread();
         EXPECT_FALSE!(uv);
 //|
 //|         auto verified_lock = std::unique_lock(verified_mutex_);
-        let mut verified_lock = self.verified_mutex_.lock();
+        // [deviation: test_fixtures.017]
+        let notifier = self.verified_.clone();
+        let verified_lock = verify_lock(&notifier);
 //|
 //|         auto const n_previously_verified = std::size(verified_);
-        let n_previously_verified: usize = self.verified_.len();
+        let n_previously_verified: usize = verified_lock.len();
 //|         auto const stop_waiting = [this, tor, n_previously_verified]()
 //|         {
-        let stop_waiting = move || {
 //|             return std::size(verified_) > n_previously_verified && verified_.back() == tor;
-            // SAFETY: this_ptr is the live fixture; verified_ is guarded by verified_mutex_, held by the waiting thread, as upstream.
-            return unsafe { (*this_ptr).verified_.len() > n_previously_verified && *(*this_ptr).verified_.last().unwrap() == tor };
 //|         };
-        };
+        // RW-29: stop_waiting is verify_wait's predicate (verify_stop_waiting).
 //|         tr_torrentVerify(tor);
         // SAFETY: tor is the live torrent checked above (tr_torrentVerify takes the raw pointer)
         unsafe { tr_torrentVerify(tor) };
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
-        ASSERT_TRUE!(self.verified_cv_.wait_for(&mut verified_lock, seconds(20 * i64::from(test_deadline_scale())), stop_waiting); "verify did not finish in {} s", 20 * test_deadline_scale());
+        ASSERT_TRUE!(verify_wait(&notifier, verified_lock, tor, n_previously_verified, std::time::Duration::from_secs(20 * u64::from(test_deadline_scale()))); "verify did not finish in {} s", 20 * test_deadline_scale());
 //|     }
     }
 }
@@ -1159,9 +1146,8 @@ pub struct SessionTest {
     pub base: SandboxedTest,
     settings_: Option<Box<tr_variant>>,
     pub(crate) session_: *mut tr_session,
-    verified_mutex_: Mutex,
-    verified_cv_: Condvar,
-    verified_: Vec<*mut tr_torrent>,
+    // RW-29: upstream's verified_mutex_, verified_cv_ and verified_ in one shared notifier (DEV test_fixtures.017).
+    verified_: VerifyNotifier,
 }
 impl Fixture for SessionTest {
     fn __new() -> Self {
@@ -1169,9 +1155,7 @@ impl Fixture for SessionTest {
             base: SandboxedTest::__new(),
             settings_: None,
             session_: std::ptr::null_mut(),
-            verified_mutex_: Default::default(),
-            verified_cv_: Default::default(),
-            verified_: Vec::new(),
+            verified_: Default::default(),
         }
     }
     fn SetUpTestSuite() { SandboxedTest::SetUpTestSuite() }
@@ -1181,6 +1165,46 @@ impl Fixture for SessionTest {
 //|
 //| } // namespace libtransmission::test
 // [no-equivalent: namespace flattened]
+
+// RW-29: the verify-done notifier of SessionTest (upstream verified_mutex_, verified_cv_, verified_ in one shared
+// pair). A torrent is kept as its address: only compared, never dereferenced, so the state holds no raw pointer and
+// is Send + Sync. Both fixture waits (createTorrentAndWaitForVerifyDone, blockingTorrentVerify) and the
+// verify-done callback go through the helpers below; tests/rw29_regress.rs tests them.
+pub(crate) type VerifyNotifier = std::sync::Arc<(std::sync::Mutex<Vec<usize>>, std::sync::Condvar)>;
+
+/// `std::unique_lock(verified_mutex_)`: taken before the verify starts and held until the wait parks, as upstream.
+/// A poisoned lock (a panic in another holder) is read through, so it never turns into a second panic here.
+pub(crate) fn verify_lock(notifier: &VerifyNotifier) -> std::sync::MutexGuard<'_, Vec<usize>> {
+    notifier.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// The verify-done callback body: `lock_guard{ verified_mutex_ }; verified_.emplace_back(tor); verified_cv_.notify_one();`
+pub(crate) fn verify_notify(notifier: &VerifyNotifier, tor: *mut tr_torrent) {
+    let mut verified = verify_lock(notifier);
+    verified.push(tor as usize);
+    notifier.1.notify_one();
+}
+
+/// Upstream's `stop_waiting`: `std::size(verified_) > n_previously_verified && verified_.back() == tor`.
+pub(crate) fn verify_stop_waiting(verified: &[usize], tor: *mut tr_torrent, n_previously_verified: usize) -> bool {
+    verified.len() > n_previously_verified && verified.last() == Some(&(tor as usize))
+}
+
+/// `verified_cv_.wait_for(verified_lock, timeout, stop_waiting)`: waits (spurious wakeups re-check) until the
+/// predicate holds or the timeout passes; returns the predicate, as std::condition_variable::wait_for does.
+pub(crate) fn verify_wait(
+    notifier: &VerifyNotifier,
+    verified_lock: std::sync::MutexGuard<'_, Vec<usize>>,
+    tor: *mut tr_torrent,
+    n_previously_verified: usize,
+    timeout: std::time::Duration,
+) -> bool {
+    let (verified, _) = notifier
+        .1
+        .wait_timeout_while(verified_lock, timeout, |v| !verify_stop_waiting(v, tor, n_previously_verified))
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    verify_stop_waiting(&verified, tor, n_previously_verified)
+}
 
 // Safe accessors for the raw pointers the C-shaped fixtures hand out (UNS-13c, B31): one place each for the unsafe,
 // so the tests that use them carry none. The session owns the torrent and outlives the test body.
@@ -1210,6 +1234,10 @@ pub(crate) fn c_sv<'a>(p: *const c_char) -> &'a [u8] {
     unsafe { cstr_to_sv(p) }
 }
 impl SessionTest {
+    /// RW-29: the fixture's verify notifier (for tests/rw29_regress.rs).
+    pub(crate) fn verified_notifier(&self) -> VerifyNotifier {
+        self.verified_.clone()
+    }
     pub(crate) fn session(&self) -> &tr_session {
         // SAFETY: session_ is set by SetUp and stays live until TearDown.
         unsafe { &*self.session_ }

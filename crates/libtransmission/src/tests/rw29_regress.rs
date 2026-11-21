@@ -6,6 +6,7 @@ use super::test_fixtures::*;
 use crate::log::*;
 use crate::quark::*;
 use crate::shim::time::*;
+use crate::torrent::*;
 use crate::variant::*;
 use crate::*;
 use std::os::unix::ffi::OsStrExt;
@@ -412,3 +413,121 @@ crate::TEST_F!(Rw29SettingsTest, rw29_settings_lazy_and_stable, |this| {
         77
     );
 });
+
+fn fake_tor(addr: usize) -> *mut tr_torrent {
+    // only compared by address, never dereferenced (as the notifier does)
+    addr as *mut tr_torrent
+}
+
+// verify notifier: a notify from another thread after the wait has started wakes it
+#[test]
+fn rw29_verify_notifier_wakes_on_notify() {
+    let notifier = VerifyNotifier::default();
+    let a = fake_tor(0x1000);
+    let lock = verify_lock(&notifier);
+    let n = lock.len();
+    let other = notifier.clone();
+    let t = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        verify_notify(&other, fake_tor(0x1000));
+    });
+    assert!(verify_wait(
+        &notifier,
+        lock,
+        a,
+        n,
+        std::time::Duration::from_secs(20)
+    ));
+    t.join().unwrap();
+    assert_eq!(*verify_lock(&notifier), vec![0x1000]);
+}
+
+// verify notifier: a notify for another torrent does not end the wait; it times out false after the timeout
+#[test]
+fn rw29_verify_notifier_other_torrent_times_out() {
+    let notifier = VerifyNotifier::default();
+    let a = fake_tor(0x1000);
+    let lock = verify_lock(&notifier);
+    let n = lock.len();
+    let other = notifier.clone();
+    let t = std::thread::spawn(move || verify_notify(&other, fake_tor(0x2000)));
+    let start = std::time::Instant::now();
+    let timeout = std::time::Duration::from_millis(200);
+    assert!(!verify_wait(&notifier, lock, a, n, timeout));
+    assert!(start.elapsed() >= timeout);
+    t.join().unwrap();
+}
+
+// verify notifier: the predicate reads state, so a notify done before the wait parks is still seen; an older
+// entry (before n_previously_verified) is not; the last entry decides (upstream back() == tor)
+#[test]
+fn rw29_verify_notifier_reads_state() {
+    let notifier = VerifyNotifier::default();
+    let a = fake_tor(0x1000);
+    let b = fake_tor(0x2000);
+    let short = std::time::Duration::from_millis(50);
+
+    // a was verified before this wait began: not counted
+    verify_notify(&notifier, a);
+    let lock = verify_lock(&notifier);
+    let n = lock.len();
+    assert!(!verify_wait(&notifier, lock, a, n, short));
+
+    // n read, then the notify lands before the wait parks (the callback ran while the verify started)
+    let n = verify_lock(&notifier).len();
+    verify_notify(&notifier, a);
+    let lock = verify_lock(&notifier);
+    assert!(verify_wait(&notifier, lock, a, n, short));
+
+    // a then b: the wait for a sees b last and times out, as upstream
+    let n = verify_lock(&notifier).len();
+    verify_notify(&notifier, a);
+    verify_notify(&notifier, b);
+    let lock = verify_lock(&notifier);
+    assert!(!verify_wait(&notifier, lock, a, n, short));
+    let lock = verify_lock(&notifier);
+    assert!(verify_wait(&notifier, lock, b, n, short));
+}
+
+// verify notifier: a panic while the lock is held (poison) does not make the next notify or wait panic
+#[test]
+fn rw29_verify_notifier_survives_poison() {
+    let notifier = VerifyNotifier::default();
+    let other = notifier.clone();
+    let r = std::thread::spawn(move || {
+        let _g = verify_lock(&other);
+        panic!("rw29: poison the notifier");
+    })
+    .join();
+    assert!(r.is_err());
+    assert!(notifier.0.is_poisoned());
+    let a = fake_tor(0x1000);
+    let lock = verify_lock(&notifier);
+    let n = lock.len();
+    drop(lock);
+    verify_notify(&notifier, a);
+    let lock = verify_lock(&notifier);
+    assert!(verify_wait(
+        &notifier,
+        lock,
+        a,
+        n,
+        std::time::Duration::from_millis(50)
+    ));
+}
+
+// verify notifier in the fixture: blockingTorrentVerify on a real torrent goes through the same helpers
+crate::TEST_F!(
+    SessionTest,
+    rw29_blockingTorrentVerifyUsesNotifier,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        assert!(!tor.is_null());
+        let notifier = this.verified_notifier();
+        let before = verify_lock(&notifier).len();
+        this.blockingTorrentVerify(tor);
+        let after = verify_lock(&notifier).clone();
+        assert_eq!(after.len(), before + 1);
+        assert_eq!(after.last(), Some(&(tor as usize)));
+    }
+);
