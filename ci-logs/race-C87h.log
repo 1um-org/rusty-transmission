@@ -1,0 +1,9 @@
+RACE START 2026-11-21T09:05:11Z  09:05:11 up 3 days,  5:21,  0 users,  load average: 0.96, 0.69, 0.66
+
+running 1 test
+test rw31e_session_close_racing_sigterm has been running for over 60 seconds
+test rw31e_session_close_racing_sigterm ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 497.71s
+
+RACE rc=0 END 2026-11-21T09:13:29Z  09:13:29 up 3 days,  5:29,  0 users,  load average: 0.50, 0.45, 0.54
