@@ -74,7 +74,8 @@ cache inout move c37 tb17 resume torrents` (one libtest binary, Linux dev contai
   did). Tests 648 -> 649. TOTAL 1812 -> 1816 (SAFETY 1869 -> 1873).
 
 ## Records
-- No DEVIATIONS row: the design names none for S5. The changed sites carry the existing `[deviation: torrent.590]` tag
+- No DEVIATIONS row: the design names none for S5. The record is the `CORRECTION torrent.590` line (DEVIATIONS.md, added
+  per review F1, 95-RS5). The changed sites carry the existing `[deviation: torrent.590]` tag
   (RW-27 init split, BUG-86), whose comments were extended with "RW-19b item 30"; devcheck clean.
 - No DECISIONS line (COORD).
 
