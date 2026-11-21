@@ -2961,8 +2961,7 @@ pub unsafe fn rpcNotify(this: *mut tr_session, r#type: tr_rpc_callback_type, tor
 // released at the end of this statement, before the callback runs (the callback may re-enter the session, including
 // tr_sessionSetRPCCallback); a poisoned lock is read through (into_inner): it guards two Copy values and no panic can
 // happen while it is held, so there is no panic path upstream lacks.
-// SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); only a shared reference to the Mutex field is
-// formed, for this statement; no `&mut tr_session` is live across the callback, which may re-enter the session
+// SAFETY: `this` is the live session (D-081/D-115(a1)); only a shared reference to the Mutex field is formed and no `&mut tr_session` is live
 let (rpc_func, rpc_func_user_data) = *unsafe { &(*this).rpc_func_ }.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 //|         if (rpc_func_ != nullptr)
 //|         {
@@ -7708,7 +7707,7 @@ pub fn tr_sessionGetRPCPort(session: &tr_session) -> u16 {
 //| void tr_sessionSetRPCCallback(tr_session* session, tr_rpc_func func, void* user_data)
 //| {
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; since BUG-89 (session.613) the pair is behind a Mutex, so this may be called from any thread (BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionSetRPCCallback(session: *mut tr_session, func: tr_rpc_func, user_data: *mut c_void) {
 //|     TR_ASSERT(session != nullptr);

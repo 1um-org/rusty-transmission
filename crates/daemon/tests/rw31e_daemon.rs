@@ -136,8 +136,8 @@ fn rpc_post(port: u16, body: &str, session_id: Option<&str>) -> (u16, String) {
 }
 
 /// The CSRF session id from a 409 answer; waits until the RPC server accepts connections. First waits until main has
-/// registered the RPC callback (D-19047): main writes conf/settings.json right after set_rpc_callback, and a session-close
-/// that arrives before that gets its 200 but never stops the daemon.
+/// written conf/settings.json. Kept as a harmless guard (D-10210..D-10213): since BUG-89 the RPC callback is set inside
+/// tr_sessionInit, before the server answers, so a session-close can no longer be lost in a startup gap.
 fn session_id(d: &Daemon, cfg: &Path) -> String {
     let port = d.rpc_port;
     let settings = cfg.join("conf").join("settings.json");

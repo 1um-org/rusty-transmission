@@ -1,3 +1,5 @@
+// The hook this test drives (`bug89_test_gap` in daemon.rs) exists only in debug builds, so the whole file is debug-only.
+#![cfg(debug_assertions)]
 // BUG-89 regression test (B95, D-19047). Not translated from upstream. The RPC server starts inside tr_sessionInit; the
 // daemon used to register its RPC callback only after tr_sessionInit returned, so a session-close answered in that gap
 // got 200 and was ignored (the daemon kept running). The debug-build hook TR_DAEMON_BUG89_GAP_MS (daemon.rs,

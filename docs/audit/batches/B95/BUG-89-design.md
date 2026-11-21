@@ -74,5 +74,12 @@
 - fmt check rc 0; devcheck 0 findings; count-unsafe 1812 -> 1808 (-4).
 
 ## Status
-Done on B95-89, lands with B95. rw31e_daemon.rs is not changed: its settings.json wait stays as a harmless guard (see
-above).
+Done on B95-89, lands with B95. rw31e_daemon.rs: only a stale doc comment is reworded (see "Changed lines of existing tests"); its settings.json wait stays as a harmless guard.
+
+Re-export of `tr_sessionInitWithRPCCallback` in transmission.rs is deferred (file held by track A); its home is the next unit that touches transmission.rs.
+
+## Changed lines of existing tests
+`crates/daemon/tests/rw31e_daemon.rs`, doc comment of `session_id` (comment lines only, no code line changed):
+- Old: "First waits until main has registered the RPC callback (D-19047): main writes conf/settings.json right after set_rpc_callback, and a session-close that arrives before that gets its 200 but never stops the daemon."
+- New: "First waits until main has written conf/settings.json. Kept as a harmless guard (D-10210..D-10213): since BUG-89 the RPC callback is set inside tr_sessionInit, before the server answers, so a session-close can no longer be lost in a startup gap."
+- Reason: set_rpc_callback no longer exists and the described startup gap is fixed by BUG-89 (review-BUG-89, required item 1).
