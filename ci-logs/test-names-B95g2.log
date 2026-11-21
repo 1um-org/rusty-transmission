@@ -1,0 +1,17 @@
+base=    2115 new=    2117
+missing:
+     Running unittests src/lib.rs (target/linux/debug/build/utils/0a696f64b3b5031a/out/utils) | remote::uns03_golden::format_date_bytes | ok
+     Running unittests src/lib.rs (target/linux/debug/build/utils/0a696f64b3b5031a/out/utils) | show::rs15_tests::second_field_order_matches_compare_second_field | ok
+added:
+     Running tests/bug89_daemon.rs (target/linux/debug/build/daemon/0fe060e00a37d537/out/bug89_daemon) | bug89_session_close_in_startup_gap_stops_daemon | ok
+     Running tests/rw24_remote_golden.rs (target/linux/debug/build/utils/bb137d6e8ea0be5e/out/rw24_remote_golden) | norm_port_only_in_port_context | ok
+     Running unittests src/bin/transmission-edit.rs (target/linux/debug/build/utils/7ce79d7626c487d2/out/transmission_edit) | remote::uns03_golden::format_date_bytes | ok
+     Running unittests src/bin/transmission-edit.rs (target/linux/debug/build/utils/7ce79d7626c487d2/out/transmission_edit) | remote::uns03_golden::rpc_parse_list_str_variants | ok
+     Running unittests src/bin/transmission-edit.rs (target/linux/debug/build/utils/7ce79d7626c487d2/out/transmission_edit) | show::rs15_tests::second_field_order_matches_compare_second_field | ok
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission) | tests::serializer_tests::rw06_golden::rw06_golden_custom_converter_registry | ok
+     Running unittests src/lib.rs (target/linux/debug/build/utils/0a696f64b3b5031a/out/utils) | remote::tests::flush_conflict_retries_at_most_once | ok
+name-level (name x count) compare vs ci-C90g.log; ok-only tests per binary context differ by output interleaving
+missing (count lower in new):
+added/raised:
+>    1 bug89_session_close_in_startup_gap_stops_daemon
+>    1 norm_port_only_in_port_context
