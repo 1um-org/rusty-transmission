@@ -8,7 +8,7 @@ rename reply in a `ManuallyDrop`, -1), commit C this record. Details, counts and
 
 ## Sub-items
 
-### 1. `tr_torrents` owns `Box<tr_torrent>`, `remove` returns the Box: LEFT (home: proposed RW-19b add, OWNER to rule; item 30 is its prerequisite)
+### 1. `tr_torrents` owns `Box<tr_torrent>`, `remove` returns the Box: LEFT (home: RW-19b add, D-19043; item 30 is its prerequisite)
 - Today: torrents.rs:238-239 `by_hash_`/`by_id_: Vec<*mut tr_torrent>`, `add(*mut)` :415, `remove(&tr_torrent, time)` :431;
   allocation `Box::into_raw` torrent.rs:5238 (tr_torrentNew), registration inside `init` via session.rs:8428 addTorrent,
   frees `Box::from_raw` torrent.rs:4224 (freeTorrent), :4693 (tr_torrentFreeInSessionThread), test :8303.
@@ -42,15 +42,15 @@ rename reply in a `ManuallyDrop`, -1), commit C this record. Details, counts and
   A `*mut tr_session` parameter keeps the same unsafe blocks (moved, not removed, D-685).
 - Done here: see "Done after the review" below. LEFT: the rest, home RW-19b item 24 (session `&mut self`: Stop/Verify/set_location).
 
-### 3. `queue_position` / `set_queue_position` session derefs (A59 rest "queue set_pos/get_pos"): LEFT (home: proposed RW-19b add, OWNER to rule)
+### 3. `queue_position` / `set_queue_position` session derefs (A59 rest "queue set_pos/get_pos"): LEFT (home: RW-19b add, D-19043)
 - torrent.rs:1985 `get_pos` and :1998 `set_pos`: `tr_torrent_queue::get_pos` is `&mut self` (torrent_queue.rs:233, it
   updates `pos_cache_`, as upstream), so a shared `session_ref()` cannot reach it, and changing it needs torrent_queue.rs
   (outside this unit's file list; stop rule). `set_pos` is `&mut` and its loop re-enters the torrent map.
-- Home: RW-19b item 24 does not name the queue and RW-15a..f are the peer_mgr units, so the home is a proposed RW-19b add
-  (a `&self` `get_pos` with a `Cell` cache, or the queue behind the session id lookup, with torrent_queue.rs in its
-  Where), OWNER to rule. The two `session_ref()` lookups at :2003 and :2879 were done (commit A).
+- Home: RW-19b item 24 does not name the queue and RW-15a..f are the peer_mgr units, so the home is an RW-19b add (D-19043)
+  (a `&self `get_pos` with a `Cell` cache, or the queue behind the session id lookup, with torrent_queue.rs in its
+  Where). The two `session_ref()` lookups at :2003 and :2879 were done (commit A).
 
-### 4. Rename callback `void*` -> typed closure/pointer: LEFT (home: no unit yet; new unit proposed "UNS-07b rename callback typed (C-API typed rename callback)", OWNER to rule)
+### 4. Rename callback `void*` -> typed closure/pointer: LEFT (home: unit UNS-07b, D-19043, runs in the RW-19b cell)
 - torrent.rs:7791, :7883, :7914 `callback_user_data: *mut c_void`, handed back at :7864; the type alias
   `tr_torrent_rename_done_func = Option<Box<dyn FnMut(*mut tr_torrent, *const c_char, *const c_char, i32, *mut c_void)>>`
   is in transmission.rs:1227, with callers in rpcimpl.rs:1266, tests and other crates. It is the public C-API
@@ -67,8 +67,8 @@ rename reply in a `ManuallyDrop`, -1), commit C this record. Details, counts and
 - `closeTorrentFiles`, `verify_remove`, `flush_torrent_files`: see item 2 (session `&mut self`, re-entrant): LEFT, RW-19b item 24.
 - `tr_peerMgrAddPex` callers: session.rs:4190, :4247 hold a raw `tor` inside session callbacks and peer_msgs.rs
   `(*this).tor_` (outside the file list): LEFT, RW-19b item 16 (`tr_swarm.tor`, pump path) / RW-20 (with a safe table lookup).
-- `VerifyMediator` ctor type: verify.rs (outside the file list): LEFT, no unit yet: proposed with the verify.rs owner unit, OWNER to rule.
-- Owning `Box` in `tr_torrents` (item 1): home corrected to "proposed RW-19b add, OWNER to rule" (RW-19b item 30 is only
+- `VerifyMediator` ctor type: verify.rs (outside the file list): LEFT, stays without a unit (D-19043 does not rule it).
+- Owning `Box` in `tr_torrents` (item 1): home corrected to "RW-19b add (D-19043)" (RW-19b item 30 is only
   "init hands the Box root to addTorrent"; the owning goal is not in RW-19b's text; only a `NonNull` owner with `Drop` is
   sound and it is a move under D-685, so the OWNER may drop the goal).
 

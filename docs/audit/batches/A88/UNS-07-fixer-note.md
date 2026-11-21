@@ -4,7 +4,7 @@ Spec: `UNS-07-plan-review.md` (verdict FIX), sec. 2 A-D. Base 20f7f9e2 (+ review
 A f55d8f4d (torrent.rs, uns07r goldens, tests/mod.rs one line) + 5d8121b1 (SAFETY comment of one golden block),
 B 0254e1e8 (rpcimpl.rs), C records (this file, UNS-07-plan.md, PLAN-units-unsafe.md, DECISIONS.md).
 
-## Sites (commit A, 18 of 19 spec sites, each checked: no `&mut tr_session` and no `&mut` of the touched field live; no call needs `&mut`)
+## Sites (commit A, 18 of 19 spec sites; the 19th is commit B (rpcimpl.rs); line numbers and this count are at 20f7f9e2, each checked: no `&mut tr_session` and no `&mut` of the touched field live; no call needs `&mut`)
 init helpers (`&mut self`, shared reads only): :4873 `tr_sessionIsIncompleteDirEnabled`, :4885 `top_bandwidth_` (`bandwidth__2` is `&self`),
 :4913 `sequential_download` (two-phase borrow of `&mut self`, `bool`), :4937 `torrentDir`, :4958 :4963 `speed_limit`, :4976 `desiredRatio`,
 :4988 `idleLimitMinutes` (BUG-12 clamp and tag kept), :5022 `mayWriteConfigDir`. Others: :3910 :3913 `callScriptIfEnabled`, :4156
