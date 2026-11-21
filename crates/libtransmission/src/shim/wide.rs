@@ -465,3 +465,7 @@ mod tests {
         assert_eq!(&be[88..], &[0, 0, 0, 0, 0, 0x09, 0x05, 0x63][..]);
     }
 }
+
+#[cfg(test)]
+#[path = "wide_libtests.rs"]
+mod libtests;
