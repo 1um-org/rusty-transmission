@@ -1131,3 +1131,12 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 - why-bug: use after free reachable by any RPC client with a duplicate id (no client callback needed).
 - translated-as: the port turns the list into ids and looks each id up at the start of its turn; an id that no longer resolves is skipped, result stays success (DEV rpcimpl.509, BUG-86c, D-9150). Differs from upstream only in the UB case.
 - status: fixed in port (BUG-86c)
+
+## UB-daemon-001
+- upstream: daemon/daemon.cc:395-397 (on_rpc_callback -> stop), libtransmission/rpcimpl.cc:2767-2773 (sessionClose notifies before the reply exists), libtransmission/session.cc:1438 (closeImplPart1: rpc_server_.reset())
+- rust: crates/daemon/src/daemon.rs   (anchor: `// [upstream-bug: UB-daemon-001]`)
+- kind: race
+- what: the RPC session-close notifies the daemon's stop (rpcNotify, synchronous, session thread) before its own reply is built and handed to evhttp_send_reply, which only buffers it; the bytes reach the socket in a later pass of the session loop. The daemon's shutdown then runs tr_sessionClose, whose closeImplPart1 frees the RPC server (evhttp_free -> evhttp_connection_free for every connection).
+- why-bug: nothing orders the reply's write before evhttp_free: if closeImplPart1 runs before the session loop's next write pass, the buffered 200 is discarded and the client gets 0 bytes (RemoteDisconnected). Upstream hides it only because its daemon base is not notifiable, so main sees the loopexit at its next 1-s status tick (measured: 40/40 200, RPC port closed 947-1005 ms after the request); a stalled session thread (> ~1 s) would still lose the reply.
+- translated-as: the port keeps the reference timing (RW-31e session_close fix, DEV daemon.259): the RPC stop is applied at the daemon's next status tick, so the reply is flushed first, as upstream; the residual (a reply not flushed within ~1 s) is upstream's and is not made worse. A guarantee needs libtransmission: closeImplPart1 should stop accepting and let pending replies flush before evhttp_free (later unit, not RW-31e).
+- status: open

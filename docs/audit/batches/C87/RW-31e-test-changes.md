@@ -24,3 +24,23 @@ No test was removed. Unmodified: crates/daemon/tests/rw25_daemon.rs (7), uns19_d
 ## New tests (added, none replaced)
 - In-crate (daemon.rs `rw31e_tests`): `stop_from_another_thread_ends_the_loop`, `stop_racing_teardown_is_harmless`.
 - crates/daemon/tests/rw31e_daemon.rs: `rw31e_rpc_session_close_exits_zero`, `rw31e_session_close_racing_sigterm`, `rw31e_sigterm_during_startup_is_handled_after_start`, `rw31e_sighup_reopens_log_file`, `rw31e_signal_mask_per_thread`.
+
+## session_close fix (fix A): `rw31e_tests` (crates/daemon/src/daemon.rs; old lines on 96c3c8ae)
+No test removed. `stop_from_another_thread_ends_the_loop` keeps its name, its 10-s timeouts and its `< 2 s` bound; it now covers the immediate cross-thread stop (`StopHandle::request`, the wake path), because `on_rpc_callback` no longer wakes the loop (it defers to the status tick, which this test does not add). The RPC path is covered by the new `rpc_stop_takes_effect_at_the_next_status_tick`.
+| old line | old | new | reason |
+|---|---|---|---|
+| 1032 | `// The leaked DaemonRt of the dispatcher thread, kept reachable for LeakSanitizer.` | same plus ` (one per test)`, and a new line `static LEAKED_TICK: AtomicUsize = AtomicUsize::new(0);` | the new test leaks its own DaemonRt; one static each keeps both reachable for LSan |
+| 1035-1036 | send_addr comments (`stop address`, `Box<(Sender, usize)>`) | `stop handle`, `Box<(Sender, &StopHandle)>` | the channel now carries `&'static StopHandle` |
+| 1039 | `Box::from_raw(arg as *mut (mpsc::Sender<usize>, usize))` | `Box::from_raw(arg as *mut (mpsc::Sender<&'static StopHandle>, &'static StopHandle))` | typed handle instead of an address: the test thread calls `request()` safely, no new `unsafe` deref |
+| after 1044 | (none) | 2 comment lines: the test now covers `request()`; the RPC callback defers | explains the change |
+| 1047 | `mpsc::channel::<usize>()` | `mpsc::channel::<&'static StopHandle>()` | as 1039 |
+| 1058 | `Box::new((addr_tx, &rt.stop as *const StopHandle as usize))` | `Box::new((addr_tx, &rt.stop))` | as 1039 (`rt` is `&'static`, StopHandle is Sync) |
+| 1068 | `let addr = addr_rx.recv_timeout(..)` | `let stop = addr_rx.recv_timeout(..)` | name of the typed handle |
+| 1071 | `on_rpc_callback(std::ptr::null_mut(), TR_RPC_SESSION_CLOSE, std::ptr::null_mut(), addr as *mut c_void);` | `stop.request();` | the RPC callback now only stores the flag (fix A); the immediate stop from another thread that this test pins is `request()` |
+| 1072-1074 | timeouts, `rc == 0`, `< 2 s` | unchanged | bound unchanged |
+
+crates/daemon/tests/rw31e_daemon.rs: no existing line changed; added `start_pinned` (helper) and `rw31e_session_close_always_answers_200`.
+
+## New tests (session_close fix)
+- In-crate: `rw31e_tests::rpc_stop_takes_effect_at_the_next_status_tick`.
+- crates/daemon/tests/rw31e_daemon.rs: `rw31e_session_close_always_answers_200`.

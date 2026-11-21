@@ -1,0 +1,97 @@
+# RW-31e session_close fix A: BEFORE (production code of 96c3c8ae + the new tests), 2026-11-21T04:23:14Z, load: 7.70 10.59 12.28
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.12s
+     Running unittests src/lib.rs (target/linux/debug/build/daemon/ee4c91ebcd146c5a/out/daemon-ee4c91ebcd146c5a)
+
+running 1 test
+test daemon::rw31e_tests::rpc_stop_takes_effect_at_the_next_status_tick ... FAILED
+
+failures:
+
+---- daemon::rw31e_tests::rpc_stop_takes_effect_at_the_next_status_tick stdout ----
+
+thread 'daemon::rw31e_tests::rpc_stop_takes_effect_at_the_next_status_tick' (125) panicked at crates/daemon/src/daemon.rs:1133:9:
+the RPC stop ended the loop before the first status tick: 200.998111ms after the add, 77.374µs after the stop
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    daemon::rw31e_tests::rpc_stop_takes_effect_at_the_next_status_tick
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.20s
+
+error: test failed, to rerun pass `-p daemon --lib`
+rc=101
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.51s
+     Running tests/rw31e_daemon.rs (target/linux/debug/build/daemon/1cfd371583764f2e/out/rw31e_daemon-1cfd371583764f2e)
+
+running 1 test
+test rw31e_session_close_always_answers_200 ... rw31e_session_close_always_answers_200: 51 of 200 rounds failed
+
+thread 'rw31e_session_close_always_answers_200' (349) panicked at crates/daemon/tests/rw31e_daemon.rs:252:5:
+51 of 200 rounds failed: [
+    "round 0: status 0 (0 bytes), exit Some(0)",
+    "round 4: status 0 (0 bytes), exit Some(0)",
+    "round 6: status 0 (0 bytes), exit Some(0)",
+    "round 8: status 0 (0 bytes), exit Some(0)",
+    "round 12: status 0 (0 bytes), exit Some(0)",
+    "round 21: status 0 (0 bytes), exit Some(0)",
+    "round 22: status 0 (0 bytes), exit Some(0)",
+    "round 26: status 0 (0 bytes), exit Some(0)",
+    "round 36: status 0 (0 bytes), exit Some(0)",
+    "round 42: status 0 (0 bytes), exit Some(0)",
+    "round 44: status 0 (0 bytes), exit Some(0)",
+    "round 45: status 0 (0 bytes), exit Some(0)",
+    "round 49: status 0 (0 bytes), exit Some(0)",
+    "round 50: status 0 (0 bytes), exit Some(0)",
+    "round 60: status 0 (0 bytes), exit Some(0)",
+    "round 63: status 0 (0 bytes), exit Some(0)",
+    "round 65: status 0 (0 bytes), exit Some(0)",
+    "round 66: status 0 (0 bytes), exit Some(0)",
+    "round 69: status 0 (0 bytes), exit Some(0)",
+    "round 70: status 0 (0 bytes), exit Some(0)",
+    "round 77: status 0 (0 bytes), exit Some(0)",
+    "round 78: status 0 (0 bytes), exit Some(0)",
+    "round 81: status 0 (0 bytes), exit Some(0)",
+    "round 84: status 0 (0 bytes), exit Some(0)",
+    "round 87: status 0 (0 bytes), exit Some(0)",
+    "round 96: status 0 (0 bytes), exit Some(0)",
+    "round 100: status 0 (0 bytes), exit Some(0)",
+    "round 101: status 0 (0 bytes), exit Some(0)",
+    "round 111: status 0 (0 bytes), exit Some(0)",
+    "round 114: status 0 (0 bytes), exit Some(0)",
+    "round 116: status 0 (0 bytes), exit Some(0)",
+    "round 125: status 0 (0 bytes), exit Some(0)",
+    "round 126: status 0 (0 bytes), exit Some(0)",
+    "round 129: status 0 (0 bytes), exit Some(0)",
+    "round 131: status 0 (0 bytes), exit Some(0)",
+    "round 132: status 0 (0 bytes), exit Some(0)",
+    "round 142: status 0 (0 bytes), exit Some(0)",
+    "round 147: status 0 (0 bytes), exit Some(0)",
+    "round 158: status 0 (0 bytes), exit Some(0)",
+    "round 160: status 0 (0 bytes), exit Some(0)",
+    "round 167: status 0 (0 bytes), exit Some(0)",
+    "round 169: status 0 (0 bytes), exit Some(0)",
+    "round 175: status 0 (0 bytes), exit Some(0)",
+    "round 177: status 0 (0 bytes), exit Some(0)",
+    "round 179: status 0 (0 bytes), exit Some(0)",
+    "round 184: status 0 (0 bytes), exit Some(0)",
+    "round 191: status 0 (0 bytes), exit Some(0)",
+    "round 192: status 0 (0 bytes), exit Some(0)",
+    "round 194: status 0 (0 bytes), exit Some(0)",
+    "round 197: status 0 (0 bytes), exit Some(0)",
+    "round 199: status 0 (0 bytes), exit Some(0)",
+]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    rw31e_session_close_always_answers_200
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 5 filtered out; finished in 214.54s
+
+error: test failed, to rerun pass `-p daemon --test rw31e_daemon`
+rc=101

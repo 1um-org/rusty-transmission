@@ -169,8 +169,10 @@ struct Live<'a> {
 }
 
 /// The stop request (SIGINT, SIGTERM, RPC session-close). Sync: the session thread reaches it through the RPC callback.
-/// `request` stores the flag and wakes the daemon's mio Poll; the main thread then calls `event_base_loopexit` on its own
-/// base in the poll-fd callback (daemon_posix.rs). It lives in the `DaemonRt` Box, past the session thread's join.
+/// `request` (signals, main thread) stores the flag and wakes the daemon's mio Poll; the main thread then calls
+/// `event_base_loopexit` on its own base in the poll-fd callback (daemon_posix.rs). `request_deferred` (RPC session-close,
+/// session thread) only stores the flag; main applies it at its next status tick. It lives in the `DaemonRt` Box, past
+/// the session thread's join.
 #[derive(Default)]
 pub(crate) struct StopHandle {
     pub(crate) requested: AtomicBool,
@@ -186,6 +188,11 @@ impl StopHandle {
             // write goes to the Waker's own eventfd, which nobody watches any more (harmless).
             let _ = waker.wake();
         }
+    }
+
+    // [deviation: daemon.259] RW-31e: the RPC session-close only stores the flag (no wake); main stops at its next 1-s status tick, as the reference, so the session thread flushes the 200 first
+    pub(crate) fn request_deferred(&self) {
+        self.requested.store(true, Ordering::Release);
     }
 }
 
@@ -630,13 +637,19 @@ fn apply_option(map: &mut tr_variant__Map, c: i32, optsv: &[u8]) -> bool {
 /// Called by libevent once a second.
 // SAFETY: libevent calls this with the arg registered in start(): the DaemonRt in its stable Box, which outlives the event.
 unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
-    (*(arg as *const DaemonRt)).periodic_update();
+    let rt = &*(arg as *const DaemonRt);
+    rt.periodic_update();
+    // [deviation: daemon.259] a pending RPC stop takes effect here (main, same-thread Waker wake; the poll-fd callback loop-exits)
+    if rt.stop.requested.load(Ordering::Acquire) {
+        rt.stop.request();
+    }
 }
 
 fn on_rpc_callback(_session: *mut tr_session, r#type: tr_rpc_callback_type, _tor: *mut tr_torrent, arg: *mut c_void) -> tr_rpc_callback_status {
     if r#type == TR_RPC_SESSION_CLOSE {
+        // [upstream-bug: UB-daemon-001] this runs before the session-close reply is written; the stop waits for main's next status tick so the reply is flushed before tr_sessionClose frees the RPC server
         // SAFETY: arg is the StopHandle given as RPC user data (set_rpc_callback); it is a field of the DaemonRt in its stable Box, which outlives the session thread (joined in tr_sessionClose). StopHandle is Sync.
-        unsafe { &*(arg as *const StopHandle) }.request();
+        unsafe { &*(arg as *const StopHandle) }.request_deferred();
     }
     TR_RPC_OK
 }
@@ -748,7 +761,7 @@ impl DaemonRt {
         session.reload_blocklists();
     }
 
-    /// Ends the event loop (SIGINT, SIGTERM, RPC session-close).
+    /// Ends the event loop at once (SIGINT, SIGTERM; the RPC session-close goes through StopHandle::request_deferred).
     /// RW-31e: a request (StopHandle::request); the main thread loop-exits its own base, so a stop after the base is freed touches nothing.
     pub(crate) fn stop(&self) {
         self.stop.request();
@@ -1029,22 +1042,25 @@ mod rw31e_tests {
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
-    // The leaked DaemonRt of the dispatcher thread, kept reachable for LeakSanitizer.
+    // The leaked DaemonRt of the dispatcher thread, kept reachable for LeakSanitizer (one per test).
     static LEAKED: AtomicUsize = AtomicUsize::new(0);
+    static LEAKED_TICK: AtomicUsize = AtomicUsize::new(0);
 
-    // One-shot zero-timeout event: sends the stop address once dispatch is running (review 3, note 3).
-    // SAFETY: arg is the Box<(Sender, usize)> given to event_base_once by the test; libevent calls this exactly once.
+    // One-shot zero-timeout event: sends the stop handle once dispatch is running (review 3, note 3).
+    // SAFETY: arg is the Box<(Sender, &StopHandle)> given to event_base_once by the test; libevent calls this exactly once.
     unsafe extern "C" fn send_addr(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
         // SAFETY: see above; the Box is reclaimed here, once.
-        let b = unsafe { Box::from_raw(arg as *mut (mpsc::Sender<usize>, usize)) };
+        let b = unsafe { Box::from_raw(arg as *mut (mpsc::Sender<&'static StopHandle>, &'static StopHandle)) };
         let _ = b.0.send(b.1);
     }
 
     // Before RW-31e the cross-thread event_base_loopexit queued on a base that was not notifiable, so dispatch stayed in
     // epoll_wait (FAIL by the 10-s timeout, ci-logs/gr-C87-RW-31e-before.log). Now the stop wakes the daemon's mio Poll.
+    // RW-31e session_close fix: the immediate stop from another thread is `request()` (the wake path); the RPC callback
+    // now defers to the status tick (rpc_stop_takes_effect_at_the_next_status_tick).
     #[test]
     fn stop_from_another_thread_ends_the_loop() {
-        let (addr_tx, addr_rx) = mpsc::channel::<usize>();
+        let (addr_tx, addr_rx) = mpsc::channel::<&'static StopHandle>();
         let (rc_tx, rc_rx) = mpsc::channel::<c_int>();
         // The dispatcher is never joined: a hang fails the test by the timeout below and is left to process exit.
         std::thread::spawn(move || {
@@ -1055,7 +1071,7 @@ mod rw31e_tests {
             LEAKED.store(rt as *const DaemonRt as usize, Ordering::SeqCst);
             let base = EventBase::new().expect("event base");
             let sig = SigGuard::new(base.base, rt, &[]).expect("sig guard");
-            let arg = Box::into_raw(Box::new((addr_tx, &rt.stop as *const StopHandle as usize)));
+            let arg = Box::into_raw(Box::new((addr_tx, &rt.stop)));
             let zero = libc::timeval { tv_sec: 0, tv_usec: 0 };
             // SAFETY: base is live; send_addr reclaims arg exactly once; zero outlives the call.
             let once = unsafe { event_base_once(base.base, -1, EV_TIMEOUT as c_short, Some(send_addr), arg as *mut c_void, &zero as *const libc::timeval as *const _) };
@@ -1065,13 +1081,63 @@ mod rw31e_tests {
             drop(base);
             let _ = rc_tx.send(rc);
         });
-        let addr = addr_rx.recv_timeout(Duration::from_secs(10)).expect("dispatcher did not start");
+        let stop = addr_rx.recv_timeout(Duration::from_secs(10)).expect("dispatcher did not start");
         std::thread::sleep(Duration::from_millis(200));
         let t_stop = Instant::now();
-        on_rpc_callback(std::ptr::null_mut(), TR_RPC_SESSION_CLOSE, std::ptr::null_mut(), addr as *mut c_void);
+        stop.request();
         let rc = rc_rx.recv_timeout(Duration::from_secs(10)).expect("dispatch did not return within 10 s");
         assert_eq!(rc, 0, "dispatch returned {rc} (1 = no events)");
         assert!(t_stop.elapsed() < Duration::from_secs(2), "{:?}", t_stop.elapsed());
+    }
+
+    // RW-31e session_close fix (fix A): the RPC session-close (on_rpc_callback, another thread) only stores the flag; the
+    // loop ends at the production 1-s status event's first tick, not at once, so the session thread can flush the 200
+    // before tr_sessionClose drops the RPC server (the reference's order and timing). Before the fix the Waker woke main
+    // at once and dispatch returned about 200 ms after the status event was added. The 900-ms bound leaves room for
+    // libevent's coarse monotonic clock.
+    #[test]
+    fn rpc_stop_takes_effect_at_the_next_status_tick() {
+        let (addr_tx, addr_rx) = mpsc::channel::<&'static StopHandle>();
+        let (rc_tx, rc_rx) = mpsc::channel::<(c_int, Instant, Instant)>();
+        // The dispatcher is never joined: a hang fails the test by the timeout below and is left to process exit.
+        std::thread::spawn(move || {
+            <dyn libtransmission::session_thread::tr_session_thread>::tr_evthread_init();
+            // DaemonRt is !Sync: only this thread ever holds `&DaemonRt`; the test thread gets `&StopHandle`.
+            let rt: &'static DaemonRt = Box::leak(Box::new(DaemonRt::default()));
+            LEAKED_TICK.store(rt as *const DaemonRt as usize, Ordering::SeqCst);
+            let base = EventBase::new().expect("event base");
+            let sig = SigGuard::new(base.base, rt, &[]).expect("sig guard");
+            // As start(): the status event with periodic_update_cb and the daemon as its argument.
+            // SAFETY: base is live; rt is leaked ('static) and so outlives the event; the TimerEvent guard frees the event before the base.
+            let ev = unsafe { event_new(base.base, -1, EV_PERSIST as c_short, Some(periodic_update_cb), rt as *const DaemonRt as *mut c_void) };
+            assert!(!ev.is_null());
+            let status = TimerEvent(ev);
+            let arg = Box::into_raw(Box::new((addr_tx, &rt.stop)));
+            let zero = libc::timeval { tv_sec: 0, tv_usec: 0 };
+            // SAFETY: base is live; send_addr reclaims arg exactly once; zero outlives the call.
+            let once = unsafe { event_base_once(base.base, -1, EV_TIMEOUT as c_short, Some(send_addr), arg as *mut c_void, &zero as *const libc::timeval as *const _) };
+            assert_eq!(once, 0);
+            let one_sec = libc::timeval { tv_sec: 1, tv_usec: 0 };
+            let t_add = Instant::now();
+            // SAFETY: status.0 is the live event created above; one_sec outlives the call.
+            assert_eq!(unsafe { event_add(status.0, &one_sec as *const libc::timeval as *const _) }, 0);
+            let rc = base.dispatch();
+            let t_return = Instant::now();
+            drop(status);
+            drop(sig);
+            drop(base);
+            let _ = rc_tx.send((rc, t_add, t_return));
+        });
+        let stop = addr_rx.recv_timeout(Duration::from_secs(10)).expect("dispatcher did not start");
+        std::thread::sleep(Duration::from_millis(200));
+        let t_stop = Instant::now();
+        on_rpc_callback(std::ptr::null_mut(), TR_RPC_SESSION_CLOSE, std::ptr::null_mut(), stop as *const StopHandle as *mut c_void);
+        let (rc, t_add, t_return) = rc_rx.recv_timeout(Duration::from_secs(10)).expect("dispatch did not return within 10 s");
+        assert_eq!(rc, 0, "dispatch returned {rc} (1 = no events)");
+        let after_add = t_return.duration_since(t_add);
+        let after_stop = t_return.duration_since(t_stop);
+        assert!(after_add >= Duration::from_millis(900), "the RPC stop ended the loop before the first status tick: {after_add:?} after the add, {after_stop:?} after the stop");
+        assert!(after_stop < Duration::from_secs(3), "{after_stop:?}");
     }
 
     struct SetOnDrop<'a>(&'a AtomicBool);

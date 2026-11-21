@@ -172,6 +172,90 @@ fn rw31e_rpc_session_close_exits_zero() {
     let _ = std::fs::remove_dir_all(&cfg);
 }
 
+/// `start` with the child pinned to one CPU (the lowest one this thread may run on), set in the child before exec.
+fn start_pinned(cfg: &Path, tag: &str) -> Daemon {
+    use std::os::unix::process::CommandExt;
+    let out = cfg.join(format!("{tag}.stdout"));
+    let err = cfg.join(format!("{tag}.stderr"));
+    let rpc_port = free_port();
+    // SAFETY: cpu_set_t is plain data (all-zero is the empty set); sched_getaffinity (pid 0: the calling thread) writes
+    // at most its size into `allowed`; the CPU_* macros index below CPU_SETSIZE.
+    let one: libc::cpu_set_t = unsafe {
+        let mut allowed: libc::cpu_set_t = std::mem::zeroed();
+        assert_eq!(
+            libc::sched_getaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &mut allowed),
+            0
+        );
+        let cpu = (0..libc::CPU_SETSIZE as usize)
+            .find(|&c| libc::CPU_ISSET(c, &allowed))
+            .expect("no allowed CPU");
+        let mut one: libc::cpu_set_t = std::mem::zeroed();
+        libc::CPU_SET(cpu, &mut one);
+        one
+    };
+    let mut cmd = bin();
+    cmd.env("HOME", cfg)
+        .args(["-f", "-g", cfg.join("conf").to_str().unwrap()])
+        .args(["-p", &rpc_port.to_string(), "-P", &free_port().to_string()])
+        .args(["-O", "-Y", "-M", "-T", "--log-level=info"])
+        .stdin(Stdio::null())
+        .stdout(std::fs::File::create(&out).unwrap())
+        .stderr(std::fs::File::create(&err).unwrap());
+    // SAFETY: the hook runs in the forked child before exec and only makes one async-signal-safe system call
+    // (sched_setaffinity on the child itself) on a set copied into the closure.
+    unsafe {
+        cmd.pre_exec(move || {
+            if libc::sched_setaffinity(0, std::mem::size_of::<libc::cpu_set_t>(), &one) == 0 {
+                Ok(())
+            } else {
+                Err(std::io::Error::last_os_error())
+            }
+        });
+    }
+    Daemon {
+        child: cmd.spawn().unwrap(),
+        out,
+        err,
+        rpc_port,
+    }
+}
+
+// RW-31e session_close fix (GRPC close-http.0002, d163-*-close, GS u8-watch): the RPC session-close always gets its 200
+// before the daemon exits 0. Before the fix the stop woke main at once and tr_sessionClose could drop the RPC server
+// (evhttp_free) before the session thread wrote the buffered reply: 0 bytes. The daemon runs on one CPU, which makes the
+// session thread's preemption after the wake (the loss window) likely. Rounds: 20, or RW31E_CLOSE_ROUNDS.
+#[test]
+fn rw31e_session_close_always_answers_200() {
+    let rounds: usize = std::env::var("RW31E_CLOSE_ROUNDS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(20);
+    let mut failed = Vec::new();
+    for round in 0..rounds {
+        let cfg = tmp(&format!("close{round}"));
+        let mut d = start_pinned(&cfg, "a");
+        let sid = session_id(d.rpc_port);
+        let (status, resp) = rpc_post(d.rpc_port, SESSION_CLOSE, Some(&sid));
+        let code = d.wait(30);
+        if status != 200 || code != Some(0) {
+            failed.push(format!(
+                "round {round}: status {status} ({} bytes), exit {code:?}",
+                resp.len()
+            ));
+        }
+        let _ = std::fs::remove_dir_all(&cfg);
+    }
+    eprintln!(
+        "rw31e_session_close_always_answers_200: {} of {rounds} rounds failed",
+        failed.len()
+    );
+    assert!(
+        failed.is_empty(),
+        "{} of {rounds} rounds failed: {failed:#?}",
+        failed.len()
+    );
+}
+
 // RPC session-close (session thread) and SIGTERM (signal path) at the same time: the daemon exits 0 every round.
 // Rounds: 10, or RW31E_RACE_ROUNDS (the hang loop uses 500).
 #[test]
