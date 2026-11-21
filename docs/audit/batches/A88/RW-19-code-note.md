@@ -413,6 +413,8 @@ transmission.rs and crates/daemon untouched):
   `tr_return_if_fail!(tr_isTorrent(tor))` then `verify_by_id`, as S4's `stop_mut`, instead of calling `verify_by_id`
   directly: the old call ran that test first (a torrent without a session logs and returns), and `verify_by_id` on a null
   session would dereference it. 0 unsafe (items 24 LEFT, RW-19b).
+  For the `&mut self` callers the session-thread step reaches the torrent through the session's pointer while their
+  `&mut self` is live (item 24 rest, RW-19b).
 - inout.rs:545 (review S4 LOW-1): the comment is in tag form `// [deviation: torrent.557] RW-19 S4: ..`; the torrent.557
   row names inout.rs in its caller sentence.
 - Review r3 L1: no `//|` line added, removed or reordered (the three `//|` lines of `set_blocklist_enabled` show in the

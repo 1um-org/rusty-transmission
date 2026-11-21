@@ -64,7 +64,7 @@ S = stage; L = LEFT (sec. 5). Δp/Δt = production/test unsafe keyword delta (se
 | 8 | `setSettings(&mut self)` :5287 / `initImpl(&mut self)` :5207 across setSettings__2 (A75 Add); utp user data from `&mut self` :5249 (r2 review M3) | 3 | +1 | 0 |
 | 9 | `set_blocklist_enabled` `&mut` across `changed_.emit` (D-19008): session sites :5508, :7483 (S3), rpcimpl row :1790-1794 (S6) | 3, 6 | 0 | 0 |
 | 10 | announcer `unsafe fn` upkeep :3680, onAnnounceDone :2502, onScrapeDone :3088 (D-19011, D-19020) | L | | |
-| 11 | unused field `announcer_udp_mediator_` :3682 + dead IntoMediator impl (announcer_udp.rs:1754-1758) | 2 | 0 | 0 |
+| 11 | unused field `announcer_udp_mediator_` :3682 + dead IntoMediator impl (announcer_udp.rs:1754-1758) | 2, 7 | 0 | 0 |
 | 12 | announcer `*mut tr_session` (UNS-06 rest, D-19027) | L | | |
 | 13 | RW-22 Notify kind: `rpcNotify` raw pointer (D-8420) | L | | |
 | 14 | UNS-18 rests: `session_ref`/`session_mut`, getTorrents raw pointers | L | | |
@@ -321,6 +321,7 @@ cache` before and after, its site mutations (sec. 3), and records its count-unsa
 | 4 | +2 | +0..+9 | 1235 |
 | 5 | 0 | 0 | 1235 |
 | 6 | -1 | +0..+6 | 1234 |
+| 7 | 0 | 0 | 1234 |
 | total | **-4 (range -4..-3)** | **+9..+35** | **1234** |
 The range covers one unforeseen caller block (+1). Each stage records its measured delta in its commit note; a stage
 whose measured Δp exceeds its row by more than +1 stops for the COORD.
@@ -408,10 +409,11 @@ and the source-compatible announcer.rs:621 / rpc_server.rs:2092 `timerMaker().cr
 |---|---|---|---|
 | S0 | none (goldens appended to rw18_regress.rs; no tests/mod.rs line) | - | now |
 | S1 | none (r3 keeps `.peer_mgr_.ptr_`, so bug86_regress.rs:261 is not edited) | - | now |
-| S2 | none (announcer_udp.rs is not a B83 file) | - | now |
+| S2 | none (announcer_udp.rs left to S7, review r3 A1) | - | now |
 | S3 | none (rpc_server.rs only called, not edited; rpcimpl.rs:1792 keeps the wrapper until S6) | - | now |
 | S4 | none (rpcimpl.rs:1204 calls `set_location`, kept until S6; transmission.rs:1307 re-export text unchanged) | - | now |
 | S5 | none expected (announcer.rs:621, rpc_server.rs:2207 source-compatible); if `cargo check` forces an edit there, S5 waits | (:621 and :2207 are disjoint from B83's lines, but the files are held) | now, else after B83 |
+| S7 | none (after track B released announcer_udp*.rs) | - | after track B released announcer_udp*.rs |
 | S6 | rpcimpl.rs | overlapping: base :492 (torrentVerify) is next to B83's changed :491 loop head, base :1204 (torrentSetLocation) next to B83's :1203; both B83 hunks rewrite the loop the S6 calls sit in. Disjoint: 303-339, 1700-2111 (nearest B83 hunks :1683 and :2125) | **after B83 lands** |
 
 Stages 0-5 therefore start now; S6 starts after B83 is on `port` (B83L is gated, c0849c41) and is written against the
@@ -475,6 +477,6 @@ post-B83 rpcimpl.rs. RW-19 rebases onto `port` before S6 (D-642: B83 is another 
 | L4 | Adopted: the golden file is in S4 and S6 lists and line lists (now rw18_regress.rs, see "other") | sec. 4 S4/S6, sec. 6 |
 | L5 | Adopted: item 32 ranked first in sec. 5 and in R2's Add text, with the decision-returning option named for costing | session_alt_speeds.rs:648-655 |
 | unsafe rebook | Production per stage 0/-1/-6/+2/+2/0/-1 = -4, 1238 -> 1234, range -4..-3; tests +9..+35 (G1b, G1c, G5b and the Miri tests added to S0) | sec. 4 table |
-| other: track B (COORD brief b) | sec. 6b added. Goldens appended to tests/rw18_regress.rs instead of a new file, so no stage before S6 touches tests/mod.rs (B83 +4 after :414). S1 keeps the owner struct and its `ptr_` field (Drop frees, tr_peerMgrFree removed) instead of r2's `Option<PeerMgrBox>`: same -2, and bug86_regress.rs:261 plus eight other test lines stay unedited. announcer_udp.rs dead impl moved from S6 to S2 (no track holds the file). S6 alone waits for B83 (rpcimpl.rs :492/:1204 sit in loops B83 rewrites) | `git diff port...B83L` hunks; inflight-A/B/C.txt; grep `.peer_mgr_.ptr_` (peer_mgr.rs:3966, torrent.rs:4197, session.rs:8388, :8409, 9 test lines) |
+| other: track B (COORD brief b) | sec. 6b added. Goldens appended to tests/rw18_regress.rs instead of a new file, so no stage before S6 touches tests/mod.rs (B83 +4 after :414). S1 keeps the owner struct and its `ptr_` field (Drop frees, tr_peerMgrFree removed) instead of r2's `Option<PeerMgrBox>`: same -2, and bug86_regress.rs:261 plus eight other test lines stay unedited. announcer_udp.rs dead impl moved from S6 to S2 (no track holds the file; review r3 A1: moved on to S7). S6 alone waits for B83 (rpcimpl.rs :492/:1204 sit in loops B83 rewrites) | `git diff port...B83L` hunks; inflight-A/B/C.txt; grep `.peer_mgr_.ptr_` (peer_mgr.rs:3966, torrent.rs:4197, session.rs:8388, :8409, 9 test lines) |
 | other: Miri | The two Miri tests are written in S0 against the base API (base Miri run recorded), their call lines change in S3 | scripts/miri.sh takes a module name and MIRI_ONLY |
 | other: file list (COORD brief c) | sec. 6 rewritten in paste form, every file per stage with tests, plus the union held from code start and a NOT line | sec. 6 |
