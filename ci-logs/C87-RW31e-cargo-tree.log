@@ -1,0 +1,268 @@
+== base: worktree head 5daf326b, mio line of crates/libtransmission/Cargo.toml:
+19:mio = { version = "1", default-features = false, features = ["os-poll", "os-ext"] }
+
+######## A. today (no signal-hook-mio)
+
+== cargo tree -e features -i mio -p libtransmission
+mio v1.2.5
+├── mio feature "os-ext"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│       └── libtransmission feature "default" (command-line)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [-p libtransmission]: mio feature "os-ext" mio feature "os-poll" 
+
+== cargo tree -e features -i mio -p daemon
+mio v1.2.5
+├── mio feature "os-ext"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│       └── libtransmission feature "default"
+│           └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+│               └── daemon feature "default" (command-line)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [-p daemon]: mio feature "os-ext" mio feature "os-poll" 
+
+== cargo tree -e features -i mio --workspace
+mio v1.2.5
+├── mio feature "os-ext"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│       └── libtransmission feature "default" (command-line)
+│           ├── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+│           │   └── daemon feature "default" (command-line)
+│           ├── difftest v0.1.0 (/tmp/rw31e-tree/tools/difftest)
+│           │   └── difftest feature "default" (command-line)
+│           └── utils v0.1.0 (/tmp/rw31e-tree/crates/utils)
+│               └── utils feature "default" (command-line)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [--workspace]: mio feature "os-ext" mio feature "os-poll" 
+
+######## B. daemon with signal-hook-mio 0.2.5 (support-v1_0), signal-hook 0.3.18, registry 1.4.8, errno 0.3.14
+ Downgrading errno v0.3.15 -> v0.3.14
+note: pass `--verbose` to see 8 unchanged dependencies behind latest
+├── signal-hook v0.3.18
+├── signal-hook-mio v0.2.5
+├── signal-hook-registry v1.4.8
+errno v0.3.14
+└── signal-hook-registry v1.4.8
+    ├── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+
+== cargo tree -e features -i mio -p libtransmission
+mio v1.2.5
+├── mio feature "os-ext"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│       └── libtransmission feature "default" (command-line)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [-p libtransmission]: mio feature "os-ext" mio feature "os-poll" 
+
+== cargo tree -e features -i mio -p daemon
+mio v1.2.5
+├── mio feature "default"
+│   └── signal-hook-mio v0.2.5
+│       ├── signal-hook-mio feature "default"
+│       │   └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+│       │       └── daemon feature "default" (command-line)
+│       ├── signal-hook-mio feature "mio-1_0"
+│       │   └── signal-hook-mio feature "support-v1_0"
+│       │       └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│       └── signal-hook-mio feature "support-v1_0" (*)
+├── mio feature "log"
+│   └── mio feature "default" (*)
+├── mio feature "net"
+│   └── signal-hook-mio v0.2.5 (*)
+├── mio feature "os-ext"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│   │   └── libtransmission feature "default"
+│   │       └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [-p daemon]: mio feature "default" mio feature "log" mio feature "net" mio feature "os-ext" mio feature "os-poll" 
+
+== cargo tree -e features -i mio --workspace
+mio v1.2.5
+├── mio feature "default"
+│   └── signal-hook-mio v0.2.5
+│       ├── signal-hook-mio feature "default"
+│       │   └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+│       │       └── daemon feature "default" (command-line)
+│       ├── signal-hook-mio feature "mio-1_0"
+│       │   └── signal-hook-mio feature "support-v1_0"
+│       │       └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│       └── signal-hook-mio feature "support-v1_0" (*)
+├── mio feature "log"
+│   └── mio feature "default" (*)
+├── mio feature "net"
+│   └── signal-hook-mio v0.2.5 (*)
+├── mio feature "os-ext"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│   │   └── libtransmission feature "default" (command-line)
+│   │       ├── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│   │       ├── difftest v0.1.0 (/tmp/rw31e-tree/tools/difftest)
+│   │       │   └── difftest feature "default" (command-line)
+│   │       └── utils v0.1.0 (/tmp/rw31e-tree/crates/utils)
+│   │           └── utils feature "default" (command-line)
+│   └── signal-hook-mio v0.2.5 (*)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [--workspace]: mio feature "default" mio feature "log" mio feature "net" mio feature "os-ext" mio feature "os-poll" 
+
+######## C. B plus libtransmission aligned: mio features [os-poll, os-ext, net, log] (default-features = false kept)
+19:mio = { version = "1", default-features = false, features = ["os-poll", "os-ext", "net", "log"] }
+
+== cargo tree -e features -i mio -p libtransmission
+mio v1.2.5
+├── mio feature "log"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│       └── libtransmission feature "default" (command-line)
+├── mio feature "net"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+├── mio feature "os-ext"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [-p libtransmission]: mio feature "log" mio feature "net" mio feature "os-ext" mio feature "os-poll" 
+
+== cargo tree -e features -i mio -p daemon
+mio v1.2.5
+├── mio feature "default"
+│   └── signal-hook-mio v0.2.5
+│       ├── signal-hook-mio feature "default"
+│       │   └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+│       │       └── daemon feature "default" (command-line)
+│       ├── signal-hook-mio feature "mio-1_0"
+│       │   └── signal-hook-mio feature "support-v1_0"
+│       │       └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│       └── signal-hook-mio feature "support-v1_0" (*)
+├── mio feature "log"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│       └── libtransmission feature "default"
+│           └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│   └── mio feature "default" (*)
+├── mio feature "net"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+├── mio feature "os-ext"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [-p daemon]: mio feature "default" mio feature "log" mio feature "net" mio feature "os-ext" mio feature "os-poll" 
+
+== cargo tree -e features -i mio --workspace
+mio v1.2.5
+├── mio feature "default"
+│   └── signal-hook-mio v0.2.5
+│       ├── signal-hook-mio feature "default"
+│       │   └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+│       │       └── daemon feature "default" (command-line)
+│       ├── signal-hook-mio feature "mio-1_0"
+│       │   └── signal-hook-mio feature "support-v1_0"
+│       │       └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│       └── signal-hook-mio feature "support-v1_0" (*)
+├── mio feature "log"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│       └── libtransmission feature "default" (command-line)
+│           ├── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│           ├── difftest v0.1.0 (/tmp/rw31e-tree/tools/difftest)
+│           │   └── difftest feature "default" (command-line)
+│           └── utils v0.1.0 (/tmp/rw31e-tree/crates/utils)
+│               └── utils feature "default" (command-line)
+│   └── mio feature "default" (*)
+├── mio feature "net"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+├── mio feature "os-ext"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [--workspace]: mio feature "default" mio feature "log" mio feature "net" mio feature "os-ext" mio feature "os-poll" 
+
+######## D. B plus libtransmission aligned with mio default features on: features [os-poll, os-ext, net]
+19:mio = { version = "1", features = ["os-poll", "os-ext", "net"] }
+
+== cargo tree -e features -i mio -p libtransmission
+mio v1.2.5
+├── mio feature "default"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│       └── libtransmission feature "default" (command-line)
+├── mio feature "log"
+│   └── mio feature "default" (*)
+├── mio feature "net"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+├── mio feature "os-ext"
+│   └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [-p libtransmission]: mio feature "default" mio feature "log" mio feature "net" mio feature "os-ext" mio feature "os-poll" 
+
+== cargo tree -e features -i mio -p daemon
+mio v1.2.5
+├── mio feature "default"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│   │   └── libtransmission feature "default"
+│   │       └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+│   │           └── daemon feature "default" (command-line)
+│   └── signal-hook-mio v0.2.5
+│       ├── signal-hook-mio feature "default"
+│       │   └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│       ├── signal-hook-mio feature "mio-1_0"
+│       │   └── signal-hook-mio feature "support-v1_0"
+│       │       └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│       └── signal-hook-mio feature "support-v1_0" (*)
+├── mio feature "log"
+│   └── mio feature "default" (*)
+├── mio feature "net"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+├── mio feature "os-ext"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [-p daemon]: mio feature "default" mio feature "log" mio feature "net" mio feature "os-ext" mio feature "os-poll" 
+
+== cargo tree -e features -i mio --workspace
+mio v1.2.5
+├── mio feature "default"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission)
+│   │   └── libtransmission feature "default" (command-line)
+│   │       ├── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon)
+│   │       │   └── daemon feature "default" (command-line)
+│   │       ├── difftest v0.1.0 (/tmp/rw31e-tree/tools/difftest)
+│   │       │   └── difftest feature "default" (command-line)
+│   │       └── utils v0.1.0 (/tmp/rw31e-tree/crates/utils)
+│   │           └── utils feature "default" (command-line)
+│   └── signal-hook-mio v0.2.5
+│       ├── signal-hook-mio feature "default"
+│       │   └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│       ├── signal-hook-mio feature "mio-1_0"
+│       │   └── signal-hook-mio feature "support-v1_0"
+│       │       └── daemon v0.1.0 (/tmp/rw31e-tree/crates/daemon) (*)
+│       └── signal-hook-mio feature "support-v1_0" (*)
+├── mio feature "log"
+│   └── mio feature "default" (*)
+├── mio feature "net"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+├── mio feature "os-ext"
+│   ├── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+│   └── signal-hook-mio v0.2.5 (*)
+└── mio feature "os-poll"
+    └── libtransmission v0.1.0 (/tmp/rw31e-tree/crates/libtransmission) (*)
+    └── mio feature "os-ext" (*)
+-- SUMMARY [--workspace]: mio feature "default" mio feature "log" mio feature "net" mio feature "os-ext" mio feature "os-poll" 
