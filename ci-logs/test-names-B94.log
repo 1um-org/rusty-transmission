@@ -1,0 +1,4 @@
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::full_device_write_is_an_error
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] shim::strings::write_tests::writes_to_a_regular_file_succeed
+NOT-OK unresolved libtransmission/libtransmission [unittests src/lib.rs] tests::session_test::SessionTest_honorsSettings
+base=1935 new=1983 missing=0 not_ok=3

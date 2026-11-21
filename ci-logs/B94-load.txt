@@ -1,0 +1,8 @@
+step0 start 16.26 20.76 19.21
+step0 end 16.26 20.76 19.21
+G0 start 17.49 20.88 19.27
+G0 end 8.56 15.37 18.75
+watchdir start 7.11 14.60 18.40
+watchdir end 6.48 14.22 18.22
+GL start 6.48 14.22 18.22
+GL end 7.93 12.71 17.05
