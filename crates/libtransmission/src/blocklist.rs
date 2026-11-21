@@ -1249,14 +1249,16 @@ impl Blocklists {
 //| void Blocklists::load(std::string_view folder, bool is_enabled)
 //| {
 impl Blocklists {
-    pub fn load(&mut self, folder: &[u8], is_enabled: bool) {
+    // [deviation: blocklist.108] load is load_quiet (the folder and the lists); the session calls emit_changed after
+    // it returns, so no `&mut Blocklists` is live across the emit (RW-19b S3b, item 35b).
+    pub fn load_quiet(&mut self, folder: &[u8], is_enabled: bool) {
 //|     folder_ = folder;
         self.folder_ = folder.to_vec();
 //|     blocklists_ = load_folder(folder, is_enabled);
         self.blocklists_ = Blocklists::load_folder(folder, is_enabled);
 //|
 //|     changed_.emit();
-        self.changed_.emit(());
+        // [deviation: blocklist.108] the emit runs in the caller (emit_changed), right after this returns.
 //| }
     }
 }
@@ -1330,7 +1332,9 @@ impl Blocklists {
 //| size_t Blocklists::update_primary_blocklist(std::string_view external_file, bool is_enabled)
 //| {
 impl Blocklists {
-    pub fn update_primary_blocklist(&mut self, external_file: &[u8], is_enabled: bool) -> usize {
+    // [deviation: blocklist.108] update_primary_blocklist is update_primary_blocklist_quiet: `None` is the early
+    // `return 0U` (no emit); `Some(n_rules)` = the list was added or replaced, and the caller emits, then returns n_rules.
+    pub fn update_primary_blocklist_quiet(&mut self, external_file: &[u8], is_enabled: bool) -> Option<usize> {
 //|     // These rules will replace the default blocklist.
 //|     // Build the path of the default blocklist .bin file where we'll save these rules.
 //|     auto const bin_file = tr_pathbuf{ folder_, '/', DEFAULT_BLOCKLIST_FILENAME };
@@ -1343,7 +1347,7 @@ impl Blocklists {
 //|     {
         if added.is_none() {
 //|         return 0U;
-            return 0usize;
+            return None;
 //|     }
         }
         let mut added = added.unwrap();
@@ -1375,10 +1379,10 @@ impl Blocklists {
         }
 //|
 //|     changed_.emit();
-        self.changed_.emit(());
+        // [deviation: blocklist.108] the emit runs in the caller (emit_changed), right after this returns `Some`.
 //|
 //|     return n_rules;
-        return n_rules;
+        return Some(n_rules);
 //| }
     }
 }

@@ -1,0 +1,6 @@
++=== miri.sh 2026-11-21T14:06:09Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw	clean
++=== summary
++      1 clean
++=== miri run: failing rows=0 known=0 xargs_rc=0

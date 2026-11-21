@@ -1686,7 +1686,10 @@ fn rw19b_miri_blocklists_load_emit_reads_through_raw() {
     let folder = folder.to_string_lossy().into_owned();
     // the call S3b changes (base: `load(&mut self)`, which emits)
     // SAFETY: bl is the live box
-    unsafe { (*bl).load(folder.as_bytes(), true) };
+    unsafe {
+        (*bl).load_quiet(folder.as_bytes(), true);
+        (*bl).emit_changed();
+    }
     assert_eq!(seen.get(), Some(0));
     drop(tag);
     // SAFETY: bl came from Box::into_raw above and is freed once

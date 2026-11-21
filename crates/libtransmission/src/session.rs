@@ -4942,7 +4942,10 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
                 // so no `&mut tr_session` is protected across the load's emit (the peer manager's observer).
                 // [deviation: session.253]
                 let blocklist_enabled_now = (*session).blocklist_enabled();
-                (*session).blocklists_.load(&(*session).blocklist_dir_, blocklist_enabled_now);
+                // [deviation: blocklist.108] RW-19b S3b (item 35b): the quiet load, then its emit with only
+                // `&Blocklists` live.
+                (*session).blocklists_.load_quiet(&(*session).blocklist_dir_, blocklist_enabled_now);
+                (*session).blocklists_.emit_changed();
                 // [deviation: session.255]
                 tr_logAddInfo!(shim::fmt_runtime(__!(b"Transmission version {version} starting"), &[("version", &shim::B(LONG_VERSION_STRING))]));
                 tr_session::setSettings(session, &data.settings, true);
@@ -7499,8 +7502,13 @@ pub unsafe fn tr_sessionReloadBlocklists(session: *mut tr_session) {
 //|     session->blocklists_.load(session->blocklist_dir_, session->blocklist_enabled());
     // SAFETY: session is live (upstream contract); the enabled flag is read before the mutable borrow of blocklists_
     let enabled = unsafe { (*session).blocklist_enabled() };
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).blocklists_.load(&(*session).blocklist_dir_, enabled) };
+    // [deviation: blocklist.108] RW-19b S3b (item 35b): the quiet load, then its emit with only `&Blocklists` live.
+    // SAFETY: session is the live session passed by the caller (as upstream); load_quiet's `&mut Blocklists` ends with
+    // its statement, and the emit borrows only the blocklists_ field (shared) across the observers' re-entry
+    unsafe {
+        (*session).blocklists_.load_quiet(&(*session).blocklist_dir_, enabled);
+        (*session).blocklists_.emit_changed();
+    }
 //| }
 }
 //|
@@ -7568,8 +7576,20 @@ pub unsafe fn tr_blocklistSetContent(session: *mut tr_session, content_filename:
     // [deviation: session.408] a null `content_filename` (`None`) is mapped to the empty string; upstream passes the pointer unchecked.
     // SAFETY: session is live and locked above
     let enabled = unsafe { (*session).blocklist_enabled() };
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).blocklists_.update_primary_blocklist(content_filename.unwrap_or(b""), enabled) }
+    // [deviation: blocklist.108] RW-19b S3b (item 35b): the quiet update; on `Some(n)` its emit with only
+    // `&Blocklists` live (still under the lock), then n; on `None` no emit and 0, as upstream's early return.
+    // SAFETY: session is the live session passed by the caller (as upstream); the quiet call's `&mut Blocklists` ends
+    // with its statement, and the emit borrows only the blocklists_ field (shared) across the observers' re-entry
+    unsafe {
+        let n_rules = (*session).blocklists_.update_primary_blocklist_quiet(content_filename.unwrap_or(b""), enabled);
+        match n_rules {
+            None => 0,
+            Some(n) => {
+                (*session).blocklists_.emit_changed();
+                n
+            }
+        }
+    }
 //| }
 }
 //|
