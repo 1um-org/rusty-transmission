@@ -404,12 +404,11 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
         // [deviation: edit.265] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("{}\n", shim::B(filename));
         let otop = serde.parse_file(filename);
-        if otop.is_none() {
+        let Some(mut top) = otop else {
             // [deviation: edit.266] fmt::print becomes bprint! (libraries.md 5.1)
             bprint!("\tError reading file: {}\n", shim::B(serde.error_.message()));
             continue;
-        }
-        let mut top = otop.unwrap();
+        };
         if let Some(deleteme) = options.deleteme {
             changed |= removeURL(&mut top, deleteme);
         }
@@ -438,9 +437,6 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
     return libc::EXIT_SUCCESS;
 }
 // Entry point: tr_main is called from `fn main` with the process arguments (daemon.rs precedent).
-pub fn main() {
-    let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
-    let code = tr_main(&cargs);
-    std::process::exit(libtransmission::shim::strings::output_exit_code(code));
+pub fn main() -> std::process::ExitCode {
+    crate::run_main(tr_main)
 }

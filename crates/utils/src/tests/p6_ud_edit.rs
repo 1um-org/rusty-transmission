@@ -1,23 +1,10 @@
 // P6 U-D regression tests for transmission-edit (UB-edit-300, UB-edit-301; docs/phase6/ud.md).
 // Not translated from upstream; no line format, no ledger row. They run the real binary on a temp file.
-use std::process::Command;
+#[path = "common.rs"]
+mod common;
 
 fn run_edit(args: &[&str], torrent: &[u8], name: &str) -> (String, Vec<u8>) {
-    let path = format!(
-        "{}/p6_ud_{}_{}.torrent",
-        env!("CARGO_TARGET_TMPDIR"),
-        name,
-        std::process::id()
-    );
-    std::fs::write(&path, torrent).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_transmission-edit"))
-        .args(args)
-        .arg(&path)
-        .output()
-        .unwrap();
-    let after = std::fs::read(&path).unwrap();
-    let _ = std::fs::remove_file(&path);
-    (String::from_utf8_lossy(&out.stdout).into_owned(), after)
+    common::run_edit("p6_ud", args, torrent, name)
 }
 
 // edit.cc:159 read `announce_list` after `-d` erased it. In a dict `{announce, announce-list, nodes}` the erase
@@ -55,7 +42,11 @@ fn edit_remove_then_noop_source_still_saves() {
     let torrent = b"d8:announce5:udp:A13:announce-listll5:udp:Ael5:udp:Bee6:source1:Se";
     let (stdout, after) = run_edit(&["-d", "udp:B", "-s", "S"], torrent, "d301b");
     assert!(stdout.contains("Changed 1 files"), "stdout: {stdout}");
-    assert!(!String::from_utf8_lossy(&after).contains("udp:B"));
+    // RS-15: the exact saved bytes (tier #2 removed, source kept), as in edit_remove_then_noop_add_still_saves.
+    assert_eq!(
+        String::from_utf8_lossy(&after),
+        "d8:announce5:udp:A13:announce-listll5:udp:Aee6:source1:Se"
+    );
 }
 
 // ---- RW-26 golden tests: -r / -d / -a on multi-tier announce-lists. Written on the pre-rewrite walkers, they pin

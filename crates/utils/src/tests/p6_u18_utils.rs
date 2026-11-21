@@ -3,6 +3,9 @@
 // real binaries and pass both before and after the refactor.
 use std::process::Command;
 
+#[path = "common.rs"]
+mod common;
+
 fn tmp(name: &str) -> String {
     format!(
         "{}/p6_u18_{}_{}",
@@ -13,16 +16,7 @@ fn tmp(name: &str) -> String {
 }
 
 fn run_edit(args: &[&str], torrent: &[u8], name: &str) -> (String, Vec<u8>) {
-    let path = format!("{}.torrent", tmp(name));
-    std::fs::write(&path, torrent).unwrap();
-    let out = Command::new(env!("CARGO_BIN_EXE_transmission-edit"))
-        .args(args)
-        .arg(&path)
-        .output()
-        .unwrap();
-    let after = std::fs::read(&path).unwrap();
-    let _ = std::fs::remove_file(&path);
-    (String::from_utf8_lossy(&out.stdout).into_owned(), after)
+    common::run_edit("p6_u18", args, torrent, name)
 }
 
 #[test]
@@ -213,7 +207,12 @@ fn edit_replace_with_one_argument_fails() {
         .output()
         .unwrap();
     let _ = std::fs::remove_file(&path);
-    assert!(!out.status.success());
+    // RS-15: `-r udp <file>` takes the file as its second argument, so no file is left: exit code 1, the error on
+    // stderr and the usage text on stdout (a crash would not pass).
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("ERROR: No torrent files specified."));
+    assert!(String::from_utf8_lossy(&out.stdout)
+        .contains("Usage: transmission-edit [options] torrent-file(s)"));
 }
 
 #[test]

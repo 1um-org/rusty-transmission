@@ -36,3 +36,17 @@ pub mod edit;
 pub mod show;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 pub mod remote;
+
+/// Shared process entry of the four binaries (RS-15): collects the process arguments as C strings (as C's `argv`),
+/// runs `tr_main` and turns its result into the exit code through `output_exit_code` (failed stdout/stderr writes,
+/// BUG-50b). The OS keeps the low 8 bits of the code, as `std::process::exit` did.
+pub fn run_main(tr_main: impl FnOnce(&[&std::ffi::CStr]) -> i32) -> std::process::ExitCode {
+    let args: Vec<std::ffi::CString> = std::env::args_os()
+        .map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap())
+        .collect();
+    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
+    let code = tr_main(&cargs);
+    std::process::ExitCode::from(
+        (libtransmission::shim::strings::output_exit_code(code) & 0xff) as u8,
+    )
+}

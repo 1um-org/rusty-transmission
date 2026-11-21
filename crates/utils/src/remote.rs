@@ -40,10 +40,24 @@ use libtransmission::version::*;
 // [no-equivalent: using-directive]
 // [no-equivalent: namespace alias; api_compat items are imported above]
 // [no-equivalent: using-directive]
-pub const SPEED_K_STR: &[u8] = b"kB/s";
-pub const MEM_M_STR: &[u8] = b"MiB";
 // [no-equivalent: anonymous namespace; items are private]
 // [no-equivalent: anonymous namespace; items are private]
+// RS-15: the values of the TR_* constants that the response printers switch on, as typed constants usable in match arms.
+const TR_IDLELIMIT_GLOBAL_I64: i64 = TR_IDLELIMIT_GLOBAL.0 as i64;
+const TR_IDLELIMIT_SINGLE_I64: i64 = TR_IDLELIMIT_SINGLE.0 as i64;
+const TR_IDLELIMIT_UNLIMITED_I64: i64 = TR_IDLELIMIT_UNLIMITED.0 as i64;
+const TR_OPT_ERR_C: c_int = TR_OPT_ERR as c_int;
+const TR_OPT_UNK_C: c_int = TR_OPT_UNK as c_int;
+const TR_RATIOLIMIT_GLOBAL_I64: i64 = TR_RATIOLIMIT_GLOBAL.0 as i64;
+const TR_RATIOLIMIT_SINGLE_I64: i64 = TR_RATIOLIMIT_SINGLE.0 as i64;
+const TR_RATIOLIMIT_UNLIMITED_I64: i64 = TR_RATIOLIMIT_UNLIMITED.0 as i64;
+const TR_STAT_LOCAL_ERROR_I64: i64 = TR_STAT_LOCAL_ERROR.0 as i64;
+const TR_STAT_TRACKER_ERROR_I64: i64 = TR_STAT_TRACKER_ERROR.0 as i64;
+const TR_STAT_TRACKER_WARNING_I64: i64 = TR_STAT_TRACKER_WARNING.0 as i64;
+const TR_TRACKER_ACTIVE_I64: i64 = TR_TRACKER_ACTIVE.0 as i64;
+const TR_TRACKER_INACTIVE_I64: i64 = TR_TRACKER_INACTIVE.0 as i64;
+const TR_TRACKER_QUEUED_I64: i64 = TR_TRACKER_QUEUED.0 as i64;
+const TR_TRACKER_WAITING_I64: i64 = TR_TRACKER_WAITING.0 as i64;
 const DefaultPort: u16 = TrDefaultRpcPort as u16;
 const DefaultHost: &[u8] = b"localhost";
 const DefaultUrl: &[u8] = b"/transmission/rpc/";
@@ -319,17 +333,24 @@ const _: () = assert!(Options[Options.len().wrapping_sub(2)].val != 0);
 fn show_usage() {
     tr_getopt_usage(shim::strings::c_str(MyName).to_bytes(), shim::strings::c_str(&Usage()).to_bytes(), &Options);
 }
-fn numarg(arg: &[u8]) -> i64 {
+// RS-15: `numarg` reports a bad number as an error value; `numarg_or_exit` is the C++ behaviour at the call sites.
+struct NotANumber;
+fn numarg(arg: &[u8]) -> Result<i64, NotANumber> {
     let mut remainder: &[u8] = b"";
-    let num = tr_num_parse::<i64>(arg, Some(&mut remainder), 10);
-    if num.is_none() || !remainder.is_empty() {
+    match tr_num_parse::<i64>(arg, Some(&mut remainder), 10) {
+        Some(num) if remainder.is_empty() => Ok(num),
+        _ => Err(NotANumber),
+    }
+}
+fn numarg_or_exit(arg: &[u8]) -> i64 {
+    let Ok(num) = numarg(arg) else {
         // [deviation: remote.050] fmt::print(stderr) becomes beprint! (libraries.md 5.1)
         beprint!("Not a number: '{}'\n", shim::B(arg));
         show_usage();
         // [deviation: remote.051] exit(EXIT_FAILURE) becomes std::process::exit(libc::EXIT_FAILURE), as in show.rs
         std::process::exit(libc::EXIT_FAILURE);
-    }
-    return num.unwrap();
+    };
+    return num;
 }
 // [no-equivalent: anonymous enum; enumerators are module-level consts]
 const MODE_META_COMMAND: c_int = 0;
@@ -480,7 +501,7 @@ fn write_value(args: &mut tr_variant__Map, key: tr_quark, kind: ValueKind, optar
         ValueKind::Flag(b) => { args.insert_or_assign(key, b); }
         ValueKind::Int(n) => { args.insert_or_assign(key, n); }
         ValueKind::Lit(s) => { args.insert_or_assign(key, tr_variant::unmanaged_string(s)); }
-        ValueKind::Num => { args.insert_or_assign(key, numarg(arg)); }
+        ValueKind::Num => { args.insert_or_assign(key, numarg_or_exit(arg)); }
         ValueKind::Text => { args.insert_or_assign(key, arg); }
         ValueKind::Parse(msg) | ValueKind::ListRemove(msg) => {
             let Some(val) = tr_num_parse::<i64>(arg, None, 10) else {
@@ -513,7 +534,7 @@ fn write_value(args: &mut tr_variant__Map, key: tr_quark, kind: ValueKind, optar
         ValueKind::Sequential => {
             args.insert_or_assign(key, true);
             if optarg.is_some() {
-                args.insert_or_assign(TR_KEY_sequential_download_from_piece, numarg(arg));
+                args.insert_or_assign(TR_KEY_sequential_download_from_piece, numarg_or_exit(arg));
             }
         }
     }
@@ -556,9 +577,9 @@ fn apply_set_opt(c: c_int, mode: c_int, optarg: Option<&[u8]>, sset: &mut tr_var
 }
 fn get_opt_mode(val: c_int) -> c_int {
     match val {
-        // [deviation: remote.052] TR_OPT_ERR and TR_OPT_UNK are i8 constants; the c_int switch uses their literal values as patterns (never guard arms)
-        -1 /* TR_OPT_ERR */
-        | -2 /* TR_OPT_UNK */
+        // [deviation: remote.052] TR_OPT_ERR and TR_OPT_UNK are i8 constants; the c_int switch uses the named c_int constants TR_OPT_*_C as patterns (RS-15; never guard arms)
+        TR_OPT_ERR_C
+        | TR_OPT_UNK_C
         | 97 /* 'a' */
         | 98 /* 'b' */
         | 110 /* 'n' */
@@ -1118,19 +1139,19 @@ fn print_details(result: &tr_variant__Map) {
         if i != 0 {
             let sv = t.value_if::<&[u8]>(TR_KEY_error_string).unwrap_or(sv!(""));
             if !sv.is_empty() {
-// [deviation: remote.1317] switch on TR_STAT_* constants becomes literal arms over the i64 value (show.100 form)
+// [deviation: remote.1317] switch on TR_STAT_* constants becomes arms over named i64 constants derived from them (RS-15; show.100 form)
                 match i {
-                    1 /* TR_STAT_TRACKER_WARNING */ => {
+                    TR_STAT_TRACKER_WARNING_I64 => {
 // [deviation: remote.177] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                         bprint!("  Tracker gave a warning: {}\n", shim::B(sv));
 // [no-equivalent: trailing break; the match arm ends the case]
                     }
-                    2 /* TR_STAT_TRACKER_ERROR */ => {
+                    TR_STAT_TRACKER_ERROR_I64 => {
 // [deviation: remote.178] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                         bprint!("  Tracker gave an error: {}\n", shim::B(sv));
 // [no-equivalent: trailing break; the match arm ends the case]
                     }
-                    3 /* TR_STAT_LOCAL_ERROR */ => {
+                    TR_STAT_LOCAL_ERROR_I64 => {
 // [deviation: remote.179] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                         bprint!("  Error: {}\n", shim::B(sv));
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -1256,21 +1277,21 @@ fn print_details(result: &tr_variant__Map) {
             }
         }
         if let Some(i) = t.value_if::<i64>(TR_KEY_seed_ratio_mode) {
-// [deviation: remote.1318] switch on TR_RATIOLIMIT_* constants becomes literal arms over the i64 value (show.100 form)
+// [deviation: remote.1318] switch on TR_RATIOLIMIT_* constants becomes arms over named i64 constants derived from them (RS-15; show.100 form)
             match i {
-                0 /* TR_RATIOLIMIT_GLOBAL */ => {
+                TR_RATIOLIMIT_GLOBAL_I64 => {
 // [deviation: remote.1307] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                     bprint!("  Ratio Limit: Default\n");
 // [no-equivalent: trailing break; the match arm ends the case]
                 }
-                1 /* TR_RATIOLIMIT_SINGLE */ => {
+                TR_RATIOLIMIT_SINGLE_I64 => {
                     if let Some(d) = t.value_if::<f64>(TR_KEY_seed_ratio_limit) {
 // [deviation: remote.1308] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                         bprint!("  Ratio Limit: {}\n", shim::B(&strlratio2(d)));
                     }
 // [no-equivalent: trailing break; the match arm ends the case]
                 }
-                2 /* TR_RATIOLIMIT_UNLIMITED */ => {
+                TR_RATIOLIMIT_UNLIMITED_I64 => {
 // [deviation: remote.1309] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                     bprint!("  Ratio Limit: Unlimited\n");
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -1280,21 +1301,21 @@ fn print_details(result: &tr_variant__Map) {
             }
         }
         if let Some(i) = t.value_if::<i64>(TR_KEY_seed_idle_mode) {
-// [deviation: remote.1319] switch on TR_IDLELIMIT_* constants becomes literal arms over the i64 value (show.100 form)
+// [deviation: remote.1319] switch on TR_IDLELIMIT_* constants becomes arms over named i64 constants derived from them (RS-15; show.100 form)
             match i {
-                0 /* TR_IDLELIMIT_GLOBAL */ => {
+                TR_IDLELIMIT_GLOBAL_I64 => {
 // [deviation: remote.1310] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                     bprint!("  Idle Limit: Default\n");
 // [no-equivalent: trailing break; the match arm ends the case]
                 }
-                1 /* TR_IDLELIMIT_SINGLE */ => {
+                TR_IDLELIMIT_SINGLE_I64 => {
                     if let Some(j) = t.value_if::<i64>(TR_KEY_seed_idle_limit) {
 // [deviation: remote.1311] fmt::print becomes bprint! (libraries.md 5.1)
                         bprint!("  Idle Limit: {} minutes\n", j);
                     }
 // [no-equivalent: trailing break; the match arm ends the case]
                 }
-                2 /* TR_IDLELIMIT_UNLIMITED */ => {
+                TR_IDLELIMIT_UNLIMITED_I64 => {
 // [deviation: remote.1312] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                     bprint!("  Idle Limit: Unlimited\n");
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -1680,24 +1701,24 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
                 bprint!("  Got an error '{}' {} ago\n", shim::B(last_announce_result), shim::B(&timestr));
             }
         }
-// [deviation: remote.258] switch on TR_TRACKER_* constants becomes literal arms over the i64 value (show.100 form)
+// [deviation: remote.258] switch on TR_TRACKER_* constants becomes arms over named i64 constants derived from them (RS-15; show.100 form)
         match announce_state {
-            0 /* TR_TRACKER_INACTIVE */ => {
+            TR_TRACKER_INACTIVE_I64 => {
 // [deviation: remote.259] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("  No updates scheduled\n");
 // [no-equivalent: trailing break; the match arm ends the case]
             }
-            1 /* TR_TRACKER_WAITING */ => {
+            TR_TRACKER_WAITING_I64 => {
 // [deviation: remote.260] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Asking for more peers in {}\n", shim::B(&tr_strltime(next_announce_time - now)));
 // [no-equivalent: trailing break; the match arm ends the case]
             }
-            2 /* TR_TRACKER_QUEUED */ => {
+            TR_TRACKER_QUEUED_I64 => {
 // [deviation: remote.261] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("  Queued to ask for more peers\n");
 // [no-equivalent: trailing break; the match arm ends the case]
             }
-            3 /* TR_TRACKER_ACTIVE */ => {
+            TR_TRACKER_ACTIVE_I64 => {
 // [deviation: remote.262] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Asking for more peers now... {}\n", shim::B(&tr_strltime(now - last_announce_start_time)));
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -1720,19 +1741,19 @@ fn print_trackers_impl(tracker_stats: &tr_variant__Vector) {
                 bprint!("  Got a scrape error '{}' {} ago\n", shim::B(last_scrape_result), shim::B(&timestr));
             }
         }
-// [deviation: remote.266] switch on TR_TRACKER_* constants becomes literal arms over the i64 value (show.100 form)
+// [deviation: remote.266] switch on TR_TRACKER_* constants becomes arms over named i64 constants derived from them (RS-15; show.100 form)
         match scrape_state {
-            1 /* TR_TRACKER_WAITING */ => {
+            TR_TRACKER_WAITING_I64 => {
 // [deviation: remote.267] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Asking for peer counts in {}\n", shim::B(&tr_strltime(next_scrape_time - now)));
 // [no-equivalent: trailing break; the match arm ends the case]
             }
-            2 /* TR_TRACKER_QUEUED */ => {
+            TR_TRACKER_QUEUED_I64 => {
 // [deviation: remote.268] fmt::print without arguments becomes bprint! (libraries.md 5.1)
                 bprint!("  Queued to ask for peer counts\n");
 // [no-equivalent: trailing break; the match arm ends the case]
             }
-            3 /* TR_TRACKER_ACTIVE */ => {
+            TR_TRACKER_ACTIVE_I64 => {
 // [deviation: remote.269] fmt::print becomes bprint! over shim::B (libraries.md 5.1)
                 bprint!("  Asking for peer counts now... {}\n", shim::B(&tr_strltime(now - last_scrape_start_time)));
 // [no-equivalent: trailing break; the match arm ends the case]
@@ -2568,14 +2589,14 @@ fn process_args(rpcurl: &[u8], args: &[&std::ffi::CStr], config: &mut RemoteConf
                 bprint!("{}\n", shim::B(if config.torrent_ids.is_empty() { b"all".as_slice() } else { config.torrent_ids.as_slice() }));
                 // [no-equivalent: trailing break; the match arm ends the case]
                 }
-            -1 /* TR_OPT_ERR */ => {
+            TR_OPT_ERR_C => {
                 // [deviation: remote.407]
                 beprint!("invalid option\n");
                 show_usage();
                 status |= libc::EXIT_FAILURE;
                 // [no-equivalent: trailing break; the match arm ends the case]
                 }
-            -2 /* TR_OPT_UNK */ => {
+            TR_OPT_UNK_C => {
                 { let mut tadd_map = tadd.get_if::<tr_variant__Map>(); if tadd_map.is_some() {
                     let mut params = tadd_map.as_mut().unwrap().find_if::<tr_variant__Map>(TR_KEY_params);
                     TR_ASSERT!(params.is_some());
@@ -2947,11 +2968,8 @@ fn tr_main(mut args: Vec<&std::ffi::CStr>) -> i32 {
 }
 
 // Entry point: tr_main is called from `fn main` with the process arguments (utils.rs:118-127 pattern, as show.rs).
-pub fn main() {
-    let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
-    let code = tr_main(cargs);
-    std::process::exit(libtransmission::shim::strings::output_exit_code(code));
+pub fn main() -> std::process::ExitCode {
+    crate::run_main(|args| tr_main(args.to_vec()))
 }
 
 // [deviation: remote.1615] TR_REMOTE_SSL_NO_VERIFY opt-out for --ssl (A14-B3, PD-4, D-703)

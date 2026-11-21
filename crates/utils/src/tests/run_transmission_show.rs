@@ -48,19 +48,18 @@ fn run_transmission_show(transmission_show: &str, torrent_file: &str, reference_
 //|         COMMAND ${transmission_show} ${torrent_file}
 //|         OUTPUT_FILE ${output_file}
 //|         ERROR_FILE ${output_file})
-    // execute_process has no RESULT_VARIABLE here and never aborts: a failure to create the file or spawn the child is ignored and the compare step below still runs (and fails).
-    if let Ok(out) = std::fs::File::create(&output_file) {
-        if let Ok(err) = out.try_clone() {
-            let _ = std::process::Command::new(transmission_show)
-                .arg(torrent_file)
-                .current_dir(working_dir)
-                .env("LC_ALL", env_lc_all)
-                .env("TZ", env_tz)
-                .stdout(out)
-                .stderr(err)
-                .status();
-        }
-    }
+    // execute_process has no RESULT_VARIABLE here and never aborts; the Rust test is stricter (RS-15): a failure to create the file or spawn the child panics with its cause instead of surfacing as a bare compare failure.
+    let out = std::fs::File::create(&output_file).expect("create the output file");
+    let err = out.try_clone().expect("clone the output file handle");
+    std::process::Command::new(transmission_show)
+        .arg(torrent_file)
+        .current_dir(working_dir)
+        .env("LC_ALL", env_lc_all)
+        .env("TZ", env_tz)
+        .stdout(out)
+        .stderr(err)
+        .status()
+        .expect("spawn transmission-show");
 //|
 //|     execute_process(
 //|         COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol ${reference_file} ${output_file}
@@ -142,10 +141,9 @@ fn compare_files_ignore_eol(a: &str, b: &str) -> bool {
     fn lines(bytes: &[u8]) -> Vec<&[u8]> {
         bytes.split(|&c| c == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l)).collect()
     }
-    match (std::fs::read(a), std::fs::read(b)) {
-        (Ok(x), Ok(y)) => lines(&x) == lines(&y),
-        _ => false,
-    }
+    let x = std::fs::read(a).unwrap_or_else(|e| panic!("read {a}: {e}"));
+    let y = std::fs::read(b).unwrap_or_else(|e| panic!("read {b}: {e}"));
+    lines(&x) == lines(&y)
 }
 
 // `find_program`: the program is found when it can be started from PATH.

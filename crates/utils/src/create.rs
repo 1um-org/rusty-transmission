@@ -617,7 +617,7 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //|
 //|         if (!last || current != *last)
 //|         {
-        if last.is_none() || last != Some(current) {
+        if last != Some(current) {
 //|             fmt::print("\rPiece {:d}/{:d} ...", current, total);
             // [deviation: create.020] fmt::print becomes bprint! (libraries.md 5.1).
             bprint!("\rPiece {}/{} ...", current, total);
@@ -681,11 +681,8 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 //| }
 }
 // Entry point: tr_main (C++ `int tr_main(args)`, utils.rs:118-127 pattern) is called from `fn main` with the process arguments.
-pub fn main() {
-    let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
-    let code = tr_main(&cargs);
-    std::process::exit(libtransmission::shim::strings::output_exit_code(code));
+pub fn main() -> std::process::ExitCode {
+    crate::run_main(tr_main)
 }
 
 #[cfg(test)]

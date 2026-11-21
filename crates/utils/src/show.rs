@@ -386,6 +386,16 @@ fn compareSecondField(l: &[u8], r: &[u8]) -> bool {
     return l[lpos..] < r[rpos..];
 //| }
 }
+// RS-15: `compareSecondField` run once as a three-way comparison. `compareSecondField(l, r)` is true exactly when the
+// result is Less, and `compareSecondField(r, l)` exactly when it is Greater (unit test `second_field_order_matches_compare_second_field`).
+fn second_field_order(l: &[u8], r: &[u8]) -> std::cmp::Ordering {
+    match (shim::sv_find(l, &b' '), shim::sv_find(r, &b' ')) {
+        (usize::MAX, usize::MAX) => std::cmp::Ordering::Equal,
+        (usize::MAX, _) => std::cmp::Ordering::Greater,
+        (_, usize::MAX) => std::cmp::Ordering::Less,
+        (lpos, rpos) => l[lpos..].cmp(&r[rpos..]),
+    }
+}
 //|
 //| void showInfo(app_opts const& opts, tr_torrent_metainfo const& metainfo)
 //| {
@@ -477,7 +487,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
         for tracker in metainfo.base.announce_list__2().iter() {
 //|             if (!current_tier || current_tier != tracker.tier)
 //|             {
-            if current_tier.is_none() || current_tier != Some(tracker.tier) {
+            if current_tier != Some(tracker.tier) {
 //|                 current_tier = tracker.tier;
                 current_tier = Some(tracker.tier);
 // [deviation: show.163] fmt::print becomes bprint! (libraries.md 5.1)
@@ -581,7 +591,7 @@ fn showInfo(opts: &app_opts, metainfo: &tr_torrent_metainfo) {
             if opts.show_bytesize {
 // [deviation: show.183] std::sort with compareSecondField: Rust sort_unstable_by with a Less/Greater/Equal comparator built from the bool predicate (UB-show-300: with the strict `<` of show.255 ties are Equal both ways, a total preorder)
 //|                 std::sort(std::begin(filenames), std::end(filenames), compareSecondField);
-                filenames.sort_unstable_by(|l, r| if compareSecondField(l, r) { std::cmp::Ordering::Less } else if compareSecondField(r, l) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
+                filenames.sort_unstable_by(|l, r| second_field_order(l, r));
 //|             }
             }
 //|             else
@@ -917,9 +927,29 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
 }
 
 // Entry point: tr_main is called from `fn main` with the process arguments (utils.rs:118-127 pattern, as daemon.rs).
-pub fn main() {
-    let args: Vec<std::ffi::CString> = std::env::args_os().map(|arg| std::ffi::CString::new(std::os::unix::ffi::OsStringExt::into_vec(arg)).unwrap()).collect();
-    let cargs: Vec<&std::ffi::CStr> = args.iter().map(|arg| arg.as_c_str()).collect();
-    let code = tr_main(&cargs);
-    std::process::exit(libtransmission::shim::strings::output_exit_code(code));
+pub fn main() -> std::process::ExitCode {
+    crate::run_main(tr_main)
+}
+
+#[cfg(test)]
+mod rs15_tests {
+    use super::*;
+
+    // RS-15: the single three-way comparison agrees with the two-call form of the C++ predicate on every pair.
+    #[test]
+    fn second_field_order_matches_compare_second_field() {
+        let names: [&[u8]; 9] = [b"", b"a", b"a b", b"b b", b"a c", b"x  y", b"z b", b" ", b"q b"];
+        for l in names {
+            for r in names {
+                let want = if compareSecondField(l, r) {
+                    std::cmp::Ordering::Less
+                } else if compareSecondField(r, l) {
+                    std::cmp::Ordering::Greater
+                } else {
+                    std::cmp::Ordering::Equal
+                };
+                assert_eq!(second_field_order(l, r), want, "{l:?} vs {r:?}");
+            }
+        }
+    }
 }
