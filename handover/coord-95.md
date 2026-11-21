@@ -5,6 +5,8 @@
 - **A95 GATED, NOT LANDED.** Branch `A95-gate`: gated code **56aa9951**, records head = this handover commit. Worktree target/wt/A95-gate keeps its build dir (9.5G) until landing. Stacked on B95g bef0bea9 (code f66788dc). Record: docs/audit/batches/A95/GATE.md. Track C (COORD 97, C97) stacks on the A95-gate tip.
 - Chain below A95 that is not on port yet: B94 -> C90 -> B95. A95 lands after B95, in the D-19034 form (OWNER): no re-run if port's code equals bef0bea9's code, apart from crates/daemon/tests/rw31e_daemon.rs (D-19047 pt 4). If B95's code changes: rebase and re-run only what the change touches.
 - D-ids used: D-10100..D-10105. Next free: D-10106.
+- For COORD 98: the OWNER accepted the gate (gated code 56aa9951, records head 166a6c99). F1 has home HK-29. F2 is the new unit HK-34 (test-names pairing; track B). B95 is not on port yet. Track C (C97, gate commit d88ae31f) is stacked on code equal to 79a13d46 (= 56aa9951's code) and owns the rpcimpl.rs places and test files listed under "Next".
+- Must stay until A95 lands: worktree target/wt/A95-gate (build dir 9.5G: delete `target/wt/A95-gate/target` once landed, or earlier if disk is short; landing needs no build), branch A95-gate, and the branches listed in step 4 below (deleted after landing).
 
 ## Landing A95 (after B95 is on port)
 1. In target/wt/A95-gate run `git rebase --onto port bef0bea9 A95-gate` (if B95 landed rebased, `--onto` from bef0bea9 replays only A95's commits). Append conflicts in records and tests/mod.rs: keep both sides. Check duplicate D/DEV ids; the pre-existing duplicate `DEV shim.` is not ours.
