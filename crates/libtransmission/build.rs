@@ -2,5 +2,4 @@
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rustc-check-cfg=cfg(rw31d_evhttp)");
-    println!("cargo:rustc-cfg=rw31d_evhttp");
 }

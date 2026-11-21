@@ -313,6 +313,11 @@ impl HttpServer {
         self.allowed_methods = methods;
     }
 
+    /// The caller runs on the thread that started this core (the session thread).
+    pub(crate) fn is_on_home_thread(&self) -> bool {
+        std::thread::current().id() == self.home
+    }
+
     /// Open connections.
     pub(crate) fn conn_count(&self) -> usize {
         self.conns.len()
@@ -336,6 +341,43 @@ impl HttpServer {
             c.watch.as_ref().and_then(|w| w.registered_for_test()),
             c.input.len(),
         ))
+    }
+
+    /// Test hook: a core without listener, pump timer or event base, holding one connection (no watch) on one end of
+    /// a unix socket pair, with a request in flight. Returns the core, that request and the peer end. Session-less
+    /// white-box tests use it to reach the connection and `seq` checks (B19) without a session.
+    #[cfg(test)]
+    pub(crate) fn with_in_flight_conn_for_test(
+    ) -> (HttpServer, RequestRef, std::os::unix::net::UnixStream) {
+        let (ours, peer) = std::os::unix::net::UnixStream::pair().expect("socketpair");
+        let sock = socket2::Socket::from(std::os::fd::OwnedFd::from(ours));
+        let home = std::thread::current().id();
+        let (id, seq) = (1, 5);
+        let conn = Conn {
+            watch: None,
+            sock,
+            peer: (b"localhost".to_vec(), 0),
+            state: ConnState::InFlight,
+            req: EvhttpRequest::new_incoming(),
+            seq,
+            input: Vec::new(),
+            out: Vec::new(),
+            out_pos: 0,
+            armed: [false; 2],
+            pump: false,
+            home,
+        };
+        let srv = HttpServer {
+            listener: None,
+            conns: BTreeMap::from([(id, conn)]),
+            pump: None,
+            base: std::ptr::null_mut(),
+            allowed_methods: RPC_ALLOWED_METHODS,
+            next_conn: id + 1,
+            next_seq: seq + 1,
+            home,
+        };
+        (srv, RequestRef { conn: id, seq }, peer)
     }
 
     /// Test hook: the ids of the open connections.

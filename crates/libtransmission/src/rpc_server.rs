@@ -660,6 +660,12 @@ impl Inner {
         self.generation.set(self.generation.get().wrapping_add(1));
     }
 
+    /// RW-31d S4: a server core runs and this is the thread it was started on (start_server runs on the session thread
+    /// only, so this is `am_in_session_thread` with a running server, read without the session pointer)
+    fn runs_core_on_this_thread(&self) -> bool {
+        self.ev.try_borrow().is_ok_and(|ev| ev.http.as_ref().is_some_and(HttpServer::is_on_home_thread))
+    }
+
     fn session_id(&self) -> Vec<u8> {
         // SAFETY: the session owns the server and is live while it runs; sessionId() is read and copied
         unsafe { (*self.session).sessionId() }.to_vec()
@@ -1129,6 +1135,8 @@ impl ConnHost for Inner {
         // R3: never re-entered (no borrow of `ev` is held across a call-out); a failed borrow is a bug, the call then does nothing
         let Ok(mut ev) = self.ev.try_borrow_mut() else {
             debug_assert!(false, "R3: the rpc server state was borrowed across a call-out");
+            // release builds: a consumed one-shot READ is not re-armed here, so the connection may hang; leave a trace
+            tr_logAddWarn!(b"RPC server: internal state busy (R3), a connection event was dropped".to_vec());
             return None;
         };
         ev.http.as_mut().map(f)
@@ -2035,8 +2043,10 @@ let _ = std::fs::remove_file(sock_path);
 //|         reinterpret_cast<sockaddr const*>(&addr),
 //|         sizeof(addr));
 // RW-31d: evconnlistener_new_bind (listener.c 211) with these flags: socket(AF_UNIX, SOCK_STREAM | NONBLOCK), SO_KEEPALIVE, bind; then
-// evconnlistener_new (listener.c 157) with backlog -1: listen(fd, 128) (rpc_conn.rs Listener::listen). socket2 also sets close-on-exec,
-// which LEV_OPT_CLOSE_ON_EXEC would have; the daemon execs nothing that could inherit it
+// evconnlistener_new (listener.c 157) with backlog -1: listen(fd, 128) (rpc_conn.rs Listener::listen). Deviation DV-8 (design 7.2):
+// socket2 also sets close-on-exec on the listener and on the accepted unix connections, where upstream passes LEV_OPT_CLOSE_ON_FREE only
+// (no LEV_OPT_CLOSE_ON_EXEC, so no SOCK_CLOEXEC). The session spawns torrent-done scripts (tr_spawn_async, std::process::Command); with
+// close-on-exec they no longer inherit the RPC unix listener or an open RPC connection
 let lev: Option<Listener> = (|| {
     let addr = socket2::SockAddr::unix(sock_path).ok()?;
     let sock = socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None).ok()?;
@@ -2729,6 +2739,17 @@ impl Drop for tr_rpc_server {
 //|     stop_server(this);
         // a server without a session (unit tests only) has nothing to stop
         if !self.inner.session.is_null() {
+            // RW-31d S4 (drop review S2): the server is dropped on the session thread (closeImplPart1, the only drop site);
+            // checked here for both branches below, also when no server core exists (debug builds)
+            debug_assert_session_thread(self.inner.session);
+            // D-19041 (design r4 sec. 3 step 2, deviation DV-3 of design 7.2):replies already written to a connection's output are
+            // flushed before the server is freed: the listener closes, requests in flight are dropped, and pending
+            // output is written for at most CLOSE_FLUSH_CAP, with no session lock and no server borrow held. Only on
+            // the thread that runs the server core (the session thread); evhttp_free dropped the pending output
+            if self.inner.runs_core_on_this_thread() {
+                self.inner.invalidate_replies();
+                crate::rpc_conn::flush_for_close(&*self.inner, std::time::Instant::now() + crate::rpc_conn::CLOSE_FLUSH_CAP);
+            }
             self.inner.stop_server();
         }
 //| }
@@ -2800,8 +2821,9 @@ mod http_test_seam {
     }
 
     /// Dispatches a request that has no live connection behind it (evhttp: the trampoline with a null request).
-    // RW-31d (design r4 5.1): handle_request for a closed connection and for a stale request number returns at its connection check
-    // (no reply, no state change, no panic)
+    // RW-31d (design r4 5.1): handle_request returns at its connection check (no reply, no state change, no panic) on a server
+    // without a core, and, on a server core with one request in flight, for a closed (unknown) connection and for a stale request
+    // number of the live connection (the core's connection and seq lookup, B19)
     pub(super) fn dispatch_request_without_connection() {
         let inner = Inner::new(std::ptr::null_mut(), Vec::new());
         inner.login_attempts_.store(3, Ordering::Relaxed);
@@ -2810,6 +2832,32 @@ mod http_test_seam {
             assert_eq!(inner.login_attempts_.load(Ordering::Relaxed), 3, "a request without a connection reached the handlers");
             assert!(inner.ev.borrow().http.is_none());
         }
+        // a running core (no listener, no event base) with request `live` in flight on connection `live.conn`
+        let (core, live, mut peer) = HttpServer::with_in_flight_conn_for_test();
+        inner.ev.borrow_mut().http = Some(core);
+        peer.set_nonblocking(true).unwrap();
+        let closed = RequestRef { conn: live.conn + 6, seq: live.seq };
+        let stale = RequestRef { conn: live.conn, seq: live.seq - 1 };
+        for req in [closed, stale] {
+            assert!(!EvRequest::new(&inner, req).has_connection());
+            ConnHost::handle_request(&*inner, req);
+            assert_eq!(inner.login_attempts_.load(Ordering::Relaxed), 3, "a closed or stale request reached the handlers");
+            let ev = inner.ev.borrow();
+            let core = ev.http.as_ref().expect("the dispatch dropped the server core");
+            assert_eq!(core.conn_ids_for_test(), vec![live.conn]);
+            let (state, _, _) = core.conn_for_test(live.conn).unwrap();
+            assert_eq!(state, crate::rpc_conn::ConnState::InFlight, "a closed or stale request changed the live connection");
+        }
+        let mut buf = [0u8; 64];
+        let r = std::io::Read::read(&mut peer, &mut buf);
+        assert!(
+            matches!(&r, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+            "a closed or stale request wrote to the live connection: {r:?}"
+        );
+        // the live request is still reachable: the checks above failed on the connection and seq lookups, not on a dead core
+        assert!(EvRequest::new(&inner, live).has_connection());
+        // the core is dropped here, on this thread (its home)
+        drop(inner.ev.borrow_mut().http.take());
     }
 
     /// A new, empty reply buffer.
