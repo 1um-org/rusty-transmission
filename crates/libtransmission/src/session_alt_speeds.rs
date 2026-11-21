@@ -655,6 +655,7 @@ impl tr_session_alt_speeds {
 //| {
 impl tr_session_alt_speeds {
     // [deviation: session_alt_speeds.009] returns the scheduler's decision; the caller applies it
+    #[must_use]
     fn update_scheduler(&mut self) -> Option<bool> {
 //|     update_minutes();
         self.update_minutes();
@@ -670,6 +671,7 @@ impl tr_session_alt_speeds {
 impl tr_session_alt_speeds {
     // [deviation: session_alt_speeds.009] RW-19b S1 (item 32): today's check_scheduler body, returning the decision
     // where set_active stood; check_scheduler below applies it, the session's raw callers apply it on the field place
+    #[must_use]
     pub(crate) fn check_scheduler_decide_(&mut self) -> Option<bool> {
 //|     if (!is_scheduler_enabled())
 //|     {
@@ -728,6 +730,9 @@ impl tr_session_alt_speeds {
 //| {
 impl tr_session_alt_speeds {
     // [deviation: session_alt_speeds.004]
+    /// # Safety
+    /// `this` must point at a live object; no reference to the whole object may be live across the call (the mediator
+    /// may reach it through another pointer).
     // SAFETY: callers pass a pointer to a live object; only field place expressions are used and no `&mut` to the whole object is live across the mediator call, which may reach this object through another pointer (D-075(e))
     pub(crate) unsafe fn set_active__2(this: *mut Self, active: bool, reason: tr_session_alt_speeds__ChangeReason, force: bool) {
 //|     if (auto& tgt = settings_.is_active; force || tgt != active)

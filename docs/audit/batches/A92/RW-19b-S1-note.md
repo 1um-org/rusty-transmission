@@ -52,6 +52,8 @@ container, file restored from its saved S1 copy (`cmp` checked) after each run. 
 | M32g | apply dropped at on_now_timer (:4977) | G32c :1338 | `[R1, R2]` |
 | M32i | `load`: scheduler apply moved below the forced set | G32d :1376 | `[(f,f,f),(t,f,t)]` |
 Every kill is the one the design states (sec. 4). Each run rc 101; 8-10 other `rw19b` tests passed in each.
+M32i applied text (review N4): not recorded. The log has no `<`/`>` lines for it and this note states only the
+move (scheduler apply below the forced LoadSettings set in `load`), not the exact text.
 
 ## Miri
 `MIRI_ONLY=rw19b_miri_alt scripts/miri.sh rw18_regress` (container, nightly miri ac8310ba64 2026-11-09,
