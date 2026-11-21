@@ -54,7 +54,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: `tr_web::create` returns `Box`, not `Option`; `FetchResponse` drops `user_data` and `new` takes 4 args; `tr_webGetResponseStr` takes no `*const c_char` (web_utils.rs:263); the webseed task owns its state instead of a raw pointer (D-19027).
 - Where: `web.rs`, `webseed.rs`. Cell B89 (COORD 83 paperwork, D-19027).
 - Gates: G0, GRPC, GS (as UNS-06). Depends on UNS-06 (done). Size S (count set by the fixer).
-- Status: open (D-19027).
+- Status (B89, D-9710): done; (a),(b) by UNS-06; (c) `tr_webGetResponseStr` returns `&'static CStr`, production unsafe -7, tests uns06b_regress 4; commits 99af26ce, b32f817f; (d) webseed raw pointer -> RW-19b (D-9702).
 
 ## Module-local removals
 

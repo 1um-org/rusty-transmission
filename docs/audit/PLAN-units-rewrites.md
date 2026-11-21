@@ -189,6 +189,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - High · full suite, ASan, GS, GPe, GRPC, Miri where session-less · RW-19 · n · opus · L
 - Status: open (track A, after A88).
 - Adds (A88, D-19043): `tr_torrents` owning `Box<tr_torrent>` with `remove` returning the Box, and queue `get_pos`/`set_pos` (`tr_torrent_queue::get_pos` mutates a cache, needs `&mut`; torrent_queue.rs) from the UNS-07 rest (docs/audit/batches/A88/UNS-07-plan.md).
+- Add (D-9702, B89 UNS-06b rest): webseed task raw pointer — `Core::with_peer` `&mut *p` (webseed.rs:259) is the peer identity for the swarm callback and `tr_peerMgrGetNextRequests_raw` (publish :265, on_idle :312) and writes swarm-owned `tr_peer::active_requests` (request_spans :450, on_rejection :491, Step::UnsetRequests :294, on_block :559; swarm reads it via `&sw.webseeds`, peer_mgr.rs:4080); needs a peer handle.
 
 ### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
