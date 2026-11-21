@@ -60,7 +60,7 @@ pub struct EvTimerMaker {
     event_base_: *mut event_base,
 }
 impl TimerMaker for EvTimerMaker {
-    fn create(&mut self) -> Option<Box<dyn Timer>> {
+    fn create(&self) -> Option<Box<dyn Timer>> {
         EvTimerMaker::create(self)
     }
 }
@@ -463,7 +463,8 @@ impl Timer for EvTimerHandle {
 //| std::unique_ptr<Timer> EvTimerMaker::create()
 //| {
 impl EvTimerMaker {
-    pub fn create(&mut self) -> Option<Box<dyn Timer>> {
+    // [deviation: timer.001] RW-19 S5 (RW-17b): `&self` (upstream non-const override); it only reads event_base_
+    pub fn create(&self) -> Option<Box<dyn Timer>> {
 //|     return std::make_unique<EvTimer>(event_base_);
         return Some(Box::new(EvTimerHandle::new(self.event_base_)) as Box<dyn Timer>);
 //| }

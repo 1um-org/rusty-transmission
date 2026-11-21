@@ -105,7 +105,8 @@ pub trait tr_lpd__Mediator {
     fn port(&self) -> tr_port;
     fn allowsLPD(&self) -> bool;
     fn torrents(&self) -> Vec<tr_lpd__Mediator__TorrentInfo>;
-    fn timerMaker(&mut self) -> &mut dyn TimerMaker;
+    // [deviation: timer.001] RW-19 S5 (RW-17b): `&self` returning `&dyn TimerMaker` (upstream non-const pure virtual)
+    fn timerMaker(&self) -> &dyn TimerMaker;
     fn setNextAnnounceTime(&mut self, info_hash_str: &[u8], announce_at: i64);
     fn onPeerFound(&mut self, info_hash_str: &[u8], address: tr_address, port: tr_port) -> bool;
 }
@@ -561,11 +562,11 @@ impl tr_lpd_impl {
         // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the statements below reach the object only through this_ptr, and the mediator outlives this object as in upstream.
         unsafe {
             (*this_ptr).self_ = this_ptr;
-            (*this_ptr).announce_timer_ = (*this_ptr).mediator_mut().timerMaker().create__2(Box::new(move || {
+            (*this_ptr).announce_timer_ = (*this_ptr).mediator().timerMaker().create__2(Box::new(move || {
                 // SAFETY: this_ptr outlives the timer that calls this closure.
                 unsafe { (*this_ptr).announceUpkeep() }
             }));
-            (*this_ptr).dos_timer_ = (*this_ptr).mediator_mut().timerMaker().create__2(Box::new(move || {
+            (*this_ptr).dos_timer_ = (*this_ptr).mediator().timerMaker().create__2(Box::new(move || {
                 // SAFETY: this_ptr outlives the timer that calls this closure.
                 unsafe { (*this_ptr).dosUpkeep() }
             }));

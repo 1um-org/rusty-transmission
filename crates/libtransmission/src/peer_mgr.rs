@@ -1486,10 +1486,10 @@ impl HandshakeMediator {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-pub unsafe fn new(session: *mut tr_session, timer_maker: *mut (dyn TimerMaker + 'static), torrents: *mut tr_torrents) -> Self {
+pub unsafe fn new(session: *mut tr_session, timer_maker: *const (dyn TimerMaker + 'static), torrents: *mut tr_torrents) -> Self {
 let mut this = Self {
 session_: std::ptr::NonNull::new(session).expect("session is non-null"),
-timer_maker_: std::ptr::NonNull::new(timer_maker).expect("timer_maker is non-null"),
+timer_maker_: std::ptr::NonNull::new(timer_maker.cast_mut()).expect("timer_maker is non-null"),
 torrents_: std::ptr::NonNull::new(torrents).expect("torrents is non-null"),
 };
 //|     }
@@ -1530,10 +1530,11 @@ return self.session().allowsDHT();
 //|     [[nodiscard]] libtransmission::TimerMaker& timer_maker() override
 //|     {
 impl HandshakeMediator {
-pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+// [deviation: timer.001] RW-19 S5 (RW-17b): `&self`, shared access only; the stored pointer comes from `&dyn TimerMaker` (tr_peerMgrNew)
+pub fn timer_maker(&self) -> &dyn TimerMaker {
 //|         return timer_maker_;
-// SAFETY: timer_maker_ outlives the mediator, as upstream
-return unsafe { self.timer_maker_.as_mut() };
+// SAFETY: timer_maker_ outlives the mediator, as upstream; only shared access (TimerMaker::create takes &self)
+return unsafe { self.timer_maker_.as_ref() };
 //|     }
 } }
 //|
@@ -1583,7 +1584,7 @@ self.torrent__2(info_hash)
 fn torrent_from_obfuscated(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> {
 self.torrent_from_obfuscated(info_hash)
 }
-fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+fn timer_maker(&self) -> &dyn TimerMaker {
 self.timer_maker()
 }
 fn allows_dht(&self) -> bool {
@@ -3647,7 +3648,7 @@ impl tr_peerMgr {
     /// # Safety
     /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type (swarm, torrent, peer manager, session, peer or message handler) for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55b, PM-B9).
     // SAFETY: the caller upholds the `# Safety` contract above (BUG-55b, PM-B9)
-    pub unsafe fn new(session_in: *mut tr_session, timer_maker: *mut (dyn TimerMaker + 'static), torrents: *mut tr_torrents, blocklist: *mut Blocklists) -> *mut Self {
+    pub unsafe fn new(session_in: *mut tr_session, timer_maker: *const (dyn TimerMaker + 'static), torrents: *mut tr_torrents, blocklist: *mut Blocklists) -> *mut Self {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
 //|         : session{ session_in }
             session: session_in,
@@ -4010,7 +4011,7 @@ pub unsafe fn tr_peerMgrNew(session: *mut tr_session) -> *mut tr_peerMgr {
 //|     return new tr_peerMgr{ session, session->timerMaker(), session->torrents(), session->blocklist() };
     // [deviation: peer_mgr.684] the torrents_/blocklists_ pointers are taken with addr_of_mut! on the session root, not through the accessors' references
     // SAFETY: session is the live session the manager belongs to, as upstream requires; addr_of_mut! forms no reference
-    return unsafe { tr_peerMgr::new(session, (*session).timerMaker() as *mut dyn TimerMaker, std::ptr::addr_of_mut!((*session).torrents_), std::ptr::addr_of_mut!((*session).blocklists_)) };
+    return unsafe { tr_peerMgr::new(session, (*session).timerMaker() as *const dyn TimerMaker, std::ptr::addr_of_mut!((*session).torrents_), std::ptr::addr_of_mut!((*session).blocklists_)) };
 //| }
 }
 //|

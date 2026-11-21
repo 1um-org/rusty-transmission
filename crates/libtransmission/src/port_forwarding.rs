@@ -60,7 +60,8 @@ pub trait tr_port_forwarding__Mediator {
     fn advertised_peer_port(&self) -> tr_port;
     fn local_peer_port(&self) -> tr_port;
     fn incoming_peer_address(&self) -> tr_address;
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker;
+    // [deviation: timer.001] RW-19 S5 (RW-17b): `&self` returning `&dyn TimerMaker` (upstream non-const pure virtual)
+    fn timer_maker(&self) -> &dyn TimerMaker;
     fn on_port_forwarded(&mut self, advertised_port: tr_port);
 }
 //|
@@ -652,7 +653,7 @@ mod tests_bug43b {
         starts: Rc<Cell<u32>>,
     }
     impl TimerMaker for MockMaker {
-        fn create(&mut self) -> Option<Box<dyn Timer>> {
+        fn create(&self) -> Option<Box<dyn Timer>> {
             Some(Box::new(MockTimer { slot: self.slot.clone(), starts: self.starts.clone(), interval: milliseconds(0) }))
         }
     }
@@ -673,8 +674,8 @@ mod tests_bug43b {
         fn incoming_peer_address(&self) -> tr_address {
             tr_address::any(TR_AF_INET)
         }
-        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
-            &mut self.maker
+        fn timer_maker(&self) -> &dyn TimerMaker {
+            &self.maker
         }
         fn on_port_forwarded(&mut self, _: tr_port) {}
     }

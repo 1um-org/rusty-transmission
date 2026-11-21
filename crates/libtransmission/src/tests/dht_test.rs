@@ -739,7 +739,7 @@ impl DhtTest__MockTimerMaker {
 //|         [[nodiscard]] std::unique_ptr<Timer> create() override
 //|         {
 impl DhtTest__MockTimerMaker {
-    pub fn create(&mut self) -> Option<Box<dyn Timer>> {
+    pub fn create(&self) -> Option<Box<dyn Timer>> {
 //|             return std::make_unique<MockTimer>(real_timer_maker_.create());
 return Some(Box::new(DhtTest__MockTimer::new(self.real_timer_maker_.create())));
 //|         }
@@ -754,7 +754,7 @@ pub struct DhtTest__MockTimerMaker {
     pub real_timer_maker_: EvTimerMaker,
 }
 impl TimerMaker for DhtTest__MockTimerMaker {
-    fn create(&mut self) -> Option<Box<dyn Timer>> {
+    fn create(&self) -> Option<Box<dyn Timer>> {
         DhtTest__MockTimerMaker::create(self)
     }
 }
@@ -829,9 +829,9 @@ return self.may_write_config_dir_;
 //|         [[nodiscard]] libtransmission::TimerMaker& timer_maker() override
 //|         {
 impl DhtTest__MockMediator {
-    pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    pub fn timer_maker(&self) -> &dyn TimerMaker {
 //|             return mock_timer_maker_;
-return &mut self.mock_timer_maker_;
+return &self.mock_timer_maker_;
 //|         }
     }
 }
@@ -896,7 +896,7 @@ impl tr_dht__Mediator__virtual for DhtTest__MockMediator {
     fn may_write_config_dir(&self) -> bool {
         DhtTest__MockMediator::may_write_config_dir(self)
     }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    fn timer_maker(&self) -> &dyn TimerMaker {
         DhtTest__MockMediator::timer_maker(self)
     }
     fn api(&mut self) -> &mut dyn tr_dht__API {

@@ -51,7 +51,8 @@ pub struct tr_handshake__Mediator__TorrentInfo {
 pub trait tr_handshake__Mediator {
     fn torrent(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo>;
     fn torrent_from_obfuscated(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo>;
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker;
+    // [deviation: timer.001] RW-19 S5 (RW-17b): `&self` returning `&dyn TimerMaker` (upstream non-const pure virtual)
+    fn timer_maker(&self) -> &dyn TimerMaker;
     fn allows_dht(&self) -> bool;
     // Fills a prefix of setme (whose length is the maximum) with random padding and returns its length.
     fn pad(&self, setme: &mut [u8]) -> usize;
@@ -221,7 +222,7 @@ impl tr_handshake {
         unsafe {
             let this = &mut *this_ptr;
             let io = &mut *this.peer_io_.get();
-            let timer = this.mediator_mut().timer_maker().create__2(Box::new(move || {
+            let timer = this.mediator().timer_maker().create__2(Box::new(move || {
                 // SAFETY: the timer is owned by the handshake, so the handshake is alive whenever it fires, and no other borrow of it is live inside a timer callback; the borrow ends with this statement, before on_done runs (it may free the handshake).
                 let finish = unsafe { (*this_ptr).timeout_finish() };
                 finish.fire();

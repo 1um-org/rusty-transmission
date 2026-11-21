@@ -104,7 +104,7 @@ impl Timer for MockTimer {
 
 pub struct MockTimerMaker(pub EvTimerMaker);
 impl TimerMaker for MockTimerMaker {
-    fn create(&mut self) -> Option<Box<dyn Timer>> {
+    fn create(&self) -> Option<Box<dyn Timer>> {
         self.0
             .create()
             .map(|t| Box::new(MockTimer(t)) as Box<dyn Timer>)
@@ -146,8 +146,8 @@ impl tr_dht__Mediator__virtual for MockMediator {
     fn may_write_config_dir(&self) -> bool {
         false
     }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker {
-        &mut self.timers
+    fn timer_maker(&self) -> &dyn TimerMaker {
+        &self.timers
     }
     fn api(&mut self) -> &mut dyn tr_dht__API {
         &mut self.dht

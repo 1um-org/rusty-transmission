@@ -87,7 +87,8 @@ pub trait tr_ip_cache__Mediator {
     fn settings_bind_addr(&self, r#type: tr_address_type) -> &[u8] {
         &[]
     }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker;
+    // [deviation: timer.001] RW-19 S5 (RW-17b): `&self` returning `&dyn TimerMaker` (upstream non-const pure virtual)
+    fn timer_maker(&self) -> &dyn TimerMaker;
 }
 //|
 //|     static std::shared_ptr<tr_ip_cache> create(Mediator& mediator);
@@ -491,7 +492,7 @@ return None;
 //|     , upkeep_timers_{ mediator_in.timer_maker().create(), mediator_in.timer_maker().create() }
 //| {
 impl tr_ip_cache {
-fn new(mut mediator_in: Box<dyn tr_ip_cache__Mediator>) -> std::rc::Rc<Self> {
+fn new(mediator_in: Box<dyn tr_ip_cache__Mediator>) -> std::rc::Rc<Self> {
 // [deviation: ip_cache.013]
 // [deviation: ip_cache.018] the cache owns the mediator; the timers are made from it before it moves into the cache
 let upkeep_timers = [mediator_in.timer_maker().create(), mediator_in.timer_maker().create()];

@@ -122,7 +122,7 @@ return self.torrents_.clone();
 //|     [[nodiscard]] libtransmission::TimerMaker& timerMaker() override
 //|     {
 impl MyMediator {
-pub fn timerMaker(&mut self) -> &mut dyn TimerMaker {
+pub fn timerMaker(&self) -> &dyn TimerMaker {
 //|         return session_.timerMaker();
 // SAFETY: session_ is the session opened by the fixture, which outlives this mediator
 return unsafe { (*self.session_).timerMaker() };
@@ -192,7 +192,7 @@ impl tr_lpd__Mediator for MyMediator {
     fn port(&self) -> tr_port { MyMediator::port(self) }
     fn allowsLPD(&self) -> bool { MyMediator::allowsLPD(self) }
     fn torrents(&self) -> Vec<tr_lpd__Mediator__TorrentInfo> { MyMediator::torrents(self) }
-    fn timerMaker(&mut self) -> &mut dyn TimerMaker { MyMediator::timerMaker(self) }
+    fn timerMaker(&self) -> &dyn TimerMaker { MyMediator::timerMaker(self) }
     fn setNextAnnounceTime(&mut self, info_hash_str: &[u8], announce_after: i64) { MyMediator::setNextAnnounceTime(self, info_hash_str, announce_after) }
     fn onPeerFound(&mut self, info_hash_str: &[u8], address: tr_address, port: tr_port) -> bool { MyMediator::onPeerFound(self, info_hash_str, address, port) }
 }

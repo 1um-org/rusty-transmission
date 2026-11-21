@@ -256,7 +256,8 @@ pub trait tr_dht__Mediator__virtual {
     fn torrent_info_hash(&self, _: tr_torrent_id_t) -> tr_sha1_digest_t;
     fn config_dir(&self) -> &[u8];
     fn may_write_config_dir(&self) -> bool;
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker;
+    // [deviation: timer.001] RW-19 S5 (RW-17b): `&self` returning `&dyn TimerMaker` (upstream non-const pure virtual)
+    fn timer_maker(&self) -> &dyn TimerMaker;
     fn api(&mut self) -> &mut dyn tr_dht__API {
         &mut *self.base_mut().api_
     }

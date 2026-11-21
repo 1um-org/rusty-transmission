@@ -567,7 +567,7 @@ impl tr_handshake__Mediator for MediatorMock {
             .find(|info| *obfuscated == tr_sha1::digest((b"req2".as_slice(), info.info_hash)))
             .copied()
     }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    fn timer_maker(&self) -> &dyn TimerMaker {
         // SAFETY: session is live for the whole run.
         unsafe { (*self.session).timerMaker() }
     }

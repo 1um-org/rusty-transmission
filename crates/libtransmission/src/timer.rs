@@ -147,13 +147,14 @@ pub trait Timer {
 //|     }
 //| };
 pub trait TimerMaker {
-    fn create(&mut self) -> Option<Box<dyn Timer>>;
-    fn create__2(&mut self, callback: Box<dyn FnMut()>) -> Option<Box<dyn Timer>> {
+    // [deviation: timer.001] RW-19 S5 (RW-17b): create takes `&self` (upstream non-const): no maker mutates state on create, so mediators hand out `&dyn TimerMaker`
+    fn create(&self) -> Option<Box<dyn Timer>>;
+    fn create__2(&self, callback: Box<dyn FnMut()>) -> Option<Box<dyn Timer>> {
         let mut timer = self.create();
         timer.as_mut().unwrap().set_callback(callback);
         return timer;
     }
-    fn create__3(&mut self, callback: Timer__CStyleCallback, user_data: *mut c_void) -> Option<Box<dyn Timer>> {
+    fn create__3(&self, callback: Timer__CStyleCallback, user_data: *mut c_void) -> Option<Box<dyn Timer>> {
         let mut timer = self.create();
         timer.as_mut().unwrap().set_callback__2(callback, user_data);
         return timer;

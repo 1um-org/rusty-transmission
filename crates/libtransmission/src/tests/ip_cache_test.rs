@@ -52,7 +52,7 @@ use crate::shim::*;
 //|         [[nodiscard]] std::unique_ptr<libtransmission::Timer> create() override
 //|         {
 impl IPCacheTest__MockTimerMaker {
-    pub fn create(&mut self) -> Option<Box<dyn Timer>> {
+    pub fn create(&self) -> Option<Box<dyn Timer>> {
 //|             return std::make_unique<MockTimer>();
         return Some(Box::new(IPCacheTest__MockTimer));
 //|         }
@@ -61,7 +61,7 @@ impl IPCacheTest__MockTimerMaker {
 //|     };
 pub struct IPCacheTest__MockTimerMaker;
 impl TimerMaker for IPCacheTest__MockTimerMaker {
-    fn create(&mut self) -> Option<Box<dyn Timer>> {
+    fn create(&self) -> Option<Box<dyn Timer>> {
         IPCacheTest__MockTimerMaker::create(self)
     }
 }
@@ -147,9 +147,9 @@ impl Timer for IPCacheTest__MockTimer {
 //|         [[nodiscard]] libtransmission::TimerMaker& timer_maker() override
 //|         {
 impl IPCacheTest__MockMediator {
-    pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    pub fn timer_maker(&self) -> &dyn TimerMaker {
 //|             return timer_maker_;
-        return &mut self.timer_maker_;
+        return &self.timer_maker_;
 //|         }
     }
 }
@@ -162,7 +162,7 @@ pub struct IPCacheTest__MockMediator {
     pub(crate) timer_maker_: IPCacheTest__MockTimerMaker,
 }
 impl tr_ip_cache__Mediator for IPCacheTest__MockMediator {
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    fn timer_maker(&self) -> &dyn TimerMaker {
         IPCacheTest__MockMediator::timer_maker(self)
     }
 }
@@ -271,7 +271,7 @@ TEST_F!(IPCacheTest, bindAddr, |this| {
         fn settings_bind_addr(&self, type_: tr_address_type) -> &[u8] {
             LocalMockMediator::settings_bind_addr(self, type_)
         }
-        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+        fn timer_maker(&self) -> &dyn TimerMaker {
             self.base.timer_maker()
         }
     }
@@ -390,7 +390,7 @@ TEST_F!(IPCacheTest, globalSourceIPv4, |this| {
         fn settings_bind_addr(&self, type_: tr_address_type) -> &[u8] {
             LocalMockMediator::settings_bind_addr(self, type_)
         }
-        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+        fn timer_maker(&self) -> &dyn TimerMaker {
             self.base.timer_maker()
         }
     }
@@ -444,7 +444,7 @@ TEST_F!(IPCacheTest, globalSourceIPv6, |this| {
         fn settings_bind_addr(&self, type_: tr_address_type) -> &[u8] {
             LocalMockMediator::settings_bind_addr(self, type_)
         }
-        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+        fn timer_maker(&self) -> &dyn TimerMaker {
             self.base.timer_maker()
         }
     }
@@ -551,7 +551,7 @@ TEST_F!(IPCacheTest, onResponseIPQuery, |this| {
         fn fetch(&self, options: tr_web__FetchOptions) {
             LocalMockMediator::fetch(self, options)
         }
-        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+        fn timer_maker(&self) -> &dyn TimerMaker {
             self.base.timer_maker()
         }
     }
@@ -636,7 +636,7 @@ pub(crate) mod uns14_done_handle {
         fn fetch(&self, options: tr_web__FetchOptions) {
             self.taken.borrow_mut().push(options);
         }
-        fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+        fn timer_maker(&self) -> &dyn TimerMaker {
             self.base.timer_maker()
         }
     }

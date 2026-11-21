@@ -161,7 +161,7 @@ return None;
 //|         [[nodiscard]] libtransmission::TimerMaker& timer_maker() override
 //|         {
 impl HandshakeTest__MediatorMock {
-pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+pub fn timer_maker(&self) -> &dyn TimerMaker {
 //|             return session_->timerMaker();
 // SAFETY: session_ is the live session this mock was built for; the test keeps it alive for the whole test body.
 return unsafe { (*self.session_).timerMaker() };
@@ -243,7 +243,7 @@ pub struct HandshakeTest__MediatorMock {
 impl tr_handshake__Mediator for HandshakeTest__MediatorMock {
     fn torrent(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> { HandshakeTest__MediatorMock::torrent(self, info_hash) }
     fn torrent_from_obfuscated(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> { HandshakeTest__MediatorMock::torrent_from_obfuscated(self, info_hash) }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker { HandshakeTest__MediatorMock::timer_maker(self) }
+    fn timer_maker(&self) -> &dyn TimerMaker { HandshakeTest__MediatorMock::timer_maker(self) }
     fn allows_dht(&self) -> bool { HandshakeTest__MediatorMock::allows_dht(self) }
     fn pad(&self, setme: &mut [u8]) -> usize { HandshakeTest__MediatorMock::pad(self, setme) }
     fn private_key(&self) -> DH__private_key_bigend_t { HandshakeTest__MediatorMock::private_key(self) }
@@ -1270,7 +1270,7 @@ struct Rw12ManualTimerMaker {
     slot: Rw12TimerSlot,
 }
 impl TimerMaker for Rw12ManualTimerMaker {
-    fn create(&mut self) -> Option<Box<dyn Timer>> { Some(Box::new(Rw12ManualTimer { slot: std::sync::Arc::clone(&self.slot) })) }
+    fn create(&self) -> Option<Box<dyn Timer>> { Some(Box::new(Rw12ManualTimer { slot: std::sync::Arc::clone(&self.slot) })) }
 }
 
 /// The mock mediator with the timer maker swapped for the manual one.
@@ -1281,7 +1281,7 @@ struct Rw12TimerMediator {
 impl tr_handshake__Mediator for Rw12TimerMediator {
     fn torrent(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> { self.inner.torrent(info_hash) }
     fn torrent_from_obfuscated(&self, info_hash: &tr_sha1_digest_t) -> Option<tr_handshake__Mediator__TorrentInfo> { self.inner.torrent_from_obfuscated(info_hash) }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker { &mut self.maker }
+    fn timer_maker(&self) -> &dyn TimerMaker { &self.maker }
     fn allows_dht(&self) -> bool { self.inner.allows_dht() }
     fn pad(&self, setme: &mut [u8]) -> usize { self.inner.pad(setme) }
     fn private_key(&self) -> DH__private_key_bigend_t { self.inner.private_key() }

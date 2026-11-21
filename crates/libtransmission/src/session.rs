@@ -388,7 +388,7 @@ impl tr_session__DhtMediator {
 //|         [[nodiscard]] libtransmission::TimerMaker& timer_maker() override
 //|         {
 impl tr_session__DhtMediator {
-    pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    pub fn timer_maker(&self) -> &dyn TimerMaker {
 //|             return session_.timerMaker();
         // SAFETY: session_ is live (as upstream)
         unsafe { (*self.session_).timerMaker() }
@@ -428,7 +428,7 @@ impl tr_dht__Mediator__virtual for tr_session__DhtMediator {
     fn may_write_config_dir(&self) -> bool {
         tr_session__DhtMediator::may_write_config_dir(self)
     }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    fn timer_maker(&self) -> &dyn TimerMaker {
         tr_session__DhtMediator::timer_maker(self)
     }
     fn add_pex(&mut self, info_hash: &tr_sha1_digest_t, pex: &[tr_pex]) {
@@ -487,7 +487,7 @@ impl tr_session__PortForwardingMediator {
 //|         [[nodiscard]] libtransmission::TimerMaker& timer_maker() override
 //|         {
 impl tr_session__PortForwardingMediator {
-    pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    pub fn timer_maker(&self) -> &dyn TimerMaker {
 //|             return session_.timerMaker();
         // SAFETY: session_ is live (as upstream)
         unsafe { (*self.session_).timerMaker() }
@@ -534,7 +534,7 @@ impl tr_port_forwarding__Mediator for tr_session__PortForwardingMediator {
     fn incoming_peer_address(&self) -> tr_address {
         tr_session__PortForwardingMediator::incoming_peer_address(self)
     }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    fn timer_maker(&self) -> &dyn TimerMaker {
         tr_session__PortForwardingMediator::timer_maker(self)
     }
     fn on_port_forwarded(&mut self, advertised_port: tr_port) {
@@ -709,7 +709,7 @@ impl tr_session__LpdMediator {
 //|         [[nodiscard]] libtransmission::TimerMaker& timerMaker() override
 //|         {
 impl tr_session__LpdMediator {
-    pub fn timerMaker(&mut self) -> &mut dyn TimerMaker {
+    pub fn timerMaker(&self) -> &dyn TimerMaker {
 //|             return session_.timerMaker();
         // SAFETY: session_ is live (as upstream)
         unsafe { (*self.session_).timerMaker() }
@@ -745,7 +745,7 @@ impl tr_lpd__Mediator for tr_session__LpdMediator {
     fn allowsLPD(&self) -> bool {
         tr_session__LpdMediator::allowsLPD(self)
     }
-    fn timerMaker(&mut self) -> &mut dyn TimerMaker {
+    fn timerMaker(&self) -> &dyn TimerMaker {
         tr_session__LpdMediator::timerMaker(self)
     }
     fn torrents(&self) -> Vec<tr_lpd__Mediator__TorrentInfo> {
@@ -820,7 +820,7 @@ impl tr_session__IPCacheMediator {
 //|         [[nodiscard]] libtransmission::TimerMaker& timer_maker() override
 //|         {
 impl tr_session__IPCacheMediator {
-    pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    pub fn timer_maker(&self) -> &dyn TimerMaker {
 //|             return session_.timerMaker();
         // SAFETY: session_ is live (as upstream)
         unsafe { (*self.session_).timerMaker() }
@@ -844,7 +844,7 @@ impl tr_ip_cache__Mediator for tr_session__IPCacheMediator {
     fn settings_bind_addr(&self, r#type: tr_address_type) -> &[u8] {
         tr_session__IPCacheMediator::settings_bind_addr(self, r#type)
     }
-    fn timer_maker(&mut self) -> &mut dyn TimerMaker {
+    fn timer_maker(&self) -> &dyn TimerMaker {
         tr_session__IPCacheMediator::timer_maker(self)
     }
 }
@@ -1891,9 +1891,10 @@ impl tr_session {
 //|     [[nodiscard]] libtransmission::TimerMaker& timerMaker() noexcept
 //|     {
 impl tr_session {
-    pub fn timerMaker(&mut self) -> &mut dyn crate::timer::TimerMaker {
+    // [deviation: timer.001] RW-19 S5 (RW-17b): `&self` returning `&dyn TimerMaker` (upstream non-const): callers form no `&mut tr_session`
+    pub fn timerMaker(&self) -> &dyn crate::timer::TimerMaker {
 //|         return *timer_maker_;
-        self.timer_maker_.as_deref_mut().unwrap()
+        self.timer_maker_.as_deref().unwrap()
 //|     }
     }
 }
