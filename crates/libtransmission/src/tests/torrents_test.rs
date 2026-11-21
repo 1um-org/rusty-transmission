@@ -238,12 +238,14 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     expected_log_size += 1;
 //|
 //|     tr_torrentStart(nullptr);
-    tr_torrentStart(&mut orphan);
+    // SAFETY: orphan is a live local torrent with a null session (the null-session check is the case under test)
+    unsafe { tr_torrentStart(&mut *orphan as *mut tr_torrent) };
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|
 //|     tr_torrentStartNow(nullptr);
-    tr_torrentStartNow(&mut orphan);
+    // SAFETY: orphan is a live local torrent with a null session (the null-session check is the case under test)
+    unsafe { tr_torrentStartNow(&mut *orphan as *mut tr_torrent) };
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|

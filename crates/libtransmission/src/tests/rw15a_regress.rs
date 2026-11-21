@@ -220,7 +220,8 @@ fn webseed_torrent(this: &mut SessionTest) -> *mut tr_torrent {
 TEST_F!(SessionTest, rw15a_wishlist_mediator_answers, |this| {
     let tor = webseed_torrent(this);
     EXPECT_EQ!(1usize, torr(tor).webseed_count());
-    tr_torrentStart(torr_mut(tor));
+    // SAFETY: tor is the live fixture torrent with no reference to it live (the fn's contract)
+    unsafe { tr_torrentStart(tor) };
     let addr = tor as usize;
     let session = this.session_ as usize;
     let running = move || {

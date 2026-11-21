@@ -128,7 +128,8 @@ TEST_F!(
             <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(&newdir),
         )
         .unwrap();
-        tr_torrentStart(torr_mut(tor));
+        // SAFETY: tor is the live fixture torrent with no reference to it live (the fn's contract)
+        unsafe { tr_torrentStart(tor) };
         let running = move || {
             // SAFETY: addr is the live torrent (owned by the session); the closure runs on the session thread.
             on_session(session, move || unsafe {

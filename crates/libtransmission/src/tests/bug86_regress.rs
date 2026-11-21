@@ -70,7 +70,8 @@ fn is_gone(this: &Bug86Test, id: tr_torrent_id_t) -> bool {
 fn started_seed(this: &mut Bug86Test) -> *mut tr_torrent {
     let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
     assert!(!tor.is_null(), "fixture torrent not created");
-    tr_torrentStart(torr_mut(tor));
+    // SAFETY: tor is the live fixture torrent with no reference to it live (the fn's contract)
+    unsafe { tr_torrentStart(tor) };
     let session = this.session_ as usize;
     let addr = tor as usize;
     assert!(
@@ -716,5 +717,168 @@ TEST_F!(
     bug86c_queue_move_top_duplicate_id_callback_removes,
     |this| {
         dup_id_callback_case(this, 6, false, "queue_move_top", "");
+    }
+);
+
+// BUG-92 (A95, RW-19b S7d, design RW-19b-S7-design.md r3 sec. 2.3). A start may free the torrent: start_in_session_thread runs
+// inline on the session thread and its recheck runs the completeness callback, which may call tr_torrentRemove (BUG-86). The
+// callers then handed the freed pointer to a client callback: rpcimpl torrent-start / torrent-start-now to the STARTED rpc
+// notification, the queue timer to the queue-start callback (upstream rpcimpl.cc:358/:377, session.cc:725-729 do the same).
+// The port looks the torrent up by id after the start and skips the callback when it is gone. Without the fix each test
+// reads freed memory in its client callback: container ASan only (D-19004), `scripts/asan.sh test tests::bug86_regress`.
+// Own counters per test; every session callback set in the closure is reset there; the removed torrent is only looked up
+// by id; the asset torrent C is removed in the closure (gone before any announce could run).
+static B92A_STARTED: AtomicUsize = AtomicUsize::new(0);
+static B92A_COMPLETENESS: AtomicUsize = AtomicUsize::new(0);
+static B92B_QUEUE_STARTS: AtomicUsize = AtomicUsize::new(0);
+static B92B_COMPLETENESS: AtomicUsize = AtomicUsize::new(0);
+
+// A client rpc callback: counts the STARTED notifications and reads the notified torrent, as a client does.
+fn b92a_rpc(
+    _s: *mut tr_session,
+    t: tr_rpc_callback_type,
+    tor: *mut tr_torrent,
+    _ud: *mut c_void,
+) -> tr_rpc_callback_status {
+    if t == TR_RPC_TORRENT_STARTED && !tor.is_null() {
+        let _ = tr_torrentId(torr(tor));
+        B92A_STARTED.fetch_add(1, Ordering::SeqCst);
+    }
+    TR_RPC_OK
+}
+
+fn b92a_completeness(
+    tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    B92A_COMPLETENESS.fetch_add(1, Ordering::SeqCst);
+    remove_now(tor);
+}
+
+// A client queue-start callback: reads the started torrent, as a client does, and counts.
+fn b92b_queue_start(_s: *mut tr_session, tor: *mut tr_torrent, _ud: *mut c_void) {
+    if !tor.is_null() {
+        let _ = tr_torrentId(torr(tor));
+    }
+    B92B_QUEUE_STARTS.fetch_add(1, Ordering::SeqCst);
+}
+
+fn b92b_completeness(
+    tor: *mut tr_torrent,
+    _c: tr_completeness,
+    _was_running: bool,
+    _ud: *mut c_void,
+) {
+    B92B_COMPLETENESS.fetch_add(1, Ordering::SeqCst);
+    remove_now(tor);
+}
+
+// rpc torrent-start of a stopped complete torrent whose `completeness_` is forced to TR_LEECH: the start's recheck runs the
+// removing completeness callback; no STARTED notification may carry the freed torrent. Snapshot (STARTED, completeness
+// hits, gone) = (0, 1, true).
+TEST_F!(
+    Bug86Test,
+    bug92_rpc_start_completeness_removes_no_started_notify,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        ASSERT_NE!(std::ptr::null_mut(), tor);
+        let id = tr_torrentId(torr(tor));
+        let (session, addr) = (this.session_ as usize, tor as usize);
+        B92A_STARTED.store(0, Ordering::SeqCst);
+        B92A_COMPLETENESS.store(0, Ordering::SeqCst);
+        let req = rpc_req("torrent_start", &format!(r#""ids":[{id}]"#));
+        // SAFETY: session thread; the live fixture session and torrent; every reborrow ends with its statement; after the
+        // rpc request the torrent is only looked up by id (it is freed); both callbacks are cleared again in the closure
+        let got = on_session(session, move || unsafe {
+            let (s, t) = (session as *mut tr_session, addr as *mut tr_torrent);
+            // the start's recheck must see a change of completeness
+            (*t).completeness_ = TR_LEECH;
+            tr_sessionSetCompletenessCallback(
+                &mut *s,
+                Some(b92a_completeness),
+                std::ptr::null_mut(),
+            );
+            tr_sessionSetRPCCallback(s, Some(b92a_rpc), std::ptr::null_mut());
+            tr_rpc_request_exec__2(s, req.as_bytes(), None);
+            tr_sessionSetRPCCallback(s, None, std::ptr::null_mut());
+            tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+            (
+                B92A_STARTED.load(Ordering::SeqCst),
+                B92A_COMPLETENESS.load(Ordering::SeqCst),
+                (*s).torrents_.get(id).is_null(),
+            )
+        });
+        EXPECT_EQ!((0usize, 1usize, true), got);
+    }
+);
+
+// The queue timer starts a queued torrent whose start frees it (the same LEECH-forced complete torrent and removing
+// completeness callback): the download queue is on with one slot, held by the started asset torrent C; tr_torrentStart
+// queues the fixture torrent; C is stopped; tr_session::on_queue_timer starts the queued torrent. The queue-start callback
+// may not get the freed torrent. Snapshot (C downloading, queued, completeness hits, queue-start hits, gone) =
+// (true, true, 1, 0, true).
+TEST_F!(
+    Bug86Test,
+    bug92_queue_start_completeness_removes_no_callback,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+        ASSERT_NE!(std::ptr::null_mut(), tor);
+        let id = tr_torrentId(torr(tor));
+        let path = format!(
+            "{}/ubuntu-20.04.4-desktop-amd64.iso.torrent",
+            LIBTRANSMISSION_TEST_ASSETS_DIR
+        );
+        let mut ctor = tr_ctorNew(this.session());
+        ASSERT_TRUE!(ctor.set_metainfo_from_file(path.as_bytes(), None));
+        tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+        let c: *mut tr_torrent = tr_torrentNew(Some(&mut ctor), None);
+        tr_ctorFree(ctor);
+        ASSERT_NE!(std::ptr::null_mut(), c);
+        let (session, addr, caddr) = (this.session_ as usize, tor as usize, c as usize);
+        ASSERT_TRUE!(poll(|| on_session(session, move || {
+            torr(caddr as *mut tr_torrent).activity() == TR_STATUS_STOPPED
+        })));
+        B92B_QUEUE_STARTS.store(0, Ordering::SeqCst);
+        B92B_COMPLETENESS.store(0, Ordering::SeqCst);
+        // SAFETY: session thread; the live fixture session and torrents; every reborrow ends with its statement; after the
+        // queue timer the fixture torrent is only looked up by id (it is freed); C is removed last and not touched after
+        // that; both callbacks are cleared again in the closure
+        let got = on_session(session, move || unsafe {
+            let (s, t, c) = (
+                session as *mut tr_session,
+                addr as *mut tr_torrent,
+                caddr as *mut tr_torrent,
+            );
+            tr_sessionSetQueueEnabled(&mut *s, TR_DOWN, true);
+            tr_sessionSetQueueSize(&mut *s, TR_DOWN, 1);
+            tr_torrentStartNow(c);
+            let c_downloading = (*c).activity() == TR_STATUS_DOWNLOAD;
+            // the start's recheck must see a change of completeness; TR_LEECH also makes TR_DOWN its queue direction
+            (*t).completeness_ = TR_LEECH;
+            tr_torrentStart(t);
+            let queued = (*t).activity() == TR_STATUS_DOWNLOAD_WAIT;
+            tr_torrentStop(c);
+            tr_sessionSetCompletenessCallback(
+                &mut *s,
+                Some(b92b_completeness),
+                std::ptr::null_mut(),
+            );
+            tr_sessionSetQueueStartCallback(&mut *s, Some(b92b_queue_start), std::ptr::null_mut());
+            tr_session::on_queue_timer(s);
+            tr_sessionSetQueueStartCallback(&mut *s, None, std::ptr::null_mut());
+            tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
+            let gone = (*s).torrents_.get(id).is_null();
+            tr_torrentRemove(c, false, None, std::ptr::null_mut());
+            (
+                c_downloading,
+                queued,
+                B92B_COMPLETENESS.load(Ordering::SeqCst),
+                B92B_QUEUE_STARTS.load(Ordering::SeqCst),
+                gone,
+            )
+        });
+        EXPECT_EQ!((true, true, 1usize, 0usize, true), got);
     }
 );

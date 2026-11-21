@@ -6115,29 +6115,53 @@ tor.amount_done_bins(tabs);
 //|
 //| void tr_torrentStart(tr_torrent* tor)
 //| {
-pub fn tr_torrentStart(tor: &mut tr_torrent) {
+// [deviation: torrent.557] RW-19b S7d: the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`, the tr_torrentStop form): on the session thread start_in_session_thread runs inline and its recheck may remove (free) the torrent through a completeness callback (BUG-86), and `start_by_id` writes the torrent through the session table, so no `&mut tr_torrent` parameter may be protected across it. A block-local `tr_isTorrent` over `tr_isTorrent_ptr` keeps the logged `tr_isTorrent(tor)` text.
+/// # Safety
+/// `tor` must be null or a live torrent with no reference to it live; the torrent may be freed before this returns.
+// SAFETY: the caller upholds the `# Safety` contract above
+pub unsafe fn tr_torrentStart(tor: *mut tr_torrent) {
+    fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+        tr_isTorrent_ptr(tor)
+    }
 //|     tr_return_if_fail(tr_isTorrent(tor));
 tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->start_when_stable_ = true;
-tor.start_when_stable_ = true;
+// SAFETY: tor is live (tr_isTorrent above) and unreferenced (contract); the reborrows end with the block, before
+// start_by_id writes the torrent through the session table (and may free it)
+let (session, id) = unsafe {
+(*tor).start_when_stable_ = true;
+((*tor).session, (*tor).id())
+};
 //|     tor->start(false /*bypass_queue*/, {});
 // [deviation: torrent.557] RW-19b S7a: `start` by id
-tr_torrent::start_by_id(tor.session, tor.id(), false, None);
+tr_torrent::start_by_id(session, id, false, None);
 //| }
 }
 //|
 //| void tr_torrentStartNow(tr_torrent* tor)
 //| {
-pub fn tr_torrentStartNow(tor: &mut tr_torrent) {
+// [deviation: torrent.557] RW-19b S7d: the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`, the tr_torrentStop form): on the session thread start_in_session_thread runs inline and its recheck may remove (free) the torrent through a completeness callback (BUG-86), and `start_by_id` writes the torrent through the session table, so no `&mut tr_torrent` parameter may be protected across it. A block-local `tr_isTorrent` over `tr_isTorrent_ptr` keeps the logged `tr_isTorrent(tor)` text.
+/// # Safety
+/// `tor` must be null or a live torrent with no reference to it live; the torrent may be freed before this returns.
+// SAFETY: the caller upholds the `# Safety` contract above
+pub unsafe fn tr_torrentStartNow(tor: *mut tr_torrent) {
+    fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+        tr_isTorrent_ptr(tor)
+    }
 //|     tr_return_if_fail(tr_isTorrent(tor));
 tr_return_if_fail!(tr_isTorrent(tor));
 //|
 //|     tor->start_when_stable_ = true;
-tor.start_when_stable_ = true;
+// SAFETY: tor is live (tr_isTorrent above) and unreferenced (contract); the reborrows end with the block, before
+// start_by_id writes the torrent through the session table (and may free it)
+let (session, id) = unsafe {
+(*tor).start_when_stable_ = true;
+((*tor).session, (*tor).id())
+};
 //|     tor->start(true /*bypass_queue*/, {});
 // [deviation: torrent.557] RW-19b S7a: `start` by id
-tr_torrent::start_by_id(tor.session, tor.id(), true, None);
+tr_torrent::start_by_id(session, id, true, None);
 //| }
 }
 //|

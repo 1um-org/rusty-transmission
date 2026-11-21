@@ -932,7 +932,7 @@ fn rw19_stop_on_session_thread_is_inline() {
     let tor = rw19_torrent(&fx, b"rw19-g4");
     let t = tor as usize;
     // SAFETY: tor is the live torrent; the test thread is its only user here
-    crate::torrent::tr_torrentStart(unsafe { &mut *tor });
+    unsafe { crate::torrent::tr_torrentStart(tor) };
     let session = fx.session as usize;
     let running = move || {
         // SAFETY: t is the live torrent; read on the session thread
@@ -2244,7 +2244,7 @@ fn rw19b_start_on_session_thread_is_inline() {
     let got = rw19_on_session(fx.session, move || unsafe {
         let t = t as *mut tr_torrent;
         let before = (*t).date_started_;
-        crate::torrent::tr_torrentStart(&mut *t);
+        crate::torrent::tr_torrentStart(t);
         (before == 0, (*t).date_started_ != 0)
     });
     assert_eq!(got, Some((true, true)), "started on return");
@@ -2287,7 +2287,7 @@ fn rw19b_start_completeness_callback_removes_torrent() {
             Some(rw19b_g24k_completeness),
             std::ptr::null_mut(),
         );
-        crate::torrent::tr_torrentStart(&mut *t);
+        crate::torrent::tr_torrentStart(t);
         tr_sessionSetCompletenessCallback(&mut *s, None, std::ptr::null_mut());
         (
             RW19B_G24K_HITS.load(Ordering::SeqCst),
@@ -2323,7 +2323,7 @@ fn rw19b_complete_verify_breaks_head() {
     // SAFETY: the live session and torrent, on the session thread; every reborrow ends with its statement
     let got = rw19_on_session(fx.session, move || unsafe {
         let (s, t) = (session as *mut tr_session, t as *mut tr_torrent);
-        crate::torrent::tr_torrentStart(&mut *t);
+        crate::torrent::tr_torrentStart(t);
         let running = (*t).is_running();
         tr_sessionSetCompleteVerifyEnabled(&mut *s, true);
         tr_sessionSetCompletenessCallback(
@@ -2588,6 +2588,67 @@ fn rw19b_remove_marks_deleting_before_inline_free() {
         got,
         Some((true, false, true)),
         "resume file written, removed by the free, torrent gone"
+    );
+    rw19_stop(fx, saved);
+}
+
+// --- RW-19b S7d golden (design RW-19b-S7-design.md r3 sec. 5: G24e). Appended (D-697: no line above changed). Same rules
+// as the S7a-S7c goldens: one session-thread closure (one `unsafe` block), snapshot returned, asserts on the test thread;
+// the queue settings live in the test's own fixture session (closed by `rw19_stop`); the ctor is freed; the second
+// torrent is removed in the closure (it is never handed to the teardown, and it is gone before any announce could run).
+
+// G24e: with the download queue on and its one slot held by a started leech A, tr_torrentStart of a second leech B queues
+// it (TR_STATUS_DOWNLOAD_WAIT, `date_started_` still 0), and tr_torrentStartNow(B) bypasses the full queue and starts it
+// inline (`date_started_` set only in start_in_session_thread). B is the ubuntu asset metainfo (another info hash, no
+// local data, paused). Snapshot (queued and not started after Start, started after StartNow) = (true, true).
+// Kills: M24e (tr_torrentStartNow passes `bypass_queue = false`): (true, false).
+#[test]
+fn rw19b_start_now_bypasses_full_queue_inline() {
+    let (fx, _g, saved) = rw19_start("rw19b-g24e");
+    let a = rw19b_s7_torrent(&fx, "rw19b-g24e", true);
+    let path = format!(
+        "{}/ubuntu-20.04.4-desktop-amd64.iso.torrent",
+        crate::shim::gtest::LIBTRANSMISSION_TEST_ASSETS_DIR
+    );
+    let mut ctor = crate::torrent_ctor::tr_ctorNew(sess(&fx));
+    assert!(
+        ctor.set_metainfo_from_file(path.as_bytes(), None),
+        "asset metainfo rejected"
+    );
+    crate::torrent_ctor::tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+    let b: *mut tr_torrent = crate::torrent::tr_torrentNew(Some(&mut ctor), None);
+    crate::torrent_ctor::tr_ctorFree(ctor);
+    assert!(!b.is_null(), "second torrent not created");
+    let (ta, tb, session) = (a as usize, b as usize, fx.session as usize);
+    let stopped = rw19_poll(|| {
+        rw19_on_session(session as *mut tr_session, move || {
+            torr(tb as *const tr_torrent).activity() == TR_STATUS_STOPPED
+        }) == Some(true)
+    });
+    assert!(stopped, "the second torrent did not settle stopped");
+    // SAFETY: the live session and torrents, on the session thread; every reborrow ends with its statement; B is only
+    // removed at the end and not touched after that
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, a, b) = (
+            session as *mut tr_session,
+            ta as *mut tr_torrent,
+            tb as *mut tr_torrent,
+        );
+        tr_sessionSetQueueEnabled(&mut *s, TR_DOWN, true);
+        tr_sessionSetQueueSize(&mut *s, TR_DOWN, 1);
+        crate::torrent::tr_torrentStart(a);
+        let a_downloading = (*a).activity() == TR_STATUS_DOWNLOAD;
+        crate::torrent::tr_torrentStart(b);
+        let queued = (*b).activity() == TR_STATUS_DOWNLOAD_WAIT && (*b).date_started_ == 0;
+        crate::torrent::tr_torrentStartNow(b);
+        let started = (*b).date_started_ != 0;
+        crate::torrent::tr_torrentRemove(b, false, None, std::ptr::null_mut());
+        (a_downloading, queued, started)
+    });
+    assert_eq!(
+        got,
+        Some((true, true, true)),
+        "slot held by A; B queued by Start; started by StartNow"
     );
     rw19_stop(fx, saved);
 }

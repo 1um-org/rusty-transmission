@@ -1177,3 +1177,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - severity: moderate
 - translated-as: fixed in port (BUG-88, A95, DEV inout.014): the found-branch sets the same "Couldn't get '{path}': {error} ({error_code})" error as the create branch, so tr_ioWrite returns nonzero and tr_ioWrite_failed gives the torrent its local error. The same branch serves the read path: tr_ioRead and Cache::read return the open errno instead of 0 with the buffer unfilled (no local error, torrent not stopped), tr_ioTestPiece fails instead of hashing a stale buffer (an all-zero piece no longer passes without readable data), and a peer request gets a reject or no reply instead of stale or zero data; same direction as DEV inout.007. Test `tests::bug88_regress::Bug88Test_write_to_existing_unopenable_path_reports_error`.
 - status: fixed in port (BUG-88, A95)
+
+## UB-rpcimpl-start-001
+- upstream: libtransmission/rpcimpl.cc:357-358 (torrentStart), :376-377 (torrentStartNow); libtransmission/session.cc:723-729 (tr_session::on_queue_timer)
+- rust: crates/libtransmission/src/rpcimpl.rs (start_torrents, DEV rpcimpl.510), crates/libtransmission/src/session.rs (on_queue_timer, DEV session.614); tests tests::bug86_regress bug92_*
+- kind: memory
+- what: on the session thread tr_torrentStart / tr_torrentStartNow run start_in_session_thread inline (run_in_session_thread, session-thread.cc:214-222); its recheck_completeness runs the completeness callback, which may call tr_torrentRemove and free the torrent at once. torrentStart and torrentStartNow then pass the same pointer to rpcNotify(TR_RPC_TORRENT_STARTED, tor), and on_queue_timer passes it to queue_start_callback_(this, tor, ..) and keeps iterating raw candidate pointers that an earlier candidate's callback may have freed.
+- why-bug: use after free in the client's callback (any client that reads the notified torrent) and in the later turns of the queue loop.
+- translated-as: fixed in port (BUG-92, A95 RW-19b S7d): the torrent is looked up by id after the start (rpcimpl `find_live_torrent`, on_queue_timer `torrents_.get(id)` before and after each start); a torrent that is gone gets no STARTED notify and no queue-start callback. Differs from upstream only in the UB case.
+- status: fixed in port (BUG-92, A95)

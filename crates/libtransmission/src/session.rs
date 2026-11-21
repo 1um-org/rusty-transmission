@@ -5168,10 +5168,26 @@ impl tr_session {
 //|
 //|         for (auto* tor : get_next_queued_torrents(torrents(), dir, n_wanted))
 //|         {
-            // SAFETY: as above; the `&mut tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends when the candidate vector is built
-            for tor in queue_helpers::get_next_queued_torrents(unsafe { &mut (*this).torrents_ }, dir, n_wanted).iter().copied() {
+            // [deviation: session.614] BUG-92: the candidates are kept as ids; each is looked up in the table before its start and
+            // again after it (a start may free the torrent), and a torrent that is gone gets no start and no callback
+            // SAFETY: as above; the `&mut tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends when the
+            // candidate vector is built; each candidate is a live table pointer, read for its id only
+            let ids = unsafe { queue_helpers::get_next_queued_torrents(&mut (*this).torrents_, dir, n_wanted).iter().map(|&t| (*t).id()).collect::<Vec<_>>() };
+            for id in ids {
 //|             tr_torrentStartNow(tor);
-                tr_torrentStartNow(torrent_from_ptr_mut(tor));
+                // SAFETY: as above; the table pointer is live (looked up on the session thread) and unreferenced; the start
+                // may free it (a completeness callback, BUG-86), so it is looked up again after the start
+                let tor = unsafe {
+                    let t = (*this).torrents_.get(id);
+                    if t.is_null() {
+                        continue;
+                    }
+                    tr_torrentStartNow(t);
+                    (*this).torrents_.get(id)
+                };
+                if tor.is_null() {
+                    continue;
+                }
 //|
 //|             if (queue_start_callback_ != nullptr)
 //|             {

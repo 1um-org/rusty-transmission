@@ -390,7 +390,8 @@ TEST_F!(SessionTest, rw27_start_stop_verify_trace, |this| {
     );
     rec(&lines, "-- start".to_string());
     on_session(session, move || {
-        tr_torrentStart(torr_mut(p as *mut tr_torrent))
+        // SAFETY: p is the live fixture torrent with no reference to it live (the fn's contract)
+        unsafe { tr_torrentStart(p as *mut tr_torrent) }
     });
     on_session(session, || ());
     rec(
@@ -422,7 +423,8 @@ TEST_F!(SessionTest, rw27_start_stop_verify_trace, |this| {
     rec(&lines, "-- verify again, then start".to_string());
     this.blockingTorrentVerify(tor);
     on_session(session, move || {
-        tr_torrentStart(torr_mut(p as *mut tr_torrent))
+        // SAFETY: p is the live fixture torrent with no reference to it live (the fn's contract)
+        unsafe { tr_torrentStart(p as *mut tr_torrent) }
     });
     on_session(session, || ());
     rec(&lines, "-- remove".to_string());
@@ -508,7 +510,8 @@ TEST_F!(SessionTest, rw27_seed_ratio_limit_trace, |this| {
     let sa = session as usize;
     let id = torr(tor).id();
     on_session(session, move || {
-        tr_torrentStart(torr_mut(p as *mut tr_torrent))
+        // SAFETY: p is the live fixture torrent with no reference to it live (the fn's contract)
+        unsafe { tr_torrentStart(p as *mut tr_torrent) }
     });
     on_session(session, || ());
     on_session(session, move || {

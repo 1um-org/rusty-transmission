@@ -1,0 +1,167 @@
+A95 RW-19b S7d mutation and ASan kill log (coder 95-S7d). Linux dev container (scripts/dev.sh). Base cc9e0b7c (tip) + the new tests; stage = this commit.
+Mutations applied by target/s7scratch/mut7d.py (exact text); tip runs restored with `git checkout -- torrent.rs`, stage runs from the saved stage copy (cmp equal).
+====================================================================================================
+M24e tip: tr_torrentStartNow passes bypass_queue = false (cargo test -- rw19b_start_now); rc=101
+--- applied text:
+diff --git a/crates/libtransmission/src/torrent.rs b/crates/libtransmission/src/torrent.rs
+index 02d89c7c..b579d766 100644
+--- a/crates/libtransmission/src/torrent.rs
++++ b/crates/libtransmission/src/torrent.rs
+@@ -6137,7 +6137,7 @@ tr_return_if_fail!(tr_isTorrent(tor));
+ tor.start_when_stable_ = true;
+ //|     tor->start(true /*bypass_queue*/, {});
+ // [deviation: torrent.557] RW-19b S7a: `start` by id
+-tr_torrent::start_by_id(tor.session, tor.id(), true, None);
++tr_torrent::start_by_id(tor.session, tor.id(), false, None); // M24e
+ //| }
+ }
+ //|
+--- result lines:
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... FAILED
+assertion `left == right` failed: slot held by A; B queued by Start; started by StartNow
+  left: Some((true, true, false))
+ right: Some((true, true, true))
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1930 filtered out; finished in 0.08s
+====================================================================================================
+M24e stage: tr_torrentStartNow passes bypass_queue = false (cargo test -- rw19b_start_now); rc=101
+--- applied text:
+6164c6164
+< tr_torrent::start_by_id(session, id, true, None);
+---
+> tr_torrent::start_by_id(session, id, false, None); // M24e
+--- result lines:
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... FAILED
+assertion `left == right` failed: slot held by A; B queued by Start; started by StartNow
+  left: Some((true, true, false))
+ right: Some((true, true, true))
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1930 filtered out; finished in 0.09s
+====================================================================================================
+B92b tip (no fix), container ASan (scripts/asan.sh flags, asan1.sh bug92): heap-use-after-free in the queue-start callback
+--- result lines:
+test tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback ... =================================================================
+==282==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbf981e0f0c at pc 0xaaaadd106044 bp 0xfbff94ecc690 sp 0xfbff94ecc688
+READ of size 4 at 0xfdbf981e0f0c thread T2
+    #2 0xaaaadced9c14 in libtransmission::tests::bug86_regress::b92b_queue_start /w/crates/libtransmission/src/tests/bug86_regress.rs:762:17
+    #3 0xaaaadcdae524 in <libtransmission::session::tr_session>::on_queue_timer /w/crates/libtransmission/src/session.rs:5174:21
+    #4 0xaaaaddcc7b4c in libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:860:13
+    #5 0xaaaaddcc43dc in libtransmission::tests::bug86_regress::on_session::<(bool, bool, usize, usize, bool), libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}::{closure#0}>::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:34:33
+    #6 0xaaaadebc48d8 in <() as libtransmission::session_thread::tr_session_thread__Args<libtransmission::tests::bug86_regress::on_session<(bool, bool, usize, usize, bool), libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}::{closure#0}>::{closure#0}>>::apply /w/crates/libtransmission/src/session_thread.rs:122:9
+    #7 0xaaaadcb7d3c8 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::tests::bug86_regress::on_session<(bool, bool, usize, usize, bool), libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}::{closure#0}>::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1960:87
+    #8 0xaaaaddd4e11c in <<libtransmission::session::tr_session>::run_in_session_thread<libtransmission::tests::bug86_regress::on_session<(bool, bool, usize, usize, bool), libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}::{closure#0}>::{closure#0}, ()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/l
+freed by thread T2 here:
+    #19 0xaaaadcb74ff8 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::torrent::run_for_torrent_with<libtransmission::torrent::tr_torrentRemove::{closure#0}, libtransmission::torrent::tr_torrentRemove::{closure#1}>::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1960:87
+    #24 0xaaaadcb3f430 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::torrent::run_for_torrent_with<libtransmission::torrent::tr_torrentRemove::{closure#0}, libtransmission::torrent::tr_torrentRemove::{closure#1}>::{closure#0}, ()> /w/crates/libtransmission/src/session.rs:1960:66
+    #27 0xaaaadced9668 in libtransmission::tests::bug86_regress::remove_now /w/crates/libtransmission/src/tests/bug86_regress.rs:91:14
+    #28 0xaaaadced9cac in libtransmission::tests::bug86_regress::b92b_completeness /w/crates/libtransmission/src/tests/bug86_regress.rs:774:5
+    #29 0xaaaadcda6a30 in <libtransmission::session::tr_session>::onTorrentCompletenessChanged /w/crates/libtransmission/src/session.rs:2622:9
+previously allocated by thread T1 here:
+    #17 0xaaaaddcd3d84 in libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:821:24
+    #18 0xaaaadd5e91d0 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{closure#0}, libtransmission::tests::bug86_regress::Bug86Test_bug92_qu
+    #19 0xaaaaddee0e80 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{closure#0}, libtransmission
+    #20 0xaaaadef19f20 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{cl
+    #22 0xaaaaddad6114 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure
+    #23 0xaaaaddad6114 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{c
+    #24 0xaaaadd55d424 in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{closure#0}, libtransmission::
+    #25 0xaaaadd3ee388 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{closure#0}, libtransmission::tests::bug86_regress::Bug86Test_bug92_qu
+    #26 0xaaaadd37fa60 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:758:5
+    #27 0xaaaadcedceb0 in libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback /w/crates/libtransmission/src/shim/gtest.rs:791:17
+    #28 0xaaaaddccab8c in libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:790:38
+    #29 0xaaaadde7c7ec in <libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #8 0xaaaadcdbe22c in <libtransmission::session::tr_session>::new /w/crates/libtransmission/src/session.rs:8305:30
+    #9 0xaaaadcdc7010 in libtransmission::session::tr_sessionInit /w/crates/libtransmission/src/session.rs:4904:33
+    #13 0xaaaadd5e91bc in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{closure#0}, libtransmission::tests::bug86_regress::Bug86Test_bug92_qu
+    #14 0xaaaaddee0e64 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{closure#0}, libtransmission
+    #15 0xaaaadef19ed0 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{cl
+    #17 0xaaaaddad5f54 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure
+    #18 0xaaaaddad5f54 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{c
+    #19 0xaaaadd55d410 in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{closure#0}, libtransmission::
+    #20 0xaaaadd3ee28c in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}>::{closure#0}, libtransmission::tests::bug86_regress::Bug86Test_bug92_qu
+    #21 0xaaaadd37fa60 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:758:5
+    #22 0xaaaadcedceb0 in libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback /w/crates/libtransmission/src/shim/gtest.rs:791:17
+    #23 0xaaaaddccab8c in libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:790:38
+    #24 0xaaaadde7c7ec in <libtransmission::tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+SUMMARY: AddressSanitizer: heap-use-after-free /w/crates/libtransmission/src/torrent.rs:1439:9 in <libtransmission::torrent::tr_torrent>::id
+rc=1
+====================================================================================================
+B92a tip (no fix), container ASan (asan1.sh bug92_rpc): heap-use-after-free in the STARTED rpc callback
+--- result lines:
+test tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify ... =================================================================
+==17==ERROR: AddressSanitizer: heap-use-after-free on address 0xfdbfaede0f0c at pc 0xaaaac2406044 bp 0xfbffabacbe50 sp 0xfbffabacbe48
+READ of size 4 at 0xfdbfaede0f0c thread T2
+    #2 0xaaaac21dcc20 in libtransmission::tests::bug86_regress::b92a_rpc /w/crates/libtransmission/src/tests/bug86_regress.rs:743:17
+    #3 0xaaaac20a97c4 in <libtransmission::session::tr_session>::rpcNotify /w/crates/libtransmission/src/session.rs:2969:8
+    #4 0xaaaac2be8a8c in libtransmission::rpcimpl::start_torrents /w/crates/libtransmission/src/rpcimpl.rs:433:22
+    #5 0xaaaac2be74d4 in libtransmission::rpcimpl::torrentStart /w/crates/libtransmission/src/rpcimpl.rs:439:5
+    #6 0xaaaac2bf3eac in libtransmission::rpcimpl::tr_rpc_request_exec_impl /w/crates/libtransmission/src/rpcimpl.rs:2309:26
+    #7 0xaaaac2bef0c0 in libtransmission::rpcimpl::tr_rpc_request_exec /w/crates/libtransmission/src/rpcimpl.rs:2352:1
+    #8 0xaaaac2bf0e30 in libtransmission::rpcimpl::tr_rpc_request_exec__2 /w/crates/libtransmission/src/rpcimpl.rs:2361:1
+    #9 0xaaaac2fc8474 in libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:799:13
+    #10 0xaaaac2fc46f8 in libtransmission::tests::bug86_regress::on_session::<(usize, usize, bool), libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}::{closure#0}>::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:34:33
+    #11 0xaaaac3ec4a84 in <() as libtransmission::session_thread::tr_session_thread__Args<libtransmission::tests::bug86_regress::on_session<(usize, usize, bool), libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}::{closure#0}>::{closure#0}>>::apply /w/crates/libtransmission/src/session_thread.rs:122:9
+    #12 0xaaaac1e7d574 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::tests::bug86_regress::on_session<(usize, usize, bool), libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}::{closure#0}>::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1960:87
+    #13 0xaaaac304e138 in <<libtransmission::session::tr_session>::run_in_session_thread<libtransmission::tests::bug86_regress::on_session<(usize, usize, bool), libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}::{closure#0}>::{closure#0}, ()>::{closure#0} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0} /usr/local/ru
+freed by thread T2 here:
+    #19 0xaaaac1e74ff8 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::torrent::run_for_torrent_with<libtransmission::torrent::tr_torrentRemove::{closure#0}, libtransmission::torrent::tr_torrentRemove::{closure#1}>::{closure#0}, ()>::{closure#0} /w/crates/libtransmission/src/session.rs:1960:87
+    #24 0xaaaac1e3f430 in <libtransmission::session::tr_session>::run_in_session_thread::<libtransmission::torrent::run_for_torrent_with<libtransmission::torrent::tr_torrentRemove::{closure#0}, libtransmission::torrent::tr_torrentRemove::{closure#1}>::{closure#0}, ()> /w/crates/libtransmission/src/session.rs:1960:66
+    #27 0xaaaac21d9668 in libtransmission::tests::bug86_regress::remove_now /w/crates/libtransmission/src/tests/bug86_regress.rs:91:14
+    #28 0xaaaac21d9c70 in libtransmission::tests::bug86_regress::b92a_completeness /w/crates/libtransmission/src/tests/bug86_regress.rs:756:5
+    #29 0xaaaac20a6a30 in <libtransmission::session::tr_session>::onTorrentCompletenessChanged /w/crates/libtransmission/src/session.rs:2622:9
+previously allocated by thread T1 here:
+    #17 0xaaaac2fd6630 in libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0} /w/crates/libtransmission/src/tests/bug86_regress.rs:784:24
+    #18 0xaaaac28ea5a0 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>::{closure#0}, libtransmission::tests::bug86_regress::Bug86Test_bug9
+    #19 0xaaaac31e17b0 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>::{closure#0}, libtransmis
+    #20 0xaaaac421b220 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify:
+    #22 0xaaaac2dd9ad4 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{clo
+    #23 0xaaaac2dd9ad4 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>
+    #24 0xaaaac285dcc4 in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>::{closure#0}, libtransmissi
+    #25 0xaaaac26f04f8 in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>::{closure#0}, libtransmission::tests::bug86_regress::Bug86Test_bug9
+    #26 0xaaaac267fab0 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:758:5
+    #27 0xaaaac21dcf80 in libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify /w/crates/libtransmission/src/shim/gtest.rs:791:17
+    #28 0xaaaac2fcac2c in libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:790:38
+    #29 0xaaaac317c87c in <libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+    #8 0xaaaac20be22c in <libtransmission::session::tr_session>::new /w/crates/libtransmission/src/session.rs:8305:30
+    #9 0xaaaac20c7010 in libtransmission::session::tr_sessionInit /w/crates/libtransmission/src/session.rs:4904:33
+    #13 0xaaaac28ea58c in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>::{closure#0}, libtransmission::tests::bug86_regress::Bug86Test_bug9
+    #14 0xaaaac31e1794 in <core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>::{closure#0}, libtransmis
+    #15 0xaaaac421b1d0 in std::panicking::catch_unwind::do_call::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify:
+    #17 0xaaaac2dd9914 in std::panicking::catch_unwind::<(), core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{clo
+    #18 0xaaaac2dd9914 in std::panic::catch_unwind::<core::panic::unwind_safe::AssertUnwindSafe<libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>
+    #19 0xaaaac285dcb0 in libtransmission::shim::gtest::catch::<(), libtransmission::shim::gtest::run_fixture<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>::{closure#0}, libtransmissi
+    #20 0xaaaac26f03fc in libtransmission::shim::gtest::run_fixture::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::shim::gtest::run_test_f<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}>::{closure#0}, libtransmission::tests::bug86_regress::Bug86Test_bug9
+    #21 0xaaaac267fab0 in libtransmission::shim::gtest::run_test_f::<libtransmission::tests::test_fixtures::SessionTest, libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0}> /w/crates/libtransmission/src/shim/gtest.rs:758:5
+    #22 0xaaaac21dcf80 in libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify /w/crates/libtransmission/src/shim/gtest.rs:791:17
+    #23 0xaaaac2fcac2c in libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0} /w/crates/libtransmission/src/shim/gtest.rs:790:38
+    #24 0xaaaac317c87c in <libtransmission::tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify::{closure#0} as core::ops::function::FnOnce<()>>::call_once /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5
+SUMMARY: AddressSanitizer: heap-use-after-free /w/crates/libtransmission/src/torrent.rs:1439:9 in <libtransmission::torrent::tr_torrent>::id
+rc=1
+====================================================================================================
+Tip, no ASan (cargo test -- rw19b_start_now bug92): G24e ok; B92a/B92b fail (callback got the freed torrent)
+--- result lines:
+test tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback ... FAILED
+test tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify ... FAILED
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... ok
+Expected: ((true, true, 1usize, 0usize, true)) == (got), actual: (true, true, 1, 0, true) vs (true, true, 1, 1, true)
+Expected: ((0usize, 1usize, true)) == (got), actual: (0, 1, true) vs (1, 1, true)
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 3.34s
+====================================================================================================
+Stage, container ASan (asan1.sh bug92 rw19b_start_now): 3 ok, no ASan error; LeakSanitizer only for the 6 gtest::begin allocations (harness class, gtest.rs:640-642, as S7a/S7b)
+--- result lines:
+test tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback ... ok
+test tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify ... ok
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... ok
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1928 filtered out; finished in 2.71s
+==282==ERROR: LeakSanitizer: detected memory leaks
+    #13 0xaaaac7fad400 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:640:45
+    #13 0xaaaac7fad400 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:640:45
+    #19 0xaaaac7fad378 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:642:15
+    #19 0xaaaac7fad378 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:642:15
+    #19 0xaaaac7fad334 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:641:16
+    #19 0xaaaac7fad334 in libtransmission::shim::gtest::begin /w/crates/libtransmission/src/shim/gtest.rs:641:16
+SUMMARY: AddressSanitizer: 190 byte(s) leaked in 6 allocation(s).
+rc=1
+====================================================================================================
+Stage, container ASan, G24e alone (asan1.sh rw19b_start_now): clean
+--- result lines:
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1930 filtered out; finished in 0.97s
+rc=0

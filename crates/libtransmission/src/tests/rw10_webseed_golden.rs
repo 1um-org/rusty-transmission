@@ -190,7 +190,8 @@ fn start_webseed(
     let url = format!("http://127.0.0.1:{}/", srv.port).into_bytes();
     on_session(session, move || {
         let tor = tor_addr as *mut tr_torrent;
-        tr_torrentStart(torr_mut(tor));
+        // SAFETY: tor is the live fixture torrent with no reference to it live (the fn's contract)
+        unsafe { tr_torrentStart(tor) };
         let mut ws = tr_webseed::create(tor, &url, Some(record), id as *mut c_void).unwrap();
         let spans: Vec<tr_block_span_t> = spans
             .iter()
@@ -413,7 +414,8 @@ TEST_F!(
         let _ws_guard = WsGuard(session);
         let events_inside = on_session(session, move || {
             let tor = tor_addr as *mut tr_torrent;
-            tr_torrentStart(torr_mut(tor));
+            // SAFETY: tor is the live fixture torrent with no reference to it live (the fn's contract)
+            unsafe { tr_torrentStart(tor) };
             let mut ws =
                 tr_webseed::create(tor, b"not a url", Some(record), id as *mut c_void).unwrap();
             let spans = [tr_block_span_t { begin: 0, end: 2 }];

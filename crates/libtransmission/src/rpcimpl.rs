@@ -415,8 +415,9 @@ fn queueMoveDown(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResu
 fn queueMoveBottom(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
     queue_move(session, args_in, tr_torrentsQueueMoveBottom)
 }
-// RS-06a: torrent-start and torrent-start-now differ only in the start function.
-fn start_torrents(session: *mut tr_session, args_in: &tr_variant__Map, start_fn: fn(&mut tr_torrent)) -> RpcResult {
+// RS-06a: torrent-start and torrent-start-now differ only in the start function (RW-19b S7d: `start_now` picks it; both
+// entries are `unsafe fn(*mut tr_torrent)`, so no fn pointer).
+fn start_torrents(session: *mut tr_session, args_in: &tr_variant__Map, start_now: bool) -> RpcResult {
     let mut torrents = getTorrents(session, args_in);
     torrents.sort_unstable_by(|a, b| {
         if tr_torrent::CompareQueuePosition.operator_call(*a, *b) { std::cmp::Ordering::Less }
@@ -428,7 +429,19 @@ fn start_torrents(session: *mut tr_session, args_in: &tr_variant__Map, start_fn:
             continue;
         };
         if !torrent_ref(tor).is_running() {
-            start_fn(torrent_mut(tor));
+            // SAFETY: tor was just found live by id on this (session) thread and no reference to it is live; the start may
+            // free it (a completeness callback, BUG-86), so it is only looked up again by id below
+            unsafe {
+                if start_now {
+                    tr_torrentStartNow(tor)
+                } else {
+                    tr_torrentStart(tor)
+                }
+            };
+            // [deviation: rpcimpl.510] BUG-92: the start may have freed the torrent: look it up again, no STARTED notify when it is gone
+            let Some(tor) = find_live_torrent(session, id) else {
+                continue;
+            };
             // SAFETY: session is the live session of this call; rpcNotify takes the raw receiver (no `&mut tr_session` is live across it)
             unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_STARTED, tor) };
         }
@@ -436,10 +449,10 @@ fn start_torrents(session: *mut tr_session, args_in: &tr_variant__Map, start_fn:
     Ok(tr_variant__Map::new())
 }
 fn torrentStart(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
-    start_torrents(session, args_in, tr_torrentStart)
+    start_torrents(session, args_in, false)
 }
 fn torrentStartNow(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
-    start_torrents(session, args_in, tr_torrentStartNow)
+    start_torrents(session, args_in, true)
 }
 fn torrentStop(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
     for id in getTorrentIds(session, args_in) {

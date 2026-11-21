@@ -91,7 +91,8 @@ fn small_torrent(this: &mut SessionTest, name: &[u8]) -> *mut tr_torrent {
 }
 
 fn start(this: &mut SessionTest, tor: *mut tr_torrent) {
-    tr_torrentStart(torr_mut(tor));
+    // SAFETY: tor is the live fixture torrent with no reference to it live (the fn's contract)
+    unsafe { tr_torrentStart(tor) };
     let addr = tor as usize;
     let session = this.session_ as usize;
     let running = move || {
