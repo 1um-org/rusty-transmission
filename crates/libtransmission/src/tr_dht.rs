@@ -236,7 +236,6 @@ pub trait tr_dht__API {
 // [no-equivalent: field; see struct tr_dht__Mediator below]
 //|     };
 // [gap: API held by value in Mediator; the default instance has no concrete Rust type]
-#[repr(C)]
 pub struct tr_dht__Mediator {
     api_: Box<dyn tr_dht__API>,
 }
@@ -489,19 +488,22 @@ pub type tr_dht_impl__Id = [u8; 20];
 //|     enum class SwarmStatus : uint8_t
 //|     {
 //|         Stopped,
-impl tr_dht_impl__SwarmStatus { pub const Stopped: tr_dht_impl__SwarmStatus = tr_dht_impl__SwarmStatus(0); }
 //|         Broken,
-impl tr_dht_impl__SwarmStatus { pub const Broken: tr_dht_impl__SwarmStatus = tr_dht_impl__SwarmStatus(tr_dht_impl__SwarmStatus::Stopped.0 + 1); }
 //|         Poor,
-impl tr_dht_impl__SwarmStatus { pub const Poor: tr_dht_impl__SwarmStatus = tr_dht_impl__SwarmStatus(tr_dht_impl__SwarmStatus::Broken.0 + 1); }
 //|         Firewalled,
-impl tr_dht_impl__SwarmStatus { pub const Firewalled: tr_dht_impl__SwarmStatus = tr_dht_impl__SwarmStatus(tr_dht_impl__SwarmStatus::Poor.0 + 1); }
 //|         Good
-impl tr_dht_impl__SwarmStatus { pub const Good: tr_dht_impl__SwarmStatus = tr_dht_impl__SwarmStatus(tr_dht_impl__SwarmStatus::Firewalled.0 + 1); }
 //|     };
-#[repr(transparent)]
+// [deviation: tr_dht.032] the enum class is a Rust enum (variants in declaration order, derived Ord), not a u8 newtype with associated consts
+#[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct tr_dht_impl__SwarmStatus(pub u8);
+pub enum tr_dht_impl__SwarmStatus {
+    #[default]
+    Stopped,
+    Broken,
+    Poor,
+    Firewalled,
+    Good,
+}
 //|
 //| public:
 // [no-equivalent: access specifier]
@@ -1005,7 +1007,7 @@ impl tr_dht_impl {
 //|         static constexpr auto IsBadPex = [](tr_pex const& candidate)
 //|         {
         // [gap: static constexpr closure; a closure cannot be const-evaluated here, so it is a plain let]
-        let IsBadPex = |candidate: &tr_pex| -> bool {
+        let is_bad_pex = |candidate: &tr_pex| -> bool {
 //|             // paper over a bug in some DHT implementation that gives port 1.
 //|             // Xref: https://github.com/transmission/transmission/issues/527
 //|             return candidate.socket_address.port_ == tr_port::from_host(1);
@@ -1014,7 +1016,7 @@ impl tr_dht_impl {
         };
 //|
 //|         pex.erase(std::remove_if(std::begin(pex), std::end(pex), IsBadPex), std::end(pex));
-        pex.retain(|e| !IsBadPex(e));
+        pex.retain(|e| !is_bad_pex(e));
 //|         return std::move(pex);
         return pex;
 //|     }
@@ -1081,7 +1083,6 @@ impl tr_dht_impl {
         // [deviation: tr_dht.009]
         const CompactAddrLen: usize = tr_address::CompactAddrBytes[TR_AF_INET.0 as usize] as usize;
 //|         static auto constexpr CompactLen = tr_socket_address::CompactSockAddrBytes[TR_AF_INET];
-        const CompactLen: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize;
 //|         static auto constexpr Compact6AddrLen = tr_address::CompactAddrBytes[TR_AF_INET6];
         const Compact6AddrLen: usize = tr_address::CompactAddrBytes[TR_AF_INET6.0 as usize] as usize;
 //|         static auto constexpr Compact6Len = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6];
@@ -1201,7 +1202,6 @@ impl tr_dht_impl {
         }
 //|
 //|         static auto constexpr CompactLen = tr_socket_address::CompactSockAddrBytes[TR_AF_INET];
-        const CompactLen: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize;
 //|         static auto constexpr Compact6Len = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6];
         const Compact6Len: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET6.0 as usize] as usize;
 //|         static auto constexpr IdTtl = time_t{ 30 * 24 * 60 * 60 }; // 30 days
@@ -1297,6 +1297,29 @@ impl tr_dht_impl {
 }
 //|
 //|     ///
+// [deviation: tr_dht.033] the port word of a bootstrap line as libstdc++ unsigned extraction reads it: optional sign, then the digit prefix;
+// no digits is None; an overflowing port is None (the node is skipped with a warning, UB-tr_dht-002); a minus sign negates modulo 2^16
+pub(crate) fn parse_port(w: &[u8]) -> Option<u16> {
+    let (neg, digits) = match w.first() {
+        Some(b'-') => (true, &w[1..]),
+        Some(b'+') => (false, &w[1..]),
+        _ => (false, w),
+    };
+    let n_digits = digits.iter().take_while(|c| c.is_ascii_digit()).count();
+    if n_digits == 0 {
+        return None;
+    }
+    let mut v: u32 = 0;
+    for c in &digits[..n_digits] {
+        v = v * 10 + (*c - b'0') as u32;
+        if v > u16::MAX as u32 {
+            return None;
+        }
+    }
+    Some(if neg { (v as u16).wrapping_neg() } else { v as u16 })
+}
+// [deviation: tr_dht.034] the IPv4 compact length, shared by the save and load of dht.dat (upstream declares it twice, locally)
+const CompactLen: usize = tr_socket_address::CompactSockAddrBytes[TR_AF_INET.0 as usize] as usize;
 //|
 //|     static void get_nodes_from_bootstrap_file(std::string_view filename, Nodes& nodes)
 //|     {
@@ -1315,26 +1338,20 @@ impl tr_dht_impl {
 //|
 //|         // format is each line has host, a space char, and port number
 //|         auto line = std::string{};
-        let mut line: Vec<u8> = Vec::new();
 //|         while (std::getline(in, line))
 //|         {
-        // [deviation: tr_dht.019]
-        // getline replaces the line and drops the delimiter; read_until appends, so the line is cleared first
-        let mut reader = std::io::BufReader::new(in_);
-        loop {
-            line.clear();
+        // [deviation: tr_dht.019] [deviation: tr_dht.033]
+        // BufRead::split(b'\n') gives each line without its delimiter, as getline does
+        let reader = std::io::BufReader::new(in_);
+        for line in std::io::BufRead::split(reader, b'\n') {
             // [deviation: tr_dht.024] a read error is logged and ends the file instead of reading as EOF (DHT-UDP-B7)
-            match std::io::BufRead::read_until(&mut reader, b'\n', &mut line) {
-                Ok(0) => break,
-                Ok(_) => {}
+            let line = match line {
+                Ok(line) => line,
                 Err(err) => {
                     tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't read '{filename}': {error}"), &[("filename", &shim::B(filename)), ("error", &shim::B(&err.to_string().into_bytes()))]));
                     break;
                 }
-            }
-            if line.last() == Some(&b'\n') {
-                line.pop();
-            }
+            };
 //|             auto line_stream = std::istringstream{ line };
             // [deviation: tr_dht.020]
             // operator>> skips whitespace and stops at the next whitespace; a failed port read leaves hport at 0
@@ -1348,27 +1365,7 @@ impl tr_dht_impl {
                 addrstr = w.to_vec();
             }
             if let Some(w) = words.next() {
-                // libstdc++ unsigned extraction: optional sign, then the digit prefix; no digits reads 0
-                let (neg, digits) = match w.first() {
-                    Some(b'-') => (true, &w[1..]),
-                    Some(b'+') => (false, &w[1..]),
-                    _ => (false, w),
-                };
-                let n_digits = digits.iter().take_while(|c| c.is_ascii_digit()).count();
-                if n_digits != 0 {
-                    let mut v: u32 = 0;
-                    let mut overflow = false;
-                    for c in &digits[..n_digits] {
-                        v = v * 10 + (*c - b'0') as u32;
-                        if v > u16::MAX as u32 {
-                            overflow = true;
-                            break;
-                        }
-                    }
-                    // an overflowing port is bad and skips the node; a minus sign negates modulo 2^16
-                    // [deviation: tr_dht.023] a missing or overflowing port skips the node with a warning (UB-tr_dht-002)
-                    hport = if overflow { None } else if neg { Some((v as u16).wrapping_neg()) } else { Some(v as u16) };
-                }
+                hport = parse_port(w);
             }
 //|             line_stream >> addrstr >> hport;
 //|
@@ -1511,7 +1508,6 @@ impl tr_dht_impl {
 //|         time_t ipv6_announce_after = 0;
 // [no-equivalent: field; see struct tr_dht_impl__AnnounceInfo below]
 //|     };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_dht_impl__AnnounceInfo {
     ipv4_announce_after: i64,
@@ -1532,7 +1528,6 @@ impl Default for tr_dht_impl__AnnounceInfo {
 // [no-equivalent: field; see struct tr_dht_impl below]
 //| };
 // [gap: drop order; fields are declared in reverse C++ member order so Rust drops them in C++ destruction order]
-#[repr(C)]
 pub struct tr_dht_impl {
     self_: *mut tr_dht_impl,
     announce_times_: std::collections::BTreeMap<tr_torrent_id_t, tr_dht_impl__AnnounceInfo>,

@@ -356,7 +356,7 @@ const RetryUpkeepInterval: seconds = seconds(30);
 //| // unbreaking the double-stack Internet.
 //| namespace global_source_ip_helpers
 //| {
-mod global_source_ip_helpers {
+pub(crate) mod global_source_ip_helpers {
 use super::*;
 //|
 //| // Get the source address used for a given destination address.
@@ -388,69 +388,65 @@ TR_ASSERT!(dst_addr.r#type == bind_addr.r#type);
 let save = sockerrno!();
 //|
 //|     auto const [dst_ss, dst_sslen] = tr_socket_address::to_sockaddr(dst_addr, dst_port);
-let (dst_ss, dst_sslen) = tr_socket_address::to_sockaddr(dst_addr, dst_port);
+// [deviation: ip_cache.019] std::net::UdpSocket replaces the libc socket/bind/connect/getsockname calls (safe, closed on drop)
+let dst_sa = std_socket_addr(dst_addr, dst_port.host());
 //|     auto const [bind_ss, bind_sslen] = tr_socket_address::to_sockaddr(bind_addr, {});
-let (bind_ss, bind_sslen) = tr_socket_address::to_sockaddr(bind_addr, tr_port::new());
+let bind_sa = std_socket_addr(bind_addr, 0);
 //|     if (auto const sock = socket(dst_ss.ss_family, SOCK_DGRAM, 0); is_valid_socket(sock))
 //|     {
-// SAFETY: socket() takes plain integer arguments and has no memory preconditions; the result is checked by is_valid_socket
-let sock = unsafe { libc::socket(dst_ss.ss_family as i32, libc::SOCK_DGRAM, 0) };
-// [deviation: ip_cache.012]
-if is_valid_socket(sock) {
 //|         if (bind(sock, reinterpret_cast<sockaddr const*>(&bind_ss), bind_sslen) == 0)
 //|         {
-// SAFETY: sock is a socket created above; bind_ss is a live sockaddr_storage and bind_sslen is its length
-if unsafe { libc::bind(sock, &bind_ss as *const libc::sockaddr_storage as *const libc::sockaddr, bind_sslen) } == 0 {
 //|             if (connect(sock, reinterpret_cast<sockaddr const*>(&dst_ss), dst_sslen) == 0)
 //|             {
-// SAFETY: sock is a socket created above; dst_ss is a live sockaddr_storage and dst_sslen is its length
-if unsafe { libc::connect(sock, &dst_ss as *const libc::sockaddr_storage as *const libc::sockaddr, dst_sslen) } == 0 {
 //|                 auto src_ss = sockaddr_storage{};
-// SAFETY: all-zero bytes are a valid sockaddr_storage
-let mut src_ss: libc::sockaddr_storage = unsafe { std::mem::zeroed() };
 //|                 auto src_sslen = socklen_t{ sizeof(src_ss) };
-let mut src_sslen: libc::socklen_t = std::mem::size_of::<libc::sockaddr_storage>() as libc::socklen_t;
 //|                 if (getsockname(sock, reinterpret_cast<sockaddr*>(&src_ss), &src_sslen) == 0)
 //|                 {
-// SAFETY: sock is a socket created above; src_ss is writable for src_sslen bytes
-if unsafe { libc::getsockname(sock, &mut src_ss as *mut libc::sockaddr_storage as *mut libc::sockaddr, &mut src_sslen) } == 0 {
 //|                     if (auto const addrport = tr_socket_address::from_sockaddr(reinterpret_cast<sockaddr*>(&src_ss)); addrport)
 //|                     {
-// [deviation: net.024]
-{ let addrport = tr_socket_address::from_storage(&src_ss); if addrport.is_some() {
 //|                         tr_net_close_socket(sock);
-tr_net_close_socket(sock);
 //|                         set_sockerrno(save);
-set_sockerrno!(save);
 //|                         return addrport->address();
-return Some(*addrport.as_ref().unwrap().address());
 //|                     }
-} }
 //|                 }
-}
 //|             }
-}
 //|         }
-}
 //|
 //|         err_out = sockerrno;
-*err_out = sockerrno!();
 //|         tr_net_close_socket(sock);
-tr_net_close_socket(sock);
 //|     }
 //|     else
 //|     {
-} else {
 //|         err_out = sockerrno;
-*err_out = sockerrno!();
 //|     }
-}
 //|
 //|     set_sockerrno(save);
-set_sockerrno!(save);
 //|     return {};
-return None;
 //| }
+match std_source_address(&bind_sa, &dst_sa) {
+    Ok(src) => {
+        set_sockerrno!(save);
+        return Some(src);
+    }
+    Err(code) => *err_out = code.unwrap_or_else(|| sockerrno!()),
+}
+set_sockerrno!(save);
+return None;
+}
+// [deviation: ip_cache.019] the connected-UDP probe on std sockets: Err carries the OS error code when there is one
+fn std_socket_addr(addr: &tr_address, port: u16) -> std::net::SocketAddr {
+    match addr.v4_octets() {
+        Some(o) => std::net::SocketAddr::from((std::net::Ipv4Addr::from(o), port)),
+        None => std::net::SocketAddr::from((std::net::Ipv6Addr::from(addr.v6_octets().unwrap_or([0; 16])), port)),
+    }
+}
+fn std_source_address(bind_sa: &std::net::SocketAddr, dst_sa: &std::net::SocketAddr) -> Result<tr_address, Option<i32>> {
+    let sock = std::net::UdpSocket::bind(bind_sa).map_err(|e| e.raw_os_error())?;
+    sock.connect(dst_sa).map_err(|e| e.raw_os_error())?;
+    match sock.local_addr().map_err(|e| e.raw_os_error())? {
+        std::net::SocketAddr::V4(a) => Ok(tr_address::from_v4_octets(a.ip().octets())),
+        std::net::SocketAddr::V6(a) => Ok(tr_address::from_v6_octets(a.ip().octets())),
+    }
 }
 //|
 //| [[nodiscard]] std::optional<tr_address> get_global_source_address(tr_address const& bind_addr, int& err_out) noexcept

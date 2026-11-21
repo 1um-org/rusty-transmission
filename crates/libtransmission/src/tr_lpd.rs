@@ -64,7 +64,6 @@ use crate::net::*;
 //|             time_t announce_after;
 // [no-equivalent: field; see struct tr_lpd__Mediator__TorrentInfo below]
 //|         };
-#[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct tr_lpd__Mediator__TorrentInfo {
     // [gap: stored string_view, now an owned 40-byte copy]
@@ -281,7 +280,7 @@ const _: () = assert!(McastSockAddr.len() == NUM_TR_AF_INET_TYPES.0 as usize);
 //|     tr_port port,
 //|     std::vector<std::string_view> const& info_hash_strings)
 //| {
-fn makeAnnounceMsg(ip_protocol: tr_address_type, cookie: &[u8], port: tr_port, info_hash_strings: &Vec<&[u8]>) -> Vec<u8> {
+fn makeAnnounceMsg(ip_protocol: tr_address_type, cookie: &[u8], port: tr_port, info_hash_strings: &[&[u8]]) -> Vec<u8> {
 //|     TR_ASSERT(tr_address::is_valid(ip_protocol));
     TR_ASSERT!(tr_address::is_valid(ip_protocol));
 //|     if (!tr_address::is_valid(ip_protocol))
@@ -337,7 +336,6 @@ fn makeAnnounceMsg(ip_protocol: tr_address_type, cookie: &[u8], port: tr_port, i
 //|     std::string_view cookie;
 // [no-equivalent: field; see struct ParsedAnnounce below]
 //| };
-#[repr(C)]
 #[derive(Clone, Debug)]
 struct ParsedAnnounce<'a> {
     major: i32,
@@ -717,8 +715,7 @@ impl tr_lpd_impl {
 //|     {
 impl tr_lpd_impl {
     // [gap: enum non-type template parameter; u8 const generic]
-    fn initImpl<const ip_protocol: u8>(&mut self, event_base: *mut event_base) -> bool
-    where tr_lpd_Af<ip_protocol>: tr_lpd__IfConstexprIpv6only + tr_lpd__IfConstexprJoin {
+    fn initImpl<const ip_protocol: u8>(&mut self, event_base: *mut event_base) -> bool {
 //|         auto const opt_on = 1;
         let opt_on: i32 = 1;
 //|         auto& sock = mcast_sockets_[ip_protocol];
@@ -775,9 +772,11 @@ impl tr_lpd_impl {
 //|
 //|         if constexpr (ip_protocol == TR_AF_INET6)
 //|         {
-        // [deviation: tr_lpd.017]
-        if !<tr_lpd_Af<ip_protocol> as tr_lpd__IfConstexprIpv6only>::run(*sock) {
-            return false;
+        // [deviation: tr_lpd.017] a plain `if` on the const parameter replaces the `if constexpr` glue
+        if ip_protocol == TR_AF_INET6.0 {
+            if tr_make_listen_socket_ipv6only(*sock) == -1 {
+                return false;
+            }
         }
 //|             // must be done before binding on Linux
 //|             if (tr_make_listen_socket_ipv6only(sock) == -1)
@@ -806,7 +805,8 @@ impl tr_lpd_impl {
 //|         if constexpr (ip_protocol == TR_AF_INET)
 //|         {
         // [deviation: tr_lpd.017]
-        if !<tr_lpd_Af<ip_protocol> as tr_lpd__IfConstexprJoin>::run(*sock, self, &opt_on, &mcast_ss, mcast_sslen) {
+        let joined = if ip_protocol == TR_AF_INET.0 { join_ipv4_group(*sock, self, opt_on, &mcast_ss, mcast_sslen) } else { join_ipv6_group(*sock, self, opt_on, &mcast_ss, mcast_sslen) };
+        if !joined {
             return false;
         }
 //|             std::memcpy(&mcast_addr_, &mcast_ss, mcast_sslen);
@@ -910,75 +910,46 @@ impl tr_lpd_impl {
 //|     }
     } }
 
-// [deviation: tr_lpd.017]
-// Glue for the two `if constexpr` blocks of initImpl (classes-ctors.md, D-072(1)): one trait per block, one impl per instantiation (TR_AF_INET, TR_AF_INET6). The `//|` lines of the blocks stay in initImpl; run() returns false where the upstream block returns false.
-struct tr_lpd_Af<const P: u8>;
-trait tr_lpd__IfConstexprIpv6only {
-    fn run(sock: tr_socket_t) -> bool;
-}
-impl tr_lpd__IfConstexprIpv6only for tr_lpd_Af<{ TR_AF_INET.0 }> {
-    fn run(_sock: tr_socket_t) -> bool {
-        return true;
+// [deviation: tr_lpd.017] the two blocks of initImpl's `if constexpr (ip_protocol == TR_AF_INET) ... else ...` as functions; they return false where the upstream block returns false. The `//|` lines of the blocks stay in initImpl.
+fn join_ipv4_group(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool {
+    copy_sockaddr(&mut this.mcast_addr_, mcast_ss, mcast_sslen);
+    let mut mcast_req: libc::ip_mreq = CPlain::zeroed();
+    mcast_req.imr_multiaddr = this.mcast_addr_.sin_addr;
+    // [deviation: tr_lpd.205]
+    mcast_req.imr_interface = this.mediator().bind_address(TR_AF_INET).v4_in_addr().unwrap_or(libc::in_addr { s_addr: 0 });
+    if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_ADD_MEMBERSHIP, &mcast_req) == -1 {
+        return false;
     }
-}
-impl tr_lpd__IfConstexprIpv6only for tr_lpd_Af<{ TR_AF_INET6.0 }> {
-    fn run(sock: tr_socket_t) -> bool {
-            if tr_make_listen_socket_ipv6only(sock) == -1 {
-                return false;
-            }
-        return true;
+    if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_TTL, &tr_lpd_impl::AnnounceScope) == -1 {
+        return false;
     }
-}
-trait tr_lpd__IfConstexprJoin {
-    fn run(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: &i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool;
-}
-impl tr_lpd__IfConstexprJoin for tr_lpd_Af<{ TR_AF_INET.0 }> {
-    fn run(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: &i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool {
-        let opt_on = *opt_on;
-        let mcast_ss = *mcast_ss;
-            copy_sockaddr(&mut this.mcast_addr_, &mcast_ss, mcast_sslen);
-            let mut mcast_req: libc::ip_mreq = CPlain::zeroed();
-            mcast_req.imr_multiaddr = this.mcast_addr_.sin_addr;
-            // [deviation: tr_lpd.205]
-            mcast_req.imr_interface = this.mediator().bind_address(TR_AF_INET).v4_in_addr().unwrap_or(libc::in_addr { s_addr: 0 });
-            if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_ADD_MEMBERSHIP, &mcast_req) == -1 {
-                return false;
-            }
-            if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_TTL, &tr_lpd_impl::AnnounceScope) == -1 {
-                return false;
-            }
-            if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_IF, &mcast_req.imr_interface) == -1 {
-                return false;
-            }
-            if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_LOOP, &opt_on) == -1 {
-                return false;
-            }
-        return true;
+    if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_IF, &mcast_req.imr_interface) == -1 {
+        return false;
     }
-}
-impl tr_lpd__IfConstexprJoin for tr_lpd_Af<{ TR_AF_INET6.0 }> {
-    fn run(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: &i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool {
-        let opt_on = *opt_on;
-        let mcast_ss = *mcast_ss;
-            copy_sockaddr(&mut this.mcast6_addr_, &mcast_ss, mcast_sslen);
-            let mut mcast_req: libc::ipv6_mreq = CPlain::zeroed();
-            mcast_req.ipv6mr_multiaddr = this.mcast6_addr_.sin6_addr;
-            mcast_req.ipv6mr_interface = this.mediator().bind_address(TR_AF_INET6).to_interface_index().unwrap_or(0);
-            // [deviation: tr_lpd.011]
-            if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_ADD_MEMBERSHIP, &mcast_req) == -1 {
-                return false;
-            }
-            if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_HOPS, &tr_lpd_impl::AnnounceScope) == -1 {
-                return false;
-            }
-            if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF, &mcast_req.ipv6mr_interface) == -1 {
-                return false;
-            }
-            if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_LOOP, &opt_on) == -1 {
-                return false;
-            }
-        return true;
+    if sys_setsockopt(sock, libc::IPPROTO_IP, libc::IP_MULTICAST_LOOP, &opt_on) == -1 {
+        return false;
     }
+    true
+}
+fn join_ipv6_group(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: i32, mcast_ss: &libc::sockaddr_storage, mcast_sslen: libc::socklen_t) -> bool {
+    copy_sockaddr(&mut this.mcast6_addr_, mcast_ss, mcast_sslen);
+    let mut mcast_req: libc::ipv6_mreq = CPlain::zeroed();
+    mcast_req.ipv6mr_multiaddr = this.mcast6_addr_.sin6_addr;
+    mcast_req.ipv6mr_interface = this.mediator().bind_address(TR_AF_INET6).to_interface_index().unwrap_or(0);
+    // [deviation: tr_lpd.011]
+    if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_ADD_MEMBERSHIP, &mcast_req) == -1 {
+        return false;
+    }
+    if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_HOPS, &tr_lpd_impl::AnnounceScope) == -1 {
+        return false;
+    }
+    if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_IF, &mcast_req.ipv6mr_interface) == -1 {
+        return false;
+    }
+    if sys_setsockopt(sock, libc::IPPROTO_IPV6, libc::IPV6_MULTICAST_LOOP, &opt_on) == -1 {
+        return false;
+    }
+    true
 }
 //|
 //|     /**
@@ -1161,54 +1132,38 @@ impl tr_lpd_impl {
 //|         // prioritize the remaining torrents
 //|         static auto constexpr TorrentComparator = [](auto const& a, auto const& b)
 //|         {
-        let TorrentComparator = |a: &tr_lpd__Mediator__TorrentInfo, b: &tr_lpd__Mediator__TorrentInfo| -> bool {
 //|             if (a.activity != b.activity)
 //|             {
-            if a.activity != b.activity {
 //|                 return a.activity < b.activity;
-                return a.activity < b.activity;
 //|             }
-            }
 //|
 //|             if (a.announce_after != b.announce_after)
 //|             {
-            if a.announce_after != b.announce_after {
 //|                 return a.announce_after < b.announce_after;
-                return a.announce_after < b.announce_after;
 //|             }
-            }
 //|             return false;
-            return false;
 //|         };
-        };
 //|         std::sort(std::begin(torrents), std::end(torrents), TorrentComparator);
-        torrents.sort_unstable_by(|a, b| {
-            if TorrentComparator(a, b) {
-                std::cmp::Ordering::Less
-            } else if TorrentComparator(b, a) {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
+        // [deviation: tr_lpd.206] the comparator is the key (activity, announce_after): the same strict weak order
+        torrents.sort_unstable_by_key(|t| (t.activity, t.announce_after));
 //|
 //|         auto const next_announce_after = now + TorrentAnnounceIntervalSec;
         let next_announce_after = now + Self::TorrentAnnounceIntervalSec;
 //|         for (ipp_t ipp = 0; ipp < NUM_TR_AF_INET_TYPES; ++ipp)
 //|         {
+        // [deviation: tr_lpd.207] a `for` over the families with `continue` replaces the `while` plus labelled block
         {
-            let mut ipp: ipp_t = 0;
-            while ipp < NUM_TR_AF_INET_TYPES.0 {
-                'cont: {
+            for ipp in 0..NUM_TR_AF_INET_TYPES.0 {
+                {
 //|             auto const ip_protocol = static_cast<tr_address_type>(ipp);
                     let ip_protocol = tr_address_type(ipp);
 //|
 //|             // cram in as many as will fit in a message
 //|             auto const baseline_size = std::size(makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), {}));
-                    let baseline_size = makeAnnounceMsg(ip_protocol, &self.cookie_, self.mediator().port(), &Vec::new()).len();
+                    let baseline_size = makeAnnounceMsg(ip_protocol, &self.cookie_, self.mediator().port(), &[]).len();
 //|             auto const size_with_one = std::size(
 //|                 makeAnnounceMsg(ip_protocol, cookie_, mediator_.port(), { torrents.front().info_hash_str }));
-                    let size_with_one = makeAnnounceMsg(ip_protocol, &self.cookie_, self.mediator().port(), &vec![torrent_info_hash_str(&torrents[0])]).len();
+                    let size_with_one = makeAnnounceMsg(ip_protocol, &self.cookie_, self.mediator().port(), &[torrent_info_hash_str(&torrents[0])]).len();
 //|             auto const size_per_hash = size_with_one - baseline_size;
                     let size_per_hash = size_with_one.wrapping_sub(baseline_size);
 //|             auto const max_torrents_per_announce = (MaxDatagramLength - baseline_size) / size_per_hash;
@@ -1231,7 +1186,7 @@ impl tr_lpd_impl {
 //|             {
                     if !self.sendAnnounce(tr_address_type(ipp), &info_hash_strings) {
 //|                 continue;
-                        break 'cont;
+                        continue;
 //|             }
                     }
 //|
@@ -1244,7 +1199,6 @@ impl tr_lpd_impl {
                     }
 //|         }
                 }
-                ipp = ipp.wrapping_add(1);
             }
         }
 //|     }
@@ -1284,7 +1238,7 @@ impl tr_lpd_impl {
 //|     bool sendAnnounce(tr_address_type ip_protocol, std::vector<std::string_view> const& info_hash_strings)
 //|     {
 impl tr_lpd_impl {
-    fn sendAnnounce(&mut self, ip_protocol: tr_address_type, info_hash_strings: &Vec<&[u8]>) -> bool {
+    fn sendAnnounce(&mut self, ip_protocol: tr_address_type, info_hash_strings: &[&[u8]]) -> bool {
 //|         TR_ASSERT(tr_address::is_valid(ip_protocol));
         TR_ASSERT!(tr_address::is_valid(ip_protocol));
 //|         if (!tr_address::is_valid(ip_protocol))
@@ -1388,7 +1342,6 @@ impl tr_lpd_impl {
     const AnnounceScope: i32 = Self::TtlSameSubnet;
 }
 //| };
-#[repr(C)]
 pub struct tr_lpd_impl {
     self_: *mut tr_lpd_impl,
     cookie_: Vec<u8>,
