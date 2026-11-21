@@ -15,3 +15,23 @@ Gated head 82fdcfb2 (branch A92-gate), worktree target/wt/A92-gate, heavy slot h
 - Parallel loop started at load 22.25 (other runner's job in A92-gate2); no timeout occurred, so no load timeout is claimed.
 - G0 +16 tests vs B89 (the rw19b goldens, uns07b, init_loads_blocklist, own_flush_error tests; the task expected about 20; no name missing).
 - ci-logs/miri-p4.log, overwritten by the Miri run, restored with git checkout.
+
+## Re-run on fb30d66d (OWNER)
+
+Gated code head fb30d66d (worktree branch A92-gate, head d590d285, same code), runner 92-G3, heavy slot heavyA2. `git diff --stat 82fdcfb2 fb30d66d`:
+
+```
+ crates/libtransmission/src/tests/rw18_regress.rs |  6 ++--
+ docs/audit/batches/A92/RW-19b-asan-leak-note.md  | 35 ++++++++++++++++++++++++
+ 2 files changed, 39 insertions(+), 2 deletions(-)
+```
+
+| Gate | Result | Log | Load start | Load end |
+|---|---|---|---|---|
+| Full ASan `scripts/asan.sh test` | rc 0, 192 groups (B89 191; new group tests::uns07b_regress, LEAK(harness) allowed class). tests::rw18_regress: rc=1 LEAK-EXIT, leak class harness-test only (allowed), 29 passed 0 failed; no rust-project leak in it (82fdcfb2 had one). Class counts vs B89: harness 101 vs 99 (uns07b_regress new; tests::rename_test now harness only, B89 had harness+harness-test:23), harness-test 2 vs 2, harness+harness-test 2 vs 3, rust-project 1 (ip_cache, allowed BUG-75-unrun, same as B89), clean 86 vs 86. | ci-logs/asan-A92-full.log, .rc | 4.18 (13:05) | 30.41 (13:12; other runner's swarm load) |
+| rw18_regress, non-ASan `scripts/dev.sh cargo test -p libtransmission --lib -- rw18_regress` | rc 0, `test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 1694 filtered out; finished in 21.18s` | ci-logs/A92-gate-rw18.log | 26.11 (13:12) | 21.30 (13:14) |
+| Unsafe `scripts/count-unsafe.sh` | rc 0, total 1803 (production 1184, tests 619), same split as part 1 on 82fdcfb2 | ci-logs/count-unsafe-A92-fb30.log | 21.68 (13:14) | 22.42 (13:14) |
+
+Loads in ci-logs/A92-g3-load.txt, A92-g3-load2.txt, A92-g3-load3.txt. The rw18 and unsafe runs started above load 20 (the other runner's job); no timeout or failure occurred.
+
+G0, hang loops and Miri on 82fdcfb2 stand (code change confined to tests/rw18_regress.rs).
