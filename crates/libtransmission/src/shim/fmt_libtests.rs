@@ -1241,7 +1241,7 @@ fn lib_chrono_test_tm_test_time() {
     );
 }
 
-#[ignore = "BUG-87 pending: `{` and `{0{}` panic `unmatched '{' in format string`, fmt says `invalid format string`"]
+#[ignore = "BUG-87 pending: `{` panics `unmatched '{' in format string` and `{0{}` panics `argument not found: 0{` (the field `0{` is read up to the first `}` and looked up as a name); fmt says `invalid format string` for both"]
 #[test]
 fn lib_unmatched_braces_open() {
     // format-test.cc:559
@@ -1295,14 +1295,15 @@ fn lib_format_bool_type_letters() {
     assert!(throw_msg(|| fm!("{:c}", false)).contains("invalid format specifier"));
 }
 
-#[ignore = "BUG-87 pending: f64 goes through Rust Display: `{}` of 1.9156918820264798e-56 gives 0.000...019156918820264798, fmt 1.9156918820264798e-56"]
 #[test]
 fn lib_format_double_runtime_plain() {
-    // format-test.cc:1489
-    //| TEST(format_test, format_double) {
+    // format-test.cc:1484
+    //| TEST(format_test, format_float) {
     // format-test.cc:1485
     //|   EXPECT_EQ(fmt::format("{}", 0.0f), "0");
     assert_eq!(fm!("{}", 0.0f32), "0");
+    // format-test.cc:1489
+    //| TEST(format_test, format_double) {
     // format-test.cc:1490
     //|   EXPECT_EQ(fmt::format("{}", 0.0), "0");
     assert_eq!(fm!("{}", 0.0), "0");
@@ -1312,6 +1313,13 @@ fn lib_format_double_runtime_plain() {
     // format-test.cc:1495
     //|   EXPECT_EQ(fmt::format("{:}", 392.65), "392.65");
     assert_eq!(fm!("{:}", 392.65), "392.65");
+}
+
+#[ignore = "BUG-87 pending: f64 goes through Rust Display: `{}` of 1.9156918820264798e-56 gives 0.000...019156918820264798, fmt 1.9156918820264798e-56"]
+#[test]
+fn lib_format_double_runtime_exponent() {
+    // format-test.cc:1554
+    //| TEST(format_test, precision_rounding) {
     // format-test.cc:1569-1570
     //|   EXPECT_EQ("1.9156918820264798e-56",
     //|             fmt::format("{}", 1.9156918820264798e-56));
@@ -1321,11 +1329,13 @@ fn lib_format_double_runtime_plain() {
 #[ignore = "BUG-87 pending: type letter f is ignored: `{0:f}` of 392.5f32 gives `392.5`, fmt `392.500000`"]
 #[test]
 fn lib_format_double_runtime_fixed() {
-    // format-test.cc:1489
-    //| TEST(format_test, format_double) {
+    // format-test.cc:1484
+    //| TEST(format_test, format_float) {
     // format-test.cc:1486
     //|   EXPECT_EQ(fmt::format("{0:f}", 392.5f), "392.500000");
     assert_eq!(fm!("{0:f}", 392.5f32), "392.500000");
+    // format-test.cc:1489
+    //| TEST(format_test, format_double) {
     // format-test.cc:1493
     //|   EXPECT_EQ(fmt::format("{:f}", 0.0), "0.000000");
     assert_eq!(fm!("{:f}", 0.0), "0.000000");
@@ -1337,7 +1347,6 @@ fn lib_format_double_runtime_fixed() {
     assert_eq!(fm!("{:F}", 392.65), "392.650000");
 }
 
-#[ignore = "BUG-87 pending: f64 goes through Rust Display: `{}` of 1e-5 gives 0.00001, fmt 1e-05 (1e16 gives 10000000000000000, fmt 1e+16)"]
 #[test]
 fn lib_prettify_float_runtime() {
     // format-test.cc:1574
@@ -1345,18 +1354,9 @@ fn lib_prettify_float_runtime() {
     // format-test.cc:1575
     //|   EXPECT_EQ(fmt::format("{}", 1e-4), "0.0001");
     assert_eq!(fm!("{}", 1e-4), "0.0001");
-    // format-test.cc:1576
-    //|   EXPECT_EQ(fmt::format("{}", 1e-5), "1e-05");
-    assert_eq!(fm!("{}", 1e-5), "1e-05");
     // format-test.cc:1577
     //|   EXPECT_EQ(fmt::format("{}", 1e15), "1000000000000000");
     assert_eq!(fm!("{}", 1e15), "1000000000000000");
-    // format-test.cc:1578
-    //|   EXPECT_EQ(fmt::format("{}", 1e16), "1e+16");
-    assert_eq!(fm!("{}", 1e16), "1e+16");
-    // format-test.cc:1579
-    //|   EXPECT_EQ(fmt::format("{}", 9.999e-5), "9.999e-05");
-    assert_eq!(fm!("{}", 9.999e-5), "9.999e-05");
     // format-test.cc:1580
     //|   EXPECT_EQ(fmt::format("{}", 1e10), "10000000000");
     assert_eq!(fm!("{}", 1e10), "10000000000");
@@ -1374,9 +1374,37 @@ fn lib_prettify_float_runtime() {
     assert_eq!(fm!("{}", 1234e-6), "0.001234");
 }
 
-#[ignore = "BUG-87 pending: NaN goes through Rust Display: `{}` of NaN gives `NaN`, fmt `nan`"]
+#[ignore = "BUG-87 pending: f64 goes through Rust Display: `{}` of 1e-5 gives 0.00001, fmt 1e-05 (1e16 gives 10000000000000000, fmt 1e+16)"]
+#[test]
+fn lib_prettify_float_runtime_exponent() {
+    // format-test.cc:1574
+    //| TEST(format_test, prettify_float) {
+    // format-test.cc:1576
+    //|   EXPECT_EQ(fmt::format("{}", 1e-5), "1e-05");
+    assert_eq!(fm!("{}", 1e-5), "1e-05");
+    // format-test.cc:1578
+    //|   EXPECT_EQ(fmt::format("{}", 1e16), "1e+16");
+    assert_eq!(fm!("{}", 1e16), "1e+16");
+    // format-test.cc:1579
+    //|   EXPECT_EQ(fmt::format("{}", 9.999e-5), "9.999e-05");
+    assert_eq!(fm!("{}", 9.999e-5), "9.999e-05");
+}
+
 #[test]
 fn lib_format_nan_infinity_runtime() {
+    // format-test.cc:1610
+    //| TEST(format_test, format_infinity) {
+    // format-test.cc:1612
+    //|   EXPECT_EQ(fmt::format("{}", inf), "inf");
+    assert_eq!(fm!("{}", f64::INFINITY), "inf");
+    // format-test.cc:1614
+    //|   EXPECT_EQ(fmt::format("{}", -inf), "-inf");
+    assert_eq!(fm!("{}", -f64::INFINITY), "-inf");
+}
+
+#[ignore = "BUG-87 pending: NaN goes through Rust Display: `{}` of NaN gives `NaN`, fmt `nan`"]
+#[test]
+fn lib_format_nan_runtime() {
     // format-test.cc:1589
     //| TEST(format_test, format_nan) {
     // format-test.cc:1591
@@ -1385,12 +1413,6 @@ fn lib_format_nan_infinity_runtime() {
     // format-test.cc:1598
     //|     EXPECT_EQ(fmt::format("{}", -nan), "-nan");
     assert_eq!(fm!("{}", -f64::NAN), "-nan");
-    // format-test.cc:1612
-    //|   EXPECT_EQ(fmt::format("{}", inf), "inf");
-    assert_eq!(fm!("{}", f64::INFINITY), "inf");
-    // format-test.cc:1614
-    //|   EXPECT_EQ(fmt::format("{}", -inf), "-inf");
-    assert_eq!(fm!("{}", -f64::INFINITY), "-inf");
 }
 
 #[test]
@@ -1448,8 +1470,8 @@ fn lib_non_null_terminated_format_string() {
 fn lib_chrono_sys_time_z() {
     // chrono-test.cc:318
     //| TEST(chrono_test, sys_time) {
-    // chrono-test.cc:321
-    //|   test_time(time);
+    // chrono-test.cc:322
+    //|   EXPECT_EQ(fmt::format("{:%z}", time), "+0000");
     assert_eq!(fmt_strftime_gmt("%z", 290088000), b"+0000");
 }
 
@@ -1458,11 +1480,11 @@ fn lib_chrono_sys_time_z() {
 fn lib_chrono_sys_time_ez_oz() {
     // chrono-test.cc:318
     //| TEST(chrono_test, sys_time) {
-    // chrono-test.cc:322
-    //|   EXPECT_EQ(fmt::format("{:%z}", time), "+0000");
-    assert_eq!(fmt_strftime_gmt("%Ez", 290088000), b"+00:00");
     // chrono-test.cc:323
     //|   EXPECT_EQ(fmt::format("{:%Ez}", time), "+00:00");
+    assert_eq!(fmt_strftime_gmt("%Ez", 290088000), b"+00:00");
+    // chrono-test.cc:324
+    //|   EXPECT_EQ(fmt::format("{:%Oz}", time), "+00:00");
     assert_eq!(fmt_strftime_gmt("%Oz", 290088000), b"+00:00");
 }
 
@@ -1471,8 +1493,8 @@ fn lib_chrono_sys_time_ez_oz() {
 fn lib_chrono_sys_time_zone_name() {
     // chrono-test.cc:318
     //| TEST(chrono_test, sys_time) {
-    // chrono-test.cc:324
-    //|   EXPECT_EQ(fmt::format("{:%Oz}", time), "+00:00");
+    // chrono-test.cc:325
+    //|   EXPECT_EQ(fmt::format("{:%Z}", time), "UTC");
     assert_eq!(fmt_strftime_gmt("%Z", 290088000), b"UTC");
 }
 
