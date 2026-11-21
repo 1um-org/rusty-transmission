@@ -291,3 +291,86 @@ Unsafe (count-unsafe; before = 9b49b8e5, 1825 = p 1229 + t 596):
 Running total after S4 (count-unsafe on the branch): production 1230, tests 603. Booked production from the
 post-B83 base 1228: S3 +2, S4 +2 = 1232 booked; measured 1230 (the two merges, S3 utp block and S4 Stop dedupe, are
 booked 0 and measured -1 each). No stop rule fires (measured +1 is below the S4 row +2).
+
+## Stage 5: RW-17b `timerMaker(&self)` (item 6)
+
+Worker 88-C5 opus. Base: A88-RW19 3a9e8c45 (S4 + note). Code commit c70df0a2.
+
+Precondition (design S5, re-checked first): no maker mutates state on create. EvTimerMaker::create reads `event_base_`
+only; port_forwarding.rs MockMaker clones two `Rc`s; DhtTest__MockTimerMaker wraps `real_timer_maker_.create()`;
+IPCacheTest__MockTimerMaker is a unit struct; handshake_test Rw12ManualTimerMaker clones an `Arc`; difftest lib_dht
+MockTimerMaker wraps its EvTimerMaker. The stage proceeds.
+
+What changed (files exactly the S5 list; `cargo check --workspace --tests` forced no other file):
+- timer.rs: `TimerMaker::create`, `create__2`, `create__3` take `&self`. timer_ev.rs: the trait impl and the inherent
+  `EvTimerMaker::create` take `&self`.
+- session.rs: `tr_session::timerMaker(&self) -> &dyn TimerMaker` (`as_deref()`); the five session mediators' inherent
+  `timer_maker`/`timerMaker` and their trait impls take `&self` and return `&dyn TimerMaker` (lines 391, 431, 490, 537,
+  712, 748, 823, 847). The callers `(*this).timerMaker().create__2(..)` (:6716, :8359-8363) compile unchanged.
+- Mediator traits: handshake.rs:54, tr_lpd.rs:108, ip_cache.rs:90, port_forwarding.rs:63, tr_dht.rs:259 ->
+  `fn timer_maker(&self) -> &dyn TimerMaker` (tr_lpd: `timerMaker`).
+- Beyond the design's line list, same files: handshake.rs:224 and tr_lpd.rs:564, :568 reach the maker through
+  `mediator()` instead of `mediator_mut()` (no `&mut` mediator is formed for a `&self` call); ip_cache.rs `tr_ip_cache::new`
+  drops `mut` from `mediator_in` (no longer needed). tr_dht.rs:547-551 compile unchanged.
+- peer_mgr.rs: `HandshakeMediator::new` and `tr_peerMgr::new` take `timer_maker: *const (dyn TimerMaker + 'static)`; the
+  field stays `NonNull<dyn TimerMaker>` (built with `cast_mut()`, only ever read through `as_ref`); `HandshakeMediator::
+  timer_maker(&self) -> &dyn TimerMaker` uses `as_ref()` in its existing block; `tr_peerMgrNew` passes
+  `(*session).timerMaker() as *const dyn TimerMaker` in its existing block (the H2 maker pointer: from `&dyn`, no
+  `&mut tr_session`). `(*timer_maker).create__2(..)` in tr_peerMgr::new compiles unchanged.
+- port_forwarding.rs (its `#[cfg(test)] mod tests_bug43b`): MockMaker `create(&self)`, MockMediator `timer_maker(&self)`.
+- tools/difftest: lib_dht.rs MockTimerMaker `create(&self)` and MockMediator `timer_maker(&self)`;
+  difftest_peer/session_modes.rs MediatorMock `timer_maker(&self)`. `cargo build -p difftest` rc 0, no warning.
+- Source-compatible, not edited (grep + `cargo check`): announcer.rs:621, rpc_server.rs:2092, peer_io.rs:911,
+  peer_msgs.rs:2644, tr_utp.rs:383, webseed.rs:357, watchdir_*.rs and crates/daemon/src/daemon.rs:825-826 (`&mut dyn
+  TimerMaker` params still accept the maker and call `create(&self)`). No B83 or track C file touched. `let mut` makers in
+  timer_test/port02c_timer_regress/bug83_regress/announcer_udp_test stay (no warning in the build).
+- Review r3 L1: no `//|` line added, removed or moved (`git diff 3a9e8c45 c70df0a2 | grep '^[-+]//|'` empty); the
+  `[deviation: timer.001]` tags are plain comment lines. Review r3 L2: no assert, unwrap or panic added anywhere (the
+  only touched `unwrap` is the existing `timer_maker_.as_deref_mut().unwrap()` -> `as_deref().unwrap()`).
+
+D-697, changed lines of existing tests (no test removed, no expectation changed; every line is a receiver/return type of
+a mock maker or mediator, forced by the trait signatures; lines of 3a9e8c45):
+| line | before | after | reason |
+|---|---|---|---|
+| dht_test.rs:742 | `pub fn create(&mut self) -> ..` | `pub fn create(&self) -> ..` | item 6: MockTimerMaker inherent create matches the `&self` trait |
+| dht_test.rs:757 | `fn create(&mut self) -> ..` | `fn create(&self) -> ..` | item 6: TimerMaker impl |
+| dht_test.rs:832, :834 | `pub fn timer_maker(&mut self) -> &mut dyn TimerMaker` / `return &mut self.mock_timer_maker_;` | `(&self) -> &dyn TimerMaker` / `return &self.mock_timer_maker_;` | item 6: mediator accessor |
+| dht_test.rs:899 | `fn timer_maker(&mut self) -> &mut dyn TimerMaker {` | `fn timer_maker(&self) -> &dyn TimerMaker {` | item 6: tr_dht mediator trait impl |
+| handshake_test.rs:164 | `pub fn timer_maker(&mut self) -> &mut dyn TimerMaker {` | `pub fn timer_maker(&self) -> &dyn TimerMaker {` | item 6: mock mediator accessor (body `(*self.session_).timerMaker()` unchanged) |
+| handshake_test.rs:246 | `fn timer_maker(&mut self) -> &mut dyn TimerMaker { .. }` | `fn timer_maker(&self) -> &dyn TimerMaker { .. }` | item 6: trait impl |
+| handshake_test.rs:1273 | `fn create(&mut self) -> ..` | `fn create(&self) -> ..` | item 6: Rw12ManualTimerMaker |
+| handshake_test.rs:1284 | `fn timer_maker(&mut self) -> &mut dyn TimerMaker { &mut self.maker }` | `fn timer_maker(&self) -> &dyn TimerMaker { &self.maker }` | item 6: Rw12TimerMediator |
+| ip_cache_test.rs:55, :64 | `create(&mut self)` (inherent, impl) | `create(&self)` | item 6: IPCacheTest__MockTimerMaker |
+| ip_cache_test.rs:150, :152 | `pub fn timer_maker(&mut self) -> &mut dyn TimerMaker` / `return &mut self.timer_maker_;` | `(&self) -> &dyn TimerMaker` / `return &self.timer_maker_;` | item 6: mock mediator accessor |
+| ip_cache_test.rs:165, :274, :393, :447, :554, :639 | `fn timer_maker(&mut self) -> &mut dyn TimerMaker {` | `fn timer_maker(&self) -> &dyn TimerMaker {` | item 6: trait impls of the mock and the five local mediators (bodies unchanged) |
+| lpd_test.rs:125 | `pub fn timerMaker(&mut self) -> &mut dyn TimerMaker {` | `pub fn timerMaker(&self) -> &dyn TimerMaker {` | item 6: mock mediator accessor |
+| lpd_test.rs:195 | `fn timerMaker(&mut self) -> &mut dyn TimerMaker { .. }` | `fn timerMaker(&self) -> &dyn TimerMaker { .. }` | item 6: trait impl |
+| port_forwarding.rs:655 (tests_bug43b) | `fn create(&mut self) -> ..` | `fn create(&self) -> ..` | item 6: MockMaker |
+| port_forwarding.rs:676-677 (tests_bug43b) | `fn timer_maker(&mut self) -> &mut dyn TimerMaker {` / `&mut self.maker` | `(&self) -> &dyn TimerMaker {` / `&self.maker` | item 6: MockMediator |
+| difftest lib_dht.rs:107 | `fn create(&mut self) -> ..` | `fn create(&self) -> ..` | item 6: difftest MockTimerMaker |
+| difftest lib_dht.rs:149-150 | `fn timer_maker(&mut self) -> &mut dyn TimerMaker {` / `&mut self.timers` | `(&self) -> &dyn TimerMaker {` / `&self.timers` | item 6: difftest MockMediator |
+| difftest session_modes.rs:570 | `fn timer_maker(&mut self) -> &mut dyn TimerMaker {` | `fn timer_maker(&self) -> &dyn TimerMaker {` | item 6: difftest MediatorMock |
+
+Records (on the code commit c70df0a2): DEVIATIONS new row timer.001 (`&self` maker/accessors, upstream non-const;
+tags at timer.rs, timer_ev.rs, session.rs, handshake.rs, tr_lpd.rs, ip_cache.rs, port_forwarding.rs, tr_dht.rs,
+peer_mgr.rs), peer_io.118 text (the timerMaker call now forms `&tr_session`). DECISIONS D-9450 (this stage).
+
+No golden and no site mutation for S5 (design sec. 3 (c): signature only).
+
+Tests (Linux dev container), before on 3a9e8c45, after on the S5 change:
+`cargo test -p libtransmission --lib -- rw15 rw18 rw19 rw22 rw27 peer_mgr session torrent blocklist cache announcer_udp move c37 inout timer dht handshake lpd ip_cache port_forwarding`
+(the S4 set plus the S5 filters `timer dht handshake lpd ip_cache port_forwarding`): before 416 passed, 0 failed, 5
+ignored; after 416 passed, 0 failed, 5 ignored; the sorted lists of the 421 test names are identical. `cargo check
+--workspace --tests` rc 0, no warning (daemon and difftest included); `cargo build -p difftest` rc 0. `cargo fmt --all
+--check` rc 0; line-check (host build of tools/line-check) on the 12 changed translated files rc 0; devcheck rc 0
+(findings 0).
+
+Unsafe (count-unsafe; before = 3a9e8c45, 1833 = p 1230 + t 603): every file unchanged (per-file output identical).
+| file | before | after | booked |
+|---|---|---|---|
+| peer_mgr.rs | 179 | 179 | 0: `as_mut` -> `as_ref` and the `*const` cast in existing blocks |
+| session.rs, timer.rs, timer_ev.rs, handshake.rs, tr_lpd.rs, ip_cache.rs, port_forwarding.rs, tr_dht.rs | - | same | 0: signatures only; mediator bodies keep their one existing block |
+| tests/dht_test.rs, handshake_test.rs, ip_cache_test.rs, lpd_test.rs | - | same | 0 |
+| total | 1833 (p 1230, t 603) | 1833 (p 1230, t 603) | **measured Δp 0, Δt 0; booked Δp 0, Δt 0** (design row 0 / 0) |
+D-685: no block moved or merged, so booked equals measured. Running total after S5: production 1230 measured, 1232
+booked (post-B83 base 1228; S3 +2, S4 +2, S5 0); tests 603.
