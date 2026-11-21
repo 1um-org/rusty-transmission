@@ -705,8 +705,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
         { let code = response.status; if code != 200 {
 // [deviation: show.170] fmt::print becomes bprint! over shim::B; tr_webGetResponseStr returns a C string (libraries.md 5.1)
 //|             fmt::print("error: unexpected response {:d} '{:s}'\n", code, tr_webGetResponseStr(code));
-            // SAFETY: tr_webGetResponseStr returns a pointer to a NUL-terminated static string.
-            bprint!("error: unexpected response {} '{}'\n", code, shim::B(unsafe { std::ffi::CStr::from_ptr(tr_webGetResponseStr(code)) }.to_bytes()));
+            bprint!("error: unexpected response {} '{}'\n", code, shim::B(tr_webGetResponseStr(code).to_bytes()));
 //|             continue;
             continue;
 //|         }

@@ -1,5 +1,4 @@
 use crate::*;
-use std::ffi::c_char;
 //@ upstream: libtransmission/web-utils.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -259,266 +258,266 @@ pub fn tr_addressIsIP(address: Option<&std::ffi::CStr>) -> bool {
 //|
 //| char const* tr_webGetResponseStr(long code)
 //| {
-pub fn tr_webGetResponseStr(code: i64) -> *const c_char {
+pub fn tr_webGetResponseStr(code: i64) -> &'static std::ffi::CStr {
 //|     switch (code)
 //|     {
     match code {
 //|     case 0:
         0 => {
 //|         return "No Response";
-            return c"No Response".as_ptr();
+            return c"No Response";
         }
 //|
 //|     case 101:
         101 => {
 //|         return "Switching Protocols";
-            return c"Switching Protocols".as_ptr();
+            return c"Switching Protocols";
         }
 //|
 //|     case 200:
         200 => {
 //|         return "OK";
-            return c"OK".as_ptr();
+            return c"OK";
         }
 //|
 //|     case 201:
         201 => {
 //|         return "Created";
-            return c"Created".as_ptr();
+            return c"Created";
         }
 //|
 //|     case 202:
         202 => {
 //|         return "Accepted";
-            return c"Accepted".as_ptr();
+            return c"Accepted";
         }
 //|
 //|     case 203:
         203 => {
 //|         return "Non-Authoritative Information";
-            return c"Non-Authoritative Information".as_ptr();
+            return c"Non-Authoritative Information";
         }
 //|
 //|     case 204:
         204 => {
 //|         return "No Content";
-            return c"No Content".as_ptr();
+            return c"No Content";
         }
 //|
 //|     case 205:
         205 => {
 //|         return "Reset Content";
-            return c"Reset Content".as_ptr();
+            return c"Reset Content";
         }
 //|
 //|     case 206:
         206 => {
 //|         return "Partial Content";
-            return c"Partial Content".as_ptr();
+            return c"Partial Content";
         }
 //|
 //|     case 300:
         300 => {
 //|         return "Multiple Choices";
-            return c"Multiple Choices".as_ptr();
+            return c"Multiple Choices";
         }
 //|
 //|     case 301:
         301 => {
 //|         return "Moved Permanently";
-            return c"Moved Permanently".as_ptr();
+            return c"Moved Permanently";
         }
 //|
 //|     case 302:
         302 => {
 //|         return "Found";
-            return c"Found".as_ptr();
+            return c"Found";
         }
 //|
 //|     case 303:
         303 => {
 //|         return "See Other";
-            return c"See Other".as_ptr();
+            return c"See Other";
         }
 //|
 //|     case 304:
         304 => {
 //|         return "Not Modified";
-            return c"Not Modified".as_ptr();
+            return c"Not Modified";
         }
 //|
 //|     case 305:
         305 => {
 //|         return "Use Proxy";
-            return c"Use Proxy".as_ptr();
+            return c"Use Proxy";
         }
 //|
 //|     case 306:
         306 => {
 //|         return " (Unused)";
-            return c" (Unused)".as_ptr();
+            return c" (Unused)";
         }
 //|
 //|     case 307:
         307 => {
 //|         return "Temporary Redirect";
-            return c"Temporary Redirect".as_ptr();
+            return c"Temporary Redirect";
         }
 //|
 //|     case 400:
         400 => {
 //|         return "Bad Request";
-            return c"Bad Request".as_ptr();
+            return c"Bad Request";
         }
 //|
 //|     case 401:
         401 => {
 //|         return "Unauthorized";
-            return c"Unauthorized".as_ptr();
+            return c"Unauthorized";
         }
 //|
 //|     case 402:
         402 => {
 //|         return "Payment Required";
-            return c"Payment Required".as_ptr();
+            return c"Payment Required";
         }
 //|
 //|     case 403:
         403 => {
 //|         return "Forbidden";
-            return c"Forbidden".as_ptr();
+            return c"Forbidden";
         }
 //|
 //|     case 404:
         404 => {
 //|         return "Not Found";
-            return c"Not Found".as_ptr();
+            return c"Not Found";
         }
 //|
 //|     case 405:
         405 => {
 //|         return "Method Not Allowed";
-            return c"Method Not Allowed".as_ptr();
+            return c"Method Not Allowed";
         }
 //|
 //|     case 406:
         406 => {
 //|         return "Not Acceptable";
-            return c"Not Acceptable".as_ptr();
+            return c"Not Acceptable";
         }
 //|
 //|     case 407:
         407 => {
 //|         return "Proxy Authentication Required";
-            return c"Proxy Authentication Required".as_ptr();
+            return c"Proxy Authentication Required";
         }
 //|
 //|     case 408:
         408 => {
 //|         return "Request Timeout";
-            return c"Request Timeout".as_ptr();
+            return c"Request Timeout";
         }
 //|
 //|     case 409:
         409 => {
 //|         return "Conflict";
-            return c"Conflict".as_ptr();
+            return c"Conflict";
         }
 //|
 //|     case 410:
         410 => {
 //|         return "Gone";
-            return c"Gone".as_ptr();
+            return c"Gone";
         }
 //|
 //|     case 411:
         411 => {
 //|         return "Length Required";
-            return c"Length Required".as_ptr();
+            return c"Length Required";
         }
 //|
 //|     case 412:
         412 => {
 //|         return "Precondition Failed";
-            return c"Precondition Failed".as_ptr();
+            return c"Precondition Failed";
         }
 //|
 //|     case 413:
         413 => {
 //|         return "Request Entity Too Large";
-            return c"Request Entity Too Large".as_ptr();
+            return c"Request Entity Too Large";
         }
 //|
 //|     case 414:
         414 => {
 //|         return "Request-URI Too Long";
-            return c"Request-URI Too Long".as_ptr();
+            return c"Request-URI Too Long";
         }
 //|
 //|     case 415:
         415 => {
 //|         return "Unsupported Media Type";
-            return c"Unsupported Media Type".as_ptr();
+            return c"Unsupported Media Type";
         }
 //|
 //|     case 416:
         416 => {
 //|         return "Requested Range Not Satisfiable";
-            return c"Requested Range Not Satisfiable".as_ptr();
+            return c"Requested Range Not Satisfiable";
         }
 //|
 //|     case 417:
         417 => {
 //|         return "Expectation Failed";
-            return c"Expectation Failed".as_ptr();
+            return c"Expectation Failed";
         }
 //|
 //|     case 421:
         421 => {
 //|         return "Misdirected Request";
-            return c"Misdirected Request".as_ptr();
+            return c"Misdirected Request";
         }
 //|
 //|     case 500:
         500 => {
 //|         return "Internal Server Error";
-            return c"Internal Server Error".as_ptr();
+            return c"Internal Server Error";
         }
 //|
 //|     case 501:
         501 => {
 //|         return "Not Implemented";
-            return c"Not Implemented".as_ptr();
+            return c"Not Implemented";
         }
 //|
 //|     case 502:
         502 => {
 //|         return "Bad Gateway";
-            return c"Bad Gateway".as_ptr();
+            return c"Bad Gateway";
         }
 //|
 //|     case 503:
         503 => {
 //|         return "Service Unavailable";
-            return c"Service Unavailable".as_ptr();
+            return c"Service Unavailable";
         }
 //|
 //|     case 504:
         504 => {
 //|         return "Gateway Timeout";
-            return c"Gateway Timeout".as_ptr();
+            return c"Gateway Timeout";
         }
 //|
 //|     case 505:
         505 => {
 //|         return "HTTP Version Not Supported";
-            return c"HTTP Version Not Supported".as_ptr();
+            return c"HTTP Version Not Supported";
         }
 //|
 //|     default:
         _ => {
 //|         return "Unknown Error";
-            return c"Unknown Error".as_ptr();
+            return c"Unknown Error";
         }
 //|     }
     }

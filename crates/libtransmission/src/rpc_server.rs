@@ -1205,8 +1205,7 @@ macro_rules! log_rejected {
 }
 // RS-06: the one place that reads the static phrase of tr_webGetResponseStr (used by send_simple_response and the tests)
 fn response_text(code: i32) -> &'static CStr {
-    // SAFETY: tr_webGetResponseStr returns a NUL-terminated static string
-    unsafe { CStr::from_ptr(tr_webGetResponseStr(code as i64)) }
+    tr_webGetResponseStr(code as i64)
 }
 //| void send_simple_response(struct evhttp_request* req, int code, char const* text = nullptr)
 //| {

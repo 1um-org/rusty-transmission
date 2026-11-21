@@ -48,7 +48,7 @@ use crate::utils::*;
 use crate::variant::*;
 use std::ffi::{c_char, c_void};
 use std::collections::{BTreeMap, BTreeSet};
-use crate::shim::{cstr_to_sv, seconds};
+use crate::shim::seconds;
 use crate::values::*;
 use crate::announcer::*;
 use crate::crypto_utils::*;
@@ -1287,11 +1287,9 @@ fn onPortTested(data: Box<Pending>, web_response: &tr_web__FetchResponse) {
     }
     if status != 200 {
         // [deviation: rpcimpl.250] fmt::format(fmt::runtime(_("…")), named args) becomes bformat! with positional args; `_()` is the identity and the literal is passed directly
-        // SAFETY: tr_webGetResponseStr returns a static NUL-terminated message
         let msg = bformat!(
             "Couldn't test port: {} ({})",
-            // SAFETY: the C string returned is static (as upstream's string_view over it)
-            shim::B(unsafe { cstr_to_sv(tr_webGetResponseStr(status)) }),
+            shim::B(tr_webGetResponseStr(status).to_bytes()),
             status
         );
         tr_rpc_idle_done(data, Error::HTTP_ERROR, &msg);
@@ -1340,11 +1338,9 @@ pub(crate) fn onBlocklistFetched_owned(data: Box<Pending>, web_response: &tr_web
     if status != 200 {
         // we failed to download the blocklist...
         // [deviation: rpcimpl.251] fmt::format(fmt::runtime(_("…")), named args) becomes bformat! with positional args; `_()` is the identity and the literal is passed directly
-        // SAFETY: tr_webGetResponseStr returns a static NUL-terminated message
         let msg = bformat!(
             "Couldn't fetch blocklist: {} ({})",
-            // SAFETY: the C string returned is static (as upstream's string_view over it)
-            shim::B(unsafe { cstr_to_sv(tr_webGetResponseStr(status)) }),
+            shim::B(tr_webGetResponseStr(status).to_bytes()),
             status
         );
         tr_rpc_idle_done(data, Error::HTTP_ERROR, &msg);
@@ -1436,8 +1432,7 @@ fn onMetadataFetched(data: add_torrent_idle_data, web_response: &tr_web__FetchRe
     let body = &web_response.body;
     let add_torrent_idle_data { data: idle, mut ctor } = data;
     // [deviation: rpcimpl.300]
-    // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
-    let response_str = unsafe { cstr_to_sv(tr_webGetResponseStr(status)) };
+    let response_str = tr_webGetResponseStr(status).to_bytes();
     // [deviation: rpcimpl.300]
     tr_logAddTrace!(bformat!(
         "torrentAdd: HTTP response code was {} ({}); response length was {} bytes",
@@ -1459,7 +1454,7 @@ fn onMetadataFetched(data: add_torrent_idle_data, web_response: &tr_web__FetchRe
                 &shim::fmt_runtime(
                     __!(b"Couldn't fetch torrent: {error} ({error_code})"),
                     &[
-                        ("error", &shim::B(cstr_to_sv(tr_webGetResponseStr(status)))),
+                        ("error", &shim::B(tr_webGetResponseStr(status).to_bytes())),
                         ("error_code", &status),
                     ],
                 ),

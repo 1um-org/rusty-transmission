@@ -247,7 +247,7 @@ tr_logAddTrace!(b"Got announce response".to_vec(), log_name);
         let response_str = tr_webGetResponseStr(status);
 //|         response.errmsg = fmt::format("Tracker HTTP response {:d} ({:s})", status, response_str);
         // [deviation: announcer_http.103]
-        let response_str_sv = response_str_to_sv(response_str);
+        let response_str_sv = response_str.to_bytes();
         // [deviation: announcer_http.103]
         response.errmsg = bformat!("Tracker HTTP response {} ({})", status, B(response_str_sv));
 //|
@@ -1035,7 +1035,7 @@ tr_logAddTrace!(bformat!("Got scrape response for '{}'", B(scrape_url_sv)), log_
 //|         auto const* const response_str = tr_webGetResponseStr(status);
         let response_str = tr_webGetResponseStr(status);
 //|         response.errmsg = fmt::format("Tracker HTTP response {:d} ({:s})", status, response_str);
-        let response_str_sv = response_str_to_sv(response_str);
+        let response_str_sv = response_str.to_bytes();
         // [deviation: announcer_http.157]
         response.errmsg = bformat!("Tracker HTTP response {} ({})", status, B(response_str_sv));
 //|     }
@@ -1380,12 +1380,6 @@ impl<'a> benc::Handler<'a> for ScrapeHandler<'a> {
 
 // ---
 // Rust-only helpers (no upstream counterpart): they confine the raw-pointer and FFI operations of this module.
-
-/// `tr_webGetResponseStr()` result as a byte string.
-fn response_str_to_sv(response_str: *const std::ffi::c_char) -> &'static [u8] {
-    // SAFETY: tr_webGetResponseStr returns a static NUL-terminated string
-    unsafe { cstr_to_sv(response_str) }
-}
 
 /// B65 RS-07 golden tests: the scrape URL derivation and the scrape/announce response parsers, pinned before the loop simplifications.
 #[cfg(test)]
