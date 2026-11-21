@@ -16,17 +16,26 @@ fn bug90_409_fixed_markup_unescaped_inserted_escaped() {
 fn bug90_409_plain_session_id_is_byte_exact() {
     let text = format!("{P409}0123abcd</code></p>");
     let body = simple_response_body(409, b"Conflict", text.as_bytes());
-    assert_eq!(String::from_utf8(body).unwrap(), format!("<h1>409: Conflict</h1>{text}"));
+    assert_eq!(
+        String::from_utf8(body).unwrap(),
+        format!("<h1>409: Conflict</h1>{text}")
+    );
 }
 
 #[test]
 fn bug90_421_fixed_markup_unescaped() {
     let body = simple_response_body(421, b"Misdirected Request", P421.as_bytes());
-    assert_eq!(String::from_utf8(body).unwrap(), format!("<h1>421: Misdirected Request</h1>{P421}"));
+    assert_eq!(
+        String::from_utf8(body).unwrap(),
+        format!("<h1>421: Misdirected Request</h1>{P421}")
+    );
 }
 
 #[test]
 fn bug90_404_text_is_all_inserted_and_escaped() {
     let body = simple_response_body(404, b"Not Found", b"/<x>&");
-    assert_eq!(String::from_utf8(body).unwrap(), "<h1>404: Not Found</h1>/&lt;x&gt;&amp;");
+    assert_eq!(
+        String::from_utf8(body).unwrap(),
+        "<h1>404: Not Found</h1>/&lt;x&gt;&amp;"
+    );
 }

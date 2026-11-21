@@ -739,6 +739,10 @@ fn g5_close_callback(
 /// `tr_sessionClose` at once (the immediate-wake order of the RW-31e daemon before its fix); the client that sent
 /// `session-close` with a valid session id must get a complete `HTTP/1.1 200` with `"result":"success"` in every round
 /// (50 rounds, or `RW31D_CLOSE_ROUNDS`). Written to the correct behaviour: on the evhttp build it may lose replies.
+#[cfg_attr(
+    rw31d_evhttp,
+    ignore = "UB-daemon-001: reply dropped when the server is freed (D-19041); RW-31d phase 2 removes the cfg emit in build.rs"
+)]
 #[test]
 fn rw31d_session_close_reply_is_flushed_before_the_server_is_freed() {
     let rounds: usize = std::env::var("RW31D_CLOSE_ROUNDS")

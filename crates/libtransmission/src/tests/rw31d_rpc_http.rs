@@ -112,7 +112,7 @@ fn g3_assert_405(r: &Response) {
     g3_assert_html(r, 405, "<h1>405: Method Not Allowed</h1>");
 }
 
-/// The 409 of the CSRF check (the text after the <h1> is HTML-escaped by the old server, BUG-21): exact body (with the id the reply carries), id header, rpc version header.
+/// The 409 of the CSRF check (fixed markup as the reference, only the session id is inserted text, BUG-90): exact body (with the id the reply carries), id header, rpc version header.
 fn g3_assert_409(r: &Response) {
     let id = r
         .header("X-Transmission-Session-Id")
@@ -120,7 +120,7 @@ fn g3_assert_409(r: &Response) {
         .to_string();
     assert!(!id.is_empty(), "{r:?}");
     let body = format!(
-        "<h1>409: Conflict</h1>&lt;p&gt;Your request had an invalid session_id header.&lt;/p&gt;&lt;p&gt;To fix this, follow these steps:&lt;ol&gt;&lt;li&gt; When reading a response, get its X-Transmission-Session-Id header and remember it&lt;li&gt; Add the updated header to your outgoing requests&lt;li&gt; When you get this 409 error message, resend your request with the updated header&lt;/ol&gt;&lt;/p&gt;&lt;p&gt;This requirement has been added to help prevent &lt;a href=&quot;https://en.wikipedia.org/wiki/Cross-site_request_forgery&quot;&gt;CSRF&lt;/a&gt; attacks.&lt;/p&gt;&lt;p&gt;&lt;code&gt;X-Transmission-Session-Id: {id}&lt;/code&gt;&lt;/p&gt;"
+        "<h1>409: Conflict</h1><p>Your request had an invalid session_id header.</p><p>To fix this, follow these steps:<ol><li> When reading a response, get its X-Transmission-Session-Id header and remember it<li> Add the updated header to your outgoing requests<li> When you get this 409 error message, resend your request with the updated header</ol></p><p>This requirement has been added to help prevent <a href=\"https://en.wikipedia.org/wiki/Cross-site_request_forgery\">CSRF</a> attacks.</p><p><code>X-Transmission-Session-Id: {id}</code></p>"
     );
     g3_assert_html(r, 409, &body);
     assert_eq!(
@@ -485,18 +485,14 @@ fn h33_post_host_ip_is_200() {
     g3_assert_stats_ok(&g3_post_stats(&s, &[("Host", "10.1.2.3:9091")]));
 }
 
-/// Corpus http.0039 post-host-evil; inventory H34. Phase 1 correction: the host whitelist is ON by default (empty list,
-/// no password), so a name that is not an IP literal or localhost is refused: 421 with the DNS-rebinding page, as seen
-/// on the evhttp build (the inventory said 200).
+/// Corpus http.0039 post-host-evil; inventory H34. Review-1 correction: the corpus base runs with
+/// rpc-host-whitelist-enabled=false (tools/rpcdiff/settings.json:42), so a foreign host name is answered 200.
 #[test]
 fn h34_post_host_evil_is_200() {
-    let s = RpcSession::start(|_| {});
-    let r = g3_post_stats(&s, &[("Host", "evil.example")]);
-    assert_eq!(r.status, 421, "{r:?}");
-    assert!(
-        r.body_str().starts_with("<h1>421: Misdirected Request</h1>"),
-        "{r:?}"
-    );
+    let s = RpcSession::start(|m| {
+        m.insert_or_assign(TR_KEY_rpc_host_whitelist_enabled, false);
+    });
+    g3_assert_stats_ok(&g3_post_stats(&s, &[("Host", "evil.example")]));
 }
 
 /// Corpus http.0040 post-host-localhost; inventory H35.

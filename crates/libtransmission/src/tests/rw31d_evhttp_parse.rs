@@ -202,7 +202,7 @@ fn rw31d_p09_incomplete_head_then_eof() {
 /// connection is still open, no reply was sent, and finishing the head gets the normal reply. Ruling R1: stays in the
 /// normal suite, about 55 s.
 #[test]
-fn rw31d_p10_incomplete_head_times_out() {
+fn rw31d_p10_incomplete_head_is_not_closed_by_the_server() {
     let rpc = RpcSession::start(|_| {});
     let mut s = connect(rpc.port);
     s.set_read_timeout(Some(Duration::from_secs(55))).unwrap();
@@ -211,7 +211,11 @@ fn rw31d_p10_incomplete_head_times_out() {
     let start = Instant::now();
     let mut b = [0u8; 1];
     match s.read(&mut b) {
-        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ) => {}
         other => panic!(
             "expected the connection to stay open and silent, got {other:?} after {:?}",
             start.elapsed()
@@ -221,7 +225,12 @@ fn rw31d_p10_incomplete_head_times_out() {
     s.write_all(b"\r\n").unwrap();
     let mut out = Vec::new();
     let _ = s.read_to_end(&mut out);
-    assert_eq!(one_response(&out).status, 409, "{:?}", String::from_utf8_lossy(&out));
+    assert_eq!(
+        one_response(&out).status,
+        409,
+        "{:?}",
+        String::from_utf8_lossy(&out)
+    );
 }
 
 /// P11. regress_http.c `multi_line_header` (3910): folded header lines are joined to the previous header with one

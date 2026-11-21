@@ -212,10 +212,13 @@ fn rw31d_c04_head_with_a_body() {
         .unwrap_or_else(|| panic!("no complete head in {:?}", String::from_utf8_lossy(&out)));
     assert_eq!(r.status, 501, "{r:?}");
     assert_eq!(r.header("Connection"), Some("close"), "{r:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out[used..]),
-        "<HTML><HEAD>\n<TITLE>501 Not Implemented</TITLE>\n</HEAD><BODY>\n<H1>Not Implemented</H1>\n</BODY></HTML>\n",
-        "the page evhttp sends after the head of a HEAD reply"
+    // Review-1: after the 501 head the tail is empty or exactly the evhttp page (libevent versions differ for HEAD).
+    let tail = String::from_utf8_lossy(&out[used..]);
+    assert!(
+        tail.is_empty()
+            || tail
+                == "<HTML><HEAD>\n<TITLE>501 Not Implemented</TITLE>\n</HEAD><BODY>\n<H1>Not Implemented</H1>\n</BODY></HTML>\n",
+        "the bytes after the head of a HEAD reply: {tail:?}"
     );
 }
 
@@ -537,7 +540,7 @@ fn rw31d_c14_write_during_a_large_reply() {
 /// server closes after 50 s). Waits out 55 s: stays in the normal suite (COORD ruling on R1).
 /// Source: regress_http.c `http_close_detection_test` (line 2370), `http_close_detection_delay_test` (2375). Inventory id C15.
 #[test]
-fn rw31d_c15_idle_keep_alive_is_closed_by_the_server() {
+fn rw31d_c15_idle_keep_alive_is_not_closed_by_the_server() {
     let rpc = RpcSession::start(|_| {});
     let mut s = connect(rpc.port);
     s.write_all(&g2_req_no_conn("OPTIONS", "/transmission/rpc", &[], b""))
