@@ -1,0 +1,3 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.26s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/d4646ec4b706bef9/out/libtransmission-d4646ec4b706bef9)
+scripts/dev.sh cargo test -p libtransmission --lib --no-run  0.01s user 0.01s system 1% cpu 1.787 total
