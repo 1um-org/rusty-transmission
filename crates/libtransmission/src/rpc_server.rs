@@ -2763,8 +2763,63 @@ impl Drop for tr_rpc_server {
     }
 }
 
+// RW-31d Q7 seam (D-19048): the in-file white-box tests below reach the HTTP layer only through these helpers, so their bodies stay
+// unmodified when phase 2 replaces evhttp; phase 2 swaps the helper bodies (design note C90-D sec. 5.1 lists the replacements).
+#[cfg(test)]
+mod http_test_seam {
+    use super::*;
+
+    /// Binds a unix socket for `path` (with the `unix:` prefix) on a fresh listener, frees it, and returns whether the bind succeeded.
+    pub(super) fn bind_unix_socket(path: &std::ffi::CStr, socket_mode: tr_mode_t) -> bool {
+        // SAFETY: a fresh base and evhttp, freed below in the reverse order.
+        let (base, httpd) = unsafe {
+            let base = event_base_new();
+            (base, evhttp_new(base))
+        };
+        let ok = bindUnixSocket(base, httpd, path.as_ptr(), socket_mode);
+        // SAFETY: httpd and base are the objects created above and are freed once.
+        unsafe {
+            evhttp_free(httpd);
+            event_base_free(base);
+        }
+        ok
+    }
+
+    /// The server has no listener.
+    pub(super) fn has_no_listener(inner: &Inner) -> bool {
+        inner.ev.borrow().httpd.get().is_null()
+    }
+
+    /// The server has no request handler registered with a listener.
+    pub(super) fn has_no_request_handler(inner: &Inner) -> bool {
+        inner.ev.borrow().gencb_arg.is_null()
+    }
+
+    /// A request handle for a request that has no live connection behind it (evhttp: a null request).
+    pub(super) fn request_without_connection() -> Option<EvRequest> {
+        EvRequest::new(std::ptr::null_mut())
+    }
+
+    /// Dispatches a request that has no live connection behind it (evhttp: the trampoline with a null request).
+    pub(super) fn dispatch_request_without_connection() {
+        handle_request(std::ptr::null_mut(), std::ptr::null_mut());
+    }
+
+    /// A new, empty reply buffer.
+    pub(super) fn new_buf() -> Option<EvBuf> {
+        EvBuf::new()
+    }
+
+    /// The number of bytes in `buf`.
+    pub(super) fn buf_len(buf: &EvBuf) -> usize {
+        // SAFETY: the buffer is live until buf drops.
+        unsafe { evbuffer_get_length(buf.0.as_ptr()) }
+    }
+}
+
 #[cfg(test)]
 mod bug21_tests {
+    use super::http_test_seam as seam;
     use super::*;
 
     // a server without a session or a listener: enough for the setters and the log
@@ -2823,18 +2878,8 @@ mod bug21_tests {
         // the path the old code silently truncated to (sun_path - 1 bytes)
         let sun_len = std::mem::size_of::<libc::sockaddr_un>() - std::mem::size_of::<libc::sa_family_t>();
         let truncated = std::path::PathBuf::from(&full[..sun_len - 1]);
-        // SAFETY: a fresh base and evhttp, freed below in the reverse order.
-        let (base, httpd) = unsafe {
-            let base = event_base_new();
-            (base, evhttp_new(base))
-        };
-        let ok = bindUnixSocket(base, httpd, path.as_ptr(), 0o750);
+        let ok = seam::bind_unix_socket(&path, 0o750);
         let truncated_exists = truncated.exists();
-        // SAFETY: httpd and base are the objects created above and are freed once.
-        unsafe {
-            evhttp_free(httpd);
-            event_base_free(base);
-        }
         let _ = std::fs::remove_file(&truncated);
         let _ = std::fs::remove_dir_all(&dir);
         assert!(!ok, "an over-long unix socket path was accepted");
@@ -2846,6 +2891,7 @@ mod bug21_tests {
 // libevent argument that is not tied to the server's lifetime) cannot be written with `Rc<Inner>` / `Weak`.
 #[cfg(test)]
 mod rw23_tests {
+    use super::http_test_seam as seam;
     use super::*;
 
     fn bare_inner() -> Rc<Inner> {
@@ -2855,8 +2901,8 @@ mod rw23_tests {
     #[test]
     fn construction_starts_nothing() {
         let inner = bare_inner();
-        assert!(inner.ev.borrow().httpd.get().is_null());
-        assert!(inner.ev.borrow().gencb_arg.is_null());
+        assert!(seam::has_no_listener(&inner));
+        assert!(seam::has_no_request_handler(&inner));
         assert!(inner.ev.borrow().start_retry_timer.is_none());
         assert_eq!(inner.start_retry_counter.get(), 0);
         assert_eq!(inner.login_attempts_.load(Ordering::Relaxed), 0);
@@ -2911,20 +2957,19 @@ mod rw23_tests {
 
     #[test]
     fn ev_request_rejects_a_null_request() {
-        assert!(EvRequest::new(std::ptr::null_mut()).is_none());
+        assert!(seam::request_without_connection().is_none());
     }
 
     #[test]
     fn the_trampoline_ignores_a_null_request() {
-        handle_request(std::ptr::null_mut(), std::ptr::null_mut());
+        seam::dispatch_request_without_connection();
     }
 
     #[test]
     fn ev_buf_owns_and_frees_its_buffer() {
-        let buf = EvBuf::new().expect("evbuffer_new returned null");
+        let buf = seam::new_buf().expect("evbuffer_new returned null");
         buf.add(b"abc");
-        // SAFETY: the buffer is live until buf drops.
-        assert_eq!(unsafe { evbuffer_get_length(buf.0.as_ptr()) }, 3);
+        assert_eq!(seam::buf_len(&buf), 3);
     }
 }
 
