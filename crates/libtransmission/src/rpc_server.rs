@@ -1181,11 +1181,27 @@ req.add_header(c"Content-Security-Policy", b"frame-ancestors 'self'");
 }
 //|
 // [deviation: rpc_server.261] BUG-21 (A05-B10): the body of the simple (error) responses; `text` is HTML-escaped
-fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
+pub(crate) fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
     let mut out = format!("<h1>{}: ", code).into_bytes();
     out.extend_from_slice(code_text);
     out.extend_from_slice(b"</h1>");
-    for &b in text {
+    // BUG-90: only the INSERTED text is escaped; the fixed markup of the 409 and 421 pages stays as in the reference.
+    // 421: no inserted text. 409: the session id after "<code>X-Transmission-Session-Id: " (up to the closing "</code></p>"). Other codes: all of `text` is inserted (the request URI, the file name).
+    const CODE409_OPEN: &[u8] = b"<code>X-Transmission-Session-Id: ";
+    const CODE409_CLOSE: &[u8] = b"</code></p>";
+    let (head, inserted, tail): (&[u8], &[u8], &[u8]) = match code {
+        421 => (text, b"", b""),
+        409 => match text.windows(CODE409_OPEN.len()).position(|w| w == CODE409_OPEN) {
+            Some(i) if text.ends_with(CODE409_CLOSE) => {
+                let start = i + CODE409_OPEN.len();
+                (&text[..start], &text[start..text.len() - CODE409_CLOSE.len()], CODE409_CLOSE)
+            }
+            _ => (text, b"", b""),
+        },
+        _ => (b"", text, b""),
+    };
+    out.extend_from_slice(head);
+    for &b in inserted {
         match b {
             b'&' => out.extend_from_slice(b"&amp;"),
             b'<' => out.extend_from_slice(b"&lt;"),
@@ -1195,6 +1211,7 @@ fn simple_response_body(code: i32, code_text: &[u8], text: &[u8]) -> Vec<u8> {
             _ => out.push(b),
         }
     }
+    out.extend_from_slice(tail);
     out
 }
 // RS-06: the "Rejected request" warning, one macro for the five reasons. A macro, not a function, so file!()/line!() of the log record stay at each call site; the message id stays a literal there for the NLS extraction.
