@@ -50,3 +50,21 @@ test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; 
 error: test failed, to rerun pass `-p daemon --test rw31e_daemon`
 rc=0
 # note: the rc= lines above are the rc of the grep filter, not of cargo; the test results are the 'test result:' lines
+
+# Fix round 1 (code review 1, change 1), Sat Nov 21 01:16:00 UTC 2026: test (c) phase 2 now sets torrent-added-verify-mode "full" and asserts max_tasks > baseline.
+# (1) pre-change daemon code (crates/daemon/src from ca58fc18, unit Cargo deps) + round-1 test file: cargo test -p daemon --test rw31e_daemon
+test rw31e_rpc_session_close_exits_zero ... ok
+test rw31e_session_close_racing_sigterm ... ok
+test rw31e_sighup_reopens_log_file ... ok
+test rw31e_signal_mask_per_thread ... 
+thread 'rw31e_signal_mask_per_thread' (259) panicked at crates/daemon/tests/rw31e_daemon.rs:317:5:
+assertion `left == right` failed: phase 1 sample 0: expected exactly one tr-signals task: [(260, "transmission-da", 16387), (261, "transmission-da", 16387), (262, "transmission-da", 16387)]
+  left: 0
+ right: 1
+test rw31e_sigterm_during_startup_is_handled_after_start ... ok
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.58s
+# (2) unit code + round-1 test with the settings write disabled (default "fast" mode, i.e. the phase 2 setup of 48844531); the new assert fails:
+test rw31e_signal_mask_per_thread ... 
+thread 'rw31e_signal_mask_per_thread' (112) panicked at crates/daemon/tests/rw31e_daemon.rs:445:9:
+within 60 s: .added rename seen true, tasks baseline 4, max 4 (the verify thread was never sampled): [2026-11-21T01:13:15.354+0000] inf session.rs:5242 Transmission version 4.1.4 (0) starting (session.rs:5242)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 66.42s

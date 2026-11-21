@@ -76,7 +76,7 @@ fn spawn_signal_thread(set: libc::sigset_t) -> Result<(), i32> {
 
 // Field order is drop order: `signals` (registry unregister, self-pipe close)
 // before `poll` (closes the epoll fd). Do not reorder.
-/// The poll-fd callback's state, behind `Box::into_raw` so moving the `SigGuard` never moves it. Created in
+/// The poll-fd callback's state, behind `Box::leak` (a `NonNull` in `SigGuard`) so moving the `SigGuard` never moves it. Created in
 /// `SigGuard::new`, used only by `poll_fd_cb` on the main thread, freed only in `SigGuard::drop` (main) after the event.
 struct SigState {
     signals: Option<signal_hook_mio::v1_0::Signals>,
@@ -88,7 +88,7 @@ struct SigState {
 
 /// Runs on the main thread when the Poll's epoll fd is readable (a signal was written to the self-pipe, or the Waker
 /// was woken by a stop request). Drains the Poll, handles the pending signals, then loop-exits the base if a stop was requested.
-// SAFETY: libevent passes arg as given to event_new() in SigGuard::new: the SigState from Box::into_raw, live until SigGuard::drop deletes this event and then frees it.
+// SAFETY: libevent passes arg as given to event_new() in SigGuard::new: the SigState leaked by Box::leak, live until SigGuard::drop deletes this event and then frees it.
 unsafe extern "C" fn poll_fd_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
     // SAFETY: arg is the live SigState (see above). Exactly one `&mut` to it exists: the callback runs only on main (the only thread that dispatches the daemon base), libevent never nests it (reconfigure and stop never dispatch), and nothing else reaches the state between SigGuard::new and SigGuard::drop (no accessor; the drop runs after dispatch returned; the signal thread holds no pointer to it).
     let state = unsafe { &mut *(arg as *mut SigState) };
@@ -120,7 +120,7 @@ unsafe extern "C" fn poll_fd_cb(_fd: shim::sys::evutil_socket_t, _what: c_short,
     }
 }
 
-/// The signal state and its libevent event. Holds no Box: the state stays where `Box::into_raw` put it.
+/// The signal state and its libevent event. Holds no Box: the state stays where `Box::leak` put it.
 /// Dropping deletes and frees the event, then frees the state (Signals unregister and close, then the Poll closes).
 pub(crate) struct SigGuard {
     ev: *mut event,
@@ -142,7 +142,7 @@ impl Drop for SigGuard {
         // read-end close and the unregister gets EPIPE from its non-blocking send and raises SIGPIPE on `tr-signals`,
         // which is ignored process-wide (Rust runtime; session.rs), so it is harmless. After the drop HUP/INT/TERM stay
         // caught (the registry keeps the action) and are ignored until exit.
-        // SAFETY: state came from Box::into_raw in SigGuard::state and is freed only here, after the event that uses it is gone.
+        // SAFETY: state came from Box::leak in SigGuard::new and is freed only here, after the event that uses it is gone.
         drop(unsafe { Box::from_raw(self.state.as_ptr()) });
     }
 }

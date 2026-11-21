@@ -2,7 +2,7 @@
 //@ rewritten-from: daemon/daemon.cc
 // RW-25: the daemon rewritten on typed state. `DaemonRt` lives in a stable Box (tr_main) and every libevent/signal callback
 // on the main thread receives a shared pointer to it; mutable state is in Cell/RefCell fields, so no `&mut` is ever live
-// across a re-entry. RW-31e: the RPC callback (session thread) receives only `&StopHandle` (Sync), never `&DaemonRt`. start() builds RAII guards (event base, signal fd + event, session, pid file) and returns a Result.
+// across a re-entry. RW-31e: the RPC callback (session thread) receives only `&StopHandle` (Sync), never `&DaemonRt`. start() builds RAII guards (event base, signal state + poll-fd event, session, pid file) and returns a Result.
 // The 1:1 version is `git show <last-1to1>:crates/daemon/src/daemon.rs` (see the RW-25 fixer note).
 use crate::*;
 use libtransmission::error::*;
@@ -929,7 +929,7 @@ fn tr_main(args: &[&std::ffi::CStr]) -> i32 {
     tr_lib_init();
     tr_locale_set_global(c"");
     let mut foreground = false;
-    // The daemon lives in a Box: its address is handed to libevent, the RPC callback and the signal handler, and must not move.
+    // The daemon lives in a Box: its address is handed to libevent (status event, poll-fd callback); the RPC callback gets `&rt.stop`. It must not move.
     let mut rt = Box::new(DaemonRt::default());
     if let Err(Exit(code)) = rt.init(args, &mut foreground) {
         return code;
@@ -979,7 +979,7 @@ mod ev_base_tests {
         let base = EventBase::new().expect("event base");
         let sig = crate::daemon_posix::SigGuard::new(base.base, &rt, &[]).expect("sig guard");
         assert!(rt.stop.waker.get().is_some());
-        rt.stop(); // live base: loopexit is accepted
+        rt.stop(); // live base: sets the flag and wakes the Poll (no loopexit off-dispatch)
         drop(sig);
         drop(base);
         assert!(rt.stop.requested.load(Ordering::Acquire));

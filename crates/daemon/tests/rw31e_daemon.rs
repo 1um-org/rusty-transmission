@@ -335,9 +335,11 @@ fn check_masks(pid: i32, sample: &[(i32, String, u64)], when: &str) {
     }
 }
 
-// Per-thread masks (design 2.3). Phase 1: no watch dir, no torrents, 10 samples 100 ms apart. Phase 2: a watch dir and
-// a torrent whose data is present, so verify runs; samples from the drop until 2 s after the `.added` rename. Seeing
-// the verify thread itself is best effort (it may end between two samples); every sampled task is checked.
+// Per-thread masks (design 2.3). Phase 1: no watch dir, no torrents, 10 samples 100 ms apart. Phase 2: a watch dir, a
+// torrent whose 64 MiB of data is present, and `torrent-added-verify-mode: "full"`, so the add queues a full verify
+// and the verify thread starts (a complete new torrent is a "new seed": with the default "fast" mode no verify runs,
+// torrent.cc:876-885). Samples from the drop until 2 s after the `.added` rename and until a task beyond the baseline
+// (the verify thread) was seen; the test fails if none is seen within 60 s. Every sampled task is checked.
 #[test]
 fn rw31e_signal_mask_per_thread() {
     let cfg = tmp("mask");
@@ -367,6 +369,35 @@ fn rw31e_signal_mask_per_thread() {
             f.write_all(&chunk).unwrap();
         }
     }
+    // Full verify of added torrents. Phase 1 saved settings.json at exit: its "fast" value becomes "full" (or the key is
+    // added when the file lacks it); the daemon reads the file at start.
+    let settings = cfg.join("conf").join("settings.json");
+    let json = std::fs::read_to_string(&settings).unwrap();
+    let key = "\"torrent-added-verify-mode\"";
+    let json = match json.find(key) {
+        Some(k) => {
+            let v = k
+                + key.len()
+                + json[k + key.len()..]
+                    .find("\"fast\"")
+                    .unwrap_or_else(|| panic!("{key} is not \"fast\": {json}"));
+            assert_eq!(
+                json[k + key.len()..v].trim(),
+                ":",
+                "{key} is not \"fast\": {json}"
+            );
+            format!("{}\"full\"{}", &json[..v], &json[v + "\"fast\"".len()..])
+        }
+        None => {
+            let open = json.find('{').expect("settings.json has no object");
+            format!(
+                "{}{{\n    {key}: \"full\",{}",
+                &json[..open],
+                &json[open + 1..]
+            )
+        }
+    };
+    std::fs::write(&settings, json).unwrap();
     let staged = cfg.join("t.torrent");
     {
         let mut builder = libtransmission::makemeta::tr_metainfo_builder::new(
@@ -409,17 +440,19 @@ fn rw31e_signal_mask_per_thread() {
         if after.is_none() && added.exists() {
             after = Some(Instant::now());
         }
-        if after.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
+        if max_tasks > baseline && after.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
             break;
         }
         assert!(
             Instant::now() < end,
-            "no .added rename within 60 s: {}",
+            "within 60 s: .added rename seen {}, tasks baseline {baseline}, max {max_tasks} (the verify thread was never sampled): {}",
+            after.is_some(),
             d.stderr()
         );
         std::thread::sleep(Duration::from_millis(10));
     }
-    eprintln!("rw31e_signal_mask_per_thread phase 2: {samples} samples, tasks baseline {baseline}, max {max_tasks} (more than baseline: a thread started from main's callbacks was sampled)");
+    eprintln!("rw31e_signal_mask_per_thread phase 2: {samples} samples, tasks baseline {baseline}, max {max_tasks} (more than baseline: the verify thread was sampled)");
+    assert!(max_tasks > baseline);
     d.signal(libc::SIGTERM);
     assert_eq!(d.wait(30), Some(0), "{}", d.stderr());
     let _ = std::fs::remove_dir_all(&cfg);
