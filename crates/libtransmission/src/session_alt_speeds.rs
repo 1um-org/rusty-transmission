@@ -549,16 +549,23 @@ use crate::utils::*;
 //| void tr_session_alt_speeds::load(Settings&& settings)
 //| {
 impl tr_session_alt_speeds {
-    pub fn load(&mut self, settings: tr_session_alt_speeds__Settings) {
-//|     settings_ = std::move(settings);
-        self.settings_ = settings;
-//|     update_scheduler();
-        self.update_scheduler();
-//|     set_active(settings_.is_active, ChangeReason::LoadSettings, true);
-        let this: *mut Self = self;
+    // [deviation: session_alt_speeds.008] raw receiver: the forced set_active__2 calls the mediator, which reaches this
+    // object through its owner (the session), so no `&mut Self` is held across it (RW-19 S3, item 31).
+    /// # Safety
+    /// `this` must point at a live object with no reference to it live across the call.
+    // SAFETY: the caller upholds the `# Safety` contract above
+    pub(crate) unsafe fn load(this: *mut Self, settings: tr_session_alt_speeds__Settings) {
         // [deviation: session_alt_speeds.004]
-        // SAFETY: `this` is the live object behind `self`; `self` is not used again after this call (D-075(e))
-        unsafe { Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true) };
+        // SAFETY: `this` is live (fn contract); the field write and update_scheduler's `&mut` end with their statements,
+        // and set_active__2 takes the raw pointer (D-075(e))
+        unsafe {
+//|     settings_ = std::move(settings);
+        (*this).settings_ = settings;
+//|     update_scheduler();
+        (*this).update_scheduler();
+//|     set_active(settings_.is_active, ChangeReason::LoadSettings, true);
+        Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true);
+        }
 //| }
     } }
 //|

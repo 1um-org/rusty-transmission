@@ -1222,7 +1222,10 @@ impl Blocklists__Blocklist {
 //| void Blocklists::set_enabled(bool is_enabled)
 //| {
 impl Blocklists {
-    pub fn set_enabled(&mut self, is_enabled: bool) {
+    // [deviation: blocklist.107] set_enabled is split: set_enabled_quiet (the setEnabled loop) and emit_changed (the emit),
+    // called in that order by the session, so no `&mut Blocklists` is live across the emit, whose observers read the
+    // blocklists through the session (RW-19 S3, D-19008).
+    pub fn set_enabled_quiet(&mut self, is_enabled: bool) {
 //|     for (auto& blocklist : blocklists_)
 //|     {
         for blocklist in self.blocklists_.iter_mut() {
@@ -1230,6 +1233,9 @@ impl Blocklists {
             blocklist.setEnabled(is_enabled);
 //|     }
         }
+    }
+    // [deviation: blocklist.107] the emit of set_enabled, with only `&Blocklists` live.
+    pub fn emit_changed(&self) {
 //|
 //|     changed_.emit();
         self.changed_.emit(());

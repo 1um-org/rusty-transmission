@@ -2278,10 +2278,18 @@ impl tr_session {
 impl tr_session {
     pub fn set_blocklist_enabled(&mut self, is_enabled: bool) {
 //|         settings_.blocklist_enabled = is_enabled;
-        self.settings_.blocklist_enabled = is_enabled;
 //|         blocklist().set_enabled(is_enabled);
-        self.blocklist().set_enabled(is_enabled);
+        // [deviation: session.609] the quiet part (settings write, every setEnabled), then the emit; the session's raw
+        // callers (setSettings__2, tr_blocklistSetEnabled) call the two parts themselves, with no `&mut tr_session` live
+        // across the emit. This wrapper stays for the RPC row (rpcimpl.rs) and session_test.rs until RW-19 S6.
+        self.set_blocklist_enabled_quiet(is_enabled);
+        self.blocklists_.emit_changed();
 //|     }
+    }
+    // [deviation: session.609] set_blocklist_enabled without the emit: the settings write, then every setEnabled.
+    pub fn set_blocklist_enabled_quiet(&mut self, is_enabled: bool) {
+        self.settings_.blocklist_enabled = is_enabled;
+        self.blocklist().set_enabled_quiet(is_enabled);
     }
 }
 //|
@@ -4925,9 +4933,17 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
     unsafe {
         tr_session::run_in_session_thread(session, move || {
             let session = session_p.get();
-            // SAFETY: session is live and, on the session thread, no other reference to it is live during initImpl.
-            unsafe { (*session).initImpl(&data) };
-            // initImpl has returned: its lock guard is dropped and its `&mut` has ended before the waiter is woken.
+            // [deviation: session.610] initImpl = head, then setSettings and tr_utp_init on this root, under the head's guard.
+            // SAFETY: session is the live Box::into_raw root and, on the session thread, no other reference to it is live
+            // during initImpl; the head's `&mut` ends with its statement, setSettings takes the raw root, and tr_utp_init
+            // only stores the root's address, as upstream
+            unsafe {
+                let lock = (*session).initImpl_head(&data);
+                tr_session::setSettings(session, &data.settings, true);
+                tr_utp_init(session);
+                drop(lock);
+            }
+            // initImpl's steps are done: its lock guard is dropped and no `&mut` is live before the waiter is woken.
             let _ = data.done.send(());
         }, ());
     }
@@ -5205,7 +5221,10 @@ impl tr_session {
 //| void tr_session::initImpl(init_data& data)
 //| {
 impl tr_session {
-    pub fn initImpl(&mut self, data: &tr_session__init_data) {
+    // [deviation: session.610] initImpl ends after the version log: it returns its lock guard, and the caller (the
+    // session-thread closure of tr_sessionInit) runs setSettings and tr_utp_init on the Box::into_raw root under that
+    // guard, then drops it, so no `&mut tr_session` is live across setSettings__2 and the utp user data is the root.
+    pub fn initImpl_head(&mut self, data: &tr_session__init_data) -> crate::shim::RecursiveRawGuard {
 //|     auto lock = unique_lock();
         let lock = self.session_lock();
 //|     TR_ASSERT(am_in_session_thread());
@@ -5243,16 +5262,16 @@ impl tr_session {
         tr_logAddInfo!(shim::fmt_runtime(__!(b"Transmission version {version} starting"), &[("version", &shim::B(LONG_VERSION_STRING))]));
 //|
 //|     setSettings(settings, true);
-        self.setSettings(settings, true);
 //|
 //|     tr_utp_init(this);
-        // SAFETY: self is the live session and tr_utp_init only stores its address, as upstream.
-        unsafe { tr_utp_init(self as *mut tr_session) };
+        // [deviation: session.610] setSettings(settings, true) and tr_utp_init run in tr_sessionInit's session-thread
+        // closure, on the root pointer, right after this head returns and before its guard is dropped.
 //|
 //|     /* cleanup */
 //|     data.done_cv.notify_one();
-        // [deviation: session.501] `done` is sent by the session-thread closure in tr_sessionInit after initImpl has returned,
-        // i.e. after this lock guard and `&mut self` have ended (upstream's waiter reacquires the lock before it returns).
+        // [deviation: session.501] `done` is sent by the session-thread closure in tr_sessionInit after initImpl's steps have
+        // run, i.e. after this lock guard and every `&mut` of the session have ended (upstream's waiter reacquires the lock).
+        lock
 //| }
     }
 }
@@ -5285,24 +5304,33 @@ pub(crate) mod rw18_trace {
 //| void tr_session::setSettings(tr_variant const& settings, bool force)
 //| {
 impl tr_session {
-    pub fn setSettings(&mut self, settings: &tr_variant, force: bool) {
+    // [deviation: session.611] raw receiver: setSettings__2, the alt-speeds load and the rpc server load reach the session
+    // through stored pointers (mediators, observers, callbacks), so no `&mut tr_session` is held across them.
+    /// # Safety
+    /// `this` must point at the live session, on the session thread, with no reference to it live across the call.
+    // SAFETY: the caller upholds the `# Safety` contract above
+    pub unsafe fn setSettings(this: *mut tr_session, settings: &tr_variant, force: bool) {
+        // SAFETY: `this` is the live session (fn contract); every access below is a raw place or a statement-scoped
+        // borrow (am_in_session_thread `&`, the alt_speeds_ field pointer, the rpc_server_ box), none of the whole
+        // session across the re-entrant calls
+        unsafe {
 //|     TR_ASSERT(am_in_session_thread());
-        TR_ASSERT!(self.am_in_session_thread());
+        TR_ASSERT!((*this).am_in_session_thread());
 //|     TR_ASSERT(settings.holds_alternative<tr_variant::Map>());
         TR_ASSERT!(settings.holds_alternative::<tr_variant__Map>());
 //|
 //|     setSettings(tr_session::Settings{ settings }, force);
-        // SAFETY: self is the live session; the raw pointer is not used after `self` is used again below
-        unsafe { tr_session::setSettings__2(self as *mut tr_session, tr_session__Settings::new__2(settings), force) };
+        tr_session::setSettings__2(this, tr_session__Settings::new__2(settings), force);
 //|
 //|     // delegate loading out the other settings
 //|     alt_speeds_.load(tr_session_alt_speeds::Settings{ settings });
-        self.alt_speeds_.load(tr_session_alt_speeds__Settings::new__2(settings));
+        tr_session_alt_speeds::load(std::ptr::addr_of_mut!((*this).alt_speeds_), tr_session_alt_speeds__Settings::new__2(settings));
 //|     rpc_server_->load(tr_rpc_server::Settings{ settings });
         // [deviation: rpc_server.266] BUG-21 (A05-B8): load returns want_start and the server is started after its `&mut` ended
-        let rpc_server = self.rpc_server_.as_deref_mut().unwrap();
+        let rpc_server = (*this).rpc_server_.as_deref_mut().unwrap();
         if rpc_server.load(tr_rpc_server__Settings::new__2(settings)) {
             rpc_server.start();
+        }
         }
 //| }
     }
@@ -5505,8 +5533,13 @@ impl tr_session {
         let utp_changed = new_settings.utp_enabled != old_settings.utp_enabled;
 //|
 //|     set_blocklist_enabled(new_settings.blocklist_enabled);
-        // SAFETY: `this` is the live session (the raw pointer derived once above from `&mut self`; `self` is not used after it, D-115(a2)); no field `&mut` is held across the re-entrant call
-        unsafe { (*this).set_blocklist_enabled(new_settings.blocklist_enabled) };
+        // [deviation: session.609] quiet part, then the emit with only `&Blocklists` live (observers read the session).
+        // SAFETY: `this` is the live session; the quiet call's `&mut tr_session` ends with its statement, and the emit
+        // borrows only the blocklists_ field (shared), so no `&mut` is live across the observers' re-entry
+        unsafe {
+            (*this).set_blocklist_enabled_quiet(new_settings.blocklist_enabled);
+            (*this).blocklists_.emit_changed();
+        }
         rw18_trace!(rw18_tag, "blocklist={}", new_settings.blocklist_enabled);
 //|
 //|     auto local_peer_port = force && settings_.peer_port_random_on_start ? randomPort() : new_settings.peer_port;
@@ -5682,7 +5715,7 @@ pub unsafe fn tr_sessionSet(session: *mut tr_session, settings: *const tr_varian
             session,
             move || {
                 let (session, settings) = (session_p.get(), settings_p.get() as *const tr_variant);
-                (*session).setSettings(&*settings, false);
+                tr_session::setSettings(session, &*settings, false);
                 let _ = done_tx.send(());
             },
             (),
@@ -7468,8 +7501,13 @@ pub unsafe fn tr_blocklistSetEnabled(session: *mut tr_session, enabled: bool) {
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->set_blocklist_enabled(enabled);
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).set_blocklist_enabled(enabled) };
+    // [deviation: session.609] quiet part, then the emit with only `&Blocklists` live (observers read the session).
+    // SAFETY: session is live (asserted above, as upstream); the quiet call's `&mut tr_session` ends with its
+    // statement, and the emit borrows only the blocklists_ field (shared) across the observers' re-entry
+    unsafe {
+        (*session).set_blocklist_enabled_quiet(enabled);
+        (*session).blocklists_.emit_changed();
+    }
 //| }
 }
 //|

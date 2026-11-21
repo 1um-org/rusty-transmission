@@ -92,7 +92,7 @@ fn apply_forced(fx: &Fx, edit: &dyn Fn(&mut tr_variant__Map)) -> Vec<String> {
         tr_session::run_in_session_thread(
             fx.session,
             move || {
-                (*sp.get()).setSettings(&*vp.get(), true);
+                tr_session::setSettings(sp.get(), &*vp.get(), true);
                 let _ = tx.send(());
             },
             (),
@@ -1125,7 +1125,10 @@ fn rw19_miri_blocklists_emit_reads_through_raw() {
     };
     // the call S3 changes (base: `set_enabled(&mut self)`, which emits)
     // SAFETY: bl is the live box
-    unsafe { (*bl).set_enabled(true) };
+    unsafe {
+        (*bl).set_enabled_quiet(true);
+        (*bl).emit_changed()
+    };
     assert_eq!(seen.get(), Some(0));
     drop(tag);
     // SAFETY: bl came from Box::into_raw above and is freed once
@@ -1171,7 +1174,7 @@ fn rw19_miri_alt_load_mediator_reads_owner() {
     let settings = tr_session_alt_speeds__Settings::new();
     // the call S3 changes (base: `load(&mut self)`, whose forced set_active__2 calls the mediator)
     // SAFETY: p is the live box
-    unsafe { (*p).load(settings) };
+    unsafe { tr_session_alt_speeds::load(p, settings) };
     // SAFETY: p is the live box
     let want = unsafe { (*p).speed_limit(TR_UP) }.count(crate::values::SpeedUnits::KByps);
     assert_eq!(seen.get(), Some(want));
