@@ -16,6 +16,7 @@ f3c2ce21; located by content). Base 4a8d66d3 (S0, S1, S2, S1 review). Files: `se
   only `&mut Blocklists` (field place) and `&blocklist_dir_` across its emit. At init the torrent table is empty, so the
   peer manager's observer reads `torrents_` only (another field) and no `blocklists_` byte (design sec. 3.2).
 - The closure's `// SAFETY:` note and the head's `session.610` comment name the load and the version log.
+- The head's [deviation: session.610] comment (f3c2ce21 :5221-5223, 3 lines above the S3a range) was updated to name the moved steps; comment only.
 
 ## Tests
 `scripts/dev.sh cargo test -p libtransmission --lib -- rw15 rw18 rw19 rw22 rw27 peer_mgr session torrent blocklist cache

@@ -5277,7 +5277,7 @@ impl tr_session {
 //|
 //|     tr_utp_init(this);
         // [deviation: session.610] setSettings(settings, true) and tr_utp_init run in tr_sessionInit's session-thread
-        // closure, on the root pointer, right after this head returns and before its guard is dropped.
+        // closure, on the root pointer, after the blocklist load and the version log, before the head's guard is dropped.
 //|
 //|     /* cleanup */
 //|     data.done_cv.notify_one();

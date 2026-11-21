@@ -1900,3 +1900,25 @@ fn rw19b_own_flush_error_stop() {
         "stop: rc 0, cache empty, local error, stopped; outer stop, error then nested stop, two close-flushes"
     );
 }
+
+// G35c: tr_sessionInit loads the blocklist folder (initImpl's `blocklists_.load`, moved to the init closure by S3a).
+// Kills: at S3a M35f (the init load line removed from tr_sessionInit's closure: 0 rules).
+#[test]
+fn rw19b_init_loads_blocklist() {
+    let _g = crate::shim::gtest::global_state_lock();
+    let saved = tr_logGetLevel();
+    let dir = fresh_dir("rw19b-g35c");
+    std::fs::create_dir_all(format!("{dir}/blocklists")).unwrap();
+    std::fs::write(format!("{dir}/blocklists/level1"), "10.5.6.7/8\n").unwrap();
+    let port = free_port();
+    let session = tr_sessionInit(dir.as_bytes(), false, &base_settings(&dir, port));
+    let _ = rw18_trace::take(dir.as_bytes());
+    let fx = Fx { dir, session, port };
+    let sp = fx.session as usize;
+    // SAFETY: the live session, on its thread; the closure only reads
+    let got = rw19_on_session(fx.session, move || unsafe {
+        tr_blocklistGetRuleCount(&*(sp as *const tr_session))
+    });
+    assert_eq!(got, Some(1), "the init load read the blocklist folder");
+    rw19_stop(fx, saved);
+}
