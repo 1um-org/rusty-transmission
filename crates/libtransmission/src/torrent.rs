@@ -4800,7 +4800,7 @@ impl tr_torrent {
 //|         // Potentially, we are in `tr_torrent::init`,
 //|         // and we don't want any file created before `tr_torrent::start`
 //|         // so we Verify but we don't Create files.
-        tr_torrentVerify(self);
+        self.verify_mut();
 //|         tr_torrentVerify(this);
 //|     }
 //|     else
@@ -5327,7 +5327,7 @@ impl tr_torrent {
         }
         // [deviation: torrent.581] a verify aborted by the move above is queued again, on the new location; tr_torrentVerify stops the torrent if running and the verify-done step restarts it (start_when_stable_).
         if ok && verify_was_pending && !self.is_deleting_ {
-            tr_torrentVerify(self);
+            self.verify_mut();
         }
 //|
 //|     if (setme_state != nullptr)
@@ -5385,10 +5385,7 @@ pub fn buildSearchPathArray(tor: &tr_torrent, paths: &mut [&'static [u8]; 4]) ->
 //| void tr_torrent::set_location(std::string_view location, bool move_from_old_path, int volatile* setme_state)
 //| {
 impl tr_torrent {
-    // [deviation: torrent.557] RW-19 S4 (item 22): the body is `set_location_by_id` (torrent id plus session pointer, the MOVING store on the caller's thread, then the move re-resolved by id); this `&mut self` form stays for its callers until S6.
-    pub fn set_location(&mut self, location: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
-        tr_torrent::set_location_by_id(self.session, self.id(), location, move_from_old_path, setme_state);
-    }
+    // [deviation: torrent.557] RW-19 S4/S6 (item 22): the body is `set_location_by_id` (torrent id plus session pointer, the MOVING store on the caller's thread, then the move re-resolved by id); the `&mut self` form is gone (S6), its callers call it by id.
     pub(crate) fn set_location_by_id(session: *mut tr_session, id: tr_torrent_id_t, location: &[u8], move_from_old_path: bool, setme_state: tr_torrent__LocationState) {
 //|     if (setme_state != nullptr)
 //|     {
@@ -6079,20 +6076,38 @@ tor.start(true, None);
 //|
 //| void tr_torrentVerify(tr_torrent* tor)
 //| {
-pub fn tr_torrentVerify(tor: &mut tr_torrent) {
+// [deviation: torrent.557] RW-19 S6 (item 23): the public C-API takes the raw `tor: *mut tr_torrent` (`pub unsafe fn`), so no `&mut tr_torrent` parameter is live across the inline verify on the session thread. A block-local `tr_isTorrent` over `tr_isTorrent_ptr` keeps the logged `tr_isTorrent(tor)` text; the session and id are read, then `verify_by_id`.
+// SAFETY: the caller passes null or a live torrent (its session may be null); no reference to it is live across the call
+pub unsafe fn tr_torrentVerify(tor: *mut tr_torrent) {
+    fn tr_isTorrent(tor: *const tr_torrent) -> bool {
+        tr_isTorrent_ptr(tor)
+    }
 //|     tr_return_if_fail(tr_isTorrent(tor));
-tr_return_if_fail!(tr_isTorrent(tor));
+    tr_return_if_fail!(tr_isTorrent(tor));
+    // SAFETY: tor is live (tr_isTorrent above); the reads end with the block
+    let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
+    tr_torrent::verify_by_id(session, id);
+}
+impl tr_torrent {
+    // [deviation: torrent.557] RW-19 S6: the `&mut self` callers (on_metainfo_completed, set_location_in_session_thread, recheck_completeness_head_,
+    // set_download_dir) keep tr_torrentVerify's `tr_isTorrent` test (a torrent without a session logs and returns) and then go by id.
+    pub(crate) fn verify_mut(&mut self) {
+        let tor: &tr_torrent = self;
+        tr_return_if_fail!(tr_isTorrent(tor));
+        tr_torrent::verify_by_id(self.session, self.id());
+    }
+    // [deviation: torrent.557] RW-19 S6: tr_torrentVerify's session-thread step by torrent id: the torrent is looked up under the
+    // session lock (gone or deleting -> return, as upstream's `tor != torrents().get(tor_id)` test), so no pointer is taken from a `&mut`.
+    pub(crate) fn verify_by_id(session: *mut tr_session, tor_id: tr_torrent_id_t) {
 //|
 //|     tor->session->run_in_session_thread(
 //|         [tor, session = tor->session, tor_id = tor->id()]()
 //|         {
-let session = tor.session;
-let tor_id = tor.id();
-// The lambda's by-value captures are `move` captures of the same raw pointers; the body runs under `unsafe` on the session thread.
-let (session_p, tor_p) = (crate::session::SessionPtr::new(session), crate::session::SessionPtr::new(tor));
-// SAFETY: session and tor are live; the closure runs on the session thread, as upstream
+// The lambda's by-value captures are `move` captures of the same raw pointer and the id; the body runs under `unsafe` on the session thread.
+let session_p = crate::session::SessionPtr::new(session);
+// SAFETY: session is live; the closure runs on the session thread, as upstream
 unsafe { tr_session::run_in_session_thread(session, move || unsafe {
-let (session, tor) = (session_p.get(), tor_p.get());
+let session = session_p.get();
 //|             TR_ASSERT(session->am_in_session_thread());
 TR_ASSERT!((*session).am_in_session_thread());
 //|             auto const lock = session->unique_lock();
@@ -6100,7 +6115,8 @@ let lock = tr_session::unique_lock(session as *const tr_session);
 //|
 //|             if (tor != session->torrents().get(tor_id) || tor->is_deleting_)
 //|             {
-if tor != (*session).torrents().get(tor_id) || (*tor).is_deleting_ {
+let tor = (*session).torrents().get(tor_id);
+if tor.is_null() || (*tor).is_deleting_ {
 //|                 return;
 return;
 //|             }
@@ -6143,7 +6159,7 @@ if did_files_disappear(&mut *tor, None) {
 //|         });
 }, ()) };
 //| }
-}
+} }
 //|
 //| void tr_torrent::set_verify_state(VerifyState const state)
 //| {
@@ -6597,7 +6613,7 @@ impl tr_torrent {
 //| void tr_torrent::recheck_completeness()
 //| {
 impl tr_torrent {
-    // [deviation: torrent.557] RW-27: the first half of `recheck_completeness` (up to the session callback) runs under a call-scoped `&mut self`; `None` when nothing changed or the verify took over, else the `was_running` the callback gets and the lock the whole function holds. The head itself still re-enters under that `&mut self` through `tr_torrentVerify` and `set_location` (left as a rest, home RW-19); only the client callback is moved out of the `&mut`.
+    // [deviation: torrent.557] RW-27: the first half of `recheck_completeness` (up to the session callback) runs under a call-scoped `&mut self`; `None` when nothing changed or the verify took over, else the `was_running` the callback gets and the lock the whole function holds. The head itself still re-enters under that `&mut self` through `verify_mut` and `set_location_by_id` (left as a rest, item 24, home RW-19b); only the client callback is moved out of the `&mut`.
     fn recheck_completeness_head_(&mut self) -> Option<(bool, shim::RecursiveRawGuard)> {
 //|     using namespace completeness_helpers;
 // [no-equivalent: using-directive]
@@ -6621,7 +6637,7 @@ impl tr_torrent {
 //|         {
             if new_completeness != TR_LEECH && was_running && self.session_ref().shouldFullyVerifyCompleteTorrents() {
 //|             tr_torrentVerify(this);
-                tr_torrentVerify(self);
+                self.verify_mut();
 //|             return;
                 return None;
 //|         }
@@ -6670,7 +6686,7 @@ impl tr_torrent {
 //|             {
                 if self.current_dir() == self.incomplete_dir() {
 //|                 set_location(download_dir(), true, nullptr);
-                    self.set_location(self.download_dir().sv(), true, None);
+                    tr_torrent::set_location_by_id(self.session, self.id(), self.download_dir().sv(), true, None);
 //|             }
                 }
 //|
@@ -7444,7 +7460,7 @@ if is_new_torrent {
 if self.session_ref().shouldFullyVerifyAddedTorrents() || !self.is_new_torrent_a_seed() {
 //|         {
 //|             tr_torrentVerify(this);
-tr_torrentVerify(self);
+self.verify_mut();
 //|         }
 }
 //|         else

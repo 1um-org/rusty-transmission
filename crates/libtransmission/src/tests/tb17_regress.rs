@@ -145,7 +145,7 @@ TEST_F!(
         // SAFETY: addr is the live torrent (owned by the session); the closure runs on the session thread.
         on_session(session, move || unsafe {
             let tor = addr as *mut tr_torrent;
-            tr_torrentVerify(torr_mut(tor));
+            tr_torrentVerify(tor);
             (*tor).set_location_in_session_thread(&newdir, true, None);
         });
 

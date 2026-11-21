@@ -690,7 +690,7 @@ fn rw19_blocklist_fixture(fx: &Fx) -> (Rw19BlRecords, ObserverTag) {
     let loaded = rw19_on_session(fx.session, move || unsafe {
         tr_sessionReloadBlocklists(sp as *mut tr_session);
         (
-            tr_blocklistGetRuleCount(sp as *const tr_session),
+            tr_blocklistGetRuleCount(&*(sp as *const tr_session)),
             (*(sp as *const tr_session)).blocklist_enabled(),
         )
     });
@@ -1043,7 +1043,7 @@ fn rw19_verify_on_session_thread_is_inline() {
     // SAFETY: t is the live torrent; the call and the reads run on the session thread
     let got = rw19_on_session(fx.session, move || unsafe {
         let before = (*(t as *const tr_torrent)).activity();
-        crate::torrent::tr_torrentVerify(&mut *(t as *mut tr_torrent));
+        crate::torrent::tr_torrentVerify(t as *mut tr_torrent);
         (before, (*(t as *const tr_torrent)).activity())
     });
     let finished = rw19_poll(idle);

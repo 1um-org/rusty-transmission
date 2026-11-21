@@ -293,46 +293,30 @@ fn arg_positive_i32(val: i64, key: tr_quark) -> Result<i32, RpcError> {
 // BUG-13: `torrent_mut`/`torrent_ref` turn a torrent pointer handed out by `getTorrents` or a session lookup into the reference the torrent C-API takes.
 // The request handlers run on the session thread, which owns the torrents; each reference lives for one call and none is held across the
 // `rpcNotify`/`emit_pending_signals` calls that take the raw pointer.
-// UNS-18: the session C-API functions below take a raw session pointer (session.rs keeps their signature). The only unsafe is in
-// these two macros; the pointer is derived from the live `&mut tr_session`/`&tr_session` the accessor closure was given, and the
-// callee is a plain setter/getter that does not re-enter the RPC layer.
-// For the `session_accessors` closures only (reached from sessionSet/sessionGet on the session thread). Each argument is evaluated into a
+// UNS-18: the session C-API setters below take a raw session pointer (session.rs keeps their signature). The only unsafe is in
+// this macro; RW-19 S6: the pointer is the raw session the setter closure was given (no `&mut tr_session` is formed, so none is
+// protected across a setter that re-enters the session through a stored pointer), and the callee does not re-enter the RPC layer.
+// For the `session_accessors` setter closures only (reached from sessionSet on the session thread). Each argument is evaluated into a
 // local before the one `unsafe` block (the `@call` arm), so no argument expression is expanded inside it (arms for 0, 1 and 2 arguments).
 macro_rules! sess_set {
     (@call $f:path, $tgt:ident $(, $a:ident)*) => {
-        // SAFETY: the pointer is built from the unique live `&mut tr_session` (valid, unaliased: `tgt` is not used meanwhile), and the caller is on the session thread because this macro is used only inside the `session_accessors` closures reached from sessionSet (session.rs `# Safety`; BUG-55a, SESSION-B2)
-        unsafe { $f($tgt as *mut tr_session $(, $a)*) }
+        // SAFETY: the pointer is the live session of the RPC call (no reference to it is live while the setter runs), and the caller is on the session thread because this macro is used only inside the `session_accessors` closures reached from sessionSet (session.rs `# Safety`; BUG-55a, SESSION-B2)
+        unsafe { $f($tgt $(, $a)*) }
     };
     ($f:path, $tgt:expr) => {{
-        let tgt: &mut tr_session = $tgt;
+        let tgt: *mut tr_session = $tgt;
         sess_set!(@call $f, tgt)
     }};
     ($f:path, $tgt:expr, $a:expr) => {{
-        let tgt: &mut tr_session = $tgt;
+        let tgt: *mut tr_session = $tgt;
         let a0 = $a;
         sess_set!(@call $f, tgt, a0)
     }};
     ($f:path, $tgt:expr, $a:expr, $b:expr) => {{
-        let tgt: &mut tr_session = $tgt;
+        let tgt: *mut tr_session = $tgt;
         let a0 = $a;
         let a1 = $b;
         sess_set!(@call $f, tgt, a0, a1)
-    }};
-}
-// As `sess_set!`, for the getters reached from sessionGet.
-macro_rules! sess_get {
-    (@call $f:path, $src:ident $(, $a:ident)*) => {
-        // SAFETY: the pointer is built from the live `&tr_session` (valid), and the caller is on the session thread because this macro is used only inside the `session_accessors` closures reached from sessionGet (session.rs `# Safety`; BUG-55a, SESSION-B2)
-        unsafe { $f($src as *const tr_session $(, $a)*) }
-    };
-    ($f:path, $src:expr) => {{
-        let src: &tr_session = $src;
-        sess_get!(@call $f, src)
-    }};
-    ($f:path, $src:expr, $a:expr) => {{
-        let src: &tr_session = $src;
-        let a0 = $a;
-        sess_get!(@call $f, src, a0)
     }};
 }
 // UNS-18: shared-reference bridge for the handlers' raw session pointer, as `torrent_ref` is for torrents. The reference lives for one
@@ -506,7 +490,8 @@ fn torrentVerify(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResu
         let Some(tor) = find_live_torrent(session, id) else {
             continue;
         };
-        tr_torrentVerify(torrent_mut(tor));
+        // RW-19 S6: by id (no `&mut tr_torrent` live across the inline verify)
+        tr_torrent::verify_by_id(session, id);
         // SAFETY: session is the live session; rpcNotify takes the raw receiver (D-115 a1)
         unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_CHANGED, tor) };
     }
@@ -1245,7 +1230,8 @@ fn torrentSetLocation(session: *mut tr_session, args_in: &tr_variant__Map) -> Rp
         let Some(tor) = find_live_torrent(session, id) else {
             continue;
         };
-        torrent_from_ptr_mut(tor).set_location(location, move_flag, None);
+        // RW-19 S6: by id (no `&mut tr_torrent` live across the inline move)
+        tr_torrent::set_location_by_id(session, id, location, move_flag, None);
         // SAFETY: session is the live session (raw receiver, D-115 a1)
         unsafe { tr_session::rpcNotify(session, TR_RPC_TORRENT_MOVED, tor) };
     }
@@ -1751,7 +1737,7 @@ pub type SessionGetter = Box<dyn Fn(&tr_session) -> tr_variant + Send + Sync>;
 // RW-22: a setter reads its value from the variant and applies it; a bad value is the error and the rest of the
 // session-set request is not applied (upstream breaks out of the loop on the first error).
 // [deviation: rpcimpl.450]
-pub type SessionSetter = Option<Box<dyn Fn(&mut tr_session, &tr_variant) -> Result<(), RpcError> + Send + Sync>>;
+pub type SessionSetter = Option<Box<dyn Fn(*mut tr_session, &tr_variant) -> Result<(), RpcError> + Send + Sync>>;
 pub type SessionAccessors = (SessionGetter, SessionSetter);
 
 // RW-22: the session-get/session-set table rows, `key => |src| getter [, set |tgt, src| { setter }];`. A setter body
@@ -1767,10 +1753,10 @@ macro_rules! session_rows {
     };
     (@set) => { None };
     (@set |$tgt:ident, $v:ident| $set:block) => {
-        Some(Box::new(move |$tgt: &mut tr_session, $v: &tr_variant| -> Result<(), RpcError> {
+        Some(Box::new(move |$tgt: *mut tr_session, $v: &tr_variant| -> Result<(), RpcError> {
             $set
             Ok(())
-        }) as Box<dyn Fn(&mut tr_session, &tr_variant) -> Result<(), RpcError> + Send + Sync>)
+        }) as Box<dyn Fn(*mut tr_session, &tr_variant) -> Result<(), RpcError> + Send + Sync>)
     };
 }
 
@@ -1783,7 +1769,7 @@ session_rows! { map;
 TR_KEY_alt_speed_down => |src| tr_variant::new__2(tr_sessionGetAltSpeed_KBps(src, TR_DOWN)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg::<usize>(val, TR_KEY_alt_speed_down)?;
-tr_sessionSetAltSpeed_KBps(tgt, TR_DOWN, v);
+tr_sessionSetAltSpeed_KBps(session_mut(tgt), TR_DOWN, v);
 }
 };
 // [deviation: rpcimpl.350]
@@ -1823,34 +1809,36 @@ sess_set!(tr_sessionSetAltSpeedEnd, tgt, v);
 TR_KEY_alt_speed_up => |src| tr_variant::new__2(tr_sessionGetAltSpeed_KBps(src, TR_UP)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg::<usize>(val, TR_KEY_alt_speed_up)?;
-tr_sessionSetAltSpeed_KBps(tgt, TR_UP, v);
+tr_sessionSetAltSpeed_KBps(session_mut(tgt), TR_UP, v);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_anti_brute_force_enabled => |src| tr_variant::new__2(tr_sessionGetAntiBruteForceEnabled(src)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetAntiBruteForceEnabled(tgt, val);
+tr_sessionSetAntiBruteForceEnabled(session_mut(tgt), val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_anti_brute_force_threshold => |src| tr_variant::new__2(tr_sessionGetAntiBruteForceThreshold(src)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg_positive_i32(val, TR_KEY_anti_brute_force_threshold)?;
-tr_sessionSetAntiBruteForceThreshold(tgt, v);
+tr_sessionSetAntiBruteForceThreshold(session_mut(tgt), v);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_blocklist_enabled => |src| tr_variant::new__2(src.blocklist_enabled()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tgt.set_blocklist_enabled(val);
+// [deviation: session.609] RW-19 S6 (item 9): the quiet part under a one-expression `&mut`, then the emit with only `&Blocklists` live
+session_mut(tgt).set_blocklist_enabled_quiet(val);
+session_ref(tgt).blocklists_.emit_changed();
 }
 };
 // [deviation: rpcimpl.350]
-TR_KEY_blocklist_size => |src| tr_variant::new__2(sess_get!(tr_blocklistGetRuleCount, src));
+TR_KEY_blocklist_size => |src| tr_variant::new__2(tr_blocklistGetRuleCount(src));
 // [deviation: rpcimpl.350]
 TR_KEY_blocklist_url => |src| tr_variant::new__2(src.blocklistUrl().clone()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<&[u8]>() {
-tgt.setBlocklistUrl(val);
+session_mut(tgt).setBlocklistUrl(val);
 }
 };
 // [deviation: rpcimpl.350]
@@ -1866,8 +1854,8 @@ TR_KEY_config_dir => |src| tr_variant::new__2(src.configDir().clone());
 TR_KEY_default_trackers => |src| tr_variant::new__2(src.defaultTrackersStr().clone()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<&[u8]>() {
 // BUG-16b (D-653): raw receiver, no `&mut tr_session` live across the announcer re-entry
-// SAFETY: `tgt` is the live session; it is not used after the raw pointer is derived
-unsafe { tr_session::setDefaultTrackers__raw(tgt as *mut tr_session, val) };
+// SAFETY: `tgt` is the live session (raw; no reference to it is live across the call)
+unsafe { tr_session::setDefaultTrackers__raw(tgt, val) };
 }
 };
 // [deviation: rpcimpl.350]
@@ -1882,7 +1870,7 @@ if let Some(download_dir) = src.value_if__2::<&[u8]>() {
 if tr_sys_path_is_relative(download_dir) {
 return Err(RpcError::new(Error::PATH_NOT_ABSOLUTE, b"download directory path is not absolute".to_vec()));
 } else if !download_dir.is_empty() {
-tgt.setDownloadDir(download_dir);
+session_mut(tgt).setDownloadDir(download_dir);
 }
 }
 };
@@ -1891,19 +1879,19 @@ TR_KEY_download_dir_free_space => |src| tr_variant::new__2(tr_sys_path_get_capac
 // [deviation: rpcimpl.350]
 TR_KEY_download_queue_enabled => |src| tr_variant::new__2(src.queueEnabled(TR_DOWN)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetQueueEnabled(tgt, TR_DOWN, val);
+tr_sessionSetQueueEnabled(session_mut(tgt), TR_DOWN, val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_download_queue_size => |src| tr_variant::new__2(src.queueSize(TR_DOWN)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg::<usize>(val, TR_KEY_download_queue_size)?;
-tr_sessionSetQueueSize(tgt, TR_DOWN, v);
+tr_sessionSetQueueSize(session_mut(tgt), TR_DOWN, v);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_encryption => |src| src.serialize_encryption_mode(), set |tgt, src| {
-if !tgt.deserialize_encryption_mode(src) {
+if !session_mut(tgt).deserialize_encryption_mode(src) {
 return Err(RpcError::new(Error::INVALID_PARAMS, b"must be one of \"preferred\", \"required\" or \"allowed\"".to_vec()));
 }
 };
@@ -1911,13 +1899,13 @@ return Err(RpcError::new(Error::INVALID_PARAMS, b"must be one of \"preferred\", 
 TR_KEY_idle_seeding_limit => |src| tr_variant::new__2(src.idleLimitMinutes()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg::<u16>(val, TR_KEY_idle_seeding_limit)?;
-tr_sessionSetIdleLimit(tgt, v);
+tr_sessionSetIdleLimit(session_mut(tgt), v);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_idle_seeding_limit_enabled => |src| tr_variant::new__2(src.isIdleLimited()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetIdleLimited(tgt, val);
+tr_sessionSetIdleLimited(session_mut(tgt), val);
 }
 };
 // [deviation: rpcimpl.350]
@@ -1926,14 +1914,14 @@ if let Some(dir) = src.value_if__2::<&[u8]>() {
 if tr_sys_path_is_relative(dir) {
 return Err(RpcError::new(Error::PATH_NOT_ABSOLUTE, b"incomplete torrents directory path is not absolute".to_vec()));
 } else if !dir.is_empty() {
-tgt.setIncompleteDir(dir);
+session_mut(tgt).setIncompleteDir(dir);
 }
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_incomplete_dir_enabled => |src| tr_variant::new__2(src.useIncompleteDir()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tgt.useIncompleteDir__2(val);
+session_mut(tgt).useIncompleteDir__2(val);
 }
 };
 // [deviation: rpcimpl.350]
@@ -1946,14 +1934,14 @@ sess_set!(tr_sessionSetLPDEnabled, tgt, val);
 TR_KEY_peer_limit_global => |src| tr_variant::new__2(src.peerLimit()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg::<u16>(val, TR_KEY_peer_limit_global)?;
-tr_sessionSetPeerLimit(tgt, v);
+tr_sessionSetPeerLimit(session_mut(tgt), v);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_peer_limit_per_torrent => |src| tr_variant::new__2(src.peerLimitPerTorrent()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg::<u16>(val, TR_KEY_peer_limit_per_torrent)?;
-tr_sessionSetPeerLimitPerTorrent(tgt, v);
+tr_sessionSetPeerLimitPerTorrent(session_mut(tgt), v);
 }
 };
 // [deviation: rpcimpl.350]
@@ -1966,7 +1954,7 @@ sess_set!(tr_sessionSetPeerPort, tgt, v);
 // [deviation: rpcimpl.350]
 TR_KEY_peer_port_random_on_start => |src| tr_variant::new__2(src.isPortRandom()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetPeerPortRandomOnStart(tgt, val);
+tr_sessionSetPeerPortRandomOnStart(session_mut(tgt), val);
 }
 };
 // [deviation: rpcimpl.350]
@@ -1983,34 +1971,34 @@ sess_set!(tr_sessionSetPortForwardingEnabled, tgt, val);
 };
 // [deviation: rpcimpl.350]
 TR_KEY_preferred_transports => |src| src.save_preferred_transports(), set |tgt, src| {
-if !tgt.load_preferred_transports(src) {
+if !session_mut(tgt).load_preferred_transports(src) {
 return Err(RpcError::new(Error::INVALID_PARAMS, b"the list must be unique with the values \"utp\" or \"tcp\"".to_vec()));
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_queue_stalled_enabled => |src| tr_variant::new__2(src.queueStalledEnabled()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetQueueStalledEnabled(tgt, val);
+tr_sessionSetQueueStalledEnabled(session_mut(tgt), val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_queue_stalled_minutes => |src| tr_variant::new__2(src.queueStalledMinutes()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg_positive_i32(val, TR_KEY_queue_stalled_minutes)?;
-tr_sessionSetQueueStalledMinutes(tgt, v);
+tr_sessionSetQueueStalledMinutes(session_mut(tgt), v);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_rename_partial_files => |src| tr_variant::new__2(src.isIncompleteFileNamingEnabled()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetIncompleteFileNamingEnabled(tgt, val);
+tr_sessionSetIncompleteFileNamingEnabled(session_mut(tgt), val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_reqq => |src| tr_variant::new__2(src.reqq()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg::<usize>(val, TR_KEY_reqq)?;
-tgt.set_reqq(v);
+session_mut(tgt).set_reqq(v);
 }
 };
 // [deviation: rpcimpl.350]
@@ -2022,32 +2010,32 @@ TR_KEY_rpc_version_semver => |src| tr_variant::unmanaged_string(TrRpcVersionSemv
 // [deviation: rpcimpl.350]
 TR_KEY_seed_ratio_limit => |src| tr_variant::new__2(src.desiredRatio()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<f64>() {
-tr_sessionSetRatioLimit(tgt, val);
+tr_sessionSetRatioLimit(session_mut(tgt), val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_seed_ratio_limited => |src| tr_variant::new__2(src.isRatioLimited()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetRatioLimited(tgt, val);
+tr_sessionSetRatioLimited(session_mut(tgt), val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_seed_queue_enabled => |src| tr_variant::new__2(src.queueEnabled(TR_UP)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetQueueEnabled(tgt, TR_UP, val);
+tr_sessionSetQueueEnabled(session_mut(tgt), TR_UP, val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_seed_queue_size => |src| tr_variant::new__2(src.queueSize(TR_UP)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
 let v = arg::<usize>(val, TR_KEY_seed_queue_size)?;
-tr_sessionSetQueueSize(tgt, TR_UP, v);
+tr_sessionSetQueueSize(session_mut(tgt), TR_UP, v);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_sequential_download => |src| tr_variant::new__2(src.sequential_download()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tgt.set_sequential_download(val);
+session_mut(tgt).set_sequential_download(val);
 }
 };
 // [deviation: rpcimpl.350]
@@ -2055,31 +2043,31 @@ TR_KEY_session_id => |src| tr_variant::new__2(&src.sessionId()[..]);
 // [deviation: rpcimpl.350]
 TR_KEY_speed_limit_down => |src| tr_variant::new__2(src.speed_limit(TR_DOWN).count(SpeedUnits::KByps) as i64), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
-tgt.set_speed_limit(TR_DOWN, Speed::new__3(val, SpeedUnits::KByps));
+session_mut(tgt).set_speed_limit(TR_DOWN, Speed::new__3(val, SpeedUnits::KByps));
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_speed_limit_down_enabled => |src| tr_variant::new__2(src.is_speed_limited(TR_DOWN)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionLimitSpeed(tgt, TR_DOWN, val);
+tr_sessionLimitSpeed(session_mut(tgt), TR_DOWN, val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_speed_limit_up => |src| tr_variant::new__2(src.speed_limit(TR_UP).count(SpeedUnits::KByps) as i64), set |tgt, src| {
 if let Some(val) = src.value_if__2::<i64>() {
-tgt.set_speed_limit(TR_UP, Speed::new__3(val, SpeedUnits::KByps));
+session_mut(tgt).set_speed_limit(TR_UP, Speed::new__3(val, SpeedUnits::KByps));
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_speed_limit_up_enabled => |src| tr_variant::new__2(src.is_speed_limited(TR_UP)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionLimitSpeed(tgt, TR_UP, val);
+tr_sessionLimitSpeed(session_mut(tgt), TR_UP, val);
 }
 };
 // [deviation: rpcimpl.350]
 TR_KEY_start_added_torrents => |src| tr_variant::new__2(!src.shouldPauseAddedTorrents()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetPaused(tgt, !val);
+tr_sessionSetPaused(session_mut(tgt), !val);
 }
 };
 // [deviation: rpcimpl.350]
@@ -2087,7 +2075,7 @@ TR_KEY_tcp_enabled => |src| tr_variant::new__2(src.allowsTCP());
 // [deviation: rpcimpl.350]
 TR_KEY_trash_original_torrent_files => |src| tr_variant::new__2(src.shouldDeleteSource()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tr_sessionSetDeleteSource(tgt, val);
+tr_sessionSetDeleteSource(session_mut(tgt), val);
 }
 };
 // [deviation: rpcimpl.350]
@@ -2107,13 +2095,13 @@ session_rows! { map;
 // [deviation: rpcimpl.350]
 row.enabled_key => |src| tr_variant::new__2(src.useScript__2(script)), set |tgt, src| {
 if let Some(val) = src.value_if__2::<bool>() {
-tgt.useScript(script, val);
+session_mut(tgt).useScript(script, val);
 }
 };
 // [deviation: rpcimpl.350]
 row.filename_key => |src| tr_variant::new__2(src.script(script).clone()), set |tgt, src| {
 if let Some(val) = src.value_if__2::<&[u8]>() {
-tgt.setScript(script, val);
+session_mut(tgt).setScript(script, val);
 }
 };
 }
@@ -2151,8 +2139,8 @@ fn sessionSet(session: *mut tr_session, params: &tr_variant__Map) -> RpcResult {
     let mut res = Ok(tr_variant__Map::new());
     for (key, val) in params.iter() {
         if let Some((_getter, Some(setter))) = accessors.get(key) {
-            // the reference lives for this one setter call (see the RW-22 note, re-entrancy table)
-            if let Err(e) = setter(session_mut(session), val) {
+            // RW-19 S6: the setter gets the raw session; its safe rows take a reference per expression (`session_mut`/`session_ref`)
+            if let Err(e) = setter(session, val) {
                 res = Err(e);
                 break;
             }

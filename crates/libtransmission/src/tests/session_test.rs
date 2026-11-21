@@ -379,7 +379,10 @@ TEST_F!(SessionTest, propertiesApi, |this| {
     for value in [true, false] {
 //|         session->set_blocklist_enabled(value);
         // SAFETY: session is the live session created in SetUp().
-        unsafe { (*session).set_blocklist_enabled(value) };
+        unsafe {
+            (*session).set_blocklist_enabled_quiet(value);
+            (*session).blocklists_.emit_changed();
+        };
 //|         EXPECT_EQ(value, session->blocklist_enabled());
         // SAFETY: session is the live session created in SetUp().
         let got = unsafe { (*session).blocklist_enabled() };

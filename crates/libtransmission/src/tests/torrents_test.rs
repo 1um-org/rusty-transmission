@@ -246,7 +246,8 @@ TEST_F!(TorrentsTest, invalidArgsAreLogged, |this| {
     expected_log_size += 1;
 //|
 //|     tr_torrentVerify(nullptr);
-    tr_torrentVerify(&mut orphan);
+    // SAFETY: orphan is a live torrent with a null session (tr_torrentVerify takes the raw pointer)
+    unsafe { tr_torrentVerify(&mut *orphan as *mut tr_torrent) };
 //|     ++expected_log_size;
     expected_log_size += 1;
 //|

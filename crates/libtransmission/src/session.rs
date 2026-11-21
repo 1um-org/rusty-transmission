@@ -2277,20 +2277,16 @@ impl tr_session {
 //|     void set_blocklist_enabled(bool is_enabled)
 //|     {
 impl tr_session {
-    pub fn set_blocklist_enabled(&mut self, is_enabled: bool) {
-//|         settings_.blocklist_enabled = is_enabled;
-//|         blocklist().set_enabled(is_enabled);
-        // [deviation: session.609] the quiet part (settings write, every setEnabled), then the emit; the session's raw
-        // callers (setSettings__2, tr_blocklistSetEnabled) call the two parts themselves, with no `&mut tr_session` live
-        // across the emit. This wrapper stays for the RPC row (rpcimpl.rs) and session_test.rs until RW-19 S6.
-        self.set_blocklist_enabled_quiet(is_enabled);
-        self.blocklists_.emit_changed();
-//|     }
-    }
-    // [deviation: session.609] set_blocklist_enabled without the emit: the settings write, then every setEnabled.
+    // [deviation: session.609] set_blocklist_enabled without the emit: the settings write, then every setEnabled. Every
+    // caller (setSettings__2, tr_blocklistSetEnabled, the RPC row in rpcimpl.rs) calls this quiet part and then
+    // `blocklists_.emit_changed()`, so no `&mut tr_session` is live across the emit (RW-19 S6: the `&mut self` wrapper
+    // that emitted is gone).
     pub fn set_blocklist_enabled_quiet(&mut self, is_enabled: bool) {
+//|         settings_.blocklist_enabled = is_enabled;
         self.settings_.blocklist_enabled = is_enabled;
+//|         blocklist().set_enabled(is_enabled);
         self.blocklist().set_enabled_quiet(is_enabled);
+//|     }
     }
 }
 //|
@@ -7469,16 +7465,12 @@ pub unsafe fn tr_sessionReloadBlocklists(session: *mut tr_session) {
 //|
 //| size_t tr_blocklistGetRuleCount(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_blocklistGetRuleCount(session: *const tr_session) -> usize {
+// [deviation: session.608] RW-19 S6: a plain `&tr_session` getter (the reference makes TR_ASSERT(session != nullptr) hold)
+pub fn tr_blocklistGetRuleCount(session: &tr_session) -> usize {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->blocklists_.num_rules();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).blocklists_.num_rules() }
+    session.blocklists_.num_rules()
 //| }
 }
 //|

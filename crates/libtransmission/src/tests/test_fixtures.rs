@@ -1003,7 +1003,8 @@ impl SessionTest {
 //|         };
         };
 //|         tr_torrentVerify(tor);
-        tr_torrentVerify(torr_mut(tor));
+        // SAFETY: tor is the live torrent checked above (tr_torrentVerify takes the raw pointer)
+        unsafe { tr_torrentVerify(tor) };
 //|         verified_cv_.wait_for(verified_lock, 20s, stop_waiting);
         // SHIM-B17: a timed-out verify is reported as such, not as a later misleading failure.
         ASSERT_TRUE!(self.verified_cv_.wait_for(&mut verified_lock, seconds(20 * i64::from(test_deadline_scale())), stop_waiting); "verify did not finish in {} s", 20 * test_deadline_scale());

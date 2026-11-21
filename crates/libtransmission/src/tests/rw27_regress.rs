@@ -487,8 +487,9 @@ TEST_F!(SessionTest, rw27_verify_done_callback_order, |this| {
                 .any(|s| s.starts_with("verify_done_callback"))
         }
     };
-    on_session(session, move || {
-        tr_torrentVerify(torr_mut(p as *mut tr_torrent))
+    // SAFETY: p is the live torrent; the closure runs on the session thread (tr_torrentVerify takes the raw pointer)
+    on_session(session, move || unsafe {
+        tr_torrentVerify(p as *mut tr_torrent)
     });
     EXPECT_TRUE!(waitFor(&mut cb_seen, milliseconds::from(seconds(10))));
     on_session(session, || ());
@@ -567,8 +568,9 @@ TEST_F!(
         let count =
             |lines: &Lines, what: &str| lines.lock().unwrap().iter().filter(|s| *s == what).count();
         let verify_and_wait = |want: usize, what: &'static str| {
-            on_session(session, move || {
-                tr_torrentVerify(torr_mut(p as *mut tr_torrent))
+            // SAFETY: p is the live torrent; the closure runs on the session thread (tr_torrentVerify takes the raw pointer)
+            on_session(session, move || unsafe {
+                tr_torrentVerify(p as *mut tr_torrent)
             });
             let l = lines.clone();
             let mut seen = move || l.lock().unwrap().iter().filter(|s| *s == what).count() >= want;

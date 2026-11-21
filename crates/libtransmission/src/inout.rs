@@ -542,7 +542,7 @@ if error.operator_bool() && tor.error().error_type() != TR_STAT_LOCAL_ERROR {
 //|         tor.error().set_local_error(error.message());
 tor.error().set_local_error(error.message());
 //|         tr_torrentStop(&tor);
-// RW-19 S4 (torrent.557): the `&mut` form of tr_torrentStop (tr_ioWrite holds `&mut tr_torrent`; item 28, home RW-19b)
+// [deviation: torrent.557] RW-19 S4: the `&mut` form of tr_torrentStop (tr_ioWrite holds `&mut tr_torrent`; item 28, home RW-19b)
 tor.stop_mut();
 //|     }
 }
