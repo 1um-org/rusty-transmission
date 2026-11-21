@@ -176,12 +176,15 @@ fn rw25_dump_settings_golden() {
     let _ = std::fs::remove_dir_all(&cfg);
 }
 
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+/// Two distinct free ports: both probe listeners are held at once, so the kernel cannot hand out the same port twice
+/// (same fix as rw31e_daemon.rs, round-293 finding: two sequential free_port() calls gave -p and -P the same port).
+fn two_free_ports() -> (u16, u16) {
+    let a = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let b = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    (
+        a.local_addr().unwrap().port(),
+        b.local_addr().unwrap().port(),
+    )
 }
 
 struct Daemon {
@@ -193,15 +196,11 @@ struct Daemon {
 fn start(cfg: &Path, tag: &str, extra: &[&str]) -> Daemon {
     let out = cfg.join(format!("{tag}.stdout"));
     let err = cfg.join(format!("{tag}.stderr"));
+    let (rpc_port, peer_port) = two_free_ports();
     let child = bin()
         .env("HOME", cfg)
         .args(["-f", "-g", cfg.join("conf").to_str().unwrap()])
-        .args([
-            "-p",
-            &free_port().to_string(),
-            "-P",
-            &free_port().to_string(),
-        ])
+        .args(["-p", &rpc_port.to_string(), "-P", &peer_port.to_string()])
         .args(["-O", "-Y", "-M", "-T", "--log-level=info"])
         .args(extra)
         .stdin(Stdio::null())
