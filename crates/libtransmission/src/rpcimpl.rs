@@ -1445,21 +1445,18 @@ fn onMetadataFetched(data: add_torrent_idle_data, web_response: &tr_web__FetchRe
         add_torrent_impl(idle, &mut ctor);
     }
     else {
-        // SAFETY: pointer is live for the duration of this RPC call (as upstream)
-        unsafe {
-            tr_rpc_idle_done(
-                idle,
-                Error::HTTP_ERROR,
-                // [deviation: rpcimpl.300] named runtime arguments via shim::fmt_runtime (same bytes)
-                &shim::fmt_runtime(
-                    __!(b"Couldn't fetch torrent: {error} ({error_code})"),
-                    &[
-                        ("error", &shim::B(tr_webGetResponseStr(status).to_bytes())),
-                        ("error_code", &status),
-                    ],
-                ),
-            );
-        };
+        tr_rpc_idle_done(
+            idle,
+            Error::HTTP_ERROR,
+            // [deviation: rpcimpl.300] named runtime arguments via shim::fmt_runtime (same bytes)
+            &shim::fmt_runtime(
+                __!(b"Couldn't fetch torrent: {error} ({error_code})"),
+                &[
+                    ("error", &shim::B(tr_webGetResponseStr(status).to_bytes())),
+                    ("error_code", &status),
+                ],
+            ),
+        );
     }
     // the ctor is dropped here; the idle record was consumed above
     drop(ctor);

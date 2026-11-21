@@ -12,10 +12,10 @@ Base f3c2ce21, branch B89-U6.
 | file | before | after |
 | announcer_http.rs | 6 | 5 |
 | rpc_server.rs | 52 | 51 |
-| rpcimpl.rs | 28 | 25 |
+| rpcimpl.rs | 28 | 24 |
 | utils/src/show.rs | 3 | 2 |
 | web_utils.rs, web.rs, webseed.rs | 0, 9, 11 | 0, 9, 11 |
-Production -6 (all real removals: the `response_str_to_sv` helper, `response_text`, 3 blocks in rpcimpl, 1 in show.rs); tests 0 change.
+Production -7 (all real removals: the `response_str_to_sv` helper, `response_text`, 4 blocks in rpcimpl (the 4th emptied by review), 1 in show.rs); tests 0 change.
 
 ## Caller lines changed
 - announcer_http.rs ~:249, ~:1038 (`response_str.to_bytes()`), helper `response_str_to_sv` deleted.
