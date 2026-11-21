@@ -713,3 +713,7 @@ mod tests {
         assert!(!fmt_strftime("%Y", 0).is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "fmt_libtests.rs"]
+mod libtests;
