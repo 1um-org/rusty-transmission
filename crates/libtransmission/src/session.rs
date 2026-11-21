@@ -3680,8 +3680,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub dht_: Option<Box<dyn tr_dht>>,
     pub announcer_: Option<Box<dyn tr_announcer>>,
     pub announcer_udp_: Option<Box<dyn tr_announcer_udp>>,
-    // [deviation: session.581] BUG-43a (DHT-UDP-B3): the dht_mediator_ and lpd_mediator_ fields are gone; tr_dht and tr_lpd own the mediator they are created with
-    pub announcer_udp_mediator_: tr_session__AnnouncerUdpMediator,
+    // [deviation: session.581] BUG-43a (DHT-UDP-B3): the dht_mediator_ and lpd_mediator_ fields are gone; tr_dht and tr_lpd own the mediator they are created with. RW-19 S2: the announcer_udp_mediator_ field is gone too; tr_announcer_udp owns the Box it is created with
     pub lpd_: Option<Box<dyn tr_lpd>>,
     pub peer_mgr_: tr_session__peer_mgr_unique_ptr,
     pub cache: Option<Box<Cache>>,
@@ -5901,16 +5900,12 @@ pub unsafe fn tr_sessionSetIncompleteDirEnabled(session: *mut tr_session, enable
 //|
 //| bool tr_sessionIsIncompleteDirEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsIncompleteDirEnabled(session: *const tr_session) -> bool {
+// [deviation: session.608] RW-19 S2: a plain `&tr_session` getter (the reference makes TR_ASSERT(session != nullptr) hold)
+pub fn tr_sessionIsIncompleteDirEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->useIncompleteDir();
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).useIncompleteDir() }
+    session.useIncompleteDir()
 //| }
 }
 //|
@@ -6536,13 +6531,9 @@ pub fn tr_sessionSetPaused(session: &mut tr_session, is_paused: bool) {
 //|     return session->shouldPauseAddedTorrents();
 //| }
 //|
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionGetPaused(session: *const tr_session) -> bool {
-    TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).shouldPauseAddedTorrents() }
+// [deviation: session.608] RW-19 S2: a plain `&tr_session` getter (the reference makes TR_ASSERT(session != nullptr) hold)
+pub fn tr_sessionGetPaused(session: &tr_session) -> bool {
+    session.shouldPauseAddedTorrents()
 }
 //| void tr_sessionSetDeleteSource(tr_session* session, bool delete_source)
 //| {
@@ -7158,16 +7149,12 @@ impl tr_session {
 //|
 //| bool tr_sessionIsUTPEnabled(tr_session const* session)
 //| {
-/// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
-// SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn tr_sessionIsUTPEnabled(session: *const tr_session) -> bool {
+// [deviation: session.608] RW-19 S2: a plain `&tr_session` getter (the reference makes TR_ASSERT(session != nullptr) hold)
+pub fn tr_sessionIsUTPEnabled(session: &tr_session) -> bool {
 //|     TR_ASSERT(session != nullptr);
-    TR_ASSERT!(!session.is_null());
 //|
 //|     return session->allowsUTP();
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).allowsUTP() }
+    session.allowsUTP()
 //| }
 }
 //|
@@ -8297,7 +8284,6 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         cache: None,
         peer_mgr_: tr_session__peer_mgr_unique_ptr { ptr_: std::ptr::null_mut() },
         lpd_: None,
-        announcer_udp_mediator_: tr_session__AnnouncerUdpMediator::new(std::ptr::null_mut()),
         announcer_udp_: None,
         announcer_: None,
         dht_: None,
@@ -8323,8 +8309,8 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).web_mediator_ = tr_session__WebMediator::new(this);
         (*this).web_ = Some(tr_web::create(&mut (*this).web_mediator_));
         (*this).cache = Some(Box::new(Cache::new(crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));
-        (*this).announcer_udp_mediator_ = tr_session__AnnouncerUdpMediator::new(this);
-        (*this).announcer_udp_ = <dyn tr_announcer_udp>::create(&mut (*this).announcer_udp_mediator_);
+        // [deviation: session.581] RW-19 S2: the announcer UDP mediator is created here and owned by tr_announcer_udp (no session field)
+        (*this).announcer_udp_ = <dyn tr_announcer_udp>::create(Box::new(tr_session__AnnouncerUdpMediator::new(this)) as Box<dyn tr_announcer_udp__Mediator>);
         // SAFETY: `this` is live (above). The announcer_udp_ object is reached through a raw pointer taken from the field place (addr_of_mut!), so no `&mut` to the field is live across create(); the `&mut dyn` handed to create() points at the boxed object, not at the field, and is the only access to it for the call. Re-entry path: the announcer created here is given the raw session pointer `this` and may reach `(*this).announcer_udp_` through it during create(); no `&mut` to that field is live across the call (D-115(a3)).
         let announcer_udp_field = std::ptr::addr_of_mut!((*this).announcer_udp_);
         let announcer_udp: *mut dyn tr_announcer_udp = &mut **(*announcer_udp_field).as_mut().unwrap();

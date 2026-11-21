@@ -95,3 +95,47 @@ Unsafe (count-unsafe; before = S0 commit):
 | tr_utp.rs | 9 | 9 | 0 |
 | tests/rw15b_regress.rs, rw15c_regress.rs, rw15f_regress.rs | 3, 2, 9 | 3, 2, 9 | 0 (calls inside existing blocks) |
 | total | 1829 (p 1238, t 591) | 1828 (p 1237, t 591) | **Δp -1, Δt 0** (design row: -1 / 0) |
+
+## Stage 2: drop `announcer_udp_mediator_` (item 11, session part) and R1a getters (item 33)
+
+What changed (files exactly the S2 list after review r3 A1: session.rs, tests/session_test.rs, tests/test_fixtures.rs;
+the compiler forced no other file; announcer_udp.rs is not touched, its dead `&mut tr_session__AnnouncerUdpMediator`
+impl and doc text stay for S7):
+- session.rs: the field `announcer_udp_mediator_` is removed from `tr_session` (with its null initialiser in
+  `tr_session::new`); the announcer UDP object is created at the same statement with
+  `create(Box::new(tr_session__AnnouncerUdpMediator::new(this)) as Box<dyn tr_announcer_udp__Mediator>)` (served by the
+  Box impl of `tr_announcer_udp__IntoMediator`), the same `this`. The session.581 field comment names the field too.
+  No `//|` line moved (review r3 L1): the session.h lines on the field stay in the field-list comments.
+- session.rs: `tr_sessionIsIncompleteDirEnabled`, `tr_sessionGetPaused`, `tr_sessionIsUTPEnabled` become
+  `pub fn(session: &tr_session) -> bool` (each was `pub unsafe fn(*const tr_session)` with one block); the
+  `TR_ASSERT!(!session.is_null())` lines go (the reference makes the upstream assert hold), `//|` lines in place,
+  `[deviation: session.608]` tag on each. torrent.rs:4871 compiles unchanged (it passes `&*session`, its block stays for
+  the raw `self.session` deref).
+
+D-697, changed lines of existing tests (no test removed, no expectation changed):
+| line (base) | before | after | reason |
+|---|---|---|---|
+| session_test.rs:256 | `EXPECT_EQ!(value, unsafe { tr_sessionIsIncompleteDirEnabled(session) });` | `EXPECT_EQ!(value, tr_sessionIsIncompleteDirEnabled(unsafe { &*session }));` | item 33: the getter takes `&tr_session`; the block moves into the argument (deref of the raw fixture pointer) |
+| session_test.rs:267 | same as :256 | same as :256 | item 33, as above |
+| session_test.rs:1066 | `let utp = \|\| tr_sessionIsUTPEnabled(s);` | `let utp = \|\| tr_sessionIsUTPEnabled(&*s);` | item 33: `&*s` inside the existing outer unsafe |
+| session_test.rs:1117 | `EXPECT_TRUE!(tr_sessionIsUTPEnabled(session));` | `EXPECT_TRUE!(tr_sessionIsUTPEnabled(&*session));` | item 33, as above |
+| test_fixtures.rs:855 | `.. && unsafe { tr_sessionIsIncompleteDirEnabled(unsafe { &*self.session_ }) } { ..` | `.. && tr_sessionIsIncompleteDirEnabled(unsafe { &*self.session_ }) { ..` | item 33: the outer `unsafe` of the call is unused and removed (Δt -1); the inner deref block stays |
+
+Records (on this commit): DEVIATIONS session.581 (text and lines: the announcer_udp_mediator_ field is gone too;
+session.h:1477, :1484 added), new session.608 ("RW-17 raw getters back to `&tr_session`"). announcer_udp.502 stays
+unchanged until S7 (A1). No DECISIONS line needed.
+
+Tests (Linux dev container), before on the S1 commit 8405d218, after on this change:
+`cargo test -p libtransmission --lib -- rw15 rw18 rw19 rw22 rw27 peer_mgr session torrent blocklist cache announcer_udp`
+(the S1 set plus `announcer_udp`, design sec. 3 (b) for the field removal): before 264 passed, 0 failed; after 264
+passed, 0 failed; the sorted lists of test names are identical (includes the 12 rw19 goldens and 25 announcer_udp
+tests). Build: no warning. `cargo fmt --all --check` rc 0; line-check (host build of tools/line-check) session.rs,
+session_test.rs, test_fixtures.rs rc 0; devcheck rc 0.
+
+Unsafe (count-unsafe; before = S1 commit):
+| file | before | after | booked |
+|---|---|---|---|
+| session.rs | 274 | 268 | -6: three getters, `unsafe fn` and block each |
+| tests/session_test.rs | 118 | 118 | 0 (blocks moved into the argument / existing outer block) |
+| tests/test_fixtures.rs | 41 | 40 | -1: the call's outer block |
+| total | 1828 (p 1237, t 591) | 1821 (p 1231, t 590) | **Δp -6, Δt -1** (design row: -6 / -1) |

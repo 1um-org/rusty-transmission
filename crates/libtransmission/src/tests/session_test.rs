@@ -253,7 +253,7 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         EXPECT_EQ!(value, got);
 //|         EXPECT_EQ(value, tr_sessionIsIncompleteDirEnabled(session));
         // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-        EXPECT_EQ!(value, unsafe { tr_sessionIsIncompleteDirEnabled(session) });
+        EXPECT_EQ!(value, tr_sessionIsIncompleteDirEnabled(unsafe { &*session }));
 //|
 //|         tr_sessionSetIncompleteDirEnabled(session, value);
         // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
@@ -264,7 +264,7 @@ TEST_F!(SessionTest, propertiesApi, |this| {
         EXPECT_EQ!(value, got);
 //|         EXPECT_EQ(value, tr_sessionIsIncompleteDirEnabled(session));
         // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-        EXPECT_EQ!(value, unsafe { tr_sessionIsIncompleteDirEnabled(session) });
+        EXPECT_EQ!(value, tr_sessionIsIncompleteDirEnabled(unsafe { &*session }));
 //|     }
     }
 //|
@@ -1063,7 +1063,7 @@ mod rw17 {
         // getters read it as the upstream tests do.
         unsafe {
             let dht = || tr_sessionIsDHTEnabled(&*s);
-            let utp = || tr_sessionIsUTPEnabled(s);
+            let utp = || tr_sessionIsUTPEnabled(&*s);
             let lpd = || tr_sessionIsLPDEnabled(&*s);
             for _ in 0..2 {
                 let (d, u, l) = (!dht(), !utp(), !lpd());
@@ -1114,7 +1114,7 @@ mod rw17 {
             EXPECT_EQ!(&dl[..], cs(tr_sessionGetDownloadDir(&*session)).to_bytes());
             EXPECT_EQ!(&dir[..], cs(tr_sessionGetConfigDir(session)).to_bytes());
             EXPECT_FALSE!(tr_sessionIsDHTEnabled(&*session));
-            EXPECT_TRUE!(tr_sessionIsUTPEnabled(session));
+            EXPECT_TRUE!(tr_sessionIsUTPEnabled(&*session));
             tr_sessionClose(session, 1);
         }
         // the caller's settings are not consumed or changed by init
