@@ -1692,3 +1692,211 @@ fn rw19b_miri_blocklists_load_emit_reads_through_raw() {
     // SAFETY: bl came from Box::into_raw above and is freed once
     drop(unsafe { Box::from_raw(bl) });
 }
+
+// --- RW-19b S2 code review F2: own-path write-error order (read, flush_file, stop). Appended (D-697: no line above
+// changed). A two-file torrent `D` (files D/a, D/b, 32 KiB each) whose path `<download_dir>/D` is a regular file, so
+// every write of the torrent fails with ENOTDIR, also as root (the cacheTrimErrorGoesToOwningTorrent recipe). Block 0
+// is cached, then the case flushes it through the caller's own torrent reference. The snapshot pins: the write rc, the
+// case rc, the cache length after, the torrent's error type and message, is_running_, and the queued log records of
+// this torrent in order (local error before the stop, the nested close-flush of stop_now, then the outer EIO or
+// discard). Passes on S2 (5191ec48) and on its parent b322833d (ci-logs/A92-S2-errpath-goldens-*.log).
+
+// (w0, rc, cache len, error type, errmsg, is_running_, [(level, message)]); the fixture dir reads `<dir>` in messages
+type Rw19bErrSnap = (i32, i32, usize, i32, String, bool, Vec<(i32, String)>);
+
+fn rw19b_two_file_torrent(fx: &Fx) -> *mut tr_torrent {
+    let mut benc: Vec<u8> = b"d4:infod5:filesld6:lengthi32768e4:pathl1:aeed6:lengthi32768e4:pathl1:beee4:name1:D12:piece lengthi16384e6:pieces80:".to_vec();
+    benc.extend_from_slice(&[0x5Au8; 80]);
+    benc.extend_from_slice(b"ee");
+    let mut ctor = crate::torrent_ctor::tr_ctorNew(sess(fx));
+    let mut error = crate::error::tr_error::new();
+    assert!(
+        crate::torrent_ctor::tr_ctorSetMetainfo(
+            &mut ctor,
+            benc.as_ptr() as *const std::ffi::c_char,
+            benc.len(),
+            Some(&mut error)
+        ),
+        "metainfo rejected"
+    );
+    crate::torrent_ctor::tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+    let tor: *mut tr_torrent = crate::torrent::tr_torrentNew(Some(&mut ctor), None);
+    crate::torrent_ctor::tr_ctorFree(ctor);
+    assert!(!tor.is_null(), "torrent not created");
+    tor
+}
+
+// mode 0: read_block_slice of [bs-8, bs+8); 1: flush_file(file 0); 2: tr_torrentStop
+fn rw19b_own_flush_error_case(label: &'static str, mode: u8) -> (bool, Option<Rw19bErrSnap>) {
+    let (fx, _g, saved) = rw19_start(label);
+    let tor = rw19b_two_file_torrent(&fx);
+    let (t, session) = (tor as usize, fx.session as usize);
+    // the verify a new torrent gets on add finishes first, so nothing else touches its files
+    let first_done = rw19_poll(|| {
+        // SAFETY: t is the live torrent; read on the session thread
+        rw19_on_session(session as *mut tr_session, move || unsafe {
+            (*(t as *const tr_torrent)).activity()
+        }) == Some(TR_STATUS_STOPPED)
+    });
+    tr_logSetLevel(TR_LOG_INFO);
+    tr_logSetQueueEnabled(true);
+    let bs = tr_block_info::BlockSize as usize;
+    // SAFETY: the live session and torrent, on the session thread; each `&mut` (cache, fd pool) ends with its
+    // statement, and tr_torrentStop gets the raw torrent pointer
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let s = session as *mut tr_session;
+        let tor = t as *mut tr_torrent;
+        let id = (*tor).id();
+        (*s).open_files_.close_torrent(id);
+        let dir = String::from_utf8_lossy((*tor).current_dir().sv()).into_owned();
+        let top = std::path::Path::new(&dir).join("D");
+        let _ = std::fs::remove_dir_all(&top);
+        let _ = std::fs::write(&top, b"x");
+        let _ = tr_logGetQueue_vec();
+        let w0 = match (*s).cache.as_deref_mut() {
+            Some(c) => c.write_block_in(&(*s).torrents_, id, 0, Some(Box::new(vec![0xA5u8; bs]))),
+            None => -1,
+        };
+        let rc = match mode {
+            0 => {
+                let loc = (*tor).byte_loc((bs - 8) as u64);
+                let mut buf = [0u8; 16];
+                match (*s).cache.as_deref_mut() {
+                    Some(c) => c.read_block_slice(&(*s).torrents_, &*tor, &loc, &mut buf),
+                    None => -1,
+                }
+            }
+            1 => match (*s).cache.as_deref_mut() {
+                Some(c) => c.flush_file(&(*s).torrents_, &*tor, 0),
+                None => -1,
+            },
+            _ => {
+                crate::torrent::tr_torrentStop(tor);
+                0
+            }
+        };
+        let len = (*s).cache.as_deref().map_or(usize::MAX, |c| c.len());
+        let et = (*tor).error().error_type().0 as i32;
+        let em = String::from_utf8_lossy((*tor).error().errmsg()).into_owned();
+        let running = (*tor).is_running_;
+        // this torrent's records only: its name, its path, or its id in the cache/session flush messages
+        let flush = format!("Failed to flush torrent {id};");
+        let discard = format!("Discarding unflushed cached blocks of torrent {id}");
+        let logs: Vec<(i32, String)> = tr_logGetQueue_vec()
+            .into_iter()
+            .map(|m| {
+                (
+                    m.level.0 as i32,
+                    m.name,
+                    String::from_utf8_lossy(&m.message).into_owned(),
+                )
+            })
+            .filter(|(_, name, msg)| {
+                name.as_slice() == b"D"
+                    || msg.contains(&dir)
+                    || msg.starts_with(&flush)
+                    || *msg == discard
+            })
+            .map(|(level, _, msg)| (level, msg.replace(&dir, "<dir>")))
+            .collect();
+        let _ = std::fs::remove_file(&top);
+        (w0, rc, len, et, em, running, logs)
+    });
+    tr_logSetQueueEnabled(false);
+    rw19_stop(fx, saved);
+    (first_done, got)
+}
+
+fn rw19b_err_log(level: tr_log_level, msg: &str) -> (i32, String) {
+    (level.0 as i32, msg.to_string())
+}
+
+const RW19B_ERR_MSG: &str = "Couldn't get 'D/a': Not a directory (20)";
+
+fn rw19b_err_open() -> (i32, String) {
+    rw19b_err_log(
+        TR_LOG_ERROR,
+        "Couldn't create '<dir>/D': File is in the way: <dir>/D (20)",
+    )
+}
+
+#[test]
+fn rw19b_own_flush_error_read() {
+    let (first_done, got) = rw19b_own_flush_error_case("rw19b-errread", 0);
+    assert!(first_done, "the verify on add did not finish");
+    let logs = vec![
+        rw19b_err_open(),
+        rw19b_err_log(TR_LOG_INFO, "Pausing torrent"),
+        rw19b_err_open(),
+        rw19b_err_log(
+            TR_LOG_ERROR,
+            "Failed to flush torrent 1; its unwritten data is lost",
+        ),
+        rw19b_err_log(
+            TR_LOG_ERROR,
+            "Discarding unflushed cached blocks of torrent 1",
+        ),
+    ];
+    assert_eq!(
+        got,
+        Some((0, libc::EIO, 0, 3, RW19B_ERR_MSG.to_string(), false, logs)),
+        "read: EIO, cache empty, local error, stopped; error then stop, nested close-flush, discard"
+    );
+}
+
+#[test]
+fn rw19b_own_flush_error_flush_file() {
+    let (first_done, got) = rw19b_own_flush_error_case("rw19b-errffile", 1);
+    assert!(first_done, "the verify on add did not finish");
+    let logs = vec![
+        rw19b_err_open(),
+        rw19b_err_log(TR_LOG_INFO, "Pausing torrent"),
+        rw19b_err_open(),
+        rw19b_err_log(
+            TR_LOG_ERROR,
+            "Failed to flush torrent 1; its unwritten data is lost",
+        ),
+        rw19b_err_log(
+            TR_LOG_ERROR,
+            "Discarding unflushed cached blocks of torrent 1",
+        ),
+    ];
+    assert_eq!(
+        got,
+        Some((0, libc::ENOTDIR, 0, 3, RW19B_ERR_MSG.to_string(), false, logs)),
+        "flush_file: the errno, cache empty, local error, stopped; error then stop, nested close-flush, discard"
+    );
+}
+
+#[test]
+fn rw19b_own_flush_error_stop() {
+    let (first_done, got) = rw19b_own_flush_error_case("rw19b-errstop", 2);
+    assert!(first_done, "the verify on add did not finish");
+    let logs = vec![
+        rw19b_err_log(TR_LOG_INFO, "Pausing torrent"),
+        rw19b_err_open(),
+        rw19b_err_log(TR_LOG_INFO, "Pausing torrent"),
+        rw19b_err_open(),
+        rw19b_err_log(
+            TR_LOG_ERROR,
+            "Failed to flush torrent 1; its unwritten data is lost",
+        ),
+        rw19b_err_log(
+            TR_LOG_ERROR,
+            "Discarding unflushed cached blocks of torrent 1",
+        ),
+        rw19b_err_log(
+            TR_LOG_ERROR,
+            "Failed to flush torrent 1; its unwritten data is lost",
+        ),
+        rw19b_err_log(
+            TR_LOG_ERROR,
+            "Discarding unflushed cached blocks of torrent 1",
+        ),
+    ];
+    assert_eq!(
+        got,
+        Some((0, 0, 0, 3, RW19B_ERR_MSG.to_string(), false, logs)),
+        "stop: rc 0, cache empty, local error, stopped; outer stop, error then nested stop, two close-flushes"
+    );
+}

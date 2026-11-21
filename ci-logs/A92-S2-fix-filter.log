@@ -1,0 +1,51 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.24s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/d4646ec4b706bef9/out/libtransmission-d4646ec4b706bef9)
+
+running 37 tests
+test completion::p6_completion_cells_tests::cache_concurrent_reader_writer ... ok
+test completion::p6_completion_state_tests::concurrent_bulk_mutators_and_stale_cache_store ... ok
+test inout::p6_uc_tests::P6UcInoutTest_truncated_file_read_reports_error ... ok
+test ip_cache::uns14_unrun_leak_tests::unrun_done_closure_dropped_off_thread_leaves_counts ... ok
+test tests::cache_session_thread_test::SessionTest_cacheTrimErrorOnSessionThreadIsDeterministic ... ok
+test tests::cache_test::SessionTest_cacheReadSpanningBlocks ... ok
+test tests::cache_test::SessionTest_cacheReadUnalignedWithinBlock ... ok
+test tests::cache_test::SessionTest_cacheRewriteMatchesOldImplementation ... ok
+test tests::cache_test::SessionTest_cacheTrimErrorGoesToOwningTorrent ... ok
+test tests::cache_test::SessionTest_cacheTrimSurvivesMissingTorrent ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+test tests::ip_cache_test::uns14_done_handle::run_done_closure_releases_weak_handle ... ok
+test tests::lru_cache_test::lru_clear_empties_and_new_adds_are_defaulted ... ok
+test tests::lru_cache_test::lru_contains_does_not_refresh ... ok
+test tests::lru_cache_test::lru_erase_frees_slot_without_evicting ... ok
+test tests::lru_cache_test::lru_erase_if_removes_only_matches ... ok
+test tests::lru_cache_test::lru_evicts_oldest_added_first ... ok
+test tests::lru_cache_test::lru_get_refreshes_recency ... ok
+test tests::lru_cache_test::lru_get_value_is_mutable_in_place ... ok
+test tests::rw18_regress::rw19b_alt_setter_applies_schedule_inline ... ok
+test tests::rw18_regress::rw19b_alt_use_alt_speed_user_inline ... ok
+test tests::rw18_regress::rw19b_miri_alt_mediator_reenters ... ok
+test tests::rw18_regress::rw19b_miri_alt_setter_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_alt_use_alt_speed_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19b_now_timer_applies_scheduler_change ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+test tests::rw18_regress::rw19b_peer_read_flushes_overlapping_cache ... ok
+test tests::rw18_regress::rw19b_reload_blocklists_observer ... ok
+test tests::rw18_regress::rw19b_session_set_alt_schedule_order ... ok
+test tests::rw18_regress::rw19b_set_content_observer ... ok
+
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 1665 filtered out; finished in 15.69s
+
+[2026-11-21T09:18:48.765+0000] session.rs:6853: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T09:18:49.554+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-21T09:18:49.610+0000] session.rs:6853: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T09:18:50.440+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-21T09:18:50.491+0000] session.rs:6853: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T09:18:51.442+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216

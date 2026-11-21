@@ -1,0 +1,17 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.76s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/d4646ec4b706bef9/out/libtransmission-d4646ec4b706bef9)
+
+running 3 tests
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1699 filtered out; finished in 2.94s
+
+[2026-11-21T09:15:22.645+0000] session.rs:6853: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T09:15:23.577+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-21T09:15:23.629+0000] session.rs:6853: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T09:15:24.517+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216
+[2026-11-21T09:15:24.559+0000] session.rs:6853: Transmission version 4.1.4 (0) shutting down
+[2026-11-21T09:15:25.481+0000] ip_cache.rs:651: Cached IPv4 global address 201.92.135.216

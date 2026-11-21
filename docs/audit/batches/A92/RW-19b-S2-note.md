@@ -105,10 +105,12 @@ The S2 provenance claim rests on the trace and the diff grep above; G26b and the
 | file | before | after | Δ |
 |---|---|---|---|
 | session.rs | 266 | 269 | +3 (the three 26f blocks) |
-| torrent.rs | 177 | 172 | -5 (:1552, :5258, :6649, :7250, :7284 blocks removed) |
+| torrent.rs | 177 | 172 | -5 (blocks moved into the 3 C10 fns; D-685: removed 0, moved 5 -> 3) |
 | tests/cache_test.rs | 9 | 8 | -1 |
 | tests/cache_session_thread_test.rs | 7 | 6 | -1 |
 | cache.rs, inout.rs, peer_msgs.rs | - | - | 0 (inout and peer_msgs blocks rewritten in place) |
+D-685: production removed 0, moved 5 into 3 helper blocks, net -2; tests removed 0, moved 2 (now inside the C10 fns),
+net -2. (Code review S2 F1: the cell record and the LEDGER row of RW-19b count these 4 as moved, not removed.)
 TOTAL unsafe 1843 -> 1839, SAFETY 1901 -> 1897. Production Δp -2 (booked 0, measured -2 as designed), Δt -2 (booked
 0, measured -2).
 
@@ -124,3 +126,44 @@ TOTAL unsafe 1843 -> 1839, SAFETY 1901 -> 1897. Production Δp -2 (booked 0, mea
 | tests/cache_test.rs:35-36 | `// SAFETY: ..` + `unsafe { (*session).close_torrent_file(tor, f) };` -> `tr_session::close_torrent_file(session, tor, f);` | forced by the 26f raw receiver (sec. 3.3 Form 26f); same call, same arguments |
 | tests/cache_session_thread_test.rs:45-46 | `// SAFETY: ..` + `unsafe { (*session).close_torrent_file(tor, f as tr_file_index_t) };` -> `tr_session::close_torrent_file(session, tor, f as tr_file_index_t);` | as above |
 No assert line and no other test line changed; no test removed.
+
+## Code review S2 fixes (coder 92-C2b; review `RW-19b-code-review-S2.md`, FIX, 4 findings)
+- F1 (D-685 booking): the torrent.rs row and the line under the Unsafe table above; the CORRECTION session.453 row
+  carries the same split.
+- F2 (own-path write-error goldens): `rw19b_own_flush_error_{read,flush_file,stop}` appended to
+  `tests/rw18_regress.rs` (additions only; helpers `rw19b_two_file_torrent`, `rw19b_own_flush_error_case`,
+  `rw19b_err_log`, `rw19b_err_open`). Root-safe: a two-file torrent `D` and a regular file at `<download_dir>/D`, so
+  every write fails with ENOTDIR (20) in `tr_open_files::get` ("Couldn't create '<dir>/D': File is in the way"), no
+  file permission involved. Snapshot and order as the review states; the observed open message is the create-dir one
+  (the review's `chmod` run saw "Couldn't open"). The queued log list is filtered to this torrent's records (name `D`,
+  its dir, or its id in the two flush messages), since the queue is process-global.
+  - `scripts/dev.sh cargo test -p libtransmission --lib -- rw19b_own_flush_error --test-threads=1`, 3 passed each on:
+    head 761c16f7 (`ci-logs/A92-S2-errpath-goldens-head.log`), the S2 code 5191ec48 (session.rs and
+    session_alt_speeds.rs checked out from it; `-s2.log`), and the S2 parent b322833d (the 8 crate files S2 and S3a
+    touch checked out from it; `-base.log`). Sources restored with `git checkout HEAD -- <paths>`.
+  - Mutation MF2 (Linux container): cache.rs `write_span` own branch `if error.operator_bool() {` -> `if false &&
+    error.operator_bool() {` (own-path error step skipped). Killed 3/3, rc 101: read `(0, 5, 1, 0, "", ..)`, flush_file
+    `(0, 20, 1, 0, "", ..)`, stop `(0, 0, 0, 0, "", ..)` with one close-flush only (`ci-logs/A92-S2-errpath-mutation.log`).
+    cache.rs restored with `git checkout HEAD --`.
+  - Unsafe: +2 test blocks (the two session-thread closures, each with its SAFETY line); `scripts/count-unsafe.sh`
+    rc 0, TOTAL unsafe 1841, SAFETY 1899 (761c16f7: 1839/1897).
+- After the fixes: `scripts/dev.sh cargo test -p libtransmission --lib -- rw19b cache inout`: 37 passed, 0 failed
+  (`ci-logs/A92-S2-fix-filter.log`); `cargo fmt --all --check` rc 0; devcheck rc 0.
+- F3: DEV inout.013 upstream range -> `libtransmission/inout.cc:256-269`.
+- F4: finding for the COORD below (not fixed, as ruled).
+
+## Finding for the COORD (F4, pre-existing, same on base and upstream): a write to an existing path that cannot be opened is dropped silently
+- Where: `get_fd` found branch, inout.rs:229-233 (`return session.open_files.get__2(..)` with `error` untouched), then
+  `read_or_write_bytes` inout.rs:352-354 (`if fd.is_none() || error.operator_bool() { return; }`) returns with no
+  error; `read_or_write_piece` goes on, `tr_ioWrite` returns 0, and the Cache counts the span as written and drops it.
+  Only the `tr_open_files::get` log "Couldn't open '<path>': .." remains; no local error, no stop, data lost.
+- Repro (`ci-logs/A92-S2-F4-repro.log`, scratch edit of the F2 fixture, reverted): `<dir>/D/a` a directory instead of
+  the file. flush_file: `(w0 0, rc 0, cache len 0, error type 0, "")`, log only "Couldn't open '<dir>/D/a': Is a
+  directory (21)". read: the flush drops block 0 silently, then the disk read fails, rc 21 ("Couldn't read 'D/a'"),
+  still no local error.
+- Upstream (upstream/libtransmission/inout.cc:93-96, :146-149; open-files.cc:190-198): identical. `get_fd` returns
+  `open_files.get(..)` from the found branch without setting `error`; `tr_open_files::get` on a failed
+  `tr_sys_file_open` only logs "Couldn't open" with its own local `tr_error` and returns `{}`; `read_or_write_bytes`
+  returns on `!fd` with no error. Only the create branch (not found) sets "Couldn't get '{path}'". So it is an
+  upstream bug faithfully ported.
+- Home: an UPSTREAM_BUGS entry and a BUG unit (OWNER to place). Not an S2 blocker.
