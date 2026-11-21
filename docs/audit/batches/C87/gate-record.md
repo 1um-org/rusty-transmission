@@ -13,3 +13,7 @@ Notes:
 - test-names prints 2 NOT-OK "unresolved" lines (shim::strings::write_tests::full_device_write_is_an_error, writes_to_a_regular_file_succeed). Known b11_child design (the parent's ok lands on the child's line); the same lines are in ci-B92.log. Not a missing name.
 
 | full ASan | scripts/asan.sh test rc 0; 184 groups vs 184 on base (asan-B92-full.log); group classification (83 clean, 101 known leak-exit classes) identical to base; pkg:daemon 25 passed | asan-C87h-full.log, .rc | 16.79 16.02 16.43 / 21.03 22.06 19.15 |
+
+| GRPC | scripts/rpc-diff.sh rc 0; 2944 requests / 2690 identical / 254 differing / 29 classes, identical to base B92/B83; session_close row 17 / 0 | grpc-C87h.log, grpc-C87h.full.log, .rc | 15.71 20.23 18.69 / 17.00 19.49 19.58 |
+| GS | scripts/swarm.sh with all 52 scenarios (PROJ=swc), rc 0; 52/52 PASS first run; u8-watch PASS (3/3, 131.2 s); no re-run needed. (A first `swarm.sh all` run, the 5 U5 scenarios only, also passed: gs-C87h-driver.out.) | gs-C87h52-driver.out, gs-C87h-summary.log, gs-C87h52.rc | 19.22 19.55 19.48 / 12.16 11.25 8.79 |
+| signal parity | sigparity.sh (8186d6c9) on 8f34bfb3: verdict DIFF in all 4 cases (hup, int, term, term2), the same 6 known startup stdout lines per case as on fixA (tracker-cert notice 3 lines, 2 whitelist lines, Serving RPC line); the log differs from C87-sigparity-fixA.log only in timestamps and the trailing rc line. All facts (exit code, pid file, settings saved, reload line) equal. Script rc 1 is the known DIFF. | C87-sigparity-C87h.log, .rc | 14.08 11.75 9.03 / 13.42 11.79 9.15 |
