@@ -63,10 +63,12 @@ pub(crate) trait HostWeak: Send + Sync + 'static {
 /// `Instant::now() + CLOSE_FLUSH_CAP`.
 pub(crate) const CLOSE_FLUSH_CAP: Duration = Duration::from_secs(1);
 
+// [deviation: rpc_conn.007] READ_BUDGET 256 KiB per readiness, see DV-9
 // how many bytes one read readiness takes from the socket at most before the state machine runs (the bufferevent read
 // callback also runs per read, not per drained socket); a socket that stays readable is reported again (READ re-armed)
 const READ_BUDGET: usize = 256 * 1024;
 const READ_CHUNK: usize = 64 * 1024;
+// [deviation: rpc_conn.008] DRAIN_BUDGET 4 MiB, see DV-10
 // drain-before-close (DV-2) reads at most this much: it never waits, and a peer that keeps sending cannot hold it
 const DRAIN_BUDGET: usize = 4 * 1024 * 1024;
 
@@ -188,6 +190,7 @@ impl Conn {
 }
 
 impl Drop for Conn {
+    // [deviation: rpc_conn.002] drain-before-close, see DV-2
     // evhttp_connection_free (1221): the watch first (R2), shutdown(fd, SHUT_WR), then close; DV-2: readable input is
     // read and discarded before the close, so unread client bytes do not turn the close into a reset over the reply
     fn drop(&mut self) {
@@ -227,6 +230,7 @@ fn drain_readable(sock: &socket2::Socket) {
 }
 
 // name_from_addr (4356, getnameinfo NI_NUMERICHOST|NI_NUMERICSERV) as evhttp_get_request_connection (4224) calls it:
+// [deviation: rpc_conn.006] unix peer is "localhost" port 0 on every platform, see DV-6
 // IPv4 dotted, IPv6 compressed (v4-mapped as ::ffff:a.b.c.d); a unix peer has sun_path[0] zeroed first (4235-4240),
 // for which glibc gives "localhost" and "0" (B03u, N1 pins it on the evhttp build; DV-6 for platforms that differ)
 fn peer_of(addr: &socket2::SockAddr) -> (Vec<u8>, u16) {
@@ -289,6 +293,7 @@ impl HttpServer {
                 }
             }),
         )?;
+        // [deviation: rpc_conn.004] 0 ms pump timer instead of read_more_deferred_cb, see DV-4
         let mut pump = EvTimerMaker::new(base).create()?;
         let weak = host.weak_handle();
         pump.set_callback(Box::new(move || {
@@ -419,6 +424,7 @@ impl HttpServer {
         if sock.set_nonblocking(true).is_err() {
             return;
         }
+        // [deviation: rpc_conn.009] SO_NOSIGPIPE per accepted socket on macOS (never compiled in CI), see DV-12
         #[cfg(target_vendor = "apple")]
         if crate::sys_net::sys_setsockopt(
             sock.as_raw_fd(),
@@ -473,6 +479,7 @@ impl HttpServer {
         self.conns.remove(&id);
     }
 
+    // [deviation: rpc_conn.005] one-shot IoWatch READ and WRITE instead of bufferevent enable/disable, see DV-5
     // evhttp_read_cb (1132) on READ readiness; B16 (evhttp_write_buffer 370-388, evhttp_error_cb 1479): while a reply
     // is written, READ stays on for close detection only: bytes are kept unparsed, EOF or an error frees the
     // connection and drops the unwritten output
@@ -602,6 +609,7 @@ impl HttpServer {
         }
     }
 
+    // [deviation: rpc_conn.001] eager write, see DV-1
     // evhttp_write_buffer (370), B15/B16: the reply is in `out`; WRITE on while output is pending, READ on for close
     // detection. DV-1: one write is tried at once (evhttp writes on the next loop turn)
     fn start_write(&mut self, id: ConnId) {
@@ -850,6 +858,7 @@ pub(crate) fn with_request<H: ConnHost, R>(
     .flatten()
 }
 
+// [deviation: rpc_conn.003] session-close flush, 1 s cap, see DV-3
 /// The close flush of design sec. 3 (steps 2b-2e) for `Drop for tr_rpc_server` (S4): session thread only, bounded
 /// by `deadline` (`Instant::now() + CLOSE_FLUSH_CAP`). The server borrow is released before the bounded write.
 pub(crate) fn flush_for_close<H: ConnHost>(host: &H, deadline: Instant) {

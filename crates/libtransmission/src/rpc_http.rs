@@ -468,6 +468,7 @@ pub(crate) fn evbuffer_readln_crlf(buffer: &mut Vec<u8>) -> Option<Vec<u8>> {
     //| 	result = line;
     // [no-equivalent: the mm_malloc failure branch]
     let line: Vec<u8> = buffer[..n_to_copy].to_vec();
+    // [deviation: rpc_http.002] Vec::drain moves the rest of the buffer, O(n) per drain where evbuffer_drain is O(1), see S1 review N7
     buffer.drain(..n_to_copy + extra_drain);
     //| done:
     //| 	EVBUFFER_UNLOCK(buffer);
@@ -3276,6 +3277,7 @@ pub(crate) fn create_bind_socket_nonblock(
 //| static struct evutil_addrinfo *
 //| make_addrinfo(const char *address, ev_uint16_t port)
 //| {
+// [deviation: rpc_http.001] resolver failure printed with the numeric code, see DV-11
 // The resolved list, in getaddrinfo order; None when resolution failed (the warning is written as in the C).
 pub(crate) fn make_addrinfo(
     address: Option<&[u8]>,

@@ -2039,6 +2039,7 @@ fn rpc_socket_mode_text(mode: tr_mode_t) -> String {
 //|     [[maybe_unused]] tr_mode_t socket_mode)
 //| {
 // RW-31d: returns the listening socket (rpc_conn.rs Listener) instead of binding it to an evhttp; None for every failure branch (`false`)
+// [deviation: rpc_server.269] unix listener and connections are close-on-exec, see DV-8
 pub(crate) fn bindUnixSocket(path: &[u8], socket_mode: tr_mode_t) -> Option<Listener> {
 //| #ifdef _WIN32
 // [no-equivalent-block: out-of-scope platform]
@@ -2240,6 +2241,7 @@ fn start_server(&self) {
     // SAFETY: server and its session are live; event_base() returns the session's own event_base, which outlives the server
     let base = unsafe { (*self.session).event_base() };
 //|     auto* const httpd = evhttp_new(base);
+    // [deviation: rpc_server.270] a core that cannot be made counts as a failed bind and takes the retry path, see DV-13
     // RW-31d: the server core is made once the listener is bound (HttpServer::start below, evhttp_new + evhttp_bind_listener)
 // [deviation: rpc_server.252] BUG-20 (A05-B9): evhttp_new null: do not start the server. RW-31d: a null base is that case (the core needs it for its watches)
 if base.is_null() {
