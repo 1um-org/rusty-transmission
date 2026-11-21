@@ -1,0 +1,9 @@
+# HK-31 loop summary (B95-H31): 2 lanes x 3 daemon test binaries, RUST_TEST_THREADS=4, --log-level=debug (temporary sed, reverted)
+sets=178 binary_runs=534 failures=0
+B run=1 daemon rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+A run=1 daemon rc=0 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+A run=1 rw25_daemon rc=0 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.21s
+...
+A run=89 rw25_daemon rc=0 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.27s
+B run=89 rw31e_daemon rc=0 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.22s
+A run=89 rw31e_daemon rc=0 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.22s
