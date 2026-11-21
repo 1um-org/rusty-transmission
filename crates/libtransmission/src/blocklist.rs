@@ -955,7 +955,10 @@ impl Blocklists__Blocklist {
         let mut supported_file = true;
 //|     if (file_info->size < std::size(BinContentsPrefix)) // too small
 //|     {
-        if (file_info.size as usize) < BinContentsPrefix.len() {
+        // PORT-01: the size is converted with usize::try_from; a size that does not fit
+        // (only possible on a 32-bit target) makes the file unsupported, which takes the existing rebuild path
+        let bin_size = bin_size_to_usize(file_info.size);
+        if bin_size.map_or(true, |size| size < BinContentsPrefix.len()) {
 //|         supported_file = false;
             supported_file = false;
 //|     }
@@ -1023,7 +1026,7 @@ impl Blocklists__Blocklist {
         // [deviation: blocklist.022]
         let mut record = [0_u8; 40];
 //|     rules_.reserve((file_info->size - std::size(BinContentsPrefix)) / sizeof(address_range_t));
-        self.rules_.borrow_mut().reserve(((file_info.size as usize).wrapping_sub(BinContentsPrefix.len())) / BIN_RECORD_LEN);
+        self.rules_.borrow_mut().reserve((bin_size.unwrap_or(0).wrapping_sub(BinContentsPrefix.len())) / BIN_RECORD_LEN);
 //|     while (in.read(reinterpret_cast<char*>(&range), sizeof(range)))
 //|     {
         loop {
@@ -1385,6 +1388,11 @@ impl Blocklists {
 
 // RW-08 golden tests: the .bin record bytes (upstream's std::pair<tr_address, tr_address> layout) and the decoder.
 // [no-equivalent: Rust-only regression tests]
+/// PORT-01: checked u64 -> usize conversion of a bin file size; None when it does not fit (32-bit targets).
+pub(crate) fn bin_size_to_usize(size: u64) -> Option<usize> {
+    usize::try_from(size).ok()
+}
+
 #[cfg(test)]
 mod rw08_tests {
     use super::*;

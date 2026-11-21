@@ -411,6 +411,7 @@ pub mod p02f_rapidjson_stringbuffertest;
 pub mod p02f_rapidjson_writertest;
 pub mod p02g_utf8_regress;
 pub mod port01b_regress;
+pub mod port01c_regress;
 pub mod port02c_net_regress;
 pub mod rs03_peer_wire_golden;
 pub mod rs06_rpcimpl_golden;

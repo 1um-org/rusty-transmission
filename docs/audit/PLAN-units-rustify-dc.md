@@ -108,6 +108,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Status (B60, D-6601): web.rs curl rows done (typed setters); open: remote.rs (RW-24), blocklist.rs, shim/fmt.rs.
 - Status (B64, D-7010): the remote.rs curl rows are done in RW-24 (typed setters; URL, USERAGENT, USERPWD and NETRC_FILE through a byte-exact `set_bytes_opt`; CURLOPT_TIMEOUT_MS from a `Duration`, `get_timeout_secs` returns u64); open: blocklist.rs, shim/fmt.rs.
 - Status (B86, D-9610): shim/fmt.rs row done (`strftime_checked` uses `time_t::try_from`, None on failure; tests port01b_strftime_out_of_range_is_none, port01b_strftime_in_range_unchanged); open: blocklist.rs.
+- Status (B86, D-9611): blocklist.rs row done; PORT-01 done (`bin_size_to_usize` uses `usize::try_from`; a size that does not fit makes the file unsupported and takes the existing rebuild path, no new log text; tests port01c_bin_size_conversion_is_checked, port01c_normal_blocklist_loads_unchanged).
 
 ### PORT-32 32-bit check lane (was PORT-02; closed D-672; relabelled D-7600 because D-695 reuses the ID)
 - Status: closed (D-672).
