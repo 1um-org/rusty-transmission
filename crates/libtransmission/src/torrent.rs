@@ -4829,7 +4829,7 @@ impl tr_torrent {
 //| void tr_torrent::init(tr_ctor const& ctor)
 //| {
 impl tr_torrent {
-    // [deviation: torrent.590] RW-27: `init` is four steps run in the upstream order by `init` below: dirs (session, lock, directories, bandwidth, labels, `addTorrent`), load-resume, announcer-register (the .torrent/.magnet copy and `announcer_->addTorrent`), start-decision.
+    // [deviation: torrent.590] RW-27: `init` is four steps run in the upstream order by `init` below: dirs (session, lock, directories, bandwidth, labels, `addTorrent`), load-resume, announcer-register (the .torrent/.magnet copy and `announcer_->addTorrent`), start-decision. RW-19b item 30: dirs is split at `session->addTorrent(this)`, which `init` runs on its raw root between `init_dirs_` and `init_dirs_tail_`, so the session table stores the root pointer.
     fn init_dirs_(&mut self, ctor: &tr_ctor) -> (shim::RecursiveRawGuard, i64) {
 //|     session = ctor.session();
         self.session = ctor.session();
@@ -4882,10 +4882,12 @@ impl tr_torrent {
 //|
 //|     set_labels(ctor.labels());
         self.set_labels(ctor.labels());
+        (lock, now_sec)
+    }
 //|
 //|     session->addTorrent(this);
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        unsafe { tr_session::addTorrent(session, self as *mut Self) };
+    // [deviation: torrent.590] RW-19b item 30: the call runs in `init` on the raw root (`tr_session::addTorrent(session, this)`), between `init_dirs_` and this tail
+    fn init_dirs_tail_(&mut self, now_sec: i64) {
 //|
 //|     TR_ASSERT(bytes_downloaded_.during_this_session() == 0U);
         TR_ASSERT!(self.bytes_downloaded_.during_this_session() == 0);
@@ -4900,7 +4902,6 @@ impl tr_torrent {
         self.date_added_ = now_sec;
 //|     set_sequential_download(session->sequential_download());
         self.set_sequential_download(self.session_ref().sequential_download());
-        (lock, now_sec)
     }
     fn init_load_resume_(&mut self, ctor: &tr_ctor) -> Option<bool> {
 //|
@@ -5053,52 +5054,69 @@ impl tr_torrent {
         }))) };
         is_new_torrent
     }
-    // [deviation: torrent.590] BUG-86: returns true when a completeness callback removed (freed) the torrent; `init` and `tr_torrentNew` then touch nothing more
+    // [deviation: torrent.590] BUG-86: returns true when a completeness callback removed (freed) the torrent; `init` and `tr_torrentNew` then touch nothing more. RW-19b item 30: a raw receiver, so no reference to the torrent is protected across the callback that may free it
+    // SAFETY: the caller (`init`) passes the live torrent and holds no reference to it
     #[must_use]
-    fn init_start_decision_(&mut self, is_new_torrent: bool, has_any_local_data: Option<bool>, now_sec: i64) -> bool {
+    unsafe fn init_start_decision_(this: *mut tr_torrent, is_new_torrent: bool, has_any_local_data: Option<bool>, now_sec: i64) -> bool {
+        // SAFETY: this is live and unreferenced (caller); each `(*this)` reborrow ends with its statement, and after a
+        // removing completeness callback (BUG-86) the torrent is not touched again
+        unsafe {
 //|
 //|     if (auto const has_metainfo = this->has_metainfo(); is_new_torrent && has_metainfo)
 //|     {
-        { let has_metainfo = self.has_metainfo(); if is_new_torrent && has_metainfo {
+        { let has_metainfo = (*this).has_metainfo(); if is_new_torrent && has_metainfo {
 //|         on_metainfo_completed();
         // [deviation: torrent.590] BUG-86: a removing completeness callback freed the torrent: return before reading it; `tr_torrentNew` holds a raw pointer (not a Box) and returns null
-        if self.on_metainfo_completed() {
+        if (*this).on_metainfo_completed() {
             return true;
         }
 //|     }
-        } else if self.start_when_stable_ {
+        } else if (*this).start_when_stable_ {
 //|     else if (start_when_stable_)
 //|     {
 //|         auto const bypass_queue = !has_metainfo; // to fetch metainfo from peers
         let bypass_queue = !has_metainfo;
 //|         start(bypass_queue, has_any_local_data);
-        self.start(bypass_queue, has_any_local_data);
+        (*this).start(bypass_queue, has_any_local_data);
 //|     }
         } else {
 //|     else
 //|     {
 //|         set_local_error_if_files_disappeared(this, has_any_local_data);
-        set_local_error_if_files_disappeared(self, has_any_local_data);
+        set_local_error_if_files_disappeared(&mut *this, has_any_local_data);
 //|     }
         } }
 //|
 //|     // Recover from the bug reported at https://github.com/transmission/transmission/issues/6899
 //|     if (is_done() && date_done_ == time_t{})
 //|     {
-        if self.is_done() && self.date_done_ == 0 {
+        if (*this).is_done() && (*this).date_done_ == 0 {
 //|         date_done_ = now_sec;
-        self.date_done_ = now_sec;
+        (*this).date_done_ = now_sec;
 //|     }
+        }
         }
 //| }
         false
     }
+    // [deviation: torrent.590] RW-19b item 30: `init` takes the raw root (no `&mut self` protected across its steps): `addTorrent` stores this pointer in the session table, and a completeness callback in the start decision may remove (free) the torrent (BUG-86)
+    /// # Safety
+    /// `this` must be the live torrent just leaked from its Box (non-null, aligned), not yet in the session, with no
+    /// other reference to it live; the caller is on the session thread or holds the session lock, as upstream.
+    // SAFETY: the caller upholds the `# Safety` contract above
     #[must_use]
-    pub fn init(&mut self, ctor: &tr_ctor) -> bool {
-        let (_lock, now_sec) = self.init_dirs_(ctor);
-        let has_any_local_data = self.init_load_resume_(ctor);
-        let is_new_torrent = self.init_announcer_register_(ctor);
-        self.init_start_decision_(is_new_torrent, has_any_local_data, now_sec)
+    pub unsafe fn init(this: *mut tr_torrent, ctor: &tr_ctor) -> bool {
+        // SAFETY: this is live and unreferenced (contract); each `(*this)` step is a reborrow that ends with its
+        // statement, so the root that addTorrent stores and the raw start decision see no live reference; the session
+        // read from the torrent is the live session of the ctor (`init_dirs_` set it), as upstream
+        unsafe {
+            let (_lock, now_sec) = (*this).init_dirs_(ctor);
+            tr_session::addTorrent((*this).session, this);
+            (*this).init_dirs_tail_(now_sec);
+            let has_any_local_data = (*this).init_load_resume_(ctor);
+            let is_new_torrent = (*this).init_announcer_register_(ctor);
+            tr_torrent::init_start_decision_(this, is_new_torrent, has_any_local_data, now_sec)
+        }
     }
 }
 //|
@@ -5218,8 +5236,8 @@ pub fn tr_torrentNew(ctor: Option<&mut tr_ctor>, setme_duplicate_of: Option<&mut
         // [deviation: torrent.590] BUG-86: `init` registers the torrent in the session before its completeness callback can run, and the callback may remove (free) it; so `init` gets a raw pointer, and a freed torrent is not returned (null instead)
         // [deviation: torrent.594] BUG-86: user-visible outcomes when a completeness callback removes the torrent during creation (upstream returns a dangling pointer): rpcimpl.rs ~1368 torrent-add answers Error::CORRUPT_TORRENT (no TORRENT_ADDED notify); daemon.rs ~300 logs "Couldn't add torrent file" and leaves the watch file as is; session.rs ~6944/6954 the torrent is not counted in n_torrents
         let tor = Box::into_raw(tor);
-        // SAFETY: tor is the live torrent just leaked from its Box; the `&mut` ends with the call
-        if unsafe { (*tor).init(ctor) } {
+        // SAFETY: tor is the live torrent just leaked from its Box (the root, RW-19b item 30); no reference to it is live
+        if unsafe { tr_torrent::init(tor, ctor) } {
             return std::ptr::null_mut();
         }
 //|     return tor;

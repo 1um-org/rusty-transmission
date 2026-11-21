@@ -1927,3 +1927,90 @@ fn rw19b_init_loads_blocklist() {
     assert_eq!(got, Some(1), "the init load read the blocklist folder");
     rw19_stop(fx, saved);
 }
+
+// G30 (RW-19b S5, design sec. 4): tr_torrentNew registers the torrent (session `addTorrent`: table, queue, swarm) before
+// the resume load, so the resume `add_pex` finds the swarm. One closure: the resume file of the torrent (only `peers2`,
+// two public IPv4 peers) is written, then tr_torrentNew. Snapshot: (resume written, metainfo set, returned pointer,
+// `torrents_.get(id)`, swarm non-null, queue position, the swarm's interesting connectable peers, sorted).
+// Kills: at S5 M30a (the addTorrent call moved below `init_load_resume_`: the resume `add_pex` runs before the swarm
+// exists, `expect("the torrent has a swarm")` in tr_peerMgrAddPex panics on the session thread; container only).
+type Rw19bG30Snap = (bool, bool, usize, usize, bool, usize, Vec<String>);
+
+#[test]
+fn rw19b_add_torrent_from_new_registers_root() {
+    let (fx, _g, saved) = rw19_start("rw19b-g30");
+    let zero_block_sha1: [u8; 20] = [
+        0x89, 0x72, 0x56, 0xb6, 0x70, 0x9e, 0x1a, 0x4d, 0xa9, 0xda, 0xba, 0x92, 0xb6, 0xbd, 0xe3,
+        0x9c, 0xcf, 0xcc, 0xd8, 0xc1,
+    ];
+    let mut benc: Vec<u8> =
+        b"d4:infod6:lengthi65536e4:name9:rw19b-g3012:piece lengthi16384e6:pieces80:".to_vec();
+    for _ in 0..4 {
+        benc.extend_from_slice(&zero_block_sha1);
+    }
+    benc.extend_from_slice(b"ee");
+    let session = fx.session as usize;
+    // SAFETY: the live session, on its thread; the ctor is created, used and freed in the closure; tr_torrentNew gets
+    // the ctor by `&mut` and returns the raw torrent, which is only read here (each `&` ends with its statement)
+    let got: Option<Rw19bG30Snap> = rw19_on_session(fx.session, move || unsafe {
+        let s = session as *mut tr_session;
+        let mut ctor = crate::torrent_ctor::tr_ctorNew(&*s);
+        let mut error = crate::error::tr_error::new();
+        let set = crate::torrent_ctor::tr_ctorSetMetainfo(
+            &mut ctor,
+            benc.as_ptr() as *const std::ffi::c_char,
+            benc.len(),
+            Some(&mut error),
+        );
+        crate::torrent_ctor::tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+        let pex: Vec<crate::peer_mgr::tr_pex> = [&b"1.2.3.4:51413"[..], &b"5.6.7.8:6881"[..]]
+            .iter()
+            .filter_map(|a| crate::net::tr_socket_address::from_string(a))
+            .map(|a| crate::peer_mgr::tr_pex::new__2(a, 0))
+            .collect();
+        let mut map = tr_variant__Map::new__2(1);
+        map.insert_or_assign(TR_KEY_peers2, crate::peer_mgr::tr_pex::to_variant__2(&pex));
+        let path = ctor.metainfo().resume_file((*s).resumeDir());
+        let wrote =
+            pex.len() == 2 && tr_variant_serde::benc().to_file(&tr_variant::new__2(map), &path);
+        let tor: *mut tr_torrent = crate::torrent::tr_torrentNew(Some(&mut ctor), None);
+        crate::torrent_ctor::tr_ctorFree(ctor);
+        if tor.is_null() {
+            return (wrote, set, 0, 0, false, usize::MAX, Vec::new());
+        }
+        let in_table = (*s).torrents_.get((*tor).id()) as usize;
+        let has_swarm = !(*tor).swarm_ptr().is_null();
+        let pos = (*tor).queue_position();
+        let mut peers: Vec<String> = if has_swarm {
+            crate::peer_mgr::tr_peerMgrGetPeers(
+                &*tor,
+                crate::net::TR_AF_INET.0,
+                crate::peer_mgr::TR_PEERS_INTERESTING,
+                50,
+            )
+            .iter()
+            .map(|p| String::from_utf8_lossy(&p.display_name()).into_owned())
+            .collect()
+        } else {
+            Vec::new()
+        };
+        peers.sort();
+        (wrote, set, tor as usize, in_table, has_swarm, pos, peers)
+    });
+    let (wrote, set, tor, in_table, has_swarm, pos, peers) =
+        got.expect("session thread did not answer");
+    assert!(wrote && set, "fixture: resume file written, metainfo set");
+    assert_ne!(tor, 0, "torrent created");
+    assert_eq!(
+        in_table, tor,
+        "the table holds the pointer tr_torrentNew returned"
+    );
+    assert!(has_swarm, "addTorrent made the swarm");
+    assert_eq!(pos, 0, "queue position assigned");
+    assert_eq!(
+        peers,
+        vec!["1.2.3.4:51413".to_string(), "5.6.7.8:6881".to_string()],
+        "the resume peers reached the swarm's connectable pool"
+    );
+    rw19_stop(fx, saved);
+}
