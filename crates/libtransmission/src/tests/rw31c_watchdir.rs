@@ -24,7 +24,7 @@ fn native(name: &str, body: impl FnOnce(&mut WatchDirTest)) {
     run_test_p::<WatchDirTest, WatchMode>("RW31cWatchDir", name, WatchMode::NATIVE, body);
 }
 
-// G: more than 16384 bytes of inotify events at one readiness (bufferevent's max_single_read): every file is still reported, each once
+// G: more than 4096 bytes of inotify events at one readiness (one bufferevent_readcb read, EVBUFFER_MAX_READ): every file is still reported, each once
 #[test]
 fn rw31c_watchdir_burst_of_files_all_reported() {
     native("burst_of_files_all_reported", |this| {

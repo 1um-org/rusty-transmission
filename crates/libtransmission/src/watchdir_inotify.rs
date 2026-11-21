@@ -262,8 +262,9 @@ impl INotifyWatchdir {
 //|     }
     }
     // Rust-only (RW-31c W1, DEV watchdir_inotify.011): libevent's bufferevent_readcb (bufferevent_sock.c:149-225) for this
-    // bufferevent (no high watermark, no rate limit, no eventcb): one read of at most max_single_read bytes
-    // (MAX_SINGLE_READ_DEFAULT, bufferevent_ratelim.c:182); a retriable error (EINTR, EAGAIN) or a refused connection
+    // bufferevent (no high watermark, no rate limit, no eventcb): one read of at most 4096 bytes (max_single_read is
+    // MAX_SINGLE_READ_DEFAULT, bufferevent_ratelim.c:182, but evbuffer_read caps it at EVBUFFER_MAX_READ = 4096,
+    // buffer.c:2209, 2304-2308); a retriable error (EINTR, EAGAIN) or a refused connection
     // leaves the watch as it is; EOF or another error disables reading (bufferevent_disable(EV_READ)); otherwise the bytes are
     // buffered and true is returned when the low watermark is reached (bufferevent_trigger_nolock_).
     fn read_ready(&mut self) -> bool {
@@ -297,8 +298,9 @@ impl INotifyWatchdir {
         n
     }
 }
-// bufferevent's max_single_read default (MAX_SINGLE_READ_DEFAULT, bufferevent_ratelim.c:182)
-const MAX_SINGLE_READ: usize = 16384;
+// one bufferevent_readcb read: max_single_read (MAX_SINGLE_READ_DEFAULT, bufferevent_ratelim.c:182) capped by evbuffer_read
+// at EVBUFFER_MAX_READ (buffer.c:2209, 2304-2308)
+const MAX_SINGLE_READ: usize = 4096;
 //|
 //|     void handleInotifyEvent(struct bufferevent* event)
 //|     {
@@ -380,7 +382,7 @@ impl INotifyWatchdir {
 //|             name.resize(ev.len);
             name.resize(ev.len as usize, 0);
 //|             nread = bufferevent_read(event, name.data(), ev.len);
-                // [deviation: watchdir_inotify.012]
+            // [deviation: watchdir_inotify.012]
             nread = self.read_input(&mut name);
 //|             if (nread == static_cast<size_t>(-1))
 //|             {
