@@ -70,7 +70,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - What: the rename callback's `void*` user data becomes a typed callback/closure (no `*mut c_void` argument, `+ Send`), which also removes the `AssertSend` wrapper at torrent.rs:7892. The C-API type `tr_torrent_rename_done_func` in transmission.rs changes with it; callers rpcimpl.rs, tests; crates/daemon only if forced. Typing `*mut c_void` alone does not remove the `AssertSend`.
 - Where: `torrent.rs` `tr_torrentRenamePath` (:7786, :7878, :7909, without `callback_user_data`) and its callback type (:7791, :7883, :7914, :7864); `transmission.rs:1227` (type alias); `rpcimpl.rs:1266` rename caller; tests `rename_test.rs:233`, `c30_tor_regress.rs:76`, `rw27_regress.rs:616`, `torrents_test.rs:305`.
 - Low-medium · G0, GRPC (torrent-rename-path), rename tests · UNS-07 · n · sonnet · S
-- Status: open (runs in the RW-19b cell, D-19043). Behaviour-neutral only if all callers move at once.
+- Status: done (A92, D-9801): typed `+ Send` closure, no `void*`; production unsafe net 0 (AssertSend moved from torrent.rs into the rpcimpl.rs caller); DEV torrent.595; follow-on added to RW-31d.
 
 ### UNS-08 peer_mgr local removals (peer-mgr Unsafe removal rows 2-11)
 - What: pex `to_compact`/`to_variant` on `Vec`, `flagStr` built in `[u8; 32]`, stats in one `RefCell` scope, delete dead functors and nested `unsafe`, `collect`/`extend` for transforms, crc over a `[u8;4]`, `HandshakeMediator` fields `NonNull` behind one context accessor.
