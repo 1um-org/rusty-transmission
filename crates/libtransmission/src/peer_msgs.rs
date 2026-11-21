@@ -4758,16 +4758,18 @@ impl tr_peerMsgsImpl {
         if ok {
 //|     {
 //|         ok = session->cache->read_block(tor_, tor_.piece_loc(req.index, req.offset), req.length, std::data(buf)) == 0;
-            // SAFETY: the session outlives every peer it owns; no other borrow of its cache or registry is live here.
-            let session = unsafe { &mut *self.base.base.session };
+            let s = self.base.base.session;
             // UNS-09b rest: a shared view of the torrent, not tied to the borrow of self (tor_detached).
             let tor_ref = self.tor_detached();
-            ok = session.cache.as_deref_mut().unwrap().read_block_slice(
-                &session.torrents_,
-                tor_ref,
-                &tor_ref.piece_loc(req.index, req.offset, 0),
-                &mut buf[..req.length as usize],
-            ) == 0;
+            // SAFETY: the session outlives every peer it owns; only its boxed cache and its registry field are borrowed (places), never the whole session, and no other borrow of them is live here.
+            ok = unsafe {
+                (*s).cache.as_deref_mut().unwrap().read_block_slice(
+                    &(*s).torrents_,
+                    tor_ref,
+                    &tor_ref.piece_loc(req.index, req.offset, 0),
+                    &mut buf[..req.length as usize],
+                )
+            } == 0;
 //|     }
         }
 //|

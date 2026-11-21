@@ -99,16 +99,38 @@ impl Cache {
 
     /// Writes one span to disk as a single write. A span of a torrent that left the registry is dropped by the
     /// caller without error.
-    fn write_span(&mut self, reg: &tr_torrents, span: Span) -> Result<(), Errno> {
+    ///
+    /// `own` is the caller's reference to the span's torrent, when the caller holds one (RW-19b S2, item 26b): the
+    /// write then goes through it (`tr_ioWrite_io`, a shared reference), so no torrent `&mut` is formed under the
+    /// caller's reference on success; only a failed write reaches the torrent `&mut` through the registry for
+    /// `tr_ioWrite_failed` (the error path, RW-19b S8). Without `own`, the registry entry is written as before.
+    fn write_span(&mut self, reg: &tr_torrents, span: Span, own: Option<&tr_torrent>) -> Result<(), Errno> {
         let (tor_id, block) = span.first;
-        let Some(tor) = torrent_of(reg, tor_id) else {
+        // the registry entry is only compared with null here: no reference to the torrent is formed
+        if reg.get(tor_id).is_null() {
             // [deviation: cache.007] the torrent left the registry: its span is dropped by the caller, and must not fail other torrents' writes.
             tr_logAddError!(bformat!("Dropping cached blocks of removed torrent {}", tor_id));
             return Ok(());
-        };
+        }
         let out: Vec<u8> = span.keys().flat_map(|k| self.blocks[&k].iter().copied()).collect();
-        let loc = tor.block_loc(block);
-        let err = tr_ioWrite(tor, &loc, &out);
+        let err = match own.filter(|t| t.id() == tor_id) {
+            Some(tor) => {
+                let loc = tor.block_loc(block);
+                let error = tr_ioWrite_io(tor, &loc, &out);
+                if error.operator_bool() {
+                    // the error step forms the torrent `&mut` through the registry (RW-19b S8 residual)
+                    if let Some(failed) = torrent_of(reg, tor_id) {
+                        tr_ioWrite_failed(failed, &error);
+                    }
+                }
+                error.code()
+            }
+            // registered (tested above), so `torrent_of` is Some
+            None => torrent_of(reg, tor_id).map_or(0, |tor| {
+                let loc = tor.block_loc(block);
+                tr_ioWrite(tor, &loc, &out)
+            }),
+        };
         if err != 0 {
             return Err(err);
         }
@@ -124,17 +146,24 @@ impl Cache {
     }
 
     /// Writes (as spans) and drops the cached blocks of `tor_id` within `blocks`; on error nothing is dropped.
-    fn flush_range(&mut self, reg: &tr_torrents, tor_id: tr_torrent_id_t, blocks: RangeInclusive<tr_block_index_t>) -> Result<(), Errno> {
+    /// `own`: the caller's reference to that torrent, if it holds one (see `write_span`).
+    fn flush_range(&mut self, reg: &tr_torrents, tor_id: tr_torrent_id_t, blocks: RangeInclusive<tr_block_index_t>, own: Option<&tr_torrent>) -> Result<(), Errno> {
         let spans = self.spans(Some(tor_id), blocks);
         for span in &spans {
-            self.write_span(reg, *span)?;
+            self.write_span(reg, *span, own)?;
         }
         spans.into_iter().for_each(|s| self.remove_span(s));
         Ok(())
     }
 
     pub fn flush_torrent_in(&mut self, reg: &tr_torrents, tor_id: tr_torrent_id_t) -> Result<(), Errno> {
-        self.flush_range(reg, tor_id, 0..=tr_block_index_t::MAX)
+        self.flush_range(reg, tor_id, 0..=tr_block_index_t::MAX, None)
+    }
+
+    /// Flushes all cached blocks of the caller's own torrent `tor`, writing through the caller's reference
+    /// (RW-19b S2, items 26b/26f: the session's flush_torrent_files and close_torrent_files).
+    pub(crate) fn flush_torrent_own(&mut self, reg: &tr_torrents, tor: &tr_torrent) -> i32 {
+        errno_of(self.flush_range(reg, tor.id(), 0..=tr_block_index_t::MAX, Some(tor)))
     }
 
     pub fn flush_file_in(&mut self, reg: &tr_torrents, tor: &tr_torrent, file: tr_file_index_t) -> Result<(), Errno> {
@@ -142,7 +171,7 @@ impl Cache {
         if begin >= end {
             return Ok(());
         }
-        self.flush_range(reg, tor.id(), begin..=end - 1)
+        self.flush_range(reg, tor.id(), begin..=end - 1, Some(tor))
     }
 
     // [deviation: cache.008] new: drops a closed torrent's cached blocks after its failed close-flush, so they cannot fail later trims.
@@ -162,7 +191,7 @@ impl Cache {
         let Some(span) = biggest else { return Ok(()) };
         // the owner is read first: a failed tr_ioWrite stops the torrent, which flushes and discards its blocks
         let owner = span.first.0;
-        match self.write_span(reg, span) {
+        match self.write_span(reg, span, None) {
             Ok(()) => self.remove_span(span),
             Err(err) => {
                 // [deviation: cache.009] an error flushing another torrent's span is reported to that torrent (tr_ioWrite sets its local error and stops it), logged, and not returned to the writer.
@@ -223,7 +252,7 @@ impl Cache {
         // [deviation: cache.006] flush the cached blocks that overlap [byte, byte+len) before reading the disk.
         let first = tor.block_info().byte_loc(loc.byte).block;
         let last = tor.block_info().byte_loc(loc.byte + (len.max(1) as u64) - 1).block;
-        self.flush_range(reg, tor.id(), first..=last).map_err(|_| libc::EIO)?;
+        self.flush_range(reg, tor.id(), first..=last, Some(tor)).map_err(|_| libc::EIO)?;
         match tr_ioRead(tor, loc, setme) {
             0 => Ok(()),
             err => Err(err),

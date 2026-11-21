@@ -8068,9 +8068,10 @@ pub unsafe fn verify_add(&mut self, tor: *mut tr_torrent) {
 //|     this->cache->flush_torrent(tor_id);
 //| }
 //|
-// [deviation: session.453] `const noexcept` becomes `&mut self`: upstream's unique_ptr<Cache> lets a const member call the non-const Cache; Rust's Option<Box<Cache>> does not.
-pub fn flush_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
-    let _ = self.cache.as_deref_mut().unwrap().flush_torrent(&self.torrents_, tor_id);
+// [deviation: session.453] `const noexcept` becomes a raw `this: *mut tr_session` receiver with place borrows of the Cache and the registry, and the torrent by reference (RW-19b S2): upstream's unique_ptr<Cache> lets a const member call the non-const Cache.
+pub(crate) fn flush_torrent_files(this: *mut tr_session, tor: &tr_torrent) {
+    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its boxed Cache and its registry field are borrowed, never the whole session, and the flush writes `tor` through the caller's reference.
+    let _ = unsafe { (*this).cache.as_deref_mut().unwrap().flush_torrent_own(&(*this).torrents_, tor) };
 }
 //| void tr_session::close_torrent_files(tr_torrent_id_t const tor_id) noexcept
 //| {
@@ -8079,13 +8080,17 @@ pub fn flush_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
 //| }
 //|
 // [deviation: session.459] a failed close-flush is logged and its blocks discarded, not dropped silently (DISKIO-B2).
-pub fn close_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
-    let cache = self.cache.as_deref_mut().unwrap();
-    if cache.flush_torrent(&self.torrents_, tor_id) != 0 {
-        tr_logAddError!(bformat!("Failed to flush torrent {}; its unwritten data is lost", tor_id));
-        cache.discard_torrent(tor_id);
+pub(crate) fn close_torrent_files(this: *mut tr_session, tor: &tr_torrent) {
+    let tor_id = tor.id();
+    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its boxed Cache, its registry field and its fd pool are borrowed, never the whole session, and the flush writes `tor` through the caller's reference.
+    unsafe {
+        let cache = (*this).cache.as_deref_mut().unwrap();
+        if cache.flush_torrent_own(&(*this).torrents_, tor) != 0 {
+            tr_logAddError!(bformat!("Failed to flush torrent {}; its unwritten data is lost", tor_id));
+            cache.discard_torrent(tor_id);
+        }
+        (*this).open_files_.close_torrent(tor_id);
     }
-    self.openFiles().close_torrent(tor_id);
 }
 //| void tr_session::close_torrent_file(tr_torrent const& tor, tr_file_index_t file_num) noexcept
 //| {
@@ -8093,9 +8098,13 @@ pub fn close_torrent_files(&mut self, tor_id: tr_torrent_id_t) {
 //|     openFiles().close_file(tor.id(), file_num);
 //| }
 //|
-pub fn close_torrent_file(&mut self, tor: &tr_torrent, file_num: tr_file_index_t) {
-    let _ = self.cache.as_deref_mut().unwrap().flush_file(&self.torrents_, tor, file_num);
-    self.openFiles().close_file(tor.id(), file_num);
+// [deviation: session.459]
+pub(crate) fn close_torrent_file(this: *mut tr_session, tor: &tr_torrent, file_num: tr_file_index_t) {
+    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer); only its boxed Cache, its registry field and its fd pool are borrowed, never the whole session, and the flush writes `tor` through the caller's reference.
+    unsafe {
+        let _ = (*this).cache.as_deref_mut().unwrap().flush_file(&(*this).torrents_, tor, file_num);
+        (*this).open_files_.close_file(tor.id(), file_num);
+    }
 }
 }
 //| // ---

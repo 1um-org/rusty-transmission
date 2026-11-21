@@ -203,7 +203,7 @@ return true;
 //|     tr_error& error)
 //| {
 // [deviation: inout.011]
-fn get_fd(session: &mut tr_session, tor: &tr_torrent, writable: bool, file_index: tr_file_index_t, error: &mut tr_error) -> Option<tr_sys_file_t> {
+fn get_fd(session: &mut IoSession<'_>, tor: &tr_torrent, writable: bool, file_index: tr_file_index_t, error: &mut tr_error) -> Option<tr_sys_file_t> {
 //|     auto const tor_id = tor.id();
 let tor_id = tor.id();
 //|
@@ -211,7 +211,7 @@ let tor_id = tor.id();
 //|     if (auto const fd = open_files.get(tor_id, file_index, writable); fd)
 //|     {
 // [deviation: inout.004]
-{ let fd = session.openFiles().get(tor_id, file_index, writable); if fd.is_some() {
+{ let fd = session.open_files.get(tor_id, file_index, writable); if fd.is_some() {
 //|         return fd;
 return fd;
 //|     }
@@ -223,14 +223,14 @@ let file_size: u64 = tor.file_size(file_index);
 //|     auto const prealloc = writable && tor.file_is_wanted(file_index) ? session.preallocationMode() :
 //|                                                                        tr_open_files::Preallocation::None;
 // [deviation: inout.004]
-let prealloc = if writable && tor.file_is_wanted(file_index) { session.preallocationMode() } else { tr_open_files__Preallocation::None };
+let prealloc = if writable && tor.file_is_wanted(file_index) { session.preallocation } else { tr_open_files__Preallocation::None };
 //|     if (auto const found = tor.find_file(file_index); found)
 //|     {
 { let found = tor.find_file(file_index); if found.is_some() {
 //|         return open_files.get(tor_id, file_index, writable, found->filename(), prealloc, file_size);
 // [deviation: inout.003]
 // [deviation: inout.004]
-return session.openFiles().get__2(tor_id, file_index, writable, found.as_ref().unwrap().filename().sv(), prealloc, file_size);
+return session.open_files.get__2(tor_id, file_index, writable, found.as_ref().unwrap().filename().sv(), prealloc, file_size);
 //|     }
 } }
 //|
@@ -244,7 +244,7 @@ if writable {
 let base = tor.current_dir();
 //|         auto const suffix = session.isIncompleteFileNamingEnabled() ? tr_torrent_files::PartialFileSuffix : ""sv;
 // [deviation: inout.004]
-let suffix: &[u8] = if session.isIncompleteFileNamingEnabled() { tr_torrent_files::PartialFileSuffix } else { sv!("") };
+let suffix: &[u8] = if session.incomplete_naming { tr_torrent_files::PartialFileSuffix } else { sv!("") };
 //|         auto const filename = tr_pathbuf{ base, '/', tor.file_subpath(file_index), suffix };
 // [deviation: inout.003]
 let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_index).as_slice(), &suffix));
@@ -252,11 +252,11 @@ let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_ind
 //|         {
 // [deviation: inout.003]
 // [deviation: inout.004]
-{ let fd = session.openFiles().get__2(tor_id, file_index, writable, filename.sv(), prealloc, file_size); if fd.is_some() {
+{ let fd = session.open_files.get__2(tor_id, file_index, writable, filename.sv(), prealloc, file_size); if fd.is_some() {
 //|             // make a note that we just created a file
 //|             session.add_file_created();
 // [deviation: inout.004]
-session.add_file_created();
+session.stats.add_file_created();
 //|             return fd;
 return fd;
 //|         }
@@ -295,6 +295,16 @@ return None;
 //|     uint64_t const buflen,
 //|     tr_error& error)
 //| {
+/// The session state one read or write uses, borrowed field by field (RW-19b S2, item 26e): the fd pool and the stats
+/// mutably, the two settings by value. No whole-session `&mut` is formed, so the IO can run under a caller's shared
+/// borrow of another session field (the registry `torrents_` the Cache holds).
+// [deviation: inout.011]
+struct IoSession<'a> {
+    open_files: &'a mut tr_open_files,
+    preallocation: tr_open_files__Preallocation,
+    incomplete_naming: bool,
+    stats: &'a mut crate::stats::tr_stats,
+}
 /// The caller's buffer for one read or write: filled by a read, written out by a write.
 // [deviation: inout.011]
 enum PieceBuf<'a> {
@@ -316,7 +326,7 @@ impl<'a> PieceBuf<'a> {
     }
 }
 // [deviation: inout.011]
-fn read_or_write_bytes(session: &mut tr_session, tor: &tr_torrent, file_index: tr_file_index_t, file_offset: u64, buf: PieceBuf<'_>, error: &mut tr_error) {
+fn read_or_write_bytes(session: &mut IoSession<'_>, tor: &tr_torrent, file_index: tr_file_index_t, file_offset: u64, buf: PieceBuf<'_>, error: &mut tr_error) {
 let buflen: u64 = buf.len() as u64;
 let writable: bool = matches!(buf, PieceBuf::Write(_));
 //|     TR_ASSERT(file_index < tor.file_count());
@@ -409,8 +419,10 @@ return;
 let tr_file_piece_map__file_offset_t { index: mut file_index, offset: mut file_offset } = tor.file_offset(loc);
 //|     auto& session = *tor.session;
 // [deviation: inout.008]
-// SAFETY: tor.session is the live session that owns this torrent, as upstream; this is the only place it is dereferenced, and the &mut is threaded down to get_fd. The torrent is reached through `tor`, not through this reference.
-let session: &mut tr_session = unsafe { &mut *tor.session };
+let s: *mut tr_session = tor.session;
+// SAFETY: tor.session is the live session that owns this torrent, as upstream; this is the only place it is dereferenced. Only the fields the IO uses are borrowed (the fd pool and the stats `&mut`, two settings read), never the whole session, so a caller's shared borrow of another field (the Cache's `&tr_torrents`) stays valid. The torrent is reached through `tor`, not through the session.
+let mut io = unsafe { IoSession { open_files: &mut (*s).open_files_, preallocation: (*s).settings_.preallocation_mode, incomplete_naming: (*s).settings_.is_incomplete_file_naming_enabled, stats: &mut (*s).session_stats_ } };
+let session = &mut io;
 //|     auto& open_files = session.openFiles();
 //|     while (buflen != 0U && !error)
 //|     {
@@ -467,7 +479,7 @@ let block_len: u32 = tor.block_size(block);
 //|         if (auto const success = cache->read_block(tor, block_loc, block_len, std::data(buffer)) == 0; !success)
 //|         {
 // [deviation: cache.005]
-// SAFETY: tor.session is the live session that owns this torrent, as upstream; only the boxed Cache and the registry field are borrowed (re-borrowed per block), never the whole session, so nothing is held across tr_ioRead's own session access.
+// SAFETY: tor.session is the live session that owns this torrent, as upstream; only the boxed Cache and the registry field are borrowed (re-borrowed per block), never the whole session; tr_ioRead's own session access borrows only the fd pool and the stats (read_or_write_piece), so it does not overlap them.
 { let success = unsafe { (*tor.session).cache.as_deref_mut().unwrap().read_block_slice(&(*tor.session).torrents_, tor, &block_loc, &mut buffer[..block_len as usize]) } == 0; if !success {
 //|             return {};
 return None;
@@ -530,26 +542,41 @@ return error.code();
 //| {
 pub fn tr_ioWrite(tor: &mut tr_torrent, loc: &tr_block_info__Location, writeme: &[u8]) -> i32 {
 //|     auto error = tr_error{};
-let mut error = tr_error::new();
 //|     read_or_write_piece(tor, true /*writable*/, loc, const_cast<uint8_t*>(writeme), len, error);
-// the buffer is a slice (its length is `len`)
-read_or_write_piece(tor, loc.clone(), PieceBuf::Write(writeme), &mut error);
+// [deviation: inout.013]
+let error = tr_ioWrite_io(tor, loc, writeme);
 //|
 //|     // if IO failed, set torrent's error if not already set
 //|     if (error && tor.error().error_type() != TR_STAT_LOCAL_ERROR)
 //|     {
-if error.operator_bool() && tor.error().error_type() != TR_STAT_LOCAL_ERROR {
 //|         tor.error().set_local_error(error.message());
-tor.error().set_local_error(error.message());
 //|         tr_torrentStop(&tor);
-// [deviation: torrent.557] RW-19 S4: the `&mut` form of tr_torrentStop (tr_ioWrite holds `&mut tr_torrent`; item 28, home RW-19b)
-tor.stop_mut();
 //|     }
-}
+// [deviation: inout.013]
+tr_ioWrite_failed(tor, &error);
 //|
 //|     return error.code();
 return error.code();
 //| }
+}
+
+/// tr_ioWrite's IO step: writes `writeme` at `loc` through a shared reference to the torrent and returns the error.
+// [deviation: inout.013]
+pub(crate) fn tr_ioWrite_io(tor: &tr_torrent, loc: &tr_block_info__Location, writeme: &[u8]) -> tr_error {
+    let mut error = tr_error::new();
+    // the buffer is a slice (its length is `len`)
+    read_or_write_piece(tor, loc.clone(), PieceBuf::Write(writeme), &mut error);
+    error
+}
+
+/// tr_ioWrite's error step: on a failed write, sets the torrent's local error (if not already set) and stops it.
+// [deviation: inout.013]
+pub(crate) fn tr_ioWrite_failed(tor: &mut tr_torrent, error: &tr_error) {
+    if error.operator_bool() && tor.error().error_type() != TR_STAT_LOCAL_ERROR {
+        tor.error().set_local_error(error.message());
+        // [deviation: torrent.557] RW-19 S4: the `&mut` form of tr_torrentStop (tr_ioWrite holds `&mut tr_torrent`; item 28, home RW-19b)
+        tor.stop_mut();
+    }
 }
 //|
 //| bool tr_ioTestPiece(tr_torrent const& tor, tr_piece_index_t const piece)

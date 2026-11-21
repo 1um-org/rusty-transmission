@@ -1549,8 +1549,7 @@ impl tr_torrent {
 //|             {
             if is_sequential {
 //|                 session->flush_torrent_files(id());
-                // SAFETY: the torrent's session is live, as upstream
-                unsafe { (*self.session).flush_torrent_files(self.id()) };
+                tr_session::flush_torrent_files(self.session, self);
 //|             }
             }
 //|             sequential_download_ = is_sequential;
@@ -4336,7 +4335,7 @@ fn run_for_torrent_with(
     unsafe {
         tr_session::run_in_session_thread(session, move || {
             // SAFETY: this closure runs on the session thread, where the torrent map may be read.
-            let tor = unsafe { (*session_p.get()).torrents().get(id) };
+            let tor = unsafe { (*session_p.get()).torrents_.get(id) };
             // SAFETY: tor is checked non-null before the dereference (short-circuit).
             if tor.is_null() || (skip_deleting && unsafe { (*tor).is_deleting_ }) {
                 gone();
@@ -4475,8 +4474,8 @@ unsafe { (*this).stopped_.emit(((*this).id(),)) };
 unsafe { (*(*this).session).announcer_.as_deref_mut().unwrap().stopTorrent(&*this) };
 //|
 //|     session->close_torrent_files(id());
-// SAFETY: session is live, as upstream
-unsafe { (*(*this).session).close_torrent_files((*this).id()) };
+// SAFETY: this and its session are live, as upstream
+unsafe { tr_session::close_torrent_files((*this).session, &*this) };
 //|
 //|     if (!is_deleting_)
 //|     {
@@ -4509,7 +4508,7 @@ if delete_flag && unsafe { (*tor).has_metainfo() } {
 //|         // ensure the files are all closed and idle before moving
 //|         tor->session->close_torrent_files(tor->id());
 // SAFETY: tor and its session are live, as upstream
-unsafe { (*(*tor).session).close_torrent_files((*tor).id()) };
+unsafe { tr_session::close_torrent_files((*tor).session, &*tor) };
 //|         tor->session->verify_remove(tor);
 // SAFETY: tor and its session are live, as upstream
 unsafe { (*(*tor).session).verify_remove(tor) };
@@ -5256,8 +5255,7 @@ impl tr_torrent {
         }
 //|
 //|         // ensure the files are all closed and idle before moving
-        // SAFETY: session is the live session that owns this torrent, as upstream
-        unsafe { (*self.session).close_torrent_files(self.id()) };
+        tr_session::close_torrent_files(self.session, self);
 //|         session->close_torrent_files(id());
         // [deviation: torrent.581] see verify_was_pending above
         verify_was_pending = !matches!(self.verify_state_, tr_torrent__VerifyState::None);
@@ -6648,8 +6646,7 @@ impl tr_torrent {
 //|         {
             if self.is_done() {
 //|             session->close_torrent_files(id());
-                // SAFETY: session is live for the torrent's lifetime (upstream contract).
-                unsafe { (*self.session).close_torrent_files(self.id()) };
+                tr_session::close_torrent_files(self.session, self);
 //|
 //|             if (recent_change)
 //|             {
@@ -7250,8 +7247,7 @@ pub fn on_file_completed(&mut self, file: tr_file_index_t) {
 //| {
 //|     /* close the file so that we can reopen in read-only mode as needed */
 //|     session->close_torrent_file(*this, file);
-// SAFETY: session is the live session that owns this torrent
-unsafe { (*self.session).close_torrent_file(&*self, file) };
+tr_session::close_torrent_file(self.session, self, file);
 //|
 //|     /* now that the file is complete and closed, we can start watching its
 //|      * mtime timestamp for changes to know if we need to reverify pieces */
@@ -7285,8 +7281,7 @@ self.set_needs_completeness_check();
 if self.is_sequential_download() {
 //|     {
 //|         session->flush_torrent_files(id());
-// SAFETY: session is the live session that owns this torrent
-unsafe { (*self.session).flush_torrent_files(self.id()) };
+tr_session::flush_torrent_files(self.session, self);
 //|     }
 }
 //|

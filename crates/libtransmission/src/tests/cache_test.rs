@@ -32,8 +32,7 @@ fn read(cache: &mut Cache, torrents: &tr_torrents, tor: &tr_torrent, loc: &tr_bl
 }
 
 fn close_file(session: *mut tr_session, tor: &tr_torrent, f: tr_file_index_t) {
-    // SAFETY: the session pointer is live for the whole test.
-    unsafe { (*session).close_torrent_file(tor, f) };
+    tr_session::close_torrent_file(session, tor, f);
 }
 
 TEST_F!(SessionTest, cacheReadUnalignedWithinBlock, |this| {

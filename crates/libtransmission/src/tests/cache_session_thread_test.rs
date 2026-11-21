@@ -42,8 +42,7 @@ TEST_F!(SessionTest, cacheTrimErrorOnSessionThreadIsDeterministic, |this| {
             let _ = cache.set_limit(torrents, crate::values::Memory::new__2(32, crate::values::MemoryUnits::KBytes));
             let dir = String::from_utf8(tor.current_dir().sv().to_vec()).unwrap();
             for f in 0..tor.file_count() {
-                // SAFETY: session is live; see above.
-                unsafe { (*session).close_torrent_file(tor, f as tr_file_index_t) };
+                tr_session::close_torrent_file(session, tor, f as tr_file_index_t);
             }
             let sub = std::path::Path::new(&dir).join("files-filled-with-zeroes");
             std::fs::remove_dir_all(&sub).unwrap();
