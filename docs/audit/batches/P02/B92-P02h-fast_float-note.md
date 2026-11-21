@@ -119,7 +119,10 @@ No Rust test code line other than the two listed above was changed.
 ## Results
 
 `scripts/dev.sh cargo test -p libtransmission --lib shim::fast_float`:
-`test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 1509 filtered out; finished in 2.20s`
-(5 existing shim tests + 18 new `ff_*` tests; 76 `verify` lines in 64bit.inf/general, 632-entry power table, 923 partow strings).
+`test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 1509 filtered out; finished in 9.63s`
+(5 existing shim tests + 21 `ff_*` tests incl. `ff_long_*`; 76 `verify` lines in 64bit.inf/general, 632-entry power table, 923 partow strings).
+Compiled first time after fix round 2: no loop N lowered (run is under 30 s). Under ASan expect ~3-5x (about 30-50 s).
+`cargo clippy -p libtransmission --lib --tests -- -D warnings`: clean. `cargo fmt --all --check`: clean.
+Changed lines in this compile round: none (no compile, clippy or fmt fix was needed).
 Callers (`-- utils_test b67_sh_fast_float b67_ut`): `test result: ok. 48 passed; 0 failed`.
 No migrated test failed on the shim; no crate swap proposed (the shim passes the library tests for the used path).
