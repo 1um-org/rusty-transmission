@@ -213,3 +213,81 @@ Unsafe (count-unsafe). After S2 the branch read 1821 (p 1231, t 590); B83 moved 
 | blocklist.rs | 0 | 0 | 0 |
 | tests/rw18_regress.rs | 32 | 32 | 0 (calls in existing blocks) |
 | total | 1824 (p 1228, t 596) | 1825 (p 1229, t 596) | **measured Δp +1, Δt 0; booked Δp +2, Δt 0** (design row +2 / 0..+1; review r3 L3 predicted measured +1) |
+
+## Stage 4: tr_torrentStop (item 21, stop_ptr of item 20), tr_torrentSetLocation (item 22, C-API part), tr_ioWrite call (item 28)
+
+Worker 88-C4 opus. Base: A88-RW19 9b49b8e5 (S3 + notes, on `port` d5807140). Code commit 59a007d4.
+
+What changed (files exactly the S4 list: torrent.rs, inout.rs, tests/rw15e_regress.rs, rw27_regress.rs, c37_regress.rs,
+move_test.rs, torrents_test.rs, rw18_regress.rs; the compiler forced no other file: rpcimpl.rs:1248 still calls
+`set_location(&mut self)`, kept until S6; transmission.rs:1222/:1307 re-export text unchanged; grep finds no caller in
+crates/daemon, crates/utils or tools):
+- torrent.rs Stop: `pub unsafe fn tr_torrentStop(tor: *mut tr_torrent)` at the place of the old fn = the old stop_ptr
+  body (`tr_isTorrent_ptr`, lock block, one field block that sets `start_when_stable_`/`set_dirty` and reads session and
+  id), then `tr_torrent::stop_by_id(session, id)`. `stop_ptr` is removed; its caller do_idle_work_queued (:1914) calls
+  `tr_torrentStop(this)` in its existing block. New helpers after the fn (no `//|` lines, review r3 L1):
+  `pub(crate) fn stop_by_id(session, id)` = the `run_for_torrent(.., stop_now)` block, reached from both forms;
+  `pub(crate) fn stop_mut(&mut self)` = the old `&mut` body (`tr_isTorrent`, lock block, fields, `stop_by_id`) for the
+  `&mut self` callers: set_location_in_session_thread (:5304) and inout.rs tr_ioWrite (:546) (items 24/28 LEFT, RW-19b).
+- torrent.rs SetLocation: `set_location(&mut self, ..)` (kept until S6) is one call to `pub(crate) fn
+  tr_torrent::set_location_by_id(session, id, location, move_from_old_path, setme_state)`, which holds the former body
+  at its place with its `//|` lines: the TR_LOC_MOVING store first (caller's thread, torrent.592), then the
+  `run_for_torrent_with` block (ERROR store when gone). `pub unsafe fn tr_torrentSetLocation(tor: *mut tr_torrent, ..)`
+  keeps the order tr_isTorrent, location present, location non-empty, then one block reads `((*tor).session,
+  (*tor).id())`, then `set_location_by_id`. A block-local `fn tr_isTorrent(*const tr_torrent) -> bool {
+  tr_isTorrent_ptr(tor) }` keeps the logged text `tr_isTorrent(tor)` (review r2 L2; torrents_test invalidArgsAreLogged
+  counts the same lines and passes).
+- Review r3 L1: no `//|` line added, removed or moved (`git diff 9b49b8e5 59a007d4 | grep '^[-+]//|'` is empty);
+  line-check torrent.rs, inout.rs, move_test.rs, torrents_test.rs OK. Review r3 L2: no assert, unwrap or panic added on
+  the session thread or in an `extern "C"` callback (the new G5b wait records `activity()` only; its assert runs on the
+  test thread). Review r3 L3 (Stop dedupe counts as moved): booked 0, see the unsafe table.
+- Review S01 LOW-1 (G5b): applied here (G5b is an S4 golden): G5b now waits for TR_STATUS_STOPPED (the verify a new
+  torrent gets on add) before it holds the session thread, as G6 does, so the off-thread call exercises only the store.
+
+D-697, changed lines of existing tests (no test removed, no expectation changed; lines of 9b49b8e5):
+| line | before | after | reason |
+|---|---|---|---|
+| rw15e_regress.rs:252 | `tr_torrentStop(torr_mut(tor));` | `// SAFETY: ..` / `unsafe { tr_torrentStop(tor) };` | item 21: tr_torrentStop takes the raw pointer; the callback's raw `tor` is passed as is (no `&mut` made) |
+| rw15e_regress.rs:327 | same as :252 | same as :252 | item 21, as above |
+| rw27_regress.rs:408 | `tr_torrentStop(torr_mut(p as *mut tr_torrent))` | `// SAFETY: ..` / `unsafe { tr_torrentStop(p as *mut tr_torrent) }` | item 21, as above |
+| c37_regress.rs:205 | `steps(Box::new(\|t\| tr_torrentStop(torr_mut(t))));` | `// SAFETY: ..` / `steps(Box::new(\|t\| unsafe { tr_torrentStop(t) }));` | item 21, as above |
+| move_test.rs:363 | `tr_torrentSetLocation(torr_mut(tor), Some(..), true, Some(state_p));` | `// SAFETY: ..` / `unsafe { tr_torrentSetLocation(tor, Some(..), true, Some(state_p)) };` | item 22: tr_torrentSetLocation takes the raw pointer |
+| torrents_test.rs:143 | `tr_torrentSetLocation(&mut orphan, None, false, None);` | `// SAFETY: ..` / `unsafe { tr_torrentSetLocation(&mut *orphan as *mut tr_torrent, None, false, None) };` | item 22, as above (`orphan` is a `Box<tr_torrent>`, so `&mut *orphan`); the null-session case still logs one line |
+| rw18_regress.rs:949 (G4) | `tr_torrentStop(&mut *(t as *mut tr_torrent));` | `tr_torrentStop(t as *mut tr_torrent);` | item 21: the G4 call line (design sec. 4 S4), inside the existing closure block |
+| rw18_regress.rs:971-976 (G5) | `tr_torrentSetLocation(&mut *(t as *mut tr_torrent), Some(&loc), false, Some(state),);` (6 lines) | `tr_torrentSetLocation(t as *mut tr_torrent, Some(&loc), false, Some(state));` (rustfmt joins it) | item 22: the G5 call line, inside the existing closure block |
+| rw18_regress.rs:1009 (G5b) | `tr_torrentSetLocation(unsafe { &mut *tor }, Some(&loc), false, Some(state));` | `unsafe { tr_torrentSetLocation(tor, Some(&loc), false, Some(state)) };` | item 22: the G5b call line; the block moves from the argument to the call |
+| rw18_regress.rs after :993 and :1012 (G5b) | - | 8 lines: the `first_done` poll of `activity() == TR_STATUS_STOPPED` on the session thread; 1 line `assert!(first_done, ..)` on the test thread | review S01 LOW-1: wait for the verify on add first (added lines, G6's pattern) |
+
+Records (on the code commit 59a007d4): DEVIATIONS torrent.557 (lines list refreshed to the current tags; text extended:
+public tr_torrentStop/tr_torrentSetLocation from safe `&mut` to `unsafe fn(*mut)` with the by-id helpers, stop_ptr
+gone, `&mut` callers via stop_mut/set_location). DECISIONS D-9440 (this stage).
+
+Site mutation (on 59a007d4, Linux dev container, `cargo test -p libtransmission --lib rw19_`, reverted with
+`git checkout`, tree clean after): **M5c killed, only by its golden** (11 passed, 1 failed, rc 101):
+| mutation | site | failed (only) |
+|---|---|---|
+| M5c | TR_LOC_MOVING store removed from set_location_by_id (torrent.rs:5399) | rw19_set_location_off_thread_stores_moving (read -1, want 0 = TR_LOC_MOVING) |
+Log: `ci-logs/A88-S4-mutations.log`.
+
+Tests (Linux dev container), before on 9b49b8e5, after on 59a007d4:
+`cargo test -p libtransmission --lib -- rw15 rw18 rw19 rw22 rw27 peer_mgr session torrent blocklist cache announcer_udp move c37 inout`
+(the S3 set plus `move`, `c37`, `inout` for move_test, c37_regress and tr_ioWrite): before 307 passed, 0 failed; after
+307 passed, 0 failed; the sorted lists of test names are identical. Build: no warning. `cargo fmt --all --check` rc 0;
+devcheck rc 0 (findings 0).
+
+Unsafe (count-unsafe; before = 9b49b8e5, 1825 = p 1229 + t 596):
+| file | before | after | booked |
+|---|---|---|---|
+| torrent.rs | 193 | 194 | +2: tr_torrentSetLocation `unsafe fn` +1 and its session/id block +1. Stop: 6 before (tr_torrentStop lock block + closure block; stop_ptr fn, lock block, field block, closure block), 5 after (tr_torrentStop fn, lock block, field block; stop_by_id closure block; stop_mut lock block): the lost keyword is the second `stop_now` closure block, now one block in `stop_by_id` reached from both forms, a move into a helper, booked 0 (D-685, review r3 L1/L3), measured -1. do_idle_work_queued, set_location_in_session_thread and set_location: calls in existing blocks or safe helpers (0) |
+| inout.rs | 3 | 3 | 0 (`tor.stop_mut()` is a safe call) |
+| tests/rw15e_regress.rs | 13 | 15 | +2: one block per call site (:252, :327); `torr_mut` hid its unsafe in the safe bridge |
+| tests/rw27_regress.rs | 5 | 6 | +1 (:408) |
+| tests/c37_regress.rs | 3 | 4 | +1 (:205) |
+| tests/move_test.rs | 15 | 16 | +1 (:363) |
+| tests/torrents_test.rs | 16 | 17 | +1 (:143) |
+| tests/rw18_regress.rs | 32 | 33 | +1: the G5b verify-on-add wait (review S01 LOW-1); the G4/G5 call lines stay in their closure blocks and G5b's block moved from the argument to the call (0) |
+| total | 1825 (p 1229, t 596) | 1833 (p 1230, t 603) | **measured Δp +1, Δt +7; booked Δp +2, Δt +7** (design row +2 / +0..+9; review r3 L3 predicted measured +1) |
+
+Running total after S4 (count-unsafe on the branch): production 1230, tests 603. Booked production from the
+post-B83 base 1228: S3 +2, S4 +2 = 1232 booked; measured 1230 (the two merges, S3 utp block and S4 Stop dedupe, are
+booked 0 and measured -1 each). No stop rule fires (measured +1 is below the S4 row +2).
