@@ -104,3 +104,6 @@ Wins over `handover/owner-handover.md`, `OPERATING_RULES.md` and every brief whe
 ## Wide units and file lists (D-643; refines "Worker models")
 - A wide unit publishes its full file list (`handover/wide-files.md`, re-checked with `cargo check`) in its track's in-flight file before it starts. It is "alone" on those files, not on the whole tree: other tracks keep working on files outside the list.
 - Two wide units may run at the same time on two tracks when their lists are disjoint, or become disjoint after one of them commits a small named hunk first and hands that file over.
+
+## Builds (D-19043)
+- Two builds never share one target directory at the same time: in a gate worktree, let the first cargo or docker build finish before a second run starts there (run the build step once, then the parallel runs), or give the second run its own worktree. A build that dies on a missing object file and passes on a retry is a finding with home HK-29.
