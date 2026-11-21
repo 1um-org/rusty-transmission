@@ -81,10 +81,6 @@ impl SessionRef {
         // A63 RW-17 (port 5cb3cb11): tr_sessionSaveSettings takes the session, the config dir bytes and the settings by reference.
         tr_sessionSaveSettings(self.as_ref(), config_dir, settings)
     }
-    fn set_rpc_callback(&self, stop: &StopHandle) {
-        // SAFETY: the session is live; `stop` is a field of the daemon in its stable Box, which outlives the session (the guard closes the session, joining its thread, before start returns).
-        unsafe { tr_sessionSetRPCCallback(self.0, Some(on_rpc_callback), stop as *const StopHandle as *mut c_void) }
-    }
     fn load_torrents(&self, ctor: &mut tr_ctor) {
         // SAFETY: the session is live and ctor is a live tr_ctor.
         unsafe { tr_sessionLoadTorrents(self.0, ctor) };
@@ -648,10 +644,20 @@ unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: 
 fn on_rpc_callback(_session: *mut tr_session, r#type: tr_rpc_callback_type, _tor: *mut tr_torrent, arg: *mut c_void) -> tr_rpc_callback_status {
     if r#type == TR_RPC_SESSION_CLOSE {
         // [upstream-bug: UB-daemon-001] this runs before the session-close reply is written; the stop waits for main's next status tick so the reply is flushed before tr_sessionClose frees the RPC server
-        // SAFETY: arg is the StopHandle given as RPC user data (set_rpc_callback); it is a field of the DaemonRt in its stable Box, which outlives the session thread (joined in tr_sessionClose). StopHandle is Sync.
+        // SAFETY: arg is the StopHandle given as RPC user data (tr_sessionInitWithRPCCallback in start); it is a field of the DaemonRt in its stable Box, which outlives the session thread (joined in tr_sessionClose). StopHandle is Sync.
         unsafe { &*(arg as *const StopHandle) }.request_deferred();
     }
     TR_RPC_OK
+}
+
+/// BUG-89 test hook (debug builds only, never in a release binary): holds main for TR_DAEMON_BUG89_GAP_MS ms right after
+/// tr_sessionInit returns, so crates/daemon/tests/bug89_daemon.rs can send a session-close while the RPC server already
+/// answers and start-up is not finished. Unset or unparsable: no wait.
+#[cfg(debug_assertions)]
+fn bug89_test_gap() {
+    if let Some(ms) = std::env::var("TR_DAEMON_BUG89_GAP_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
+        std::thread::sleep(std::time::Duration::from_millis(ms));
+    }
 }
 
 impl DaemonRt {
@@ -813,7 +819,14 @@ impl DaemonRt {
         const LOCK_PATIENCE: std::time::Duration = std::time::Duration::from_secs(15);
         const LOCK_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
         self.wait_for_config_lock(LOCK_PATIENCE, LOCK_RETRY_INTERVAL);
-        let session = SessionRef(tr_sessionInit(&self.config_dir, true, &self.settings));
+        // [deviation: daemon.260] BUG-89 (UB-daemon-002): the RPC callback is passed to the init, so it is set before the RPC
+        // server (started inside the init) can answer; upstream calls tr_sessionSetRPCCallback after tr_sessionInit returned.
+        // `self.stop` is a field of the daemon in its stable Box, which outlives the session (the guard, or the contended
+        // path below, closes the session, joining its thread, before start returns).
+        let stop_arg = &self.stop as *const StopHandle as *mut c_void;
+        let session = SessionRef(tr_sessionInitWithRPCCallback(&self.config_dir, true, &self.settings, Some(on_rpc_callback), stop_arg));
+        #[cfg(debug_assertions)]
+        bug89_test_gap();
         // [deviation: daemon.203]
         tr_logAddInfo!(libtransmission::shim::fmt_runtime(__!(b"Loading settings from '{path}'"), &[("path", &libtransmission::shim::B(&self.config_dir))]));
         if session.config_dir_is_contended() {
@@ -824,7 +837,6 @@ impl DaemonRt {
             unsafe { tr_sessionClose(session.0, 1) };
             return Err(StartError::ConfigDirContended);
         }
-        session.set_rpc_callback(&self.stop);
         session.save_settings(&self.config_dir, &self.settings);
         live.session = Some(SessionGuard { session, rt: self });
         let pidfile_name = map.value_if::<&[u8]>(TR_KEY_pidfile).unwrap_or(b"");

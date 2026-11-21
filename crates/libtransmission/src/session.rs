@@ -2957,16 +2957,18 @@ impl tr_session {
 // [deviation: session.553]
 // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn rpcNotify(this: *mut tr_session, r#type: tr_rpc_callback_type, tor: *mut tr_torrent) -> tr_rpc_callback_status {
+// [deviation: session.613] BUG-89: the (func, user_data) pair is one Mutex field; it is copied out and the lock is
+// released at the end of this statement, before the callback runs (the callback may re-enter the session, including
+// tr_sessionSetRPCCallback); a poisoned lock is read through (into_inner): it guards two Copy values and no panic can
+// happen while it is held, so there is no panic path upstream lacks.
+// SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); only a shared reference to the Mutex field is
+// formed, for this statement; no `&mut tr_session` is live across the callback, which may re-enter the session
+let (rpc_func, rpc_func_user_data) = *unsafe { &(*this).rpc_func_ }.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 //|         if (rpc_func_ != nullptr)
 //|         {
-// SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
-if unsafe { (*this).rpc_func_.is_some() } {
+if let Some(cb) = rpc_func {
 //|             return (*rpc_func_)(this, type, tor, rpc_func_user_data_);
-// SAFETY: as above
-let user_data = unsafe { (*this).rpc_func_user_data_ };
-// SAFETY: as above; the callback is the re-entry path
-let cb = unsafe { (*this).rpc_func_.unwrap() };
-return cb(this, r#type, tor, user_data);
+return cb(this, r#type, tor, rpc_func_user_data);
 //|         }
 }
 //|
@@ -3718,8 +3720,9 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub local_peer_port_: tr_port,
     pub alt_speed_active_changed_func_user_data_: *mut c_void,
     pub alt_speed_active_changed_func_: tr_altSpeedFunc,
-    pub rpc_func_user_data_: *mut c_void,
-    pub rpc_func_: tr_rpc_func,
+    // [deviation: session.613] BUG-89: rpc_func_ and rpc_func_user_data_ are one Mutex-guarded pair (written by the
+    // constructor or tr_sessionSetRPCCallback on any thread, read by rpcNotify on the session thread)
+    pub rpc_func_: std::sync::Mutex<(tr_rpc_func, *mut c_void)>,
     pub completeness_func_user_data_: *mut c_void,
     pub completeness_func_: tr_torrent_completeness_func,
     pub got_metadata_user_data_: *mut c_void,
@@ -4862,6 +4865,14 @@ pub struct tr_session__init_data {
 //| tr_session* tr_sessionInit(std::string_view const config_dir, bool message_queueing_enabled, tr_variant const& client_settings)
 //| {
 pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_settings: &tr_variant) -> *mut tr_session {
+    // [deviation: session.613] BUG-89: the body is tr_sessionInitWithRPCCallback's, with no RPC callback
+    tr_sessionInitWithRPCCallback(config_dir, message_queueing_enabled, client_settings, None, std::ptr::null_mut())
+}
+// [deviation: session.613] BUG-89 (UB-daemon-002): tr_sessionInit that also takes the RPC callback pair and hands it to
+// the session constructor, so the callback is in place before the RPC server (started inside the constructor) can
+// answer; upstream callers can only call tr_sessionSetRPCCallback after tr_sessionInit returned. Storing `user_data`
+// dereferences nothing; the callback receives it as given.
+pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled: bool, client_settings: &tr_variant, rpc_func: tr_rpc_func, rpc_func_user_data: *mut c_void) -> *mut tr_session {
 //|     using namespace bandwidth_group_helpers;
     // [no-equivalent: using namespace directive; names are qualified below]
 //|
@@ -4901,7 +4912,8 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
 //|
 //|     // initialize the bare skeleton of the session object
 //|     auto* const session = new tr_session{ config_dir, tr_variant::make_map() };
-    let session = Box::into_raw(tr_session::new(config_dir, &tr_variant::make_map(0)));
+    // [deviation: session.613] BUG-89: the constructor also receives the RPC callback pair
+    let session = Box::into_raw(tr_session::new_with_rpc_func(config_dir, &tr_variant::make_map(0), rpc_func, rpc_func_user_data));
 //|     bandwidthGroupRead(session, config_dir);
     bandwidth_group_helpers::bandwidthGroupRead(session, config_dir);
 //|
@@ -7703,11 +7715,11 @@ pub unsafe fn tr_sessionSetRPCCallback(session: *mut tr_session, func: tr_rpc_fu
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->rpc_func_ = func;
-    // SAFETY: session is live (asserted above, as upstream)
-    unsafe { (*session).rpc_func_ = func };
 //|     session->rpc_func_user_data_ = user_data;
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).rpc_func_user_data_ = user_data };
+    // [deviation: session.613] BUG-89: both values are stored together under the pair's Mutex (race-free against
+    // rpcNotify on the session thread); a poisoned lock is written through (into_inner), see rpcNotify
+    // SAFETY: session is live (asserted above, as upstream); only a shared reference to the Mutex field is formed
+    *unsafe { &(*session).rpc_func_ }.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = (func, user_data);
 //| }
 }
 //|
@@ -8297,6 +8309,12 @@ fn makeConfigDirLock(config_dir: &[u8]) -> tr_config_dir_lock {
 // announcers, verifier) are run here instead of in the class; no upstream statement is dropped.
 impl tr_session {
 pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
+    // [deviation: session.613] BUG-89: the body is new_with_rpc_func's, with no RPC callback (as upstream's nullptr)
+    Self::new_with_rpc_func(config_dir, settings_dict, None, std::ptr::null_mut())
+}
+// [deviation: session.613] BUG-89: the constructor also takes the RPC callback pair, so it is in the session before
+// tr_rpc_server::new queues the server start (tr_sessionInitWithRPCCallback)
+pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func: tr_rpc_func, rpc_func_user_data: *mut c_void) -> Box<Self> {
     // member initialisers that do not refer to `this`, in member order
     let config_dir_lock = makeConfigDirLock(config_dir);
     let resume_dir = makeResumeDir(config_dir);
@@ -8343,8 +8361,9 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         got_metadata_user_data_: std::ptr::null_mut(),
         completeness_func_: None,
         completeness_func_user_data_: std::ptr::null_mut(),
-        rpc_func_: None,
-        rpc_func_user_data_: std::ptr::null_mut(),
+        // [deviation: session.613] BUG-89: the pair is set from the constructor's arguments, before tr_rpc_server::new
+        // below queues the server start, so no request can reach rpcNotify before it
+        rpc_func_: std::sync::Mutex::new((rpc_func, rpc_func_user_data)),
         alt_speed_active_changed_func_: None,
         alt_speed_active_changed_func_user_data_: std::ptr::null_mut(),
         local_peer_port_: tr_port::default(),
