@@ -1,0 +1,24 @@
+=== asan test 2026-11-21T03:33:16Z: 20 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+port_forwarding	rc=0	clean	2 passed; 0 failed; 0 ignored (1 result lines)
+session_thread	rc=0	clean	3 passed; 0 failed; 0 ignored (1 result lines)
+  UNALLOWED rust-project: <libtransmission::ip_cache::tr_ip_cache>::new @ ip_cache.rs:499
+ip_cache	rc=1	LEAK-EXIT+LEAK(rust-project)	1 passed; 0 failed; 0 ignored (1 result lines)
+  kept /w/ci-logs/asan-fail-ip_cache-20261121T033317Z.txt
+  first panic: ==512==ERROR: LeakSanitizer: detected memory leaks  
+peer_io	rc=1	LEAK-EXIT+LEAK(harness)	3 passed; 0 failed; 0 ignored (1 result lines)
+tests::dht_test	rc=1	LEAK-EXIT+LEAK(harness)	17 passed; 0 failed; 0 ignored (1 result lines)
+session	rc=0	clean	4 passed; 0 failed; 0 ignored (1 result lines)
+tests::ip_cache_test	rc=1	LEAK-EXIT+LEAK(harness)	6 passed; 0 failed; 0 ignored (1 result lines)
+tests::lpd_test	rc=1	LEAK-EXIT+LEAK(harness)	1 passed; 0 failed; 3 ignored (1 result lines)
+tests::handshake_test	rc=1	LEAK-EXIT+LEAK(harness)	17 passed; 0 failed; 0 ignored (1 result lines)
+tests::peer_mgr_wishlist_test	rc=1	LEAK-EXIT+LEAK(harness)	43 passed; 0 failed; 0 ignored (1 result lines)
+tests::rw15a_regress	rc=1	LEAK-EXIT+LEAK(harness)	4 passed; 0 failed; 0 ignored (1 result lines)
+tests::c37_regress	rc=1	LEAK-EXIT+LEAK(harness)	2 passed; 0 failed; 0 ignored (1 result lines)
+tests::move_test	rc=1	LEAK-EXIT+LEAK(harness,harness-test:10)	4 passed; 0 failed; 0 ignored (1 result lines)
+tests::rw18_regress	rc=1	LEAK-EXIT+LEAK(harness-test:6)	14 passed; 0 failed; 0 ignored (1 result lines)
+tests::bug86_regress	rc=1	LEAK-EXIT+LEAK(harness)	18 passed; 0 failed; 0 ignored (1 result lines)
+tests::rw27_regress	rc=1	LEAK-EXIT+LEAK(harness)	10 passed; 0 failed; 0 ignored (1 result lines)
+tr_lpd	rc=0	clean	10 passed; 0 failed; 0 ignored (1 result lines)
+tests::torrents_test	rc=1	LEAK-EXIT+LEAK(harness)	5 passed; 0 failed; 0 ignored (1 result lines)
+torrent	rc=1	LEAK-EXIT+LEAK(harness)	1 passed; 0 failed; 0 ignored (1 result lines)
+tests::rw15b_regress	rc=1	LEAK-EXIT+LEAK(harness)	20 passed; 0 failed; 0 ignored (1 result lines)
