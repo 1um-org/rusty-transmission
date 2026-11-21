@@ -1,0 +1,769 @@
+// RW-31c W3 (B94, COORD 94) tests for tr_peerIo read/write readiness. Not translated from upstream; no line format, no ledger row.
+// The tests marked G were committed first and green on the libevent events (D-697); they pass unmodified on the mio-bridge
+// io source. See docs/audit/batches/B94/RW-31c-design.md sec. 3.3.6 and 3.4.
+// Every io here has no parent bandwidth, so the session's bandwidth pulse never re-arms it: each arming is the test's own.
+use super::test_fixtures::*;
+use crate::error::tr_error;
+use crate::net::*;
+use crate::peer_io::*;
+use crate::peer_socket::*;
+use crate::session::*;
+use crate::shim::gtest::*;
+use crate::shim::SharedPtr;
+use crate::tr_macros::tr_sha1_digest_t;
+use crate::transmission::*;
+use crate::*;
+use std::ffi::c_void;
+use std::io::{ErrorKind, Read, Write};
+use std::os::fd::IntoRawFd;
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+use tr_libevent_sys::{EV_READ, EV_WRITE};
+
+// HK-22: ASan runs scale the wait-for deadlines (never the quiet periods or asserted values)
+fn scaled(d: Duration) -> Duration {
+    let k = std::env::var("TR_TEST_DEADLINE_SCALE")
+        .ok()
+        .and_then(|s| s.parse::<u32>().ok())
+        .unwrap_or(1)
+        .max(1);
+    d * k
+}
+
+fn wait_until(mut f: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + scaled(Duration::from_secs(10));
+    while Instant::now() < deadline {
+        if f() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    f()
+}
+
+// a period with nothing expected to happen
+const QUIET: Duration = Duration::from_millis(300);
+
+// runs `f` on the session thread and returns its result; the caller is not the session thread
+fn on_session<T: Send + 'static>(sp: SessionPtr, f: impl FnOnce() -> T + Send + 'static) -> T {
+    let (tx, rx) = mpsc::channel::<T>();
+    // SAFETY: the session is the live session of the fixture; the call blocks on rx below until the closure has run.
+    unsafe {
+        tr_session::run_in_session_thread(
+            sp.get(),
+            move || {
+                let _ = tx.send(f());
+            },
+            (),
+        )
+    };
+    rx.recv_timeout(scaled(Duration::from_secs(20)))
+        .expect("session thread did not run the closure")
+}
+
+// an io handle that crosses to and from the session thread; the io itself is touched only there (or as the test states)
+struct Held(SharedPtr<tr_peerIo>);
+// SAFETY: the handle is only moved between the test thread and the session thread; every deref of the io happens inside an
+// on_session closure (or, in the cross-thread tests, where the test says why), as upstream's handshake test does.
+unsafe impl Send for Held {}
+impl Held {
+    #[allow(clippy::mut_from_ref)]
+    fn io(&self) -> &mut tr_peerIo {
+        // SAFETY: the handle keeps the io alive; callers are on the session thread (see the type note).
+        unsafe { &mut *self.0.get() }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Nothing,
+    FreeIo,
+    DisableWrite,
+    Reconnect,
+}
+
+// what the io callbacks saw; user_data of the io
+struct Rec {
+    log: Mutex<Vec<String>>,
+    // consume what was read (ReadState::Now) or leave it in the buffer (ReadState::Later)
+    consume: AtomicBool,
+    reads: AtomicUsize,
+    consumed: AtomicUsize,
+    action: Mutex<Action>,
+    holder: Mutex<Option<Held>>,
+    // log every read ("r:<bytes>"); off for the bulk tests
+    log_reads: AtomicBool,
+}
+
+impl Rec {
+    fn new() -> &'static Rec {
+        Box::leak(Box::new(Rec {
+            log: Mutex::new(Vec::new()),
+            consume: AtomicBool::new(true),
+            reads: AtomicUsize::new(0),
+            consumed: AtomicUsize::new(0),
+            action: Mutex::new(Action::Nothing),
+            holder: Mutex::new(None),
+            log_reads: AtomicBool::new(true),
+        }))
+    }
+    fn log(&self) -> Vec<String> {
+        self.log.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    fn push(&self, s: String) {
+        self.log.lock().unwrap_or_else(|e| e.into_inner()).push(s);
+    }
+    fn ud(&'static self) -> *mut c_void {
+        self as *const Rec as *mut c_void
+    }
+    fn set_action(&self, a: Action) {
+        *self.action.lock().unwrap_or_else(|e| e.into_inner()) = a;
+    }
+}
+
+fn can_read(io: *mut tr_peerIo, ud: *mut c_void, _piece: &mut usize) -> ReadState {
+    // SAFETY: ud is the leaked Rec of the test; io is the live io that calls back (can_read_wrapper holds a reference).
+    let (rec, io_ref) = unsafe { (&*(ud as *const Rec), &mut *io) };
+    rec.reads.fetch_add(1, Ordering::SeqCst);
+    let consume = rec.consume.load(Ordering::SeqCst);
+    if consume {
+        let mut buf = vec![0u8; io_ref.read_buffer_size()];
+        io_ref.read_bytes(&mut buf);
+        rec.consumed.fetch_add(buf.len(), Ordering::SeqCst);
+        if rec.log_reads.load(Ordering::SeqCst) {
+            rec.push(format!("r:{}", String::from_utf8_lossy(&buf)));
+        }
+    }
+    let action = std::mem::replace(
+        &mut *rec.action.lock().unwrap_or_else(|e| e.into_inner()),
+        Action::Nothing,
+    );
+    match action {
+        Action::Nothing => {}
+        // the last reference goes here; can_read_wrapper's keep_alive (or, after W3, the io closure) still holds one
+        Action::FreeIo => drop(rec.holder.lock().unwrap_or_else(|e| e.into_inner()).take()),
+        Action::DisableWrite => io_ref.set_enabled(TR_UP, false),
+        Action::Reconnect => {
+            let ok = io_ref.reconnect();
+            rec.push(format!("reconnect:{ok}"));
+        }
+    }
+    if consume {
+        ReadState::Now
+    } else {
+        ReadState::Later
+    }
+}
+
+fn did_write(_io: *mut tr_peerIo, n: usize, _is_piece_data: bool, ud: *mut c_void) {
+    // SAFETY: ud is the leaked Rec of the test.
+    let rec = unsafe { &*(ud as *const Rec) };
+    rec.push(format!("w:{n}"));
+}
+
+fn got_error(_io: *mut tr_peerIo, error: &tr_error, ud: *mut c_void) {
+    // SAFETY: ud is the leaked Rec of the test.
+    let rec = unsafe { &*(ud as *const Rec) };
+    rec.push(format!("e:{}", error.code()));
+}
+
+fn addr() -> tr_socket_address {
+    tr_socket_address::from_string(b"127.0.0.1:51413").unwrap()
+}
+
+fn pair() -> (UnixStream, UnixStream) {
+    let (ours, peer) = UnixStream::pair().unwrap();
+    ours.set_nonblocking(true).unwrap();
+    peer.set_nonblocking(true).unwrap();
+    (ours, peer)
+}
+
+// on the session thread: an incoming io on `fd` with the test callbacks
+fn make_io(session: *mut tr_session, fd: i32, rec: &'static Rec) -> Held {
+    // SAFETY: session is the live session (callers are on its thread); the fd is handed over to the io.
+    let socket = unsafe { tr_peer_socket::new__2(&*session, &addr(), fd) };
+    let io = tr_peerIo::new_incoming(session, None, socket);
+    EXPECT_FALSE!(io.is_null());
+    let held = Held(io);
+    held.io()
+        .set_callbacks(Some(can_read), Some(did_write), Some(got_error), rec.ud());
+    held
+}
+
+fn pending(sp: SessionPtr, held: &Arc<Mutex<Option<Held>>>) -> i16 {
+    let h = held.clone();
+    on_session(sp, move || {
+        h.lock()
+            .unwrap()
+            .as_ref()
+            .map_or(0, |h| h.io().pending_events())
+    })
+}
+
+fn drop_on_session(sp: SessionPtr, held: Held) {
+    on_session(sp, move || drop(held));
+}
+
+// read from the peer end until `n` bytes have come or the deadline passed
+fn peer_read(peer: &mut UnixStream, n: usize) -> Vec<u8> {
+    let mut got = Vec::new();
+    let mut buf = [0u8; 4096];
+    wait_until(|| {
+        match peer.read(&mut buf) {
+            Ok(k) => got.extend_from_slice(&buf[..k]),
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+            Err(_) => return true,
+        }
+        got.len() >= n
+    });
+    got
+}
+
+// true once the peer end sees end of file (the io closed its socket)
+fn peer_sees_eof(peer: &mut UnixStream) -> bool {
+    let mut buf = [0u8; 64];
+    wait_until(|| matches!(peer.read(&mut buf), Ok(0)))
+}
+
+// write all of `data` from the peer end (non-blocking), as fast as the io reads it
+fn peer_write_all(peer: &mut UnixStream, data: &[u8]) -> bool {
+    let mut off = 0;
+    wait_until(|| {
+        while off < data.len() {
+            match peer.write(&data[off..]) {
+                Ok(k) => off += k,
+                Err(e) if e.kind() == ErrorKind::WouldBlock => return false,
+                Err(_) => return true,
+            }
+        }
+        true
+    }) && off == data.len()
+}
+
+// ---- goldens (G) ----
+
+// G: a read callback disarms READ; with the input buffer full (RcvBuf) the callback reads nothing and does not re-arm, so
+// no callback comes until READ is enabled again, and then the rest of the data is reported (level behaviour)
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_read_is_one_shot_until_reenabled,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        let rec = Rec::new();
+        rec.consume.store(false, Ordering::SeqCst);
+        rec.log_reads.store(false, Ordering::SeqCst);
+        let (ours, mut peer) = pair();
+        let fd = ours.into_raw_fd();
+        let held = Arc::new(Mutex::new(Some(on_session(sp, move || {
+            make_io(sp.get(), fd, rec)
+        }))));
+        let h = held.clone();
+        on_session(sp, move || {
+            h.lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .io()
+                .set_enabled(TR_DOWN, true)
+        });
+        const TOTAL: usize = 300 * 1024;
+        const RCV_BUF: usize = 256 * 1024;
+        let data = vec![b'a'; TOTAL];
+        let writer = std::thread::spawn(move || {
+            let ok = peer_write_all(&mut peer, &data);
+            (ok, peer)
+        });
+        let size = |held: &Arc<Mutex<Option<Held>>>| {
+            let h = held.clone();
+            on_session(sp, move || {
+                h.lock().unwrap().as_ref().unwrap().io().read_buffer_size()
+            })
+        };
+        EXPECT_TRUE!(wait_until(
+            || size(&held) == RCV_BUF && pending(sp, &held) & EV_READ as i16 == 0
+        ));
+        let reads = rec.reads.load(Ordering::SeqCst);
+        std::thread::sleep(QUIET);
+        // no callback re-armed READ: nothing more was read, and can_read was not called again
+        EXPECT_EQ!(RCV_BUF, size(&held));
+        EXPECT_EQ!(0, pending(sp, &held) & EV_READ as i16);
+        EXPECT_EQ!(reads, rec.reads.load(Ordering::SeqCst));
+        // empty the buffer and enable READ again: the data still in the socket is reported
+        let h = held.clone();
+        on_session(sp, move || {
+            let g = h.lock().unwrap();
+            let io = g.as_ref().unwrap().io();
+            rec.consume.store(true, Ordering::SeqCst);
+            let n = io.read_buffer_size();
+            io.read_buffer_discard(n);
+            io.set_enabled(TR_DOWN, true);
+        });
+        let (ok, peer) = writer.join().unwrap();
+        EXPECT_TRUE!(ok);
+        EXPECT_TRUE!(wait_until(
+            || rec.consumed.load(Ordering::SeqCst) == TOTAL - RCV_BUF
+        ));
+        drop_on_session(sp, held.lock().unwrap().take().unwrap());
+        drop(peer);
+    }
+);
+
+// G: a write callback disarms WRITE; bytes queued later (below the flush timer's 128-byte floor) are not written until
+// WRITE is enabled again
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_write_is_one_shot_until_reenabled,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        let rec = Rec::new();
+        let (ours, mut peer) = pair();
+        let fd = ours.into_raw_fd();
+        let held = Arc::new(Mutex::new(Some(on_session(sp, move || {
+            make_io(sp.get(), fd, rec)
+        }))));
+        let h = held.clone();
+        on_session(sp, move || {
+            h.lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .io()
+                .write_bytes(&[b'1'; 10], false)
+        });
+        std::thread::sleep(QUIET);
+        EXPECT_EQ!(Vec::<String>::new(), rec.log());
+        let h = held.clone();
+        on_session(sp, move || {
+            h.lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .io()
+                .set_enabled(TR_UP, true)
+        });
+        EXPECT_TRUE!(wait_until(|| rec.log().len() == 1));
+        EXPECT_EQ!(vec!["w:10".to_string()], rec.log());
+        EXPECT_TRUE!(wait_until(|| pending(sp, &held) & EV_WRITE as i16 == 0));
+        let h = held.clone();
+        on_session(sp, move || {
+            h.lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .io()
+                .write_bytes(&[b'2'; 10], false)
+        });
+        std::thread::sleep(QUIET);
+        EXPECT_EQ!(vec!["w:10".to_string()], rec.log());
+        let h = held.clone();
+        on_session(sp, move || {
+            h.lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .io()
+                .set_enabled(TR_UP, true)
+        });
+        EXPECT_TRUE!(wait_until(|| rec.log().len() == 2));
+        EXPECT_EQ!(vec!["w:10".to_string(), "w:10".to_string()], rec.log());
+        let got = peer_read(&mut peer, 20);
+        EXPECT_EQ!([[b'1'; 10], [b'2'; 10]].concat(), got);
+        drop_on_session(sp, held.lock().unwrap().take().unwrap());
+    }
+);
+
+// both directions ready in one round, armed in the order given; returns the callback log
+fn both_ready(
+    sp: SessionPtr,
+    first: tr_direction,
+    action: Action,
+) -> (Vec<String>, &'static Rec, UnixStream) {
+    let rec = Rec::new();
+    rec.set_action(action);
+    let (ours, mut peer) = pair();
+    peer.write_all(b"x").unwrap();
+    let fd = ours.into_raw_fd();
+    let second = if first == TR_UP { TR_DOWN } else { TR_UP };
+    on_session(sp, move || {
+        let held = make_io(sp.get(), fd, rec);
+        // 10 bytes: below the flush timer's floor, so only the write callback sends them
+        held.io().write_bytes(&[b'o'; 10], false);
+        held.io().set_enabled(first, true);
+        held.io().set_enabled(second, true);
+        *rec.holder.lock().unwrap() = Some(held);
+    });
+    let expect = if action == Action::Nothing { 2 } else { 1 };
+    EXPECT_TRUE!(wait_until(|| rec.log().len() >= expect));
+    std::thread::sleep(QUIET);
+    (rec.log(), rec, peer)
+}
+
+// G: with both directions ready in one round, the direction armed later runs first (libevent evmap: a newly added event
+// goes to the head of the fd's list, evmap.c:346, and the list is activated in order, evmap.c:434)
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_both_ready_later_armed_runs_first,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        let (log, rec, _peer) = both_ready(sp, TR_DOWN, Action::Nothing);
+        EXPECT_EQ!(vec!["w:10".to_string(), "r:x".to_string()], log);
+        let held = rec.holder.lock().unwrap().take().unwrap();
+        drop_on_session(sp, held);
+        let (log, rec, _peer) = both_ready(sp, TR_UP, Action::Nothing);
+        EXPECT_EQ!(vec!["r:x".to_string(), "w:10".to_string()], log);
+        let held = rec.holder.lock().unwrap().take().unwrap();
+        drop_on_session(sp, held);
+    }
+);
+
+// G: the read callback frees the io while its write direction is ready in the same round: the write callback does not
+// run and nothing touches the freed io (ASan)
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_freed_in_read_cb_skips_write_cb,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        let (log, rec, mut peer) = both_ready(sp, TR_UP, Action::FreeIo);
+        EXPECT_EQ!(vec!["r:x".to_string()], log);
+        EXPECT_TRUE!(rec.holder.lock().unwrap().is_none());
+        // the io closed its socket in its destructor
+        EXPECT_TRUE!(peer_sees_eof(&mut peer));
+    }
+);
+
+// G: the read callback disables WRITE while the write direction is ready in the same round: the write callback does not run
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_write_disabled_in_read_cb_does_not_fire,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        let (log, rec, mut peer) = both_ready(sp, TR_UP, Action::DisableWrite);
+        EXPECT_EQ!(vec!["r:x".to_string()], log);
+        let held = rec.holder.lock().unwrap().take().unwrap();
+        let h = Arc::new(Mutex::new(Some(held)));
+        EXPECT_EQ!(0, pending(sp, &h) & EV_WRITE as i16);
+        // the 10 bytes were not sent
+        EXPECT_EQ!(Vec::<u8>::new(), {
+            let mut buf = [0u8; 64];
+            match peer.read(&mut buf) {
+                Ok(k) => buf[..k].to_vec(),
+                Err(_) => Vec::new(),
+            }
+        });
+        drop_on_session(sp, h.lock().unwrap().take().unwrap());
+    }
+);
+
+fn accept_within(listener: &std::net::TcpListener) -> Option<std::net::TcpStream> {
+    listener.set_nonblocking(true).unwrap();
+    let mut got = None;
+    wait_until(|| {
+        if let Ok((s, _)) = listener.accept() {
+            got = Some(s);
+        }
+        got.is_some()
+    });
+    got
+}
+
+// G: the read callback reconnects the io (handshake.rs does so on a failed encrypted handshake): the rest of the old
+// socket's round is dropped, the new socket gets the pending events again and its data is reported
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_reconnect_inside_read_cb,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        let rec = Rec::new();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let held = on_session(sp, move || {
+            let sa =
+                tr_socket_address::from_string(format!("127.0.0.1:{port}").as_bytes()).unwrap();
+            let hash = tr_sha1_digest_t::default();
+            let io = tr_peerIo::new_outgoing(sp.get(), None, &sa, &hash, false, false);
+            EXPECT_FALSE!(io.is_null());
+            let held = Held(io);
+            held.io()
+                .set_callbacks(Some(can_read), Some(did_write), Some(got_error), rec.ud());
+            held
+        });
+        let mut conn1 = accept_within(&listener).expect("first connection");
+        conn1.write_all(b"x").unwrap();
+        rec.set_action(Action::Reconnect);
+        let held = Arc::new(Mutex::new(Some(held)));
+        let h = held.clone();
+        on_session(sp, move || {
+            let g = h.lock().unwrap();
+            let io = g.as_ref().unwrap().io();
+            // 10 bytes queued for the old socket; close() in reconnect drops them
+            io.write_bytes(&[b'o'; 10], false);
+            io.set_enabled(TR_UP, true);
+            io.set_enabled(TR_DOWN, true);
+        });
+        let mut conn2 = accept_within(&listener).expect("second connection");
+        EXPECT_TRUE!(wait_until(|| rec.log().len() >= 2));
+        conn2.write_all(b"y").unwrap();
+        EXPECT_TRUE!(wait_until(|| rec.log().len() >= 3));
+        std::thread::sleep(QUIET);
+        EXPECT_EQ!(
+            vec![
+                "r:x".to_string(),
+                "reconnect:true".to_string(),
+                "r:y".to_string()
+            ],
+            rec.log()
+        );
+        // the old socket was closed
+        conn1
+            .set_read_timeout(Some(scaled(Duration::from_secs(10))))
+            .unwrap();
+        let mut buf = [0u8; 16];
+        EXPECT_EQ!(0, conn1.read(&mut buf).unwrap_or(usize::MAX));
+        drop_on_session(sp, held.lock().unwrap().take().unwrap());
+    }
+);
+
+// G: an io dropped with READ armed and its fd number reused at once by a new io: only the new io is called back
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_fd_number_reused_after_close,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        let (rec_a, rec_b) = (Rec::new(), Rec::new());
+        let (ours_a, mut peer_a) = pair();
+        peer_a.write_all(b"a").unwrap();
+        let fd_a = ours_a.into_raw_fd();
+        let (held_b, mut peer_b, same_fd) = on_session(sp, move || {
+            let a = make_io(sp.get(), fd_a, rec_a);
+            a.io().set_enabled(TR_DOWN, true);
+            drop(a);
+            let (ours_b, peer_b) = pair();
+            let fd_b = ours_b.into_raw_fd();
+            let b = make_io(sp.get(), fd_b, rec_b);
+            b.io().set_enabled(TR_DOWN, true);
+            (b, peer_b, fd_b == fd_a)
+        });
+        // the number is normally reused (lowest free descriptor); a parallel test may have taken it, which only weakens the case
+        let _ = same_fd;
+        peer_b.write_all(b"b").unwrap();
+        EXPECT_TRUE!(wait_until(|| rec_b.log().len() == 1));
+        std::thread::sleep(QUIET);
+        EXPECT_EQ!(vec!["r:b".to_string()], rec_b.log());
+        EXPECT_EQ!(Vec::<String>::new(), rec_a.log());
+        EXPECT_TRUE!(peer_sees_eof(&mut peer_a));
+        drop_on_session(sp, held_b);
+        drop(peer_b);
+    }
+);
+
+// G: 100 ios ready at once (more than the poll's initial 32 events): all are served
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_more_ready_than_initial_nevent,
+    |this| {
+        let sp = SessionPtr::new(this.session_);
+        const N: usize = 100;
+        let rec = Rec::new();
+        let mut peers = Vec::new();
+        let mut fds = Vec::new();
+        for _ in 0..N {
+            let (ours, mut peer) = pair();
+            peer.write_all(b"x").unwrap();
+            fds.push(ours.into_raw_fd());
+            peers.push(peer);
+        }
+        let helds = on_session(sp, move || {
+            let helds: Vec<Held> = fds
+                .into_iter()
+                .map(|fd| make_io(sp.get(), fd, rec))
+                .collect();
+            for h in &helds {
+                h.io().set_enabled(TR_DOWN, true);
+            }
+            helds
+        });
+        EXPECT_TRUE!(wait_until(|| rec.log().len() == N));
+        std::thread::sleep(QUIET);
+        EXPECT_EQ!(vec!["r:x".to_string(); N], rec.log());
+        on_session(sp, move || drop(helds));
+        drop(peers);
+    }
+);
+
+fn set_linger_zero(fd: i32) {
+    let l = libc::linger {
+        l_onoff: 1,
+        l_linger: 0,
+    };
+    // SAFETY: fd is a live socket of the caller; the option value is a plain struct that outlives the call.
+    let rc = unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_LINGER,
+            &l as *const libc::linger as *const c_void,
+            std::mem::size_of::<libc::linger>() as libc::socklen_t,
+        )
+    };
+    assert_eq!(0, rc);
+}
+
+// on the session thread: an io on an already connected or connecting TCP fd, 10 bytes queued, only WRITE armed
+fn write_only_io(sp: SessionPtr, fd: i32, rec: &'static Rec) -> Held {
+    on_session(sp, move || {
+        let held = make_io(sp.get(), fd, rec);
+        held.io().write_bytes(&[b'o'; 10], false);
+        held.io().set_enabled(TR_UP, true);
+        held
+    })
+}
+
+// G (r2, sec. 3.1 step 1): an io with only WRITE armed sees (a) a reset connection and (b) a refused connect through its
+// write callback, which reports the error through the usual try_write path
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_write_only_armed_sees_reset_and_refused_connect,
+    |this| {
+        use std::os::fd::AsRawFd;
+        let sp = SessionPtr::new(this.session_);
+        // (a) reset: the peer closes with SO_LINGER 0 (RST) before WRITE is armed
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = std::net::TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let server = accept_within(&listener).expect("accepted");
+        server.set_nonblocking(true).unwrap();
+        set_linger_zero(client.as_raw_fd());
+        drop(client);
+        std::thread::sleep(Duration::from_millis(100));
+        let rec_a = Rec::new();
+        let held_a = write_only_io(sp, server.into_raw_fd(), rec_a);
+        EXPECT_TRUE!(wait_until(|| rec_a
+            .log()
+            .iter()
+            .any(|s| s.starts_with("e:"))));
+        let log_a = rec_a.log();
+        EXPECT_TRUE!(log_a.iter().all(|s| s.starts_with("e:")));
+        EXPECT_TRUE!(
+            log_a
+                .iter()
+                .any(|s| s == &format!("e:{}", libc::ECONNRESET)
+                    || s == &format!("e:{}", libc::EPIPE))
+        );
+        drop_on_session(sp, held_a);
+        // (b) refused: a non-blocking connect to a closed local port, still in progress when WRITE is armed
+        let closed_port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        // SAFETY: plain socket calls on a descriptor this test owns; the address is a local sockaddr_in that outlives the call.
+        let fd = unsafe {
+            let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_NONBLOCK, 0);
+            assert!(fd >= 0);
+            let sin = libc::sockaddr_in {
+                sin_family: libc::AF_INET as libc::sa_family_t,
+                sin_port: closed_port.to_be(),
+                sin_addr: libc::in_addr {
+                    s_addr: u32::from_be_bytes([127, 0, 0, 1]).to_be(),
+                },
+                sin_zero: [0; 8],
+            };
+            let rc = libc::connect(
+                fd,
+                &sin as *const libc::sockaddr_in as *const libc::sockaddr,
+                std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
+            );
+            let err = std::io::Error::last_os_error().raw_os_error();
+            assert!(
+                rc == -1 && err == Some(libc::EINPROGRESS),
+                "connect: rc {rc} errno {err:?}"
+            );
+            fd
+        };
+        let rec_b = Rec::new();
+        let held_b = write_only_io(sp, fd, rec_b);
+        EXPECT_TRUE!(wait_until(|| rec_b
+            .log()
+            .iter()
+            .any(|s| s.starts_with("e:"))));
+        let log_b = rec_b.log();
+        EXPECT_TRUE!(log_b.iter().all(|s| s.starts_with("e:")));
+        EXPECT_TRUE!(log_b.contains(&format!("e:{}", libc::ECONNREFUSED)));
+        drop_on_session(sp, held_b);
+    }
+);
+
+// aborts the process (a test hang has no result line) when an iteration makes no progress for 10 s (scaled)
+struct Watchdog {
+    beat: Arc<AtomicU64>,
+    done: Arc<AtomicBool>,
+    t0: Instant,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+impl Watchdog {
+    fn new(what: &'static str) -> Watchdog {
+        let beat = Arc::new(AtomicU64::new(0));
+        let done = Arc::new(AtomicBool::new(false));
+        let t0 = Instant::now();
+        let (b, d) = (beat.clone(), done.clone());
+        let limit = scaled(Duration::from_secs(10)).as_millis() as u64;
+        let thread = std::thread::spawn(move || {
+            while !d.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(50));
+                let now = t0.elapsed().as_millis() as u64;
+                if now.saturating_sub(b.load(Ordering::SeqCst)) > limit {
+                    eprintln!(
+                        "{what}: an iteration made no progress for {limit} ms; aborting (hang)"
+                    );
+                    std::process::abort();
+                }
+            }
+        });
+        Watchdog {
+            beat,
+            done,
+            t0,
+            thread: Some(thread),
+        }
+    }
+    fn beat(&self) {
+        self.beat
+            .store(self.t0.elapsed().as_millis() as u64, Ordering::SeqCst);
+    }
+}
+impl Drop for Watchdog {
+    fn drop(&mut self) {
+        self.done.store(true, Ordering::SeqCst);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+// G (r3, sec. 3.3.6): the handshake_test shape. An io made on the test thread with its callbacks cleared and READ armed; the
+// test closes the peer end and at once drops the io on the test thread while the session loop runs. 1000 iterations under
+// a watchdog. On the libevent code event_free waits for a running callback; the data race of UB-peer_io-002 is not a memory
+// error, so this stays green there and pins only "no deadlock, no use after free" (ASan, in the Linux container).
+TEST_F!(
+    SessionTest,
+    rw31c_peer_io_cross_thread_drop_read_armed_peer_closes,
+    |this| {
+        let session = this.session_;
+        let dog = Watchdog::new("rw31c_peer_io_cross_thread_drop_read_armed_peer_closes");
+        for _ in 0..1000 {
+            dog.beat();
+            let (ours, peer) = pair();
+            // SAFETY: session is the live session of the fixture; the fd is handed over to the io (as handshake_test does).
+            let socket = unsafe { tr_peer_socket::new__2(&*session, &addr(), ours.into_raw_fd()) };
+            let io = tr_peerIo::new_incoming(session, None, socket);
+            // SAFETY: io keeps the object alive; the test thread made it, as upstream's handshake test does (UB-peer_io-002 note).
+            let io_ref = unsafe { &mut *io.get() };
+            io_ref.clear_callbacks();
+            io_ref.set_enabled(TR_DOWN, true);
+            drop(peer);
+            drop(io);
+        }
+        dog.beat();
+    }
+);

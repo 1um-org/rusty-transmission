@@ -428,6 +428,7 @@ pub mod rw22_regress;
 pub mod rw27_regress;
 pub mod rw29_regress;
 pub mod rw31c_listener;
+pub mod rw31c_peer_io;
 pub mod rw31c_watchdir;
 pub mod tb17_regress;
 pub mod uns06b_regress;
