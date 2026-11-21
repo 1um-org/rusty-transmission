@@ -193,6 +193,11 @@ struct Daemon {
     err: PathBuf,
 }
 
+thread_local! {
+    /// stderr files of the daemons this test thread started; `wait_for` prints them when it times out.
+    static STDERR_FILES: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 fn start(cfg: &Path, tag: &str, extra: &[&str]) -> Daemon {
     let out = cfg.join(format!("{tag}.stdout"));
     let err = cfg.join(format!("{tag}.stderr"));
@@ -208,6 +213,7 @@ fn start(cfg: &Path, tag: &str, extra: &[&str]) -> Daemon {
         .stderr(std::fs::File::create(&err).unwrap())
         .spawn()
         .unwrap();
+    STDERR_FILES.with(|f| f.borrow_mut().push(err.clone()));
     Daemon { child, out, err }
 }
 
@@ -242,7 +248,19 @@ fn wait_for(secs: u64, what: &str, mut f: impl FnMut() -> bool) {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    panic!("timeout waiting for {what}");
+    let logs: String = STDERR_FILES.with(|f| {
+        f.borrow()
+            .iter()
+            .map(|p| {
+                format!(
+                    "\n--- {} ---\n{}",
+                    p.display(),
+                    std::fs::read_to_string(p).unwrap_or_default()
+                )
+            })
+            .collect()
+    });
+    panic!("timeout waiting for {what}{logs}");
 }
 
 // Pid file written at start and removed at shutdown; shutdown order is: save settings, close session, remove pid
