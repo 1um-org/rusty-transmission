@@ -46,8 +46,10 @@ passes `&mut url`. The golden modules are unchanged.
 - crates/libtransmission/src/shim/iter.rs `copy_n_into_raw_pointer_writes_prefix` (old :133-136, new :125-128): same change
   (`let base` deleted, `copy_n(&[7, 8, 9], 2, SliceCursor::new(&mut buf)).pos()`, `assert_eq!(end, 2);`). Reason: as above.
   Same buffer expectation `[7, 8, 0, 0]`, same advance 2.
-- The other 5 shim/iter.rs tests are unchanged (their `unsafe { }` wrappers around now-safe calls are `unused_unsafe`, allowed
-  at lib.rs:14). Test names are kept.
+- S4 review fix, crates/libtransmission/src/shim/iter.rs lines 97, 105, 111, 135, 142, 145 (tests `copy_n_appends_prefix_to_vec`,
+  `copy_n_past_end_of_src_panics`, `copy_appends_all_to_vec`, `transform_maps_into_vec`,
+  `copy_into_tr_strbuf_grows_past_inline_capacity` x2): `unsafe { f(..) };` -> `f(..);`. Reason: wrapper around a now-safe call
+  removed. Test names, calls and assertions unchanged.
 - crates/libtransmission/src/tests/dht_test.rs `DhtTest__MockDht::search` (mock helper, :402):
   `unsafe { shim::copy_n(shim::slice_from_raw_parts(id, info_hash.len()), info_hash.len(), info_hash.as_mut_ptr()) };` ->
   `let src = unsafe { shim::slice_from_raw_parts(id, info_hash.len()) };` + `info_hash.copy_from_slice(src);` (2 lines).

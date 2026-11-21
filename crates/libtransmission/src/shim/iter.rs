@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn copy_n_appends_prefix_to_vec() {
         let mut v: Vec<i32> = vec![9];
-        unsafe { copy_n(&[1, 2, 3, 4], 2, back_inserter(&mut v)) };
+        copy_n(&[1, 2, 3, 4], 2, back_inserter(&mut v));
         assert_eq!(v, [9, 1, 2]);
     }
 
@@ -102,13 +102,13 @@ mod tests {
     #[should_panic]
     fn copy_n_past_end_of_src_panics() {
         let mut v: Vec<i32> = Vec::new();
-        unsafe { copy_n(&[1, 2], 3, back_inserter(&mut v)) };
+        copy_n(&[1, 2], 3, back_inserter(&mut v));
     }
 
     #[test]
     fn copy_appends_all_to_vec() {
         let mut v: Vec<u8> = Vec::new();
-        unsafe { copy(&[5, 6, 7], back_inserter(&mut v)) };
+        copy(&[5, 6, 7], back_inserter(&mut v));
         assert_eq!(v, [5, 6, 7]);
     }
 
@@ -132,17 +132,17 @@ mod tests {
     fn transform_maps_into_vec() {
         let src = ["a", "bb", "ccc"];
         let mut v: Vec<u32> = Vec::new();
-        unsafe { transform(&src, back_inserter(&mut v), |s| s.len() as u32) };
+        transform(&src, back_inserter(&mut v), |s| s.len() as u32);
         assert_eq!(v, [1, 2, 3]);
     }
 
     #[test]
     fn copy_into_tr_strbuf_grows_past_inline_capacity() {
         let mut s: tr_strbuf<u8, 8> = tr_strbuf::new();
-        unsafe { copy(b"hello", back_inserter(&mut s)) };
+        copy(b"hello", back_inserter(&mut s));
         assert_eq!(s.sv(), b"hello");
         let long = [b'x'; 20];
-        unsafe { copy(&long, back_inserter(&mut s)) };
+        copy(&long, back_inserter(&mut s));
         assert_eq!(s.size(), 25);
         assert_eq!(&s.sv()[..5], b"hello");
         assert!(s.sv()[5..].iter().all(|&c| c == b'x'));
