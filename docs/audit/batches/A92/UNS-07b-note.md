@@ -4,7 +4,9 @@ Change: `tr_torrent_rename_done_func` is now `Option<Box<dyn FnMut(*mut tr_torre
 
 rpcimpl.rs `torrentRenamePath`: the reply `Pending` is not `Send`, so the `AssertSend` moves from torrent.rs into this one caller (one `unsafe`, SAFETY above it). Net production unsafe is therefore 0: -1 torrent.rs, +1 rpcimpl.rs. The unsafe is now at the single place that owns the non-Send value; making `Pending` Send is outside this unit (rpcimpl reply type).
 
-New golden: tests/uns07b_regress.rs (called once per rename, torrent/old/new/error incl. error 22 on a miss, session thread); passes on the base and after.
+New golden: tests/uns07b_regress.rs (called once per rename, torrent/old/new/error incl. error 22 on a miss, session thread); after the change (not run on the base: it uses the 4-argument signature and does not compile there).
+
+Review fixes (UNS-07b-code-review.md): SAFETY text in rpcimpl.rs replaced (the reply is not always created on the session thread); DEVIATIONS.md row torrent.595 and its two `[deviation: torrent.595]` tags; the base claim corrected; the golden's session-thread `lock().unwrap()` is now `if let Ok(..)`.
 
 Changed lines of existing tests (all: the `user_data` argument no longer exists):
 - c30_tor_regress.rs: closure `|_t, _o, _n, _e, _u|` -> `|_t, _o, _n, _e|`; call drops `std::ptr::null_mut()`.

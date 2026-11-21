@@ -7867,7 +7867,7 @@ pub fn rename_path(
 // [deviation: torrent.582] re-resolved by id on the session thread; the callback is not called when the torrent is gone
 let oldpath = oldpath.to_vec();
 let newname = newname.to_vec();
-// UNS-07b: the callback is `+ Send` and moves to the session thread as it is: no AssertSend
+// [deviation: torrent.595] the callback is `+ Send` and moves to the session thread as it is: no AssertSend
 let mut cb = callback;
 run_for_torrent(self.session, self.id(), move |this| {
     // SAFETY: run_for_torrent passes the live torrent found by id, on the session thread

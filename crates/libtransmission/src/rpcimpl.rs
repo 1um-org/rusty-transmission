@@ -1263,7 +1263,7 @@ fn torrentRenamePath(session: *mut tr_session, args_in: &tr_variant__Map, idle_d
     // UNS-07: the reply travels in the closure, in a ManuallyDrop: when the torrent is gone before the session-thread task runs
     // the callback never fires and the reply is leaked, as when it was a raw Box::into_raw pointer (no behaviour change)
     // UNS-07b: the callback must be `+ Send`; the reply (`Pending`, with its non-Send session pointer and closures) moves to the session thread inside it
-    // SAFETY: the reply is created on the session thread (RPC handlers run there), is moved into the closure whole, and is used only by the callback, which runs once on the session thread
+    // SAFETY: `Pending` is !Send only through its raw session pointer and its response callback. It is moved whole into this closure (no part of it stays on the calling thread) and is used only by the callback, which `rename_path` runs at most once on the session thread, where `tr_rpc_request_exec` delivers async replies (as for torrent-add and port-test). A closure dropped unrun (torrent gone) drops nothing of it: the `ManuallyDrop` leaks it, as at base.
     let mut pending = Some(unsafe { shim::AssertSend::new(std::mem::ManuallyDrop::new(idle_data)) });
     let callback: tr_torrent_rename_done_func = Some(Box::new(
         move |tor: *mut tr_torrent, old_path: *const c_char, new_name: *const c_char, error: i32| {

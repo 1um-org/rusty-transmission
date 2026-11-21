@@ -1224,7 +1224,7 @@ pub use crate::torrent::tr_torrentStop;
 //| using tr_torrent_rename_done_func = std::function<
 // [no-equivalent: alias continues; see Rust below]
 //|     void(tr_torrent* torrent, char const* oldpath, char const* newname, int error, void* user_data)>;
-// UNS-07b: the C `void* user_data` is gone: the closure carries its own state; `+ Send` because it runs on the session thread.
+// [deviation: torrent.595] the C `void* user_data` is gone: the closure carries its own state; `+ Send` because it runs on the session thread.
 pub type tr_torrent_rename_done_func = Option<Box<dyn FnMut(*mut tr_torrent, *const c_char, *const c_char, i32) + Send>>;
 //|
 //| /**

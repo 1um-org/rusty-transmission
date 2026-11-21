@@ -1,7 +1,7 @@
 // UNS-07b golden (A92), not translated from upstream (no line format, no ledger row). It pins what the rename callback
 // of `tr_torrentRenamePath` must keep when its `void*` user data becomes a typed closure: it is called exactly once per
 // rename, with the old and the new name and the error code (0 on success, 22 on a miss), on the session thread, and
-// the torrent pointer it receives is the renamed torrent. Passes on the base and after the change.
+// the torrent pointer it receives is the renamed torrent. (Not run on the base: it uses the 4-argument signature and does not compile there.)
 use super::test_fixtures::*;
 use crate::session::*;
 use crate::shim::gtest::*;
@@ -54,13 +54,9 @@ TEST_F!(
                             std::ffi::CStr::from_ptr(n).to_string_lossy().into_owned(),
                         )
                     };
-                    calls2.lock().unwrap().push((
-                        t as usize,
-                        o,
-                        n,
-                        err,
-                        std::thread::current().id(),
-                    ));
+                    if let Ok(mut v) = calls2.lock() {
+                        v.push((t as usize, o, n, err, std::thread::current().id()));
+                    }
                     let _ = tx.send(());
                 },
             ));
