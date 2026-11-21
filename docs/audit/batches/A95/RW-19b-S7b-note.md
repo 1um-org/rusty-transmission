@@ -116,3 +116,17 @@ inout move c37 tb17 bug86 torrents bug01 rw10 rw20 c30 c40 rename announcer rpc 
 - rw18_regress.rs: additions only; inside the new G24c/G24f closures `tr_torrentSetDownloadDir(&mut *t, ..)` (as written and
   run on the base) -> `tr_torrentSetDownloadDir(t, ..)` at this stage (design sec. 5: the entry call changes text at its
   sub-stage, Δ0). No test removed. The stale comment bug86_regress.rs:326 (names set_metainfo_finish_) is left unchanged.
+
+## Review fixes (95-RS7b F1, F2; comments and records only, no code change)
+- **F1 (S7a review N3, trace form)**: on_metainfo_completed leaves the torrent live after a `false` return (both callers,
+  init_start_decision_ and set_metainfo_raw, touch it then). start_by_id is reached only in the seed branch, right after the
+  inlined recheck set `completeness_` from `completion_.status()`; start_in_session_thread runs only create_empty_files
+  before its own recheck, so that recheck sees no change and runs no completeness callback: nothing is freed. The verify
+  branch (tr_torrentVerify -> verify_by_id: stop and verify queue; a removed queued verify does not recheck, K4) frees
+  nothing. Upstream has the same shape. The trace is in the body SAFETY comment of on_metainfo_completed; no gone check added.
+  Its deviation comment no longer says tr_torrentSetMetainfoFromFile "runs on any thread" (that fn's `# Safety` requires the
+  session thread): it now says the public entries carry no session lock.
+- **F2 (S7a review N1 status)**: closed by S7b: on_metainfo_completed (raw; whole caller chain raw: init_start_decision_,
+  set_metainfo_raw <- set_metainfo <- tr_torrentSetMetainfoFromFile and torrent_magnet.rs) and tr_torrentSetDownloadDir;
+  still open: tr_torrentStart / tr_torrentStartNow (`&mut tr_torrent` -> start_by_id) -> S7d, tr_torrentSetFileDLs -> S7e,
+  `stop_mut` (inout.rs) and `do_idle_work` -> S8.

@@ -4802,15 +4802,19 @@ impl tr_torrent {
     // [deviation: torrent.590] BUG-86: returns true when a completeness callback removed the torrent (it is freed: the caller must not touch it)
     // [deviation: torrent.557] RW-19b S7b (form B): the receiver is the raw `this: *mut tr_torrent`: the recheck may free
     // the torrent (a completeness callback) and tr_torrentVerify / start_by_id re-enter it through the session table, so no
-    // `&mut tr_torrent` is protected across them. Not by id: tr_torrentSetMetainfoFromFile runs on any thread without the
-    // session lock, so a lookup would add an unlocked off-thread read of the table.
+    // `&mut tr_torrent` is protected across them. Not by id (design (c)): its public entries (tr_torrentSetMetainfoFromFile,
+    // the magnet completion) carry no session lock, so a lookup would add an unlocked read of the table.
     /// # Safety
     /// `this` must be a live torrent with no reference to it live; the caller does not touch it after a `true` return.
     // SAFETY: the caller upholds the `# Safety` contract above
     pub(crate) unsafe fn on_metainfo_completed(this: *mut tr_torrent) -> bool {
     // SAFETY: this is live and unreferenced (contract); every `(*this)` / `&*this` / `&mut *this` reborrow ends with its
     // statement, none is live at tr_torrentVerify, recheck_completeness_queued, emit_pending_signals or start_by_id, and
-    // after the BUG-86 gone check reports the torrent freed nothing of it is touched
+    // after the BUG-86 gone check reports the torrent freed nothing of it is touched. A `false` return leaves it live (the
+    // callers touch it after `false`; S7a review N3 trace): start_by_id is reached only in the seed branch right after the
+    // inlined recheck set `completeness_` from `completion_.status()`; start_in_session_thread runs only create_empty_files
+    // before its own recheck, which so sees no change and runs no completeness callback (no free); the verify branch
+    // (tr_torrentVerify -> verify_by_id: stop and verify queue; a removed queued verify does not recheck, K4) frees nothing.
     unsafe {
 //|     // we can look for files now that we know what files are in the torrent
 //|     refresh_current_dir();
