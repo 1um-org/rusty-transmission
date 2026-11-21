@@ -1616,19 +1616,19 @@ DEV remote.293 | crates/utils/src/remote.rs | 3636 | replaced-library | utils/re
 DEV remote.294 | crates/utils/src/remote.rs | 3677 | replaced-library | utils/remote.cc:1962 | fmt::print becomes bprint! over shim::B (libraries.md 5.1).
 DEV remote.295 | crates/utils/src/remote.rs | 3696 | replaced-library | utils/remote.cc:1972 | fmt::print becomes bprint! (libraries.md 5.1).
 DEV remote.296 | crates/utils/src/remote.rs | 3710 | compile | utils/remote.cc:1979 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
-DEV remote.297 | crates/utils/src/remote.rs | 3715 | replaced-library | utils/remote.cc:1981 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.297 | crates/utils/src/remote.rs | 3715 | replaced-library | utils/remote.cc:1981 | fmt::print of the day name becomes bprint! of a (TR_SCHED_*, name) table entry in the same order (libraries.md 5.1).
 DEV remote.298 | crates/utils/src/remote.rs | 3720 | compile | utils/remote.cc:1984 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
-DEV remote.299 | crates/utils/src/remote.rs | 3725 | replaced-library | utils/remote.cc:1986 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.299 | crates/utils/src/remote.rs | 3725 | replaced-library | utils/remote.cc:1986 | fmt::print of the day name becomes bprint! of a (TR_SCHED_*, name) table entry in the same order (libraries.md 5.1).
 DEV remote.1600 | crates/utils/src/remote.rs | 3730 | compile | utils/remote.cc:1989 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
-DEV remote.1601 | crates/utils/src/remote.rs | 3735 | replaced-library | utils/remote.cc:1991 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1601 | crates/utils/src/remote.rs | 3735 | replaced-library | utils/remote.cc:1991 | fmt::print of the day name becomes bprint! of a (TR_SCHED_*, name) table entry in the same order (libraries.md 5.1).
 DEV remote.1602 | crates/utils/src/remote.rs | 3740 | compile | utils/remote.cc:1994 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
-DEV remote.1603 | crates/utils/src/remote.rs | 3745 | replaced-library | utils/remote.cc:1996 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1603 | crates/utils/src/remote.rs | 3745 | replaced-library | utils/remote.cc:1996 | fmt::print of the day name becomes bprint! of a (TR_SCHED_*, name) table entry in the same order (libraries.md 5.1).
 DEV remote.1604 | crates/utils/src/remote.rs | 3750 | compile | utils/remote.cc:1999 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
-DEV remote.1605 | crates/utils/src/remote.rs | 3755 | replaced-library | utils/remote.cc:2001 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1605 | crates/utils/src/remote.rs | 3755 | replaced-library | utils/remote.cc:2001 | fmt::print of the day name becomes bprint! of a (TR_SCHED_*, name) table entry in the same order (libraries.md 5.1).
 DEV remote.1606 | crates/utils/src/remote.rs | 3760 | compile | utils/remote.cc:2004 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
-DEV remote.1607 | crates/utils/src/remote.rs | 3765 | replaced-library | utils/remote.cc:2006 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1607 | crates/utils/src/remote.rs | 3765 | replaced-library | utils/remote.cc:2006 | fmt::print of the day name becomes bprint! of a (TR_SCHED_*, name) table entry in the same order (libraries.md 5.1).
 DEV remote.1608 | crates/utils/src/remote.rs | 3770 | compile | utils/remote.cc:2009 | TR_SCHED_* is a tr_sched_day newtype; its bit is tested through .0 as i64 against the i64 day mask (compile).
-DEV remote.1609 | crates/utils/src/remote.rs | 3775 | replaced-library | utils/remote.cc:2011 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
+DEV remote.1609 | crates/utils/src/remote.rs | 3775 | replaced-library | utils/remote.cc:2011 | fmt::print of the day name becomes bprint! of a (TR_SCHED_*, name) table entry in the same order (libraries.md 5.1).
 DEV remote.1610 | crates/utils/src/remote.rs | 3781 | replaced-library | utils/remote.cc:2014 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
 DEV remote.1611 | crates/utils/src/remote.rs | 3789 | replaced-library | utils/remote.cc:2018 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
 DEV remote.1612 | crates/utils/src/remote.rs | 3793 | replaced-library | utils/remote.cc:2020 | fmt::print without arguments becomes bprint! (libraries.md 5.1).
