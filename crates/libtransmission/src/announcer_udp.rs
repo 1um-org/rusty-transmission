@@ -1741,19 +1741,15 @@ impl tr_announcer_udp for tr_announcer_udp_impl {
 //|
 //| std::unique_ptr<tr_announcer_udp> tr_announcer_udp::create(Mediator& mediator)
 //| {
-/// UNS-17a: what `create` accepts as the mediator. A boxed mediator is taken over; the session's own mediator, which the session also keeps in a field, is
-/// rebuilt from the session pointer it holds (it is that pointer and nothing else), so the announcer owns a mediator of its own.
+/// UNS-17a: what `create` accepts as the mediator: a boxed mediator, which the announcer takes over (the session builds its own
+/// mediator in a Box at the create call, RW-19 S2), so the announcer owns a mediator of its own.
+// [deviation: announcer_udp.502] RW-19 S7: the Box impl is the only one (the session's `&mut` mediator impl is gone with its field)
 pub trait tr_announcer_udp__IntoMediator {
     fn into_mediator(self) -> Box<dyn tr_announcer_udp__Mediator>;
 }
 impl tr_announcer_udp__IntoMediator for Box<dyn tr_announcer_udp__Mediator> {
     fn into_mediator(self) -> Box<dyn tr_announcer_udp__Mediator> {
         self
-    }
-}
-impl tr_announcer_udp__IntoMediator for &mut crate::session::tr_session__AnnouncerUdpMediator {
-    fn into_mediator(self) -> Box<dyn tr_announcer_udp__Mediator> {
-        Box::new(crate::session::tr_session__AnnouncerUdpMediator::new(self.session_))
     }
 }
 impl dyn tr_announcer_udp {

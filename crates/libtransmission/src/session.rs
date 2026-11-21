@@ -8340,7 +8340,8 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
         (*this).web_mediator_ = tr_session__WebMediator::new(this);
         (*this).web_ = Some(tr_web::create(&mut (*this).web_mediator_));
         (*this).cache = Some(Box::new(Cache::new(crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));
-        // [deviation: session.581] RW-19 S2: the announcer UDP mediator is created here and owned by tr_announcer_udp (no session field)
+        // [deviation: session.581] RW-19 S2: the announcer UDP mediator is created here and owned by tr_announcer_udp (no session field);
+        // RW-19 S7: the Box impl of tr_announcer_udp__IntoMediator is the only one
         (*this).announcer_udp_ = <dyn tr_announcer_udp>::create(Box::new(tr_session__AnnouncerUdpMediator::new(this)) as Box<dyn tr_announcer_udp__Mediator>);
         // SAFETY: `this` is live (above). The announcer_udp_ object is reached through a raw pointer taken from the field place (addr_of_mut!), so no `&mut` to the field is live across create(); the `&mut dyn` handed to create() points at the boxed object, not at the field, and is the only access to it for the call. Re-entry path: the announcer created here is given the raw session pointer `this` and may reach `(*this).announcer_udp_` through it during create(); no `&mut` to that field is live across the call (D-115(a3)).
         let announcer_udp_field = std::ptr::addr_of_mut!((*this).announcer_udp_);

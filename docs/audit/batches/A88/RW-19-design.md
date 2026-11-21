@@ -44,7 +44,7 @@ Unsafe base (scripts/count-unsafe.sh, D-19037): total 1801, production 1238, tes
 - C5 (D-685). Unsafe moved into a helper, macro or Drop counts as added there. No block merges booked as removals.
   New derefs or calls placed in an existing block add no keyword and are named as such (booked 0).
 - C6 (track files). Only S6 touches a track B file (rpcimpl.rs, held by B83 until it lands; sec. 6b). announcer_udp.rs
-  is held by no track (target/sched/inflight-A/B/C.txt, 2026-11-20): its dead impl goes with S2. rpc_server.rs,
+  is held by no track (target/sched/inflight-A/B/C.txt, 2026-11-20): its dead impl goes with S7 (review r3 A1). rpc_server.rs,
   api_compat.rs, announcer.rs, transmission.rs are not edited by any stage. Nothing in crates/daemon/* (track C, C87;
   grep: no daemon caller of any changed fn; daemon.rs:825 builds its own EvTimerMaker and is source-compatible with
   S5).
@@ -179,9 +179,10 @@ cache` before and after, its site mutations (sec. 3), and records its count-unsa
 
 ### Stage 2: drop `announcer_udp_mediator_` (11) and R1a getters (33)
 - Files/lines: session.rs 3682, 8298, 8324-8325 (create with `Box::new(tr_session__AnnouncerUdpMediator::new(this)) as
-  Box<dyn tr_announcer_udp__Mediator>`, served by the Box impl announcer_udp.rs:1749); announcer_udp.rs 1754-1758 (the
-  `&mut tr_session__AnnouncerUdpMediator` impl, dead after :8325 changes: grep finds no other user; no unsafe) and the
-  doc text at :1744-1745 ("which the session also keeps in a field" goes). session.rs 5900-5910, 6536-6544, 7158-7168
+  Box<dyn tr_announcer_udp__Mediator>`, served by the Box impl announcer_udp.rs:1749); S7 (review r3 A1), not S2:
+  announcer_udp.rs 1754-1758 (the `&mut tr_session__AnnouncerUdpMediator` impl, dead after :8325 changes: grep finds no
+  other user; no unsafe) and the doc text at :1744-1745 ("which the session also keeps in a field" goes). session.rs
+  5900-5910, 6536-6544, 7158-7168
   (`pub fn tr_sessionIsIncompleteDirEnabled(session: &tr_session)`, `tr_sessionGetPaused(&tr_session)`,
   `tr_sessionIsUTPEnabled(&tr_session)`); torrent.rs:4871 (unchanged text compiles: it passes `&*session`); tests
   (D-697): session_test.rs:256, :267 (block moves into the argument), :1066, :1117 (`s` -> `&*s` inside the existing
@@ -191,7 +192,7 @@ cache` before and after, its site mutations (sec. 3), and records its count-unsa
   `&tr_session`. Not converted: `tr_sessionGetPeerPort` :5979 and `tr_sessionIsPexEnabled` :7082 (lock taken before
   the reference), daemon-called fns (sec. 5 table).
 - Unsafe: 3 x (fn + block) = **Δp -6**, **Δt -1** (test_fixtures.rs:855). DEVIATIONS: session.581 note (field gone),
-  announcer_udp.502 note (one impl left); new row "RW-17 raw getters back to `&tr_session`".
+  announcer_udp.502 note (one impl left; S7, review r3 A1); new row "RW-17 raw getters back to `&tr_session`".
 
 ### Stage 3: setSettings/initImpl chain (8), set_blocklist_enabled session part (9), alt load (31)
 - initImpl (r3, review r2 M3): no tail. `initImpl_head(&mut self, data: &tr_session__init_data) ->
@@ -369,7 +370,8 @@ Paths under crates/libtransmission/src/ unless noted. Line lists per file are in
 ```
 A88-RW19 S0: tests/rw18_regress.rs (rw19_* goldens + 2 Miri tests appended; additions only)
 A88-RW19 S1: session.rs peer_mgr.rs torrent.rs tr_utp.rs tests/rw15b_regress.rs tests/rw15c_regress.rs tests/rw15f_regress.rs
-A88-RW19 S2: session.rs announcer_udp.rs tests/session_test.rs tests/test_fixtures.rs
+A88-RW19 S2: session.rs tests/session_test.rs tests/test_fixtures.rs
+A88-RW19 S7 (review r3 A1; after track B released announcer_udp*.rs): announcer_udp.rs session.rs
 A88-RW19 S3: session.rs session_alt_speeds.rs blocklist.rs tests/rw18_regress.rs
 A88-RW19 S4: torrent.rs inout.rs tests/rw15e_regress.rs tests/rw27_regress.rs tests/c37_regress.rs tests/move_test.rs tests/torrents_test.rs tests/rw18_regress.rs
 A88-RW19 S5: timer.rs timer_ev.rs session.rs handshake.rs tr_lpd.rs ip_cache.rs port_forwarding.rs tr_dht.rs peer_mgr.rs tests/dht_test.rs tests/handshake_test.rs tests/ip_cache_test.rs tests/lpd_test.rs tools/difftest/src/lib_dht.rs tools/difftest/src/bin/difftest_peer/session_modes.rs
@@ -377,13 +379,13 @@ A88-RW19 S6 (after B83 lands): rpcimpl.rs session.rs torrent.rs tests/session_te
 A88-RW19 NOT: rpc_server.rs api_compat.rs announcer.rs transmission.rs tests/mod.rs tests/bug86_regress.rs tests/rpc_test.rs tests/announcer_test.rs tests/rw20b_regress.rs tests/peer_mgr_wishlist_test.rs crates/daemon/*
 A88-RW19 records: DEVIATIONS.md DECISIONS.md LEDGER.csv docs/audit/PLAN-units-rewrites.md(RW-19) docs/audit/batches/A88/* ci-logs/*A88*
 ```
-- Union S0-S5 (held from the code start): session.rs peer_mgr.rs torrent.rs tr_utp.rs announcer_udp.rs
+- Union S0-S5 (held from the code start): session.rs peer_mgr.rs torrent.rs tr_utp.rs
   session_alt_speeds.rs blocklist.rs inout.rs timer.rs timer_ev.rs handshake.rs tr_lpd.rs ip_cache.rs
   port_forwarding.rs tr_dht.rs, tests/ rw18_regress rw15b_regress rw15c_regress rw15f_regress rw15e_regress
   rw27_regress c37_regress move_test torrents_test session_test test_fixtures dht_test handshake_test ip_cache_test
   lpd_test, tools/difftest/src/lib_dht.rs tools/difftest/src/bin/difftest_peer/session_modes.rs. S6 adds rpcimpl.rs,
-  tests/blocklist_test.rs, tests/tb17_regress.rs.
-- Records (L2), each on its stage commit: DEVIATIONS.md rows: session.581 and announcer_udp.502 notes (S2); RW-17
+  tests/blocklist_test.rs, tests/tb17_regress.rs; S7 adds announcer_udp.rs (review r3 A1).
+- Records (L2), each on its stage commit: DEVIATIONS.md rows: session.581 note (S2), announcer_udp.502 note (S7, review r3 A1); RW-17
   getters back to `&tr_session` (S2, S6); peer manager owner frees in Drop, tr_peerMgrFree gone, raw
   `addIncoming`/`addTorrent` (S1); `Blocklists::set_enabled` split and the emit moved to the callers (S3);
   `setSettings` and `tr_session_alt_speeds::load` raw receivers, initImpl head + caller-side `tr_utp_init` on the root
