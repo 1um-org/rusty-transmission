@@ -1,8 +1,10 @@
-# RW-19b design r2 (A92, designer 92-D2 opus; no code)
+# RW-19b design r3 (A92, designer 92-D3 opus; no code)
 
 Base: branch A92-RW at f3c2ce21 (A88 + B86). Rust lines are of that base, `crates/libtransmission/src/` unless named.
 r1: fbf07eb3. Review: `RW-19b-design-review.md` (fe383f24, FIX, F1-F22); every finding is resolved in sec. 9, none disputed
-(two counts corrected: F17, and the verify-path scope of F1, sec. 3.3). r2 adds two findings of its own (26e, 26f).
+(two counts corrected: F17, and the verify-path scope of F1, sec. 3.3). r2 (502e8fd7) adds two findings of its own (26e, 26f).
+r3: review r2 `RW-19b-design-review-r2.md` (6b76d458, FIX, N1-N12); all 12 applied after a check in the code at f3c2ce21,
+none disputed (sec. 10).
 Entry: `docs/audit/PLAN-units-rewrites.md` "### RW-19b" with its Adds (D-19038, D-19043); `../A88/RW-19-design.md`
 (item numbers, sec. 2/4/5/8), `../A88/RW-19-code-note.md`, `../A88/UNS-07-plan.md` (items 1, 3), D-685 (counting only:
 unsafe moved into a helper is not booked as removed).
@@ -15,13 +17,16 @@ announcer.rs, torrent_magnet.rs, resume.rs, tests/session_test.rs, tests/test_fi
 ## 0. Verdict
 - 26 items traced (sec. 2). New in r1: 35b, 26b, 36. New in r2: **26e** (inout.rs:413 whole-session `&mut` under the
   protected `reg: &tr_torrents` of every Cache method: UB at every cache disk read or write), **26f** (session.rs:8040,
-  :8050, :8064 `&mut self` session receivers across the flush), F18 `freeTorrent(Box)` (dealloc under the Box's own
-  protector), F17 `tr_torrentStart`/`StartNow`.
+  :8050, :8064 `&mut self` session receivers across the flush), F18 `freeTorrent(Box)` (the `doomed_` observers and
+  `remove_swarm`/`removeTorrent` re-reach the torrent through the table pointer: a foreign access under the Box
+  parameter's protector; r3 N12), F17 `tr_torrentStart`/`StartNow`.
 - Item 32: decision-returning form, **Δp 0** (sec. 3.1). Item 26b: the flush writes the caller's own torrent through the
-  caller's reference (no torrent `&mut` on any success path), **Δp 0** (sec. 3.3). Item 25: the lock and session are read
-  from the `tor` argument, **Δp -1** (sec. 3.5), moved into wave 1 (S4).
-- Wave 1 = S0, S1, S2, S3a, S3b, S4 (S3 split per F8): production **-1 booked** (1194 -> 1193), about -4 measured;
-  tests +24..+34 booked (S0 goldens and Miri), -2 measured in S2. No wave-1 stage raises production unsafe.
+  caller's reference (no torrent `&mut` on the caller-own flush success paths; error paths: sec. 3.3 "Residual", S8),
+  **Δp 0** (sec. 3.3). Item 25: the lock and session are read from the `tor` argument, **Δp -1** (sec. 3.5), moved into
+  wave 1 (S4).
+- Wave 1 = S0, S1, S2, S3a, S3b, S4 (S3 split per F8): production **-1 booked** (1194 -> 1193), **-3 measured**
+  (1194 -> 1191: S2 -2, S4 -1; r3 N7, N11); tests +24..+34 booked (S0 goldens and Miri), -2 measured in S2. No wave-1
+  stage raises production unsafe.
   **Wave 1 needs no OWNER ruling.** S0, S1, S2, S3a start at once; S3b and S4 wait until B86 is on `port`
   (blocklist.rs, peer_mgr.rs). R4 of r1 is dropped (F7: B89-U6 does not touch session.rs).
 - Later stages S5-S9 (items 30, 15/15b, 24 + Start/StartNow, 36, F18, 16-C3, 27/28/CL/26d and the read-path flush error,
@@ -60,12 +65,12 @@ announcer.rs, torrent_magnet.rs, resume.rs, tests/session_test.rs, tests/test_fi
 | 32c | alt mediator `&mut self` (session.rs:261, :6204; trait session_alt_speeds.rs:294) | user alt callback (inline, :6224-6232) -> tr_sessionUseAltSpeed -> `set_active__2` -> 2nd `&mut` of the mediator Box contents while the first is protected (session_alt_speeds.rs:679-681) | UB on re-entry from the callback | trait `is_active_changed(&self)` (`time` unchanged) | 1 | 0 | 0 |
 | 35 | `initImpl_head(&mut self)` across the blocklist load emit | session.rs:4938 -> :5224 -> :5254 `blocklists_.load` -> blocklist.rs:1259 emit -> peer_mgr.rs:3808 `on_blocklists_changed` reads `(*self.torrents_)` :3814 (pointer stored by tr_peerMgrNew peer_mgr.rs:4014 from tr_session::new session.rs:8350, before init) | UB at **every tr_sessionInit** | load and version log move to the caller on the root (session.rs only; at init the table is empty, so the observer reads no `blocklists_` byte under `load`'s `&mut`) | 3a | 0 | in S0 |
 | 35b | `Blocklists::load(&mut self)` :1252 / `update_primary_blocklist(&mut self)` :1333 across `changed_.emit` (:1259, :1378) | callers tr_sessionReloadBlocklists session.rs:7462, tr_blocklistSetContent :7531 (RPC `blocklist-update` rpcimpl.rs:1381), init (after S3a) -> observer reads `&*self.blocklists_` (peer_mgr.rs:3835) | UB whenever a torrent has peers | `load_quiet(&mut self)`, `update_primary_blocklist_quiet(&mut self, ..) -> Option<usize>`, `emit_changed(&self)` at the callers | 3b | 0 | in S0 |
-| 26b | cache flush of the caller's own torrent | (i) peer read peer_msgs.rs:4762-4770 `read_block_slice(.., tor_ref, ..)` -> `read` cache.rs:213 (`tor` protected) -> `flush_range` :227 -> `write_span` :102 -> `torrent_of` :58-61 `&mut` of the **same** torrent; (ii) `on_file_completed(&mut self)` torrent.rs:7252 -> `close_torrent_file(.., tor: &tr_torrent, ..)` session.rs:8064 -> `flush_file` -> same; (iii) `flush_torrent_files` from `on_piece_completed`/`set_sequential_download_queued(&mut self)` torrent.rs:7289, :1553 -> same | UB: (i) on a peer request that crosses a block boundary while a block it covers is cached and is not served whole from one cached block (cache.rs:216-221; aligned whole-block requests never flush, sec. 3.3); (ii) at every file completion with cached blocks; (iii) at sequential-mode piece completion | the flush writes spans of the caller's torrent through the caller's reference (`own`), `tr_ioWrite` split into IO (`&tr_torrent`) and error apply; signatures of `read`/`read_block_slice`/`flush_file` unchanged | 2 | 0 | 0 |
+| 26b | cache flush of the caller's own torrent | (i) peer read peer_msgs.rs:4762-4770 `read_block_slice(.., tor_ref, ..)` -> `read` cache.rs:213 (`tor` protected) -> `flush_range` :227 -> `write_span` :102 -> `torrent_of` :58-61 `&mut` of the **same** torrent; (ii) `on_file_completed(&mut self)` torrent.rs:7252 -> `close_torrent_file(.., tor: &tr_torrent, ..)` session.rs:8064 -> `flush_file` -> same; (iii) `flush_torrent_files` from `on_piece_completed`/`set_sequential_download_queued(&mut self)` torrent.rs:7289, :1553 -> same | UB: (i) on a peer request that crosses a block boundary while a block it covers is cached and is not served whole from one cached block (cache.rs:216-221; aligned whole-block requests never flush, sec. 3.3); (ii) at every file completion with cached blocks; (iii) at sequential-mode piece completion | the flush writes spans of the caller's torrent through the caller's reference (`own`, after today's cache.007 registry check), `tr_ioWrite` split into IO (`&tr_torrent`) and error apply; signatures of `read`/`read_block_slice`/`flush_file`/`flush_torrent_in` unchanged, new `flush_torrent_own` for 26f | 2 | 0 | 0 |
 | 26e | inout.rs:413 `&mut *tor.session` (new, r2) | every `tr_ioRead`/`tr_ioWrite` from the Cache (cache.rs:111, :201, :227) runs under the protected `reg: &tr_torrents` (= `&(*s).torrents_`, inline in the session) of `read`/`flush_range`/`write_span`/`write`; the whole-session Unique retag writes the `torrents_` bytes | UB at **every cache disk read or write** (peer reads that miss, verify reads that miss, every flush and trim) | `read_or_write_piece` borrows only `open_files_`, `session_stats_` (`&mut`) and reads two `settings_` fields, in its existing block; `get_fd`/`read_or_write_bytes` take that `IoSession` | 2 | 0 | 0 |
 | 26f | session.rs:8040 `flush_torrent_files`, :8050 `close_torrent_files`, :8064 `close_torrent_file` (`&mut self`) (new, r2) | the session `&mut self` is protected across the flush; the IO's access to `open_files_` through `tor.session` (26e form) or the whole session (base) is a foreign access to it | UB at every flush through these fns | `pub(crate) fn f(this: *mut tr_session, tor: &tr_torrent, ..)` (C10), place borrows of `cache`, `torrents_`, `open_files_` | 2 | 0 (m -2) | 0 (m -2) |
 | R0 | C6 by-id lookup | torrent.rs:4339 `(*session_p.get()).torrents().get(id)` | write retag of the whole session under callers' protected shares | `(*session_p.get()).torrents_.get(id)` (shared retag of the field), existing block | 2 | 0 | 0 |
 | 26b' | peer_msgs.rs:4762 `&mut *self.base.base.session` for the cache read | local whole-session Unique; callers above not traced | narrowing, zero cost | place borrows `(*s).cache`, `&(*s).torrents_` in the existing block | 2 | 0 | 0 |
-| Q | queue `get_pos(&mut self)` (torrent_queue.rs:233), `queue_position(&self)` torrent.rs:1982 via `torrent_queue(&mut self)` session.rs:1997 | `get_pos` only touches Vecs (sound); `torrent_queue()` write-retags the session under any caller holding `&tr_session` | UB only under a protected session share | `pos_cache_: Cell<Vec<usize>>`, `get_pos(&self)` takes the Vec, works, puts it back on every return path (no panic path; F10); `queue_position` = `self.session_ref().torrent_queue_.get_pos(id)` | 4 | 0 (m -1) | 0 |
+| Q | queue `get_pos(&mut self)` (torrent_queue.rs:233), `queue_position(&self)` torrent.rs:1982 via `torrent_queue(&mut self)` session.rs:1997 | `get_pos` only touches Vecs (sound); `torrent_queue()` write-retags the session under any caller holding `&tr_session` | UB only under a protected session share | `pos_cache_: Cell<Vec<usize>>`, `get_pos(&self)` takes the Vec, works, puts it back on every return path (no panic path; F10); `remove(&mut self)` (torrent_queue.rs:205-206) uses `self.pos_cache_.get_mut()` (no take/put on `&mut` paths; it is the only other user); `queue_position` = `(*self.session).torrent_queue_.get_pos(self.id())` in its existing block (place form: a shared retag of the one field, not of the whole session; r3 N7) | 4 | 0 | 0 |
 | Qs | queue `set_pos` / `set_queue_position` (torrent.rs:1994-2005) | Vec work and `mark_changed` (:7961) | sound | `(*self.session).torrent_queue_.set_pos` place access | 4 | 0 | 0 |
 | C6s | the other `torrents()`/`torrent_queue()` sites (F9) | sec. 3.9 | as C6 | place access in each existing block | 4 | 0 | 0 |
 | L1 | peer_io.rs:945 SAFETY text | `timerMaker(&self)` session.rs:1895 | stale comment | text "`&tr_session` call in `new` (`timerMaker`)" | 4 | 0 | 0 |
@@ -82,7 +87,7 @@ announcer.rs, torrent_magnet.rs, resume.rs, tests/session_test.rs, tests/test_fi
 | 30 | table pointer from `init_dirs_` | sec. 3.4 | C7 + BUG-86 free under `init`'s protectors | raw `init(this)`; addTorrent gets the root | 5 | +3..+4 | 0 |
 | 24 | `&mut self` / `&mut` callers across inline by-id runs | sec. 3.5 (12 fns incl. Start/StartNow) | UB (protected `&mut` re-reached through the table; free under protector where a completeness callback runs) | raw receivers | 7 | +14..+19 | +0..+14 |
 | 36 | `tr_torrentRemove(tor: &mut)` torrent.rs:4611 | inline `run_for_torrent_with` :4626 -> `tr_torrentRemoveInSessionThread` -> `freeTorrent` :4164 -> `Box::from_raw` :4686 | UB (dealloc under protector) | `pub unsafe fn(tor: *mut)` | 7 | +2 | +0..+63 |
-| F18 | `freeTorrent(tor: Box<tr_torrent>)` torrent.rs:4164 | the Box argument carries a weak fn-entry protector for the whole call; `drop(Box::from_raw(tor))` :4218 deallocates under it; the `doomed_` observers (:4186) re-reach the torrent through the table pointer | UB (dealloc under the Box's own protector) at every free | `unsafe fn freeTorrent(tor: *mut tr_torrent)`; id read folded into the `unique_lock` block; callers :4686, test :8284 pass the raw pointer | 7 | +1..+2 | 0 |
+| F18 | `freeTorrent(tor: Box<tr_torrent>)` torrent.rs:4164 | the Box argument carries a weak fn-entry protector for the whole call (a weak protector permits the dealloc at :4218, so the free itself is not the UB); the `doomed_` observers (:4186) and `remove_swarm` (:4194)/`removeTorrent` (:4200) re-reach the torrent through the table pointer, a foreign access that pops the protected Box tag (in LLVM terms: an access through another pointer under a `noalias` Box argument) | UB (foreign access under the Box parameter's protector) at every free | `unsafe fn freeTorrent(tor: *mut tr_torrent)`; id read folded into the `unique_lock` block; callers :4686, test :8284 pass the raw pointer | 7 | +1..+2 | 0 |
 | 28 | `tr_ioWrite(tor: &mut)` inout.rs:531 -> `stop_mut` :546 inline | stop_now through the table under `tor` | UB on write error | sec. 3.6 | 8 | 0..+2 | 0 |
 | 27 | Cache write chain `write_block_in` -> `write` -> `trim` -> `flush_biggest` -> `write_span` -> tr_ioWrite; also the read-path flush error (`read` -> `flush_range` -> error apply, F22c) | on error: `close_torrent_files` forms a 2nd `&mut Cache` | UB on write error | sec. 3.6 (plan/execute) | 8 | (in 28) | 0..+2 |
 | CL | tr_sessionSetCacheLimit_MB session.rs:7265 -> `set_limit` -> trim | as 27 | UB on write error | with 27 | 8 | 0 | 0 |
@@ -187,22 +192,42 @@ Form 26b ("own"):
   `pub(crate) fn tr_ioWrite_io(tor: &tr_torrent, loc, writeme) -> tr_error` (the `read_or_write_piece(.., Write ..)` call)
   and `pub(crate) fn tr_ioWrite_failed(tor: &mut tr_torrent, error: &tr_error)` (today's if-block: set_local_error,
   `stop_mut`). `[deviation: inout.013]`. Same statements, same order.
-- cache.rs: `write_span(&mut self, reg, span, own: Option<&tr_torrent>)`: when `own` is the span's torrent, `loc` and
-  the IO go through `own` (`tr_ioWrite_io`), and only on error `torrent_of(reg, id)` (`&mut`) applies
-  `tr_ioWrite_failed` (the error path stays item-27 class, S8, F22c); otherwise as today. `flush_range(.., own)`;
-  `read` passes `Some(tor)` (first/last and `tr_ioRead` through `tor`, as today); `flush_file_in` passes `Some(tor)`;
-  `flush_torrent_in(reg, tor: &tr_torrent)` passes `Some(tor)`; `flush_biggest`/`trim`/`set_limit_in` pass `None`.
-  Public signatures of `read`, `read_block_slice`, `flush_file`, `write_block_in`, `set_limit` unchanged, so
-  tests/cache_test.rs keeps its oracle, trait and differential loop untouched (F11). `flush_torrent(reg, tor_id)` keeps
-  its name and id parameter for its test callers and gains `flush_torrent_own(reg, tor: &tr_torrent)` for 26f.
-  `torrent_of` (:58-61) stays the one funnel; no new unsafe.
-- Sound on every success path: the caller's protected `&tr_torrent` (or the `&mut` it was reborrowed from) only sees
-  reads through its own child; no torrent `&mut` is formed (F1 a, b).
+- cache.rs: `write_span(&mut self, reg, span, own: Option<&tr_torrent>)`: when `own` is the span's torrent, it first
+  runs today's registry test without forming a reference: `if reg.get(tor_id).is_null() { <today's cache.007 log
+  "Dropping cached blocks of removed torrent {}">; return Ok(()) }` (`get` returns a raw pointer that is not
+  dereferenced: no unsafe, no `&mut`; r3 N3). So a span of a torrent that left the registry is dropped, not written,
+  exactly as base (cache.rs:102-108). Then `loc` and the IO go through `own` (`tr_ioWrite_io`), and only on error
+  `torrent_of(reg, id)` (`&mut`) applies `tr_ioWrite_failed` (the error path stays item-27 class, S8, F22c; see
+  "Residual"); otherwise as today. `flush_range(.., own)`; `read` passes `Some(tor)` (first/last and `tr_ioRead` through
+  `tor`, as today); `flush_file_in` passes `Some(tor)`; `flush_biggest`/`trim`/`set_limit_in` pass `None`.
+- Flush by torrent (one form, r3 N2): `flush_torrent_in(&mut self, reg, tor_id)` (:136-138) is unchanged (`own` =
+  `None`); `flush_torrent(reg, tor_id)` (:248-250) stays `errno_of(self.flush_torrent_in(..))` for its test callers
+  (cache_test.rs:96, :447, :535, :539, :541). New `pub(crate) fn flush_torrent_own(&mut self, reg, tor: &tr_torrent)
+  -> i32` = `errno_of(self.flush_range(reg, tor.id(), 0..=tr_block_index_t::MAX, Some(tor)))`, used only by the three
+  26f fns. Both lie inside the S2 range cache.rs(100-260).
+- Public signatures of `read`, `read_block_slice`, `flush_file`, `flush_torrent`, `write_block_in`, `set_limit`
+  unchanged, so tests/cache_test.rs keeps its oracle, trait and differential loop untouched (F11). `torrent_of` (:58-61)
+  stays the one funnel; no new unsafe.
+- Sound on the caller-own flush success paths (`read`, `flush_file_in`, `flush_torrent_own`): the caller's protected
+  `&tr_torrent` (or the `&mut` it was reborrowed from) only sees reads through its own child; no torrent `&mut` is formed
+  (F1 a, b). The `None` paths (`trim`/`flush_biggest`, and the write-through branch of `write`, cache.rs:196-203) still
+  form a torrent `&mut` through `torrent_of` on success; they are sound only because no caller above them holds a
+  reference to that torrent: `client_got_block` is raw (peer_msgs.rs:4177), webseed `on_block` reaches the torrent by
+  id (webseed.rs:553-561), `tr_sessionSetCacheLimit_MB` holds none (session.rs:7265).
+- Residual (error paths, r3 N4): on a write error under `own`, `torrent_of(reg, id)` (`&mut`, cache.rs:58-61) and
+  `tr_ioWrite_failed` (set_local_error, `stop_mut`) run while the caller's `&tr_torrent` is protected: `read`'s `tor`
+  (cache.rs:213), `flush_file_in`'s `tor` (:140), `recalculate_hash`'s `tor` (inout.rs:441), `close_torrent_file`'s
+  `tor`, and the new `tor` parameter of `flush_torrent_files`/`close_torrent_files` (26f). That is UB. At
+  torrent.rs:4479 (`stop_now`, raw `this`) and :4512 (`tr_torrentRemoveInSessionThread`, raw `tor`) the 26f `tor`
+  parameter (`&*this`, `&*tor`) is a protector base does not have there. Base is UB at the same event (its
+  `tr_ioWrite(tor: &mut)` is protected across `stop_mut` -> `stop_by_id` -> `stop_now` through the table, item 28), so the
+  class and the reach are unchanged. These frames are listed in S8 (sec. 3.6) and closed there.
 
 Form 26e: `read_or_write_piece`, in its one existing block, builds `IoSession { open_files: &mut (*s).open_files_,
 preallocation: (*s).settings_.preallocation_mode, incomplete_naming: (*s).settings_.is_incomplete_file_naming_enabled,
-stats: &mut (*s).session_stats_ }` (fields pub, session.rs:3710, :3713, :3740; the getters at :2037, :2633, :2801, :3076
-return exactly these places). `get_fd` and `read_or_write_bytes` take `&mut IoSession` instead of `&mut tr_session`
+stats: &mut (*s).session_stats_ }` (fields pub, session.rs:3710, :3713, :3740; the getters return exactly these places:
+`openFiles` :2429, `add_file_created` :2671 (-> `stats` :2633), `preallocationMode` :2801 and
+`isIncompleteFileNamingEnabled` :3076 (both through `settings` :2037); r3 N8). `get_fd` and `read_or_write_bytes` take `&mut IoSession` instead of `&mut tr_session`
 (`openFiles()` -> `io.open_files`, `preallocationMode()` -> `io.preallocation`, `add_file_created()` ->
 `io.stats.add_file_created()`). The two settings are read once per call instead of at use: no write between, same
 thread. DEV rows inout.004/.008/.011 reworded. inout.rs:470 SAFETY text corrected. Δp 0.
@@ -211,7 +236,9 @@ Form 26f (C10): `pub(crate) fn flush_torrent_files(this: *mut tr_session, tor: &
 `pub(crate) fn close_torrent_files(this: *mut tr_session, tor: &tr_torrent)`,
 `pub(crate) fn close_torrent_file(this: *mut tr_session, tor: &tr_torrent, file_num)`; one block each over
 `(*this).cache.as_deref_mut()`, `&(*this).torrents_`, `(*this).open_files_` (places; the existing `.unwrap()` stays,
-nothing new on the session thread). `[deviation: session.459]` extended. Callers: torrent.rs:1553, :5260, :6652, :7254,
+nothing new on the session thread); `flush_torrent_files`/`close_torrent_files` call `flush_torrent_own(.., tor)`.
+DEV rows reworded: `[deviation: session.453]` (session.rs:8039, "`const noexcept` becomes `&mut self`": now a raw
+`*mut tr_session` receiver with place borrows, r3 N5) and `[deviation: session.459]` (extended). Callers: torrent.rs:1553, :5260, :6652, :7254,
 :7289 become safe calls with `self` (blocks and their SAFETY lines removed); :4479, :4512 keep their block (raw torrent
 deref) and pass `&*this` / `&*tor`. Tests: cache_test.rs:36 and cache_session_thread_test.rs:46
 `unsafe { (*session).close_torrent_file(tor, f) }` -> `tr_session::close_torrent_file(session, tor, f)` (forced by the
@@ -220,7 +247,7 @@ receiver; D-697 list). Δp booked 0 (3 blocks hold the moved unsafe of 5 callers
 R0: torrent.rs:4339 `(*session_p.get()).torrents_.get(id)` (`get` is `&self`).
 26b': peer_msgs.rs:4762-4770: `let s = self.base.base.session;` and, in the existing block, `(*s).cache.as_deref_mut()
 .unwrap().read_block_slice(&(*s).torrents_, tor_ref, ..)` (no whole-session `&mut`; `tor_ref` unchanged).
-Residual after S2: the error path of every flush (S8); `close_torrent_files` re-entry from `stop_now` while the first
+Residual after S2: the error path of every flush (S8; frames named under "Residual" above); `close_torrent_files` re-entry from `stop_now` while the first
 `&mut Cache` is live (S8); the `&mut self` torrent fns above these calls for their other reasons (S7).
 Budget S2: **Δp 0 (m -2)**, Δt 0 (m -2).
 
@@ -256,7 +283,7 @@ can run `tr_torrentRemove` under the protector.
 | `set_files_wanted__2_queued(&mut self)` :2479 | self | `recheck_completeness_queued` :2498 | :2914, :2920 | yes |
 | `recheck_completeness(&mut self)` :2925 | self | recheck_completeness_queued :2929 | :4804, :7453 | yes |
 | `tr_torrentRemove(tor: &mut)` :4611 (36) | tor | inline remove + free | rpcimpl.rs:469, announcer.rs:4166, tools/difftest session_modes.rs:200, **63 test lines in 18 files** (peer_msgs_test 27, announcer_test 12, rw15a 6, rw20b 3, move_test 2, 13 files with 1; none in session_test.rs/test_fixtures.rs; F16) | yes |
-| `freeTorrent(tor: Box)` :4164 (F18) | the Box (weak protector) | doomed_ emit :4186, `drop(Box::from_raw)` :4218 | :4686, test :8284 | yes (itself) |
+| `freeTorrent(tor: Box)` :4164 (F18) | the Box (weak protector: the dealloc :4218 is permitted) | doomed_ emit :4186, `remove_swarm` :4194, `removeTorrent` :4200 (foreign access through the table pointer) | :4686, test :8284 | yes (itself) |
 
 - r1 rows `set_sequential_download_queued`, `on_piece_completed`, `on_file_completed` leave S7: their only hazard was the
   flush through `torrent_of` under `&mut self`, fixed on the success path by S2 (26b/26f, they pass `self`); the error
@@ -285,6 +312,11 @@ can run `tr_torrentRemove` under the protector.
   keeps `&mut self`. Budget **-1** (a deref removed, not moved). `[deviation: peer_mgr.673]` extended.
 
 ### 3.6 Items 27, 28, 26d, CL, read-path flush error (S8, after B89; R1 if > 0)
+- Also closed here (r3 N4): the S2 own-path error apply (`torrent_of` `&mut` + `tr_ioWrite_failed`) under a caller's
+  protected `&tr_torrent`: `Cache::read` `tor` (cache.rs:213), `flush_file_in` `tor` (:140), `recalculate_hash` `tor`
+  (inout.rs:441), `close_torrent_file` `tor`, and the 26f `tor` of `flush_torrent_files`/`close_torrent_files`, incl. the
+  frames torrent.rs:4479 (`stop_now`) and :4512 (`tr_torrentRemoveInSessionThread`), where that protector is new in S2.
+  The executor below runs `tr_ioWrite_failed` with no caller reference live, which removes them.
 - Form (plan/execute): cache write methods stop calling IO under `&mut self`; `write_block_in`/`set_limit`/`flush_*`/
   `read`'s flush return the spans to write (owned bytes + torrent id), and a free fn `cache_execute(session: *mut
   tr_session, jobs)` runs `tr_ioWrite_io`/`tr_ioWrite_failed` with no `&mut Cache` or `&tr_torrents` live, then re-enters
@@ -322,7 +354,15 @@ can run `tr_torrentRemove` under the protector.
 Place access in each existing block, booked 0: torrent.rs:2839, :2860, :2885, :5199, :6100, :6296, :6381
 (`torrents().get*` -> `torrents_.get*`), :4204 (`torrents_.remove`), :4085 (`torrent_queue_.size()`), :4212
 (`torrent_queue_.remove`); session.rs:4205, :4408 (mediators), :5200, :6073, :7345 (`torrents_.iter`/`get_all`), :8428
-(A3). Not changed: torrent_magnet.rs:744 (in S6 with item 15, file out of wave 1), session.rs:7068
+(A3); added in r3 (N6): session.rs:4266 (`LpdMediator::torrents(&self)` :4261, `(*self.session_).torrents()` ->
+`&(*self.session_).torrents_`, then `size`/`iter` as today) and :5154 (`on_queue_timer` :5131, raw `this`:
+`get_next_queued_torrents(&mut (*this).torrents_, ..)`, a field `&mut` instead of a whole-session one; the helper
+:5007 keeps `&mut tr_torrents`). Stay (shared whole-session read retags through `torrents__2(&self)` :1987):
+session.rs:4132 (`torrents_allowing_dht`), :4163 (`torrent_info_hash`), :4185 (`add_pex`), :5078
+(`count_queue_free_slots`); torrent.rs:2002 (`set_queue_position`), :2877 (`registration`), :3352, :3366, :3378
+(`tr_torrentFind*`, public `&tr_session` parameter). A read retag is UB only under a protected `&mut` of a session field
+(or of the whole session); none was found on these paths (review r2 N6; at :2002 the Qs `set_pos` borrow ends with its
+statement at :1998), and the public finders already take `&tr_session`. Not changed: torrent_magnet.rs:744 (in S6 with item 15, file out of wave 1), session.rs:7068
 `tr_sessionGetAllTorrents(session: &mut)` (the public parameter is already a reference), peer_mgr.rs:1504, :1514, :7018
 (the manager's own `torrents(&self)` over its stored pointer, peer_mgr.rs:1575).
 
@@ -330,7 +370,8 @@ Place access in each existing block, booked 0: torrent.rs:2839, :2860, :2885, :5
 Rules (F4): each test builds its whole state itself; all steps run in **one** `rw19_on_session` closure, which ends with a
 snapshot of the records (`if let Ok(v) = rec.lock() { v.clone() }`, no unwrap) and returns it with any values read; the
 test thread asserts on the returned value. The real now timer runs on the same thread, so it cannot interleave, and
-anything it does after the closure is not in the snapshot. The alt callback is installed inside the closure
+anything it does after the closure is not in the snapshot. The rule holds for every golden, G35a included (r3 N10: its
+level1 rewrite now runs inside the one closure); file preparation before the session starts is not a step. The alt callback is installed inside the closure
 (`tr_sessionSetAltSpeedFunc`, recorder = the A88 `rw19_alt_cb` shape recording (is_active, by_user,
 `tr_sessionUsesAltSpeed`)). Each test passes on the base. Mutations: applied by script, the named filter run with
 `scripts/dev.sh cargo test -p libtransmission --lib <filter>` in the **Linux dev container** (a mutated session may panic
@@ -343,7 +384,7 @@ or abort; no host run), reverted with `git checkout`, one log per run (`ci-logs/
 | G32b `rw19b_alt_use_alt_speed_user_inline` | G32a's steps, then UseAltSpeed(false): [(true,false,true),(false,true,false)] | 1 | base M32c: `set_active` at :6446 queued via `queue_session_thread`; at S1 M32d: :6446 reason Scheduler | M32c: the queued task runs after the closure, so the snapshot lacks the 2nd record. M32d: by_user false in the 2nd record |
 | G32c `rw19b_now_timer_applies_scheduler_change` | G32a's steps (R1), UseAltSpeed(false) (R2), `rw19b_forget_scheduler_record()` (S0 hook), `tr_session::on_now_timer(s)` (R3 (true,false,true)), UseAltSpeed(false) (R4 (false,true,false)), `on_now_timer(s)`: base adds nothing (the record is Some(true) = decision). Snapshot [R1,R2,R3,R4] (F3) | 1 | base M32e: `scheduler_set_is_active_to_ = Some(active)` removed in check_scheduler; base M32f: check_scheduler call removed at :4975; at S1 M32g: apply removed at :4975 | M32e: the record stays None, the last timer decides Some(true) != None and flips false -> true: a 5th record. M32f/M32g: R3 missing, and R4 is no change (already false): [R1,R2] |
 | G32d `rw19b_session_set_alt_schedule_order` | `next` built on the test thread (`edited`: alt-speed-time-enabled true, day ALL, begin 0, end 0, alt-speed-enabled false); in the closure `tr_session::setSettings(s, &next, false)` (tr_sessionSet's step, as `apply_forced` with force false): [(true,false,true),(true,false,true)] (scheduler apply flips false -> true, then the forced LoadSettings set re-emits the now-true flag) | 1 | base M32h: in `load` the forced `set_active__2` moved above `update_scheduler`; at S1 M32i: the scheduler apply moved below the forced call | the forced set runs first with is_active false: [(false,false,false),(true,false,true)] |
-| G35a `rw19b_reload_blocklists_observer` | fixture `rw19b_blocklist_fixture_without_a` (new helper): level1 = `192.0.2.0/24`, in the closure tr_blocklistSetEnabled(true) + tr_sessionReloadBlocklists, then the A88-style observer registered (records start empty, F2); test thread rewrites level1 to `10.5.6.7/8` (contains RW19_A; bin regenerated, `<=` mtime test blocklist.rs load_folder); closure: tr_sessionReloadBlocklists: [(true,true)] | 3b | base M35a: in `Blocklists::load` the emit moved above `blocklists_ = load_folder(..)`; at S3b M35c: emit removed at :7462 | M35a: the observer sees the old lists, which do not contain A: [(true,false)]. M35c: [] |
+| G35a `rw19b_reload_blocklists_observer` | fixture `rw19b_blocklist_fixture_without_a` (new helper): level1 = `192.0.2.0/24`; one closure: tr_blocklistSetEnabled(true) + tr_sessionReloadBlocklists, then the A88-style observer registered (records start empty, F2), then level1 rewritten to `10.5.6.7/8` on the session thread (`let wrote = std::fs::write(..).is_ok();`, no unwrap; contains RW19_A; bin regenerated, `<=` mtime test blocklist.rs load_folder), then tr_sessionReloadBlocklists; returns (`wrote`, snapshot): `wrote` true, [(true,true)] | 3b | base M35a: in `Blocklists::load` the emit moved above `blocklists_ = load_folder(..)`; at S3b M35c: emit removed at :7462 | M35a: the observer sees the old lists, which do not contain A: [(true,false)]. M35c: [] |
 | G35b `rw19b_set_content_observer` | same fixture; closure: tr_blocklistSetContent(file containing `10.5.6.7/8`) returns 1: [(true,true)]; then tr_blocklistSetContent(non-existent path) returns 0: still [(true,true)] | 3b | base M35b: emit moved above the push in `update_primary_blocklist`; at S3b M35d: emit removed at :7531; M35e: emit made unconditional at :7531 | M35b: old lists without A: [(true,false)]. M35d: []. M35e: a 2nd record on the failing call |
 | G26b `rw19b_peer_read_flushes_overlapping_cache` | `rw19_torrent` (64 KiB, 16 KiB pieces = blocks, files absent); closure: `tr_ioWrite` block 1 = 0x5A x BlockSize (to disk), `write_block_in` block 0 = 0xA5 x BlockSize (cached; limit 4 MiB default), `read_block_slice` at byte BlockSize-8, length 16 (crosses the block boundary, so not a cache hit, F6): rc 0, bytes [0xA5 x 8, 0x5A x 8], cache `len()` 0. No unwrap: `if let Some(c) = (*s).cache.as_deref_mut()` | 2 | base M26a: `flush_range` call removed from `Cache::read`; at S2 M26c: in `read` the flush range starts at `last` | block 0 stays cached and the disk holds a hole there: bytes [0 x 8, 0x5A x 8], `len()` 1 |
 | G30 `rw19b_add_torrent_from_new_registers_root` | tr_torrentNew with a resume file holding 2 peers (`peers2`): `torrents_.get(id)` equals the returned pointer, `swarm_ptr()` non-null, queue position set, the swarm's connectable pool holds the 2 resume peers | 5 | at S5 M30a: the addTorrent call moved below `init_load_resume_` | the resume `add_pex` runs before the swarm exists: `expect("the torrent has a swarm")` peer_mgr.rs:4384 panics (container only, F22b) |
@@ -366,13 +407,23 @@ API (F5): `pub` methods at base, `pub(crate)` items only after the stage that cr
   User, false)`. No libc.
 - `rw19b_miri_alt_mediator_reenters` (S1, 32c): stub `Rw19bReenterStub { owner: Cell<*mut tr_session_alt_speeds>,
   done: Cell<bool> }`; its `is_active_changed` calls `(*owner).set_active(!a, User)` once (pub API at base and after;
-  F5). Base: the inner call forms a 2nd `&mut` of the mediator Box contents while the outer one is protected -> Miri
-  error. S1 changes only the stub's signature line (`&mut self` -> `&self`); rc 0.
+  F5). Outer call (r3 N1): `tr_session_alt_speeds::load(p, settings)` with `p` the raw root of the boxed object and
+  `settings` = `Default` (scheduler off, so `update_scheduler` reaches no mediator; `load` is `pub(crate) unsafe` at
+  base since A88 S3, session_alt_speeds.rs:557). `load` holds no reference to the object: its forced
+  `set_active__2(this, .., LoadSettings, true)` (:567) calls the mediator through the field place (:679-681). This call
+  line is the same at S0 and S1. Not `(*p).set_active(..)`: its `&mut self` (:455) would stay protected across the
+  mediator, and the stub's inner `&mut *owner` would pop it after S1 too. Base error: the outer
+  `(*this).mediator_.is_active_changed` (:681) holds a protected `&mut` of the stub (Box contents); the inner
+  `set_active` -> `set_active__2` -> `(*this).mediator_.is_active_changed` reborrows the stub `&mut` from the same Box,
+  a write that pops the protected outer tag -> Miri error. After S1 both mediator calls take `&self` (the stub state is
+  `Cell`): two shared reborrows, and the inner `&mut *owner` covers only the alt-speeds object, not the Box contents;
+  load holds nothing on that object: rc 0. S1 changes only the stub's signature line (`&mut self` -> `&self`).
 - `rw19b_miri_blocklists_load_emit_reads_through_raw` (S3b): `Blocklists::load` of a non-existent folder (base) vs
   `load_quiet` + `emit_changed` (S3b changes that line) with the A88 raw-reading observer.
 - Not under Miri: every G* test (libevent session); S2 (the cache needs a registered torrent, i.e. a session; C7 makes
-  table pointers invalid until S5). S2's provenance claim (no torrent `&mut`, no whole-session `&mut` on success paths)
-  is evidenced by review and a grep of the diff; G26b and the cache tests pin behaviour.
+  table pointers invalid until S5). S2's provenance claim (no torrent `&mut` on the caller-own flush success paths, no
+  whole-session `&mut` on the cache IO; error paths are the sec. 3.3 residual, S8) is evidenced by review and a grep of
+  the diff; G26b and the cache tests pin behaviour.
 
 ## 5. Stages (ordered by reach; one stage = one commit)
 Each stage runs before and after: its goldens, filters `rw15 rw18 rw19 rw22 rw27 peer_mgr session torrent blocklist cache
@@ -383,17 +434,18 @@ exceeds its row by more than +1 stops for the COORD.
 |---|---|---|---|---|---|---|---|
 | 0 | goldens G32a-d, G35a-b, G26b + 4 Miri; S0 hook | tests/rw18_regress.rs, session_alt_speeds.rs (hook) | 0 | +24..+34 | base mutations M32a, c, e, f, h; M35a, b; M26a; Miri base | `rw19b` | - |
 | 1 | 32, 32c | session_alt_speeds.rs, session.rs, tests/rw18_regress.rs, tests/session_alt_speeds_test.rs, tests/phase6_regress.rs | **0** | 0 | G32a-d; M32b, d, g, i; Miri 3x rc 0 | `alt_speed phase6 rpc` | - |
-| 2 | 26b, 26e, 26f, R0, 26b' | cache.rs, inout.rs, session.rs, torrent.rs, peer_msgs.rs, tests/cache_test.rs, tests/cache_session_thread_test.rs | **0** (m -2) | 0 (m -2) | G26b; M26c | `cache inout peer_msgs bug38c cache_session_thread p6_uc` | - |
+| 2 | 26b, 26e, 26f, R0, 26b' | cache.rs, inout.rs, session.rs, torrent.rs, peer_msgs.rs, tests/cache_test.rs, tests/cache_session_thread_test.rs | **0** (m -2) | 0 (m -2) | G26b; M26c | `cache inout peer_msgs bug38c cache_session_thread p6_uc verify open_files` (r3 N9: `tr_ioTestPiece` and the fd pool the `IoSession` borrows) | - |
 | 3a | 35 | session.rs | **0** | 0 | G1a-c (A88), G35a-b unchanged | `blocklist rpc` | - |
 | 3b | 35b | blocklist.rs, session.rs, tests/rw18_regress.rs | **0** | 0 | G35a-b; M35c, d, e; Miri rc 0 | `blocklist rpc` | B86 on `port` |
-| 4 | Q, Qs, C6s, L1, L2, A3, 26a, 25 | torrent_queue.rs, torrent.rs, session.rs, peer_io.rs, peer_mgr.rs, peer_msgs.rs | **-1** (m -2) | 0 | none new (no order change; A88 G3 pins addTorrent order; resume and pex tests cover item 25) | `torrent_queue queue peer_io handshake resume pex` | B86 on `port` |
+| 4 | Q, Qs, C6s, L1, L2, A3, 26a, 25 | torrent_queue.rs, torrent.rs, session.rs, peer_io.rs, peer_mgr.rs, peer_msgs.rs | **-1** (m -1) | 0 | none new (no order change; A88 G3 pins addTorrent order; resume and pex tests cover item 25) | `torrent_queue queue peer_io handshake resume pex` | B86 on `port` |
 | 5 | 30 | torrent.rs | +4 (m +3) | 0 | G30, M30a | `resume torrents` | R1 |
 | 6 | 15, 15b | torrent_magnet.rs, torrent.rs, tests/bug86_regress.rs (:355) | +3..+6 | +1 | G15, M15 | `magnet bug86` | R1; after S5 |
 | 7 | 24, Start/StartNow, 36, F18, 16-C3 | torrent.rs, inout.rs, peer_mgr.rs, peer_msgs.rs, rpcimpl.rs, announcer.rs, session.rs, tools/difftest session_modes.rs, 28 test files | +17..+26 | +0..+78 | G36, M36; A88 G4-G6 | `announcer rpc difftest` | R1; after S5, B86, B89 |
-| 8 | 27, 28, 26d, CL, read-path flush error | cache.rs, inout.rs, session.rs, peer_msgs.rs, webseed.rs, cache tests | 0..+2 | 0..+2 | G27a-b, M27a-b | `webseed bug38c` | after B89; R1 if > 0 |
+| 8 | 27, 28, 26d, CL, read-path flush error, S2 own-path error apply (torrent.rs:4479, :4512 frames; r3 N4) | cache.rs, inout.rs, session.rs, peer_msgs.rs, webseed.rs, torrent.rs (:4479, :4512 call lines, if the 26f `tor` argument changes), cache tests | 0..+2 | 0..+2 | G27a-b, M27a-b | `webseed bug38c` | after B89; R1 if > 0 |
 | 9 | W | webseed.rs, peer_mgr.rs, tests/rw10_webseed_golden.rs, tests/bug72_regress.rs | 0..+2 | 0 | rw10 goldens, GS webseed scenario | `webseed rw10 bug72` | after B89; R1 if > 0; R3 |
 
-Totals (one figure, F22a): wave 1 production 1194 -> **1193 booked** (about 1189 measured); later stages S5-S9
+Totals (one figure, F22a): wave 1 production 1194 -> **1193 booked**, **1191 measured** (S2 -2, S4 -1; r3 N11: r2
+gave -4, -5 and -4..-5 for rows summing to -4; with N7's place form Q measures 0, so the rows now sum to -3); later stages S5-S9
 **+24..+40 booked** (S5 +4, S6 +3..+6, S7 +17..+26, S8 0..+2, S9 0..+2) if R1 accepts them all.
 Batch gates (COORD): G0, full ASan, GS, GPe (S2, S4: peer_msgs/peer_mgr), GRPC (S1, S3a, S3b: RPC alt-speed and
 blocklist-update bytes identical), docker-ci + amd64 at batch end.
@@ -405,14 +457,17 @@ tests/test_fixtures.rs or crates/daemon/*, and none forces an edit there (caller
 are cache.rs, inout.rs, peer_msgs.rs, session.rs, torrent.rs, cache_test.rs, cache_session_thread_test.rs; webseed.rs:561
 calls `write_block_in`, unchanged; alt mediator impls session.rs, session_alt_speeds_test.rs, phase6_regress.rs,
 rw18_regress.rs; Blocklists::load/update_primary_blocklist callers only session.rs).
-Paste form for target/sched/inflight-A.txt (paths under crates/libtransmission/src/; line ranges of f3c2ce21):
+Paste form for target/sched/inflight-A.txt (paths under crates/libtransmission/src/; line ranges of f3c2ce21; r3
+re-checked: N2's `flush_torrent_own` lies in cache.rs(100-260), N3's registry check in write_span (:102-108), N5's
+session.453 line :8039 in session.rs(8033-8067), N7's `get_mut` in torrent_queue.rs(200-265); N6 adds session.rs
+4264-4267 and 5152-5155 to S4; N1 and N10 change only S0 test text):
 ```
 A92-RW19b S0: tests/rw18_regress.rs(1188-end, additions only) session_alt_speeds.rs(655-665, #[cfg(test)] hook only)
 A92-RW19b S1: session_alt_speeds.rs(290-300,335-460,555-570,605-690) session.rs(255-270,4963-4980,6196-6240,6340-6450) tests/session_alt_speeds_test.rs(43,54,127) tests/phase6_regress.rs(20) tests/rw18_regress.rs(1149; S0 Miri call lines)
 A92-RW19b S2: cache.rs(56-62,100-260) inout.rs(200-430,466-474,527-560) session.rs(8033-8067) torrent.rs(1550-1554,4337-4341,4477-4480,4510-4513,5258-5261,6650-6653,7252-7255,7287-7290) peer_msgs.rs(4755-4771) tests/cache_test.rs(34-37) tests/cache_session_thread_test.rs(45-46)
 A92-RW19b S3a: session.rs(4930-4945,5224-5262)
 A92-RW19b S3b (after B86 lands): blocklist.rs(1240-1262,1325-1385) session.rs(4930-4945,7452-7535) tests/rw18_regress.rs(S0 Miri call line)
-A92-RW19b S4 (after B86 lands): torrent_queue.rs(40-60,125-145,200-265) torrent.rs(1980-2005,2835-2890,4083-4087,4202-4214,5197-5201,6098-6102,6294-6298,6379-6383) session.rs(4203-4207,4406-4410,5198-5202,6071-6075,7343-7347,8426-8430) peer_io.rs(943-947) peer_mgr.rs(1485-1540,1564-1568,2375-2425,4372-4404) peer_msgs.rs(2638-2646)
+A92-RW19b S4 (after B86 lands): torrent_queue.rs(40-60,125-145,200-265) torrent.rs(1980-2005,2835-2890,4083-4087,4202-4214,5197-5201,6098-6102,6294-6298,6379-6383) session.rs(4203-4207,4264-4267,4406-4410,5152-5155,5198-5202,6071-6075,7343-7347,8426-8430) peer_io.rs(943-947) peer_mgr.rs(1485-1540,1564-1568,2375-2425,4372-4404) peer_msgs.rs(2638-2646)
 A92-RW19b NOT (wave 1): web.rs webseed.rs rpcimpl.rs announcer.rs torrent_magnet.rs resume.rs transmission.rs tests/session_test.rs tests/test_fixtures.rs tests/mod.rs crates/daemon/*
 A92-RW19b records: DEVIATIONS.md DECISIONS.md LEDGER.csv docs/audit/PLAN-units-rewrites.md(RW-19b) docs/audit/batches/A92/* ci-logs/*A92*
 ```
@@ -436,8 +491,8 @@ Overlaps:
 - R1 production unsafe rises, per stage. Basis: D-19038 R2 asks for "an unsafe budget before code"; the project
   direction is to cut unsafe, so a rise is an OWNER budget decision. (D-685 only rules how moved unsafe is counted; r1's
   "may only fall" citation is withdrawn, F19a.) Options per stage: (a) accept the rise; (b) close as
-  accepted-as-recorded, offered **only for rows that free nothing** (a free under a live `&mut`/Box parameter is a real
-  miscompile risk: `noalias`/`dereferenceable`, F19b); (c) where offered, the cheaper by-id form.
+  accepted-as-recorded, offered **only for rows that free nothing** (a free under a live `&mut` parameter, or any access
+  through another pointer under a Box parameter, is a real miscompile risk: `noalias`/`dereferenceable`, F19b, r3 N12); (c) where offered, the cheaper by-id form.
   - S5 item 30: **+4** (+3 measured). No zero-raise form: the table must receive the root pointer, so `init` cannot keep
     a `&mut self` receiver; a raw receiver needs its contract (`unsafe fn`, torrent pointers are freed at run time, C10)
     and a body block, and `init_start_decision_` likewise (it reaches the BUG-86 free). Recommend (a): provenance root of
@@ -448,7 +503,8 @@ Overlaps:
   - S7 items 24 + Start/StartNow, 36, F18, 16-C3: **+17..+26** (option (c) for the internal item-24 fns: about -8). No
     zero-raise form: 7 of the 12 fns have no unsafe block today and must deref the pointer in their body; public `&mut`
     entries (Start, StartNow, SetDownloadDir, Remove) keep a protector until return, so only `pub unsafe fn(*mut)` (the
-    tr_torrentStop form) is sound; `freeTorrent` deallocates under its own Box protector unless it takes a raw pointer.
+    tr_torrentStop form) is sound; under `freeTorrent`'s Box parameter the observers' table-pointer accesses are foreign
+    accesses to a protected tag unless it takes a raw pointer (the dealloc itself is permitted by the weak protector).
     Recommend (a) for every "may free" row (36, F18, set_download_dir, tr_torrentSetDownloadDir,
     set_location_in_session_thread, on_metainfo_completed, set_files_wanted__2_queued, recheck_completeness); (a) or (c)
     for Start/StartNow, start, stop_mut, verify_mut, recheck_completeness_head_; (b) offered for those five only.
@@ -458,8 +514,9 @@ Overlaps:
   - S9 webseed handle: **0..+2** (lookup through the table and swarm; `AtomicPtr` deref -1). Recommend (a) with R3.
 - R2 drop the UNS-07 goal "`tr_torrents` owns `Box<tr_torrent>`, `remove` returns the Box": an owning Box retags on every
   move and kills the table/swarm/closure pointers; the only sound owner (`NonNull` + Drop) moves the `Box::from_raw`
-  blocks (D-685: 0) with no soundness gain; F18 (`freeTorrent(Box)` deallocating under its own protector) is a live
-  instance of the hazard.
+  blocks (D-685: 0) with no soundness gain; F18 (`freeTorrent(Box)`: the `doomed_` observers and
+  `remove_swarm`/`removeTorrent` reach the torrent through the table pointer, a foreign access under the Box parameter's
+  protector) is a live instance of the hazard.
 - R3 webseed peer handle home: **RW-19b S9** after B89; UNS-06b item (d) is closed there (B89 note at b32f817f: "a real
   removal needs the peer identity handed out as a handle (RW-15 family)") (F21).
 - R5 close as sound: 18 and item 16 except the C3 site **given S5** (if R1 declines S5 they stay open with S5; F20);
@@ -476,8 +533,8 @@ Overlaps:
 | 2 | 0 | -2 | 0 | -2 |
 | 3a | 0 | 0 | 0 | 0 |
 | 3b | 0 | 0 | 0 | 0 |
-| 4 | -1 | -2 | 0 | 0 |
-| wave 1 | **-1** | about -4..-5 | +24..+34 | +22..+32 |
+| 4 | -1 | -1 | 0 | 0 |
+| wave 1 | **-1** | **-3** (1191) | +24..+34 | +22..+32 |
 
 ## 9. r2 changes (review fe383f24 -> this file)
 | F | finding (short) | verified at | r2 change |
@@ -499,10 +556,31 @@ Overlaps:
 | F15 | S5 budget misses a block | torrent.rs:5059, :5098-5103 | S5 +4 booked (+3 measured) |
 | F16 | remove test count and dependency | grep `tr_torrentRemove(` | 63 lines in 18 files; dependency via rpcimpl.rs:469 and announcer.rs:4166 (B86/B89) |
 | F17 | Start/StartNow missing | torrent.rs:6033-6053 | rows added; count corrected to session.rs 1 + 14 test lines in 10 files (no torrent.rs caller) |
-| F18 | `freeTorrent(Box)` | torrent.rs:4164-4218, :4686, :8284 | confirmed (weak Box protector: the in-call dealloc is UB); raw `unsafe fn`, +1..+2, S7; cited in R2 |
+| F18 | `freeTorrent(Box)` | torrent.rs:4164-4218, :4686, :8284 | confirmed; raw `unsafe fn`, +1..+2, S7; cited in R2 (r2's reason "the in-call dealloc is UB" corrected in r3, N12: the UB is the foreign access) |
 | F19 | R1 citation and option (b) | DECISIONS D-685 | basis D-19038 R2; (b) only for non-freeing rows; per-stage recommendations |
 | F20 | R5 16/18 closure | C7 | "sound given S5" |
 | F21 | R3 home | B89 UNS-06b-notes.md item (d) at b32f817f | home RW-19b S9, UNS-06b (d) closed there |
 | F22 | totals; G30 kill; read-path flush error | sec. 0, 4, 5 | one total (+24..+40); G30 needs resume peers, kill is a panic (container); read-path error in S8 |
 | new 26e | inout.rs:413 whole-session `&mut` under protected `reg` | inout.rs:413; session.rs:3696; cache.rs:111, :201, :227 | S2, narrow field borrows, 0 |
 | new 26f | session `&mut self` across the flush | session.rs:8040, :8050, :8064 | S2, C10 raw session receivers, 0 (m -2) |
+
+## 10. r3 changes (review r2 6b76d458 -> this file)
+Every N was checked in the code at f3c2ce21 before the change; none disputed.
+| N | finding (short) | verified at | r3 change |
+|---|---|---|---|
+| N1 | Miri re-entry test: outer call not named; `(*p).set_active` keeps the error after S1 | session_alt_speeds.rs:455 (`set_active(&mut self)`), :557, :565, :567 (`load` raw, forced set), :679-681 | sec. 4 Miri test 3: outer call `tr_session_alt_speeds::load(p, Default settings)`, unchanged S0 -> S1; base error (two `&mut` of the stub from one Box, outer protected) and why rc 0 after S1 (`&self` both) stated |
+| N2 | `flush_torrent_in` by tor vs `flush_torrent` by id | cache.rs:136-138, :248-250 | `flush_torrent_in(reg, tor_id)` and `flush_torrent` unchanged; new `pub(crate) flush_torrent_own(reg, tor: &tr_torrent) -> i32` for the three 26f fns only (sec. 3.3, row 26b) |
+| N3 | `own` path skips the cache.007 registry drop | cache.rs:102-108, :58-61 | `own` path first runs `if reg.get(tor_id).is_null() { cache.007 log; return Ok(()) }` (raw pointer, not dereferenced; no unsafe); behaviour = base (sec. 3.3) |
+| N4 | error path forms a torrent `&mut` under caller's protected `&tr_torrent`; new protector at torrent.rs:4479/:4512 | cache.rs:58-61, :140, :196-203, :213; inout.rs:441; torrent.rs:4479, :4512; peer_msgs.rs:4177; webseed.rs:553-561; session.rs:7265 | sec. 3.3 "Residual" names the frames and the :4479/:4512 protector (base UB at the same event via item 28); sec. 3.3/4/0 narrow the claim to caller-own flush success paths; `None` paths sound only because no caller holds a torrent reference (three callers named); S8 (sec. 3.6 and sec. 5 row) lists them |
+| N5 | session.453 describes the receiver 26f changes | session.rs:8039 | session.453 reworded with session.459 (sec. 3.3 Form 26f) |
+| N6 | session.rs:4266, :5154 missing; `torrents__2()` reads not addressed | session.rs:1977, :1987, :4261-4266, :5007, :5131-5154; torrents__2 sites session.rs:4132, :4163, :4185, :5078, torrent.rs:2002, :2877, :3352, :3366, :3378 | sec. 3.9: :4266 -> `&(*self.session_).torrents_`, :5154 -> `&mut (*this).torrents_` (booked 0, S4 inflight session.rs 4264-4267, 5152-5155); `torrents__2()` reads stay, with reason |
+| N7 | Q via `session_ref()` retags the whole session; `&mut` users of `pos_cache_` | torrent.rs:1985; torrent_queue.rs:143, :205-206, :233-262 | `queue_position` = `(*self.session).torrent_queue_.get_pos(self.id())` in its block (m 0 instead of -1); `remove` uses `Cell::get_mut` (row Q) |
+| N8 | 26e getter citations | session.rs:2037, :2429, :2633, :2671, :2801, :3076 | citation corrected (sec. 3.3 Form 26e) |
+| N9 | S2 filters miss verify/open_files | lib.rs:229 `open_files`, :489 `verify`; tests/open_files_test.rs | `verify open_files` added to S2 extra filters (sec. 5) |
+| N10 | one-closure rule vs G35a's two closures | tests/rw18_regress.rs:634 (`rw19_on_session`) | G35a: the level1 rewrite runs on the session thread inside the one closure (`std::fs::write(..).is_ok()` returned, no unwrap); rule kept for all goldens (sec. 4) |
+| N11 | three different wave-1 measured totals | sec. 0, 5, 8 | one figure: -3 measured (1191): S2 -2, S4 -1 (after N7); booked -1 unchanged |
+| N12 | F18 reason: weak Box protector permits the dealloc | torrent.rs:4164-4218 (`Box::into_raw` :4168, doomed_ emit :4186, remove_swarm :4194, removeTorrent :4200, drop :4218) | rows F18 (sec. 2, 3.5), sec. 0, R1 (b), S7 text, R2 and sec. 9 cite the foreign access through the table pointer under the Box protector; S7 form and booking unchanged |
+
+Wave-1 effect: stages, files and booked budgets unchanged (S0-S4; production -1 booked, Δp 0 per stage except S4 -1).
+Measured: S4 -2 -> -1 (N7), wave 1 -3 (1191). Inflight: S4 session.rs gains 4264-4267 and 5152-5155 (N6); S2 filters
+gain `verify open_files` (N9). S8 gains the S2 own-path error frames and possibly torrent.rs :4479/:4512 call lines (N4).
