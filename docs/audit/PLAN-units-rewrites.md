@@ -277,6 +277,7 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - Gates: G0, timer_test, bridge tests, tr_udp/lpd/watchdir, and the 90 container hang loops (D-19029 (4)).
 - High (timer ordering, fd lifetime) · G0, timer_test, bridge tests, tr_udp/lpd/watchdir, 90 hang loops · RW-31b · n · sonnet · S
 - Adds (D-19048 Q1): OWNER ruling on the bridge interest API; the micro-unit is entered on track C.
+- Status (C97, COORD 97, D-10301 (A)): **closed**, no code stage. Delivered by RW-31c W3 (`IoWatch`, D-10030); evidence is the existing IoWatch tests (`rw31c_bridge_io`). No timer_ev.rs edit. Reopens only by an OWNER range.
 
 ### RW-31c watchdir_inotify, session bound sockets, peer_io on mio
 - Status (B94, D-10040): done in three stages (W1 watchdir_inotify on the bridge, W2 BoundSocket, W3 peer_io readiness via bridge io sources with weak-capturing closures); design docs/audit/batches/B94/RW-31c-design.md r4; UB-peer_io-002 fixed for TCP, residual HK-32; gate docs/audit/batches/B94/GATE.md.
@@ -293,12 +294,14 @@ Go/no-go: after RW-31b the OWNER's COORD compares GS, GPe, GRPC and a 30-minute 
 - Adds (A92, D-19045): `tr_rpc_response_func` becomes `+ Send` (reaches rpc_server.rs), which removes the `AssertSend` left at the rpcimpl.rs torrentRenamePath caller by UNS-07b. Moved to RW-31d-U (D-19048).
 - D-19048: Q11 flush in Drop with a fixed 1-s cap, no session.rs edit, DEVIATIONS row in phase 2, W22 must pass 50/50; Q12 reuse an existing getaddrinfo wrapper if the tree has one, new sys_getaddrinfo (+3 unsafe) only if the review finds none; Q7 the five evhttp white-box tests moved onto the tests-only seam http_test_seam (25e45cba), bodies unmodified in phase 2.
 - Status (C90, COORD 93): phase 1 done on branch C90-T: 157 black-box tests in `tests/rw31d_*.rs` (inventory `docs/audit/batches/C90/RW-31d-test-inventory.md`, notes `RW-31d-phase1-notes.md`) pass on the evhttp build except W22 (flush-before-free, UB-daemon-001), marked `cfg_attr(rw31d_evhttp, ignore)` with the cfg emitted by `crates/libtransmission/build.rs`; phase 2 removes only that emit line. BUG-90 fixed first. Design note r3 on branch C90-D (`docs/audit/batches/C90/RW-31d-design.md`, reviews 1 and 2); OWNER questions Q1, Q7, Q8, Q11, Q12 open.
+- Status (C97, COORD 97, D-10301..D-10303): **phase 2 code complete** on branch C97 (base bef0bea9; design r4 67d02f91). Stages: S1t 3153b058 (N1-N7 on the evhttp build); S1 f757cf86, review fixes d63b1897; S1g d5df48c3 (`sys_getaddrinfo`, +3 unsafe); S2 ff75132f and e7d61f22; S3 a280426c (the switch: evhttp gone, rpc_server.rs unsafe 50 -> 8); S3 reviews 49c184c1 (code, ACCEPT WITH CHANGES) and e5656a51 (drop, ACCEPT); S4 eb4fd825 (D-19041 flush, W22 enabled, build.rs cfg line removed); S5 4949cef6 (`Send` ReplyToken, rule R1). S5 review: pending. Records (S6) on branch C97-P: DEVIATIONS rows, unit record `docs/audit/batches/C97/RW-31d-unit-record.md`. Gates (G0, GRPC, GW, 90 hang loops in the reduced form, D-10302) are COORD work, not run in this unit.
 
 ### RW-31d-U tr_rpc_response_func: Send
 - What: `tr_rpc_response_func` becomes `+ Send` (D-19048 Q8, replaces the D-19045 add of RW-31d). One atomic commit: `rpcimpl.rs`, 10 test files, and the `tr_rpc_idle_data` literal. `tr_ctor` is not Send (torrent_ctor.rs:534), so the AssertSend is narrowed to torrent-add-by-URL; unsafe delta 0.
 - Where: `crates/libtransmission/src/rpcimpl.rs`, 10 test files, `tr_rpc_idle_data` literal.
 - Exception: the changed test lines are listed in the unit record as an OWNER-accepted exception (D-19048 Q8).
 - High · G0, GRPC, the 10 changed test files · RW-31d-U prerequisites: none beyond RW-31b · n · sonnet · S
+- Status (C97, D-10303): **not started**. Starts only after track A's wave 2 lands on `port` (D-10303); READ only until then; ranges re-taken from `port` at that time. Unsafe delta is **-1** (D-10301 (C): the rpcimpl.rs:1267 `AssertSend` goes once the reply closure is `Send`; the `ManuallyDrop` leak stays and is recorded). The "unsafe delta 0" in What above is superseded by this line.
 
 ### RW-31e daemon signals on `signal-hook-mio`
 - What: replace `signalfd`/`event_new` signal handling; event base guard goes.
