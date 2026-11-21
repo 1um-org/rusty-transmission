@@ -29,10 +29,11 @@ completeness callback -> tr_torrentRemove), so no frame above `set_metainfo_raw`
   `tr_torrent::set_metainfo_raw(tor, metainfo.clone())` (:3407; true = removed: return true, as BUG-86 did), then
   `(*tor).metadata_download_ = None` -> the error branch (`(*tor).magnet()`, `(*tor).error()`). The re-export in
   transmission.rs is unchanged.
-- The `&mut self` wrapper `tr_torrent::set_metainfo` (base torrent.rs:5170-5175, "DEFERRED to the callers,
-  torrent_magnet.rs") is removed: its only two callers now call `set_metainfo_raw`, and a safe `&mut self` entry to a
-  step that may free `self` is the unsound form this stage removes. The RW-27 comments at `set_metainfo_install_`
-  name `set_metainfo_raw` as the one entry. `set_metainfo_raw` itself is unchanged.
+- Upstream's `tr_torrent::set_metainfo` (base torrent.rs:5170-5175, a safe `&mut self` wrapper) is kept under its
+  name with a raw receiver (review F1, D-19050 form B): `pub unsafe fn set_metainfo(this: *mut tr_torrent, tm) -> bool`
+  with a `# Safety` contract, delegating to `set_metainfo_raw`; its two callers (torrent_magnet.rs on_have_all_metainfo,
+  torrent.rs tr_torrentSetMetainfoFromFile) call it with the raw pointer. A safe `&mut self` entry to a step that may
+  free `self` is the unsound form this stage removes. `set_metainfo_raw` itself is unchanged.
 - Same effects, same order on both paths: head (file save/copy, .magnet removal) -> install + `got_metainfo_` drain ->
   `onMetadataCompleted` -> dirty/edited/completion tail -> download reset (skipped when the torrent is gone) -> the
   warning (15) or the error report (15b). G15 pins this order on both paths.
@@ -46,7 +47,8 @@ completeness callback -> tr_torrentRemove), so no frame above `set_metainfo_raw`
   torrent was not removed (removal returns before it).
 - Queued closure blocks (existing): the session outlives its queued closures; the table pointer is the live torrent
   under `id` (non-null check); since S5 that pointer is the Box root (C7).
-- Removed `set_metainfo` block (-1): no caller left.
+- `set_metainfo` (contract, `# Safety` doc as above; review F1): its one block passes the pointer on to
+  `set_metainfo_raw`, which derives only call-scoped references from it.
 - The `&mut` frames left above the free on these paths: none in this chain. `on_metainfo_completed(&mut self)` (and
   `recheck_completeness`) inside `set_metainfo_finish_` keep their protector over the free: item 24, S7 (design).
 
@@ -101,15 +103,18 @@ cache inout move c37 tb17 magnet bug86` (one libtest binary, Linux dev container
 
 ## Unsafe (scripts/count-unsafe.sh, 457127d7 -> this commit; tests = crates/*/src/tests/**)
 - torrent_magnet.rs 5 -> 7: `on_have_all_metainfo` fn +1, its block +1 (the queued closure's two blocks unchanged).
-- torrent.rs 175 -> 176 (SAFETY 170 -> 171): `tr_torrentSetMetainfoFromFile` fn +1, its block +1, the `set_metainfo`
-  wrapper block -1.
-- Production 1167 -> 1170: **+3 measured, +3 booked** (the low end of the design's +3..+6; D-19045).
+- torrent.rs 175 -> 178 (SAFETY 170 -> 173): `tr_torrentSetMetainfoFromFile` fn +1, its block +1; `set_metainfo`
+  (review F1: raw receiver) fn +1, its block +1, the base `&mut self` wrapper's block -1. (The first S6 commit removed
+  the wrapper: 176 / 171.)
+- Production 1167 -> 1172: **+5 measured, +5 booked** (inside the design's +3..+6; D-19045; review F1 moved it from +3).
 - bug86_regress.rs 26 -> 27 (the call block at :356; design Δt +1); rw18_regress.rs 70 -> 72 (G15: the closure block
-  and the metadata callback's read block). Tests 651 -> 654. TOTAL 1818 -> 1824 (SAFETY 1875 -> 1881).
+  and the metadata callback's read block). Tests 651 -> 654. TOTAL 1818 -> 1826 (SAFETY 1875 -> 1883).
 
 ## Records
-- No DEVIATIONS row: the changed sites carry the existing `[deviation: torrent.590]` tag (RW-27 split, BUG-86), whose
-  comments were extended with "RW-19b item 15" / "item 15b"; devcheck clean.
+- No new DEV row: the changed sites carry the existing `[deviation: torrent.590]` tag (RW-27 split, BUG-86), whose
+  comments were extended with "RW-19b item 15" / "item 15b"; devcheck clean. The tag's reuse for these receiver and
+  signature changes is recorded by the line `CORRECTION torrent.590 | RW-19b S6 (items 15/15b): ..` in DEVIATIONS.md,
+  next to the S5 one (review F2).
 - No DECISIONS line (COORD).
 
 ## Changed lines of existing tests (D-697)
@@ -119,3 +124,10 @@ cache inout move c37 tb17 magnet bug86` (one libtest binary, Linux dev container
   and `let _ = unsafe { tr_torrentSetMetainfoFromFile(tor, ..) };`: the public fn is now `pub unsafe fn(tor: *mut ..)`
   (item 15b); the fixture's raw pointer is passed instead of a `&mut` made from it. Same call, same arguments otherwise.
 - rw18_regress.rs: additions only (after its last line); no test removed.
+
+## Review F1, F2 (follow-up commit)
+F1: `set_metainfo` restored with the raw receiver (torrent.rs, before `set_metainfo_raw`), both callers call it; the
+comments name it again. F2: the S6 CORRECTION line for torrent.590 (DEVIATIONS.md, after the S5 one). Re-run:
+`scripts/dev.sh cargo test -p libtransmission --lib -- magnet bug86 rw18 rw19 torrent` `130 passed; 0 failed; 0 ignored`
+(G15 ok; `ci-logs/A95-S6F-tests.log`); fmt --check rc 0 (`ci-logs/A95-S6F-fmt.log`); devcheck rc 0
+(`ci-logs/A95-S6F-devcheck.log`); count-unsafe production 1170 -> 1172, tests 654 (`ci-logs/A95-S6F-count-unsafe.log`).

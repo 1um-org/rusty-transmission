@@ -399,7 +399,7 @@ impl tr_torrent {
 impl tr_torrent {
     // [deviation: torrent.590] BUG-86, RW-19b item 15b: the head only (copy the .torrent file, remove the .magnet file). Its
     // `set_metainfo(*metainfo)` and `metadata_download_.reset()` steps run in the caller tr_torrentSetMetainfoFromFile on
-    // the raw pointer (`set_metainfo_raw`): a completeness callback there may remove (free) the torrent, and no `&mut` of
+    // the raw pointer (`set_metainfo`, raw receiver): a completeness callback there may remove (free) the torrent, and no `&mut` of
     // it may be live (protected) across that free. `metainfo` stays with the caller, so it is not a parameter here.
     pub fn use_metainfo_from_file(&mut self, filename_in: *const c_char, error: Option<&mut tr_error>) -> bool {
 //|     // add .torrent file
@@ -417,10 +417,10 @@ impl tr_torrent {
 //|
 //|     // tor should keep this metainfo
 //|     set_metainfo(*metainfo);
-        // [deviation: torrent.590] RW-19b item 15b: runs in tr_torrentSetMetainfoFromFile (`set_metainfo_raw`, raw pointer)
+        // [deviation: torrent.590] RW-19b item 15b: runs in tr_torrentSetMetainfoFromFile (`set_metainfo`, raw pointer)
 //|
 //|     metadata_download_.reset();
-        // [deviation: torrent.590] RW-19b item 15b: runs in tr_torrentSetMetainfoFromFile after `set_metainfo_raw`, unless the torrent is gone
+        // [deviation: torrent.590] RW-19b item 15b: runs in tr_torrentSetMetainfoFromFile after `set_metainfo`, unless the torrent is gone
 //|
 //|     return true;
         return true;
@@ -521,7 +521,7 @@ impl tr_torrent {
     // [deviation: torrent_magnet.106]
     // [deviation: torrent.590] BUG-86, RW-19b item 15: the head only (checksum, parse, save the .torrent file, remove the
     // .magnet file); it returns the metainfo (None = upstream's `false`). Its `set_metainfo(metainfo)` step runs in the
-    // caller on_have_all_metainfo on the raw pointer (`set_metainfo_raw`), for the reason given at use_metainfo_from_file.
+    // caller on_have_all_metainfo on the raw pointer (`set_metainfo`, raw receiver), for the reason given at use_metainfo_from_file.
     pub fn use_new_metainfo(&mut self, mut error: Option<&mut tr_error>) -> Option<tr_torrent_metainfo> {
 //|     using namespace set_metadata_piece_helpers;
 // [no-equivalent: using-directive]
@@ -599,7 +599,7 @@ impl tr_torrent {
 //|
 //|     // tor should keep this metainfo
 //|     set_metainfo(metainfo);
-    // [deviation: torrent.590] RW-19b item 15: runs in on_have_all_metainfo (`set_metainfo_raw`, raw pointer)
+    // [deviation: torrent.590] RW-19b item 15: runs in on_have_all_metainfo (`set_metainfo`, raw pointer)
 //|
 //|     return true;
     return Some(metainfo);
@@ -619,7 +619,7 @@ impl tr_torrent {
     // SAFETY: the caller upholds the `# Safety` contract above
     pub unsafe fn on_have_all_metainfo(this: *mut tr_torrent) {
     // SAFETY: this is live and unreferenced (contract); every `(*this)` step is a reborrow that ends with its statement,
-    // `set_metainfo_raw` gets the raw pointer with no reference live, and nothing reads the torrent after it reports it gone
+    // `set_metainfo` gets the raw pointer with no reference live, and nothing reads the torrent after it reports it gone
     unsafe {
 //|     auto& m = metadata_download_;
 // [no-equivalent: local reference alias; (*this).metadata_download_ is used at each use]
@@ -636,7 +636,7 @@ impl tr_torrent {
     { let mut error = tr_error::new(); let ok = match (*this).use_new_metainfo(Some(&mut error)) {
         // [deviation: torrent.590] RW-19b item 15: the `set_metainfo(metainfo)` step of use_new_metainfo, on the raw pointer;
         // BUG-86: true = a completeness callback removed (freed) the torrent: touch nothing
-        Some(metainfo) => { if tr_torrent::set_metainfo_raw(this, metainfo) { return; } true }
+        Some(metainfo) => { if tr_torrent::set_metainfo(this, metainfo) { return; } true }
         None => false,
     };
     if !ok {
