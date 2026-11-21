@@ -44,3 +44,9 @@ crates/daemon/tests/rw31e_daemon.rs: no existing line changed; added `start_pinn
 ## New tests (session_close fix)
 - In-crate: `rw31e_tests::rpc_stop_takes_effect_at_the_next_status_tick`.
 - crates/daemon/tests/rw31e_daemon.rs: `rw31e_session_close_always_answers_200`.
+
+## D-19047 (COORD 93)
+Cause: the RPC server answers before main registers the RPC callback (set_rpc_callback after tr_sessionInit), so a session-close sent in that gap gets 200 but never stops the daemon. Fix: wait (30 s bound) for `<cfg>/conf/settings.json`, which main writes right after set_rpc_callback. No test removed, no assertion weakened.
+- crates/daemon/tests/rw31e_daemon.rs:136-151 (`session_id`): signature `(port: u16)` becomes `(d: &Daemon, cfg: &Path)`; new settings.json wait loop (panics with d.stderr() after 30 s). Reason: gate the session-close on the callback being registered.
+- crates/daemon/tests/rw31e_daemon.rs:165 (`session_id` timeout panic): message now includes `d.stderr()`. Reason: diagnosability.
+- crates/daemon/tests/rw31e_daemon.rs:175 (`rw31e_rpc_session_close_exits_zero`), :250 (`rw31e_session_close_always_answers_200`), :283 (`rw31e_session_close_racing_sigterm`): call `session_id(&d, &cfg)` instead of `session_id(d.rpc_port)`. Reason: new signature.

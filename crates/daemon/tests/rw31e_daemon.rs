@@ -132,8 +132,21 @@ fn rpc_post(port: u16, body: &str, session_id: Option<&str>) -> (u16, String) {
     (status, resp)
 }
 
-/// The CSRF session id from a 409 answer; waits until the RPC server accepts connections.
-fn session_id(port: u16) -> String {
+/// The CSRF session id from a 409 answer; waits until the RPC server accepts connections. First waits until main has
+/// registered the RPC callback (D-19047): main writes conf/settings.json right after set_rpc_callback, and a session-close
+/// that arrives before that gets its 200 but never stops the daemon.
+fn session_id(d: &Daemon, cfg: &Path) -> String {
+    let port = d.rpc_port;
+    let settings = cfg.join("conf").join("settings.json");
+    let end = Instant::now() + Duration::from_secs(30);
+    while !settings.exists() {
+        assert!(
+            Instant::now() < end,
+            "settings.json not written within 30 s: {}",
+            d.stderr()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
     let end = Instant::now() + Duration::from_secs(30);
     while Instant::now() < end {
         let (status, resp) = rpc_post(port, "{\"method\":\"session-get\"}", None);
@@ -149,7 +162,7 @@ fn session_id(port: u16) -> String {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    panic!("RPC server did not answer within 30 s");
+    panic!("RPC server did not answer within 30 s: {}", d.stderr());
 }
 
 const SESSION_CLOSE: &str = "{\"method\":\"session-close\"}";
@@ -159,7 +172,7 @@ const SESSION_CLOSE: &str = "{\"method\":\"session-close\"}";
 fn rw31e_rpc_session_close_exits_zero() {
     let cfg = tmp("rpc");
     let mut d = start(&cfg, "a", &[]);
-    let sid = session_id(d.rpc_port);
+    let sid = session_id(&d, &cfg);
     let (status, resp) = rpc_post(d.rpc_port, SESSION_CLOSE, Some(&sid));
     assert_eq!(status, 200, "{resp}");
     assert_eq!(d.wait(30), Some(0), "{}", d.stderr());
@@ -234,7 +247,7 @@ fn rw31e_session_close_always_answers_200() {
     for round in 0..rounds {
         let cfg = tmp(&format!("close{round}"));
         let mut d = start_pinned(&cfg, "a");
-        let sid = session_id(d.rpc_port);
+        let sid = session_id(&d, &cfg);
         let (status, resp) = rpc_post(d.rpc_port, SESSION_CLOSE, Some(&sid));
         let code = d.wait(30);
         if status != 200 || code != Some(0) {
@@ -267,7 +280,7 @@ fn rw31e_session_close_racing_sigterm() {
     for round in 0..rounds {
         let cfg = tmp(&format!("race{round}"));
         let mut d = start(&cfg, "a", &[]);
-        let sid = session_id(d.rpc_port);
+        let sid = session_id(&d, &cfg);
         let port = d.rpc_port;
         let closer = std::thread::spawn(move || rpc_post(port, SESSION_CLOSE, Some(&sid)));
         // Alternate which side starts first; both land within a few milliseconds.
