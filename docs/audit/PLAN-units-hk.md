@@ -188,6 +188,13 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Scheduled: with the test-wide units, not in cell B94.
 - Status: done on B95-H32, lands with B95 (D-10230; record docs/audit/batches/B95/HK-32.md).
 
+### HK-32b test-thread arming of live ios in rs03_peer_wire_golden.rs and rw31c_peer_io.rs (OWNER ruling 2026-11-21, COORD 96)
+- What: residual of HK-32. Test-thread arming of live `tr_peerIo` (`set_callbacks`, `clear_callbacks`, `set_enabled`, bridge hook install) in `rw31c_peer_io.rs` raced the loop's own dispatch and the bandwidth pulse. Test-only data race. Source: UB-peer_io-002.
+- Where: `crates/libtransmission/src/tests/rw31c_peer_io.rs` two sites moved to the loop thread (`rw31c_peer_io_cross_thread_drop_read_armed_peer_closes` loop body; helper `armed_io_with_callbacks`), with a local `rw32_on_loop` / `RW32Send` copy. `crates/libtransmission/src/tests/rs03_peer_wire_golden.rs` unchanged: its sites (`feed_io_with` ~:291, `rs03_peer_io_set_enabled_toggles_pending_events` ~:414-420) already arm the io on the loop thread. Analysis and changed lines: docs/audit/batches/B95/HK-32b.md.
+- Fix: arm the io on the loop thread via `rw32_on_loop` (same panic handling as HK-32: panic resumed on the test thread); io creation and drop stay on the test thread. Unsafe in tests +3, each with a SAFETY note.
+- Link: HK-32, UB-peer_io-002.
+- Status: done on B95-H32b, lands with B95 (D-10231; record docs/audit/batches/B95/HK-32b.md).
+
 ### HK-31 C87 daemon-loop failure "RPC server did not answer within 30 s" (OWNER D-19047)
 - What: pre-fix C87 daemon-loop failure "RPC server did not answer within 30 s" (`ci-logs/hang-C87g-daemon-fail-parallel-29.log` on branch C87g). Suspected cause: the test helper `free_port()` releases the port before the daemon binds it; another process takes it; the RPC bind retries at +5/+15/+30 s (`rpc_server.rs` ~1984-1988, 2244-2252, debug log only).
 - Where: `free_port()` test helper; `crates/libtransmission/src/rpc_server.rs`.
