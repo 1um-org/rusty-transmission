@@ -573,6 +573,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - First step: re-read upstream and state what the caller should see (the torrent's local error, as for other write failures), then write the regression test (fails on the base, passes after).
 - Medium · GR, G0, GS, RW-19b cell tests · n · sonnet · S
 - Status: open (A92, D-19045); runs with RW-19b wave 2.
+- Status: done on branch A95-RW (A95, 85023d11; verdict: same in upstream, UB-inout-002, DEV inout.014), gate pending.
 
 ### BUG-89 daemon startup race: RPC server answers before the session-close callback is set (D-19047)
 - What: `tr_sessionInit` starts the RPC server (`crates/libtransmission/src/session.rs` ~8331) before main calls `set_rpc_callback` (`crates/daemon/src/daemon.rs` ~827-828). A session-close request in that gap gets 200 (rpcNotify, `session.rs` ~2957, sees no callback) but never stops the daemon. `rpc_func_` is a plain field written on the main thread and read on the session thread (`session.rs` ~7637). Upstream has the same order (daemon.cc:888, 904): latent upstream bug, needs an UPSTREAM_BUGS row.
