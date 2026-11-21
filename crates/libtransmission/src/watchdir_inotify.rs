@@ -6,7 +6,7 @@ macro_rules! log_watch_error {
         tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't watch '{path}': {error} ({error_code})"), &[("path", &B($dirname)), ("error", &B(&error_str)), ("error_code", &$error_code)]));
     }};
 }
-use std::ffi::{c_char, c_short, c_void};
+use std::ffi::{c_char, c_void};
 //@ upstream: libtransmission/watchdir-inotify.cc
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -37,9 +37,10 @@ use crate::timer::*;
 // [no-equivalent: already imported]
 //|
 //| #include <event2/bufferevent.h>
-use tr_libevent_sys::*;
+// [deviation: watchdir_inotify.011] the bufferevent becomes an FdWatch on the base's mio bridge
+use crate::timer_ev::FdWatch;
 //| #include <event2/event.h>
-// [no-equivalent: already imported]
+use tr_libevent_sys::event_base;
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]
@@ -93,12 +94,13 @@ impl INotifyWatchdir {
 //|     {
 impl INotifyWatchdir {
     pub fn new(dirname: &[u8], callback: Watchdir__Callback, timer_maker: &mut dyn TimerMaker, evbase: *mut event_base) -> Leaked<Self> {
-        // [p6-fix: BUG-38] the object lives in a never-moved allocation owned by Leaked (libevent holds its address); it is not re-boxed before Drop
+        // [p6-fix: BUG-38] the object lives in a never-moved allocation owned by Leaked (the FdWatch callback holds its address); it is not re-boxed before Drop
         let this = Leaked::new(Self {
             base: BaseWatchdir::new(dirname, callback, timer_maker),
             infd_: -1,
             inwd_: -1,
-            event_: std::ptr::null_mut(),
+            watch_: None,
+            input_: Vec::new(),
         });
         let this_ptr: *mut Self = this.as_ptr();
 //|         init(evbase);
@@ -127,13 +129,11 @@ impl Drop for INotifyWatchdir {
     fn drop(&mut self) {
 //|         if (event_ != nullptr)
 //|         {
-        if !self.event_.is_null() {
+        if self.watch_.is_some() {
 //|             bufferevent_disable(event_, EV_READ);
-            // SAFETY: event_ is the live bufferevent created in init and not yet freed; libevent contract.
-            unsafe { bufferevent_disable(self.event_, EV_READ as c_short) };
 //|             bufferevent_free(event_);
-            // SAFETY: event_ is the live bufferevent created in init and freed only here; libevent contract.
-            unsafe { bufferevent_free(self.event_) };
+            // [deviation: watchdir_inotify.013] dropping the FdWatch deregisters the fd (before it is closed below) and stops the callback
+            self.watch_ = None;
 //|         }
         }
 //|
@@ -210,11 +210,20 @@ impl INotifyWatchdir {
         }
 //|
 //|         event_ = bufferevent_socket_new(evbase, infd_, 0);
-        // SAFETY: evbase is the live event_base given to the constructor and infd_ is an open descriptor; libevent contract.
-        self.event_ = unsafe { bufferevent_socket_new(evbase, self.infd_, 0) };
+        // [deviation: watchdir_inotify.011] one FdWatch (persistent READ) replaces bufferevent_socket_new, setwatermark, setcb and enable; the read, the low watermark and the user callback are in onInotifyEvent
+        let this_addr = self as *mut Self as usize;
+        self.watch_ = FdWatch::new(
+            evbase,
+            self.infd_,
+            Box::new(move |_fd| {
+                // SAFETY: this_addr is this object in its never-moved Leaked allocation (BUG-38); Drop drops the watch before the object is freed, and the callback runs only on the loop thread while the watch exists, with no other reference to the object in use (as upstream's bufferevent_setcb(.., this)).
+                unsafe { (*(this_addr as *mut INotifyWatchdir)).onInotifyEvent() }
+            }),
+        );
 //|         if (event_ == nullptr)
 //|         {
-        if self.event_.is_null() {
+        // [deviation: watchdir_inotify.014] the null bufferevent check is the failed registration (null base, or epoll refused the fd)
+        if self.watch_.is_none() {
 //|             auto const error_code = errno;
             let error_code = errno();
 //|             tr_logAddError(
@@ -232,32 +241,69 @@ impl INotifyWatchdir {
 //|
 //|         // guarantees at least the sizeof an inotify event will be available in the event buffer
 //|         bufferevent_setwatermark(event_, EV_READ, sizeof(struct inotify_event), 0);
-        // SAFETY: event_ is the live bufferevent created above; libevent contract.
-        unsafe { bufferevent_setwatermark(self.event_, EV_READ as c_short, std::mem::size_of::<libc::inotify_event>(), 0) };
+        // [deviation: watchdir_inotify.011] the low watermark is the check in on_input
 //|         bufferevent_setcb(event_, onInotifyEvent, nullptr, nullptr, this);
-        // SAFETY: event_ is live and this object outlives it, since the destructor frees the event before the object is released; libevent contract.
-        unsafe { bufferevent_setcb(self.event_, Some(Self::onInotifyEvent), None, None, self as *mut Self as *mut c_void) };
+        // [deviation: watchdir_inotify.011] the callback is the FdWatch closure above
 //|         bufferevent_enable(event_, EV_READ);
-        // SAFETY: event_ is the live bufferevent created above; libevent contract.
-        unsafe { bufferevent_enable(self.event_, EV_READ as c_short) };
+        // [deviation: watchdir_inotify.011] the FdWatch is registered (enabled) where it is made, above
 //|     }
     } }
 //|
 //|     static void onInotifyEvent(struct bufferevent* event, void* vself)
 //|     {
 impl INotifyWatchdir {
-    // SAFETY: vself is the INotifyWatchdir given to bufferevent_setcb in init, which stays live while its event does.
-    pub unsafe extern "C" fn onInotifyEvent(event: *mut bufferevent, vself: *mut c_void) {
+    // [deviation: watchdir_inotify.011] called by the FdWatch closure on readiness: first the bufferevent_readcb step (read_ready), then the user callback at the low watermark
+    fn onInotifyEvent(&mut self) {
+        if !self.read_ready() {
+            return;
+        }
 //|         static_cast<INotifyWatchdir*>(vself)->handleInotifyEvent(event);
-        // SAFETY: vself is the live INotifyWatchdir given to bufferevent_setcb in init (see the SAFETY note on this fn).
-        unsafe { (*(vself as *mut INotifyWatchdir)).handleInotifyEvent(event) };
+        self.handleInotifyEvent();
 //|     }
-    } }
+    }
+    // Rust-only (RW-31c W1, DEV watchdir_inotify.011): libevent's bufferevent_readcb (bufferevent_sock.c:149-225) for this
+    // bufferevent (no high watermark, no rate limit, no eventcb): one read of at most max_single_read bytes
+    // (MAX_SINGLE_READ_DEFAULT, bufferevent_ratelim.c:182); a retriable error (EINTR, EAGAIN) or a refused connection
+    // leaves the watch as it is; EOF or another error disables reading (bufferevent_disable(EV_READ)); otherwise the bytes are
+    // buffered and true is returned when the low watermark is reached (bufferevent_trigger_nolock_).
+    fn read_ready(&mut self) -> bool {
+        let mut buf = [0u8; MAX_SINGLE_READ];
+        // SAFETY: infd_ is the open inotify descriptor owned by this object; buf is a writable local of exactly the length passed.
+        let res = unsafe { libc::read(self.infd_, buf.as_mut_ptr() as *mut c_void, buf.len()) };
+        if res < 0 {
+            let err = errno();
+            if err == libc::EINTR || err == libc::EAGAIN || err == libc::EWOULDBLOCK || err == libc::ECONNREFUSED {
+                return false;
+            }
+            self.watch_ = None;
+            return false;
+        }
+        if res == 0 {
+            self.watch_ = None;
+            return false;
+        }
+        self.on_input(&buf[..res as usize])
+    }
+    // Rust-only (DEV watchdir_inotify.011): the input evbuffer takes the bytes; true at the low watermark (sizeof(inotify_event), bufferevent-internal.h:409-411)
+    fn on_input(&mut self, bytes: &[u8]) -> bool {
+        self.input_.extend_from_slice(bytes);
+        self.input_.len() >= std::mem::size_of::<libc::inotify_event>()
+    }
+    // Rust-only (DEV watchdir_inotify.012): bufferevent_read: drains up to out.len() bytes from the front of the input buffer and returns the count (0 when empty)
+    fn read_input(&mut self, out: &mut [u8]) -> usize {
+        let n = out.len().min(self.input_.len());
+        out[..n].copy_from_slice(&self.input_[..n]);
+        self.input_.drain(..n);
+        n
+    }
+}
+// bufferevent's max_single_read default (MAX_SINGLE_READ_DEFAULT, bufferevent_ratelim.c:182)
+const MAX_SINGLE_READ: usize = 16384;
 //|
 //|     void handleInotifyEvent(struct bufferevent* event)
 //|     {
 impl INotifyWatchdir {
-    fn handleInotifyEvent(&mut self, event: *mut bufferevent) {
+    fn handleInotifyEvent(&mut self) {
 //|         auto ev = inotify_event{};
         let mut ev: libc::inotify_event = libc::inotify_event { wd: 0, mask: 0, cookie: 0, len: 0 };
 //|         auto name = std::string{};
@@ -269,8 +315,15 @@ impl INotifyWatchdir {
         let mut nread: usize = 0usize;
 //|         while ((nread = bufferevent_read(event, &ev, sizeof(ev))) != 0)
 //|         {
-        // SAFETY: event is the live bufferevent given to this callback, and ev is a writable local of exactly the read size.
-        while { nread = unsafe { bufferevent_read(event, &mut ev as *mut libc::inotify_event as *mut c_void, std::mem::size_of::<libc::inotify_event>()) }; nread != 0 } {
+        // [deviation: watchdir_inotify.012] the header is drained from the owned input buffer and decoded field by field
+        let mut header = [0u8; std::mem::size_of::<libc::inotify_event>()];
+        while {
+            nread = self.read_input(&mut header);
+            if nread == header.len() {
+                ev = decode_inotify_event(&header);
+            }
+            nread != 0
+        } {
 //|             if (nread == (size_t)-1)
 //|             {
             if nread == usize::MAX {
@@ -327,8 +380,8 @@ impl INotifyWatchdir {
 //|             name.resize(ev.len);
             name.resize(ev.len as usize, 0);
 //|             nread = bufferevent_read(event, name.data(), ev.len);
-            // SAFETY: name has room for ev.len bytes, which is the size requested from the read.
-            nread = unsafe { bufferevent_read(event, name.as_mut_ptr() as *mut c_void, ev.len as usize) };
+                // [deviation: watchdir_inotify.012]
+            nread = self.read_input(&mut name);
 //|             if (nread == static_cast<size_t>(-1))
 //|             {
             if nread == usize::MAX {
@@ -387,6 +440,16 @@ impl INotifyWatchdir {
 //|     struct bufferevent* event_ = nullptr;
 // [no-equivalent: field; see struct INotifyWatchdir below]
 //| };
+// Rust-only (DEV watchdir_inotify.012): struct inotify_event's fixed part (wd, mask, cookie, len; native byte order) from the bytes bufferevent_read copied into it
+fn decode_inotify_event(b: &[u8; std::mem::size_of::<libc::inotify_event>()]) -> libc::inotify_event {
+    let word = |i: usize| [b[i], b[i + 1], b[i + 2], b[i + 3]];
+    libc::inotify_event {
+        wd: i32::from_ne_bytes(word(0)),
+        mask: u32::from_ne_bytes(word(4)),
+        cookie: u32::from_ne_bytes(word(8)),
+        len: u32::from_ne_bytes(word(12)),
+    }
+}
 // Rust-only (BUG-38, DISKIO-B11): the message of a short read of an event's file name.
 pub(crate) fn filename_short_read_message(expected_size: usize, actual_size: usize) -> Vec<u8> {
     shim::fmt_runtime(
@@ -403,7 +466,32 @@ struct INotifyWatchdir {
     base: Leaked<BaseWatchdir>,
     infd_: i32,
     inwd_: i32,
-    event_: *mut bufferevent,
+    // [deviation: watchdir_inotify.011] event_ becomes the bridge watch plus the bufferevent's input buffer
+    watch_: Option<FdWatch>,
+    input_: Vec<u8>,
+}
+// RW-31c W1 test hook: a native watchdir whose input buffer the test feeds directly (the low-watermark rule)
+#[cfg(test)]
+pub(crate) struct InotifyWatchdirTestHandle(Leaked<INotifyWatchdir>);
+#[cfg(test)]
+impl InotifyWatchdirTestHandle {
+    pub(crate) fn new(dirname: &[u8], callback: Watchdir__Callback, timer_maker: &mut dyn TimerMaker, evbase: *mut event_base) -> Self {
+        InotifyWatchdirTestHandle(INotifyWatchdir::new(dirname, callback, timer_maker, evbase))
+    }
+    pub(crate) fn inwd(&self) -> i32 {
+        self.0.inwd_
+    }
+    // the bytes as if one read returned them; true when the user callback step ran (low watermark reached)
+    pub(crate) fn feed(&mut self, bytes: &[u8]) -> bool {
+        if !self.0.on_input(bytes) {
+            return false;
+        }
+        self.0.handleInotifyEvent();
+        true
+    }
+    pub(crate) fn buffered(&self) -> usize {
+        self.0.input_.len()
+    }
 }
 impl Watchdir for Leaked<INotifyWatchdir> {
     fn dirname(&self) -> &[u8] {

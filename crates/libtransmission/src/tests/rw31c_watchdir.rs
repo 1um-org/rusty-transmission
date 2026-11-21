@@ -123,3 +123,39 @@ fn rw31c_watchdir_on_lock_enabled_base() {
         drop(watchdir);
     });
 }
+
+// new code only (RW-31c W1): the low-watermark rule of the input buffer. 8 bytes of a header give no callback and stay
+// buffered; the rest of the event completes it and the file is reported.
+#[test]
+fn rw31c_watchdir_partial_header_waits_for_watermark() {
+    native("partial_header_waits_for_watermark", |this| {
+        let dir = this.base.sandboxDir();
+        let names: Names = Rc::default();
+        let evbase = this.ev_base_for_test();
+        let mut handle = crate::watchdir_inotify::InotifyWatchdirTestHandle::new(
+            &dir,
+            recorder(&names),
+            this.timer_maker_for_test(),
+            evbase,
+        );
+
+        let file = b"rw31c-partial.txt";
+        WatchDirTest::createFile(&dir, file, b"");
+        let mut name = file.to_vec();
+        name.resize(32, 0);
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&handle.inwd().to_ne_bytes());
+        bytes.extend_from_slice(&libc::IN_CREATE.to_ne_bytes());
+        bytes.extend_from_slice(&0u32.to_ne_bytes());
+        bytes.extend_from_slice(&(name.len() as u32).to_ne_bytes());
+        bytes.extend_from_slice(&name);
+
+        assert!(!handle.feed(&bytes[..8]));
+        assert_eq!(handle.buffered(), 8);
+        assert!(names.borrow().is_empty());
+        assert!(handle.feed(&bytes[8..]));
+        assert_eq!(handle.buffered(), 0);
+        assert_eq!(*names.borrow(), vec![file.to_vec()]);
+        drop(handle);
+    });
+}

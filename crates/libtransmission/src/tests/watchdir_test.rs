@@ -244,6 +244,15 @@ impl Drop for EvBaseOwner {
         unsafe { event_base_free(self.0) };
     }
 }
+// RW-31c W1 (B94): accessors for tests/rw31c_watchdir.rs, which builds a native watchdir on this fixture's base and timer maker
+impl WatchDirTest {
+    pub fn ev_base_for_test(&self) -> *mut event_base {
+        self.ev_base_.as_ref().unwrap().get()
+    }
+    pub fn timer_maker_for_test(&mut self) -> &mut dyn TimerMaker {
+        self.timer_maker_.as_deref_mut().unwrap()
+    }
+}
 // [deviation: watchdir_test.005]
 impl WithParam<WatchMode> for WatchDirTest {
     fn GetParam(&self) -> &WatchMode {
