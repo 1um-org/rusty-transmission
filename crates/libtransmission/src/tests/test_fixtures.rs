@@ -828,23 +828,24 @@ impl SessionTest {
 //|         {
         if state != SessionTest__ZeroTorrentState::NoFiles {
 //|             auto const* const metainfo = tr_ctorGetMetainfo(ctor);
-            // SAFETY: `ctor` is live until tr_ctorFree() below.
-            let metainfo: *const tr_torrent_metainfo = tr_ctorGetMetainfo(unsafe { &*ctor });
+            let metainfo_ptr: *const tr_torrent_metainfo = tr_ctorGetMetainfo(&ctor);
+            // SHIM-B16: upstream dereferences this pointer; null is fatal here before any use.
+            assert!(!metainfo_ptr.is_null(), "zeroTorrentInit: ctor has no metainfo");
+            // [deviation: test_fixtures.016]
+            let metainfo: &tr_torrent_metainfo = ctor.metainfo();
+            assert!(std::ptr::eq(metainfo_ptr, metainfo));
 //|             for (tr_file_index_t i = 0, n = metainfo->file_count(); i < n; ++i)
 //|             {
             {
                 let mut i: tr_file_index_t = 0;
-                // SAFETY: `metainfo` points into the live `ctor`.
-                let n: tr_file_index_t = unsafe { (*metainfo).file_count() };
+                let n: tr_file_index_t = metainfo.file_count();
                 while i < n {
 //|                 auto const base = state == ZeroTorrentState::Partial && tr_sessionIsIncompleteDirEnabled(session_) ?
 //|                     tr_sessionGetIncompleteDir(session_) :
 //|                     tr_sessionGetDownloadDir(session_);
-                    // SAFETY: session_ is the live session created in SetUp().
-                    let base: *const c_char = if state == SessionTest__ZeroTorrentState::Partial && tr_sessionIsIncompleteDirEnabled(unsafe { &*self.session_ }) { unsafe { tr_sessionGetIncompleteDir(unsafe { &*self.session_ }) } } else { unsafe { tr_sessionGetDownloadDir(unsafe { &*self.session_ }) } };
+                    let base: *const c_char = if state == SessionTest__ZeroTorrentState::Partial && tr_sessionIsIncompleteDirEnabled(self.session()) { tr_sessionGetIncompleteDir(self.session()) } else { tr_sessionGetDownloadDir(self.session()) };
 //|                 auto const& subpath = metainfo->file_subpath(i);
-                    // SAFETY: `metainfo` points into the live `ctor`.
-                    let subpath: &Vec<u8> = unsafe { (*metainfo).file_subpath(i) };
+                    let subpath: &Vec<u8> = metainfo.file_subpath(i);
 //|                 auto const partial = state == ZeroTorrentState::Partial && i == 0;
                     let partial: bool = state == SessionTest__ZeroTorrentState::Partial && i == 0;
 //|                 auto const suffix = std::string_view{ partial ? ".part" : "" };
@@ -864,16 +865,14 @@ impl SessionTest {
                     // SHIM-B17: a failed fixture open is reported here, not as a later misleading failure.
                     assert!(fd >= 0, "fixture: cannot create file");
 //|                 auto const file_size = metainfo->file_size(i);
-                    // SAFETY: `metainfo` points into the live `ctor`.
-                    let file_size: u64 = unsafe { (*metainfo).file_size(i) };
+                    let file_size: u64 = metainfo.file_size(i);
 //|                 for (uint64_t j = 0; j < file_size; ++j)
 //|                 {
                     {
                         let mut j: u64 = 0;
                         while j < file_size {
 //|                     auto const ch = partial && j < metainfo->piece_size() ? '\1' : '\0';
-                            // SAFETY: `metainfo` points into the live `ctor`.
-                            let ch: u8 = if partial && j < (unsafe { (*metainfo).piece_size() } as u64) { 1 } else { 0 };
+                            let ch: u8 = if partial && j < (metainfo.piece_size() as u64) { 1 } else { 0 };
 //|                     tr_sys_file_write(fd, &ch, 1, nullptr);
                             assert!(tr_sys_file_write(fd, &[ch], None, None), "fixture: cannot write file");
 //|                 }
@@ -919,8 +918,7 @@ impl SessionTest {
 //|         auto ctor = tr_ctorNew(session_);
         let mut ctor = tr_ctorNew(self.session());
 //|         ctor->set_metainfo_from_magnet_link(V1Hash);
-        // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
-        unsafe { (*ctor).set_metainfo_from_magnet_link(V1Hash, None); }
+        ctor.set_metainfo_from_magnet_link(V1Hash, None);
 //|         tr_ctorSetPaused(ctor, TR_FORCE, true);
         tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
 //|
@@ -946,8 +944,7 @@ impl SessionTest {
 //|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', filename };
         let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', filename));
 //|         EXPECT_TRUE(ctor->set_metainfo_from_file(path));
-        // SAFETY: `ctor` was just returned by tr_ctorNew() and is not freed until tr_ctorFree() below.
-        let uv = unsafe { (*ctor).set_metainfo_from_file(path.operator_string_view(), None) };
+        let uv = ctor.set_metainfo_from_file(path.operator_string_view(), None);
         EXPECT_TRUE!(uv);
 //|
 //|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);
@@ -1017,7 +1014,7 @@ impl SessionTest {
     }
 }
 // RW-29: the safe form of settings() (lazy, the same variant every time). Derived fixtures write keys through it
-// before SessionTest::SetUp (IncompleteDirTest pattern) with no unsafe.
+// before SessionTest::SetUp (IncompleteDirTest pattern) without a raw pointer.
 impl SessionTest {
     fn settings_slot(slot: &mut Option<Box<tr_variant>>) -> &mut tr_variant {
         slot.get_or_insert_with(|| Box::new(tr_variant::make_map(10)))
