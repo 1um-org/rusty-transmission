@@ -193,6 +193,10 @@ mod tests {
     }
 }
 
+#[cfg(test)]
+#[path = "random_libtests.rs"]
+mod libtests;
+
 // [deviation: shim.random.001]
 /// std::shuffle (libstdc++ __shuffle) over a tr_urbg<size_t>: element i (from 1) swaps with a uniform draw d in [0, i].
 pub fn shuffle<T>(slice: &mut [T], urbg: &mut crate::crypto_utils::tr_urbg<usize>) {
