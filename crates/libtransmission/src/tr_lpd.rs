@@ -1092,6 +1092,11 @@ impl tr_lpd_impl {
 //|
 //|     void announceUpkeep()
 //|     {
+// [deviation: tr_lpd.206] the TorrentComparator of announceUpkeep as one sort on the key (activity, announce_after)
+pub(crate) fn sort_torrents_for_announce(torrents: &mut [tr_lpd__Mediator__TorrentInfo]) {
+    torrents.sort_unstable_by_key(|t| (t.activity, t.announce_after));
+}
+
 impl tr_lpd_impl {
     fn announceUpkeep(&mut self) {
 //|         if (!mediator_.allowsLPD())
@@ -1145,7 +1150,7 @@ impl tr_lpd_impl {
 //|         };
 //|         std::sort(std::begin(torrents), std::end(torrents), TorrentComparator);
         // [deviation: tr_lpd.206] the comparator is the key (activity, announce_after): the same strict weak order
-        torrents.sort_unstable_by_key(|t| (t.activity, t.announce_after));
+        sort_torrents_for_announce(&mut torrents);
 //|
 //|         auto const next_announce_after = now + TorrentAnnounceIntervalSec;
         let next_announce_after = now + Self::TorrentAnnounceIntervalSec;

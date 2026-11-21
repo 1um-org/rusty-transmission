@@ -1,4 +1,4 @@
-// RS-12 (B94, D-10010..D-10019) tests for the dht/udp/lpd/ip_cache leftovers. Not translated from upstream; no line format, no ledger row.
+// RS-12 (B94, D-10010..D-10017) tests for the dht/udp/lpd/ip_cache leftovers. Not translated from upstream; no line format, no ledger row.
 use crate::ip_cache::global_source_ip_helpers::get_source_address;
 use crate::net::*;
 use crate::tr_dht::*;
@@ -69,7 +69,7 @@ fn rs12_lpd_sort_key_matches_the_c_comparator() {
             std::cmp::Ordering::Equal
         }
     });
-    v.sort_unstable_by_key(|t| (t.activity, t.announce_after));
+    sort_torrents_for_announce(&mut v);
     let keys = |x: &Vec<tr_lpd__Mediator__TorrentInfo>| {
         x.iter()
             .map(|t| (t.activity.0 as i64, t.announce_after))
