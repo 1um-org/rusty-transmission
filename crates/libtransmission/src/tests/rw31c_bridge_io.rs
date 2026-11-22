@@ -1,6 +1,7 @@
 // RW-31c W3 (B94, COORD 94) tests for the io source kind of the libevent/mio bridge (timer_ev.rs IoWatch). New code only:
 // the io source does not exist on the libevent code. Not translated from upstream; no line format, no ledger row.
 // See docs/audit/batches/B94/RW-31c-design.md sec. 3.1, 3.3.6 and 3.4.
+use crate::ev_loop::evcompat::*;
 use crate::timer_ev::{FdWatch, IoWatch, IO_READ, IO_WRITE};
 use crate::utils_ev::evhelpers;
 use std::io::Write;
@@ -9,7 +10,6 @@ use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
-use tr_libevent_sys::*;
 
 fn scaled(d: Duration) -> Duration {
     let k = std::env::var("TR_TEST_DEADLINE_SCALE")

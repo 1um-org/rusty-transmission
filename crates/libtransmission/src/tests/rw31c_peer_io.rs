@@ -4,6 +4,7 @@
 // Every io here has no parent bandwidth, so the session's bandwidth pulse never re-arms it: each arming is the test's own.
 use super::test_fixtures::*;
 use crate::error::tr_error;
+use crate::ev_loop::evcompat::{EV_READ, EV_WRITE};
 use crate::net::*;
 use crate::peer_io::*;
 use crate::peer_socket::*;
@@ -20,7 +21,6 @@ use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
-use tr_libevent_sys::{EV_READ, EV_WRITE};
 
 // HK-22: ASan runs scale the wait-for deadlines (never the quiet periods or asserted values)
 fn scaled(d: Duration) -> Duration {

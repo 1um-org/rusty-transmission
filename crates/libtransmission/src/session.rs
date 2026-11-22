@@ -1612,7 +1612,7 @@ impl tr_session {
 //|     [[nodiscard]] auto* event_base() noexcept
 //|     {
 impl tr_session {
-    pub fn event_base(&mut self) -> *mut tr_libevent_sys::event_base {
+    pub fn event_base(&mut self) -> *mut crate::ev_loop::evcompat::event_base {
 //|         return session_thread_->event_base();
         self.session_thread_.as_deref_mut().unwrap().event_base()
 //|     }
@@ -3417,7 +3417,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/event.h>
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 //|
 //| #include <fmt/format.h> // fmt::ptr
 // [no-equivalent: replaced library fmt]
@@ -4161,7 +4161,7 @@ impl tr_session__BoundSocket {
     /// # Safety
     /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
     // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-    pub unsafe fn new(evbase: *mut tr_libevent_sys::event_base, addr: &tr_address, port: tr_port, cb: tr_session__BoundSocket__IncomingCallback, cb_data: *mut c_void) -> Box<Self> {
+    pub unsafe fn new(evbase: *mut crate::ev_loop::evcompat::event_base, addr: &tr_address, port: tr_port, cb: tr_session__BoundSocket__IncomingCallback, cb_data: *mut c_void) -> Box<Self> {
         let mut this = Box::new(tr_session__BoundSocket {
             cb_: cb,
             cb_data_: cb_data,

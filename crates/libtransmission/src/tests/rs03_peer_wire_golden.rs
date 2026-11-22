@@ -3,6 +3,7 @@
 // rw13a/rw13b/bug04/bug38 tests of peer_msgs_test.rs, which run before and after as well.
 use super::test_fixtures::*;
 use crate::bandwidth::*;
+use crate::ev_loop::evcompat::{EV_READ, EV_WRITE};
 use crate::net::*;
 use crate::peer_io::*;
 use crate::peer_mse::*;
@@ -16,7 +17,6 @@ use crate::*;
 use std::ffi::c_void;
 use std::sync::mpsc;
 use std::sync::Mutex;
-use tr_libevent_sys::{EV_READ, EV_WRITE};
 
 fn byps(n: u64) -> tr_bandwidth__Speed {
     tr_bandwidth__Speed::new__2(n, SpeedUnits::Byps)

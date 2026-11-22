@@ -1,6 +1,6 @@
 use crate::*;
 use std::ffi::{c_int, c_short, c_void};
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 use crate::shim::sys::evutil_socket_t;
 //@ upstream: libtransmission/session-thread.h
 //| // This file Copyright © Mnemosyne LLC.
@@ -179,7 +179,7 @@ use libc;
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/event.h>
-use tr_libevent_sys::*;
+use crate::ev_loop::{ActiveEvent, EvLoop};
 //| #include <event2/thread.h>
 // [no-equivalent: already imported]
 //|
@@ -201,212 +201,122 @@ use crate::utils_ev::*;
 // [no-equivalent: anonymous namespace; items are private]
 //| namespace tr_evthread_init_helpers
 //| {
-mod tr_evthread_init_helpers {
-    use super::*;
+// [no-equivalent: libevent threading; the Rust loop needs no lock callbacks (RW-31f S2, design r4 sec. 1.1); the lock,
+// condition and id callbacks below and their table have no Rust items]
+// [deviation: session_thread.003] RW-31f S2: cond_wait went with the evthread callbacks; the row is withdrawn in S5
 //| void* lock_alloc(unsigned /*locktype*/)
 //| {
-pub extern "C" fn lock_alloc(_locktype: u32) -> *mut c_void {
 //|     return new std::recursive_mutex{};
-    Box::into_raw(Box::new(shim::RecursiveMutex::new())) as *mut c_void
 //| }
-}
 //|
 //| void lock_free(void* vlock, unsigned /*locktype*/)
 //| {
-// SAFETY: vlock is the RecursiveMutex that lock_alloc returned, freed once by libevent.
-pub unsafe extern "C" fn lock_free(vlock: *mut c_void, _locktype: u32) {
 //|     delete static_cast<std::recursive_mutex*>(vlock);
-    drop(Box::from_raw(vlock as *mut shim::RecursiveMutex));
 //| }
-}
 //|
 //| int lock_lock(unsigned mode, void* vlock)
 //| {
-// SAFETY: vlock is a live RecursiveMutex from lock_alloc, as libevent passes it.
-pub unsafe extern "C" fn lock_lock(mode: u32, vlock: *mut c_void) -> c_int {
 //|     auto* lock = static_cast<std::recursive_mutex*>(vlock);
-    let lock = vlock as *mut shim::RecursiveMutex;
 //|     if ((mode & EVTHREAD_TRY) != 0U)
 //|     {
-    if (mode & EVTHREAD_TRY as u32) != 0 {
 //|         auto const success = lock->try_lock();
-        let success = (*lock).try_lock_raw();
 //|         return success ? 0 : -1;
-        return if success { 0 } else { -1 };
 //|     }
-    }
 //|     lock->lock();
-    (*lock).lock_raw();
 //|     return 0;
-    return 0;
 //| }
-}
 //|
 //| int lock_unlock(unsigned /*mode*/, void* vlock)
 //| {
-// SAFETY: vlock is a live RecursiveMutex that the calling thread holds, as libevent guarantees.
-pub unsafe extern "C" fn lock_unlock(_mode: u32, vlock: *mut c_void) -> c_int {
 //|     static_cast<std::recursive_mutex*>(vlock)->unlock();
-    (*(vlock as *mut shim::RecursiveMutex)).unlock_raw();
 //|     return 0;
-    return 0;
 //| }
-}
 //|
 //| void* cond_alloc(unsigned /*condflags*/)
 //| {
-pub extern "C" fn cond_alloc(_condflags: u32) -> *mut c_void {
 //|     return new std::condition_variable_any();
-    Box::into_raw(Box::new(shim::CondvarAny::new())) as *mut c_void
 //| }
-}
 //|
 //| void cond_free(void* vcond)
 //| {
-// SAFETY: vcond is the condition variable that cond_alloc returned, freed once by libevent.
-pub unsafe extern "C" fn cond_free(vcond: *mut c_void) {
 //|     delete static_cast<std::condition_variable_any*>(vcond);
-    drop(Box::from_raw(vcond as *mut shim::CondvarAny));
 //| }
-}
 //|
 //| int cond_signal(void* vcond, int broadcast)
 //| {
-// SAFETY: vcond is a live condition variable from cond_alloc, as libevent passes it.
-pub unsafe extern "C" fn cond_signal(vcond: *mut c_void, broadcast: c_int) -> c_int {
 //|     auto* cond = static_cast<std::condition_variable_any*>(vcond);
-    let cond = &*(vcond as *const shim::CondvarAny);
 //|     if (broadcast != 0)
 //|     {
-    if broadcast != 0 {
 //|         cond->notify_all();
-        cond.notify_all();
 //|     }
-    }
 //|     else
 //|     {
-    else {
 //|         cond->notify_one();
-        cond.notify_one();
 //|     }
-    }
 //|     return 0;
-    return 0;
 //| }
-}
 //|
 //| int cond_wait(void* vcond, void* vlock, struct timeval const* tv)
 //| {
-// SAFETY: vcond and vlock are live objects from cond_alloc and lock_alloc, as libevent passes them.
-pub unsafe extern "C" fn cond_wait(vcond: *mut c_void, vlock: *mut c_void, tv: *const tr_libevent_sys::timeval) -> c_int {
 //|     auto* cond = static_cast<std::condition_variable_any*>(vcond);
-    let cond = &*(vcond as *const shim::CondvarAny);
 //|     auto* lock = static_cast<std::recursive_mutex*>(vlock);
-    let lock = &*(vlock as *const shim::RecursiveMutex);
 //|     if (tv == nullptr)
 //|     {
-    if tv.is_null() {
 //|         cond->wait(*lock);
-        cond.wait_any(lock);
 //|         return 0;
-        return 0;
 //|     }
-    }
 //|
 //|     auto const duration = std::chrono::seconds(tv->tv_sec) + std::chrono::microseconds(tv->tv_usec);
-    let duration = microseconds::from(seconds((*tv).tv_sec)) + microseconds((*tv).tv_usec);
 //|     auto const success = cond->wait_for(*lock, duration);
-    // [deviation: session_thread.003]
-    let success = cond.wait_any_for(lock, duration);
 //|     return success == std::cv_status::timeout ? 1 : 0;
-    return if success { 0 } else { 1 };
 //| }
-}
 //|
 //| #if defined(_WIN32) && defined(__clang_analyzer__)
-// [no-equivalent-block: out-of-scope platform]
 //| // See https://github.com/llvm/llvm-project/issues/98823
 //| #define WORKAROUND_CLANG_TIDY_GH98823
 //| #endif
-// [no-equivalent: preprocessor directive]
 //|
 //| unsigned long thread_current_id()
 //| {
-pub extern "C" fn thread_current_id() -> u64 {
 //| #ifndef WORKAROUND_CLANG_TIDY_GH98823
-// [no-equivalent: preprocessor directive]
 //|     thread_local auto const hashed = std::hash<std::thread::id>()(std::this_thread::get_id());
-    // [gap: std::hash<std::thread::id>; DefaultHasher stands in]
-    thread_local! {
-        static hashed: u64 = {
-            use std::hash::{Hash, Hasher};
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            std::thread::current().id().hash(&mut h);
-            h.finish()
-        };
-    }
 //|     return hashed;
-    return hashed.with(|h| *h);
 //| #else
-// [no-equivalent-block: inactive configuration (WORKAROUND_CLANG_TIDY_GH98823)]
 //|     return 0;
 //| #endif
-// [no-equivalent: preprocessor directive]
 //| }
-}
 //|
 //| void init_evthreads_once()
 //| {
-pub fn init_evthreads_once() {
 //|     evthread_lock_callbacks constexpr LockCbs{
 //|         EVTHREAD_LOCK_API_VERSION, EVTHREAD_LOCKTYPE_RECURSIVE, lock_alloc, lock_free, lock_lock, lock_unlock
 //|     };
-    let LockCbs = evthread_lock_callbacks {
-        lock_api_version: EVTHREAD_LOCK_API_VERSION as c_int,
-        supported_locktypes: EVTHREAD_LOCKTYPE_RECURSIVE as u32,
-        alloc: Some(lock_alloc),
-        free: Some(lock_free),
-        lock: Some(lock_lock),
-        unlock: Some(lock_unlock),
-    };
 //|     evthread_set_lock_callbacks(&LockCbs);
-    // SAFETY: LockCbs is a live callback table; libevent copies it during this call.
-    unsafe { evthread_set_lock_callbacks(&LockCbs) };
 //|
 //|     evthread_condition_callbacks constexpr CondCbs{ EVTHREAD_CONDITION_API_VERSION,
 //|                                                     cond_alloc,
 //|                                                     cond_free,
 //|                                                     cond_signal,
 //|                                                     cond_wait };
-    let CondCbs = evthread_condition_callbacks {
-        condition_api_version: EVTHREAD_CONDITION_API_VERSION as c_int,
-        alloc_condition: Some(cond_alloc),
-        free_condition: Some(cond_free),
-        signal_condition: Some(cond_signal),
-        wait_condition: Some(cond_wait),
-    };
 //|     evthread_set_condition_callbacks(&CondCbs);
-    // SAFETY: CondCbs is a live callback table; libevent copies it during this call.
-    unsafe { evthread_set_condition_callbacks(&CondCbs) };
 //|
 //|     evthread_set_id_callback(thread_current_id);
-    // SAFETY: thread_current_id is a valid extern "C" callback with no preconditions.
-    unsafe { evthread_set_id_callback(Some(thread_current_id)) };
 //| }
-}
 //|
 //| } // namespace tr_evthread_init_helpers
-}
 //|
 //| auto make_event_base()
 //| {
-fn make_event_base() -> evhelpers::evbase_unique_ptr {
+fn make_event_base() -> EvLoop {
 //|     tr_session_thread::tr_evthread_init();
     <dyn tr_session_thread>::tr_evthread_init();
 //|
 //|     return libtransmission::evhelpers::evbase_unique_ptr{ event_base_new() };
-    // SAFETY: event_base_new takes no pointers and is called once per session thread; the new base is owned by nothing else, so the handle may take it over (EvOwned contract).
-    unsafe { evhelpers::evbase_unique_ptr::new(event_base_new()) }
+    // RW-31f S2 (design r4 sec. 2.6; addendum K9 rule): the owner of a native base of the Rust loop. It fails only when
+    // the epoll instance or the waker's eventfd cannot be created (descriptor or memory exhaustion). libevent's
+    // event_base_new returns NULL then and the port passed the null base on, so the session ran without a loop (every
+    // later event_new and event_active on it failed); here the session constructor panics with this message instead.
+    EvLoop::new().expect("tr_session_thread: the event loop could not be created (epoll or eventfd)")
 //| }
 }
 //|
@@ -423,9 +333,9 @@ impl dyn tr_session_thread {
 // [no-equivalent: using-directive]
 //|
 //|     static auto evthread_flag = std::once_flag{};
-        static evthread_flag: std::sync::Once = std::sync::Once::new();
 //|     std::call_once(evthread_flag, init_evthreads_once);
-        evthread_flag.call_once(tr_evthread_init_helpers::init_evthreads_once);
+        // [no-equivalent: libevent threading; RW-31f S2 keeps tr_evthread_init as a no-op entry for its callers (the Rust
+        // loop needs no lock callbacks)]
 //| }
     }
 }
@@ -440,7 +350,7 @@ impl tr_session_thread_impl {
     pub fn new() -> Box<Self> {
         // [deviation: session_thread.012]
         let mut this = Box::new(Self {
-            work_queue_event_: evhelpers::event_unique_ptr::default(),
+            work_queue_event_: None,
             evbase_: make_event_base(),
             thread_: None,
             shared_: std::sync::Arc::new(tr_session_thread_impl__Shared {
@@ -456,15 +366,18 @@ impl tr_session_thread_impl {
 //|         auto lock = std::unique_lock(is_looping_mutex_);
         let mut lock = shared.is_looping_mutex_.lock();
 //|
-        // SAFETY: evbase_ is the live event base; the callback argument is the Shared state, which the Arc kept in this object (dropped after the event) keeps alive for as long as the event can fire.
-        this.work_queue_event_ = unsafe { evhelpers::event_unique_ptr::new(
-            event_new(
-                this.evbase_.get(),
-                -1,
-                0,
-                Some(tr_session_thread_impl::on_work_available_static),
-                std::sync::Arc::as_ptr(&shared) as *mut c_void,
-            )) };
+        // RW-31f S2 (design r4 sec. 2.6): the work event (upstream's field initialiser `event_new(evbase_.get(), -1, 0,
+        // on_work_available_static, this)`) is an ActiveEvent of the loop; its closure holds a Weak of the shared state,
+        // so `Arc::get_mut` in the destructor holds once the event is freed
+        let weak = std::sync::Arc::downgrade(&shared);
+        this.work_queue_event_ = ActiveEvent::new(
+            &this.evbase_,
+            Box::new(move || {
+                if let Some(shared) = weak.upgrade() {
+                    tr_session_thread_impl::on_work_available(&shared);
+                }
+            }),
+        );
 //|         thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_base());
         let evbase = this.event_base();
         // [deviation: session_thread.004]
@@ -509,15 +422,14 @@ impl Drop for tr_session_thread_impl {
 //|         is_shutting_down_ = true;
         self.shared_.is_shutting_down_.store(true, Ordering::SeqCst);
 //|         event_base_loopexit(event_base(), nullptr);
-        // [deviation: session_thread.005]
-        // SAFETY: the event base is live until this destructor ends.
-        unsafe { event_base_loopexit(self.event_base(), std::ptr::null()) };
+        // [deviation: session_thread.005] RW-31f S2: loopexit is a safe method of the loop owner (an immediate Exit
+        // activation, design r4 sec. 2.2); the row is reworded in S5
+        self.evbase_.loopexit();
 //|
 //|         // Wait on the second event loop. This is the shutdown loop that exits
 //|         // as soon as there are no events. This step is to give pending tasks
 //|         // a chance to finish.
 //|         auto lock = std::unique_lock(is_looping_mutex_);
-        let evb = self.event_base();
         let shared = std::sync::Arc::clone(&self.shared_);
         let mut lock = shared.is_looping_mutex_.lock();
 //|         is_looping_cv_.wait_for(lock, Deadline, [this]() { return !is_looping_; });
@@ -526,13 +438,16 @@ impl Drop for tr_session_thread_impl {
         // Upstream keeps the lock to the end of the destructor, so the session thread's final toggle_looping blocks on it while thread_.join() waits (BUG-84); release it before the second loopexit and the join.
         drop(lock);
 //|         event_base_loopexit(event_base(), nullptr);
-        // SAFETY: the event base is live until this destructor ends.
-        unsafe { event_base_loopexit(evb, std::ptr::null()) };
+        self.evbase_.loopexit();
 //|         thread_.join();
         self.thread_.take().unwrap().join().unwrap();
 //|     }
+        // RW-31f S2 (design r4 sec. 2.7, PD-7 drop point 3): after the join, free the work event (its closure holds a Weak
+        // of the shared state; the registry removal of S4c goes before it), then drain. Leftovers are dropped here, never
+        // run, as libevent never runs an event of a loop that has ended.
+        self.work_queue_event_ = None;
         // [deviation: session_thread.012]
-        // work_queue_ is a field upstream, destroyed before the event and the event base; it lives in the shared state here, so drop what is left in it now (the session thread has been joined, so this is the only Arc).
+        // work_queue_ is a field upstream, destroyed before the event and the event base; it lives in the shared state here, so drop what is left in it now (the session thread has been joined and the work event freed, so this is the only Arc and no Weak is left).
         drop(shared);
         debug_assert!(std::sync::Arc::get_mut(&mut self.shared_).is_some());
         if let Some(shared) = std::sync::Arc::get_mut(&mut self.shared_) {
@@ -546,7 +461,7 @@ impl Drop for tr_session_thread_impl {
 impl tr_session_thread_impl {
     pub fn event_base(&mut self) -> *mut event_base {
 //|         return evbase_.get();
-        self.evbase_.get()
+        self.evbase_.base()
 //|     }
     }
 }
@@ -573,8 +488,11 @@ impl tr_session_thread_impl {
         self.shared_.work_queue_.lock().unwrap_or_else(|e| e.into_inner()).push_back(func);
 //|
 //|         event_active(work_queue_event_.get(), 0, {});
-        // SAFETY: work_queue_event_ is a live event owned by this object.
-        unsafe { event_active(self.work_queue_event_.get(), 0, 0) };
+        // RW-31f S2: the work event's activate (coalesced while active, event.c:2939-2942; a call from another thread wakes
+        // the loop); None only when the loop could not take the event, as an event_new that returned NULL
+        if let Some(ev) = &self.work_queue_event_ {
+            ev.activate();
+        }
 //|     }
     }
 }
@@ -612,7 +530,7 @@ pub type tr_session_thread_impl__work_queue_t = std::collections::VecDeque<tr_se
 //|     void session_thread_func(struct event_base* evbase)
 //|     {
 impl tr_session_thread_impl {
-    fn session_thread_func(this: &tr_session_thread_impl__Shared, evbase: *mut event_base) {
+    fn session_thread_func(this: &std::sync::Arc<tr_session_thread_impl__Shared>, evbase: *mut event_base) {
 //| #ifndef _WIN32
 // [no-equivalent: preprocessor directive]
 //|         /* Don't exit when writing on a broken socket */
@@ -627,10 +545,8 @@ impl tr_session_thread_impl {
 //|         constexpr auto ToggleLooping = [](evutil_socket_t, short /*evtype*/, void* vself)
 //|         {
         // [deviation: session_thread.012]
-        // SAFETY: vself is the Shared state that session_thread_func passes to event_base_once; the caller's Arc keeps it alive for the whole thread function, which runs the loops that fire this event.
-        unsafe extern "C" fn ToggleLooping(_: evutil_socket_t, _: c_short, vself: *mut c_void) {
-            toggle_looping(&*(vself as *const tr_session_thread_impl__Shared));
-        }
+        // RW-31f S2: the C callback ToggleLooping(fd, evtype, vself) is the Rust fn toggle_looping(&Shared); the once
+        // event below runs it through a closure that holds an Arc of the shared state
         fn toggle_looping(self__: &tr_session_thread_impl__Shared) {
 //|             auto* const self = static_cast<tr_session_thread_impl*>(vself);
 //|             self->is_looping_mutex_.lock();
@@ -646,8 +562,10 @@ impl tr_session_thread_impl {
         }
 //|
 //|         event_base_once(evbase, -1, EV_TIMEOUT, ToggleLooping, this, nullptr);
-        // SAFETY: evbase is the live event base of this thread; this outlives the callback as in upstream.
-        unsafe { event_base_once(evbase, -1, EV_TIMEOUT as c_short, Some(ToggleLooping), this as *const tr_session_thread_impl__Shared as *mut c_void, std::ptr::null()) };
+        // RW-31f S2 (design r4 sec. 2.6): the NULL-tv once is an immediate activation (event.c:2076-2081, 2096); the
+        // closure's Arc clone is dropped when it runs, in the first pass of the loop below
+        let me = std::sync::Arc::clone(this);
+        crate::ev_loop::once_now(evbase, Box::new(move || toggle_looping(&me)));
 //|
 //|         // Start the first event loop. This is the steady-state loop that runs
 //|         // continuously until `this` is destroyed. See: ~tr_session_thread_impl()
@@ -655,7 +573,7 @@ impl tr_session_thread_impl {
         let shutting_down = this.is_shutting_down_.load(Ordering::SeqCst);
         TR_ASSERT!(!shutting_down);
 //|         event_base_loop(evbase, EVLOOP_NO_EXIT_ON_EMPTY);
-        // SAFETY: evbase is the live event base of this thread.
+        // SAFETY: loop-thread contract of event_base_loop (ev_loop.rs, design r4 sec. 2.1, H1 (b)): this is the session thread, spawned by this object for this base only; no other thread runs the base (`session_thread_func` is private and called once, from the constructor's spawn). Every callback on the session base may run here: the session timers capture raw pointers (`this: *mut tr_session` and the owners' `this` pointers), which they use under tr_session's own session-thread contract; the work event holds a `Weak` of the shared state; watch closures are `Send` (`FdWatch`/`IoWatch` bound). Timer closures registered by safe code with thread-bound captures (`rc::Weak` in ip_cache.rs and rpc_server.rs, `shim::WeakPtr` in peer_io.rs and peer_msgs.rs; listed in docs/audit/batches/C100/S2-record.md) are BUG-95 (D-10604; RES-1 of design r4 sec. 2.1): this block cannot vouch for them, and RW-31f does not widen them (they ran on this same thread under libevent).
         unsafe { event_base_loop(evbase, EVLOOP_NO_EXIT_ON_EMPTY as c_int) };
 //|
 //|         // Start the second event loop. This is the shutdown loop that exits as
@@ -665,7 +583,7 @@ impl tr_session_thread_impl {
         let shutting_down = this.is_shutting_down_.load(Ordering::SeqCst);
         TR_ASSERT!(shutting_down);
 //|         event_base_loop(evbase, 0);
-        // SAFETY: evbase is the live event base of this thread.
+        // SAFETY: loop-thread contract of event_base_loop (ev_loop.rs, design r4 sec. 2.1, H1 (b)): this is the session thread, spawned by this object for this base only; no other thread runs the base (`session_thread_func` is private and called once, from the constructor's spawn). The callbacks that may run here are the same as for the first loop above (same base, same thread).
         unsafe { event_base_loop(evbase, 0) };
 //|
 //|         ToggleLooping({}, {}, this);
@@ -676,14 +594,10 @@ impl tr_session_thread_impl {
 //|
 //|     static void on_work_available_static(evutil_socket_t /*fd*/, short /*flags*/, void* vself)
 //|     {
-impl tr_session_thread_impl {
-    // SAFETY: vself is the Shared state that was passed to event_new in the constructor; the Arc held by the tr_session_thread_impl keeps it alive while the event exists.
-    unsafe extern "C" fn on_work_available_static(_fd: evutil_socket_t, _flags: c_short, vself: *mut c_void) {
+// [no-equivalent: RW-31f S2: the static C trampoline has no Rust item; the work event's closure (constructor) calls
+// on_work_available through a Weak of the shared state]
 //|         static_cast<tr_session_thread_impl*>(vself)->on_work_available();
-        tr_session_thread_impl::on_work_available(&*(vself as *const tr_session_thread_impl__Shared));
 //|     }
-    }
-}
 //|     void on_work_available()
 //|     {
 impl tr_session_thread_impl {
@@ -765,8 +679,9 @@ impl tr_session_thread_impl__Shared {
 pub struct tr_session_thread_impl {
     // [deviation: session_thread.009]
     thread_: Option<std::thread::JoinHandle<()>>,
-    work_queue_event_: evhelpers::event_unique_ptr,
-    evbase_: evhelpers::evbase_unique_ptr,
+    // RW-31f S2: the work event (None only when the loop refused it) and the owner of the native base
+    work_queue_event_: Option<ActiveEvent>,
+    evbase_: EvLoop,
     // declared last so that it is dropped after the event and the event base
     shared_: std::sync::Arc<tr_session_thread_impl__Shared>,
 }

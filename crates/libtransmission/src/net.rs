@@ -1398,7 +1398,7 @@ use std::ffi::{c_char, c_void};
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/util.h>
-use tr_libevent_sys::*;
+// [no-equivalent: unused import of the libevent bindings; removed in RW-31f S2]
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]

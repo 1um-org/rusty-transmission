@@ -15,6 +15,7 @@
 // the host (R3): `ConnHost::handle_request` runs with the server released, and the connection is found again by id
 // afterwards. No unsafe.
 
+use crate::ev_loop::evcompat::event_base;
 use crate::rpc_http::*;
 use crate::shim::time::milliseconds;
 use crate::timer::Timer;
@@ -26,7 +27,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
-use tr_libevent_sys::event_base;
 
 /// A connection's key in the server's table; never reused while the server lives.
 pub(crate) type ConnId = u64;

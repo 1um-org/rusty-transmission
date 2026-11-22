@@ -59,11 +59,10 @@ pub type event_unique_ptr = EvOwned<event>;
 //|     void operator()(struct evhttp* evh) const noexcept;
 // [no-equivalent: declaration; definition in source section]
 //| };
-pub struct EvhttpDeleter;
+// [no-equivalent: no evhttp since RW-31d (rpc_conn.rs HttpServer); RW-31f S2 removed the libevent binding it named]
 //|
 //| using evhttp_unique_ptr = std::unique_ptr<struct evhttp, EvhttpDeleter>;
-// [deviation: utils_ev.003]
-pub type evhttp_unique_ptr = EvOwned<evhttp>;
+// [deviation: utils_ev.003] RW-31f S2: no evhttp since RW-31d (rpc_conn.rs HttpServer); no Rust item; the row is withdrawn in S5
 //|
 //| } // namespace libtransmission::evhelpers
 
@@ -79,11 +78,6 @@ impl EvFree for event_base {
 impl EvFree for event {
     fn free(this: &mut Self) {
         EventDeleter.operator_call(Some(this));
-    }
-}
-impl EvFree for evhttp {
-    fn free(this: &mut Self) {
-        EvhttpDeleter.operator_call(Some(this));
     }
 }
 
@@ -133,7 +127,9 @@ impl<T: EvFree> EvOwned<T> {
     }
     fn free_old(old: Option<NonNull<T>>) {
         if let Some(mut p) = old {
-            // SAFETY: p was owned by this handle and is a live libevent object; it is freed once, here.
+            // SAFETY: p was owned by this handle and is a live object of type T; it is freed once, here. RW-31f S2: T is an
+            // evcompat key type (`event_base`, `event`: zero-sized, alignment 1), so the `&mut` to the non-null pointer
+            // accesses no memory; the deleter only looks the key up in the loop registry.
             T::free(unsafe { p.as_mut() });
         }
     }
@@ -157,7 +153,7 @@ impl<T: EvFree> Drop for EvOwned<T> {
 //| // License text can be found in the licenses/ folder.
 //|
 //| #include <event2/event.h>
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 //| #include <event2/http.h>
 // [no-equivalent: already imported]
 //|
@@ -178,10 +174,9 @@ pub mod evhelpers__2 {
 //|     {
     if let Some(evbase) = evbase {
 //|         event_base_free(evbase);
-    // RW-31b: the timer bridge of this base frees its events and is forgotten before the base goes
-    crate::timer_ev::Bridge::release_base(evbase as *mut event_base);
-    // SAFETY: evbase is a live event_base owned by the guard that calls this deleter; libevent contract.
-    unsafe { event_base_free(evbase as *mut event_base) };
+    // RW-31f S2: evcompat's event_base_free removes the base from the loop registry (the bridge of the base has no
+    // events of its own to free any more) and frees its events outside the loop's lock
+    event_base_free(evbase as *mut event_base);
 //|     }
     }
 //| }
@@ -195,11 +190,9 @@ pub mod evhelpers__2 {
 //|     {
     if let Some(event) = event {
 //|         event_del(event);
-    // SAFETY: event is a live event owned by the guard that calls this deleter; libevent contract.
-    unsafe { event_del(event as *mut event) };
+    event_del(event as *mut event);
 //|         event_free(event);
-    // SAFETY: event is a live event owned by the guard that calls this deleter; libevent contract.
-    unsafe { event_free(event as *mut event) };
+    event_free(event as *mut event);
 //|     }
     }
 //| }
@@ -207,18 +200,12 @@ pub mod evhelpers__2 {
 //|
 //| void EvhttpDeleter::operator()(struct evhttp* evh) const noexcept
 //| {
-    impl EvhttpDeleter {
-    pub fn operator_call(&self, evh: Option<&mut evhttp>) {
+// [no-equivalent: no evhttp since RW-31d (rpc_conn.rs HttpServer); RW-31f S2 removed the libevent binding it named]
 //|     if (evh != nullptr)
 //|     {
-    if let Some(evh) = evh {
 //|         evhttp_free(evh);
-    // SAFETY: evh is a live evhttp owned by the guard that calls this deleter; libevent contract.
-    unsafe { evhttp_free(evh as *mut evhttp) };
 //|     }
-    }
 //| }
-    } }
 //|
 //| } // namespace libtransmission::evhelpers
 }

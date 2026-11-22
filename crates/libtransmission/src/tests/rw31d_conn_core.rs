@@ -4,6 +4,7 @@
 // line format, no ledger row. Each test names the rows of design 7.1 (B01-B21) and 7.2 (DV-*) it pins
 // (docs/audit/batches/C97/RW-31d-design.md r4).
 use super::rw31d_common::{parse_response, parse_responses, Response, RpcSession};
+use crate::ev_loop::evcompat::event_base;
 use crate::quark::*;
 use crate::rpc_conn::*;
 use crate::rpc_http::*;
@@ -17,7 +18,6 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
-use tr_libevent_sys::event_base;
 
 const WAIT: Duration = Duration::from_secs(10);
 

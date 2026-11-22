@@ -4,6 +4,7 @@
 // everything it captured) was freed from inside the call; now it is freed after the call returns.
 use super::test_fixtures::*;
 use super::timer_test::*;
+use crate::ev_loop::evcompat::event_base;
 use crate::shim::gtest::*;
 use crate::shim::time::*;
 use crate::timer::*;
@@ -11,7 +12,6 @@ use crate::timer_ev::*;
 use crate::{EXPECT_FALSE, EXPECT_TRUE, TEST_F};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use tr_libevent_sys::event_base;
 
 /// Records when it is dropped, relative to the closure run that owns it.
 struct DropGuard {

@@ -13,7 +13,7 @@ use crate::shim::time::*;
 //|
 //| #include <event2/event.h>
 // [no-equivalent: replaced library libevent]
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 //|
 //| #include <libtransmission/timer.h>
 use crate::timer::*;

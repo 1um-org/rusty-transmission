@@ -42,7 +42,7 @@ use std::collections::BTreeMap;
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/util.h>
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 use crate::shim::sys::evutil_socket_t;
 //|
 //| #include <libtransmission/transmission.h>

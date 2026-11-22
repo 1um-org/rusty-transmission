@@ -17,7 +17,7 @@ use crate::*;
 //|
 //| #include <ctime>
 // [no-equivalent: #include of C/C++ standard library]
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 use crate::timer_ev::FdWatch;
 use crate::timer::*;
 //| #include <memory>

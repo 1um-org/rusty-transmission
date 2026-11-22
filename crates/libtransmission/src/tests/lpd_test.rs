@@ -214,7 +214,7 @@ return tr_strupper(tr_sha1_to_string(&makeRandomHash()));
 }
 //|
 // the libevent base of the fixture's session (UNS-17a: one unsafe here instead of one per test)
-fn session_event_base(session: *mut tr_session) -> *mut tr_libevent_sys::event_base {
+fn session_event_base(session: *mut tr_session) -> *mut crate::ev_loop::evcompat::event_base {
     // SAFETY: session is the session opened by the fixture in SetUp, which stays alive until TearDown.
     unsafe { (*session).event_base() }
 }

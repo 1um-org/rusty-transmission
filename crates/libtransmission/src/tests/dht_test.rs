@@ -54,7 +54,7 @@ use std::ffi::{c_void};
 use tr_dht_sys::*;
 //|
 //| #include <event2/event.h>
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]

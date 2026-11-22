@@ -7,9 +7,9 @@
 // base (`LoopCore`: one mio Poll, one Waker, one `state` mutex with the scheduling state `LoopSched`, the per-fd
 // registration `fds`, one deadline heap with one arming sequence, one running slot), `EvLoop` (owner of a native base),
 // `ActiveEvent` (the Rust form of event_new + event_active) and `evcompat`. The bridge in timer_ev.rs forwards to the
-// bridge-facing API below (`arm_timer`, `watch_fd`, `add_io_watch`, ...) for a native base: EvTimer, FdWatch and the two
-// directions of an IoWatch are entries of the one `events` map and their callbacks run as turns of this loop. Libevent
-// bases keep the bridge's own machinery until S2 deletes it.
+// bridge-facing API below (`arm_timer`, `watch_fd`, `add_io_watch`, ...): EvTimer, FdWatch and the two directions of an
+// IoWatch are entries of the one `events` map and their callbacks run as turns of this loop. Since S2 every base is a
+// native base (the bridge's libevent machinery is deleted; design addendum S1/S2 sec. 1.6).
 //
 // Rules (design sec. 2.1-2.4), each written where it is implemented:
 // - one pass = [pre-poll activations (snapshot)] [fd callbacks, per fd newest-armed first] [due timers] [activations made
@@ -20,8 +20,9 @@
 //   `running` marker and the callback clone happen in ONE `state` section; the callback runs on the clone, no lock held;
 // - level re-arm (r4, H2): after the fan-out of EVERY ready fd of a batch, whether or not a callback of it ran, a MOD of
 //   the full union when a persistent event on the fd is still inserted (mio registers edge-triggered);
-// - no closure registered on a loop holds a strong handle of that loop; removed closures are dropped after `state` is
-//   released.
+// - a closure registered on a loop may hold a handle of that loop through a bridge watch or timer (timer_ev.rs `Bridge`
+//   holds `Arc<LoopCore>`; review S1-r2 P3); `event_base_free` / `EvLoop` drop breaks that cycle by taking the events
+//   out (`LoopCore::free`). Removed closures are dropped after `state` is released.
 use std::collections::{BTreeMap, BinaryHeap, HashMap, VecDeque};
 use std::cmp::Reverse;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1272,6 +1273,16 @@ impl EvLoop {
 impl Drop for EvLoop {
     fn drop(&mut self) {
         evcompat::event_base_free(self.base());
+    }
+}
+
+/// RW-31f S2 (design r4 sec. 2.6): `EvLoop::once_now` by base key, for the thread that runs a loop it does not own (the
+/// session thread gets the key, as upstream's session_thread_func gets the `event_base*`). -1 on an unknown or freed
+/// base; `f` is then dropped on the calling thread, never run.
+pub fn once_now(base: *mut evcompat::event_base, f: Box<dyn FnOnce() + Send>) -> i32 {
+    match loop_of(base as usize) {
+        Some(core) if core.push_activation(Activation::Once(f)) => 0,
+        _ => -1,
     }
 }
 

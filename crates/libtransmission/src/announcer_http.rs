@@ -33,7 +33,7 @@ use libc;
 //| #include <curl/curl.h>
 //|
 //| #include <event2/http.h> /* for HTTP_OK */
-use tr_libevent_sys::*;
+// [no-equivalent: unused import of the libevent bindings; removed in RW-31f S2]
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]

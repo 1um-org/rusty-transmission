@@ -30,7 +30,7 @@ use std::os::raw::{c_char, c_void};
 // [no-equivalent: #include of C++ standard library]
 //|
 //| #include <event2/event.h>
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 //|
 //| #include <libtransmission/crypto-utils.h> // tr_base64_decode()
 use crate::crypto_utils::*;

@@ -15,7 +15,7 @@ use std::ffi::{c_int, c_short, c_void};
 use std::os::fd::AsRawFd;
 use std::ptr::NonNull;
 use std::sync::atomic::Ordering;
-use tr_libevent_sys::*;
+use libtransmission::ev_loop::evcompat::*;
 
 // [deviation: daemon_posix.004] format string closes its parenthesis (BUG-52, A14-B15)
 fn set_system_error(error: &mut tr_error, code: i32, message: &[u8]) {

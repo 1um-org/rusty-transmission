@@ -1185,9 +1185,9 @@ mod bridge {
     use crate::timer::Timer;
     use crate::timer_ev::{EvTimerMaker, FdWatch, IoWatch, IO_READ, IO_WRITE};
 
-    // the bridge APIs take the tr-libevent-sys base type until S2: a native key, never dereferenced
-    fn lt(base: *mut event_base) -> *mut tr_libevent_sys::event_base {
-        base as *mut tr_libevent_sys::event_base
+    // RW-31f S2: the bridge APIs take the evcompat base type (identity; kept so the S1 test bodies stay unchanged)
+    fn lt(base: *mut event_base) -> *mut event_base {
+        base
     }
     fn loopexit_now(base: *mut event_base) -> i32 {
         // SAFETY: a null tv.

@@ -27,7 +27,7 @@ use std::ffi::{c_short, c_void};
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/event.h>
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::{event_base, EV_READ};
 use crate::timer_ev::FdWatch;
 //|
 //| #include <fmt/format.h>

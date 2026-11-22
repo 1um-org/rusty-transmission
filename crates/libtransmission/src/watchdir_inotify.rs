@@ -40,7 +40,7 @@ use crate::timer::*;
 // [deviation: watchdir_inotify.011] the bufferevent becomes an FdWatch on the base's mio bridge
 use crate::timer_ev::FdWatch;
 //| #include <event2/event.h>
-use tr_libevent_sys::event_base;
+use crate::ev_loop::evcompat::event_base;
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]

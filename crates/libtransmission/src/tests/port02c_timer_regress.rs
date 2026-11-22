@@ -8,6 +8,7 @@
 // no `//@ upstream:` marker). Timing bounds that depend on load are deadlines scaled with TR_TEST_DEADLINE_SCALE (k).
 // Case list, in/out reasons and findings: docs/audit/batches/P02/C84-P02c-timer-note.md.
 use super::test_fixtures::{test_deadline_scale, waitFor__3};
+use crate::ev_loop::evcompat::*;
 use crate::shim::time::*;
 use crate::timer::*;
 use crate::timer_ev::*;
@@ -22,7 +23,6 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tr_libevent_sys::*;
 
 #[path = "port02c_ev_adapter.rs"]
 mod adapter;

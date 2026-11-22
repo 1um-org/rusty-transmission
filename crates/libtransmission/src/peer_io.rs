@@ -33,7 +33,7 @@ use std::collections::VecDeque;
 // [no-equivalent: #include of C++ standard library]
 //|
 //| #include <event2/util.h> // for evutil_socket_t
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 //|
 //| #include "libtransmission/transmission.h"
 use crate::transmission::*;

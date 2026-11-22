@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::ffi::{c_char, c_int, c_short, c_void};
-use tr_libevent_sys::*;
+use libtransmission::ev_loop::evcompat::*;
 use libtransmission::shim::*;
 use libtransmission::shim;
 use libtransmission::transmission::*;

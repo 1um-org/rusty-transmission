@@ -49,7 +49,7 @@ use std::collections::VecDeque;
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/event.h>
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 use crate::utils_ev::*;
 use crate::utils_ev::evhelpers;
 //|

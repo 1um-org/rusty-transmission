@@ -1,6 +1,7 @@
 // RW-31c W2 (B94, COORD 94) golden tests for the session's peer listener (tr_session::BoundSocket).
 // Not translated from upstream; no line format, no ledger row. All tests are G: committed and green on the libevent
 // listener event first (D-697), they pass unmodified on the mio-bridge code; see docs/audit/batches/B94/RW-31c-design.md sec. 2.3.
+use crate::ev_loop::evcompat::*;
 use crate::log::*;
 use crate::net::*;
 use crate::quark::*;
@@ -14,7 +15,6 @@ use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tr_libevent_sys::*;
 
 const WAIT: Duration = Duration::from_secs(10);
 

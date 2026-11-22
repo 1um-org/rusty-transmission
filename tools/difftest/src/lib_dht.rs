@@ -3,6 +3,7 @@
 //! the nodes it pinged, in order, as "n=<count> [<ip:port>,...]".
 
 use crate::common::esc;
+use libtransmission::ev_loop::evcompat::*;
 use libtransmission::net::{tr_port, tr_socket_address};
 use libtransmission::peer_mgr::tr_pex;
 use libtransmission::shim::milliseconds;
@@ -15,7 +16,6 @@ use libtransmission::tr_macros::tr_sha1_digest_t;
 use libtransmission::transmission::tr_torrent_id_t;
 use std::cell::RefCell;
 use std::rc::Rc;
-use tr_libevent_sys::*;
 
 pub struct MockDht {
     pub pinged: Rc<RefCell<Vec<String>>>,
@@ -118,7 +118,7 @@ pub struct MockMediator {
     dht: MockDht,
 }
 impl MockMediator {
-    pub fn new(evb: *mut tr_libevent_sys::event_base, pinged: Rc<RefCell<Vec<String>>>) -> Self {
+    pub fn new(evb: *mut event_base, pinged: Rc<RefCell<Vec<String>>>) -> Self {
         Self {
             base: tr_dht__Mediator::new(),
             config_dir: Vec::new(),
@@ -161,8 +161,8 @@ pub fn run(content: &[u8], lineno: usize) -> String {
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(format!("{dir}/dht.bootstrap"), content).unwrap();
     let pinged = Rc::new(RefCell::new(Vec::new()));
-    // SAFETY: plain libevent calls on a base created and freed here.
-    let evb = unsafe { event_base_new() };
+    // RW-31f S2: a native base of the Rust loop, created and freed here (safe evcompat calls)
+    let evb = event_base_new();
     let mut mediator = MockMediator::new(evb, pinged.clone());
     mediator.config_dir = dir.clone().into_bytes();
     let n_lines = content.iter().filter(|&&c| c == b'\n').count() as u64 + 2;
@@ -179,13 +179,13 @@ pub fn run(content: &[u8], lineno: usize) -> String {
         let deadline = std::time::Instant::now()
             + std::time::Duration::from_millis((60 + n_lines * 12) * scale);
         while std::time::Instant::now() < deadline {
-            // SAFETY: evb is live.
+            // SAFETY: loop-thread contract of event_base_loop (design r4 sec. 2.1): evb was created on this thread above and is run only here; every callback on it (the DHT's timers and its mock mediator's watches, which capture Rc state) was registered on this thread and may run on it; no other thread runs or frees the base.
             unsafe { event_base_loop(evb, (EVLOOP_ONCE | EVLOOP_NONBLOCK) as i32) };
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
-    // SAFETY: evb is live and no timer outlives it.
-    unsafe { event_base_free(evb) };
+    // the DHT (and its timers) is dropped above, before the base
+    event_base_free(evb);
     let _ = std::fs::remove_dir_all(&dir);
     let p = pinged.borrow();
     let mut ret = format!("n={} [", p.len());

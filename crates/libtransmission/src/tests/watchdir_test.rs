@@ -34,7 +34,7 @@ use libc;
 //|
 //| #include <event2/event.h>
 // [no-equivalent: replaced library libevent]
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 //|
 //| #define LIBTRANSMISSION_WATCHDIR_MODULE
 // [no-equivalent: preprocessor directive]
@@ -217,7 +217,7 @@ impl WatchDirTest {
 //|
 //|         event_base_loopexit(ev_base_.get(), &tv);
         // SAFETY: ev_base_ is a live event_base owned by this fixture, as in upstream; libc::timeval and the bindgen timeval have the same layout.
-        unsafe { event_base_loopexit(self.ev_base_.as_ref().unwrap().get(), &tv as *const libc::timeval as *const tr_libevent_sys::timeval) };
+        unsafe { event_base_loopexit(self.ev_base_.as_ref().unwrap().get(), &tv as *const libc::timeval as *const crate::ev_loop::evcompat::timeval) };
 //|         event_base_dispatch(ev_base_.get());
         // SAFETY: as above.
         unsafe { event_base_dispatch(self.ev_base_.as_ref().unwrap().get()) };

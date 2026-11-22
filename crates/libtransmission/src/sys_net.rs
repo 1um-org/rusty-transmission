@@ -5,7 +5,7 @@ use crate::*;
 use crate::utils_ev::*;
 use crate::net::*;
 use crate::utils::*;
-use tr_libevent_sys::*;
+use crate::ev_loop::evcompat::*;
 use std::ffi::c_void;
 
 // socket(domain, SOCK_DGRAM, 0)

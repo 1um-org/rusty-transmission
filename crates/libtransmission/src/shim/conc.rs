@@ -282,16 +282,6 @@ impl RecursiveMutex {
     pub fn try_lock(&self) -> Option<RecursiveGuard<'_>> {
         self.try_acquire().then(|| Guard::locked(self))
     }
-    /// Raw lock for the libevent lock callbacks (`lock_lock`), as `Mutex::lock_raw`.
-    pub unsafe fn lock_raw(&self) {
-        self.acquire();
-    }
-    pub unsafe fn unlock_raw(&self) {
-        self.release();
-    }
-    pub unsafe fn try_lock_raw(&self) -> bool {
-        self.try_acquire()
-    }
 }
 
 impl RawLock for RecursiveMutex {
