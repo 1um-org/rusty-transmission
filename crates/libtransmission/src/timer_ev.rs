@@ -212,6 +212,7 @@ impl EvTimer {
         bridge.arm(self.id_, self.self_ as usize, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64), repeat);
 //|
 //|         is_running_ = true;
+        // X3 (cross-thread-drop-S2): on a base freed after `new_raw` the arm above is refused (no entry, no closure) and this still sets is_running_, so isRunning() then reports a timer that never fires; no production path starts a timer after its base is freed (the session base is freed last), and the dead-core case is stated in the timer_ev deviation row (S2-record sec. 7)
         self.is_running_ = true;
 //|     }
     } }

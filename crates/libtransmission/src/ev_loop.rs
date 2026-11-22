@@ -1062,7 +1062,9 @@ impl LoopCore {
     }
     /// EvTimer `start`: creates timer entry `id` (no fd part, `what = PERSIST`, review M1) with `make()` when absent,
     /// then arms it `delay` from now, then every `repeat` (None: once); replaces an earlier arming of the same id.
-    /// Invariant W producer step. A no-op on a freed core.
+    /// Invariant W producer step. A no-op on a freed core (the caller, `EvTimer::start`, cannot see that: it sets
+    /// `is_running_` anyway, see the timer_ev.rs note and S2-record sec. 7). `make` is called only when the entry is
+    /// absent and is dropped under `state` when the entry exists (X4): it must own nothing whose drop takes a lock.
     pub(crate) fn arm_timer(&self, id: u64, delay: Duration, repeat: Option<Duration>, make: impl FnOnce() -> Box<dyn FnMut(i32, i16) + Send>) {
         let wake = {
             let mut st = lk(&self.state);

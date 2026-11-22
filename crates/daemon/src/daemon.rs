@@ -102,13 +102,13 @@ impl Drop for SessionGuard<'_> {
     }
 }
 
-/// Owns the libevent base; freed when dropped. Only the main thread uses it (RW-31e: no pointer to it is published).
+/// Owns the daemon's event base (the Rust loop, evcompat); freed when dropped. Only the main thread uses it (RW-31e: no pointer to it is published).
 pub(crate) struct EventBase {
     pub(crate) base: *mut event_base,
 }
 
 impl EventBase {
-    /// Creates the base. Call `tr_evthread_init` first (start() does) so the base is lock-enabled.
+    /// Creates the base. `tr_evthread_init` (start() calls it) is a no-op now; the base needs no lock set-up.
     pub(crate) fn new() -> Option<EventBase> {
         // SAFETY: event_base_new takes no arguments.
         let base = unsafe { event_base_new() };
@@ -118,7 +118,7 @@ impl EventBase {
         Some(EventBase { base })
     }
     fn dispatch(&self) -> c_int {
-        // SAFETY: self.0 is the live base owned by this guard.
+        // SAFETY: self.base is the live base owned by this guard; evcompat's event_base_dispatch contract: this is the loop thread (main), the only thread that runs the daemon base, and every callback on the base (status event, SigGuard, watchdir) runs here.
         unsafe { event_base_dispatch(self.base) }
     }
 }
@@ -799,7 +799,7 @@ impl DaemonRt {
             return Err(StartError::Unreachable);
         };
         // setup event state
-        // [deviation: daemon.258] RW-31e: libevent threading is initialised before the base, so the daemon base is lock-enabled and notifiable
+        // [deviation: daemon.258] RW-31e: libevent threading is initialised before the base (RW-31f: tr_evthread_init is a no-op now; the row is withdrawn in S5)
         <dyn libtransmission::session_thread::tr_session_thread>::tr_evthread_init();
         live.base = EventBase::new();
         // errno is captured where the failure happens, before any guard drop can touch it
@@ -906,7 +906,7 @@ impl DaemonRt {
             libtransmission::torrent_ctor::tr_ctorFree(ctor);
         }
         let one_sec = libc::timeval { tv_sec: 1, tv_usec: 0 }; // 1 second
-        // SAFETY: base is the live event base created in start(); periodic_update_cb is a valid libevent callback and self outlives the event (the guard is dropped before start returns).
+        // SAFETY: base is the live event base created in start(); periodic_update_cb is a valid evcompat callback and self outlives the event (the guard is dropped before start returns); the callback may run on the base's loop thread, which is main (main registers and runs everything on the daemon base).
         let status_ev = unsafe { event_new(base, -1, EV_PERSIST as i16, Some(periodic_update_cb), self as *const DaemonRt as *mut c_void) };
         if status_ev.is_null() {
             let error_code = libtransmission::shim::errno();

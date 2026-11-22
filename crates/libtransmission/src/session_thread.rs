@@ -314,8 +314,10 @@ fn make_event_base() -> EvLoop {
 //|     return libtransmission::evhelpers::evbase_unique_ptr{ event_base_new() };
     // RW-31f S2 (design r4 sec. 2.6; addendum K9 rule): the owner of a native base of the Rust loop. It fails only when
     // the epoll instance or the waker's eventfd cannot be created (descriptor or memory exhaustion). libevent's
-    // event_base_new returns NULL then and the port passed the null base on, so the session ran without a loop (every
-    // later event_new and event_active on it failed); here the session constructor panics with this message instead.
+    // event_base_new returns NULL then and upstream (and the port before S2) passed the null base on: event_base_once
+    // returns -1 (event.c:2059-2060), so ToggleLooping never runs, and event_base_loop(NULL) dereferences the null base
+    // (event.c:1925) on the session thread, a crash (undefined behaviour) while the constructor waits for is_looping_;
+    // here the session constructor panics with this message instead, before any thread is spawned.
     EvLoop::new().expect("tr_session_thread: the event loop could not be created (epoll or eventfd)")
 //| }
 }
@@ -565,7 +567,9 @@ impl tr_session_thread_impl {
         // RW-31f S2 (design r4 sec. 2.6): the NULL-tv once is an immediate activation (event.c:2076-2081, 2096); the
         // closure's Arc clone is dropped when it runs, in the first pass of the loop below
         let me = std::sync::Arc::clone(this);
-        crate::ev_loop::once_now(evbase, Box::new(move || toggle_looping(&me)));
+        // X1 (cross-thread-drop-S2): the base is live and owned by the constructor that waits for this toggle (no timeout), so a miss (-1) cannot happen; if it did, the closure would be dropped unrun and that wait would never end
+        let once_rc = crate::ev_loop::once_now(evbase, Box::new(move || toggle_looping(&me)));
+        debug_assert_eq!(once_rc, 0, "tr_session_thread: once_now(ToggleLooping) missed: the event base is gone");
 //|
 //|         // Start the first event loop. This is the steady-state loop that runs
 //|         // continuously until `this` is destroyed. See: ~tr_session_thread_impl()

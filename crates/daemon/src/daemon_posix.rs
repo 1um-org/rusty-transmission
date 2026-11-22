@@ -3,7 +3,7 @@
 // OpenOptions); fork, setsid and dup2 have no std equivalent and rustix is not adopted in this project (D-3000, D-6440),
 // so each is one small safe wrapper over the vendored libc.
 // RW-31e (C87): signals arrive through signal-hook handlers and their self-pipe, registered in a daemon-owned mio Poll
-// whose epoll fd is one libevent EV_READ|EV_PERSIST event (the RW-31b bridge pattern); signalfd is gone. Main blocks
+// whose epoll fd is one evcompat EV_READ|EV_PERSIST event (the RW-31b bridge pattern); signalfd is gone. Main blocks
 // HUP/INT/TERM once and never unblocks (as the reference); one parked thread, `tr-signals`, unblocks them for itself
 // only, so the handlers run only there.
 use crate::daemon::*;
@@ -88,9 +88,9 @@ struct SigState {
 
 /// Runs on the main thread when the Poll's epoll fd is readable (a signal was written to the self-pipe, or the Waker
 /// was woken by a stop request). Drains the Poll, handles the pending signals, then loop-exits the base if a stop was requested.
-// SAFETY: libevent passes arg as given to event_new() in SigGuard::new: the SigState leaked by Box::leak, live until SigGuard::drop deletes this event and then frees it.
+// SAFETY: the loop passes arg as given to event_new() in SigGuard::new: the SigState leaked by Box::leak, live until SigGuard::drop deletes this event and then frees it.
 unsafe extern "C" fn poll_fd_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
-    // SAFETY: arg is the live SigState (see above). Exactly one `&mut` to it exists: the callback runs only on main (the only thread that dispatches the daemon base), libevent never nests it (reconfigure and stop never dispatch), and nothing else reaches the state between SigGuard::new and SigGuard::drop (no accessor; the drop runs after dispatch returned; the signal thread holds no pointer to it).
+    // SAFETY: arg is the live SigState (see above). Exactly one `&mut` to it exists: the callback runs only on main (the only thread that dispatches the daemon base, the loop thread of evcompat), the loop never nests it (reconfigure and stop never dispatch), and nothing else reaches the state between SigGuard::new and SigGuard::drop (no accessor; the drop runs after dispatch returned; the signal thread holds no pointer to it).
     let state = unsafe { &mut *(arg as *mut SigState) };
     // SAFETY: rt is the DaemonRt in its stable Box (tr_main), which outlives the SigGuard; only shared access (Cell/RefCell fields, main only).
     let rt = unsafe { &*state.rt };
@@ -120,7 +120,7 @@ unsafe extern "C" fn poll_fd_cb(_fd: shim::sys::evutil_socket_t, _what: c_short,
     }
 }
 
-/// The signal state and its libevent event. Holds no Box: the state stays where `Box::leak` put it.
+/// The signal state and its evcompat event. Holds no Box: the state stays where `Box::leak` put it.
 /// Dropping deletes and frees the event, then frees the state (Signals unregister and close, then the Poll closes).
 pub(crate) struct SigGuard {
     ev: *mut event,
@@ -180,7 +180,7 @@ impl SigGuard {
         let mut guard = Self::state(base, rt, sigs)?;
         // SAFETY: the state is live and not borrowed (it was just created); the epoll fd is read, not taken.
         let poll_fd = unsafe { guard.state.as_ref() }.poll.as_raw_fd();
-        // SAFETY: base is the live event base created in start(); the arg is the SigState, which outlives the event (the guard frees the event first); the guard is dropped before the base.
+        // SAFETY: base is the live event base created in start(); the arg is the SigState, which outlives the event (the guard frees the event first); the guard is dropped before the base; poll_fd_cb may run on the base's loop thread, which is main (evcompat event_new contract).
         guard.ev = unsafe { event_new(base, poll_fd, (EV_READ | EV_PERSIST) as c_short, Some(poll_fd_cb), guard.state.as_ptr() as *mut c_void) };
         if guard.ev.is_null() {
             return Err(shim::errno()); // a setup failure after the state exists goes through the same drop
