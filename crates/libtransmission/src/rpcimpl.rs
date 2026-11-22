@@ -329,14 +329,14 @@ fn session_ref<'a>(session: *mut tr_session) -> &'a tr_session {
 // As `session_ref`, for the handlers' accessors that take `&mut self` (no re-entrant call runs while the reference lives).
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 fn session_mut<'a>(session: *mut tr_session) -> &'a mut tr_session {
-    // SAFETY: session is the live session of the RPC call (session thread); no other reference to it is live for the expression and `rpcNotify` is never called meanwhile.
+    // SAFETY: session is the live session of the RPC call; no other reference to it is live for the expression and `rpcNotify` is never called meanwhile. Every caller runs inside `tr_rpc_request_exec`, which holds the session lock (`unique_lock`) for the whole call, and the web mediator's `clamp` (the curl thread's session read) takes the same lock first, so this `&mut` cannot overlap that read. Only the lock is claimed here: callers are not all on the session thread (tests call `tr_rpc_request_exec__2` from the test thread), and the session thread's own unlocked work is a separate concurrent reader, as upstream.
     unsafe { &mut *session }
 }
 use crate::torrent::{torrent_from_ptr as torrent_ref, torrent_from_ptr_mut as torrent_mut};
 
 fn getTorrents(session: *mut tr_session, args: &tr_variant__Map) -> Vec<*mut tr_torrent> {
     let mut torrents_vec: Vec<*mut tr_torrent> = Vec::new();
-    let torrents = session_mut(session).torrents();
+    let torrents = session_ref(session).torrents__2();
     torrents_vec.reserve(torrents.size());
     let mut add_torrent_from_var = |var: &tr_variant| {
         let mut tor: *mut tr_torrent = std::ptr::null_mut();
@@ -886,7 +886,7 @@ fn torrentGet(session: *mut tr_session, args_in: &tr_variant__Map) -> RpcResult 
     };
     if args_in.value_if::<&[u8]>(TR_KEY_ids) == Some(tr_quark_get_string_view(TR_KEY_recently_active)) {
         let cutoff = tr_time() - RecentlyActiveSeconds;
-        let ids = session_mut(session).torrents().removedSince(cutoff);
+        let ids = session_ref(session).torrents__2().removedSince(cutoff);
         let removed_vec: tr_variant__Vector = ids.iter().map(|&id| tr_variant::new__2(id)).collect();
         args_out.try_emplace(TR_KEY_removed, removed_vec);
     }
@@ -2334,7 +2334,7 @@ tr_rpc_idle_done(data, Error::SUCCESS, &[]);
 return;
 }
 let result = match func.unwrap() {
-    // the `&mut` lives for this call only; nothing else uses the session meanwhile (re-entrancy table in the RW-22 note)
+    // the `&mut` lives for this call only; nothing else uses the session meanwhile (re-entrancy table in the RW-22 note); the session lock taken in `tr_rpc_request_exec` is held for the whole call
     SyncFn::Session(f) => f(session_mut(session), params.unwrap()),
     SyncFn::Notify(f) => f(session, params.unwrap()),
 };
