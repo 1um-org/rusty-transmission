@@ -727,6 +727,20 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Home: next cell (with RS-18, RS-19, BUG-105).
 - Source: docs/audit/batches/A106/BUG-109-design.md section 4 (table rows 2, 3, 6, 7, 4, 5, 9, 8).
 
+### BUG-113 `RecursiveMutex::release` holds a protected `&self` over the object while its internal unlock and notify run (A106 RV108w, OWNER ruling; same class as BUG-108 part 3)
+- What: `RecursiveMutex` keeps bare fields (no `UnsafeCell`), so `release(&self)` holds a strong protector over the frozen padding of `sync::Mutex<Owner>` and the tail after `cv`. That protector spans the internal unlock, so a thread that frees a `RecursiveMutex` right after locking it hits the seed-55 class (a protected `&RecursiveMutex` freed under Miri). The notify itself is under the guard, so native builds are safe.
+- Where (lines at A106-D108 924143a7): `crates/libtransmission/src/shim/conc.rs` 278-283 (struct, bare fields) and 351-358 (`RecursiveMutex::release`, notify at 356, drop of the internal guard at 358).
+- Reach today: none. Holders of a `RecursiveMutex` (`git grep -n RecursiveMutex refs/heads/A106-D108 -- crates`), by owner kind:
+  - production, Arc (3): `session.rs:3395` field `session_mutex_` (built `session.rs:8280`); `session_thread.rs:784` field (Arc; built `session_thread.rs:1029`, accessor `:907`); `webseed.rs:246` field (Arc; built `webseed.rs:867`). The `session_thread.rs:118/742` register signatures are not owners.
+  - production, static (1): `log.rs:345` field `message_mutex_` (built `log.rs:354`, the static log_state).
+  - tests, Arc (8): `tests/b67_sh_golden.rs:997, 1096`; `tests/bug108_condvar_regress.rs:63`; `tests/bug102b_regress.rs:289`; `session_thread.rs:1094, 1139, 1162` (test register calls); `shim/conc.rs:693`.
+  - tests, stack local (1): `tests/b67_sh_golden.rs:1083` (`let rl = RecursiveMutex::new()`, owner is the test frame; not a holder that can outlive the guard, but not Arc or static).
+  - Every production owner keeps the object alive through the guard's `Arc` (`RecursiveRawGuard`), so no path frees it while `release` runs.
+- Fix form to consider: BUG-108 part 3's one-`UnsafeCell` form (the fields behind one cell, so `release` takes no protector over the padding). Hardening candidate only; no test reaches it today.
+- Status: open; next cell (not this cell).
+- Home: next cell.
+- Source: `git show 5bca0c66:docs/audit/batches/A106/RV108w-review.md` (section "Findings outside the unit", and the notify table rows 6-7).
+
 ### BUG-102 late done functions ran on the session thread while tr_sessionClose dropped the members (A106 C102/C102c, D-19062; closed flag D102b/RA102)
 - What: on the close deadline exit (and for a done function posted just before web went idle) the curl thread's last turn, inside web_'s drop on the closer, posted done functions that the session thread ran while tr_sessionClose dropped the session's members. A **real byte race** on three paths (lines at d0e7acab, at the C102c head in brackets): (1) rpcimpl.rs:1403 -> tr_blocklistSetContent session.rs 7251/7257/7261 [7321/7327/7331] (reads settings_, writes and emits through blocklists_) vs the member drop session.rs:6569 [6610]; (2) rpcimpl.rs:1421 -> tr_torrentNew (writes torrents_) and torrent.rs:5173 (unwraps the reset announcer_) vs the same drop (F-102a, DEV session.622); (3) session.rs:2757 [2757]: a nested fetch read web_ during or after tr_web's drop (heap-use-after-free, T4).
 - Where: `crates/libtransmission/src/session.rs` closeImplPart2 (guard 6516, web_ drop 6530, post_final 6541), ClosePromiseGuard 6546, tr_sessionClose 6577 (`# Safety`, member drop 6610), tr_sessionLoadTorrents 6822-6826; `crates/libtransmission/src/session_thread.rs` SessionPoster.closed 787, post 838, post_final 858, run 888. DEV session.621, session.626, session_thread.017; UPSTREAM_BUGS UB-session-554. Record: `docs/audit/batches/A106/BUG-102-note.md`, `BUG-102-closed-flag-addendum.md` (+ review).
