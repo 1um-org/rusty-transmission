@@ -8,3 +8,12 @@ Rests (need lines in other files): `&Vec<u8>` to `&[u8]` for `file_subpath`, `we
 
 Unsafe in torrent.rs: 202 before, 202 after (SAFETY 197/197).
 Tests: `cargo test -p libtransmission --lib -- torrent move rename resume`: 175 passed before and after, identical name lists. fmt --check clean; cargo check --workspace --all-targets rc=0. No existing test line changed.
+
+## S11 (test DRY): skipped, no test file changed
+
+Located again: `torrent_test.rs` (4 fixture loops, `TorFilenames` at 37), `torrent_queue_test.rs` (fixture loops at 141, 213, 292; `TorFilenames` at 97), `torrents_test.rs` (fixture loops ~347-506; two `Filenames` lists at ~405 and ~469; 51 `expected_log_size += 1`).
+All three files are 1:1 ports: every Rust line sits directly under its upstream `//|` line (150 `//|` lines in torrent_test.rs, 500 in the other two). Each copy keeps its own `//|` block (the C++ `std::transform`, `for (auto const& name : TorFilenames)`, the `TorFilenames` / `Filenames` array text, each `++expected_log_size;`). A shared helper, shared list or macro would have to remove or merge those `//|` blocks, or leave `//|` lines with no Rust under them. The rules forbid that, so each extraction was skipped:
+- Fixture setup (torrent_test.rs 4x, torrent_queue_test.rs 3x, torrents_test.rs 3x): per-line `//|` interleaving; torrent_test.rs also has `// SAFETY:`-commented `unsafe` in the same blocks, which may not move into a helper (D-685).
+- `TorFilenames` / `Filenames` lists: each copy is the Rust line of its own `//|` array text; sharing deletes one.
+- `expected_log_size += 1` x51: each is the Rust line of `//|     ++expected_log_size;`; replacing it with a macro would only change the line for no gain.
+Changed lines of existing tests: none. Baseline/after test runs not needed (no code change); unsafe count unchanged by construction.
