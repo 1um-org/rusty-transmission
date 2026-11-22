@@ -1,0 +1,16 @@
+# A98 gate (COORD 98, track A; RW-19b wave 3 + BUG-94)
+
+Gated head: **c8a872f2** on branch A98-RW (= B99 5639d2ab + RW-19b wave 3). Runner 98-G1 in target/wt/A98-RW. Load lines: ci-logs/A98g-load.txt.
+
+| Gate | Result | Log | Base | Load start/end |
+|---|---|---|---|---|
+| G0 `scripts/ci.sh` | steps a-d pass (fmt, build, clippy, test): 2252 passed / 0 failed / 12 ignored summed over all `test result:` lines (+33 vs C97g 2219/0/12). Step [e] line-check exits 1 with 4 errors in rpc_http.rs (libevent sections evutil.c, evutil_time.c, buffer.c, http.c: "upstream line 1 differs"); the same 4 errors are in the C97g log (ci-C97g.log lines 3255-3258), so they are inherited, not new (finding F1). ci.sh rc 1 | ci-logs/ci-A98g.log, .rc | C97g 2219/0/12 | 3.67 / 3.47 |
+| test-names | base 2231, new 2264, missing 0; NOT-OK: 2 unresolved (shim::strings::write_tests, the documented b11_child class), same as base | ci-logs/test-names-A98g.log | C97g | - |
+| Unsafe (count-unsafe, path split) | 1948 = production 1160 + tests 788; vs B99 5639d2ab 1150/758 (1908): production +10, tests +30 (vs C97g 1150/761) | ci-logs/count-unsafe-A98g.log | B99 | - |
+| Full ASan `scripts/asan.sh test` | rc 0, 211 groups vs 210; every existing group same name/rc/class; new group tests::bug91_regress `LEAK-EXIT+LEAK(harness)` (accepted harness class); no new leak class in any other test | ci-logs/asan-A98g-full.log, .rc | asan-C97g-full.log | 4.03 / 6.25 |
+| Miri S9 `MIRI_ONLY=rw19b_s9_miri scripts/miri.sh rw10_webseed_golden` | 3/3 clean, rc 0 | ci-logs/miri-A98g-s9.log | - | 5.07 / 4.44 |
+| Miri RW-19b `MIRI_ONLY=rw19b_miri scripts/miri.sh rw18_regress` | 7/7 clean, rc 0 | ci-logs/miri-A98g-rw19b.log | A95 4/4 | 4.44 / 4.75 |
+
+## Findings
+- F1: line-check (ci-inner.sh step [e]) fails on rpc_http.rs libevent sections at base C97g too; rpc_http.rs and tools/line-check unchanged since C97g. Needs a home (RW-31d tag format: sections not starting at upstream line 1).
+- Runner slip: one no-op `for` shell loop in a scratch command (no effect on the tree).
