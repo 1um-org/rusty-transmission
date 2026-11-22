@@ -1,0 +1,4 @@
+start SB 2026-11-22T21:21:59Z  21:21:59 up 4 days, 17:37,  0 users,  load average: 0.85, 1.49, 4.34
+end SB 2026-11-22T21:25:16Z  21:25:16 up 4 days, 17:41,  0 users,  load average: 1.00, 1.24, 3.68 rc=0
+start TB 2026-11-22T21:25:16Z  21:25:16 up 4 days, 17:41,  0 users,  load average: 1.00, 1.24, 3.68
+end TB 2026-11-22T21:29:03Z  21:29:03 up 4 days, 17:44,  0 users,  load average: 3.28, 2.20, 3.55 rc=0

@@ -1,0 +1,23 @@
+diff --git a/ci-logs/miri-p4.log b/ci-logs/miri-p4.log
+index 014cd9c8..4b64cc2c 100644
+--- a/ci-logs/miri-p4.log
++++ b/ci-logs/miri-p4.log
+@@ -30170,3 +30170,18 @@ tests::resume_test::ResumeTest_savedMtimesListWrittenWithoutZeroLengthFiles	unsu
+       1 test-failed
+      51 timeout
+     284 unsupported
++=== miri.sh 2026-11-22T17:43:27Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=3600s
++miri 0.1.0 (ac8310ba64 2026-11-09)
++tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles	clean
++tests::api_compat_test::ApiCompatTest_canConvertRpc	clean
++tests::makemeta_test::MakemetaTest_announceMultiTracker	ffi: `SHA1_Init`
++tests::makemeta_test::MakemetaTest_announceSingleTracker	ffi: `SHA1_Init`
++tests::makemeta_test::MakemetaTest_privateAndSourceHasDifferentInfoHash	ffi: `SHA1_Init`
++tests::makemeta_test::MakemetaTest_singleFile	ffi: `SHA1_Init`
++=== summary
++      9 clean
++      4 ffi
++      3 ignored
++      1 other
++      8 test-failed
++=== miri run: failing rows=0 known=0 xargs_rc=0

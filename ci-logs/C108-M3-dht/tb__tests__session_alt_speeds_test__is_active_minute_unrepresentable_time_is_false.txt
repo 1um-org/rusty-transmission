@@ -1,0 +1,144 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
+
+running 1 test
+test tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false ... 
+thread 'rustc' (558) panicked at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/src/tools/miri/src/shims/time.rs:146:58:
+Invalid timestamp
+stack backtrace:
+   0:     0xffffbc560f64 - std[257038b7c149d8ef]::backtrace_rs::backtrace::libunwind::trace
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/../../backtrace/src/backtrace/libunwind.rs:117:9
+   1:     0xffffbc560f64 - std[257038b7c149d8ef]::backtrace_rs::backtrace::trace_unsynchronized::<std[257038b7c149d8ef]::sys::backtrace::_print_fmt::{closure#1}>
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/../../backtrace/src/backtrace/mod.rs:66:14
+   2:     0xffffbc560f64 - std[257038b7c149d8ef]::sys::backtrace::_print_fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:74:9
+   3:     0xffffbc560f64 - <<std[257038b7c149d8ef]::sys::backtrace::BacktraceLock>::print::DisplayBacktrace as core[44dfec7bd2879798]::fmt::Display>::fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:44:26
+   4:     0xffffb9587068 - <core[44dfec7bd2879798]::fmt::rt::Argument>::fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/fmt/rt.rs:152:76
+   5:     0xffffb9587068 - core[44dfec7bd2879798]::fmt::write
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/fmt/mod.rs:1687:22
+   6:     0xffffbc576340 - core[44dfec7bd2879798]::io::write::default_write_fmt::<std[257038b7c149d8ef]::sys::stdio::unix::Stderr>
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/io/write.rs:402:11
+   7:     0xffffbc576340 - <std[257038b7c149d8ef]::sys::stdio::unix::Stderr as core[44dfec7bd2879798]::io::write::Write>::write_fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/io/write.rs:335:13
+   8:     0xffffbc5356dc - <std[257038b7c149d8ef]::sys::backtrace::BacktraceLock>::print
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:47:9
+   9:     0xffffbc5356dc - std[257038b7c149d8ef]::panicking::default_hook::{closure#0}
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:289:27
+  10:     0xffffbc55458c - std[257038b7c149d8ef]::panicking::default_hook
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:316:9
+  11:     0xffffbb4ea360 - std[257038b7c149d8ef]::panicking::update_hook::<alloc[1fac762689bcab68]::boxed::Box<rustc_driver_impl[ff10894d85f85610]::install_ice_hook::{closure#1}>>::{closure#0}
+  12:     0xffffbc554a14 - <alloc[1fac762689bcab68]::boxed::Box<dyn for<'a, 'b> core[44dfec7bd2879798]::ops::function::Fn<(&'a std[257038b7c149d8ef]::panic::PanicHookInfo<'b>,), Output = ()> + core[44dfec7bd2879798]::marker::Send + core[44dfec7bd2879798]::marker::Sync> as core[44dfec7bd2879798]::ops::function::Fn<(&std[257038b7c149d8ef]::panic::PanicHookInfo,)>>::call
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2480:9
+  13:     0xffffbc554a14 - std[257038b7c149d8ef]::panicking::panic_with_hook
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:819:13
+  14:     0xffffbc535770 - std[257038b7c149d8ef]::panicking::panic_handler::{closure#0}
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:685:13
+  15:     0xffffbc52d764 - std[257038b7c149d8ef]::sys::backtrace::__rust_end_short_backtrace::<std[257038b7c149d8ef]::panicking::panic_handler::{closure#0}, !>
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/backtrace.rs:182:18
+  16:     0xffffbc537630 - __rustc[9784dc657943ec8f]::rust_begin_unwind
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/panicking.rs:676:5
+  17:     0xffffb967803c - core[44dfec7bd2879798]::panicking::panic_fmt
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panicking.rs:80:14
+  18:     0xffffba28753c - core[44dfec7bd2879798]::panicking::panic_display::<&str>
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/panicking.rs:259:5
+  19:     0xffffba28753c - core[44dfec7bd2879798]::option::expect_failed
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/core/src/option.rs:2262:5
+  20:     0xaaaaab87f5a4 - <rustc_const_eval[bcf561c0c34d3e97]::interpret::eval_context::InterpCx<miri[9be4172cadd3e612]::machine::MiriMachine> as miri[9be4172cadd3e612]::shims::time::EvalContextExt>::localtime_r
+  21:     0xaaaaab8a3af0 - <rustc_const_eval[bcf561c0c34d3e97]::interpret::eval_context::InterpCx<miri[9be4172cadd3e612]::machine::MiriMachine> as miri[9be4172cadd3e612]::shims::unix::foreign_items::EvalContextExt>::emulate_foreign_item_inner
+  22:     0xaaaaab87604c - <rustc_const_eval[bcf561c0c34d3e97]::interpret::eval_context::InterpCx<miri[9be4172cadd3e612]::machine::MiriMachine> as miri[9be4172cadd3e612]::shims::foreign_items::EvalContextExtPriv>::emulate_foreign_item_inner
+  23:     0xaaaaab872118 - <rustc_const_eval[bcf561c0c34d3e97]::interpret::eval_context::InterpCx<miri[9be4172cadd3e612]::machine::MiriMachine> as miri[9be4172cadd3e612]::shims::foreign_items::EvalContextExt>::emulate_foreign_item
+  24:     0xaaaaab7d54cc - <rustc_const_eval[bcf561c0c34d3e97]::interpret::eval_context::InterpCx<miri[9be4172cadd3e612]::machine::MiriMachine>>::init_fn_call
+  25:     0xaaaaab86de68 - <rustc_const_eval[bcf561c0c34d3e97]::interpret::eval_context::InterpCx<miri[9be4172cadd3e612]::machine::MiriMachine> as miri[9be4172cadd3e612]::concurrency::scheduler::EvalContextExt>::run_threads
+  26:     0xaaaaab7f2c44 - miri[9be4172cadd3e612]::eval::eval_entry
+  27:     0xaaaaab921028 - <miri[3af1039933b9a087]::MiriCompilerCalls as rustc_driver_impl[ff10894d85f85610]::Callbacks>::after_analysis
+  28:     0xffffba9677bc - rustc_interface[d6b19fb82ec0e097]::interface::run_compiler::<(), rustc_driver_impl[ff10894d85f85610]::compiler_entrypoint::{closure#0}>::{closure#2}
+  29:     0xffffba95cf3c - std[257038b7c149d8ef]::sys::backtrace::__rust_begin_short_backtrace::<rustc_interface[d6b19fb82ec0e097]::util::run_in_thread_with_globals<rustc_interface[d6b19fb82ec0e097]::util::run_in_thread_pool_with_globals<rustc_interface[d6b19fb82ec0e097]::interface::run_compiler<(), rustc_driver_impl[ff10894d85f85610]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>
+  30:     0xffffba95ccd4 - <std[257038b7c149d8ef]::thread::lifecycle::spawn_unchecked<rustc_interface[d6b19fb82ec0e097]::util::run_in_thread_with_globals<rustc_interface[d6b19fb82ec0e097]::util::run_in_thread_pool_with_globals<rustc_interface[d6b19fb82ec0e097]::interface::run_compiler<(), rustc_driver_impl[ff10894d85f85610]::compiler_entrypoint::{closure#0}>::{closure#2}, ()>::{closure#0}, ()>::{closure#0}::{closure#0}, ()>::{closure#1} as core[44dfec7bd2879798]::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+  31:     0xffffbc55cf58 - <alloc[1fac762689bcab68]::boxed::Box<dyn core[44dfec7bd2879798]::ops::function::FnOnce<(), Output = ()> + core[44dfec7bd2879798]::marker::Send> as core[44dfec7bd2879798]::ops::function::FnOnce<()>>::call_once
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/alloc/src/boxed.rs:2466:9
+  32:     0xffffbc55cf58 - <std[257038b7c149d8ef]::sys::thread::unix::Thread>::new::thread_start
+                               at /rustc/ac8310ba643a3796cbe77d2e06944d7c8513999f/library/std/src/sys/thread/unix.rs:127:17
+  33:     0xffffb79a61d8 - <unknown>
+  34:     0xffffb7a0deec - <unknown>
+  35:                0x0 - <unknown>
+
+error: the compiler unexpectedly panicked. This is a bug
+
+note: we would appreciate a bug report: https://github.com/rust-lang/miri/issues/new
+
+note: please make sure that you have updated to the latest nightly
+
+note: please attach the file at `/w/rustc-ice-2026-11-22T21_28_54-556.txt` to your bug report
+
+note: rustc 1.102.0-nightly (ac8310ba6 2026-11-09) running on aarch64-unknown-linux-gnu
+
+note: compiler flags: -C embed-bitcode=no -C debuginfo=2 -C incremental=[REDACTED] -Z miri-disable-isolation -Z miri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Z miri-tree-borrows
+
+note: some of the compiler flags provided by cargo are hidden
+
+query stack during panic:
+end of query stack
+
+Miri caused an ICE during evaluation. Here's the interpreter backtrace at the time of the panic:
+note: the place in the program where the ICE was triggered
+   --> crates/libtransmission/src/session_alt_speeds.rs:709:12
+    |
+709 |         if libc::localtime_r(&t, &mut tm).is_null() {
+    |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this is on thread `tests::session_`
+    = note: stack backtrace:
+            0: session_alt_speeds::tr_session_alt_speeds::is_active_minute
+                at crates/libtransmission/src/session_alt_speeds.rs:709:12: 709:42
+            1: tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false
+                at crates/libtransmission/src/tests/session_alt_speeds_test.rs:360:14: 360:51
+            2: tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false::{closure#0}
+                at crates/libtransmission/src/tests/session_alt_speeds_test.rs:357:52: 357:52
+            3: <{closure@crates/libtransmission/src/tests/session_alt_speeds_test.rs:357:1: 362:2} as std::ops::FnOnce<()>>::call_once - shim
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5: 250:71
+            4: <fn() -> std::result::Result<(), std::string::String> as std::ops::FnOnce<()>>::call_once - shim(fn() -> std::result::Result<(), std::string::String>)
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5: 250:71
+            5: test::__rust_begin_short_backtrace::<std::result::Result<(), std::string::String>, fn() -> std::result::Result<(), std::string::String>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/test/src/lib.rs:703:18: 703:21
+            6: test::types::RunnableTest::run
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/test/src/types.rs:147:40: 147:71
+            7: test::run_test_in_process::{closure#0}
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/test/src/lib.rs:726:60: 726:79
+            8: <std::panic::AssertUnwindSafe<{closure@test::run_test_in_process::{closure#0}}> as std::ops::FnOnce<()>>::call_once
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
+            9: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@test::run_test_in_process::{closure#0}}>, std::result::Result<(), std::string::String>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
+            10: std::panicking::catch_unwind::<std::result::Result<(), std::string::String>, std::panic::AssertUnwindSafe<{closure@test::run_test_in_process::{closure#0}}>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
+            11: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@test::run_test_in_process::{closure#0}}>, std::result::Result<(), std::string::String>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
+            12: test::run_test_in_process
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/test/src/lib.rs:726:27: 726:81
+            13: test::run_test::{closure#0}
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/test/src/lib.rs:646:43: 654:18
+            14: test::run_test::{closure#1}
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/test/src/lib.rs:677:41: 677:83
+            15: std::sys::backtrace::__rust_begin_short_backtrace::<{closure@test::run_test::{closure#1}}, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/backtrace.rs:166:18: 166:21
+            16: std::thread::lifecycle::spawn_unchecked::<'_, {closure@test::run_test::{closure#1}}, ()>::{closure#1}::{closure#0}
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:70:13: 70:67
+            17: <std::panic::AssertUnwindSafe<{closure@std::thread::lifecycle::spawn_unchecked<'_, {closure@test::run_test::{closure#1}}, ()>::{closure#1}::{closure#0}}> as std::ops::FnOnce<()>>::call_once
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/panic/unwind_safe.rs:272:9: 272:19
+            18: std::panicking::catch_unwind::do_call::<std::panic::AssertUnwindSafe<{closure@std::thread::lifecycle::spawn_unchecked<'_, {closure@test::run_test::{closure#1}}, ()>::{closure#1}::{closure#0}}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:573:43: 573:46
+            19: std::panicking::catch_unwind::<(), std::panic::AssertUnwindSafe<{closure@std::thread::lifecycle::spawn_unchecked<'_, {closure@test::run_test::{closure#1}}, ()>::{closure#1}::{closure#0}}>>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panicking.rs:541:19: 541:77
+            20: std::panic::catch_unwind::<std::panic::AssertUnwindSafe<{closure@std::thread::lifecycle::spawn_unchecked<'_, {closure@test::run_test::{closure#1}}, ()>::{closure#1}::{closure#0}}>, ()>
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/panic.rs:359:14: 359:40
+            21: std::thread::lifecycle::spawn_unchecked::<'_, {closure@test::run_test::{closure#1}}, ()>::{closure#1}
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/thread/lifecycle.rs:68:26: 71:12
+            22: <{closure@std::thread::lifecycle::spawn_unchecked<'_, {closure@test::run_test::{closure#1}}, ()>::{closure#1}} as std::ops::FnOnce<()>>::call_once - shim(vtable)
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ops/function.rs:250:5: 250:71
+            23: <std::boxed::Box<dyn std::ops::FnOnce() + std::marker::Send> as std::ops::FnOnce<()>>::call_once
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/boxed.rs:2466:9: 2466:52
+            24: std::sys::thread::unix::Thread::new::thread_start
+                at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/thread/unix.rs:127:17: 127:29
+
+error: test failed, to rerun pass `-p libtransmission --lib`

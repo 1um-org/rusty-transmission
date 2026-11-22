@@ -1,0 +1,143 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
+
+running 1 test
+test tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 256.77s
+
+error: memory leaked: alloc58149 (C heap, size: 32, align: 16), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:640:45: 643:7
+           7: shim::gtest::run_fixture::<tests::test_fixtures::TransmissionTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           8: shim::gtest::run_test_f::<tests::test_fixtures::TransmissionTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           9: tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           10: tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+error: memory leaked: alloc57606 (C heap, size: 14, align: 8), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: alloc::raw_vec::RawVecInner::try_allocate_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:485:41: 485:63
+           7: alloc::raw_vec::RawVecInner::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:453:15: 453:92
+           8: alloc::raw_vec::RawVec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:187:20: 187:77
+           9: std::vec::Vec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:939:20: 939:61
+           10: std::vec::Vec::<u8>::with_capacity
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:535:9: 535:49
+           11: std::ffi::CString::new::spec_new_impl_bytes
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:285:30: 285:58
+           12: <&str as std::ffi::CString::new::SpecNewImpl>::spec_new_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:305:17: 305:53
+           13: std::ffi::CString::new::<&str>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:315:9: 315:26
+           14: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:641:16: 641:35
+           15: shim::gtest::run_fixture::<tests::test_fixtures::TransmissionTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           16: shim::gtest::run_test_f::<tests::test_fixtures::TransmissionTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           17: tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           18: tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+error: memory leaked: alloc57813 (C heap, size: 24, align: 16), allocated here:
+  --> /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18
+   |
+31 |         unsafe { libc::malloc(layout.size()) as *mut u8 }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: stack backtrace:
+           0: std::sys::alloc::unix::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/sys/alloc/unix.rs:31:18: 31:45
+           1: std::alloc::System::alloc_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:169:78: 169:96
+           2: <std::alloc::System as std::alloc::Allocator>::allocate
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std/src/alloc.rs:231:9: 231:39
+           3: <std::alloc::System as std::alloc::GlobalAlloc>::alloc
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/alloc/global.rs:361:15: 361:36
+           4: <torrent::bug01_doomed_swarm_tests::CountingAlloc as std::alloc::GlobalAlloc>::alloc
+               at crates/libtransmission/src/torrent.rs:8472:77: 8472:104
+           5: torrent::bug01_doomed_swarm_tests::_::__rust_alloc
+               at crates/libtransmission/src/torrent.rs:8487:19: 8487:32
+           6: alloc::raw_vec::RawVecInner::try_allocate_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:485:41: 485:63
+           7: alloc::raw_vec::RawVecInner::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:453:15: 453:92
+           8: alloc::raw_vec::RawVec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/raw_vec/mod.rs:187:20: 187:77
+           9: std::vec::Vec::<u8>::with_capacity_in
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:939:20: 939:61
+           10: std::vec::Vec::<u8>::with_capacity
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/vec/mod.rs:535:9: 535:49
+           11: std::ffi::CString::new::spec_new_impl_bytes
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:285:30: 285:58
+           12: <&str as std::ffi::CString::new::SpecNewImpl>::spec_new_impl
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:305:17: 305:53
+           13: std::ffi::CString::new::<&str>
+               at /usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc/src/ffi/c_str.rs:315:9: 315:26
+           14: shim::gtest::begin
+               at crates/libtransmission/src/shim/gtest.rs:642:15: 642:33
+           15: shim::gtest::run_fixture::<tests::test_fixtures::TransmissionTest, {closure@crates/libtransmission/src/shim/gtest.rs:758:35: 758:38}, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:721:5: 721:23
+           16: shim::gtest::run_test_f::<tests::test_fixtures::TransmissionTest, {closure@crates/libtransmission/src/shim/gtest.rs:791:102: 791:124}>
+               at crates/libtransmission/src/shim/gtest.rs:758:5: 758:48
+           17: tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles
+               at crates/libtransmission/src/shim/gtest.rs:791:17: 791:131
+           18: tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles::{closure#0}
+               at crates/libtransmission/src/shim/gtest.rs:790:38: 790:38
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+note: set `MIRIFLAGS=-Zmiri-ignore-leaks` to disable this check
+
+error: aborting due to 3 previous errors
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/bin/cargo-miri runner /w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f --exact 'tests::api_compat_test::ApiCompatTest_canConvertBencDataFiles'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.

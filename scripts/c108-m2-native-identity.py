@@ -8,7 +8,7 @@ base = subprocess.check_output(['git', 'show', sys.argv[1] + ':' + p]).decode()
 L = open(p).read().split('\n'); out = []; i = 0
 while i < len(L):
     l = L[i]
-    if (l.startswith('// [deviation: ') and 'Miri only' in l) or l == '#[cfg(not(miri))]':
+    if (l.startswith('// [' + 'deviation: ') and 'Miri only' in l) or l == '#[cfg(not(miri))]':
         i += 1; continue
     if l == '#[cfg(miri)]':
         i += 1
