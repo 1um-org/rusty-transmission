@@ -1,0 +1,13 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..4edeb653 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -372,7 +372,7 @@ impl LoopCore {
+         #[cfg(test)]
+         self.wakes.fetch_add(1, Ordering::Relaxed);
+         // a failed write leaves the eventfd readable or the loop gone: nothing to do either way
+-        let _ = self.waker.wake();
++        // MUT W23 (design 2.3 'wake skipped'): Waker::wake not called
+     }
+     // wait (as libevent's autoblocking event_del, event.c:2789, 2892-2893) while another thread runs the callback `what`
+     fn wait_not_running<'a>(&'a self, mut st: MutexGuard<'a, CoreState>, what: Running) -> MutexGuard<'a, CoreState> {

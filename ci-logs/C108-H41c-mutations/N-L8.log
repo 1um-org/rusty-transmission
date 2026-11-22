@@ -1,0 +1,89 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.72s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 23 tests
+test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... rw31f k=4 (env 4, overshoot 5 ms)
+ok
+test tests::rw31f_golden::loop_cases::f1b_two_read_events_on_one_fd_run_newest_first ... ok
+test tests::rw31f_golden::loop_cases::f1c_del_of_one_event_keeps_the_other_on_the_fd ... ok
+test tests::rw31f_golden::loop_cases::f1d_dropping_one_watcher_keeps_the_other_on_the_fd ... ok
+test tests::rw31f_golden::loop_cases::f1e_r_persistent_read_event_runs_in_every_pass_while_data_is_left ... ok
+test tests::rw31f_golden::loop_cases::f1e_w_persistent_write_event_runs_in_every_pass_while_writable ... ok
+test tests::rw31f_golden::loop_cases::f1f_event_added_during_a_pass_runs_in_the_next_pass ... ok
+test tests::rw31f_golden::loop_cases::f1g_one_shot_sibling_re_added_mid_dispatch_runs_once_and_is_not_pending ... FAILED
+test tests::rw31f_golden::loop_cases::f1h_ready_fd_with_all_events_re_added_in_the_pass_is_served_in_the_next_pass ... ok
+test tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback ... FAILED
+test tests::rw31f_golden::loop_cases::l11_loopexit_before_the_loop_is_honoured ... ok
+test tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early ... ok
+test tests::rw31f_golden::loop_cases::l13_activation_made_before_the_pass_runs_before_a_ready_fd ... ok
+test tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer ... FAILED
+test tests::rw31f_golden::loop_cases::l2_once_nonblock_runs_all_active_and_newly_activated_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l3_active_callbacks_run_in_activation_order ... ok
+test tests::rw31f_golden::loop_cases::l4_ready_fd_runs_before_expired_timer_in_one_pass ... ok
+test tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l5b_loopexit_in_timer_callback_completes_the_batch_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... FAILED
+test tests::rw31f_golden::loop_cases::l7_event_base_once_with_null_tv_runs_once_in_the_first_pass ... FAILED
+test tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer ... FAILED
+test tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::loop_cases::f1g_one_shot_sibling_re_added_mid_dispatch_runs_once_and_is_not_pending stdout ----
+
+thread 'rw31f-F1g' (4834) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:952:9:
+assertion `left == right` failed: no events left
+  left: 0
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback stdout ----
+
+thread 'tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback' (4837) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+RW-31f watchdog: L10 did not end within 40s (its thread is left behind)
+
+---- tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer stdout ----
+
+thread 'rw31f-L1' (4849) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:234:9:
+assertion `left == right` failed: empty base
+  left: 0
+ right: 1
+
+---- tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop stdout ----
+
+thread 'rw31f-L6' (4861) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:392:9:
+the loop did not reach its poll
+
+---- tests::rw31f_golden::loop_cases::l7_event_base_once_with_null_tv_runs_once_in_the_first_pass stdout ----
+
+thread 'rw31f-L7' (4864) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:421:9:
+assertion `left == right` failed: nothing left
+  left: 0
+ right: 1
+
+---- tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer stdout ----
+
+thread 'tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer' (4865) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+RW-31f watchdog: L8 did not end within 40s (its thread is left behind)
+
+---- tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once stdout ----
+
+thread 'tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once' (4867) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:486:9:
+assertion `left == right` failed
+  left: 0
+ right: 1
+
+
+failures:
+    tests::rw31f_golden::loop_cases::f1g_one_shot_sibling_re_added_mid_dispatch_runs_once_and_is_not_pending
+    tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback
+    tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer
+    tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop
+    tests::rw31f_golden::loop_cases::l7_event_base_once_with_null_tv_runs_once_in_the_first_pass
+    tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer
+    tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once
+
+test result: FAILED. 16 passed; 7 failed; 0 ignored; 0 measured; 2131 filtered out; finished in 100.41s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

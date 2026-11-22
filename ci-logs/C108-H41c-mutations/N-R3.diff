@@ -1,0 +1,13 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..c47610c4 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -276,7 +276,7 @@ impl CoreState {
+     }
+     // event_haveevents (event.c): an inserted fd event or an armed timeout; plus a live IoWatch (Io rule 5)
+     fn have_events(&self) -> bool {
+-        !self.armed.is_empty() || !self.fds.is_empty() || self.io_watches > 0
++        self.armed.keys().any(|id| !matches!(self.events.get(id).map(|e| &e.cb), Some(EvCb::Exit))) /* MUT N-R3: exit timers do not keep the loop alive */ || !self.fds.is_empty() || self.io_watches > 0
+     }
+     // take `id` off the active queue (event_queue_remove_active)
+     fn unqueue(&mut self, id: u64) {

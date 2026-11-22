@@ -1,0 +1,59 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.80s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 15 tests
+test tests::rw31f_migrated::regress::test_bad_reentrant ... rw31f k=4 (env 4, overshoot 4 ms)
+ok
+test tests::rw31f_migrated::regress::test_event_base_new ... ok
+test tests::rw31f_migrated::regress::test_event_once ... ok
+test tests::rw31f_migrated::regress::test_event_once_never ... FAILED
+test tests::rw31f_migrated::regress::test_loopexit ... FAILED
+test tests::rw31f_migrated::regress::test_loopexit_multiple ... FAILED
+test tests::rw31f_migrated::regress::test_manipulate_active_events ... ok
+test tests::rw31f_migrated::regress::test_multiple ... ok
+test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... ok
+test tests::rw31f_migrated::regress::test_nonpersist_readd ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... FAILED
+test tests::rw31f_migrated::regress::test_simpleread_multiple ... ok
+test tests::rw31f_migrated::regress::test_simpletimeout ... ok
+test tests::rw31f_migrated::regress::test_want_only_once ... ok
+
+failures:
+
+---- tests::rw31f_migrated::regress::test_event_once_never stdout ----
+
+thread 'rw31f-R5' (2204) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:616:17:
+assertion `left == right` failed
+  left: 100
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw31f_migrated::regress::test_loopexit stdout ----
+
+thread 'tests::rw31f_migrated::regress::test_loopexit' (2205) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:73:13:
+RW-31f watchdog: R2 did not end within 40s (its thread is left behind)
+
+---- tests::rw31f_migrated::regress::test_loopexit_multiple stdout ----
+
+thread 'rw31f-R3' (2208) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:387:17:
+assertion failed: event_base_got_exit(base) != 0
+
+---- tests::rw31f_migrated::regress::test_persistent_timeout_jump stdout ----
+
+thread 'rw31f-R14' (2220) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:1413:17:
+assertion `left == right` failed
+  left: 6
+ right: 1
+
+
+failures:
+    tests::rw31f_migrated::regress::test_event_once_never
+    tests::rw31f_migrated::regress::test_loopexit
+    tests::rw31f_migrated::regress::test_loopexit_multiple
+    tests::rw31f_migrated::regress::test_persistent_timeout_jump
+
+test result: FAILED. 11 passed; 4 failed; 0 ignored; 0 measured; 2139 filtered out; finished in 57.18s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

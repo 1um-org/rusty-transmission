@@ -1,0 +1,3 @@
+patching file crates/libtransmission/src/ev_loop.rs
+Hunk #1 succeeded at 606 (offset 4 lines).
+Hunk #2 succeeded at 1111 (offset 10 lines).

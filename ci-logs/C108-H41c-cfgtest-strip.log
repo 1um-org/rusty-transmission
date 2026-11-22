@@ -1,0 +1,51 @@
+head 7a0f24d7
+crates/libtransmission/src/ev_loop.rs at 15212a09: 21 #[cfg(test)] constructs stripped
+  - (26 tokens) # [ cfg ( test ) ] pub ( crate ) type EpollCall = ( & 'static str , i32 , bool , bool ) ;
+  - (11 tokens) # [ cfg ( test ) ] rearm_mods : u64 ,
+  - (14 tokens) # [ cfg ( test ) ] epoll_log : Vec < EpollCall > ,
+  - (11 tokens) # [ cfg ( test ) ] wakes : AtomicUsize ,
+  - (34 tokens) # [ cfg ( test ) ] io_pause : Mutex < Option < ( Duration , std : : sync : : mpsc : : Sender < ( ) > ) > > ,
+  - (40 tokens) # [ cfg ( test ) ] io_hold : Mutex < Option < ( std : : sync : : mpsc : : Sender < ( ) > , crate : : timer_ev : : IoGate ) > > ,
+  - (17 tokens) # [ cfg ( test ) ] wakes : AtomicUsize : : new ( 0 ) ,
+  - (17 tokens) # [ cfg ( test ) ] io_pause : Mutex : : new ( None ) ,
+  - (17 tokens) # [ cfg ( test ) ] io_hold : Mutex : : new ( None ) ,
+  - (21 tokens) # [ cfg ( test ) ] self . wakes . fetch_add ( 1 , Ordering : : Relaxed ) ;
+  - (82 tokens) # [ cfg ( test ) ] let op = match ( entry . registered , want ) { ( None , Some ( _ ) ) = > Some ( "ADD" ) , ( Some ( old ) , Some ( i ) ) if old ! = i | | force = > Some ( "MOD" ) , ( Some ( _ ) , No ...
+  - (58 tokens) # [ cfg ( test ) ] if let Some ( op ) = op { st . epoll_log . push ( ( op , fd , want . is_some_and ( | i | i . is_readable ( ) ) , want . is_some_and ( | i | i . is_writable ( ) ) ) ) ; }
+  - (17 tokens) # [ cfg ( test ) ] if io { self . io_test_hooks ( ) ; }
+  - (161 tokens) # [ cfg ( test ) ] fn io_test_hooks ( & self ) { let pause = lk ( & self . io_pause ) . clone ( ) ; if let Some ( ( d , tx ) ) = pause { let _ = tx . send ( ( ) ) ; std : : thread : : sleep ( d ) ; }  ...
+  - (16 tokens) # [ cfg ( test ) ] { st . rearm_mods + = 1 ; }
+  - (24 tokens) # [ cfg ( test ) ] st . epoll_log . push ( ( "DEL" , fd , false , false ) ) ;
+  - (36 tokens) # [ cfg ( test ) ] pub ( crate ) fn heap_len ( & self ) - > usize { lk ( & self . state ) . heap . len ( ) }
+  - (159 tokens) # [ cfg ( test ) ] pub ( crate ) fn io_registered ( & self , read_id : u64 , write_id : u64 ) - > Option < ( bool , bool ) > { let st = lk ( & self . state ) ; let fd = st . events . get ( & read_id ) ...
+  - (55 tokens) # [ cfg ( test ) ] pub ( crate ) fn set_io_pause ( & self , pause : Option < ( Duration , std : : sync : : mpsc : : Sender < ( ) > ) > ) { * lk ( & self . io_pause ) = pause ; }
+  - (61 tokens) # [ cfg ( test ) ] pub ( crate ) fn set_io_hold ( & self , hold : Option < ( std : : sync : : mpsc : : Sender < ( ) > , crate : : timer_ev : : IoGate ) > ) { * lk ( & self . io_hold ) = hold ; }
+  - (471 tokens) # [ cfg ( test ) ] pub ( crate ) mod test_hooks { use super : : * ; fn core ( base : * mut evcompat : : event_base ) - > Arc < LoopCore > { loop_of ( base as usize ) . expect ( "a live native base" )  ...
+crates/libtransmission/src/ev_loop.rs (worktree): 23 #[cfg(test)] constructs stripped
+  - (26 tokens) # [ cfg ( test ) ] pub ( crate ) type EpollCall = ( & 'static str , i32 , bool , bool ) ;
+  - (11 tokens) # [ cfg ( test ) ] rearm_mods : u64 ,
+  - (14 tokens) # [ cfg ( test ) ] epoll_log : Vec < EpollCall > ,
+  - (11 tokens) # [ cfg ( test ) ] sleep_returns : u64 ,
+  - (11 tokens) # [ cfg ( test ) ] wakes : AtomicUsize ,
+  - (34 tokens) # [ cfg ( test ) ] io_pause : Mutex < Option < ( Duration , std : : sync : : mpsc : : Sender < ( ) > ) > > ,
+  - (40 tokens) # [ cfg ( test ) ] io_hold : Mutex < Option < ( std : : sync : : mpsc : : Sender < ( ) > , crate : : timer_ev : : IoGate ) > > ,
+  - (17 tokens) # [ cfg ( test ) ] wakes : AtomicUsize : : new ( 0 ) ,
+  - (17 tokens) # [ cfg ( test ) ] io_pause : Mutex : : new ( None ) ,
+  - (17 tokens) # [ cfg ( test ) ] io_hold : Mutex : : new ( None ) ,
+  - (21 tokens) # [ cfg ( test ) ] self . wakes . fetch_add ( 1 , Ordering : : Relaxed ) ;
+  - (82 tokens) # [ cfg ( test ) ] let op = match ( entry . registered , want ) { ( None , Some ( _ ) ) = > Some ( "ADD" ) , ( Some ( old ) , Some ( i ) ) if old ! = i | | force = > Some ( "MOD" ) , ( Some ( _ ) , No ...
+  - (58 tokens) # [ cfg ( test ) ] if let Some ( op ) = op { st . epoll_log . push ( ( op , fd , want . is_some_and ( | i | i . is_readable ( ) ) , want . is_some_and ( | i | i . is_writable ( ) ) ) ) ; }
+  - (17 tokens) # [ cfg ( test ) ] if io { self . io_test_hooks ( ) ; }
+  - (161 tokens) # [ cfg ( test ) ] fn io_test_hooks ( & self ) { let pause = lk ( & self . io_pause ) . clone ( ) ; if let Some ( ( d , tx ) ) = pause { let _ = tx . send ( ( ) ) ; std : : thread : : sleep ( d ) ; }  ...
+  - (22 tokens) # [ cfg ( test ) ] if st . sched . polling { st . sleep_returns + = 1 ; }
+  - (16 tokens) # [ cfg ( test ) ] { st . rearm_mods + = 1 ; }
+  - (24 tokens) # [ cfg ( test ) ] st . epoll_log . push ( ( "DEL" , fd , false , false ) ) ;
+  - (36 tokens) # [ cfg ( test ) ] pub ( crate ) fn heap_len ( & self ) - > usize { lk ( & self . state ) . heap . len ( ) }
+  - (159 tokens) # [ cfg ( test ) ] pub ( crate ) fn io_registered ( & self , read_id : u64 , write_id : u64 ) - > Option < ( bool , bool ) > { let st = lk ( & self . state ) ; let fd = st . events . get ( & read_id ) ...
+  - (55 tokens) # [ cfg ( test ) ] pub ( crate ) fn set_io_pause ( & self , pause : Option < ( Duration , std : : sync : : mpsc : : Sender < ( ) > ) > ) { * lk ( & self . io_pause ) = pause ; }
+  - (61 tokens) # [ cfg ( test ) ] pub ( crate ) fn set_io_hold ( & self , hold : Option < ( std : : sync : : mpsc : : Sender < ( ) > , crate : : timer_ev : : IoGate ) > ) { * lk ( & self . io_hold ) = hold ; }
+  - (505 tokens) # [ cfg ( test ) ] pub ( crate ) mod test_hooks { use super : : * ; fn core ( base : * mut evcompat : : event_base ) - > Arc < LoopCore > { loop_of ( base as usize ) . expect ( "a live native base" )  ...
+tokens without #[cfg(test)]: base 10732, worktree 10732
+git diff --numstat 15212a09 -- crates/libtransmission/src/ev_loop.rs: 12	0	crates/libtransmission/src/ev_loop.rs
+TOKEN-IDENTICAL: yes (the non-test build of the file is unchanged)
+rc=0

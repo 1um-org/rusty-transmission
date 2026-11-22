@@ -1,0 +1,13 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..6b35a4a6 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -392,7 +392,7 @@ impl LoopCore {
+     // MOD failed.
+     fn sync_fd(&self, st: &mut CoreState, fd: i32, force: bool) -> std::io::Result<()> {
+         let Some(entry) = st.fds.get(&fd) else { return Ok(()) };
+-        let want = entry.sources.iter().filter_map(|id| st.events.get(id).and_then(EvEvent::interest)).reduce(|a, b| a | b);
++        let want = entry.sources.iter().filter_map(|id| st.events.get(id).and_then(EvEvent::interest)).next(); // MUT N-R7: the fd's interest is its first inserted event's, not the union
+         // Io rule 4: an fd that holds an inserted Io entry is re-registered at every sync (today's `sync_io` MODs
+         // whenever registered and something stays armed, timer_ev.rs:866)
+         let force = force || entry.sources.iter().any(|id| st.events.get(id).is_some_and(|ev| ev.kind == Kind::Io));

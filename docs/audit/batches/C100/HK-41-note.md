@@ -219,3 +219,82 @@ the same 17 on a version of T6/T11 that waited on the polling hook showed N-T6 s
   (not reproduced here; likely an assertion on a log or DNS-failure result shared with parallel tests).
 - Load note: the load at the repeat was 15 on the host at start (tests ran in the container VM at 1-2), lower than the part a repeat
   (host 21.5); the calibration measured at most 30 ms of overshoot, so it chose k=1 throughout.
+
+## Part c (C108-H41c, OWNER rulings 1-3)
+Branch C100-H38, base db274bfe, fix commit 7a0f24d7. Changed: ev_loop.rs (`#[cfg(test)]` only), rw31f_ev_loop_unit.rs (new test),
+rw31f_thread_cases.rs (T8, header), RW-31f-design.md (T8 row, HK-41 paragraph). Runners (committed, in-container unless noted):
+hk41c-coalesce.sh (new), hk41c-cfgtest-strip.py (new, host), hk41b-mutations.sh (+ COAL-M1), hk41-repeat.sh (+ hk41c_pair).
+
+### 1. Coalesce: poll-return counter and new test (ruling 1)
+ev_loop.rs, three `#[cfg(test)]` additions, nothing else (git diff --numstat 15212a09: 12 added, 0 removed): field `sleep_returns: u64`
+in `CoreState` beside the existing hooks `rearm_mods` / `epoll_log` (ev_loop.rs:237-240); in the post-poll section, under `state`, before
+`polling` is cleared: `#[cfg(test)] if st.sched.polling { st.sleep_returns += 1; }` (:644-647); accessor `test_hooks::sleep_returns(base)`
+beside `test_hooks::polling` (:1343-1346).
+Token identity (ci-logs/C108-H41c-cfgtest-strip.log, hk41c-cfgtest-strip.py): ev_loop.rs lexed (comments dropped, doc comments kept),
+every `#[cfg(test)]` construct with its attributes stripped (21 at 15212a09, 23 on the head, each printed), then compared:
+10732 tokens each side, TOKEN-IDENTICAL: yes, rc 0. The non-test build of ev_loop.rs is that of 15212a09.
+
+The inequality: at every moment, `wakes` (Waker::wake calls) <= `sleep_returns` (returns from a blocking poll, i.e. a poll entered with
+`polling` set) + 1, reading `wakes` first. Why it can never fail on correct code:
+- every `self.wake()` in ev_loop.rs (activate :926, push_activation :903 (15212a09 :918, :895), the two deadline producers via `wake_needed`, `removal_wake`
+  in del / free_event / fd changes / remove_watch, event_base_free) is called only after its caller turned `wake_pending` false -> true
+  under `state`, and that requires `polling` (`wake_needed` :116, `removal_wake`, the free path);
+- `polling` is set only in the pre-poll section of a poll that sleeps (:625) and cleared in that poll's post-poll section, which also
+  clears `wake_pending` (:648-649) and counts the return when `polling` was set; `wake_pending` is cleared nowhere else and set only
+  while `polling`; so one blocking poll holds at most one false -> true turn;
+- hence every wake but the one of a poll still in progress is followed by a counted return: wakes <= turns <= returns + 1. Reading
+  `wakes` before `sleep_returns` (both monotonic) keeps it. Busy (zero-timeout) polls are not counted: they cannot hold a turn.
+Test `tests::rw31f_golden::ev_loop_unit::ev_loop_wakes_at_most_one_per_poll_return` (rw31f_ev_loop_unit.rs:386-464): 50 rounds from the
+test thread (not the loop thread), each started once `test_hooks::polling` is true, of 20 activations back to back (odd rounds
+`ActiveEvent::activate` of 20 events, even rounds 20 `EvLoop::once_now`, so both producers); every round asserts that all activations so
+far ran (20 x round within 5 s x k) and the inequality (:448); all 1000 run. Seen on correct code: wakes = returns (50-326) in all runs.
+
+Mutants (ci-logs/C108-H41c-coalesce/summary.txt, hk41c-coalesce.sh, 20 runs per cell, env unset, container load 1.9-2.3):
+| mutant (ev_loop.rs :895 and :918) | new test (wakes <= returns + 1) | cross-thread test (unchanged) |
+|---|---|---|
+| none (control) | 20 of 20 pass (50-51 wakes, 50-51 returns) | 20 of 20 pass |
+| ruled: `st.sched.wake_needed(true, None) \|\| st.sched.polling` | **20 of 20 killed** ("wakes 20 > blocking-poll returns 1 + 1 (round 1)", once 2 + 1) | (not run) |
+| wake on every activation (`{ let _ = ..; true }`) | 20 of 20 killed (shown) | **20 of 20 killed** ("wakes never coalesced: [100 x 5]") |
+Mapping: ruled mutant -> `ev_loop_wakes_at_most_one_per_poll_return`; wake on every activation -> `ev_loop_waker_coalesces_cross_thread_activations`
+(that test stays as part a left it).
+
+### 2. T8 (ruling 2) ci-logs/C108-H41c-t8/summary.txt (hk41b-t8.sh, HT_RUNS=40; container load 2.2 -> 3.3, host 6-19)
+The N-T8 drift per interval is set by the busy fd callback that runs before the timer in every pass: 20 -> 40 ms. Without drift the
+deadlines stay 50 ms apart and each fires at the first pass start after it: most intervals are one pass (40-50 ms). With N-T8 (`now +
+every`) a round starts its 50 ms from the start of the pass that fired it, which a 40 ms pass never reaches in one pass: every interval
+is two passes, >= 80 ms. The median (now over all 39 intervals of the first 40 fires) is the discriminator, fixed at 60 ms.
+| | unmutated (40 runs each) | N-T8 (40 runs each) |
+|---|---|---|
+| k=1 | 40 pass; median 41.6-47.8 ms; 40th fire 2.045-2.090 s | 40 killed; median 80.4-92.1 ms; 40th 3.145-3.621 s |
+| k=2 | 40 pass; median 41.0-47.6 ms | 40 killed; median 80.3-90.5 ms |
+| k=4 | 40 pass; median 41.0-47.9 ms | 40 killed; median 81.9-91.6 ms |
+| calibrated (env unset, k=1) | 40 pass; median 40.1-48.7 ms | 40 killed; median 81.8-92.3 ms |
+Every N-T8 kill is by the median (the 40th fire, at most 3.621 s, is under the 4 s x k cap even at k=1).
+| | part b (old) | part c (new) |
+|---|---|---|
+| busy callback | 20 ms | 40 ms (:318) |
+| fires collected | 40, within 5 s x k | 40, within 6 s x k |
+| lower bound | `fires[19] >= 998 ms` | unchanged (:347) |
+| median | of the first 19 intervals `<= 60 ms` (fixed) | of the 39 intervals `<= 60 ms` (fixed; the discriminator) (:354-357) |
+| 40th fire | `<= 2200 ms` (fixed; the discriminator) | `<= 4 s x k` (only a cap against a hang) (:358-361) |
+Changed lines of T8: the comment above it (20 -> 40 ms), the sleep, the wait limit, the gaps/median lines, the eprintln text, the
+comment and the two upper assertions. Header "never change" line of rw31f_thread_cases.rs: dated part c addition (:5-7). Design:
+RW-31f-design.md T8 row and the HK-41 paragraph (T8 bounds; the inequality and its test named under the product promise).
+
+### 3. T6 and T11 sleeps (ruling 3)
+T6 and T11 keep their 100 ms sleep after arming the 30 s timer: waiting on the `polling` hook there let N-T6 pass T6 (part b section 4;
+accepted by the OWNER).
+
+### 4. Mutations at k = 4, 18 (ci-logs/C108-H41c-mutations/summary.txt, hk41b-mutations.sh, head = the fix, container load 3-9)
+All 18 KILLED, files restored identical: N-T6 (T6, T11), N-T7 (T7), N-T8 (T8 "median interval 82.67 ms"), K10b (T9, T6, T11, T1/T3/T5
+watchdogs), K10a (T11), N-T5, N-R2, N-R3, N-R12, N-R14, N-R7, N-R8, N-L6 (L6), W23 (L6), N-L8, N-F1c, N-F1d, and COAL-M1 = the ruled
+coalesce mutant (new test, "wakes 15 > blocking-poll returns 2 + 1 (round 1)").
+
+### 5. Checks and repeat
+- fmt rc 0 (ci-logs/C108-H41c-fmt.log), clippy `-p libtransmission --lib --tests -- -D warnings` rc 0 (ci-logs/C108-H41c-clippy.log),
+  devcheck rc 0 (ci-logs/C108-H41c-devcheck.log); all rw31f lib tests once, env unset: 101 passed, k=1 (overshoot 4 ms;
+  ci-logs/C108-H41c-fixed.log, host load in the log).
+- Repeat (hk41-repeat.sh spec hk41c_pair: the new test and T8 together, --nocapture, env unset; ci-logs/C108-H41c-repeat/, .load):
+  300 runs, 300 pass ("2 passed" in each), 0 fail, 0 hang. k=1 in all 300 (worst overshoot 24 ms). T8 median 40.1-50.1 ms, 40th fire
+  2.041-2.310 s; new test wakes = returns in all 300 (50-326). Loads: macOS host 16.07 at start, 26.68 at end (other tracks); container
+  VM 3.57 at start, 4.13 at end.

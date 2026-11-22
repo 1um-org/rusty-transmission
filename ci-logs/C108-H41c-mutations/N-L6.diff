@@ -1,0 +1,13 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..c942cf09 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -891,7 +891,7 @@ impl LoopCore {
+                 return false;
+             }
+             st.sched.push_back(a);
+-            st.sched.wake_needed(true, None)
++            false /* MUT N-L6: cross-thread activation skips the wake */
+         };
+         if wake {
+             self.wake();

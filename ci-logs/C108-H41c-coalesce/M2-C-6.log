@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations ... 
+thread 'rw31f-unit-coalesce' (2386) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:376:9:
+HK-41: wakes never coalesced: [100, 100, 100, 100, 100] for 100 activations in each of 5 rounds
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 0.02s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

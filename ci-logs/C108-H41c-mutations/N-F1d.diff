@@ -1,0 +1,14 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index 34525c23..a78fa613 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -1170,6 +1170,9 @@ impl LoopCore {
+             }
+             fds.dedup();
+             for &fd in &fds {
++                if let Some(e) = st.fds.get_mut(&fd) {
++                    e.sources.clear(); // MUT N-F1d: the watch's removal DELs although sources remain
++                }
+                 let _ = self.sync_fd(&mut st, fd, io);
+             }
+             let removed: Vec<EvEvent> = ids.iter().filter_map(|id| st.events.remove(id)).collect();

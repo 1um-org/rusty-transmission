@@ -1,0 +1,32 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..feb996d6 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -602,6 +602,11 @@ impl LoopCore {
+                 if st.sched.got_term {
+                     break;
+                 }
++                // MUT N-T7: the deferred registrations are made at the top of the next pass
++                let pend: Vec<i32> = st.fds.iter().filter(|(_, e)| e.registered.is_none()).map(|(f, _)| *f).collect();
++                for f in pend {
++                    let _ = self.sync_fd(&mut st, f, false);
++                }
+                 // event.c:1967-1979: no wait while callbacks are active or with EVLOOP_NONBLOCK, else timeout_next
+                 let next = st.next_deadline();
+                 let busy = !st.sched.active.is_empty();
+@@ -1096,7 +1101,14 @@ impl LoopCore {
+             st.next_id += 1;
+             let id = st.next_id;
+             st.events.insert(id, EvEvent::new(fd, READ | PERSIST, Kind::Ev, EvCb::Many(Arc::new(Mutex::new(f)))));
+-            match self.insert_fd(&mut st, id) {
++            // MUT N-T7: off-loop sync_fd deferred to the loop's next pass
++            let r = if st.sched.loop_thread == Some(std::thread::current().id()) {
++                self.insert_fd(&mut st, id)
++            } else {
++                Self::attach_fd(&mut st, id);
++                Ok(())
++            };
++            match r {
+                 Ok(()) => (Ok(id), None),
+                 Err(e) => (Err(e), st.events.remove(&id)),
+             }
