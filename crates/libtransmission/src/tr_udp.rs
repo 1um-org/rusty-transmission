@@ -258,6 +258,10 @@ mod rw31f_s4b_tests {
         use crate::transmission::*;
         use crate::variant::*;
         use std::time::{Duration, Instant};
+        // HK-43: tr_sessionInit writes the process-global log level and queue flag; hold the BUG-69 lock for the whole
+        // body (BUG-78 pattern) and restore the level at the end, so a log-state test never sees this init.
+        let _g = crate::shim::gtest::global_state_lock();
+        let saved = crate::log::tr_logGetLevel();
         crate::utils::tr_lib_init();
         let dir = std::env::temp_dir().join(format!("rw31f-s4b-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -316,6 +320,7 @@ mod rw31f_s4b_tests {
         // SAFETY: session came from tr_sessionInit above and is closed once.
         unsafe { tr_sessionClose(session, 5) };
         let _ = std::fs::remove_dir_all(&dir);
+        crate::log::tr_logSetLevel(saved);
         assert!(drained, "the session loop never read the UDP socket (watch_udp_socket -> on_readable)");
     }
 }
