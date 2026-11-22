@@ -107,29 +107,7 @@ pub const ADDED_F_CONNECTABLE: u8 = 16;
 //|     {
 impl tr_peer_info {
     pub fn new(socket_address: tr_socket_address, pex_flags: u8, from: tr_peer_from, client_external_address: tr_address, get_client_advertised_port: Box<dyn FnMut() -> tr_port>) -> Self {
-        let mut this = Self {
-            listen_socket_address_: socket_address.clone(),
-            client_external_address_: client_external_address,
-            connection_attempted_at_: 0,
-            connection_changed_at_: 0,
-            piece_data_at_: 0,
-            blocklisted_: std::cell::Cell::new(None),
-            is_connectable_: None,
-            is_utp_supported_: None,
-            is_encryption_preferred_: None,
-            is_holepunch_supported_: None,
-            from_first_: from,
-            from_best_: from,
-            num_consecutive_fruitless_: 0,
-            pex_flags_: 0,
-            canonical_priority_: 0,
-            is_banned_: false,
-            is_connected_: false,
-            is_seed_: false,
-            is_upload_only_: false,
-            outgoing_handshake_: None,
-            get_client_advertised_port_: get_client_advertised_port,
-        };
+        let mut this = Self::base(socket_address.clone(), client_external_address, from, get_client_advertised_port);
 //|         TR_ASSERT(!std::empty(socket_address.port()));
         TR_ASSERT!(!socket_address.port().empty());
 //|         ++n_known_connectable;
@@ -150,29 +128,7 @@ impl tr_peer_info {
 //|     {
 impl tr_peer_info {
     pub fn new__2(address: tr_address, pex_flags: u8, from: tr_peer_from, get_client_advertised_port: Box<dyn FnMut() -> tr_port>) -> Self {
-        let mut this = Self {
-            listen_socket_address_: tr_socket_address::new__2(&address, tr_port::new()),
-            client_external_address_: tr_address::new(),
-            connection_attempted_at_: 0,
-            connection_changed_at_: 0,
-            piece_data_at_: 0,
-            blocklisted_: std::cell::Cell::new(None),
-            is_connectable_: None,
-            is_utp_supported_: None,
-            is_encryption_preferred_: None,
-            is_holepunch_supported_: None,
-            from_first_: from,
-            from_best_: from,
-            num_consecutive_fruitless_: 0,
-            pex_flags_: 0,
-            canonical_priority_: 0,
-            is_banned_: false,
-            is_connected_: false,
-            is_seed_: false,
-            is_upload_only_: false,
-            outgoing_handshake_: None,
-            get_client_advertised_port_: get_client_advertised_port,
-        };
+        let mut this = Self::base(tr_socket_address::new__2(&address, tr_port::new()), tr_address::new(), from, get_client_advertised_port);
 //|         set_pex_flags(pex_flags);
         this.set_pex_flags(pex_flags);
 //|     }
@@ -706,7 +662,7 @@ impl tr_peer_info {
 //|
 //|         if ((pex_flags & ADDED_F_CONNECTABLE) != 0U)
 //|         {
-        if ((pex_flags as i32) & (ADDED_F_CONNECTABLE as i32)) != 0 {
+        if (pex_flags & ADDED_F_CONNECTABLE) != 0 {
 //|             set_connectable();
             self.set_connectable(true);
 //|         }
@@ -714,7 +670,7 @@ impl tr_peer_info {
 //|
 //|         if ((pex_flags & ADDED_F_UTP_FLAGS) != 0U)
 //|         {
-        if ((pex_flags as i32) & (ADDED_F_UTP_FLAGS as i32)) != 0 {
+        if (pex_flags & ADDED_F_UTP_FLAGS) != 0 {
 //|             set_utp_supported();
             self.set_utp_supported(true);
 //|         }
@@ -722,7 +678,7 @@ impl tr_peer_info {
 //|
 //|         if ((pex_flags & ADDED_F_ENCRYPTION_FLAG) != 0U)
 //|         {
-        if ((pex_flags as i32) & (ADDED_F_ENCRYPTION_FLAG as i32)) != 0 {
+        if (pex_flags & ADDED_F_ENCRYPTION_FLAG) != 0 {
 //|             set_encryption_preferred();
             self.set_encryption_preferred(true);
 //|         }
@@ -730,7 +686,7 @@ impl tr_peer_info {
 //|
 //|         if ((pex_flags & ADDED_F_HOLEPUNCH) != 0U)
 //|         {
-        if ((pex_flags as i32) & (ADDED_F_HOLEPUNCH as i32)) != 0 {
+        if (pex_flags & ADDED_F_HOLEPUNCH) != 0 {
 //|             set_holepunch_supported();
             self.set_holepunch_supported(true);
 //|         }
@@ -738,7 +694,7 @@ impl tr_peer_info {
 //|
 //|         if ((pex_flags & ADDED_F_UPLOAD_ONLY_FLAG) != 0U)
 //|         {
-        if ((pex_flags as i32) & (ADDED_F_UPLOAD_ONLY_FLAG as i32)) != 0 {
+        if (pex_flags & ADDED_F_UPLOAD_ONLY_FLAG) != 0 {
 //|             set_upload_only();
             self.set_upload_only(true);
 //|         }
@@ -755,18 +711,18 @@ impl tr_peer_info {
 //|
 //|         if (is_connectable_)
 //|         {
-        if self.is_connectable_.is_some() {
+        if let Some(value) = self.is_connectable_ {
 //|             if (*is_connectable_)
 //|             {
-            if self.is_connectable_.unwrap() {
+            if value {
 //|                 ret |= ADDED_F_CONNECTABLE;
-                ret = ((ret as i32) | (ADDED_F_CONNECTABLE as i32)) as u8;
+                ret |= ADDED_F_CONNECTABLE;
 //|             }
 //|             else
 //|             {
             } else {
 //|                 ret &= ~ADDED_F_CONNECTABLE;
-                ret = ((ret as i32) & !(ADDED_F_CONNECTABLE as i32)) as u8;
+                ret &= !ADDED_F_CONNECTABLE;
 //|             }
             }
 //|         }
@@ -774,18 +730,18 @@ impl tr_peer_info {
 //|
 //|         if (is_utp_supported_)
 //|         {
-        if self.is_utp_supported_.is_some() {
+        if let Some(value) = self.is_utp_supported_ {
 //|             if (*is_utp_supported_)
 //|             {
-            if self.is_utp_supported_.unwrap() {
+            if value {
 //|                 ret |= ADDED_F_UTP_FLAGS;
-                ret = ((ret as i32) | (ADDED_F_UTP_FLAGS as i32)) as u8;
+                ret |= ADDED_F_UTP_FLAGS;
 //|             }
 //|             else
 //|             {
             } else {
 //|                 ret &= ~ADDED_F_UTP_FLAGS;
-                ret = ((ret as i32) & !(ADDED_F_UTP_FLAGS as i32)) as u8;
+                ret &= !ADDED_F_UTP_FLAGS;
 //|             }
             }
 //|         }
@@ -793,18 +749,18 @@ impl tr_peer_info {
 //|
 //|         if (is_encryption_preferred_)
 //|         {
-        if self.is_encryption_preferred_.is_some() {
+        if let Some(value) = self.is_encryption_preferred_ {
 //|             if (*is_encryption_preferred_)
 //|             {
-            if self.is_encryption_preferred_.unwrap() {
+            if value {
 //|                 ret |= ADDED_F_ENCRYPTION_FLAG;
-                ret = ((ret as i32) | (ADDED_F_ENCRYPTION_FLAG as i32)) as u8;
+                ret |= ADDED_F_ENCRYPTION_FLAG;
 //|             }
 //|             else
 //|             {
             } else {
 //|                 ret &= ~ADDED_F_ENCRYPTION_FLAG;
-                ret = ((ret as i32) & !(ADDED_F_ENCRYPTION_FLAG as i32)) as u8;
+                ret &= !ADDED_F_ENCRYPTION_FLAG;
 //|             }
             }
 //|         }
@@ -812,18 +768,18 @@ impl tr_peer_info {
 //|
 //|         if (is_holepunch_supported_)
 //|         {
-        if self.is_holepunch_supported_.is_some() {
+        if let Some(value) = self.is_holepunch_supported_ {
 //|             if (*is_holepunch_supported_)
 //|             {
-            if self.is_holepunch_supported_.unwrap() {
+            if value {
 //|                 ret |= ADDED_F_HOLEPUNCH;
-                ret = ((ret as i32) | (ADDED_F_HOLEPUNCH as i32)) as u8;
+                ret |= ADDED_F_HOLEPUNCH;
 //|             }
 //|             else
 //|             {
             } else {
 //|                 ret &= ~ADDED_F_HOLEPUNCH;
-                ret = ((ret as i32) & !(ADDED_F_HOLEPUNCH as i32)) as u8;
+                ret &= !ADDED_F_HOLEPUNCH;
 //|             }
             }
 //|         }
@@ -833,13 +789,13 @@ impl tr_peer_info {
 //|         {
         if self.is_upload_only() {
 //|             ret |= ADDED_F_UPLOAD_ONLY_FLAG;
-            ret = ((ret as i32) | (ADDED_F_UPLOAD_ONLY_FLAG as i32)) as u8;
+            ret |= ADDED_F_UPLOAD_ONLY_FLAG;
 //|         }
 //|         else
 //|         {
         } else {
 //|             ret &= ~ADDED_F_UPLOAD_ONLY_FLAG;
-            ret = ((ret as i32) & !(ADDED_F_UPLOAD_ONLY_FLAG as i32)) as u8;
+            ret &= !ADDED_F_UPLOAD_ONLY_FLAG;
 //|         }
         }
 //|
@@ -903,7 +859,7 @@ impl tr_peer_info {
 //|         // data, try to reconnect to them sooner rather that later -- we don't
 //|         // want network troubles to get in the way of a good peer.
 //|         auto const unreachable = is_connectable_ && !*is_connectable_;
-        let unreachable: bool = self.is_connectable_.is_some() && !self.is_connectable_.unwrap();
+        let unreachable: bool = self.is_connectable_ == Some(false);
 //|         if (!unreachable && now - piece_data_at_ <= MinimumReconnectIntervalSecs * 2)
 //|         {
         if !unreachable && now - self.piece_data_at_ <= Self::MinimumReconnectIntervalSecs * 2 {
@@ -1060,6 +1016,34 @@ pub struct tr_peer_info {
     is_upload_only_: bool,
     outgoing_handshake_: Option<Box<tr_handshake>>,
     get_client_advertised_port_: Box<dyn FnMut() -> tr_port>,
+}
+impl tr_peer_info {
+    // RS-02: the field literal both constructors below start from (every field upstream default-initialises).
+    fn base(listen_socket_address_: tr_socket_address, client_external_address_: tr_address, from: tr_peer_from, get_client_advertised_port_: Box<dyn FnMut() -> tr_port>) -> Self {
+        Self {
+            listen_socket_address_,
+            client_external_address_,
+            connection_attempted_at_: 0,
+            connection_changed_at_: 0,
+            piece_data_at_: 0,
+            blocklisted_: std::cell::Cell::new(None),
+            is_connectable_: None,
+            is_utp_supported_: None,
+            is_encryption_preferred_: None,
+            is_holepunch_supported_: None,
+            from_first_: from,
+            from_best_: from,
+            num_consecutive_fruitless_: 0,
+            pex_flags_: 0,
+            canonical_priority_: 0,
+            is_banned_: false,
+            is_connected_: false,
+            is_seed_: false,
+            is_upload_only_: false,
+            outgoing_handshake_: None,
+            get_client_advertised_port_,
+        }
+    }
 }
 //|
 //| struct tr_pex
@@ -1243,7 +1227,7 @@ pub struct tr_pex {
 //| {
 pub fn tr_isPex(pex: Option<&tr_pex>) -> bool {
 //|     return pex != nullptr && pex->socket_address.is_valid();
-    return pex.is_some() && pex.as_ref().unwrap().socket_address.is_valid();
+    return pex.is_some_and(|pex| pex.socket_address.is_valid());
 //| }
 }
 //|
@@ -1676,9 +1660,9 @@ self.piece_data_at_ = std::cmp::max(self.piece_data_at_, that.piece_data_at_);
 //|         //   +-----------------+---------------+----------------------+--------------------+---------+
 //|
 //|         auto const conn_this = is_connectable_ && *is_connectable_;
-let conn_this = self.is_connectable_.is_some() && self.is_connectable_.unwrap();
+let conn_this = self.is_connectable_ == Some(true);
 //|         auto const conn_that = that.is_connectable_ && *that.is_connectable_;
-let conn_that = that.is_connectable_.is_some() && that.is_connectable_.unwrap();
+let conn_that = that.is_connectable_ == Some(true);
 //|
 //|         if ((!is_connectable_ && !that.is_connectable_) ||
 //|             is_connectable_.value_or(conn_that || is_connected()) !=
