@@ -8,6 +8,10 @@
 // deterministic assertion of its own (the base can report a use after free under ASan, the head cannot).
 // Linux only (the daemon crate is).
 #![cfg(target_os = "linux")]
+// The TR_KEY_* quark constants (quark.rs) are a chain of `previous + 1` consts, so evaluating one needs a query stack as deep
+// as its position in the chain (about 258 levels at TR_KEY_rpc_enabled); that overflows the default limit of 128 and the
+// compiler's own suggestion of 256. 512 is the next step and compiles.
+#![recursion_limit = "512"]
 use daemon::daemon::{on_file_added, SessionRef, SessionThreadRefused};
 use libtransmission::quark::*;
 use libtransmission::session::*;
