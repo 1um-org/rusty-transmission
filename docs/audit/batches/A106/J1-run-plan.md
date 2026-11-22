@@ -80,8 +80,12 @@ call: review S3; reached by `zeroTorrentInit`, `test_fixtures.rs:902`; the modul
    item, "rs07b_*_golden")
 9. `crates/libtransmission/src/tests/bug85_regress.rs`
 
-Items 5, 7 and 9 reach the fixture through a helper (no literal `zeroTorrentInit` line found by grep of the call text;
-check each with `grep -n "Torrent" <file>` before the gate and add file:line to the gate record). Other callers of
+Items 5, 7 and 9 have no literal `tr_torrentNew`, `zeroTorrentInit` or `createTorrent` line (checked by grep, 110-RJ1run): they use
+the `SessionTest` fixture and call `tr_rpc_request_exec` / `tr_rpc_request_exec__2` from the test thread, so the add (if the
+request reaches `torrent_add`) happens through the RPC handler, not through a fixture add. Call lines: item 5
+`crates/libtransmission/src/tests/phase6_regress.rs:55` (`tr_rpc_request_exec`), item 7 `uns18_regress.rs:18`
+(`tr_rpc_request_exec__2`, its torrent_add requests use nonexistent files or bad metainfo), item 9 `bug85_regress.rs:20`
+(`tr_rpc_request_exec__2`, group-set requests; no torrent add). Other callers of
 `tr_torrentNew` found by grep in tests (also off the session thread): bug103_regress, bug86_regress (2), rename_test,
 rw10_webseed_golden, rw15a_regress (2), rw15b_regress, rw18_regress (9), rw19c_regress, rw19c_wave2_regress,
 rw20c_regress, rw27_regress, uns07r_regress, and `createTorrentAndWaitForVerifyDone` users in announcer_test, cache_test,

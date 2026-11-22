@@ -1,0 +1,10 @@
+# patches: BUG-95, S4, RW-19d, HK-46 locked-lines (git apply, uncommitted); production torrent.rs session.rs shim/conc.rs tr_utp.rs from b6872a8e (base)
+# commit: 722d7b26b700760eaabbabcd8711c81200cd7e1d + base production files b6872a8e; test files at head
+# base
+# load: 18:35  up 82 days,  5:21, 3 users, load averages: 49.55 41.37 31.46
+test tests::bug106_regress::SessionTest_bug106_add_runs_on_session_thread ... FAILED
+test tests::bug106_regress::SessionTest_bug106_caller_holding_the_lock_runs_inline ... ok
+test tests::bug106_regress::SessionTest_bug106_dht_walk_vs_offthread_add ... 
+thread '<unnamed>' (294) panicked at crates/libtransmission/src/session.rs:3879:25:
+error: test failed, to rerun pass `-p libtransmission --lib`
+# load end: 18:35  up 82 days,  5:21, 3 users, load averages: 37.42 39.31 31.06

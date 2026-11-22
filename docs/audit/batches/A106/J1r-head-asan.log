@@ -1,0 +1,50 @@
+# patches: BUG-95, S4, RW-19d, HK-46 locked-lines (uncommitted)
+# commit: 722d7b26b700760eaabbabcd8711c81200cd7e1d
+# head, ASan: scripts/asan.sh test tests::bug106_regress (module in one process) then the per-test script
+# load: 18:38  up 82 days,  5:24, 3 users, load averages: 44.67 41.05 33.21
+=== asan test 2026-11-22T21:39:17Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::bug106_regress	rc=1	LEAK-EXIT+LEAK(harness)	7 passed; 0 failed; 0 ignored (1 result lines)
+# load mid: 18:39  up 82 days,  5:25, 3 users, load averages: 35.43 39.12 32.86
+## add_runs_on_session_thread
+test tests::bug106_regress::SessionTest_bug106_add_runs_on_session_thread ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2225 filtered out; finished in 1.05s
+==8==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 78 byte(s) leaked in 3 allocation(s).
+## rc 1
+## refused_post_returns_null_at_once
+test tests::bug106_regress::SessionTest_bug106_refused_post_returns_null_at_once ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2225 filtered out; finished in 1.05s
+==22==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 85 byte(s) leaked in 3 allocation(s).
+## rc 1
+## dropped_unrun_returns_null
+test tests::bug106_regress::SessionTest_bug106_dropped_unrun_returns_null ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2225 filtered out; finished in 1.09s
+==35==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 78 byte(s) leaked in 3 allocation(s).
+## rc 1
+## caller_holding_the_lock_runs_inline
+test tests::bug106_regress::SessionTest_bug106_caller_holding_the_lock_runs_inline ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2225 filtered out; finished in 1.06s
+==49==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 87 byte(s) leaked in 3 allocation(s).
+## rc 1
+## port_walk_vs_offthread_add
+test tests::bug106_regress::SessionTest_bug106_port_walk_vs_offthread_add ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2225 filtered out; finished in 2.19s
+==63==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 78 byte(s) leaked in 3 allocation(s).
+## rc 1
+## dht_walk_vs_offthread_add
+test tests::bug106_regress::SessionTest_bug106_dht_walk_vs_offthread_add ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2225 filtered out; finished in 2.18s
+==89==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 77 byte(s) leaked in 3 allocation(s).
+## rc 1
+## lpd_walk_vs_offthread_add
+test tests::bug106_regress::SessionTest_bug106_lpd_walk_vs_offthread_add ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2225 filtered out; finished in 2.19s
+==111==ERROR: LeakSanitizer: detected memory leaks
+SUMMARY: AddressSanitizer: 77 byte(s) leaked in 3 allocation(s).
+## rc 1
+# load end: 18:39  up 82 days,  5:25, 3 users, load averages: 32.33 38.20 32.67
