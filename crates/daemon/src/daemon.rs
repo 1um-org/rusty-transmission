@@ -50,12 +50,13 @@ pub enum StartError {
 
 /// A live session pointer. Copy so it can be captured by the watch-dir handler and the speed probe; the daemon
 /// closes the session only through `SessionGuard`, after every holder is gone.
-// [deviation: daemon.261] BUG-107 (A106): pub, so the new test file can drive the entries. The pointer stays private.
+// [deviation: daemon.261] BUG-107 (A106): pub, so the new test file can drive the marshalled entries. The pointer stays private.
 #[derive(Clone, Copy)]
 pub struct SessionRef(*mut tr_session);
 
 // [deviation: daemon.261]
-/// A call marshalled to the session thread got no result (refused post, or the queued closure dropped unrun).
+/// A call marshalled to the session thread got no result: the post was refused (no session thread for that session, or its
+/// loop closed) or the queued closure was dropped unrun, which drops its sender and ends the wait. Never a hang.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SessionThreadRefused;
 
@@ -81,11 +82,22 @@ fn call_on_session_thread<R: Send + 'static>(session: *mut tr_session, f: impl F
     rx.recv().map_err(|_| SessionThreadRefused)
 }
 
+// [deviation: daemon.262]
+// BUG-107 G3 (A106, OWNER ruling): the ctor is made, filled and used on the session thread by `f`, in one posted closure,
+// then freed there. tr_ctorNew reads session settings (downloadDir, shouldPauseAddedTorrents) and tr_torrentNew writes
+// session state, so none of it may run beside the session thread on the daemon's. No `&tr_session` is held on the daemon
+// thread: it holds the raw pointer and the channel, nothing else, across the wait.
+fn with_new_ctor<R: Send + 'static>(session: SessionRef, f: impl FnOnce(*mut tr_session, &mut tr_ctor) -> R + Send + 'static) -> Result<R, SessionThreadRefused> {
+    call_on_session_thread(session.0, move |p| {
+        // SAFETY: `p` is the live session (SessionRef note); this closure runs on the session thread, so the shared borrow lasts for the tr_ctorNew call only and races with no writer.
+        let mut ctor = tr_ctorNew(unsafe { &*p });
+        let r = f(p, &mut ctor);
+        tr_ctorFree(ctor);
+        r
+    })
+}
+
 impl SessionRef {
-    pub(crate) fn as_ref(&self) -> &tr_session {
-        // SAFETY: a SessionRef is created from the session returned by tr_sessionInit and used only while the SessionGuard that closes it is alive.
-        unsafe { &*self.0 }
-    }
     pub(crate) fn as_ptr(&self) -> *mut tr_session {
         self.0
     }
@@ -97,7 +109,7 @@ impl SessionRef {
         SessionRef(session)
     }
     fn set(&self, settings: &tr_variant) {
-        // SAFETY: the session is live (see as_ref) and settings outlives the call.
+        // SAFETY: the session is live (a SessionRef is created from the session returned by tr_sessionInit and used only while the SessionGuard that closes it is alive) and settings outlives the call.
         unsafe { tr_sessionSet(self.0, settings) }
     }
     // [deviation: daemon.261] BUG-107 G1: upstream session.cc:1835-1838 reloads on the caller's thread, no lock; here it runs on the session thread (blocklists_ is read there for every peer). false = refused.
@@ -124,10 +136,6 @@ impl SessionRef {
             unsafe { tr_sessionSaveSettings(&*p, &dir, &*settings_p.get()) }
         })
         .is_ok()
-    }
-    fn load_torrents(&self, ctor: &mut tr_ctor) {
-        // SAFETY: the session is live and ctor is a live tr_ctor.
-        unsafe { tr_sessionLoadTorrents(self.0, ctor) };
     }
 }
 
@@ -370,6 +378,18 @@ fn getConfigDir(args: &[&std::ffi::CStr]) -> Vec<u8> {
     tr_optind.store(ind, std::sync::atomic::Ordering::Relaxed);
     return tr_getDefaultConfigDir(MyName);
 }
+// [deviation: daemon.262]
+// BUG-107 G3: where the ctor's metainfo comes from; owned bytes, so the closure posted to the session thread borrows nothing from the daemon thread.
+enum WatchSource {
+    File(std::ffi::CString),
+    Magnet(Vec<u8>),
+}
+// [deviation: daemon.262]
+enum WatchAdd {
+    Retry,
+    Failed,
+    Added { trash: bool },
+}
 // [deviation: daemon.262] pub (the test API): the watch-dir handler body, driven by tests with a live session.
 pub fn on_file_added(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir__Action {
     return onFileAdded(session, dirname, basename);
@@ -382,50 +402,56 @@ fn onFileAdded(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir
         return Watchdir__Action::Done;
     }
     let filename = tr_pathbuf::from_parts(&[dirname, b"/", basename]);
-    let mut ctor = tr_ctorNew(session.as_ref());
-    let mut retry = false;
-    if is_torrent {
-    if !tr_ctorSetMetainfoFromFile(&mut ctor, filename.c_str().as_ptr(), None) {
-        retry = true;
-    }
+    // [deviation: daemon.262] BUG-107 G3: upstream (daemon.cc:242) makes the ctor here, on the main thread, and adds the torrent from it. The magnet file is read here (it touches no session); the ctor is then made, filled and added in one closure on the session thread, which reports what happened.
+    let source = if is_torrent {
+        WatchSource::File(filename.c_str().to_owned())
     } else {
         let mut content: Vec<u8> = Vec::new();
         let mut error = tr_error::new();
         if !tr_file_read(filename.sv(), &mut content, Some(&mut error)) {
         // [deviation: daemon.100]
         tr_logAddWarn!(shim::fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &shim::B(basename)), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
-            retry = true;
-        } else {
-            content.push(0);
-            let data: *const c_char = content.as_ptr() as *const c_char;
-            if !tr_ctorSetMetainfoFromMagnetLink(&mut ctor, data, None) {
-                retry = true;
-            }
+            return Watchdir__Action::Retry;
         }
-    }
-    if retry {
-        tr_ctorFree(ctor);
-        return Watchdir__Action::Retry;
-    }
-    if tr_torrentNew(Some(&mut ctor), None).is_null() {
-        // [deviation: daemon.101]
-        tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't add torrent file '{path}'"), &[("path", &shim::B(basename))]));
-    } else {
+        content.push(0);
+        WatchSource::Magnet(content)
+    };
+    let added = with_new_ctor(session, move |_p, ctor| {
+        let ok = match &source {
+            WatchSource::File(f) => tr_ctorSetMetainfoFromFile(ctor, f.as_ptr(), None),
+            WatchSource::Magnet(content) => tr_ctorSetMetainfoFromMagnetLink(ctor, content.as_ptr() as *const c_char, None),
+        };
+        if !ok {
+            return WatchAdd::Retry;
+        }
+        if tr_torrentNew(Some(&mut *ctor), None).is_null() {
+            return WatchAdd::Failed;
+        }
         let mut trash = false;
-        let test = tr_ctorGetDeleteSource(Some(&ctor), Some(&mut trash));
-        if test && trash {
-            // [deviation: daemon.102]
-            tr_logAddInfo!(shim::fmt_runtime(__!(b"Removing torrent file '{path}'"), &[("path", &shim::B(basename))]));
-            let mut error = tr_error::new();
-            if !tr_sys_path_remove(filename.c_str().as_ptr(), Some(&mut error)) {
-                // [deviation: daemon.103]
-                tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't remove '{path}': {error} ({error_code})"), &[("path", &shim::B(basename)), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
+        let test = tr_ctorGetDeleteSource(Some(&*ctor), Some(&mut trash));
+        WatchAdd::Added { trash: test && trash }
+    });
+    match added {
+        Ok(WatchAdd::Retry) => return Watchdir__Action::Retry,
+        // a refused post (Err) is reported like a failed add: the file stays where it is
+        Ok(WatchAdd::Failed) | Err(SessionThreadRefused) => {
+            // [deviation: daemon.101]
+            tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't add torrent file '{path}'"), &[("path", &shim::B(basename))]));
+        }
+        Ok(WatchAdd::Added { trash }) => {
+            if trash {
+                // [deviation: daemon.102]
+                tr_logAddInfo!(shim::fmt_runtime(__!(b"Removing torrent file '{path}'"), &[("path", &shim::B(basename))]));
+                let mut error = tr_error::new();
+                if !tr_sys_path_remove(filename.c_str().as_ptr(), Some(&mut error)) {
+                    // [deviation: daemon.103]
+                    tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't remove '{path}': {error} ({error_code})"), &[("path", &shim::B(basename)), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
+                }
+            } else {
+                tr_sys_path_rename(filename.c_str().as_ptr(), tr_pathbuf::from_parts(&[&filename, sv!(".added")]).c_str().as_ptr(), None);
             }
-        } else {
-            tr_sys_path_rename(filename.c_str().as_ptr(), tr_pathbuf::from_parts(&[&filename, sv!(".added")]).c_str().as_ptr(), None);
         }
     }
-    tr_ctorFree(ctor);
     return Watchdir__Action::Done;
 }
 fn levelName(level: tr_log_level) -> &'static [u8] {
@@ -980,12 +1006,19 @@ impl DaemonRt {
             }
         }
         {
-            let mut ctor = libtransmission::torrent_ctor::tr_ctorNew(session.as_ref());
-            if map.value_if::<bool>(TR_KEY_start_paused).unwrap_or(false) {
-                libtransmission::torrent_ctor::tr_ctorSetPaused(&mut ctor, libtransmission::transmission::TR_FORCE, true);
+            let start_paused = map.value_if::<bool>(TR_KEY_start_paused).unwrap_or(false);
+            // [deviation: daemon.262] BUG-107 G3: the ctor is made, set and used on the session thread (tr_sessionLoadTorrents runs inline there)
+            let loaded = with_new_ctor(session, move |p, ctor| {
+                if start_paused {
+                    libtransmission::torrent_ctor::tr_ctorSetPaused(ctor, libtransmission::transmission::TR_FORCE, true);
+                }
+                // SAFETY: `p` is the live session and ctor a live tr_ctor; this runs on the session thread, as tr_sessionLoadTorrents requires.
+                unsafe { tr_sessionLoadTorrents(p, ctor) }
+            });
+            if loaded.is_err() {
+                // [deviation: daemon.262]
+                self.log(TR_LOG_ERROR, b"Couldn't load the torrents: the session thread did not run the load");
             }
-            session.load_torrents(&mut ctor);
-            libtransmission::torrent_ctor::tr_ctorFree(ctor);
         }
         // RW-31f S4a: the status event is a repeating 1-s EvTimerMaker timer on the daemon base (upstream: event_new with
         // EV_PERSIST + event_add of one second); its closure runs status_tick on main, inside dispatch below.
