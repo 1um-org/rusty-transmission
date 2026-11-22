@@ -316,11 +316,11 @@ fn onFileAdded(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir
     if !is_torrent && !is_magnet {
         return Watchdir__Action::Done;
     }
-    let filename = tr_pathbuf::new__2((&dirname, &b'/', &basename));
+    let filename = tr_pathbuf::from_parts(&[&dirname, b"/", &basename]);
     let mut ctor = tr_ctorNew(session.as_ref());
     let mut retry = false;
     if is_torrent {
-    if !tr_ctorSetMetainfoFromFile(&mut ctor, filename.operator_auto() as *const c_char, None) {
+    if !tr_ctorSetMetainfoFromFile(&mut ctor, filename.c_str().as_ptr(), None) {
         retry = true;
     }
     } else {
@@ -352,12 +352,12 @@ fn onFileAdded(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir
             // [deviation: daemon.102]
             tr_logAddInfo!(shim::fmt_runtime(__!(b"Removing torrent file '{path}'"), &[("path", &shim::B(basename))]));
             let mut error = tr_error::new();
-            if !tr_sys_path_remove(filename.operator_auto() as *const c_char, Some(&mut error)) {
+            if !tr_sys_path_remove(filename.c_str().as_ptr(), Some(&mut error)) {
                 // [deviation: daemon.103]
                 tr_logAddError!(shim::fmt_runtime(__!(b"Couldn't remove '{path}': {error} ({error_code})"), &[("path", &shim::B(basename)), ("error", &shim::B(error.message())), ("error_code", &error.code())]));
             }
         } else {
-            tr_sys_path_rename(filename.operator_auto() as *const c_char, tr_pathbuf::new__2((&filename, &sv!(".added"))).operator_auto() as *const c_char, None);
+            tr_sys_path_rename(filename.c_str().as_ptr(), tr_pathbuf::from_parts(&[&filename, sv!(".added")]).c_str().as_ptr(), None);
         }
     }
     tr_ctorFree(ctor);

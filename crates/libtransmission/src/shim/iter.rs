@@ -57,9 +57,9 @@ impl<'a, T> OutputIt<T> for BackInserter<'a, Vec<T>> {
     }
 }
 
-impl<'a, const N: usize> OutputIt<u8> for BackInserter<'a, tr_strbuf<u8, N>> {
+impl<'a, const N: usize> OutputIt<u8> for BackInserter<'a, tr_strbuf<N>> {
     fn put(&mut self, value: u8) {
-        self.0.append(&value);
+        self.0.append([value]);
     }
 }
 
@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn copy_into_tr_strbuf_grows_past_inline_capacity() {
-        let mut s: tr_strbuf<u8, 8> = tr_strbuf::new();
+        let mut s: tr_strbuf<8> = tr_strbuf::new();
         copy(b"hello", back_inserter(&mut s));
         assert_eq!(s.sv(), b"hello");
         let long = [b'x'; 20];

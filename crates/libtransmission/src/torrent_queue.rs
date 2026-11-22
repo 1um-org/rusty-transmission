@@ -177,7 +177,7 @@ use crate::variant::*;
 //| {
 fn get_file_path(config_dir: &[u8]) -> tr_pathbuf {
 //|     return tr_pathbuf{ config_dir, '/', "queue.json"sv };
-    return tr_pathbuf::new__2((config_dir, b'/', sv!("queue.json")));
+    return tr_pathbuf::from_parts(&[config_dir, b"/", sv!("queue.json")]);
 //| }
 }
 //| } // namespace

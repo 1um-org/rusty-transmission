@@ -195,7 +195,7 @@ Watchdir__Action::Done => {
 //| {
 fn isRegularFile(dir: &[u8], name: &[u8]) -> bool {
 //|     auto const path = tr_pathbuf{ dir, '/', name };
-    let path = tr_pathbuf::new__2((&dir, &b'/', &name));
+    let path = tr_pathbuf::from_parts(&[&dir, b"/", &name]);
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();

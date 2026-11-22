@@ -71,7 +71,7 @@ TEST_F!(OpenFilesTest, getOpensIfNotCached, |this| {
 //|     static auto constexpr Contents = "Hello, World!\n"sv;
 const Contents: &[u8] = sv!("Hello, World!\n");
 //|     auto filename = tr_pathbuf{ sandboxDir(), "/test-file.txt" };
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.txt")));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/test-file.txt")]);
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
@@ -110,7 +110,7 @@ TEST_F!(OpenFilesTest, getCacheSucceedsIfCached, |this| {
 //|     static auto constexpr Contents = "Hello, World!\n"sv;
 const Contents: &[u8] = sv!("Hello, World!\n");
 //|     auto filename = tr_pathbuf{ sandboxDir(), "/test-file.txt" };
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.txt")));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/test-file.txt")]);
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
@@ -132,7 +132,7 @@ TEST_F!(OpenFilesTest, getCachedReturnsTheSameFd, |this| {
 //|     static auto constexpr Contents = "Hello, World!\n"sv;
 const Contents: &[u8] = sv!("Hello, World!\n");
 //|     auto filename = tr_pathbuf{ sandboxDir(), "/test-file.txt" };
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.txt")));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/test-file.txt")]);
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
@@ -162,7 +162,7 @@ TEST_F!(OpenFilesTest, getCachedFailsIfWrongPermissions, |this| {
 //|     static auto constexpr Contents = "Hello, World!\n"sv;
 const Contents: &[u8] = sv!("Hello, World!\n");
 //|     auto filename = tr_pathbuf{ sandboxDir(), "/test-file.txt" };
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.txt")));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/test-file.txt")]);
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
@@ -190,7 +190,7 @@ TEST_F!(OpenFilesTest, opensInReadOnlyUnlessWritableIsRequested, |this| {
 //|     static auto constexpr Contents = "Hello, World!\n"sv;
 const Contents: &[u8] = sv!("Hello, World!\n");
 //|     auto filename = tr_pathbuf{ sandboxDir(), "/test-file.txt" };
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.txt")));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/test-file.txt")]);
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
@@ -218,7 +218,7 @@ TEST_F!(OpenFilesTest, createsMissingFileIfWriteRequested, |this| {
 //|     static auto constexpr Contents = "Hello, World!\n"sv;
 const Contents: &[u8] = sv!("Hello, World!\n");
 //|     auto filename = tr_pathbuf{ sandboxDir(), "/test-file.txt" };
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.txt")));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/test-file.txt")]);
 //|     EXPECT_FALSE(tr_sys_path_exists(filename));
 EXPECT_FALSE!(tr_sys_path_exists__2(&filename, None));
 //|
@@ -248,7 +248,7 @@ TEST_F!(OpenFilesTest, closeFileClosesTheFile, |this| {
 //|     static auto constexpr Contents = "Hello, World!\n"sv;
 const Contents: &[u8] = sv!("Hello, World!\n");
 //|     auto filename = tr_pathbuf{ sandboxDir(), "/test-file.txt" };
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/test-file.txt")));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/test-file.txt")]);
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|
@@ -280,7 +280,7 @@ const Contents: &[u8] = sv!("Hello, World!\n");
 const TorId: tr_torrent_id_t = 0;
 //|
 //|     auto filename = tr_pathbuf{ sandboxDir(), "/a.txt" };
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/a.txt")));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/a.txt")]);
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|     EXPECT_TRUE(session_->openFiles().get(TorId, 1, false, filename, PreallocateFull, std::size(Contents)));
@@ -288,7 +288,7 @@ let cached = sess(this.session_).openFiles().get__2(TorId, 1, false, filename.sv
 EXPECT_TRUE!(cached.is_some());
 //|
 //|     filename.assign(sandboxDir(), "/b.txt");
-filename.assign((&this.base.sandboxDir(), sv!("/b.txt")));
+filename.assign(&[&this.base.sandboxDir(), sv!("/b.txt")]);
 //|     createFileWithContents(filename, Contents);
 SandboxedTest::createFileWithContents__2(filename.sv(), Contents);
 //|     EXPECT_TRUE(session_->openFiles().get(TorId, 3, false, filename, PreallocateFull, std::size(Contents)));
@@ -337,7 +337,7 @@ let mut i: i32 = 0;
 while i < LargerThanCacheLimit {
 //|         auto filename = tr_pathbuf{ sandboxDir(), fmt::format("/file-{:d}.txt"sv, i) };
 // [deviation: open_files_test.001]
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), &bformat!("/file-{}.txt", i)));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), &bformat!("/file-{}.txt", i)]);
 //|         EXPECT_TRUE(session_->openFiles().get(TorId, i, true, filename, PreallocateFull, std::size(Contents)));
 let cached = sess(this.session_).openFiles().get__2(TorId, i as usize, true, filename.sv(), PreallocateFull, Contents.len() as u64);
 EXPECT_TRUE!(cached.is_some());
@@ -361,7 +361,7 @@ let mut i: i32 = 0;
 while i < LargerThanCacheLimit {
 //|         auto filename = tr_pathbuf{ sandboxDir(), fmt::format("/file-{:d}.txt"sv, i) };
 // [deviation: open_files_test.002]
-let mut filename = tr_pathbuf::new__2((&this.base.sandboxDir(), &bformat!("/file-{}.txt", i)));
+let mut filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), &bformat!("/file-{}.txt", i)]);
 //|         results[i] = static_cast<bool>(session_->openFiles().get(TorId, i, false));
 results[i as usize] = sess(this.session_).openFiles().get(TorId, i as usize, false).is_some();
 //|     }

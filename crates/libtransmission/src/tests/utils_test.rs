@@ -517,7 +517,7 @@ TEST_F!(UtilsTest, saveFile, |this| {
 //|     auto const sandbox = libtransmission::test::Sandbox::createSandbox(::testing::TempDir(), "transmission-test-XXXXXX");
     let sandbox = Sandbox::createSandbox(&TempDir(), &b"transmission-test-XXXXXX".to_vec());
 //|     filename.assign(sandbox, "filename.txt"sv);
-    filename.assign((&sandbox, sv!("filename.txt")));
+    filename.assign(&[&sandbox, sv!("filename.txt")]);
 //|     auto contents = "these are the contents"sv;
     let contents = sv!("these are the contents");
 //|     auto error = tr_error{};
@@ -547,7 +547,7 @@ TEST_F!(UtilsTest, saveFile, |this| {
 //|
 //|     // try saving a file to a path that doesn't exist
 //|     filename = "/this/path/does/not/exist/foo.txt";
-    filename.operator_assign(sv!("/this/path/does/not/exist/foo.txt"));
+    filename.assign(&[sv!("/this/path/does/not/exist/foo.txt")]);
 //|     EXPECT_FALSE(tr_file_save(filename.sv(), contents, &error));
     EXPECT_FALSE!(tr_file_save(filename.sv(), contents, Some(&mut error)));
 //|     ASSERT_TRUE(error);

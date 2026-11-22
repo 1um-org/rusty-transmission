@@ -135,7 +135,7 @@ TEST_F!(PlatformTest, defaultConfigDirXdgConfigHome, |this| {
 //|     unsetenv("XDG_CONFIG_HOME");
     let _g2 = EnvGuard::unset("XDG_CONFIG_HOME");
 //|     auto const home = tr_pathbuf{ sandboxDir(), "/home/user" };
-    let home = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/home/user")));
+    let home = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/home/user")]);
 //|     setenv("HOME", home, 1);
     let _g3 = EnvGuard::set("HOME", std::ffi::OsStr::from_bytes(home.sv()));
 //|
@@ -189,9 +189,9 @@ TEST_F!(PlatformTest, webClientDirXdgDataHome, |this| {
     let _g1 = EnvGuard::set("XDG_DATA_HOME", std::ffi::OsStr::from_bytes(&this.base.sandboxDir()));
 //|
 //|     auto const expected = tr_pathbuf{ sandboxDir(), "/transmission/public_html"sv };
-    let expected = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/transmission/public_html")));
+    let expected = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/transmission/public_html")]);
 //|     auto const index_html = tr_pathbuf{ expected, "/index.html"sv };
-    let index_html = tr_pathbuf::new__2((&expected, sv!("/index.html")));
+    let index_html = tr_pathbuf::from_parts(&[&expected, sv!("/index.html")]);
 //|     EXPECT_TRUE(tr_sys_dir_create(expected, TR_SYS_DIR_CREATE_PARENTS, 0777));
     EXPECT_TRUE!(tr_sys_dir_create__2(&expected, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None));
 //|     EXPECT_TRUE(tr_file_save(index_html, "<html></html>"sv));

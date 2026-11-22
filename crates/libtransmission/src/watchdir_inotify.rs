@@ -190,7 +190,7 @@ impl INotifyWatchdir {
 //|
 //|         inwd_ = inotify_add_watch(infd_, tr_pathbuf{ dirname() }, InotifyWatchMask | IN_ONLYDIR);
         // SAFETY: infd_ is the open inotify descriptor; the path is a NUL-terminated copy made by tr_pathbuf, alive for the call.
-        self.inwd_ = unsafe { libc::inotify_add_watch(self.infd_, tr_pathbuf::new__2((&self.base.dirname(),)).operator_auto() as *const c_char, Self::InotifyWatchMask | libc::IN_ONLYDIR) };
+        self.inwd_ = unsafe { libc::inotify_add_watch(self.infd_, tr_pathbuf::from_parts(&[&self.base.dirname()]).c_str().as_ptr(), Self::InotifyWatchMask | libc::IN_ONLYDIR) };
 //|         if (inwd_ == -1)
 //|         {
         if self.inwd_ == -1 {

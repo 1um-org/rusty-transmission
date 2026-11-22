@@ -444,14 +444,14 @@ impl tr_open_files {
 //|
 //|     // create subfolders, if any
 //|     auto const filename = tr_pathbuf{ filename_in };
-        let filename = tr_pathbuf::new__2((&filename_in,));
+        let filename = tr_pathbuf::from_parts(&[&filename_in]);
 //|     auto error = tr_error{};
         let mut error = tr_error::new();
 //|     if (writable)
 //|     {
         if writable {
 //|         auto dir = tr_pathbuf{ filename.sv() };
-            let mut dir = tr_pathbuf::new__2((&filename.sv(),));
+            let mut dir = tr_pathbuf::from_parts(&[&filename.sv()]);
 //|         dir.popdir();
             dir.popdir();
 //|         if (!tr_sys_dir_create(dir, TR_SYS_DIR_CREATE_PARENTS, 0777, &error))
@@ -495,13 +495,13 @@ impl tr_open_files {
         let mut fd: tr_sys_file_t = TR_BAD_SYS_FILE;
         if writable && !already_existed {
             let mut excl_error = tr_error::new();
-            fd = tr_sys_file_open(filename.operator_auto() as *const c_char, flags | (TR_SYS_FILE_EXCL.0 as i32), 0o666, Some(&mut excl_error));
+            fd = tr_sys_file_open(filename.c_str().as_ptr(), flags | (TR_SYS_FILE_EXCL.0 as i32), 0o666, Some(&mut excl_error));
             if fd == TR_BAD_SYS_FILE && excl_error.code() == libc::EEXIST {
                 already_existed = true;
             }
         }
         if fd == TR_BAD_SYS_FILE {
-            fd = tr_sys_file_open(filename.operator_auto() as *const c_char, flags, 0o666, Some(&mut error));
+            fd = tr_sys_file_open(filename.c_str().as_ptr(), flags, 0o666, Some(&mut error));
         }
 //|     if (!is_open(fd))
 //|     {

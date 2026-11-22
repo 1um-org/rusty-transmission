@@ -154,7 +154,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|     static auto constexpr Contents = "hello"sv;
     const Contents: &[u8] = sv!("hello");
 //|     auto const filename = tr_pathbuf{ sandboxDir(), "/first_dir/hello.txt"sv };
-    let filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/first_dir/hello.txt")));
+    let filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/first_dir/hello.txt")]);
 //|     createFileWithContents(std::string{ filename }, std::data(Contents), std::size(Contents));
     SandboxedTest::createFileWithContents(filename.sv(), Contents, Contents.len());
 //|
@@ -164,9 +164,9 @@ TEST_F!(TorrentFilesTest, find, |this| {
     let file_index = files.add(b"first_dir/hello.txt", 1024);
 //|
 //|     auto const search_path_1 = tr_pathbuf{ sandboxDir() };
-    let search_path_1 = tr_pathbuf::new__2((&this.base.sandboxDir(),));
+    let search_path_1 = tr_pathbuf::from_parts(&[&this.base.sandboxDir()]);
 //|     auto const search_path_2 = tr_pathbuf{ "/tmp"sv };
-    let search_path_2 = tr_pathbuf::new__2((sv!("/tmp"),));
+    let search_path_2 = tr_pathbuf::from_parts(&[sv!("/tmp")]);
 //|
 //|     auto search_path = std::vector<std::string_view>{ search_path_1.sv(), search_path_2.sv() };
     let mut search_path: Vec<&[u8]> = vec![search_path_1.sv(), search_path_2.sv()];
@@ -193,7 +193,7 @@ TEST_F!(TorrentFilesTest, find, |this| {
 //|
 //|     // now make it an incomplete file
 //|     auto const partial_filename = tr_pathbuf{ filename, tr_torrent_files::PartialFileSuffix };
-    let partial_filename = tr_pathbuf::new__2((&filename, tr_torrent_files::PartialFileSuffix));
+    let partial_filename = tr_pathbuf::from_parts(&[&filename, tr_torrent_files::PartialFileSuffix]);
 //|     EXPECT_TRUE(tr_sys_path_rename(filename, partial_filename));
     EXPECT_TRUE!(tr_sys_path_rename__2(&filename, &partial_filename, None));
 //|     search_path = std::vector<std::string_view>{ search_path_1.sv(), search_path_2.sv() };
@@ -233,7 +233,7 @@ TEST_F!(TorrentFilesTest, hasAnyLocalData, |this| {
 //|     static auto constexpr Contents = "hello"sv;
     const Contents: &[u8] = sv!("hello");
 //|     auto const filename = tr_pathbuf{ sandboxDir(), "/first_dir/hello.txt"sv };
-    let filename = tr_pathbuf::new__2((&this.base.sandboxDir(), sv!("/first_dir/hello.txt")));
+    let filename = tr_pathbuf::from_parts(&[&this.base.sandboxDir(), sv!("/first_dir/hello.txt")]);
 //|     createFileWithContents(std::string{ filename }, std::data(Contents), std::size(Contents));
     SandboxedTest::createFileWithContents(filename.sv(), Contents, Contents.len());
 //|
@@ -243,9 +243,9 @@ TEST_F!(TorrentFilesTest, hasAnyLocalData, |this| {
     files.add(b"first_dir/hello.txt", 1024);
 //|
 //|     auto const search_path_1 = tr_pathbuf{ sandboxDir() };
-    let search_path_1 = tr_pathbuf::new__2((&this.base.sandboxDir(),));
+    let search_path_1 = tr_pathbuf::from_parts(&[&this.base.sandboxDir()]);
 //|     auto const search_path_2 = tr_pathbuf{ "/tmp"sv };
-    let search_path_2 = tr_pathbuf::new__2((sv!("/tmp"),));
+    let search_path_2 = tr_pathbuf::from_parts(&[sv!("/tmp")]);
 //|
 //|     auto search_path = std::vector<std::string_view>{ search_path_1.sv(), search_path_2.sv() };
     let search_path: Vec<&[u8]> = vec![search_path_1.sv(), search_path_2.sv()];
@@ -264,11 +264,11 @@ TEST_F!(TorrentFilesTest, hasAnyLocalData, |this| {
 //| {
 TEST_F!(TorrentFilesTest, mimeType, |this| {
 //|     auto const filename = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, "/alice_in_wonderland_librivox_archive.torrent"sv };
-    let filename = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), sv!("/alice_in_wonderland_librivox_archive.torrent")));
+    let filename = tr_pathbuf::from_parts(&[LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), sv!("/alice_in_wonderland_librivox_archive.torrent")]);
 //|     auto metainfo = tr_torrent_metainfo{};
     let mut metainfo = tr_torrent_metainfo::new();
 //|     EXPECT_TRUE(metainfo.parse_torrent_file(filename));
-    EXPECT_TRUE!(metainfo.parse_torrent_file(filename.operator_string_view(), None, None));
+    EXPECT_TRUE!(metainfo.parse_torrent_file(filename.sv(), None, None));
 //|     EXPECT_EQ("audio/mpeg"sv, metainfo.files().primary_mime_type());
     EXPECT_EQ!(sv!("audio/mpeg"), metainfo.files().primary_mime_type());
 //| }
@@ -361,10 +361,10 @@ TEST_F!(TorrentFilesTest, isSubpathPortable, |this| {
 // BUG-30 regression (UB-torrent_files-002): an empty path must leave append_me untouched.
 #[test]
 fn bug30_sanitize_subpath_empty_path_keeps_append_me() {
-    let mut a = tr_pathbuf::new__2((sv!("abc"),));
+    let mut a = tr_pathbuf::from_parts(&[sv!("abc")]);
     tr_torrent_files::sanitize_subpath(b"", &mut a, false);
     assert_eq!(sv!("abc"), a.sv());
-    let mut b = tr_pathbuf::new__2((sv!(""),));
+    let mut b = tr_pathbuf::from_parts(&[sv!("")]);
     tr_torrent_files::sanitize_subpath(b"a/b", &mut b, false);
     assert_eq!(sv!("a/b"), b.sv());
 }

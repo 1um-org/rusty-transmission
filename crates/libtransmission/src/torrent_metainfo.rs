@@ -328,7 +328,7 @@ impl tr_torrent_metainfo {
 impl tr_torrent_metainfo {
     pub fn torrent_file(&self, torrent_dir: &[u8]) -> Vec<u8> {
 //|         return make_filename(torrent_dir, name(), info_hash_string(), BasenameFormat::Hash, ".torrent");
-        return tr_torrent_metainfo::make_filename(torrent_dir, self.base.name(), self.base.info_hash_string().operator_string_view(), tr_torrent_metainfo__BasenameFormat::Hash, b".torrent");
+        return tr_torrent_metainfo::make_filename(torrent_dir, self.base.name(), self.base.info_hash_string().sv(), tr_torrent_metainfo__BasenameFormat::Hash, b".torrent");
 //|     }
     }
 }
@@ -338,7 +338,7 @@ impl tr_torrent_metainfo {
 impl tr_torrent_metainfo {
     pub fn magnet_file(&self, torrent_dir: &[u8]) -> Vec<u8> {
 //|         return make_filename(torrent_dir, name(), info_hash_string(), BasenameFormat::Hash, ".magnet");
-        return tr_torrent_metainfo::make_filename(torrent_dir, self.base.name(), self.base.info_hash_string().operator_string_view(), tr_torrent_metainfo__BasenameFormat::Hash, b".magnet");
+        return tr_torrent_metainfo::make_filename(torrent_dir, self.base.name(), self.base.info_hash_string().sv(), tr_torrent_metainfo__BasenameFormat::Hash, b".magnet");
 //|     }
     }
 }
@@ -348,7 +348,7 @@ impl tr_torrent_metainfo {
 impl tr_torrent_metainfo {
     pub fn resume_file(&self, resume_dir: &[u8]) -> Vec<u8> {
 //|         return make_filename(resume_dir, name(), info_hash_string(), BasenameFormat::Hash, ".resume");
-        return tr_torrent_metainfo::make_filename(resume_dir, self.base.name(), self.base.info_hash_string().operator_string_view(), tr_torrent_metainfo__BasenameFormat::Hash, b".resume");
+        return tr_torrent_metainfo::make_filename(resume_dir, self.base.name(), self.base.info_hash_string().sv(), tr_torrent_metainfo__BasenameFormat::Hash, b".resume");
 //|     }
     }
 }
@@ -402,7 +402,7 @@ pub enum tr_torrent_metainfo__BasenameFormat {
 impl tr_torrent_metainfo {
     fn make_filename__2(&self, dirname: &[u8], format: tr_torrent_metainfo__BasenameFormat, suffix: &[u8]) -> Vec<u8> {
 //|         return make_filename(dirname, name(), info_hash_string(), format, suffix);
-        return tr_torrent_metainfo::make_filename(dirname, self.base.name(), self.base.info_hash_string().operator_string_view(), format, suffix);
+        return tr_torrent_metainfo::make_filename(dirname, self.base.name(), self.base.info_hash_string().sv(), format, suffix);
 //|     }
     }
 }
@@ -757,7 +757,7 @@ impl<'a> MetainfoHandler<'a> {
         if self.state == State::FileTree {
             let Some(path_element) = self.base.currentKey() else { return Err(silent()) };
             if !self.file_subpath.empty() {
-                self.file_subpath.operator_add_assign(&b'/');
+                self.file_subpath.append(b"/");
             }
             tr_torrent_files::sanitize_subpath(&tr_strv_convert_utf8(path_element), &mut self.file_subpath, true);
         } else if self.path_is(&[k("info")]) {
@@ -890,7 +890,7 @@ impl<'a> MetainfoHandler<'a> {
             let parent = if depth > 1 { self.base.key(depth - 1) } else { None };
             if depth > 1 && (parent == k("path") || parent == k("path.utf-8")) {
                 if !self.file_subpath.empty() {
-                    self.file_subpath.operator_add_assign(&b'/');
+                    self.file_subpath.append(b"/");
                 }
                 tr_torrent_files::sanitize_subpath(&tr_strv_convert_utf8(value), &mut self.file_subpath, true);
             } else if current_key == k("attr") {
@@ -920,7 +920,7 @@ impl<'a> MetainfoHandler<'a> {
                     if value.len() == std::mem::size_of::<tr_sha1_digest_t>() {
                         self.tm.base.info_hash_.copy_from_slice(value);
                         let mut hex = tr_sha1_to_string(&self.tm.base.info_hash_);
-                        self.tm.base.info_hash_str_.operator_move_assign(&mut hex);
+                        self.tm.base.info_hash_str_ = std::mem::take(&mut hex);
                         self.tm.has_magnet_info_hash_ = true;
                     }
                 }
@@ -961,7 +961,7 @@ impl<'a> MetainfoHandler<'a> {
             return Err(einval(bformat!("total size overflows: {}", self.file_length)));
         };
         self.total_size = new_total;
-        self.tm.files_.add(self.file_subpath.operator_string_view(), self.file_length as u64);
+        self.tm.files_.add(self.file_subpath.sv(), self.file_length as u64);
         self.file_length = 0;
         Ok(())
     }
@@ -981,7 +981,7 @@ impl<'a> MetainfoHandler<'a> {
         let mut root = tr_pathbuf::new();
         tr_torrent_files::sanitize_subpath(&self.tm.base.name_, &mut root, true);
         if !root.empty() {
-            self.tm.files_.insert_subpath_prefix(root.operator_string_view());
+            self.tm.files_.insert_subpath_prefix(root.sv());
         }
         // [deviation: torrent_metainfo.012]
         let end = context.tokenSpan().1 as usize;
@@ -994,10 +994,10 @@ impl<'a> MetainfoHandler<'a> {
         let hash2 = tr_sha256::digest((info_dict_benc,));
         self.tm.base.info_hash_ = hash;
         let mut hex = tr_sha1_to_string(&self.tm.base.info_hash_);
-        self.tm.base.info_hash_str_.operator_move_assign(&mut hex);
+        self.tm.base.info_hash_str_ = std::mem::take(&mut hex);
         self.tm.base.info_hash2_ = hash2;
         let mut hex2 = tr_sha256_to_string(&self.tm.base.info_hash2_);
-        self.tm.base.info_hash2_str_.operator_move_assign(&mut hex2);
+        self.tm.base.info_hash2_str_ = std::mem::take(&mut hex2);
         self.tm.info_dict_size_ = info_dict_benc.len() as u64;
         Ok(())
     }
@@ -1105,14 +1105,14 @@ impl tr_torrent_metainfo {
 }
 impl tr_torrent_metainfo {
     fn make_filename(dirname: &[u8], name: &[u8], info_hash_string: &[u8], format: tr_torrent_metainfo__BasenameFormat, suffix: &[u8]) -> Vec<u8> {
-        let mut filename = if dirname.is_empty() { tr_pathbuf::new() } else { tr_pathbuf::new__2((dirname, &b'/')) };
+        let mut filename = if dirname.is_empty() { tr_pathbuf::new() } else { tr_pathbuf::from_parts(&[dirname, b"/"]) };
         if format == tr_torrent_metainfo__BasenameFormat::Hash {
-            filename.append__2(&info_hash_string);
+            filename.append(&info_hash_string);
         }
         else {
-            filename.append__4((name, &b'.', &info_hash_string[0..std::cmp::min(16, info_hash_string.len())]));
+            filename.append_all(&[name, b".", &info_hash_string[0..std::cmp::min(16, info_hash_string.len())]]);
         }
-        filename.append__2(&suffix);
+        filename.append(&suffix);
         return filename.sv().to_vec();
     }
 }

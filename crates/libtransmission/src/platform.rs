@@ -270,7 +270,7 @@ return val;
 //| {
 fn isWebClientDir(path: &[u8]) -> bool {
 //|     auto const filename = tr_pathbuf{ path, '/', "index.html"sv };
-let filename = tr_pathbuf::new__2((&path, &b'/', &sv!("index.html")));
+let filename = tr_pathbuf::from_parts(&[&path, b"/", sv!("index.html")]);
 //|     bool const found = tr_sys_path_exists(filename);
 let found: bool = tr_sys_path_exists__2(&filename, None);
 //|     tr_logAddTrace(fmt::format("Searching for web interface file '{:s}'", filename));
@@ -534,7 +534,7 @@ candidates.push(token.to_vec());
 for dir in &candidates {
 //|         if (auto const path = tr_pathbuf{ dir, "/transmission/public_html"sv }; isWebClientDir(path))
 //|         {
-let path = tr_pathbuf::new__2((&dir, &sv!("/transmission/public_html")));
+let path = tr_pathbuf::from_parts(&[&dir, sv!("/transmission/public_html")]);
 if isWebClientDir(path.sv()) {
 //|             return std::string{ path };
 return path.sv().to_vec();

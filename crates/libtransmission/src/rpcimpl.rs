@@ -1377,7 +1377,7 @@ pub(crate) fn onBlocklistFetched_owned(data: Box<Pending>, web_response: &tr_web
     let config_dir = session_ref(session).configDir();
     // [deviation: rpcimpl.253] `"/blocklist.tmp"sv` is a function-local constant (upstream position) so that the tr_pathbuf tuple constructor takes a `&[u8]` argument (precedent: blocklist.rs BinFileSuffix).
     const BlocklistTmpSuffix: &[u8] = b"/blocklist.tmp";
-    let filename = tr_pathbuf::new__2((config_dir, &BlocklistTmpSuffix));
+    let filename = tr_pathbuf::from_parts(&[config_dir, &BlocklistTmpSuffix]);
     let mut error = tr_error::new();
     if !tr_file_save(filename.sv(), &content, Some(&mut error)) {
         // [deviation: rpcimpl.252] fmt::format(fmt::runtime(_("…")), named args) becomes bformat! with positional args; `_()` is the identity and the literal is passed directly
@@ -1621,7 +1621,7 @@ fn torrentAdd(session: *mut tr_session, args_in: &tr_variant__Map, idle_data: Bo
     if filename.is_empty() {
         ok = ctor.set_metainfo(&tr_base64_decode(metainfo_base64), None);
     }
-    else if tr_sys_path_exists__2(&tr_pathbuf::new__2((&filename,)), None) {
+    else if tr_sys_path_exists__2(&tr_pathbuf::from_parts(&[&filename]), None) {
         ok = ctor.set_metainfo_from_file(filename, None);
     }
     else {

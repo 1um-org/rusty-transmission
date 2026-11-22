@@ -209,19 +209,19 @@ TEST!(Crypto, sha1, {
     let hash3 = tr_sha1::digest((sv!("test"),));
 //|     EXPECT_EQ("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"sv, tr_sha1_to_string(hash3));
     // [deviation: crypto_test.003]
-    EXPECT_EQ!(sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"), tr_sha1_to_string(&hash3).operator_string_view());
+    EXPECT_EQ!(sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"), tr_sha1_to_string(&hash3).sv());
 //|
 //|     auto const hash4 = tr_sha1::digest("te"sv, "st"sv);
     let hash4 = tr_sha1::digest((sv!("te"), sv!("st")));
 //|     EXPECT_EQ("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"sv, tr_sha1_to_string(hash4));
     // [deviation: crypto_test.003]
-    EXPECT_EQ!(sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"), tr_sha1_to_string(&hash4).operator_string_view());
+    EXPECT_EQ!(sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"), tr_sha1_to_string(&hash4).sv());
 //|
 //|     auto const hash5 = tr_sha1::digest("t"sv, "e"sv, std::string{ "s" }, std::array<char, 1>{ { 't' } });
     let hash5 = tr_sha1::digest((sv!("t"), sv!("e"), b"s".to_vec(), [b't']));
 //|     EXPECT_EQ("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"sv, tr_sha1_to_string(hash5));
     // [deviation: crypto_test.003]
-    EXPECT_EQ!(sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"), tr_sha1_to_string(&hash5).operator_string_view());
+    EXPECT_EQ!(sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"), tr_sha1_to_string(&hash5).sv());
 //| }
 });
 //|
@@ -331,7 +331,7 @@ TEST!(Crypto, sha1FromString, {
     debug_assert!(lc.is_some());
 //|     EXPECT_EQ(baseline, tr_sha1_to_string(*lc));
     // [deviation: crypto_test.003]
-    EXPECT_EQ!(baseline, tr_sha1_to_string(&lc.unwrap()).operator_string_view());
+    EXPECT_EQ!(baseline, tr_sha1_to_string(&lc.unwrap()).sv());
 //|
 //|     // uppercase hex should yield the same result
 //|     auto const uc = tr_sha1_from_string(tr_strupper(baseline));
@@ -376,7 +376,7 @@ TEST!(Crypto, sha256FromString, {
     debug_assert!(lc.is_some());
 //|     EXPECT_EQ(baseline, tr_sha256_to_string(*lc));
     // [deviation: crypto_test.003]
-    EXPECT_EQ!(baseline, tr_sha256_to_string(&lc.unwrap()).operator_string_view());
+    EXPECT_EQ!(baseline, tr_sha256_to_string(&lc.unwrap()).sv());
 //|
 //|     // uppercase hex should yield the same result
 //|     auto const uc = tr_sha256_from_string(tr_strupper(baseline));

@@ -1523,7 +1523,7 @@ send_simple_response(req, HttpStatus::NotFound, b"");
 //|     else
 //|     {
 //|         serve_file(req, server, tr_pathbuf{ server->web_client_dir_, '/', subpath });
-serve_file(req, tr_pathbuf::new__2((&web_client_dir, &b'/', subpath)).sv());
+serve_file(req, tr_pathbuf::from_parts(&[&web_client_dir, b"/", subpath]).sv());
 //|     }
 }
 //| }
@@ -1740,7 +1740,7 @@ if hostname == &b"localhost"[..] || hostname == &b"localhost."[..] {
 let cfg = server.cfg();
 let src = &cfg.host_whitelist_;
 //|     auto const hostname_sz = tr_urlbuf{ hostname };
-let hostname_sz = tr_urlbuf::new__2((hostname,));
+let hostname_sz = tr_urlbuf::from_parts(&[hostname]);
 //|     return std::any_of(
 //|         std::begin(src),
 //|         std::end(src),

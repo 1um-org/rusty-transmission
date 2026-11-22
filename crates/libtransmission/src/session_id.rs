@@ -172,7 +172,7 @@ use crate::utils::*;
 fn get_lockfile_path(session_id: &[u8], path: &mut tr_pathbuf) {
 //|     fmt::format_to(std::back_inserter(path), "{:s}/tr_session_id_{:s}", tr_getSessionIdDir(), session_id);
     // [deviation: session_id.001]
-    path.append__2(&bformat!("{}/tr_session_id_{}", shim::B(&tr_getSessionIdDir()), shim::B(session_id)));
+    path.append(bformat!("{}/tr_session_id_{}", shim::B(&tr_getSessionIdDir()), shim::B(session_id)));
 //| }
 }
 //|
@@ -195,7 +195,7 @@ fn create_lockfile(session_id: &[u8]) -> tr_sys_file_t {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto lockfile_fd = tr_sys_file_open(lockfile_path, TR_SYS_FILE_READ | TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE, 0600, &error);
-    let mut lockfile_fd = tr_sys_file_open(lockfile_path.operator_auto() as *const c_char, ((TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32)), 0o600, Some(&mut error));
+    let mut lockfile_fd = tr_sys_file_open(lockfile_path.c_str().as_ptr(), ((TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32)), 0o600, Some(&mut error));
 //|
 //|     if (lockfile_fd != TR_BAD_SYS_FILE)
 //|     {
@@ -344,7 +344,7 @@ impl tr_session_id {
         let mut error = tr_error::new();
 //|     if (auto lockfile_fd = tr_sys_file_open(lockfile_path, TR_SYS_FILE_READ, 0, &error); lockfile_fd == TR_BAD_SYS_FILE)
 //|     {
-        { let mut lockfile_fd = tr_sys_file_open(lockfile_path.operator_auto() as *const c_char, (TR_SYS_FILE_READ.0 as i32), 0, Some(&mut error)); if lockfile_fd == TR_BAD_SYS_FILE {
+        { let mut lockfile_fd = tr_sys_file_open(lockfile_path.c_str().as_ptr(), (TR_SYS_FILE_READ.0 as i32), 0, Some(&mut error)); if lockfile_fd == TR_BAD_SYS_FILE {
 //|         if (tr_error_is_enoent(error.code()))
 //|         {
             if tr_error_is_enoent(error.code()) {

@@ -654,12 +654,12 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|         // build the full scrape URL
         // build the full scrape URL
 //|         auto scrape_url = tr_urlbuf{ tracker.scrape.sv() };
-        let mut scrape_url = tr_urlbuf::new__2((tracker.scrape.sv(),));
+        let mut scrape_url = tr_urlbuf::from_parts(&[tracker.scrape.sv()]);
 //|         auto delimiter = tr_strv_contains(scrape_url, '?') ? '&' : '?';
         let delimiter: u8 = if tr_strv_contains(scrape_url.sv(), b'?') { b'&' } else { b'?' };
 //|         scrape_url.append(delimiter, "info_hash=");
-        scrape_url.append(&delimiter);
-        scrape_url.append__2(b"info_hash=");
+        scrape_url.append([delimiter]);
+        scrape_url.append(b"info_hash=");
 //|         tr_urlPercentEncode(std::back_inserter(scrape_url), metainfo.info_hash());
         tr_urlPercentEncode__2(&mut scrape_url, metainfo.base.info_hash());
 // [deviation: show.169] fmt::print becomes bprint! over shim::B (libraries.md 5.1)

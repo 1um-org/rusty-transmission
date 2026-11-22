@@ -204,7 +204,7 @@ TEST_F!(TorrentMagnetTest, setMetadataPiece, |this| {
 // [p6-fix: UB-torrent_magnet-001] Phase 6 regression test (not translated from upstream): the webseeds of the metainfo
 // are saved as url-list in the synthetic .torrent built from magnet metadata. Before the fix the list was built and dropped.
 TEST_F!(TorrentMagnetTest, p6WebseedsAreSavedAsUrlList, |_this| {
-    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/webseed-getright-list.torrent")));
+    let src_filename = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/webseed-getright-list.torrent")]);
     let mut tm = tr_torrent_metainfo::new();
     EXPECT_TRUE!(tm.parse_torrent_file(src_filename.sv(), None, None));
     EXPECT_EQ!(2usize, tm.base.webseed_count());
@@ -221,7 +221,7 @@ TEST_F!(TorrentMagnetTest, p6WebseedsAreSavedAsUrlList, |_this| {
 // [p6-fix: UB-torrent_magnet-001] Phase 6 regression test (not translated from upstream): a metainfo without webseeds
 // (magnet without ws=) gets no url-list key in the synthetic .torrent.
 TEST_F!(TorrentMagnetTest, p6NoWebseedsNoUrlList, |_this| {
-    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/ubuntu-18.04.6-desktop-amd64.iso.torrent")));
+    let src_filename = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/ubuntu-18.04.6-desktop-amd64.iso.torrent")]);
     let mut tm = tr_torrent_metainfo::new();
     EXPECT_TRUE!(tm.parse_torrent_file(src_filename.sv(), None, None));
     EXPECT_EQ!(0usize, tm.base.webseed_count());

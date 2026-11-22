@@ -443,7 +443,7 @@ impl SandboxedTest {
         let tmperr = errno();
 //|
 //|         auto dir = tr_pathbuf{ path };
-        let mut dir = tr_pathbuf::new__2((path,));
+        let mut dir = tr_pathbuf::from_parts(&[path]);
 //|         dir.popdir();
         dir.popdir();
 //|         if (auto const info = tr_sys_path_get_info(path); !info)
@@ -567,7 +567,7 @@ impl SandboxedTest {
 //|             TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE,
 //|             0600,
 //|             nullptr);
-        let fd = tr_sys_file_open(tr_pathbuf::new__2((path,)).operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, None);
+        let fd = tr_sys_file_open(tr_pathbuf::from_parts(&[path]).c_str().as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, None);
 //|         blockingFileWrite(fd, payload, n);
         SandboxedTest::blockingFileWrite(fd, payload, n, None);
 //|         tr_sys_file_close(fd);
@@ -667,7 +667,7 @@ impl SessionTest {
 //|         auto val = settings_map->value_if<std::string_view>(key).value_or("Downloads"sv);
         let mut val: &[u8] = settings_map.value_if::<&[u8]>(key as tr_quark).unwrap_or(sv!("Downloads"));
 //|         auto const download_dir = tr_pathbuf{ sandboxDir(), '/', val };
-        let download_dir = tr_pathbuf::new__2((&base.sandboxDir(), &b'/', &val));
+        let download_dir = tr_pathbuf::from_parts(&[&base.sandboxDir(), b"/", &val]);
 //|         tr_sys_dir_create(download_dir, TR_SYS_DIR_CREATE_PARENTS, 0700);
         tr_sys_dir_create__2(&download_dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
 //|         (*settings_map)[key] = download_dir.sv();
@@ -679,13 +679,13 @@ impl SessionTest {
 //|         val = settings_map->value_if<std::string_view>(key).value_or("Incomplete"sv);
         val = settings_map.value_if::<&[u8]>(key as tr_quark).unwrap_or(sv!("Incomplete"));
 //|         auto const incomplete_dir = tr_pathbuf{ sandboxDir(), '/', val };
-        let incomplete_dir = tr_pathbuf::new__2((&base.sandboxDir(), &b'/', &val));
+        let incomplete_dir = tr_pathbuf::from_parts(&[&base.sandboxDir(), b"/", &val]);
 //|         (*settings_map)[key] = incomplete_dir.sv();
         settings_map.operator_index(&(key as tr_quark)).operator_assign(incomplete_dir.sv());
 //|
 //|         // blocklists
 //|         tr_sys_dir_create(tr_pathbuf{ sandboxDir(), "/blocklists" }, TR_SYS_DIR_CREATE_PARENTS, 0700);
-        tr_sys_dir_create__2(&tr_pathbuf::new__2((&base.sandboxDir(), b"/blocklists")), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
+        tr_sys_dir_create__2(&tr_pathbuf::from_parts(&[&base.sandboxDir(), b"/blocklists"]), TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
 //|
 //|         applyQuietDefaults(*settings_map);
         SessionTest::apply_quiet_defaults(base.verbose_, settings_map);
@@ -851,17 +851,17 @@ impl SessionTest {
 //|                 auto const suffix = std::string_view{ partial ? ".part" : "" };
                     let suffix: &[u8] = if partial { b".part" } else { b"" };
 //|                 auto const filename = tr_pathbuf{ base, '/', subpath, suffix };
-                    let filename = tr_pathbuf::new__2((&cs(base), &b'/', subpath, suffix));
+                    let filename = tr_pathbuf::from_parts(&[cs(base).to_bytes(), b"/", subpath, suffix]);
 //|
 //|                 auto dirname = tr_pathbuf{ filename.sv() };
-                    let mut dirname = tr_pathbuf::new__2((filename.sv(),));
+                    let mut dirname = tr_pathbuf::from_parts(&[filename.sv()]);
 //|                 dirname.popdir();
                     dirname.popdir();
 //|                 tr_sys_dir_create(dirname, TR_SYS_DIR_CREATE_PARENTS, 0700);
                     tr_sys_dir_create__2(&dirname, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o700, None);
 //|
 //|                 auto fd = tr_sys_file_open(filename, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE | TR_SYS_FILE_TRUNCATE, 0600);
-                    let fd = tr_sys_file_open(filename.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, None);
+                    let fd = tr_sys_file_open(filename.c_str().as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, None);
                     // SHIM-B17: a failed fixture open is reported here, not as a later misleading failure.
                     assert!(fd >= 0, "fixture: cannot create file");
 //|                 auto const file_size = metainfo->file_size(i);
@@ -942,9 +942,9 @@ impl SessionTest {
         let mut ctor = tr_ctorNew(self.session());
 //|
 //|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', filename };
-        let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', filename));
+        let path = tr_pathbuf::from_parts(&[LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), b"/", filename]);
 //|         EXPECT_TRUE(ctor->set_metainfo_from_file(path));
-        let uv = ctor.set_metainfo_from_file(path.operator_string_view(), None);
+        let uv = ctor.set_metainfo_from_file(path.sv(), None);
         EXPECT_TRUE!(uv);
 //|
 //|         auto* const tor = createTorrentAndWaitForVerifyDone(ctor);

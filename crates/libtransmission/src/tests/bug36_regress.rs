@@ -175,7 +175,7 @@ TEST_F!(
         let target = std::path::PathBuf::from(&base).join("excl-target.bin");
         let link = std::path::PathBuf::from(&base).join("excl-link.bin");
         std::os::unix::fs::symlink(&target, &link).unwrap();
-        let filename = tr_pathbuf::new__2((&link.as_os_str().as_bytes(),));
+        let filename = tr_pathbuf::from_parts(&[&link.as_os_str().as_bytes()]);
         // SAFETY: this.session_ is the session opened in SetUp, which stays alive until TearDown
         let fd = unsafe { (*this.session_).openFiles() }.get__2(
             0,

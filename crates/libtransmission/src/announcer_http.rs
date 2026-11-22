@@ -404,7 +404,7 @@ tr_urlPercentEncode__2(&mut escaped_info_hash, &req.info_hash);
 //|         fmt::arg("key", req.key));
 let sep: u8 = if tr_strv_contains(req.announce_url.sv(), b'?') { b'&' } else { b'?' };
 // [deviation: announcer_http.106]
-out.append__2(
+out.append(
         &bformat!(
             "{}{}info_hash={}&peer_id={}&port={}&uploaded={}&downloaded={}&left={}&numwant={}&key={:08X}&compact=1&supportcrypto=1",
             B(req.announce_url.sv()),
@@ -425,7 +425,7 @@ out.append__2(
     if session.encryptionMode() == TR_ENCRYPTION_REQUIRED {
 //|         fmt::format_to(out, "&requirecrypto=1");
         // [deviation: announcer_http.107]
-        out.append__2(&bformat!("&requirecrypto=1"));
+        out.append(bformat!("&requirecrypto=1"));
 //|     }
     }
 //|
@@ -434,7 +434,7 @@ out.append__2(
     if req.corrupt != 0 {
 //|         fmt::format_to(out, "&corrupt={}", req.corrupt);
         // [deviation: announcer_http.108]
-        out.append__2(&bformat!("&corrupt={}", req.corrupt));
+        out.append(bformat!("&corrupt={}", req.corrupt));
 //|     }
     }
 //|
@@ -445,7 +445,7 @@ out.append__2(
     if !str.is_empty() {
 //|         fmt::format_to(out, "&event={}", str);
         // [deviation: announcer_http.109]
-        out.append__2(&bformat!("&event={}", B(str)));
+        out.append(bformat!("&event={}", B(str)));
 //|     }
 } }
 //|
@@ -454,7 +454,7 @@ out.append__2(
     if !req.tracker_id.is_empty() {
 //|         fmt::format_to(out, "&trackerid={}", req.tracker_id);
         // [deviation: announcer_http.110]
-        out.append__2(&bformat!("&trackerid={}", B(&req.tracker_id)));
+        out.append(bformat!("&trackerid={}", B(&req.tracker_id)));
 //|     }
     }
 //|
@@ -469,12 +469,12 @@ out.append__2(
         let display_name = ipv4_addr.as_ref().unwrap().display_name(&mut buf);
 //|         fmt::format_to(out, "&ipv4=");
         // [deviation: announcer_http.111]
-        out.append__2(&bformat!("&ipv4="));
+        out.append(bformat!("&ipv4="));
 //|         tr_urlPercentEncode(out, display_name);
         let mut encoded = tr_urlbuf::new();
         // [deviation: announcer_http.113]
         tr_urlPercentEncode(&mut encoded, display_name, true);
-        out.append__2(&encoded.sv());
+        out.append(&encoded.sv());
 //|     }
 } }
 //|
@@ -489,12 +489,12 @@ out.append__2(
         let display_name = ipv6_addr.as_ref().unwrap().display_name(&mut buf);
 //|         fmt::format_to(out, "&ipv6=");
         // [deviation: announcer_http.112]
-        out.append__2(&bformat!("&ipv6="));
+        out.append(bformat!("&ipv6="));
 //|         tr_urlPercentEncode(out, display_name);
         let mut encoded = tr_urlbuf::new();
         // [deviation: announcer_http.114]
         tr_urlPercentEncode(&mut encoded, display_name, true);
-        out.append__2(&encoded.sv());
+        out.append(&encoded.sv());
 //|     }
 } }
 //| }
@@ -1059,7 +1059,7 @@ tr_logAddTrace!(bformat!("Got scrape response for '{}'", B(scrape_url_sv)), log_
 //| {
 pub fn scrape_url_new(scrape_url: &mut tr_pathbuf, req: &tr_scrape_request) {
 //|     scrape_url = req.scrape_url.sv();
-    scrape_url.operator_assign(req.scrape_url.sv());
+    scrape_url.assign(&[req.scrape_url.sv()]);
 //|     char delimiter = tr_strv_contains(scrape_url, '?') ? '&' : '?';
     let mut delimiter: u8 = if tr_strv_contains(scrape_url.sv(), b'?') { b'&' } else { b'?' };
 //|
@@ -1067,7 +1067,7 @@ pub fn scrape_url_new(scrape_url: &mut tr_pathbuf, req: &tr_scrape_request) {
 //|     {
     for hash in &req.info_hash[..req.info_hash_count] {
 //|         scrape_url.append(delimiter, "info_hash=");
-        scrape_url.append__4((delimiter, b"info_hash="));
+        scrape_url.append_all(&[&[delimiter], b"info_hash="]);
 //|         tr_urlPercentEncode(std::back_inserter(scrape_url), req.info_hash[i]);
         tr_urlPercentEncode__2(&mut *scrape_url, hash);
 //|         delimiter = '&';
@@ -1462,7 +1462,7 @@ mod uns03_golden {
 
     fn url_of(session: &tr_session, req: &tr_announce_request) -> Vec<u8> {
         let mut url = tr_urlbuf::new();
-        url.append__2(b"stale text");
+        url.append(b"stale text");
         announce_helpers::announce_url_new(&mut url, session, req);
         url.sv().to_vec()
     }

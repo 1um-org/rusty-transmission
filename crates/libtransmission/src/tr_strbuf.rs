@@ -17,7 +17,7 @@ use crate::*;
 //|
 //| #include <fmt/format.h>
 // [no-equivalent: replaced library fmt]
-use crate::shim::{B, cstr_to_sv};
+use crate::shim::B;
 use std::fmt;
 use std::ffi::CStr;
 //|
@@ -39,17 +39,19 @@ use std::ffi::CStr;
 //| public:
 // [no-equivalent: access specifier]
 //|     using value_type = Char;
-pub type tr_strbuf__value_type<Char> = Char;
+// [rewritten: RW-01] no Char parameter: `tr_strbuf<char, N>` is the only upstream instantiation, the element type is u8
 //|     using const_reference = Char const&;
-pub type tr_strbuf__const_reference<'a, Char> = &'a Char;
+// [rewritten: RW-01] as value_type: the element type is u8
 //|
 //|     tr_strbuf()
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn new() -> Self {
-        let mut this = Self { buffer_: Vec::new() };
+        let mut this = Self { buf: Vec::new() };
 //|         ensure_sz();
-        this.ensure_sz();
+        // [rewritten: RW-01] the invariant buf == content ++ [0] starts here: the NUL is stored inside the Vec.
+        this.grow_to(1);
+        this.buf.push(0);
 //|     }
         this
     }
@@ -57,51 +59,39 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|
 //|     tr_strbuf(tr_strbuf const& other)
 //|     {
-impl<const N: usize> Clone for tr_strbuf<u8, N> {
+impl<const N: usize> Clone for tr_strbuf<N> {
     fn clone(&self) -> Self {
-        let other = self;
-        let mut this = Self { buffer_: Vec::new() };
 //|         if (this != &other)
 //|         {
-        if !std::ptr::eq(&this, other) {
+        // [rewritten: RW-01] a new object is never `other`: the self-check has no Rust counterpart.
 //|             assign(other.sv());
-            this.assign((&other.sv(),));
+        return Self::from_parts(&[self]);
 //|         }
-        }
 //|     }
-        this
     }
 //|
 //|     tr_strbuf& operator=(tr_strbuf const& other)
 //|     {
-    fn clone_from(&mut self, other: &Self) {
 //|         if (this != &other)
 //|         {
-        if !std::ptr::eq(self, other) {
 //|             assign(other.sv());
-            self.assign((&other.sv(),));
 //|         }
-        }
 //|
 //|         return *this;
-        // [no-equivalent: return *this; clone_from returns ()]
 //|     }
-    }
+    // [rewritten: RW-01] copy assignment is Clone::clone_from's default (clone, then move); `x.clone_from(&x)` cannot be written in Rust.
 }
 //|
 //|     tr_strbuf(tr_strbuf&& other) noexcept
 //|         : buffer_{ std::move(other.buffer_) }
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
+impl<const N: usize> tr_strbuf<N> {
+    // [upstream-bug: UB-tr_strbuf-001]
     pub fn new_move(other: &mut Self) -> Self {
-        // [upstream-bug: UB-tr_strbuf-001]
-        let mut this = Self { buffer_: std::mem::take(&mut other.buffer_) };
 //|         ensure_sz();
-        this.ensure_sz();
-        // [deviation: tr_strbuf.021] UB-tr_strbuf-001 fix: the moved-from buffer is re-terminated too, so its c_str() is a valid C string.
-        other.ensure_sz();
+        // [deviation: tr_strbuf.021] UB-tr_strbuf-001 fix: the moved-from buffer is left as new(): empty and NUL-terminated (std::mem::take).
+        return std::mem::take(other);
 //|     }
-        this
     }
 }
 //|
@@ -110,15 +100,13 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|
 //|     tr_strbuf& operator=(tr_strbuf&& other) noexcept
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn operator_move_assign(&mut self, other: &mut Self) {
 //|         buffer_ = std::move(other.buffer_);
         // [upstream-bug: UB-tr_strbuf-001]
-        self.buffer_ = std::mem::take(&mut other.buffer_);
 //|         ensure_sz();
-        self.ensure_sz();
-        // [deviation: tr_strbuf.022] UB-tr_strbuf-001 fix: the moved-from buffer is re-terminated too, so its c_str() is a valid C string.
-        other.ensure_sz();
+        // [deviation: tr_strbuf.022] UB-tr_strbuf-001 fix: the moved-from buffer is left as new(): empty and NUL-terminated (std::mem::take).
+        *self = std::mem::take(other);
 //|         return *this;
         // [no-equivalent: return *this; operator_move_assign returns ()]
 //|     }
@@ -128,11 +116,12 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|     template<typename... Args>
 //|     explicit tr_strbuf(Args const&... args)
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn new__2<A: tr_strbuf__Args<N>>(args: A) -> Self {
-        let mut this = Self { buffer_: Vec::new() };
+impl<const N: usize> tr_strbuf<N> {
+    // [deviation: tr_strbuf.024] the variadic constructor takes its parts as one slice of byte slices.
+    pub fn from_parts(parts: &[&[u8]]) -> Self {
+        let mut this = Self::new();
 //|         append(args...);
-        this.append__4(args);
+        this.append_all(parts);
 //|     }
         this
     }
@@ -140,7 +129,7 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|
 //|     [[nodiscard]] constexpr auto begin() noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn begin(&mut self) -> usize {
 //|         return buffer_.begin();
         // [deviation: tr_strbuf.001]
@@ -151,18 +140,18 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|
 //|     [[nodiscard]] constexpr auto end() noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn end(&mut self) -> usize {
 //|         return buffer_.end();
         // [deviation: tr_strbuf.002]
-        return self.buffer_.len();
+        return self.size();
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr auto begin() const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn begin__2(&self) -> usize {
 //|         return buffer_.begin();
         // [deviation: tr_strbuf.003]
@@ -173,96 +162,82 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|
 //|     [[nodiscard]] constexpr auto end() const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn end__2(&self) -> usize {
 //|         return buffer_.end();
         // [deviation: tr_strbuf.004]
-        return self.buffer_.len();
+        return self.size();
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr Char& at(size_t pos) noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     // [upstream-bug: UB-tr_strbuf-002]
-    pub fn at(&mut self, pos: usize) -> &mut Char {
+    pub fn at(&mut self, pos: usize) -> &mut u8 {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.005]
+        // pos == size() is the NUL slot stored inside buf; upstream indexes the fmt buffer unchecked.
         assert!(pos <= self.size());
-        // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
-        // A moved-from buffer has no capacity past size() yet: ensure_sz makes that slot (as the upstream fmt buffer has it).
-        return if pos < self.size() {
-            &mut self.buffer_[pos]
-        } else {
-            self.ensure_sz();
-            self.buffer_.spare_capacity_mut()[0].write(Char::default())
-        };
+        return &mut self.buf[pos];
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr Char at(size_t pos) const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn at__2(&self, pos: usize) -> Char {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn at__2(&self, pos: usize) -> u8 {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.006]
+        // pos == size() is the NUL slot stored inside buf; upstream indexes the fmt buffer unchecked.
         assert!(pos <= self.size());
-        // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
-        // With no slot past size() (moved-from buffer, UB-tr_strbuf-001) it reads as 0 and does not touch the buffer.
-        return if pos < self.size() { self.buffer_[pos] } else { Char::default() };
+        return self.buf[pos];
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr Char& operator[](size_t pos) noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn operator_index(&mut self, pos: usize) -> &mut Char {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn operator_index(&mut self, pos: usize) -> &mut u8 {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.007]
+        // pos == size() is the NUL slot stored inside buf; upstream indexes the fmt buffer unchecked.
         assert!(pos <= self.size());
-        // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
-        // A moved-from buffer has no capacity past size() yet: ensure_sz makes that slot (as the upstream fmt buffer has it).
-        return if pos < self.size() {
-            &mut self.buffer_[pos]
-        } else {
-            self.ensure_sz();
-            self.buffer_.spare_capacity_mut()[0].write(Char::default())
-        };
+        return &mut self.buf[pos];
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr Char operator[](size_t pos) const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn operator_index__2(&self, pos: usize) -> Char {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn operator_index__2(&self, pos: usize) -> u8 {
 //|         return buffer_[pos];
         // [deviation: tr_strbuf.008]
+        // pos == size() is the NUL slot stored inside buf; upstream indexes the fmt buffer unchecked.
         assert!(pos <= self.size());
-        // pos == size() is the NUL slot that ensure_sz keeps in the capacity past size(); upstream indexes the fmt buffer unchecked.
-        // With no slot past size() (moved-from buffer, UB-tr_strbuf-001) it reads as 0 and does not touch the buffer.
-        return if pos < self.size() { self.buffer_[pos] } else { Char::default() };
+        return self.buf[pos];
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr auto size() const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn size(&self) -> usize {
 //|         return buffer_.size();
         // [deviation: tr_strbuf.009]
-        return self.buffer_.len();
+        return self.buf.len() - 1;
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr bool empty() const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn empty(&self) -> bool {
 //|         return size() == 0;
         return self.size() == 0;
@@ -272,42 +247,40 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|
 //|     [[nodiscard]] constexpr auto* data() noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn data(&mut self) -> *mut Char {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn data(&mut self) -> *mut u8 {
 //|         return buffer_.data();
         // [deviation: tr_strbuf.010]
-        return self.buffer_.as_mut_ptr();
+        return self.buf.as_mut_ptr();
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr auto const* data() const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn data__2(&self) -> *const Char {
 //|         return buffer_.data();
-        // [deviation: tr_strbuf.011]
-        return self.buffer_.as_ptr();
 //|     }
-    }
-}
+// [rewritten: RW-01] the const raw pointer is c_str().as_ptr() (covers the NUL) or sv().as_ptr()
 //|
 //|     [[nodiscard]] constexpr auto const* c_str() const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn c_str(&self) -> *const Char {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn c_str(&self) -> &CStr {
 //|         return data();
-        return self.data__2();
+        // [deviation: tr_strbuf.023] the NUL is stored inside buf, so the C view is safe std code over owned bytes: it
+        // ends at the first NUL, as a C reader of upstream's pointer sees it. Only a terminator overwritten through
+        // at(size()) or data() leaves no NUL in buf; that reads as "" instead of running past the buffer.
+        return CStr::from_bytes_until_nul(&self.buf).unwrap_or_default();
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr auto sv() const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn sv(&self) -> &[Char] {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn sv(&self) -> &[u8] {
 //|         return std::basic_string_view<Char>{ data(), size() };
-        return &self.buffer_[..self.size()];
+        return &self.buf[..self.size()];
 //|     }
     }
 }
@@ -315,24 +288,20 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|     template<typename ContiguousRange>
 //|     [[nodiscard]] constexpr bool operator==(ContiguousRange const& x) const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn operator_eq<ContiguousRange: AsRef<[Char]>>(&self, x: &ContiguousRange) -> bool {
 //|         return sv() == x;
-        return self.sv() == x.as_ref();
 //|     }
-    }
-}
+// [rewritten: RW-01] callers write `x.sv() == y`
 //|
 //|     ///
 //|
 //|     [[nodiscard]] constexpr bool ends_with(Char const& x) const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn ends_with(&self, x: &Char) -> bool {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn ends_with(&self, x: &u8) -> bool {
 //|         auto const n = size();
         let n = self.size();
 //|         return n != 0 && data()[n - 1] == x;
-        return n != 0 && self.buffer_[n - 1] == *x;
+        return n != 0 && self.buf[n - 1] == *x;
 //|     }
     }
 }
@@ -340,21 +309,21 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|     template<typename ContiguousRange>
 //|     [[nodiscard]] constexpr bool ends_with(ContiguousRange const& x) const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn ends_with__2<ContiguousRange: AsRef<[Char]>>(&self, x: &ContiguousRange) -> bool {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn ends_with__2<ContiguousRange: AsRef<[u8]>>(&self, x: &ContiguousRange) -> bool {
 //|         auto const x_len = std::size(x);
         let x_len = x.as_ref().len();
 //|         auto const len = size();
         let len = self.size();
 //|         return len >= x_len && this->sv().substr(len - x_len) == x;
-        return len >= x_len && &self.sv()[len.wrapping_sub(x_len)..] == x.as_ref();
+        return len >= x_len && &self.sv()[len - x_len..] == x.as_ref();
 //|     }
     }
 }
 //|
 //|     [[nodiscard]] constexpr bool ends_with(Char const* x) const noexcept
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn ends_with__3(&self, x: &CStr) -> bool {
 //|         return x != nullptr && ends_with(std::basic_string_view<Char>(x));
         return self.ends_with__2(&x.to_bytes());
@@ -366,10 +335,10 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|
 //|     [[nodiscard]] constexpr bool starts_with(Char const& x) const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn starts_with(&self, x: &Char) -> bool {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn starts_with(&self, x: &u8) -> bool {
 //|         return !empty() && *data() == x;
-        return !self.empty() && self.buffer_[0] == *x;
+        return !self.empty() && self.buf[0] == *x;
 //|     }
     }
 }
@@ -377,8 +346,8 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|     template<typename ContiguousRange>
 //|     [[nodiscard]] constexpr bool starts_with(ContiguousRange const& x) const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn starts_with__2<ContiguousRange: AsRef<[Char]>>(&self, x: &ContiguousRange) -> bool {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn starts_with__2<ContiguousRange: AsRef<[u8]>>(&self, x: &ContiguousRange) -> bool {
 //|         auto const x_len = std::size(x);
         let x_len = x.as_ref().len();
 //|         return size() >= x_len && this->sv().substr(0, x_len) == x;
@@ -389,7 +358,7 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|
 //|     [[nodiscard]] constexpr bool starts_with(Char const* x) const noexcept
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn starts_with__3(&self, x: &CStr) -> bool {
 //|         return x != nullptr && starts_with(std::basic_string_view<Char>(x));
         return self.starts_with__2(&x.to_bytes());
@@ -401,28 +370,29 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|
 //|     void clear()
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn clear(&mut self) {
 //|         buffer_.clear();
         // [deviation: tr_strbuf.012]
-        self.buffer_.clear();
+        self.buf.clear();
 //|         ensure_sz();
-        self.ensure_sz();
+        self.buf.push(0);
 //|     }
     }
 }
 //|
 //|     void resize(size_t n)
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn resize(&mut self, n: usize) {
 //|         buffer_.resize(n);
         // [deviation: tr_strbuf.013]
         // [deviation: tr_strbuf.019]
-        self.grow_to(n);
-        self.buffer_.resize(n, Default::default());
+        self.grow_to(n + 1);
+        self.buf.pop();
+        self.buf.resize(n, 0);
 //|         ensure_sz();
-        self.ensure_sz();
+        self.buf.push(0);
 //|     }
     }
 }
@@ -431,57 +401,47 @@ impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
 //|
 //|     void append(Char const& value)
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn append(&mut self, value: &Char) {
 //|         buffer_.push_back(value);
-        // [deviation: tr_strbuf.019]
-        self.grow_to(self.buffer_.len() + 1);
-        // [deviation: tr_strbuf.014]
-        self.buffer_.push(*value);
 //|         ensure_sz();
-        self.ensure_sz();
 //|     }
-    }
-}
+// [deviation: tr_strbuf.014] a single byte is appended as a one-byte range: `append([c])` (see append below)
 //|
 //|     template<typename ContiguousRange>
 //|     void append(ContiguousRange const& args)
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn append__2<ContiguousRange: AsRef<[Char]>>(&mut self, args: &ContiguousRange) {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn append<ContiguousRange: AsRef<[u8]>>(&mut self, args: ContiguousRange) {
+        let args: &[u8] = args.as_ref();
 //|         buffer_.append(std::data(args), std::data(args) + std::size(args));
         // [deviation: tr_strbuf.019]
-        self.grow_to(self.buffer_.len() + args.as_ref().len());
+        self.grow_to(self.buf.len() + args.len());
         // [deviation: tr_strbuf.015]
-        self.buffer_.extend_from_slice(args.as_ref());
+        self.buf.pop();
+        self.buf.extend_from_slice(args);
 //|         ensure_sz();
-        self.ensure_sz();
+        self.buf.push(0);
 //|     }
     }
 }
 //|
 //|     void append(Char const* sz_value)
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn append__3(&mut self, sz_value: &CStr) {
 //|         if (sz_value != nullptr)
 //|         {
-        {
 //|             append(std::basic_string_view<Char>{ sz_value });
-            self.append__2(&sz_value.to_bytes());
 //|         }
-        }
 //|     }
-    }
-}
+// [rewritten: RW-01] callers pass `sz_value.to_bytes()` to append
 //|
 //|     template<typename... Args>
 //|     void append(Args const&... args)
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn append__4<A: tr_strbuf__Args<N>>(&mut self, args: A) {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn append_all(&mut self, parts: &[&[u8]]) {
 //|         (append(args), ...);
-        args.append_all(self);
+        for part in parts {
+            self.append(part);
+        }
 //|     }
     }
 }
@@ -489,28 +449,22 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|     template<typename Arg>
 //|     auto& operator+=(Arg const& arg)
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
-    // [deviation: tr_strbuf.020]
-    pub fn operator_add_assign<Arg: tr_strbuf__Arg<N> + ?Sized>(&mut self, arg: &Arg) -> &mut Self {
 //|         append(arg);
-        arg.append_to(self);
 //|         return *this;
-        return self;
 //|     }
-    }
-}
+// [rewritten: RW-01] callers write `x.append(arg)`
 //|
 //|     ///
 //|
 //|     template<typename... Args>
 //|     void assign(Args const&... args)
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
-    pub fn assign<A: tr_strbuf__Args<N>>(&mut self, args: A) {
+impl<const N: usize> tr_strbuf<N> {
+    pub fn assign(&mut self, parts: &[&[u8]]) {
 //|         clear();
         self.clear();
 //|         append(args...);
-        self.append__4(args);
+        self.append_all(parts);
 //|     }
     }
 }
@@ -518,55 +472,36 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|     template<typename Arg>
 //|     auto& operator=(Arg const& arg)
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
-    // [deviation: tr_strbuf.020]
-    pub fn operator_assign<Arg: tr_strbuf__Arg<N> + ?Sized>(&mut self, arg: &Arg) -> &mut Self {
 //|         assign(arg);
-        self.assign((arg,));
 //|         return *this;
-        return self;
 //|     }
-    }
-}
+// [rewritten: RW-01] callers write `x.assign(&[arg])`
 //|
 //|     void push_back(Char const& value)
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn push_back(&mut self, value: &Char) {
 //|         append(value);
-        self.append(value);
 //|     }
-    }
-}
+// [rewritten: RW-01] callers write `x.append([c])`
 //|
 //|     ///
 //|
 //|     // NOLINTNEXTLINE(google-explicit-constructor)
 //|     [[nodiscard]] constexpr operator std::basic_string_view<Char>() const noexcept
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn operator_string_view(&self) -> &[Char] {
 //|         return sv();
-        return self.sv();
 //|     }
-    }
-}
+// [rewritten: RW-01] callers write `x.sv()`
 //|
 //|     // NOLINTNEXTLINE(google-explicit-constructor)
 //|     [[nodiscard]] constexpr operator auto() const noexcept
 //|     {
-// [gap: name of the conversion operator `operator auto`]
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
-    pub fn operator_auto(&self) -> *const Char {
 //|         return c_str();
-        return self.c_str();
 //|     }
-    }
-}
+// [rewritten: RW-01] callers write `x.c_str().as_ptr()`
 //|
 //|     bool popdir() noexcept
 //|     {
-impl<const N: usize> tr_strbuf<u8, N> {
+impl<const N: usize> tr_strbuf<N> {
     pub fn popdir(&mut self) -> bool {
 //|         // NOLINTNEXTLINE(readability-redundant-declaration): P.S. This looks like some dark magic
 //|         std::string_view tr_sys_path_dirname(std::string_view path);
@@ -574,7 +509,7 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|         auto const parent = tr_sys_path_dirname(sv());
         let parent = crate::file::tr_sys_path_dirname(self.sv());
         // [deviation: tr_strbuf.016]
-        let parent_is_in_place: bool = parent.as_ptr() == self.data__2() as *const u8;
+        let parent_is_in_place: bool = parent.as_ptr() == self.buf.as_ptr();
         let parent: Vec<u8> = parent.to_vec();
         let parent: &[u8] = &parent;
 //|         auto const changed = parent != sv();
@@ -594,7 +529,7 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|             {
             else {
 //|                 assign(parent);
-                self.assign((&parent,));
+                self.assign(&[parent]);
 //|             }
             }
 //|         }
@@ -617,92 +552,51 @@ impl<const N: usize> tr_strbuf<u8, N> {
 //|      */
 //|     void ensure_sz()
 //|     {
-impl<Char: Copy + Default + PartialEq, const N: usize> tr_strbuf<Char, N> {
+impl<const N: usize> tr_strbuf<N> {
     // [deviation: tr_strbuf.019]
     // Emulates fmt's inline capacity N: growing past it moves the elements to a new heap block, as upstream does.
+    // `total` counts the NUL, which buf stores (upstream: reserve(n + 1)).
     fn grow_to(&mut self, total: usize) {
-        if total > N && self.buffer_.len() <= N && self.buffer_.capacity() <= N {
+        if total > N && self.buf.len() <= N && self.buf.capacity() <= N {
             let mut heap = Vec::with_capacity(total.max(2 * N));
-            heap.extend_from_slice(&self.buffer_);
-            self.buffer_ = heap;
+            heap.extend_from_slice(&self.buf);
+            self.buf = heap;
         } else {
-            self.buffer_.reserve(total.saturating_sub(self.buffer_.len()));
+            self.buf.reserve(total.saturating_sub(self.buf.len()));
         }
     }
-    fn ensure_sz(&mut self) {
 //|         auto const n = size();
-        let n = self.size();
 //|         buffer_.reserve(n + 1);
-        // [deviation: tr_strbuf.017]
-        // [deviation: tr_strbuf.019]
-        self.grow_to(n.wrapping_add(1));
+        // [deviation: tr_strbuf.017] no ensure_sz: every mutator keeps buf == content ++ [0] (pop the NUL, edit, push it back).
 //|         buffer_[n] = '\0';
-        // capacity is at least n + 1 after the reserve above; the slot past size() is where fmt keeps the NUL.
-        self.buffer_.spare_capacity_mut()[0].write(Char::default());
 //|     }
-    }
 }
 //| };
-#[repr(C)]
+// [deviation: tr_strbuf.024] one element type (u8), no #[repr(C)] (no raw pointer to a strbuf exists); the NUL lives inside buf.
 #[derive(Debug)]
-pub struct tr_strbuf<Char, const N: usize> {
-    buffer_: Vec<Char>,
+pub struct tr_strbuf<const N: usize> {
+    // Invariant: buf == content ++ [0] (buf.len() == size() + 1), also after std::mem::take (Default is new()).
+    buf: Vec<u8>,
 }
-impl<Char: Copy + Default + PartialEq, const N: usize> Default for tr_strbuf<Char, N> {
+impl<const N: usize> Default for tr_strbuf<N> {
     fn default() -> Self { Self::new() }
 }
-impl<Char, const N: usize> AsRef<[Char]> for tr_strbuf<Char, N> {
-    fn as_ref(&self) -> &[Char] { &self.buffer_[..] }
+impl<const N: usize> AsRef<[u8]> for tr_strbuf<N> {
+    fn as_ref(&self) -> &[u8] { self.sv() }
 }
-// [gap: overload resolution of the ContiguousRange/variadic append templates cannot be written per call on a generic class; this per-argument dispatch trait stands in for C++ overload resolution]
-pub trait tr_strbuf__Arg<const N: usize> {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>);
+/// The content without the NUL. Do not hand `as_ptr()` of this slice to C: it does not cover the terminator
+/// (use `c_str().as_ptr()`). The inherent test-only `starts_with(&u8)`/`ends_with(&u8)` shadow the slice
+/// methods of the same name: for a byte-string prefix write `buf.sv().starts_with(..)`.
+impl<const N: usize> std::ops::Deref for tr_strbuf<N> {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] { self.sv() }
 }
-impl<const N: usize> tr_strbuf__Arg<N> for u8 {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append(self); }
-}
-impl<const N: usize> tr_strbuf__Arg<N> for CStr {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append__3(self); }
-}
-impl<const N: usize> tr_strbuf__Arg<N> for [u8] {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append__2(&self); }
-}
-impl<const N: usize> tr_strbuf__Arg<N> for Vec<u8> {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append__2(self); }
-}
-impl<const N: usize, const K: usize> tr_strbuf__Arg<N> for [u8; K] {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append__2(self); }
-}
-impl<const N: usize, const M: usize> tr_strbuf__Arg<N> for tr_strbuf<u8, M> {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { buf.append__2(self); }
-}
-impl<const N: usize, T: tr_strbuf__Arg<N> + ?Sized> tr_strbuf__Arg<N> for &T {
-    fn append_to(&self, buf: &mut tr_strbuf<u8, N>) { (**self).append_to(buf); }
-}
-pub trait tr_strbuf__Args<const N: usize> {
-    fn append_all(self, buf: &mut tr_strbuf<u8, N>);
-}
-macro_rules! tr_strbuf__tuple_args {
-    ($($T:ident $i:tt),*) => {
-        impl<const N: usize, $($T: tr_strbuf__Arg<N>),*> tr_strbuf__Args<N> for ($($T,)*) {
-            fn append_all(self, buf: &mut tr_strbuf<u8, N>) { $( self.$i.append_to(buf); )* }
-        }
-    };
-}
-tr_strbuf__tuple_args!();
-tr_strbuf__tuple_args!(A0 0);
-tr_strbuf__tuple_args!(A0 0, A1 1);
-tr_strbuf__tuple_args!(A0 0, A1 1, A2 2);
-tr_strbuf__tuple_args!(A0 0, A1 1, A2 2, A3 3);
-tr_strbuf__tuple_args!(A0 0, A1 1, A2 2, A3 3, A4 4);
-tr_strbuf__tuple_args!(A0 0, A1 1, A2 2, A3 3, A4 4, A5 5);
-tr_strbuf__tuple_args!(A0 0, A1 1, A2 2, A3 3, A4 4, A5 5, A6 6, A7 7);
 //|
 //| template<typename Char, size_t N>
 //| struct fmt::formatter<tr_strbuf<Char, N>> : formatter<std::basic_string_view<Char>, Char>
 //| {
 // [deviation: tr_strbuf.018]
-impl<const N: usize> fmt::Display for tr_strbuf<u8, N> {
+impl<const N: usize> fmt::Display for tr_strbuf<N> {
 //|     template<typename FormatContext>
 //|     constexpr auto format(tr_strbuf<Char, N> const& strbuf, FormatContext& ctx) const
 //|     {
@@ -721,7 +615,7 @@ impl<const N: usize> fmt::Display for tr_strbuf<u8, N> {
 //|  * https://stackoverflow.com/a/417184
 //|  */
 //| using tr_urlbuf = tr_strbuf<char, 2000>;
-pub type tr_urlbuf = tr_strbuf<u8, 2000>;
+pub type tr_urlbuf = tr_strbuf<2000>;
 //|
 //| /**
 //|  * Good for building short-term filenames.
@@ -730,17 +624,17 @@ pub type tr_urlbuf = tr_strbuf<u8, 2000>;
 //|  * https://stackoverflow.com/a/65174437
 //|  */
 //| using tr_pathbuf = tr_strbuf<char, 4096>;
-pub type tr_pathbuf = tr_strbuf<u8, 4096>;
+pub type tr_pathbuf = tr_strbuf<4096>;
 
 // glue (RULEBOOK 11, HasCStr): generic `T: HasCStr` callers (tr_sys_path_*, tr_sys_dir_*) accept a tr_pathbuf.
-impl<const N: usize> crate::shim::HasCStr for tr_strbuf<u8, N> {
+impl<const N: usize> crate::shim::HasCStr for tr_strbuf<N> {
     fn c_str(&self) -> crate::shim::CStrTemp {
         crate::shim::c_str(self.as_ref())
     }
 }
 
 // glue (R4.21, PartialEq): EXPECT_EQ on tr_pathbuf values compares the byte views.
-impl<const N: usize> PartialEq for tr_strbuf<u8, N> {
+impl<const N: usize> PartialEq for tr_strbuf<N> {
     fn eq(&self, other: &Self) -> bool {
         self.sv() == other.sv()
     }

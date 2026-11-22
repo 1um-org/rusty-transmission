@@ -97,7 +97,7 @@ impl FileTest {
     pub(crate) fn createTestDir(&mut self, child_name: &[u8]) -> tr_pathbuf {
 //|         auto test_dir = tr_pathbuf{ session_->configDir(), '/', child_name };
         // SAFETY: session_ is set by SessionTest::SetUp and stays valid for the whole test body.
-        let mut test_dir = tr_pathbuf::new__2((unsafe { &*self.base.session_ }.configDir(), &b'/', child_name));
+        let mut test_dir = tr_pathbuf::from_parts(&[unsafe { &*self.base.session_ }.configDir(), b"/", child_name]);
 //|         tr_sys_dir_create(test_dir, 0, 0777);
         tr_sys_dir_create__2(&test_dir, 0, 0o777, None);
 //|         return test_dir;
@@ -400,9 +400,9 @@ TEST_F!(FileTest, getInfo, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
-    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+    let path2 = tr_pathbuf::from_parts(&[&test_dir, sv!("/b")]);
 //|
 //|     // Can't get info of non-existent file/directory
 //|     auto err = tr_error{};
@@ -468,7 +468,7 @@ TEST_F!(FileTest, getInfo, |this| {
 //|
 //|     if (createSymlink(path1, path2, false))
 //|     {
-    if FileTest::createSymlink(path1.operator_auto() as *const c_char, path2.operator_auto() as *const c_char, false) {
+    if FileTest::createSymlink(path1.c_str().as_ptr(), path2.c_str().as_ptr(), false) {
 //|         // Can't get info of non-existent file/directory
 //|         info = tr_sys_path_get_info(path1, 0, &err);
         info = tr_sys_path_get_info(path1.sv(), 0, Some(&mut err));
@@ -525,7 +525,7 @@ TEST_F!(FileTest, getInfo, |this| {
 //|         tr_sys_dir_create(path2, 0, 0777);
         tr_sys_dir_create__2(&path2, 0, 0o777, None);
 //|         EXPECT_TRUE(createSymlink(path1, path2, true)); /* Win32: directory and file symlinks differ :( */
-        EXPECT_TRUE!(FileTest::createSymlink(path1.operator_auto() as *const c_char, path2.operator_auto() as *const c_char, true));
+        EXPECT_TRUE!(FileTest::createSymlink(path1.c_str().as_ptr(), path2.c_str().as_ptr(), true));
 //|         info = tr_sys_path_get_info(path1, 0, &err);
         info = tr_sys_path_get_info(path1.sv(), 0, Some(&mut err));
 //|         EXPECT_TRUE(info.has_value());
@@ -568,7 +568,7 @@ TEST_F!(FileTest, readFile, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path = tr_pathbuf{ test_dir, "/a.txt"sv };
-    let path = tr_pathbuf::new__2((&test_dir, sv!("/a.txt")));
+    let path = tr_pathbuf::from_parts(&[&test_dir, sv!("/a.txt")]);
 //|     auto constexpr Contents = "hello, world!"sv;
     const Contents: &[u8] = sv!("hello, world!");
 //|     createFileWithContents(path, Contents);
@@ -579,7 +579,7 @@ TEST_F!(FileTest, readFile, |this| {
 //|     auto buf = std::array<char, 64>{};
     let mut buf: [u8; 64] = [0; 64];
 //|     auto fd = tr_sys_file_open(path, TR_SYS_FILE_READ, 0);
-    let mut fd = tr_sys_file_open(path.operator_auto() as *const c_char, TR_SYS_FILE_READ.0 as i32, 0, None);
+    let mut fd = tr_sys_file_open(path.c_str().as_ptr(), TR_SYS_FILE_READ.0 as i32, 0, None);
 //|     EXPECT_NE(TR_BAD_SYS_FILE, fd);
     EXPECT_NE!(TR_BAD_SYS_FILE, fd);
 //|
@@ -621,9 +621,9 @@ TEST_F!(FileTest, pathExists, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
-    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+    let path2 = tr_pathbuf::from_parts(&[&test_dir, sv!("/b")]);
 //|
 //|     // Non-existent file does not exist
 //|     auto error = tr_error{};
@@ -657,7 +657,7 @@ TEST_F!(FileTest, pathExists, |this| {
 //|
 //|     if (createSymlink(path1, path2, false))
 //|     {
-    if FileTest::createSymlink(path1.operator_auto() as *const c_char, path2.operator_auto() as *const c_char, false) {
+    if FileTest::createSymlink(path1.c_str().as_ptr(), path2.c_str().as_ptr(), false) {
 //|         // Non-existent file does not exist (via symlink)
 //|         EXPECT_FALSE(tr_sys_path_exists(path1, &error));
         EXPECT_FALSE!(tr_sys_path_exists__2(&path1, Some(&mut error)));
@@ -681,7 +681,7 @@ TEST_F!(FileTest, pathExists, |this| {
 //|         tr_sys_dir_create(path2, 0, 0777);
         tr_sys_dir_create__2(&path2, 0, 0o777, None);
 //|         EXPECT_TRUE(createSymlink(path1, path2, true)); /* Win32: directory and file symlinks differ :( */
-        EXPECT_TRUE!(FileTest::createSymlink(path1.operator_auto() as *const c_char, path2.operator_auto() as *const c_char, true));
+        EXPECT_TRUE!(FileTest::createSymlink(path1.c_str().as_ptr(), path2.c_str().as_ptr(), true));
 //|         EXPECT_TRUE(tr_sys_path_exists(path1, &error));
         EXPECT_TRUE!(tr_sys_path_exists__2(&path1, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -771,11 +771,11 @@ TEST_F!(FileTest, pathIsSame, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
-    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+    let path2 = tr_pathbuf::from_parts(&[&test_dir, sv!("/b")]);
 //|     auto path3 = tr_pathbuf{ path2, "/c"sv };
-    let mut path3 = tr_pathbuf::new__2((&path2, sv!("/c")));
+    let mut path3 = tr_pathbuf::from_parts(&[&path2, sv!("/c")]);
 //|
 //|     /* Two non-existent files are not the same */
 //|     auto error = tr_error{};
@@ -854,14 +854,14 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|
 //|     if (createSymlink(path1, ".", true))
 //|     {
-    if FileTest::createSymlink(path1.operator_auto() as *const c_char, c".".as_ptr() as *const c_char, true) {
+    if FileTest::createSymlink(path1.c_str().as_ptr(), c".".as_ptr() as *const c_char, true) {
 //|         /* Directory and symlink pointing to it are the same */
 //|         EXPECT_TRUE(tr_sys_path_is_same(path1, test_dir.data(), &error));
-        EXPECT_TRUE!(tr_sys_path_is_same(path1.operator_auto() as *const c_char, test_dir.c_str() as *const c_char, Some(&mut error)));
+        EXPECT_TRUE!(tr_sys_path_is_same(path1.c_str().as_ptr(), test_dir.c_str().as_ptr(), Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|         EXPECT_TRUE(tr_sys_path_is_same(test_dir.data(), path1, &error));
-        EXPECT_TRUE!(tr_sys_path_is_same(test_dir.c_str() as *const c_char, path1.operator_auto() as *const c_char, Some(&mut error)));
+        EXPECT_TRUE!(tr_sys_path_is_same(test_dir.c_str().as_ptr(), path1.c_str().as_ptr(), Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|
@@ -877,7 +877,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|
 //|         /* Symlinks pointing to different directories are not the same */
 //|         createSymlink(path2, "..", true);
-        FileTest::createSymlink(path2.operator_auto() as *const c_char, c"..".as_ptr() as *const c_char, true);
+        FileTest::createSymlink(path2.c_str().as_ptr(), c"..".as_ptr() as *const c_char, true);
 //|         EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
         EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -892,7 +892,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|
 //|         /* Symlinks pointing to same directory are the same */
 //|         createSymlink(path2, ".", true);
-        FileTest::createSymlink(path2.operator_auto() as *const c_char, c".".as_ptr() as *const c_char, true);
+        FileTest::createSymlink(path2.c_str().as_ptr(), c".".as_ptr() as *const c_char, true);
 //|         EXPECT_TRUE(tr_sys_path_is_same(path1, path2, &error));
         EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -915,7 +915,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|
 //|         /* Symlinks pointing to same directory are the same */
 //|         createSymlink(path3, "..", true);
-        FileTest::createSymlink(path3.operator_auto() as *const c_char, c"..".as_ptr() as *const c_char, true);
+        FileTest::createSymlink(path3.c_str().as_ptr(), c"..".as_ptr() as *const c_char, true);
 //|         EXPECT_TRUE(tr_sys_path_is_same(path1, path3, &error));
         EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -941,7 +941,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|
 //|         /* File and symlink pointing to same file are the same */
 //|         createSymlink(path3, path1, false);
-        FileTest::createSymlink(path3.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, false);
+        FileTest::createSymlink(path3.c_str().as_ptr(), path1.c_str().as_ptr(), false);
 //|         EXPECT_TRUE(tr_sys_path_is_same(path1, path3, &error));
         EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -955,11 +955,11 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|         tr_sys_path_remove(path1);
         tr_sys_path_remove__2(&path1, None);
 //|         createSymlink(path1, "missing", false);
-        FileTest::createSymlink(path1.operator_auto() as *const c_char, c"missing".as_ptr() as *const c_char, false);
+        FileTest::createSymlink(path1.c_str().as_ptr(), c"missing".as_ptr() as *const c_char, false);
 //|         tr_sys_path_remove(path3);
         tr_sys_path_remove__2(&path3, None);
 //|         createSymlink(path3, "missing", false);
-        FileTest::createSymlink(path3.operator_auto() as *const c_char, c"missing".as_ptr() as *const c_char, false);
+        FileTest::createSymlink(path3.c_str().as_ptr(), c"missing".as_ptr() as *const c_char, false);
 //|         EXPECT_FALSE(tr_sys_path_is_same(path1, path3, &error));
         EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -974,7 +974,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|
 //|         /* Symlinks pointing to same non-existent file are not the same */
 //|         createSymlink(path3.c_str(), ".." NATIVE_PATH_SEP "missing", false);
-        FileTest::createSymlink(path3.c_str() as *const c_char, [sv!(".."), NATIVE_PATH_SEP, sv!("missing"), sv!("\0")].concat().as_ptr() as *const c_char, false);
+        FileTest::createSymlink(path3.c_str().as_ptr(), [sv!(".."), NATIVE_PATH_SEP, sv!("missing"), sv!("\0")].concat().as_ptr() as *const c_char, false);
 //|         EXPECT_FALSE(tr_sys_path_is_same(path1, path3, &error));
         EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path3, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -1013,14 +1013,14 @@ TEST_F!(FileTest, pathIsSame, |this| {
     }
 //|
 //|     path3.assign(test_dir, "/c"sv);
-    path3.assign((&test_dir, sv!("/c")));
+    path3.assign(&[&test_dir, sv!("/c")]);
 //|
 //|     createFileWithContents(path1, "test");
     SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
 //|
 //|     if (createHardlink(path2, path1))
 //|     {
-    if FileTest::createHardlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char) {
+    if FileTest::createHardlink(path2.c_str().as_ptr(), path1.c_str().as_ptr()) {
 //|         /* File and hardlink to it are the same */
 //|         EXPECT_TRUE(tr_sys_path_is_same(path1, path2, &error));
         EXPECT_TRUE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
@@ -1029,7 +1029,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|
 //|         /* Two hardlinks to the same file are the same */
 //|         createHardlink(path3, path2);
-        FileTest::createHardlink(path3.operator_auto() as *const c_char, path2.operator_auto() as *const c_char);
+        FileTest::createHardlink(path3.c_str().as_ptr(), path2.c_str().as_ptr());
 //|         EXPECT_TRUE(tr_sys_path_is_same(path2, path3, &error));
         EXPECT_TRUE!(tr_sys_path_is_same__2(&path2, &path3, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -1054,7 +1054,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|         createFileWithContents(path3, "test");
         SandboxedTest::createFileWithContents__3(path3.sv(), c"test".as_ptr() as *const c_void);
 //|         createHardlink(path2, path3);
-        FileTest::createHardlink(path2.operator_auto() as *const c_char, path3.operator_auto() as *const c_char);
+        FileTest::createHardlink(path2.c_str().as_ptr(), path3.c_str().as_ptr());
 //|         EXPECT_FALSE(tr_sys_path_is_same(path1, path2, &error));
         EXPECT_FALSE!(tr_sys_path_is_same__2(&path1, &path2, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -1082,7 +1082,7 @@ TEST_F!(FileTest, pathIsSame, |this| {
 //|
 //|     if (createSymlink(path2, path1, false) && createHardlink(path3, path1))
 //|     {
-    if FileTest::createSymlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, false) && FileTest::createHardlink(path3.operator_auto() as *const c_char, path1.operator_auto() as *const c_char) {
+    if FileTest::createSymlink(path2.c_str().as_ptr(), path1.c_str().as_ptr(), false) && FileTest::createHardlink(path3.c_str().as_ptr(), path1.c_str().as_ptr()) {
 //|         EXPECT_TRUE(tr_sys_path_is_same(path2, path3, &error));
         EXPECT_TRUE!(tr_sys_path_is_same__2(&path2, &path3, Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
@@ -1119,16 +1119,16 @@ TEST_F!(FileTest, pathResolve, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
-    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+    let path2 = tr_pathbuf::from_parts(&[&test_dir, sv!("/b")]);
 //|
 //|     createFileWithContents(path1, "test");
     SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
 //|
 //|     if (createSymlink(path2, path1, false))
 //|     {
-    if FileTest::createSymlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, false) {
+    if FileTest::createSymlink(path2.c_str().as_ptr(), path1.c_str().as_ptr(), false) {
 //|         auto resolved = tr_sys_path_resolve(path2, &error);
         let mut resolved = tr_sys_path_resolve(path2.sv(), Some(&mut error));
 //|         EXPECT_FALSE(error) << error;
@@ -1144,7 +1144,7 @@ TEST_F!(FileTest, pathResolve, |this| {
 //|         tr_sys_dir_create(path1, 0, 0755);
         tr_sys_dir_create__2(&path1, 0, 0o755, None);
 //|         EXPECT_TRUE(createSymlink(path2, path1, true)); /* Win32: directory and file symlinks differ :( */
-        EXPECT_TRUE!(FileTest::createSymlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, true));
+        EXPECT_TRUE!(FileTest::createSymlink(path2.c_str().as_ptr(), path1.c_str().as_ptr(), true));
 //|         resolved = tr_sys_path_resolve(path2, &error);
         resolved = tr_sys_path_resolve(path2.sv(), Some(&mut error));
 //|         EXPECT_FALSE(error) << error;
@@ -1389,7 +1389,7 @@ TEST_F!(FileTest, pathDirname, |_this| {
         EXPECT_EQ!(expected, tr_sys_path_dirname(input); "input[", shim::B(input), "] expected [", shim::B(expected), "] actual [", shim::B(tr_sys_path_dirname(input)), "]\n");
 //|
 //|         auto path = tr_pathbuf{ input };
-        let mut path = tr_pathbuf::new__2((input,));
+        let mut path = tr_pathbuf::from_parts(&[input]);
 //|         path.popdir();
         path.popdir();
 //|         EXPECT_EQ(expected, path) << "input[" << input << "] expected [" << expected << "] actual [" << path << "]\n";
@@ -1408,11 +1408,11 @@ TEST_F!(FileTest, pathRename, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
-    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+    let path2 = tr_pathbuf::from_parts(&[&test_dir, sv!("/b")]);
 //|     auto path3 = tr_pathbuf{ path2, "/c"sv };
-    let mut path3 = tr_pathbuf::new__2((&path2, sv!("/c")));
+    let mut path3 = tr_pathbuf::from_parts(&[&path2, sv!("/c")]);
 //|
 //|     createFileWithContents(path1, "test");
     SandboxedTest::createFileWithContents__3(path1.sv(), c"test".as_ptr() as *const c_void);
@@ -1499,11 +1499,11 @@ TEST_F!(FileTest, pathRename, |this| {
     tr_sys_path_remove__2(&path2, None);
 //|
 //|     path3.assign(test_dir, "/c"sv);
-    path3.assign((&test_dir, sv!("/c")));
+    path3.assign(&[&test_dir, sv!("/c")]);
 //|
 //|     if (createSymlink(path2, path1, false))
 //|     {
-    if FileTest::createSymlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char, false) {
+    if FileTest::createSymlink(path2.c_str().as_ptr(), path1.c_str().as_ptr(), false) {
 //|         /* Preconditions */
 //|         EXPECT_TRUE(tr_sys_path_exists(path2));
         EXPECT_TRUE!(tr_sys_path_exists__2(&path2, None));
@@ -1540,7 +1540,7 @@ TEST_F!(FileTest, pathRename, |this| {
 //|
 //|     if (createHardlink(path2, path1))
 //|     {
-    if FileTest::createHardlink(path2.operator_auto() as *const c_char, path1.operator_auto() as *const c_char) {
+    if FileTest::createHardlink(path2.c_str().as_ptr(), path1.c_str().as_ptr()) {
 //|         /* Preconditions */
 //|         EXPECT_TRUE(tr_sys_path_exists(path2));
         EXPECT_TRUE!(tr_sys_path_exists__2(&path2, None));
@@ -1587,11 +1587,11 @@ TEST_F!(FileTest, pathRemove, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
-    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+    let path2 = tr_pathbuf::from_parts(&[&test_dir, sv!("/b")]);
 //|     auto const path3 = tr_pathbuf{ path2, "/c"sv };
-    let path3 = tr_pathbuf::new__2((&path2, sv!("/c")));
+    let path3 = tr_pathbuf::from_parts(&[&path2, sv!("/c")]);
 //|
 //|     /* Can't remove non-existent file/directory */
 //|     EXPECT_FALSE(tr_sys_path_exists(path1));
@@ -1683,7 +1683,7 @@ TEST_F!(FileTest, pathNativeSeparators, |_this| {
 //|     {
     for &(input, expected) in Tests.iter() {
 //|         auto buf = tr_pathbuf{ input };
-        let mut buf = tr_pathbuf::new__2((input,));
+        let mut buf = tr_pathbuf::from_parts(&[input]);
 //|         EXPECT_EQ(expected, tr_sys_path_native_separators(std::data(buf)));
         // SAFETY: buf is a NUL-terminated path buffer, and tr_sys_path_native_separators returns its argument.
         let uv = unsafe { shim::cstr_to_sv(tr_sys_path_native_separators(buf.data() as *mut c_char) as *const c_char) };
@@ -1700,9 +1700,9 @@ TEST_F!(FileTest, fileCopy, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a.txt" };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a.txt")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a.txt")]);
 //|     auto const path2 = tr_pathbuf{ test_dir, "/b.txt" };
-    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b.txt")));
+    let path2 = tr_pathbuf::from_parts(&[&test_dir, sv!("/b.txt")]);
 //|     auto constexpr Contents = "hello, world!"sv;
     const Contents: &[u8] = sv!("hello, world!");
 //|
@@ -1710,7 +1710,7 @@ TEST_F!(FileTest, fileCopy, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_FALSE(tr_sys_path_copy(path1, path2, &error));
-    EXPECT_FALSE!(tr_sys_path_copy(path1.operator_auto() as *const c_char, path2.operator_auto() as *const c_char, Some(&mut error)));
+    EXPECT_FALSE!(tr_sys_path_copy(path1.c_str().as_ptr(), path2.c_str().as_ptr(), Some(&mut error)));
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //|     error = {};
@@ -1723,7 +1723,7 @@ TEST_F!(FileTest, fileCopy, |this| {
 //|     (void)chmod(path1, 0);
     let _ = std::fs::set_permissions(std::str::from_utf8(path1.sv()).unwrap(), std::os::unix::fs::PermissionsExt::from_mode(0));
 //|     EXPECT_FALSE(tr_sys_path_copy(path1, test_dir, &error));
-    EXPECT_FALSE!(tr_sys_path_copy(path1.operator_auto() as *const c_char, test_dir.operator_auto() as *const c_char, Some(&mut error)));
+    EXPECT_FALSE!(tr_sys_path_copy(path1.c_str().as_ptr(), test_dir.c_str().as_ptr(), Some(&mut error)));
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //|     error = {};
@@ -1733,7 +1733,7 @@ TEST_F!(FileTest, fileCopy, |this| {
 //|
 //|     // source file exists but target is invalid
 //|     EXPECT_FALSE(tr_sys_path_copy(path1, test_dir, &error));
-    EXPECT_FALSE!(tr_sys_path_copy(path1.operator_auto() as *const c_char, test_dir.operator_auto() as *const c_char, Some(&mut error)));
+    EXPECT_FALSE!(tr_sys_path_copy(path1.c_str().as_ptr(), test_dir.c_str().as_ptr(), Some(&mut error)));
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //|     error = {};
@@ -1743,7 +1743,7 @@ TEST_F!(FileTest, fileCopy, |this| {
 //|     createFileWithContents(path1, Contents);
     SandboxedTest::createFileWithContents__2(path1.sv(), Contents);
 //|     EXPECT_TRUE(tr_sys_path_copy(path1, path2, &error));
-    EXPECT_TRUE!(tr_sys_path_copy(path1.operator_auto() as *const c_char, path2.operator_auto() as *const c_char, Some(&mut error)));
+    EXPECT_TRUE!(tr_sys_path_copy(path1.c_str().as_ptr(), path2.c_str().as_ptr(), Some(&mut error)));
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);
 //| }
@@ -1757,13 +1757,13 @@ TEST_F!(FileTest, fileOpen, |this| {
 //|
 //|     // can't open non-existent file
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     EXPECT_FALSE(tr_sys_path_exists(path1));
     EXPECT_FALSE!(tr_sys_path_exists__2(&path1, None));
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_EQ(TR_BAD_SYS_FILE, tr_sys_file_open(path1, TR_SYS_FILE_READ, 0600, &error));
-    EXPECT_EQ!(TR_BAD_SYS_FILE, tr_sys_file_open(path1.operator_auto() as *const c_char, TR_SYS_FILE_READ.0 as i32, 0o600, Some(&mut error)));
+    EXPECT_EQ!(TR_BAD_SYS_FILE, tr_sys_file_open(path1.c_str().as_ptr(), TR_SYS_FILE_READ.0 as i32, 0o600, Some(&mut error)));
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //|     EXPECT_FALSE(tr_sys_path_exists(path1));
@@ -1771,7 +1771,7 @@ TEST_F!(FileTest, fileOpen, |this| {
 //|     error = {};
     error = tr_error::new();
 //|     EXPECT_EQ(TR_BAD_SYS_FILE, tr_sys_file_open(path1, TR_SYS_FILE_WRITE, 0600, &error));
-    EXPECT_EQ!(TR_BAD_SYS_FILE, tr_sys_file_open(path1.operator_auto() as *const c_char, TR_SYS_FILE_WRITE.0 as i32, 0o600, Some(&mut error)));
+    EXPECT_EQ!(TR_BAD_SYS_FILE, tr_sys_file_open(path1.c_str().as_ptr(), TR_SYS_FILE_WRITE.0 as i32, 0o600, Some(&mut error)));
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //|     EXPECT_FALSE(tr_sys_path_exists(path1));
@@ -1791,7 +1791,7 @@ TEST_F!(FileTest, fileOpen, |this| {
 //| #endif
 // [no-equivalent: preprocessor directive]
 //|     EXPECT_EQ(TR_BAD_SYS_FILE, tr_sys_file_open(path1, TR_SYS_FILE_WRITE, 0600, &error));
-    EXPECT_EQ!(TR_BAD_SYS_FILE, tr_sys_file_open(path1.operator_auto() as *const c_char, TR_SYS_FILE_WRITE.0 as i32, 0o600, Some(&mut error)));
+    EXPECT_EQ!(TR_BAD_SYS_FILE, tr_sys_file_open(path1.c_str().as_ptr(), TR_SYS_FILE_WRITE.0 as i32, 0o600, Some(&mut error)));
 //|     EXPECT_TRUE(error);
     EXPECT_TRUE!(error.operator_bool());
 //|     error = {};
@@ -1802,7 +1802,7 @@ TEST_F!(FileTest, fileOpen, |this| {
 //|
 //|     // can create non-existent file
 //|     auto fd = tr_sys_file_open(path1, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE, 0640, &error);
-    let mut fd = tr_sys_file_open(path1.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o640, Some(&mut error));
+    let mut fd = tr_sys_file_open(path1.c_str().as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o640, Some(&mut error));
 //|     EXPECT_NE(TR_BAD_SYS_FILE, fd);
     EXPECT_NE!(TR_BAD_SYS_FILE, fd);
 //|     EXPECT_FALSE(error) << error;
@@ -1812,13 +1812,13 @@ TEST_F!(FileTest, fileOpen, |this| {
 //|     EXPECT_TRUE(tr_sys_path_exists(path1));
     EXPECT_TRUE!(tr_sys_path_exists__2(&path1, None));
 //|     EXPECT_TRUE(validatePermissions(path1, 0640));
-    EXPECT_TRUE!(FileTest::validatePermissions(path1.operator_auto() as *const c_char, 0o640));
+    EXPECT_TRUE!(FileTest::validatePermissions(path1.c_str().as_ptr(), 0o640));
 //|
 //|     // can open existing file
 //|     EXPECT_TRUE(tr_sys_path_exists(path1));
     EXPECT_TRUE!(tr_sys_path_exists__2(&path1, None));
 //|     fd = tr_sys_file_open(path1, TR_SYS_FILE_READ, 0600, &error);
-    fd = tr_sys_file_open(path1.operator_auto() as *const c_char, TR_SYS_FILE_READ.0 as i32, 0o600, Some(&mut error));
+    fd = tr_sys_file_open(path1.c_str().as_ptr(), TR_SYS_FILE_READ.0 as i32, 0o600, Some(&mut error));
 //|     EXPECT_NE(TR_BAD_SYS_FILE, fd);
     EXPECT_NE!(TR_BAD_SYS_FILE, fd);
 //|     EXPECT_FALSE(error) << error;
@@ -1826,7 +1826,7 @@ TEST_F!(FileTest, fileOpen, |this| {
 //|     tr_sys_file_close(fd);
     tr_sys_file_close(fd, None);
 //|     fd = tr_sys_file_open(path1, TR_SYS_FILE_WRITE, 0600, &error);
-    fd = tr_sys_file_open(path1.operator_auto() as *const c_char, TR_SYS_FILE_WRITE.0 as i32, 0o600, Some(&mut error));
+    fd = tr_sys_file_open(path1.c_str().as_ptr(), TR_SYS_FILE_WRITE.0 as i32, 0o600, Some(&mut error));
 //|     EXPECT_NE(TR_BAD_SYS_FILE, fd);
     EXPECT_NE!(TR_BAD_SYS_FILE, fd);
 //|     EXPECT_FALSE(error) << error;
@@ -1849,7 +1849,7 @@ TEST_F!(FileTest, fileOpen, |this| {
 //|     EXPECT_EQ(4U, info->size);
     EXPECT_EQ!(4, info.as_ref().unwrap().size);
 //|     fd = tr_sys_file_open(path1, TR_SYS_FILE_WRITE | TR_SYS_FILE_TRUNCATE, 0600, &error);
-    fd = tr_sys_file_open(path1.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, Some(&mut error));
+    fd = tr_sys_file_open(path1.c_str().as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_TRUNCATE.0 as i32), 0o600, Some(&mut error));
 //|     EXPECT_NE(TR_BAD_SYS_FILE, fd);
     EXPECT_NE!(TR_BAD_SYS_FILE, fd);
 //|     EXPECT_FALSE(error) << error;
@@ -1887,9 +1887,9 @@ TEST_F!(FileTest, fileTruncate, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path = tr_pathbuf{ test_dir, "/a"sv };
-    let path = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto fd = tr_sys_file_open(path, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE, 0600);
-    let mut fd = tr_sys_file_open(path.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o600, None);
+    let mut fd = tr_sys_file_open(path.c_str().as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o600, None);
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
@@ -1950,7 +1950,7 @@ TEST_F!(FileTest, fileTruncate, |this| {
     EXPECT_EQ!(50, info.as_ref().unwrap().size);
 //|
 //|     fd = tr_sys_file_open(path, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE, 0600);
-    fd = tr_sys_file_open(path.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o600, None);
+    fd = tr_sys_file_open(path.c_str().as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o600, None);
 //|
 //|     EXPECT_TRUE(tr_sys_file_truncate(fd, 25, &error));
     EXPECT_TRUE!(tr_sys_file_truncate(fd, 25, Some(&mut error)));
@@ -1971,7 +1971,7 @@ TEST_F!(FileTest, fileTruncate, |this| {
 //|
 //|     // try to truncate a closed file
 //|     EXPECT_FALSE(tr_sys_file_truncate(fd, 10, &error)); // coverity[USE_AFTER_FREE]
-    let ro_fd = tr_sys_file_open(path.operator_auto() as *const c_char, TR_SYS_FILE_READ.0 as i32, 0, None);
+    let ro_fd = tr_sys_file_open(path.c_str().as_ptr(), TR_SYS_FILE_READ.0 as i32, 0, None);
     EXPECT_FALSE!(tr_sys_file_truncate(ro_fd, 10, Some(&mut error)));
     tr_sys_file_close(ro_fd, None);
 //|     EXPECT_TRUE(error);
@@ -2003,9 +2003,9 @@ TEST_F!(FileTest, filePreallocate, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto fd = tr_sys_file_open(path1, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE, 0600);
-    let mut fd = tr_sys_file_open(path1.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o600, None);
+    let mut fd = tr_sys_file_open(path1.c_str().as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o600, None);
 //|
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
@@ -2052,7 +2052,7 @@ TEST_F!(FileTest, filePreallocate, |this| {
     tr_sys_path_remove__2(&path1, None);
 //|
 //|     fd = tr_sys_file_open(path1, TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE, 0600);
-    fd = tr_sys_file_open(path1.operator_auto() as *const c_char, (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o600, None);
+    fd = tr_sys_file_open(path1.c_str().as_ptr(), (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32), 0o600, None);
 //|
 //|     prealloc_size = size_t{ 500U } * 1024U * 1024U;
     prealloc_size = 500 * 1024 * 1024;
@@ -2105,9 +2105,9 @@ TEST_F!(FileTest, dirCreate, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto const path2 = tr_pathbuf{ path1, "/b"sv };
-    let path2 = tr_pathbuf::new__2((&path1, sv!("/b")));
+    let path2 = tr_pathbuf::from_parts(&[&path1, sv!("/b")]);
 //|
 //|     // Can create directory which has parent
 //|     auto error = tr_error{};
@@ -2119,7 +2119,7 @@ TEST_F!(FileTest, dirCreate, |this| {
 //|     EXPECT_TRUE(tr_sys_path_exists(path1));
     EXPECT_TRUE!(tr_sys_path_exists__2(&path1, None));
 //|     EXPECT_TRUE(validatePermissions(path1, 0700));
-    EXPECT_TRUE!(FileTest::validatePermissions(path1.operator_auto() as *const c_char, 0o700));
+    EXPECT_TRUE!(FileTest::validatePermissions(path1.c_str().as_ptr(), 0o700));
 //|
 //|     tr_sys_path_remove(path1);
     tr_sys_path_remove__2(&path1, None);
@@ -2163,9 +2163,9 @@ TEST_F!(FileTest, dirCreate, |this| {
 //|     EXPECT_TRUE(tr_sys_path_exists(path2));
     EXPECT_TRUE!(tr_sys_path_exists__2(&path2, None));
 //|     EXPECT_TRUE(validatePermissions(path1, 0751));
-    EXPECT_TRUE!(FileTest::validatePermissions(path1.operator_auto() as *const c_char, 0o751));
+    EXPECT_TRUE!(FileTest::validatePermissions(path1.c_str().as_ptr(), 0o751));
 //|     EXPECT_TRUE(validatePermissions(path2, 0751));
-    EXPECT_TRUE!(FileTest::validatePermissions(path2.operator_auto() as *const c_char, 0o751));
+    EXPECT_TRUE!(FileTest::validatePermissions(path2.c_str().as_ptr(), 0o751));
 //|
 //|     // Can create existing directory (no-op)
 //|     EXPECT_TRUE(tr_sys_dir_create(path1, 0, 0700, &error));
@@ -2193,11 +2193,11 @@ TEST_F!(FileTest, dirCreateTemp, |this| {
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     auto path = tr_pathbuf{ test_dir, "/test-XXXXXX" };
-    let mut path = tr_pathbuf::new__2((&test_dir, sv!("/test-XXXXXX")));
+    let mut path = tr_pathbuf::from_parts(&[&test_dir, sv!("/test-XXXXXX")]);
 //|     EXPECT_TRUE(tr_sys_dir_create_temp(std::data(path), &error));
     let mut tmpl: Vec<u8> = path.sv().to_vec();
     let created = tr_sys_dir_create_temp(&mut tmpl, Some(&mut error));
-    path.assign((&tmpl[..],));
+    path.assign(&[&tmpl[..]]);
     EXPECT_TRUE!(created);
 //|     EXPECT_FALSE(error) << error;
     EXPECT_FALSE!(error.operator_bool(); error);
@@ -2205,7 +2205,7 @@ TEST_F!(FileTest, dirCreateTemp, |this| {
     tr_sys_path_remove__2(&path, None);
 //|
 //|     path.assign(test_dir, "/path-does-not-exist/test-XXXXXX");
-    path.assign((&test_dir, sv!("/path-does-not-exist/test-XXXXXX")));
+    path.assign(&[&test_dir, sv!("/path-does-not-exist/test-XXXXXX")]);
 //|     EXPECT_FALSE(tr_sys_dir_create_temp(std::data(path), &error));
     let mut tmpl: Vec<u8> = path.sv().to_vec();
     EXPECT_FALSE!(tr_sys_dir_create_temp(&mut tmpl, Some(&mut error)));
@@ -2221,9 +2221,9 @@ TEST_F!(FileTest, dirRead, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const path1 = tr_pathbuf{ test_dir, "/a"sv };
-    let path1 = tr_pathbuf::new__2((&test_dir, sv!("/a")));
+    let path1 = tr_pathbuf::from_parts(&[&test_dir, sv!("/a")]);
 //|     auto const path2 = tr_pathbuf{ test_dir, "/b"sv };
-    let path2 = tr_pathbuf::new__2((&test_dir, sv!("/b")));
+    let path2 = tr_pathbuf::from_parts(&[&test_dir, sv!("/b")]);
 //|
 //|     auto have1 = bool{};
     let mut have1: bool = false;
@@ -2272,7 +2272,7 @@ TEST_F!(FileTest, dirOpen, |this| {
     let test_dir = this.createTestDir(&SandboxedTest::currentTestName());
 //|
 //|     auto const file = tr_pathbuf{ test_dir, "/foo.fxt" };
-    let file = tr_pathbuf::new__2((&test_dir, sv!("/foo.fxt")));
+    let file = tr_pathbuf::from_parts(&[&test_dir, sv!("/foo.fxt")]);
 //|     auto constexpr Contents = "hello, world!"sv;
     const Contents: &[u8] = sv!("hello, world!");
 //|     createFileWithContents(file, std::data(Contents), std::size(Contents));

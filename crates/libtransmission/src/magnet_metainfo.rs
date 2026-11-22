@@ -438,13 +438,13 @@ fn parseHash2(sv: &[u8]) -> Option<tr_sha256_digest_t> {
 impl tr_magnet_metainfo {
     pub fn magnet(&self) -> Vec<u8> {
 //|     auto buf = tr_urlbuf{ "magnet:?xt=urn:btih:"sv, info_hash_string() };
-        let mut buf = tr_urlbuf::new__2((sv!("magnet:?xt=urn:btih:"), self.info_hash_string()));
+        let mut buf = tr_urlbuf::from_parts(&[sv!("magnet:?xt=urn:btih:"), &self.info_hash_string()]);
 //|
 //|     if (!std::empty(name_))
 //|     {
         if !self.name_.is_empty() {
 //|         buf += "&dn="sv;
-            buf.operator_add_assign(&sv!("&dn="));
+            buf.append(sv!("&dn="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), name_);
             tr_urlPercentEncode(&mut buf, &self.name_, true);
 //|     }
@@ -454,7 +454,7 @@ impl tr_magnet_metainfo {
 //|     {
         for tracker in self.announce_list__2().iter() {
 //|         buf += "&tr="sv;
-            buf.operator_add_assign(&sv!("&tr="));
+            buf.append(sv!("&tr="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), tracker.announce.sv());
             tr_urlPercentEncode(&mut buf, tracker.announce.sv(), true);
 //|     }
@@ -464,7 +464,7 @@ impl tr_magnet_metainfo {
 //|     {
         for webseed in self.webseed_urls_.iter() {
 //|         buf += "&ws="sv;
-            buf.operator_add_assign(&sv!("&ws="));
+            buf.append(sv!("&ws="));
 //|         tr_urlPercentEncode(std::back_inserter(buf), webseed);
             tr_urlPercentEncode(&mut buf, webseed, true);
 //|     }

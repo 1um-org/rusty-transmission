@@ -3885,7 +3885,7 @@ pub const BandwidthGroupsFilename: &[u8] = b"bandwidth-groups.json";
 //| {
 pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|     auto const filename = tr_pathbuf{ config_dir, '/', BandwidthGroupsFilename };
-    let filename = tr_pathbuf::new__2((config_dir, &b'/', BandwidthGroupsFilename));
+    let filename = tr_pathbuf::from_parts(&[config_dir, b"/", BandwidthGroupsFilename]);
 //|     if (!tr_sys_path_exists(filename))
     if !tr_sys_path_exists__2(&filename, None) {
 //|     {
@@ -4023,7 +4023,7 @@ pub fn bandwidthGroupWrite(session: *const tr_session, config_dir: &[u8]) {
 //|     libtransmission::api_compat::convert_outgoing_data(out);
     api_compat::convert_outgoing_data(&mut out);
 //|     tr_variant_serde::json().to_file(out, tr_pathbuf{ config_dir, '/', BandwidthGroupsFilename });
-    tr_variant_serde::json().to_file(&out, tr_pathbuf::new__2((config_dir, &b'/', BandwidthGroupsFilename)).sv());
+    tr_variant_serde::json().to_file(&out, tr_pathbuf::from_parts(&[config_dir, b"/", BandwidthGroupsFilename]).sv());
 //| }
 }
 //| } // namespace bandwidth_group_helpers
@@ -4332,7 +4332,7 @@ impl tr_session__WebMediator {
     pub fn cookieFile(&self) -> Option<Vec<u8>> {
 //|     auto const path = tr_pathbuf{ session_->configDir(), "/cookies.txt"sv };
         // SAFETY: the pointer is live for the duration of this access (as upstream)
-        let path = tr_pathbuf::new__2((unsafe { (*self.session_).configDir() }, b"/cookies.txt"));
+        let path = tr_pathbuf::from_parts(&[unsafe { (*self.session_).configDir() }, b"/cookies.txt"]);
 //|
 //|     if (!tr_sys_path_exists(path))
         if !tr_sys_path_exists__2(&path, None) {
@@ -4767,7 +4767,7 @@ pub fn tr_sessionSaveSettings(session: &tr_session, config_dir: &[u8], client_se
 //|
 //|     auto const filename = tr_pathbuf{ config_dir, "/settings.json"sv };
     let config_dir_sv = config_dir;
-    let filename = tr_pathbuf::new__2((config_dir_sv, sv!("/settings.json")));
+    let filename = tr_pathbuf::from_parts(&[config_dir_sv, sv!("/settings.json")]);
 //|
 //|     // from highest to lowest precedence:
 //|     // - actual values
@@ -4789,7 +4789,7 @@ pub fn tr_sessionSaveSettings(session: &tr_session, config_dir: &[u8], client_se
 //|     }
         } else if tr_sys_path_exists__2(&filename, None) {
             // [deviation: session.566] an existing settings.json that does not parse is kept as settings.json.bad before the defaults are written over it (upstream overwrites it silently).
-            let bad = tr_pathbuf::new__2((config_dir_sv, sv!("/settings.json.bad")));
+            let bad = tr_pathbuf::from_parts(&[config_dir_sv, sv!("/settings.json.bad")]);
             if tr_sys_path_rename__2(&filename, &bad, None) {
                 tr_logAddError!(bformat!("'{}' could not be parsed ({}); it was kept as '{}'", shim::B(filename.sv()), shim::B(serde.error_.message()), shim::B(bad.sv())));
             } else {

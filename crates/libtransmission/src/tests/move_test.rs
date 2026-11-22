@@ -138,12 +138,12 @@ TEST_P!(IncompleteDirTest, incompleteDir, |this| {
     let mut path = tr_pathbuf::new();
 //|
 //|     path.assign(incomplete_dir, '/', tr_torrentFile(tor, 0).name, tr_torrent_files::PartialFileSuffix);
-    path.assign((cs(incomplete_dir), &b'/', cs(tr_torrentFile(torr(tor), 0).name), tr_torrent_files::PartialFileSuffix));
+    path.assign(&[cs(incomplete_dir).to_bytes(), b"/", cs(tr_torrentFile(torr(tor), 0).name).to_bytes(), tr_torrent_files::PartialFileSuffix]);
 //|     EXPECT_EQ(path, tr_torrentFindFile(tor, 0));
     // [deviation: move_test.001] tr_torrentFindFile returns Vec<u8> and path is tr_pathbuf; byte-slice comparison (&[u8] vs Vec<u8>) of the same bytes as upstream std::string
     EXPECT_EQ!(path.sv(), tr_torrentFindFile(torr(tor), 0));
 //|     path.assign(incomplete_dir, '/', tr_torrentFile(tor, 1).name);
-    path.assign((cs(incomplete_dir), &b'/', cs(tr_torrentFile(torr(tor), 1).name)));
+    path.assign(&[cs(incomplete_dir).to_bytes(), b"/", cs(tr_torrentFile(torr(tor), 1).name).to_bytes()]);
 //|     EXPECT_EQ(path, tr_torrentFindFile(tor, 1));
     // [deviation: move_test.001] tr_torrentFindFile returns Vec<u8> and path is tr_pathbuf; byte-slice comparison (&[u8] vs Vec<u8>) of the same bytes as upstream std::string
     EXPECT_EQ!(path.sv(), tr_torrentFindFile(torr(tor), 1));
@@ -294,7 +294,7 @@ struct TestIncompleteDirData {
 //|     {
     { let mut i: tr_file_index_t = 0; while i < n {
 //|         auto const expected = tr_pathbuf{ download_dir, '/', tr_torrentFile(tor, i).name };
-        let expected = tr_pathbuf::new__2((cs(download_dir), &b'/', cs(tr_torrentFile(torr(tor), i).name)));
+        let expected = tr_pathbuf::from_parts(&[cs(download_dir).to_bytes(), b"/", cs(tr_torrentFile(torr(tor), i).name).to_bytes()]);
 //|         EXPECT_EQ(expected, tr_torrentFindFile(tor, i));
         // [deviation: move_test.001] tr_torrentFindFile returns Vec<u8> and path is tr_pathbuf; byte-slice comparison (&[u8] vs Vec<u8>) of the same bytes as upstream std::string
         EXPECT_EQ!(expected.sv(), tr_torrentFindFile(torr(tor), i));
@@ -342,7 +342,7 @@ pub type MoveTest = SessionTest;
 TEST_F!(MoveTest, setLocation, |this| {
 //|     auto const target_dir = tr_pathbuf{ session_->configDir(), "/target"sv };
     // SAFETY: session_ is the live session of this fixture.
-    let target_dir = tr_pathbuf::new__2((this.session().configDir(), sv!("/target")));
+    let target_dir = tr_pathbuf::from_parts(&[this.session().configDir(), sv!("/target")]);
 //|     tr_sys_dir_create(target_dir.data(), TR_SYS_DIR_CREATE_PARENTS, 0777, nullptr);
     tr_sys_dir_create__2(&target_dir, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
 //|
@@ -396,7 +396,7 @@ TEST_F!(MoveTest, setLocation, |this| {
 //|     {
     { let mut i: tr_file_index_t = 0; while i < n {
 //|         auto const expected = tr_pathbuf{ target_dir, '/', tr_torrentFile(tor, i).name };
-        let expected = tr_pathbuf::new__2((&target_dir, &b'/', cs(tr_torrentFile(torr(tor), i).name)));
+        let expected = tr_pathbuf::from_parts(&[&target_dir, b"/", cs(tr_torrentFile(torr(tor), i).name).to_bytes()]);
 //|         EXPECT_EQ(expected, tr_torrentFindFile(tor, i));
         // [deviation: move_test.001] tr_torrentFindFile returns Vec<u8> and path is tr_pathbuf; byte-slice comparison (&[u8] vs Vec<u8>) of the same bytes as upstream std::string
         EXPECT_EQ!(expected.sv(), tr_torrentFindFile(torr(tor), i));

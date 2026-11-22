@@ -118,12 +118,12 @@ impl UrlSink for Vec<u8> {
         self.extend_from_slice(s);
     }
 }
-impl<const N: usize> UrlSink for crate::tr_strbuf::tr_strbuf<u8, N> {
+impl<const N: usize> UrlSink for crate::tr_strbuf::tr_strbuf<N> {
     fn push_byte(&mut self, b: u8) {
-        self.append(&b);
+        self.append([b]);
     }
     fn push_bytes(&mut self, s: &[u8]) {
-        self.append__2(&s);
+        self.append(&s);
     }
 }
 //| template<typename BackInsertIter>

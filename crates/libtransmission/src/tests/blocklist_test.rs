@@ -90,7 +90,7 @@ TEST_F!(BlocklistTest, parsing, |this| {
 //|     // init the blocklist
 //|     auto const path = tr_pathbuf{ session_->configDir(), "/blocklists/level1"sv };
     // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
-    let path = tr_pathbuf::new__2((unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")));
+    let path = tr_pathbuf::from_parts(&[unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")]);
 //|     createFileWithContents(path, Contents1);
     SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents1.as_ptr() as *const c_void);
 //|     tr_sessionReloadBlocklists(session_);
@@ -171,7 +171,7 @@ TEST_F!(BlocklistTest, updating, |this| {
 //|     // init the session
 //|     auto const path = tr_pathbuf{ session_->configDir(), "/blocklists/level1"sv };
     // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
-    let path = tr_pathbuf::new__2((unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")));
+    let path = tr_pathbuf::from_parts(&[unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")]);
 //|
 //|     // no blocklist to start with...
 //|     EXPECT_EQ(0U, tr_blocklistGetRuleCount(session_));
@@ -230,7 +230,7 @@ TEST_F!(BlocklistTest, updating, |this| {
 // A prefix above 32 is not a valid CIDR mask and the line is ignored.
 TEST_F!(BlocklistTest, p6CidrPrefix32IsASingleAddress, |this| {
     // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
-    let path = tr_pathbuf::new__2((unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")));
+    let path = tr_pathbuf::from_parts(&[unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")]);
     SandboxedTest::createFileWithContents__3(path.sv(), c"1.2.3.4/32\n5.6.7.8/33\n".as_ptr() as *const c_void);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_sessionReloadBlocklists(this.base.session_) };
@@ -246,7 +246,7 @@ TEST_F!(BlocklistTest, p6CidrPrefix32IsASingleAddress, |this| {
 
 // ---- Rust-only section: BUG-41 regression tests, not translated from upstream.
 fn bug41_path(this: &BlocklistTest, name: &[u8]) -> Vec<u8> {
-    tr_pathbuf::new__2((&this.base.base.sandboxDir(), sv!("/"), name)).sv().to_vec()
+    tr_pathbuf::from_parts(&[&this.base.base.sandboxDir(), sv!("/"), name]).sv().to_vec()
 }
 
 fn bug41_os(path: &[u8]) -> &std::ffi::OsStr {

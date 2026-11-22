@@ -379,7 +379,7 @@ impl ResumeTest {
         { let mut i: usize = 0; let n: usize = file_sizes.len(); while i < n {
 //|             auto const path = tr_pathbuf{ session_->downloadDir(), '/', subpath(i) };
             // SAFETY: session_ is set by SessionTest::SetUp and stays valid for the whole test body.
-            let path = tr_pathbuf::new__2((self.base.session().downloadDir(), &b'/', &subpath(i)));
+            let path = tr_pathbuf::from_parts(&[self.base.session().downloadDir(), b"/", &subpath(i)]);
 //|             createFileWithContents(path, std::string(static_cast<size_t>(file_sizes[i]), 'x'));
             SandboxedTest::createFileWithContents__2(path.sv(), &vec![b'x'; file_sizes[i] as usize]);
 //|             auto const info = tr_sys_path_get_info(path);

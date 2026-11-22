@@ -1,5 +1,4 @@
 use crate::*;
-use std::ffi::c_char;
 //@ upstream: tests/libtransmission/strbuf-test.cc
 //| // This file Copyright (C) 2022 Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -35,12 +34,12 @@ TEST_F!(StrbufTest, append, |this| {
     let mut buf = tr_pathbuf::new();
 //|
 //|     buf.append(Value.substr(0, 5));
-    buf.append__2(&&Value[0..5]);
+    buf.append(&Value[0..5]);
 //|     EXPECT_EQ(Value.substr(0, 5), buf.sv());
     EXPECT_EQ!(&Value[0..5], buf.sv());
 //|
 //|     buf.append(Value.substr(5));
-    buf.append__2(&&Value[5..]);
+    buf.append(&Value[5..]);
 //|     EXPECT_EQ(Value, buf.sv());
     EXPECT_EQ!(Value, buf.sv());
 //| }
@@ -55,7 +54,7 @@ TEST_F!(StrbufTest, assign, |this| {
 //|     auto buf = tr_pathbuf{};
     let mut buf = tr_pathbuf::new();
 //|     buf = Value;
-    buf.operator_assign(&Value);
+    buf.assign(&[Value]);
 //|     EXPECT_EQ(Value, buf.sv());
     EXPECT_EQ!(Value, buf.sv());
 //| }
@@ -69,7 +68,7 @@ TEST_F!(StrbufTest, cStr, |this| {
 //|
 //|     auto buf = tr_pathbuf{ Value };
     // [deviation: strbuf_test.001]
-    let mut buf = tr_pathbuf::new__2((Value,));
+    let mut buf = tr_pathbuf::from_parts(&[Value.to_bytes()]);
 //|     EXPECT_STREQ(Value, buf.c_str());
     EXPECT_EQ!(Value.to_bytes(), buf.sv());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
@@ -78,7 +77,7 @@ TEST_F!(StrbufTest, cStr, |this| {
 //|
 //|     buf = tr_pathbuf{ "H", Value + 1 };
     // [deviation: strbuf_test.002]
-    buf.operator_move_assign(&mut tr_pathbuf::new__2((c"H", Value.to_bytes()[1..].as_ref() as &[u8])));
+    buf.operator_move_assign(&mut tr_pathbuf::from_parts(&[c"H".to_bytes(), &Value.to_bytes()[1..]]));
 //|     EXPECT_STREQ(Value, buf.c_str());
     EXPECT_EQ!(Value.to_bytes(), buf.sv());
 //|     EXPECT_EQ(strlen(Value), std::size(buf));
@@ -92,7 +91,7 @@ TEST_F!(StrbufTest, clear, |this| {
 //|     static auto constexpr Value = "Hello, World!"sv;
     const Value: &[u8] = sv!("Hello, World!");
 //|     auto buf = tr_pathbuf{ Value };
-    let mut buf = tr_pathbuf::new__2((Value,));
+    let mut buf = tr_pathbuf::from_parts(&[Value]);
 //|     EXPECT_EQ(Value, buf.sv());
     EXPECT_EQ!(Value, buf.sv());
 //|     buf.clear();
@@ -125,17 +124,17 @@ TEST_F!(StrbufTest, constructorAssign, |this| {
     const Value: &[u8] = sv!("Hello, World!");
 //|
 //|     auto buf = tr_pathbuf{ Value };
-    let mut buf = tr_pathbuf::new__2((Value,));
+    let mut buf = tr_pathbuf::from_parts(&[Value]);
 //|     EXPECT_EQ(Value, buf.sv());
     EXPECT_EQ!(Value, buf.sv());
 //|
 //|     buf = tr_pathbuf{ Value.substr(7, 5), Value.substr(5, 2), Value.substr(0, 5), Value.substr(12, 1) };
-    buf.operator_move_assign(&mut tr_pathbuf::new__2((&Value[7..12], &Value[5..7], &Value[0..5], &Value[12..13])));
+    buf.operator_move_assign(&mut tr_pathbuf::from_parts(&[&Value[7..12], &Value[5..7], &Value[0..5], &Value[12..13]]));
 //|     EXPECT_EQ("World, Hello!"sv, buf.sv());
     EXPECT_EQ!(sv!("World, Hello!"), buf.sv());
 //|
 //|     buf = tr_pathbuf{ "Hello, ", "World!" };
-    buf.operator_move_assign(&mut tr_pathbuf::new__2((c"Hello, ", c"World!")));
+    buf.operator_move_assign(&mut tr_pathbuf::from_parts(&[c"Hello, ".to_bytes(), c"World!".to_bytes()]));
 //|     EXPECT_EQ(Value, buf.sv());
     EXPECT_EQ!(Value, buf.sv());
 //| }
@@ -148,13 +147,13 @@ TEST_F!(StrbufTest, heap, |this| {
     const Value: &[u8] = sv!("Hello, World!");
 //|
 //|     auto buf = tr_strbuf<char, 10>{};
-    let mut buf = tr_strbuf::<u8, 10>::new();
+    let mut buf = tr_strbuf::<10>::new();
 //|     buf.append(Value.substr(0, 5));
-    buf.append__2(&&Value[0..5]);
+    buf.append(&Value[0..5]);
 //|     auto const* const data_stack = std::data(buf);
     let data_stack: *const u8 = buf.data();
 //|     buf.append(Value.substr(5));
-    buf.append__2(&&Value[5..]);
+    buf.append(&Value[5..]);
 //|     auto const* const data_heap = std::data(buf);
     let data_heap: *const u8 = buf.data();
 //|     EXPECT_EQ(Value, buf.sv());
@@ -177,7 +176,7 @@ TEST_F!(StrbufTest, indexOperator, |this| {
 //|     {
     {
 //|         auto buf = tr_pathbuf{ Value1 };
-        let mut buf = tr_pathbuf::new__2((Value1,));
+        let mut buf = tr_pathbuf::from_parts(&[Value1]);
 //|         buf.at(0) = 'W';
         *buf.at(0) = b'W';
 //|         EXPECT_EQ(Value2, buf.sv());
@@ -190,7 +189,7 @@ TEST_F!(StrbufTest, indexOperator, |this| {
 //|     {
     {
 //|         auto const buf = tr_pathbuf{ Value1 };
-        let buf = tr_pathbuf::new__2((Value1,));
+        let buf = tr_pathbuf::from_parts(&[Value1]);
 //|         EXPECT_EQ(Value1.front(), buf.at(0));
         EXPECT_EQ!(Value1[0], buf.at__2(0));
 //|     }
@@ -209,7 +208,7 @@ TEST_F!(StrbufTest, iterators, |this| {
 //|     {
     {
 //|         auto buf = tr_pathbuf{ Value };
-        let mut buf = tr_pathbuf::new__2((Value,));
+        let mut buf = tr_pathbuf::from_parts(&[Value]);
 //|         auto begin = std::begin(buf);
         let begin = buf.begin();
 //|         auto end = std::end(buf);
@@ -226,7 +225,7 @@ TEST_F!(StrbufTest, iterators, |this| {
 //|     {
     {
 //|         auto const buf = tr_pathbuf{ Value };
-        let buf = tr_pathbuf::new__2((Value,));
+        let buf = tr_pathbuf::from_parts(&[Value]);
 //|         auto const begin = std::begin(buf);
         let begin = buf.begin__2();
 //|         auto const end = std::end(buf);
@@ -250,7 +249,7 @@ TEST_F!(StrbufTest, move, |this| {
 //|     {
     let generator = || {
 //|         return tr_pathbuf{ Value };
-        return tr_pathbuf::new__2((Value,));
+        return tr_pathbuf::from_parts(&[Value]);
 //|     };
     };
 //|     auto const path = generator();
@@ -258,9 +257,7 @@ TEST_F!(StrbufTest, move, |this| {
 //|     EXPECT_EQ(Value, path.sv());
     EXPECT_EQ!(Value, path.sv());
 //|     EXPECT_EQ(Value, path.c_str());
-    // [deviation: strbuf_test.003]
-    // SAFETY: path.c_str() is NUL-terminated and path outlives this use.
-    let uv = unsafe { crate::shim::cstr_to_sv(path.c_str() as *const std::ffi::c_char) };
+    let uv = path.c_str().to_bytes();
     EXPECT_EQ!(Value, uv);
 //| }
 });
@@ -269,7 +266,7 @@ TEST_F!(StrbufTest, move, |this| {
 //| {
 TEST_F!(StrbufTest, startsWith, |this| {
 //|     auto const buf = tr_pathbuf{ "/hello/world" };
-    let buf = tr_pathbuf::new__2((c"/hello/world",));
+    let buf = tr_pathbuf::from_parts(&[c"/hello/world".to_bytes()]);
 //|     EXPECT_TRUE(buf.starts_with('/'));
     EXPECT_TRUE!(buf.starts_with(&b'/'));
 //|     EXPECT_TRUE(buf.starts_with("/"));
@@ -310,7 +307,7 @@ TEST_F!(StrbufTest, startsWith, |this| {
 //| {
 TEST_F!(StrbufTest, endsWith, |this| {
 //|     auto const buf = tr_pathbuf{ "/hello/world" };
-    let buf = tr_pathbuf::new__2((c"/hello/world",));
+    let buf = tr_pathbuf::from_parts(&[c"/hello/world".to_bytes()]);
 //|     EXPECT_TRUE(buf.ends_with('d'));
     EXPECT_TRUE!(buf.ends_with(&b'd'));
 //|     EXPECT_TRUE(buf.ends_with("d"));
@@ -348,10 +345,10 @@ TEST_F!(StrbufTest, endsWith, |this| {
 });
 
 // ---- Rust-only section: Phase 6 U3 test, not translated from upstream.
-// The slot at size() holds the NUL that ensure_sz keeps there: readable through at/operator[], and
+// The slot at size() holds the NUL stored inside the buffer: readable through at/operator[], and
 // writable through the mutable accessors without changing size().
 TEST!(StrBuf, phase6_nul_slot_at_size, {
-    let mut buf = tr_pathbuf::new__2((c"abc",));
+    let mut buf = tr_pathbuf::from_parts(&[c"abc".to_bytes()]);
     EXPECT_EQ!(3usize, buf.size());
     EXPECT_EQ!(0u8, buf.at__2(3));
     EXPECT_EQ!(0u8, buf.operator_index__2(3));
@@ -364,10 +361,10 @@ TEST!(StrBuf, phase6_nul_slot_at_size, {
     EXPECT_EQ!(b"abc".to_vec(), buf.sv().to_vec());
 });
 
-// The moved-from buffer is an empty Vec with no capacity (UB-tr_strbuf-001): its NUL slot at size() is
-// not allocated, and the mutable accessors must not panic there; the const accessors read 0 as upstream does.
+// The moved-from buffer (UB-tr_strbuf-001) is left empty and NUL-terminated: its NUL slot at size() exists,
+// the mutable accessors must not panic there, and the const accessors read 0 as upstream does.
 TEST!(StrBuf, phase6_moved_from_nul_slot_no_panic, {
-    let mut src = tr_pathbuf::new__2((c"abc",));
+    let mut src = tr_pathbuf::from_parts(&[c"abc".to_bytes()]);
     let dst = tr_pathbuf::new_move(&mut src);
     EXPECT_EQ!(3usize, dst.size());
     EXPECT_EQ!(0usize, src.size());
@@ -380,20 +377,18 @@ TEST!(StrBuf, phase6_moved_from_nul_slot_no_panic, {
 
 // UB-tr_strbuf-001: a moved-from buffer must stay a valid, empty, NUL-terminated C string.
 TEST_F!(StrbufTest, movedFromStaysNulTerminated, |this| {
-    let mut src = tr_pathbuf::new__2((&b"abc"[..],));
+    let mut src = tr_pathbuf::from_parts(&[&b"abc"[..]]);
     let dst = tr_pathbuf::new_move(&mut src);
     EXPECT_EQ!(&b"abc"[..], dst.sv());
     EXPECT_EQ!(0usize, src.size());
-    // SAFETY: c_str() of a strbuf points at its NUL-terminated storage.
-    EXPECT_EQ!(0u8, unsafe { *src.c_str() });
+    EXPECT_EQ!(0u8, src.c_str().to_bytes_with_nul()[0]);
 
-    let mut a = tr_pathbuf::new__2((&b"xyz"[..],));
+    let mut a = tr_pathbuf::from_parts(&[&b"xyz"[..]]);
     let mut b = tr_pathbuf::new();
     b.operator_move_assign(&mut a);
     EXPECT_EQ!(&b"xyz"[..], b.sv());
     EXPECT_EQ!(0usize, a.size());
-    // SAFETY: as above.
-    EXPECT_EQ!(0u8, unsafe { *a.c_str() });
+    EXPECT_EQ!(0u8, a.c_str().to_bytes_with_nul()[0]);
 });
 
 // ---- Rust-only section: RW-01 golden (written on the old API, d88ae31f; COORD 99, B99).
@@ -403,47 +398,46 @@ TEST_F!(StrbufTest, movedFromStaysNulTerminated, |this| {
 // tr_strbuf.rs is rewritten; the test bodies stay byte-identical.
 mod rw01 {
     use crate::tr_strbuf::tr_strbuf;
-    pub type Sb<const N: usize> = tr_strbuf<u8, N>;
+    pub type Sb<const N: usize> = tr_strbuf<N>;
     pub fn mk3<const N: usize>(a: &[u8], b: &[u8], c: &[u8]) -> Sb<N> {
-        Sb::new__2((a, b, c))
+        Sb::from_parts(&[a, b, c])
     }
     pub fn app<const N: usize>(b: &mut Sb<N>, p: &[u8]) {
-        b.append__2(&p)
+        b.append(p)
     }
     pub fn app_all<const N: usize>(b: &mut Sb<N>, p: &[u8], q: &[u8]) {
-        b.append__4((p, q))
+        b.append_all(&[p, q])
     }
     pub fn byte<const N: usize>(b: &mut Sb<N>, c: u8) {
-        b.append(&c)
+        b.append([c])
     }
     pub fn asg2<const N: usize>(b: &mut Sb<N>, p: &[u8], q: &[u8]) {
-        b.assign((p, q))
+        b.assign(&[p, q])
     }
     /// The bytes a C reader of c_str() sees: up to and including the first NUL.
     pub fn cz<const N: usize>(b: &Sb<N>) -> Vec<u8> {
-        // SAFETY: the old c_str() points at the content followed by the NUL that ensure_sz keeps at size(); b outlives the read.
-        unsafe { std::ffi::CStr::from_ptr(b.c_str().cast()) }.to_bytes_with_nul().to_vec()
+        b.c_str().to_bytes_with_nul().to_vec()
     }
     pub fn nul_at<const N: usize>(b: &Sb<N>, i: usize) -> u8 {
         b.at__2(i)
     }
     pub fn take<const N: usize>(b: &mut Sb<N>) -> Sb<N> {
-        Sb::new_move(b)
+        std::mem::take(b)
     }
     pub fn mv<const N: usize>(dst: &mut Sb<N>, src: &mut Sb<N>) {
-        dst.operator_move_assign(src)
+        *dst = std::mem::take(src)
     }
     pub fn ptr<const N: usize>(b: &mut Sb<N>) -> *const u8 {
         b.data()
     }
     pub fn mk_sb<const N: usize, const M: usize>(other: &Sb<M>, tail: &[u8]) -> Sb<N> {
-        Sb::new__2((other, tail))
+        Sb::from_parts(&[other, tail])
     }
     pub fn app_sb<const N: usize, const M: usize>(b: &mut Sb<N>, other: &Sb<M>) {
-        b.append__2(other)
+        b.append(other)
     }
     pub fn len<const N: usize>(b: &Sb<N>) -> usize {
-        b.sv().len()
+        b.len()
     }
 }
 use self::rw01::{app, app_all, app_sb, asg2, byte, cz, len, mk3, mk_sb, mv, nul_at, ptr, take, Sb};
@@ -660,4 +654,18 @@ TEST!(StrBuf, rw01_hascstr_matches_sv, {
         EXPECT_EQ!(b.sv(), AsRef::<[u8]>::as_ref(b));
         EXPECT_EQ!(b.size(), len(b));
     }
+});
+
+// RW-01, new code only (DEV tr_strbuf.023): a terminator overwritten through the NUL slot leaves no C string
+// in the buffer; c_str() reads "" instead of past the buffer (on the old code this read was out of bounds,
+// so this is not a golden).
+TEST!(StrBuf, rw01_overwritten_terminator_cstr_empty, {
+    let mut b: Sb<8> = mk3(b"abc", b"", b"");
+    let n = b.size();
+    *b.at(n) = b'x';
+    EXPECT_EQ!(c"", b.c_str());
+    EXPECT_EQ!(&b"abc"[..], b.sv());
+    EXPECT_EQ!(3usize, b.size());
+    *b.at(n) = 0;
+    EXPECT_EQ!(c"abc", b.c_str());
 });

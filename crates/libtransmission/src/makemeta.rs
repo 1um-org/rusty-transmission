@@ -565,7 +565,7 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>, f
     }
 //|
 //|     auto path = tr_pathbuf{ top, '/', subpath };
-    let mut path = tr_pathbuf::new__2((&top, &b'/', &subpath));
+    let mut path = tr_pathbuf::from_parts(&[&top, b"/", &subpath]);
 //|     tr_sys_path_native_separators(std::data(path));
     tr_sys_path_native_separators(path.data() as *mut c_char);
 //|     auto error = tr_error{};
@@ -627,7 +627,7 @@ pub fn walkTree(top: &[u8], subpath: &[u8], files: &mut BTreeSet<TorrentFile>, f
 //|             {
                 if !subpath.is_empty() {
 //|                 walkTree(top, tr_pathbuf{ subpath, '/', name }, files);
-                    let tmp = tr_pathbuf::new__2((&subpath, &b'/', name));
+                    let tmp = tr_pathbuf::from_parts(&[&subpath, b"/", name]);
                     walkTree(top, tmp.as_ref(), files, failed);
 //|             }
 //|             else
@@ -838,7 +838,7 @@ impl ChecksumJob {
 //|         TR_SYS_FILE_READ | TR_SYS_FILE_SEQUENTIAL,
 //|         0,
 //|         error);
-        let path_buf = tr_pathbuf::new__2((&parent, &b'/', &self.path(file_index)));
+        let path_buf = tr_pathbuf::from_parts(&[&parent, b"/", &self.path(file_index)]);
         let mut fd = tr_sys_file_open(
             shim::HasCStr::c_str(&path_buf).as_ptr(),
             (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32),
@@ -927,7 +927,7 @@ impl ChecksumJob {
 //|                         TR_SYS_FILE_READ | TR_SYS_FILE_SEQUENTIAL,
 //|                         0,
 //|                         error);
-                        let path_buf = tr_pathbuf::new__2((&parent, &b'/', &self.path(file_index)));
+                        let path_buf = tr_pathbuf::from_parts(&[&parent, b"/", &self.path(file_index)]);
                         fd = tr_sys_file_open(
                             shim::HasCStr::c_str(&path_buf).as_ptr(),
                             (TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32),

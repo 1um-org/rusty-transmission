@@ -96,7 +96,7 @@ impl RenameTest {
 impl RenameTest {
     pub(crate) fn createSingleFileTorrentContents(top: &[u8]) {
 //|         auto const path = tr_pathbuf{ top, "/hello-world.txt" };
-        let path = tr_pathbuf::new__2((top, sv!("/hello-world.txt")));
+        let path = tr_pathbuf::from_parts(&[top, sv!("/hello-world.txt")]);
 //|         createFileWithContents(path, "hello, world!\n");
         SandboxedTest::createFileWithContents__3(path.sv(), c"hello, world!\n".as_ptr() as *const c_void);
 //|     }
@@ -108,22 +108,22 @@ impl RenameTest {
 impl RenameTest {
     pub(crate) fn createMultifileTorrentContents(top: &[u8]) {
 //|         auto path = tr_pathbuf{ top, "/Felidae/Felinae/Acinonyx/Cheetah/Chester"sv };
-        let mut path = tr_pathbuf::new__2((top, sv!("/Felidae/Felinae/Acinonyx/Cheetah/Chester")));
+        let mut path = tr_pathbuf::from_parts(&[top, sv!("/Felidae/Felinae/Acinonyx/Cheetah/Chester")]);
 //|         createFileWithContents(path, "It ain't easy bein' cheesy.\n");
         SandboxedTest::createFileWithContents__3(path.sv(), c"It ain't easy bein' cheesy.\n".as_ptr() as *const c_void);
 //|
 //|         path.assign(top, "/Felidae/Pantherinae/Panthera/Tiger/Tony"sv);
-        path.assign((top, sv!("/Felidae/Pantherinae/Panthera/Tiger/Tony")));
+        path.assign(&[top, sv!("/Felidae/Pantherinae/Panthera/Tiger/Tony")]);
 //|         createFileWithContents(path, "They’re Grrrrreat!\n");
         SandboxedTest::createFileWithContents__3(path.sv(), c"They’re Grrrrreat!\n".as_ptr() as *const c_void);
 //|
 //|         path.assign(top, "/Felidae/Felinae/Felis/catus/Kyphi"sv);
-        path.assign((top, sv!("/Felidae/Felinae/Felis/catus/Kyphi")));
+        path.assign(&[top, sv!("/Felidae/Felinae/Felis/catus/Kyphi")]);
 //|         createFileWithContents(path, "Inquisitive\n");
         SandboxedTest::createFileWithContents__3(path.sv(), c"Inquisitive\n".as_ptr() as *const c_void);
 //|
 //|         path.assign(top, "/Felidae/Felinae/Felis/catus/Saffron"sv);
-        path.assign((top, sv!("/Felidae/Felinae/Felis/catus/Saffron")));
+        path.assign(&[top, sv!("/Felidae/Felinae/Felis/catus/Saffron")]);
 //|         createFileWithContents(path, "Tough\n");
         SandboxedTest::createFileWithContents__3(path.sv(), c"Tough\n".as_ptr() as *const c_void);
 //|
@@ -342,7 +342,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     ***/
 //|
 //|     auto tmpstr = tr_pathbuf{ tor->current_dir(), "/hello-world.txt" };
-    let mut tmpstr = tr_pathbuf::new__2((torr(tor).current_dir().sv(), sv!("/hello-world.txt")));
+    let mut tmpstr = tr_pathbuf::from_parts(&[torr(tor).current_dir().sv(), sv!("/hello-world.txt")]);
 //|     EXPECT_TRUE(tr_sys_path_exists(tmpstr));
     EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_STREQ("hello-world.txt", tr_torrentName(tor));
@@ -360,7 +360,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     EXPECT_EQ(std::string::npos, torrent_filename.find("foobar")); // confirm torrent file hasn't changed
     EXPECT_EQ!(SV_NPOS, sv_find(&torrent_filename, sv!("foobar")));
 //|     tmpstr.assign(tor->current_dir(), "/foobar");
-    tmpstr.assign((torr(tor).current_dir().sv(), sv!("/foobar")));
+    tmpstr.assign(&[torr(tor).current_dir().sv(), sv!("/foobar")]);
 //|     EXPECT_TRUE(tr_sys_path_exists(tmpstr)); // confirm the file's name is now 'foobar' on the disk
     EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_TRUE(testFileExistsAndConsistsOfThisString(tor, 0, "hello, world!\n")); // confirm the contents are right
@@ -387,7 +387,7 @@ TEST_F!(RenameTest, singleFilenameTorrent, |this| {
 //|     ***/
 //|
 //|     tmpstr.assign(tor->current_dir(), "/foobar");
-    tmpstr.assign((torr(tor).current_dir().sv(), sv!("/foobar")));
+    tmpstr.assign(&[torr(tor).current_dir().sv(), sv!("/foobar")]);
 //|     EXPECT_TRUE(tr_sys_path_exists(tmpstr));
     EXPECT_TRUE!(tr_sys_path_exists__2(&tmpstr, None));
 //|     EXPECT_EQ(0, torrentRenameAndWait(tor, "foobar", "hello-world.txt"));
@@ -885,7 +885,7 @@ TEST_F!(RenameTest, partialFile, |this| {
     let mut i: tr_file_index_t = 0;
     while i < 3 {
 //|         auto const expected = tr_pathbuf{ tor->current_dir(), '/', strings[i] };
-        let expected = tr_pathbuf::new__2((torr(tor).current_dir().sv(), b'/', strings[i]));
+        let expected = tr_pathbuf::from_parts(&[torr(tor).current_dir().sv(), b"/", strings[i]]);
 //|         auto const actual = tr_torrentFindFile(tor, i);
         let actual = tr_torrentFindFile(torr(tor), i);
 //|         EXPECT_EQ(expected, actual);

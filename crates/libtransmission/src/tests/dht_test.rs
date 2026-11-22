@@ -1160,7 +1160,7 @@ let mock_dht_ = mediator.mock_dht_.0.clone();
 // [deviation: dht_test.012] new regression test (DHT-UDP-B6, UB-tr_dht-002); no upstream equivalent
 TEST_F!(DhtTest, skipsBadBootstrapPorts, |this| {
     // a vertical tab separates host and port; an overflowing or missing port skips the node
-    std::fs::write(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::new__2((this.base.sandboxDir(), b"/dht.bootstrap")).sv()), b"91.121.74.286881
+    std::fs::write(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::from_parts(&[&this.base.sandboxDir(), b"/dht.bootstrap"]).sv()), b"91.121.74.286881
 91.121.74.28 70000
 91.121.74.28 x
 ").unwrap();
@@ -1339,7 +1339,7 @@ static BootstrapNodePort: std::sync::LazyLock<tr_port> = std::sync::LazyLock::ne
     {
         // [deviation: dht_test.010] fs::write(..).unwrap(): a failed write fails the test here (DHT-UDP-B14)
 //|         ofs << BootstrapNodeName << ' ' << BootstrapNodePort.host() << '\n';
-        std::fs::write(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::new__2((this.base.sandboxDir(), b"/dht.bootstrap")).sv()), format!("{} {}\n", B(BootstrapNodeName), BootstrapNodePort.host()).as_bytes()).unwrap();
+        std::fs::write(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(tr_pathbuf::from_parts(&[&this.base.sandboxDir(), b"/dht.bootstrap"]).sv()), format!("{} {}\n", B(BootstrapNodeName), BootstrapNodePort.host()).as_bytes()).unwrap();
 //|         ofs.close();
 //|     }
     }

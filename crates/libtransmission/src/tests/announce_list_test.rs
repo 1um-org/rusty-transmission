@@ -677,7 +677,7 @@ TEST_F!(AnnounceListTest, save, |this| {
 //|     auto const sandbox = libtransmission::test::Sandbox::createSandbox(::testing::TempDir(), "transmission-test-XXXXXX");
     let sandbox = Sandbox::createSandbox(&shim::gtest::TempDir(), &b"transmission-test-XXXXXX".to_vec());
 //|     auto const test_file = tr_pathbuf{ sandbox, "transmission-announce-list-test.torrent"sv };
-    let test_file = tr_pathbuf::new__2((&sandbox, &sv!("transmission-announce-list-test.torrent")));
+    let test_file = tr_pathbuf::from_parts(&[&sandbox, sv!("transmission-announce-list-test.torrent")]);
 //|     auto error = tr_error{};
     let mut error = tr_error::new();
 //|     EXPECT_TRUE(tr_file_read(OriginalFile, original_content, &error));

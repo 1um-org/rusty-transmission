@@ -140,7 +140,7 @@ TEST_F!(TorrentQueueTest, addRemoveToFromQueue, |this| {
 //|     {
     for name in TorrentQueueTest::TorFilenames {
 //|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', name };
-        let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', name));
+        let path = tr_pathbuf::from_parts(&[LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), b"/", name]);
 //|         auto tm = tr_torrent_metainfo{};
         let mut tm = tr_torrent_metainfo::new();
 //|         EXPECT_TRUE(tm.parse_torrent_file(path));
@@ -212,7 +212,7 @@ TEST_F!(TorrentQueueTest, setQueuePos, |this| {
 //|     {
     for name in TorrentQueueTest::TorFilenames {
 //|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', name };
-        let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', name));
+        let path = tr_pathbuf::from_parts(&[LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), b"/", name]);
 //|         auto tm = tr_torrent_metainfo{};
         let mut tm = tr_torrent_metainfo::new();
 //|         EXPECT_TRUE(tm.parse_torrent_file(path));
@@ -291,7 +291,7 @@ TEST_F!(TorrentQueueTest, toFromFile, |this| {
 //|     {
     for name in TorrentQueueTest::TorFilenames {
 //|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', name };
-        let path = tr_pathbuf::new__2((LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), &b'/', name));
+        let path = tr_pathbuf::from_parts(&[LIBTRANSMISSION_TEST_ASSETS_DIR.as_bytes(), b"/", name]);
 //|         auto tm = tr_torrent_metainfo{};
         let mut tm = tr_torrent_metainfo::new();
 //|         EXPECT_TRUE(tm.parse_torrent_file(path));

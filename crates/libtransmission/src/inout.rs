@@ -257,7 +257,7 @@ let base = tor.current_dir();
 let suffix: &[u8] = if session.incomplete_naming { tr_torrent_files::PartialFileSuffix } else { sv!("") };
 //|         auto const filename = tr_pathbuf{ base, '/', tor.file_subpath(file_index), suffix };
 // [deviation: inout.003]
-let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_index).as_slice(), &suffix));
+let filename = tr_pathbuf::from_parts(&[&base.sv(), b"/", &tor.file_subpath(file_index).as_slice(), &suffix]);
 //|         if (auto const fd = open_files.get(tor_id, file_index, writable, filename, prealloc, file_size); fd)
 //|         {
 // [deviation: inout.003]

@@ -510,7 +510,7 @@ fn load_from_file(helper: &mut tr_torrent__ResumeHelper, fields_to_load: fields_
     TR_ASSERT!(tr_isTorrent_ptr(helper.tor_mut()));
     {
         let t = helper.tor_mut();
-        tr_torrent_metainfo::migrate_file(t.session_ref().resumeDir(), t.name(), t.info_hash_string().operator_string_view(), sv!(".resume"));
+        tr_torrent_metainfo::migrate_file(t.session_ref().resumeDir(), t.name(), t.info_hash_string().sv(), sv!(".resume"));
     }
     let filename = helper.tor_mut().resume_file();
     let mut benc: Vec<u8> = Vec::new();

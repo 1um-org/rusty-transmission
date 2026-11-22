@@ -92,7 +92,7 @@ impl MakemetaTest {
             tr_rand_buffer(payload.as_mut_ptr() as *mut c_void, payload.len());
 //|
 //|             auto filename = tr_pathbuf{ top, '/', "test.XXXXXX" };
-            let mut filename = tr_pathbuf::new__2((top, &b'/', b"test.XXXXXX"));
+            let mut filename = tr_pathbuf::from_parts(&[top, b"/", b"test.XXXXXX"]);
 //|             createTmpfileWithContents(std::data(filename), std::data(payload), std::size(payload));
             SandboxedTest::createTmpfileWithContents(filename.data() as *mut c_char, &payload, payload.len());
 //|             tr_sys_path_native_separators(std::data(filename));

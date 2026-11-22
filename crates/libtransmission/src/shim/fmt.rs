@@ -1326,7 +1326,7 @@ impl FmtArg for super::strings::B<'_> {
     }
 }
 
-impl<const N: usize> FmtArg for crate::tr_strbuf::tr_strbuf<u8, N> {
+impl<const N: usize> FmtArg for crate::tr_strbuf::tr_strbuf<N> {
     fn escaped(&self) -> String {
         self.to_string()
     }

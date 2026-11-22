@@ -116,7 +116,7 @@ impl tr_torrent_files {
 impl tr_torrent_files {
     pub fn insert_subpath_prefix(&mut self, path: &[u8]) {
 //|         auto const buf = tr_pathbuf{ path, '/' };
-        let buf = tr_pathbuf::new__2((&path, &b'/'));
+        let buf = tr_pathbuf::from_parts(&[&path, b"/"]);
 //|
 //|         for (auto& file : files_)
 //|         {
@@ -544,7 +544,7 @@ fn depth_first_walk(path: &[u8], func: &mut dyn FnMut(&[u8]), max_depth: Option<
                 }
 //|
 //|                 depth_first_walk(tr_pathbuf{ path, '/', name }.c_str(), func, max_depth ? *max_depth - 1 : max_depth);
-                depth_first_walk(tr_pathbuf::new__2((&path, &b'/', name.as_slice())).sv(), func, max_depth.map(|d| d - 1));
+                depth_first_walk(tr_pathbuf::from_parts(&[&path, b"/", name.as_slice()]).sv(), func, max_depth.map(|d| d - 1));
 //|             }
             }
 //|
@@ -613,7 +613,7 @@ impl tr_torrent_files {
             let base: &[u8] = paths[path_idx];
 //|
 //|         filename.assign(base, '/', subpath);
-            filename.assign((base, &b'/', subpath));
+            filename.assign(&[base, b"/", subpath]);
 //|         if (auto const info = tr_sys_path_get_info(filename); info)
 //|         {
             { let info = tr_sys_path_get_info(filename.sv(), 0, None); if info.is_some() {
@@ -623,7 +623,7 @@ impl tr_torrent_files {
             } }
 //|
 //|         filename.assign(base, '/', subpath, PartialFileSuffix);
-            filename.assign((base, &b'/', subpath, tr_torrent_files::PartialFileSuffix));
+            filename.assign(&[base, b"/", subpath, tr_torrent_files::PartialFileSuffix]);
 //|         if (auto const info = tr_sys_path_get_info(filename); info)
 //|         {
             { let info = tr_sys_path_get_info(filename.sv(), 0, None); if info.is_some() {
@@ -721,9 +721,9 @@ impl tr_torrent_files {
 // [deviation: torrent_files.005]
     pub fn r#move(&self, old_parent_in: &[u8], parent_in: &[u8], parent_name: &[u8], mut error: Option<&mut tr_error>) -> bool {
 //|     auto const old_parent = tr_pathbuf{ old_parent_in };
-        let old_parent = tr_pathbuf::new__2((&old_parent_in,));
+        let old_parent = tr_pathbuf::from_parts(&[&old_parent_in]);
 //|     auto const parent = tr_pathbuf{ parent_in };
-        let parent = tr_pathbuf::new__2((&parent_in,));
+        let parent = tr_pathbuf::from_parts(&[&parent_in]);
 //|     tr_logAddTrace(fmt::format("Moving files from '{:s}' to '{:s}'", old_parent, parent), parent_name);
         // [deviation: torrent_files.001]
         tr_logAddTrace!(bformat!("Moving files from '{}' to '{}'", B(old_parent.sv()), B(parent.sv())), parent_name);
@@ -767,7 +767,7 @@ impl tr_torrent_files {
 //|         auto const& old_path = found->filename();
                 let old_path = found.as_ref().unwrap().filename();
 //|         auto const path = tr_pathbuf{ parent, '/', found->subpath() };
-                let path = tr_pathbuf::new__2((&parent, &b'/', found.as_ref().unwrap().subpath()));
+                let path = tr_pathbuf::from_parts(&[&parent, b"/", found.as_ref().unwrap().subpath()]);
 //|         tr_logAddTrace(fmt::format("Found file #{:d} '{:s}'", i, old_path), parent_name);
                 // [deviation: torrent_files.003]
                 tr_logAddTrace!(bformat!("Found file #{} '{}'", i, B(old_path.sv())), parent_name);
@@ -849,7 +849,7 @@ impl tr_torrent_files {
     /// The path handed to `func` is a byte slice (no raw `char const*`).
     pub fn remove_bytes(&self, parent_in: &[u8], tmpdir_prefix: &[u8], func: &mut dyn FnMut(&[u8]), mut error: Option<&mut tr_error>) {
 //|     auto const parent = tr_pathbuf{ parent_in };
-        let parent = tr_pathbuf::new__2((&parent_in,));
+        let parent = tr_pathbuf::from_parts(&[&parent_in]);
 //|
 //|     // don't try to delete local data if the directory's gone missing
 //|     if (!tr_sys_path_exists(parent))
@@ -862,12 +862,12 @@ impl tr_torrent_files {
 //|
 //|     // try to make a tmpdir
 //|     auto tmpdir = tr_pathbuf{ parent, '/', tmpdir_prefix, "__XXXXXX"sv };
-        let mut tmpdir = tr_pathbuf::new__2((&parent, &b'/', &tmpdir_prefix, &sv!("__XXXXXX")));
+        let mut tmpdir = tr_pathbuf::from_parts(&[&parent, b"/", &tmpdir_prefix, sv!("__XXXXXX")]);
 //|     if (!tr_sys_dir_create_temp(std::data(tmpdir), error))
 //|     {
         let mut tmpl: Vec<u8> = tmpdir.sv().to_vec();
         let created = tr_sys_dir_create_temp(&mut tmpl, error.as_deref_mut());
-        tmpdir.assign((&tmpl[..],));
+        tmpdir.assign(&[&tmpl[..]]);
         if !created {
 //|         return;
             return;
@@ -886,7 +886,7 @@ impl tr_torrent_files {
 //|             // if moving a file fails, give up and let the error propagate
 //|             if (!tr_file_move(found->filename(), tr_pathbuf{ tmpdir, '/', found->subpath() }, false, error))
 //|             {
-                if !tr_file_move(found.as_ref().unwrap().filename().sv(), tr_pathbuf::new__2((&tmpdir, &b'/', found.as_ref().unwrap().subpath())).sv(), false, error.as_deref_mut()) {
+                if !tr_file_move(found.as_ref().unwrap().filename().sv(), tr_pathbuf::from_parts(&[&tmpdir, b"/", found.as_ref().unwrap().subpath()]).sv(), false, error.as_deref_mut()) {
 //|                 return;
                     return;
 //|             }
@@ -899,7 +899,7 @@ impl tr_torrent_files {
 //|     // Make a list of the top-level torrent files & folders
 //|     // because we'll need it below in the 'remove junk' phase
 //|     auto const path = tr_pathbuf{ parent, '/', tmpdir_prefix };
-        let path = tr_pathbuf::new__2((&parent, &b'/', &tmpdir_prefix));
+        let path = tr_pathbuf::from_parts(&[&parent, b"/", &tmpdir_prefix]);
 //|     auto top_files = std::set<std::string>{ std::string{ path } };
         let mut top_files: std::collections::BTreeSet<Vec<u8>> = std::collections::BTreeSet::from([path.sv().to_vec()]);
 //|     depth_first_walk(
@@ -911,7 +911,7 @@ impl tr_torrent_files {
 //|             {
             if tmpdir.sv() != filename {
 //|                 top_files.emplace(tr_pathbuf{ parent, '/', tr_sys_path_basename(filename) });
-                top_files.insert(tr_pathbuf::new__2((&parent, &b'/', tr_sys_path_basename(filename, None))).sv().to_vec());
+                top_files.insert(tr_pathbuf::from_parts(&[&parent, b"/", tr_sys_path_basename(filename, None)]).sv().to_vec());
 //|             }
             }
 //|         },
@@ -1020,11 +1020,11 @@ fn is_win32_reserved_file(r#in: &[u8]) -> bool {
     }
 //|
 //|     auto in_upper = tr_pathbuf{ in };
-    let mut in_upper = tr_pathbuf::new__2((&r#in,));
+    let mut in_upper = tr_pathbuf::from_parts(&[&r#in]);
 //|     std::transform(std::begin(in_upper), std::end(in_upper), std::begin(in_upper), [](auto ch) { return toupper(ch); });
     {
         let mut upper = tr_pathbuf::new();
-        for &ch in in_upper.sv() { upper.push_back(&toupper(ch)); }
+        for &ch in in_upper.sv() { upper.append([toupper(ch)]); }
         in_upper = upper;
     }
 //|     auto const in_upper_sv = in_upper.sv();
@@ -1167,7 +1167,7 @@ fn append_sanitized_component(r#in: &[u8], out: &mut tr_pathbuf, os_specific: bo
 //|     {
     if is_reserved_file(r#in, os_specific) {
 //|         out.append('_');
-        out.append(&b'_');
+        out.append(b"_");
 //|     }
     }
 //|
@@ -1180,7 +1180,7 @@ fn append_sanitized_component(r#in: &[u8], out: &mut tr_pathbuf, os_specific: bo
 //|     };
     };
 //|     std::transform(std::begin(in), std::end(in), std::back_inserter(out), add_char);
-    for c in r#in { out.push_back(&add_char(*c)); }
+    for c in r#in { out.append([add_char(*c)]); }
 //| }
 }
 //|
@@ -1199,7 +1199,7 @@ impl tr_torrent_files {
 //|         append_sanitized_component(segment, append_me, os_specific);
             append_sanitized_component(segment, append_me, os_specific);
 //|         append_me.append('/');
-            append_me.append(&b'/');
+            append_me.append(b"/");
 //|     }
         }
 //|

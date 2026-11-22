@@ -615,7 +615,7 @@ fn on_data_received(core: &Arc<Core>, key: TaskKey, n_bytes: usize) {
 
 fn makeUrl(base_url: &[u8], name: &[u8], out: &mut tr_urlbuf) {
     // [deviation: webseed.004]
-    out.append__2(&base_url);
+    out.append(&base_url);
     if tr_strv_ends_with(base_url, sv!("/")) && !name.is_empty() {
         tr_urlPercentEncode(out, name, false);
     }

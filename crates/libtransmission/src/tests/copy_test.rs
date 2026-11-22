@@ -47,7 +47,7 @@ use super::test_fixtures::*;
 impl CopyTest {
     pub(crate) fn testImpl(&mut self, filename1: *const c_char, filename2: *const c_char, file_length: usize) {
 //|         auto const path1 = tr_pathbuf{ sandboxDir(), '/', filename1 };
-        let path1 = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &cs(filename1)));
+        let path1 = tr_pathbuf::from_parts(&[&self.base.sandboxDir(), b"/", cs(filename1).to_bytes()]);
 //|
 //|         /* Create a file. */
 //|         auto contents = std::vector<char>{};
@@ -60,13 +60,13 @@ impl CopyTest {
         SandboxedTest::createFileWithContents(path1.sv(), &contents, contents.len());
 //|
 //|         auto const path2 = tr_pathbuf{ sandboxDir(), '/', filename2 };
-        let path2 = tr_pathbuf::new__2((&self.base.sandboxDir(), &b'/', &cs(filename2)));
+        let path2 = tr_pathbuf::from_parts(&[&self.base.sandboxDir(), b"/", cs(filename2).to_bytes()]);
 //|
 //|         /* Copy it. */
 //|         auto error = tr_error{};
         let mut error = tr_error::new();
 //|         EXPECT_TRUE(tr_sys_path_copy(path1, path2, &error));
-        EXPECT_TRUE!(tr_sys_path_copy(path1.c_str() as *const c_char, path2.c_str() as *const c_char, Some(&mut error)));
+        EXPECT_TRUE!(tr_sys_path_copy(path1.c_str().as_ptr(), path2.c_str().as_ptr(), Some(&mut error)));
 //|         EXPECT_FALSE(error) << error;
         EXPECT_FALSE!(error.operator_bool(); error);
 //|

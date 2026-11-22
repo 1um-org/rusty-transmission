@@ -60,12 +60,12 @@ fn a44_ub_crypto_utils_openssl_001_concurrent_first_use_is_correct() {
                     for _ in 0..rounds {
                         let h1 = tr_sha1::digest((sv!("test"),));
                         assert_eq!(
-                            tr_sha1_to_string(&h1).operator_string_view(),
+                            tr_sha1_to_string(&h1).sv(),
                             sv!("a94a8fe5ccb19ba61c4c0873d391e987982fbbd3")
                         );
                         let h2 = tr_sha256::digest((sv!("test"),));
                         assert_eq!(
-                            tr_sha256_to_string(&h2).operator_string_view(),
+                            tr_sha256_to_string(&h2).sv(),
                             sv!("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08")
                         );
                         let mut buf = [0u8; 64];

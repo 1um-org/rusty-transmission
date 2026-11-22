@@ -643,7 +643,7 @@ return Some(old_locale);
 //| {
 pub fn tr_file_read(filename: &[u8], contents: &mut Vec<u8>, error: Option<&mut tr_error>) -> bool {
 //|     auto const szfilename = tr_pathbuf{ filename };
-let szfilename = tr_pathbuf::new__2((&filename,));
+let szfilename = tr_pathbuf::from_parts(&[&filename]);
 //|
 //|     /* try to stat the file */
 //|     auto local_error = tr_error{};
@@ -665,7 +665,7 @@ macro_rules! log_read_error {
         tr_logAddError!(fmt_runtime(__!(b"Couldn't read '{path}': {error} ({error_code})"), &[("path", &B(filename)), ("error", &B(error.as_ref().unwrap().message())), ("error_code", &error.as_ref().unwrap().code())]));
     };
 }
-let info = tr_sys_path_get_info(szfilename.operator_string_view(), 0, error.as_deref_mut());
+let info = tr_sys_path_get_info(szfilename.sv(), 0, error.as_deref_mut());
 //|     if (*error)
 //|     {
 // [deviation: utils.105] BUG-44 (A12-B6): branch on the stat result; a stale error in the caller's tr_error is output only
@@ -698,7 +698,7 @@ return false;
 //|
 //|     /* Load the torrent file into our buffer */
 //|     auto const fd = tr_sys_file_open(szfilename, TR_SYS_FILE_READ | TR_SYS_FILE_SEQUENTIAL, 0, error);
-let fd = tr_sys_file_open(szfilename.operator_auto() as *const c_char, ((TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32)), 0, error.as_deref_mut());
+let fd = tr_sys_file_open(szfilename.c_str().as_ptr(), ((TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32)), 0, error.as_deref_mut());
 //|     if (fd == TR_BAD_SYS_FILE)
 //|     {
 if fd == TR_BAD_SYS_FILE {
@@ -777,7 +777,7 @@ fn save_temp_create(filename: &[u8]) -> Result<(tr_pathbuf, tr_sys_file_t), i32>
         match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o666).open(save_temp_path_of(&name)) {
             Ok(file) => {
                 let name_sv: &[u8] = &name;
-                return Ok((tr_pathbuf::new__2((&name_sv,)), file.into_raw_fd()));
+                return Ok((tr_pathbuf::from_parts(&[&name_sv]), file.into_raw_fd()));
             }
             Err(e) if e.raw_os_error() == Some(libc::EEXIST) => continue,
             Err(e) => return Err(e.raw_os_error().unwrap_or(libc::EINVAL)),
@@ -874,7 +874,7 @@ contents = &contents[(n_written as usize).min(contents.len())..];
 //|     // If we saved it to disk successfully, move it from '.tmp' to the correct filename
 //|     if (!tr_sys_file_close(fd, error) || !ok || !tr_sys_path_rename(tmp, tr_pathbuf{ filename }, error))
 //|     {
-if !tr_sys_file_close(fd, error.as_deref_mut()) || !ok || !tr_sys_path_rename__2(&tmp, &tr_pathbuf::new__2((&filename,)), error.as_deref_mut()) {
+if !tr_sys_file_close(fd, error.as_deref_mut()) || !ok || !tr_sys_path_rename__2(&tmp, &tr_pathbuf::from_parts(&[&filename]), error.as_deref_mut()) {
 // [deviation: utils.106] BUG-44 (A12-B5): do not leave the temp file behind
 let _ = std::fs::remove_file(save_temp_path(&tmp));
 //|         return false;
@@ -1441,9 +1441,9 @@ return tr_strpercent(ratio);
 //| {
 pub fn tr_file_move(oldpath_in: &[u8], newpath_in: &[u8], allow_copy: bool, error: Option<&mut tr_error>) -> bool {
 //|     auto const oldpath = tr_pathbuf{ oldpath_in };
-let oldpath = tr_pathbuf::new__2((&oldpath_in,));
+let oldpath = tr_pathbuf::from_parts(&[&oldpath_in]);
 //|     auto const newpath = tr_pathbuf{ newpath_in };
-let newpath = tr_pathbuf::new__2((&newpath_in,));
+let newpath = tr_pathbuf::from_parts(&[&newpath_in]);
 //|
 //|     auto local_error = tr_error{};
 let mut local_error = tr_error::new();
@@ -1459,7 +1459,7 @@ error = Some(&mut local_error);
 //|
 //|     // make sure the old file exists
 //|     auto const info = tr_sys_path_get_info(oldpath, 0, error);
-let info = tr_sys_path_get_info(oldpath.operator_string_view(), 0, error.as_deref_mut());
+let info = tr_sys_path_get_info(oldpath.sv(), 0, error.as_deref_mut());
 //|     if (!info)
 //|     {
 if info.is_none() {
@@ -1481,7 +1481,7 @@ return false;
 //|
 //|     // ensure the target directory exists
 //|     auto newdir = tr_pathbuf{ newpath };
-let mut newdir = tr_pathbuf::new__2((&newpath,));
+let mut newdir = tr_pathbuf::from_parts(&[&newpath]);
 //|     newdir.popdir();
 newdir.popdir();
 //|     if (!tr_sys_dir_create(newdir, TR_SYS_DIR_CREATE_PARENTS, 0777, error))
@@ -1528,7 +1528,7 @@ return false;
 //|     /* Otherwise, copy the file. */
 //|     if (!tr_sys_path_copy(oldpath, newpath, error))
 //|     {
-if !tr_sys_path_copy(oldpath.operator_auto() as *const c_char, newpath.operator_auto() as *const c_char, error.as_deref_mut()) {
+if !tr_sys_path_copy(oldpath.c_str().as_ptr(), newpath.c_str().as_ptr(), error.as_deref_mut()) {
 //|         error->prefix_message("Unable to copy: ");
 error.as_mut().unwrap().prefix_message(b"Unable to copy: ");
 //|         return false;
@@ -1666,7 +1666,7 @@ pub fn tr_env_get_string(key: &[u8], default_value: &[u8]) -> Vec<u8> {
 // [no-equivalent: preprocessor directive]
 //|
 //|     auto const szkey = tr_strbuf<char, 256>{ key };
-let szkey = tr_strbuf::<u8, 256>::new__2((&key,));
+let szkey = tr_strbuf::<256>::from_parts(&[&key]);
 //|
 //|     if (auto const* const value = getenv(szkey); value != nullptr)
 //|     {

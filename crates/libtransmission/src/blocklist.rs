@@ -377,7 +377,7 @@ fn save(filename: &[u8], ranges: &[address_range_t]) {
     let n_ranges = ranges.len();
 //|     auto out = std::ofstream{ tr_pathbuf{ filename }, std::ios_base::out | std::ios_base::trunc | std::ios_base::binary };
     // [deviation: blocklist.013]
-    let out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(std::ffi::OsStr::from_bytes(tr_pathbuf::new__2((&filename,)).sv()));
+    let out = std::fs::OpenOptions::new().write(true).create(true).truncate(true).open(std::ffi::OsStr::from_bytes(tr_pathbuf::from_parts(&[&filename]).sv()));
 //|     if (!out.is_open())
 //|     {
     if out.is_err() {
@@ -698,7 +698,7 @@ fn parseFile(filename: &[u8]) -> Vec<address_range_t> {
 //|
 //|     auto in = std::ifstream{ tr_pathbuf{ filename } };
     // [deviation: blocklist.014]
-    let r#in = std::fs::File::open(std::ffi::OsStr::from_bytes(tr_pathbuf::new__2((&filename,)).sv()));
+    let r#in = std::fs::File::open(std::ffi::OsStr::from_bytes(tr_pathbuf::from_parts(&[&filename]).sv()));
 //|     if (!in.is_open())
 //|     {
     if r#in.is_err() {
@@ -1180,7 +1180,7 @@ impl Blocklists__Blocklist {
         let mut error = tr_error::new();
 //|     auto const copied = tr_sys_path_copy(tr_pathbuf{ external_file }, src_file.c_str(), &error);
         let copied = tr_sys_path_copy(
-            shim::c_str(tr_pathbuf::new__2((&external_file,)).sv()).as_ptr(),
+            shim::c_str(tr_pathbuf::from_parts(&[&external_file]).sv()).as_ptr(),
             shim::c_str(&src_file).as_ptr(),
             Some(&mut error),
         );
@@ -1284,7 +1284,7 @@ impl Blocklists {
 //|         auto const src_info = tr_sys_path_get_info(src_file);
             let src_info = tr_sys_path_get_info(&src_file, 0, None);
 //|         auto const bin_file = tr_pathbuf{ src_file, BinFileSuffix };
-            let bin_file = tr_pathbuf::new__2((&src_file, &BinFileSuffix));
+            let bin_file = tr_pathbuf::from_parts(&[&src_file, &BinFileSuffix]);
 //|         auto const bin_info = tr_sys_path_get_info(bin_file);
             let bin_info = tr_sys_path_get_info(bin_file.sv(), 0, None);
 //|         auto const bin_needs_update = src_info && (!bin_info || bin_info->last_modified_at <= src_info->last_modified_at);
@@ -1338,7 +1338,7 @@ impl Blocklists {
 //|     // These rules will replace the default blocklist.
 //|     // Build the path of the default blocklist .bin file where we'll save these rules.
 //|     auto const bin_file = tr_pathbuf{ folder_, '/', DEFAULT_BLOCKLIST_FILENAME };
-        let bin_file = tr_pathbuf::new__2((&self.folder_, &b'/', &DEFAULT_BLOCKLIST_FILENAME));
+        let bin_file = tr_pathbuf::from_parts(&[&self.folder_, b"/", &DEFAULT_BLOCKLIST_FILENAME]);
 //|
 //|     // Try to save it
 //|     auto added = Blocklist::saveNew(external_file, bin_file, is_enabled);

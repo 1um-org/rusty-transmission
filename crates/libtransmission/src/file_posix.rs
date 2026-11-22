@@ -1853,9 +1853,9 @@ fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -
 //|         auto const end = path.find('/', walk);
         let end: usize = { let __f: usize = sv_find(&path[walk..], &b'/'); if __f == usize::MAX { usize::MAX } else { walk.wrapping_add(__f) } };
 //|         subpath.assign(path.substr(0, end));
-        subpath.assign((&path[..std::cmp::min(end, path.len())],));
+        subpath.assign(&[&path[..std::cmp::min(end, path.len())]]);
 //|         auto const info = tr_sys_path_get_info(subpath, 0);
-        let info = tr_sys_path_get_info(subpath.operator_string_view(), 0, None);
+        let info = tr_sys_path_get_info(subpath.sv(), 0, None);
 //|         if (info && !info->isFolder())
 //|         {
         if info.is_some() && !info.as_ref().unwrap().isFolder() {
@@ -1873,7 +1873,7 @@ fn tr_mkdirp_(path: &[u8], permissions: i32, mut error: Option<&mut tr_error>) -
         }
 //|         if (!info && mkdir(subpath, permissions) == -1)
 //|         {
-        if info.is_none() && mkdir_mode(subpath.operator_string_view(), permissions).is_err() {
+        if info.is_none() && mkdir_mode(subpath.sv(), permissions).is_err() {
 //|             if (error != nullptr)
 //|             {
             if error.is_some() {

@@ -1795,7 +1795,7 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
 //|     addrinfo* info = nullptr;
     let mut info: *mut libc::addrinfo = std::ptr::null_mut();
 //|     auto const szname = tr_urlbuf{ name };
-    let szname = tr_urlbuf::new__2((name,));
+    let szname = tr_urlbuf::from_parts(&[name]);
 //|     auto szservice = std::array<char, 16>{};
     let mut szservice = [0u8; 16];
 //|     *fmt::format_to(std::data(szservice), "{:d}", service) = '\0';
@@ -1805,7 +1805,7 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
     szservice[..service_digits.len()].copy_from_slice(&service_digits);
 //|     if (int const rc = getaddrinfo(szname.c_str(), std::data(szservice), &hints, &info); rc != 0)
     // SAFETY: szname and szservice are NUL-terminated and live for the call; hints and info are live locals
-    let rc = unsafe { libc::getaddrinfo(szname.c_str() as *const std::ffi::c_char, szservice.as_ptr() as *const std::ffi::c_char, &hints, &mut info) };
+    let rc = unsafe { libc::getaddrinfo(szname.c_str().as_ptr(), szservice.as_ptr() as *const std::ffi::c_char, &hints, &mut info) };
     if rc != 0 {
 //|     {
 //|         logwarn(

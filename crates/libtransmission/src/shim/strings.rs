@@ -76,7 +76,7 @@ pub trait BEscaped {}
 
 impl BEscaped for B<'_> {}
 impl<T: BEscaped + ?Sized> BEscaped for &T {}
-impl<const N: usize> BEscaped for crate::tr_strbuf::tr_strbuf<u8, N> {}
+impl<const N: usize> BEscaped for crate::tr_strbuf::tr_strbuf<N> {}
 
 /// The argument adapters of `bformat!` (SHIM-B10): every explicit argument is wrapped, so that
 /// the only U+10FF00..=U+10FFFF characters [`bdecode`] sees are escapes made by [`bescape`].

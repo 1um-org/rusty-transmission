@@ -750,9 +750,9 @@ TEST_F!(SessionTest, loadTorrentsThenMagnets, |this| {
 //|     {
     { let mut error = tr_error::new();
     // SAFETY: session_ is the live session created in SetUp(); torrentDir() returns a reference into it.
-    if !tr_sys_path_copy(c_str(TorrentFile.as_bytes()).as_ptr(), tr_pathbuf::new__2((unsafe { (*this.session_).torrentDir() }, &sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.torrent"))).c_str() as *const std::ffi::c_char, Some(&mut error))
+    if !tr_sys_path_copy(c_str(TorrentFile.as_bytes()).as_ptr(), tr_pathbuf::from_parts(&[unsafe { (*this.session_).torrentDir() }, sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.torrent")]).c_str().as_ptr(), Some(&mut error))
         // SAFETY: same session_ as above; torrentDir() returns a reference into it.
-        || !tr_sys_path_copy(c_str(MagnetFile.as_bytes()).as_ptr(), tr_pathbuf::new__2((unsafe { (*this.session_).torrentDir() }, &sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.magnet"))).c_str() as *const std::ffi::c_char, Some(&mut error)) {
+        || !tr_sys_path_copy(c_str(MagnetFile.as_bytes()).as_ptr(), tr_pathbuf::from_parts(&[unsafe { (*this.session_).torrentDir() }, sv!("/2e34989b1c60df821b2d046c884d8f4d1858b97a.magnet")]).c_str().as_ptr(), Some(&mut error)) {
 //|         GTEST_SKIP() << fmt::format("Failed to setup torrents dir: {} ({})", error.message(), error.code());
     // [deviation: session_test.050]
     GTEST_SKIP!(; B(&bformat!("Failed to setup torrents dir: {} ({})", B(error.message()), error.code())));

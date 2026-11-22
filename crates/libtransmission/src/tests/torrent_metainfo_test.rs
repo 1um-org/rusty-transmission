@@ -214,7 +214,7 @@ TEST_F!(TorrentMetainfoTest, parseBencFuzz, |_this| {
 //| {
 TEST_F!(TorrentMetainfoTest, AndroidTorrent, |this| {
 //|     auto const filename = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, "/Android-x86 8.1 r6 iso.torrent"sv };
-    let filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/Android-x86 8.1 r6 iso.torrent")));
+    let filename = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/Android-x86 8.1 r6 iso.torrent")]);
 //|
 //|     auto* ctor = tr_ctorNew(session_);
     let mut ctor = tr_ctorNew(this.session());
@@ -247,9 +247,9 @@ TEST_F!(TorrentMetainfoTest, ctorSaveContents, |this| {
 //|     auto const sandbox = libtransmission::test::Sandbox::createSandbox(::testing::TempDir(), "transmission-test-XXXXXX");
     let sandbox = Sandbox::createSandbox(&shim::gtest::TempDir(), &b"transmission-test-XXXXXX".to_vec());
 //|     auto const src_filename = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, "/Android-x86 8.1 r6 iso.torrent"sv };
-    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/Android-x86 8.1 r6 iso.torrent")));
+    let src_filename = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/Android-x86 8.1 r6 iso.torrent")]);
 //|     auto const tgt_filename = tr_pathbuf{ sandbox, "save-contents-test.torrent" };
-    let tgt_filename = tr_pathbuf::new__2((&sandbox, sv!("save-contents-test.torrent")));
+    let tgt_filename = tr_pathbuf::from_parts(&[&sandbox, sv!("save-contents-test.torrent")]);
 //|
 //|     // try saving without passing any metainfo.
 //|     auto* ctor = tr_ctorNew(session_);
@@ -305,7 +305,7 @@ TEST_F!(TorrentMetainfoTest, ctorSaveContents, |this| {
 TEST_F!(TorrentMetainfoTest, magnetInfoHash, |_this| {
 //|     // compatibility with magnet torrents created by Transmission <= 3.0
 //|     auto const src_filename = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, "/gimp-2.10.32-1-arm64.dmg.torrent"sv };
-    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/gimp-2.10.32-1-arm64.dmg.torrent")));
+    let src_filename = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/gimp-2.10.32-1-arm64.dmg.torrent")]);
 //|     auto tm = tr_torrent_metainfo{};
     let mut tm = tr_torrent_metainfo::new();
 //|     EXPECT_TRUE(tm.parse_torrent_file(src_filename));
@@ -317,7 +317,7 @@ TEST_F!(TorrentMetainfoTest, magnetInfoHash, |_this| {
 //| {
 TEST_F!(TorrentMetainfoTest, HoffmanStyleWebseeds, |_this| {
 //|     auto const src_filename = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, "/debian-11.2.0-amd64-DVD-1.iso.torrent"sv };
-    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/debian-11.2.0-amd64-DVD-1.iso.torrent")));
+    let src_filename = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/debian-11.2.0-amd64-DVD-1.iso.torrent")]);
 //|     auto tm = tr_torrent_metainfo{};
     let mut tm = tr_torrent_metainfo::new();
 //|     EXPECT_TRUE(tm.parse_torrent_file(src_filename));
@@ -339,7 +339,7 @@ TEST_F!(TorrentMetainfoTest, HoffmanStyleWebseeds, |_this| {
 //| {
 TEST_F!(TorrentMetainfoTest, GetRightStyleWebseedList, |_this| {
 //|     auto const src_filename = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, "/webseed-getright-list.torrent"sv };
-    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/webseed-getright-list.torrent")));
+    let src_filename = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/webseed-getright-list.torrent")]);
 //|     auto tm = tr_torrent_metainfo{};
     let mut tm = tr_torrent_metainfo::new();
 //|     EXPECT_TRUE(tm.parse_torrent_file(src_filename));
@@ -357,7 +357,7 @@ TEST_F!(TorrentMetainfoTest, GetRightStyleWebseedList, |_this| {
 //| {
 TEST_F!(TorrentMetainfoTest, GetRightStyleWebseedString, |_this| {
 //|     auto const src_filename = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, "/webseed-getright-string.torrent"sv };
-    let src_filename = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/webseed-getright-string.torrent")));
+    let src_filename = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), sv!("/webseed-getright-string.torrent")]);
 //|     auto tm = tr_torrent_metainfo{};
     let mut tm = tr_torrent_metainfo::new();
 //|     EXPECT_TRUE(tm.parse_torrent_file(src_filename));
@@ -412,7 +412,7 @@ TEST_F!(TorrentMetainfoTest, piecesKeyTest, |_this| {
 //|         auto tm = tr_torrent_metainfo{};
         let mut tm = tr_torrent_metainfo::new();
 //|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', name };
-        let path = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), &b'/', name));
+        let path = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), b"/", name]);
 //|         EXPECT_FALSE(tm.parse_torrent_file(path, nullptr, &error));
         EXPECT_FALSE!(tm.parse_torrent_file(path.sv(), None, Some(&mut error)));
 //|         EXPECT_EQ(error.code(), EINVAL);
@@ -436,7 +436,7 @@ TEST_F!(TorrentMetainfoTest, pathKeyTest, |_this| {
 //|         auto tm = tr_torrent_metainfo{};
         let mut tm = tr_torrent_metainfo::new();
 //|         auto const path = tr_pathbuf{ LIBTRANSMISSION_TEST_ASSETS_DIR, '/', name };
-        let path = tr_pathbuf::new__2((sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), &b'/', name));
+        let path = tr_pathbuf::from_parts(&[sv!(LIBTRANSMISSION_TEST_ASSETS_DIR), b"/", name]);
 //|         EXPECT_FALSE(tm.parse_torrent_file(path));
         EXPECT_FALSE!(tm.parse_torrent_file(path.sv(), None, None));
 //|     }
@@ -585,8 +585,8 @@ mod rw07_golden {
         let webseeds: Vec<String> = (0..tm.base.webseed_count()).map(|i| String::from_utf8_lossy(tm.base.webseed(i)).into_owned()).collect();
         format!(
             "OK v1={} v2={} name={} files={} files_fnv={:016x} size={} pieces={} piece_size={} priv={} v1meta={} v2meta={} comment={:?} creator={:?} source={:?} date={} dict_off={} dict_size={} announce={:?} webseeds={:?}",
-            String::from_utf8_lossy(tm.base.info_hash_string().operator_string_view()),
-            String::from_utf8_lossy(tm.base.info_hash2_string().operator_string_view()),
+            String::from_utf8_lossy(tm.base.info_hash_string().sv()),
+            String::from_utf8_lossy(tm.base.info_hash2_string().sv()),
             String::from_utf8_lossy(tm.base.name()),
             tm.file_count(),
             fnv(&files),

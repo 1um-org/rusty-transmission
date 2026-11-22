@@ -135,7 +135,7 @@ impl tr_sha1__Arg for Vec<u8> {
 impl<const K: usize> tr_sha1__Arg for [u8; K] {
     fn bytes(&self) -> &[u8] { self }
 }
-impl<const N: usize> tr_sha1__Arg for tr_strbuf<u8, N> {
+impl<const N: usize> tr_sha1__Arg for tr_strbuf<N> {
     fn bytes(&self) -> &[u8] { self.sv() }
 }
 impl<T: tr_sha1__Arg + ?Sized> tr_sha1__Arg for &T {
@@ -219,7 +219,7 @@ impl tr_sha256__Arg for Vec<u8> {
 impl<const K: usize> tr_sha256__Arg for [u8; K] {
     fn bytes(&self) -> &[u8] { self }
 }
-impl<const N: usize> tr_sha256__Arg for tr_strbuf<u8, N> {
+impl<const N: usize> tr_sha256__Arg for tr_strbuf<N> {
     fn bytes(&self) -> &[u8] { self.sv() }
 }
 impl<T: tr_sha256__Arg + ?Sized> tr_sha256__Arg for &T {
@@ -369,7 +369,7 @@ pub fn tr_rand_obj<T: RandBytes>() -> T {
 // [no-equivalent: declaration; definition in source section]
 //|
 //| using tr_sha1_string = tr_strbuf<char, (sizeof(tr_sha1_digest_t) * 2U) + 1U>;
-pub type tr_sha1_string = tr_strbuf<u8, { (std::mem::size_of::<tr_sha1_digest_t>().wrapping_mul(2)).wrapping_add(1) }>;
+pub type tr_sha1_string = tr_strbuf<{ (std::mem::size_of::<tr_sha1_digest_t>().wrapping_mul(2)).wrapping_add(1) }>;
 //|
 //| /**
 //|  * @brief Generate an ascii hex string for a sha1 digest.
@@ -384,7 +384,7 @@ pub type tr_sha1_string = tr_strbuf<u8, { (std::mem::size_of::<tr_sha1_digest_t>
 // [no-equivalent: declaration; definition in source section]
 //|
 //| using tr_sha256_string = tr_strbuf<char, (sizeof(tr_sha256_digest_t) * 2U) + 1U>;
-pub type tr_sha256_string = tr_strbuf<u8, { (std::mem::size_of::<tr_sha256_digest_t>().wrapping_mul(2)).wrapping_add(1) }>;
+pub type tr_sha256_string = tr_strbuf<{ (std::mem::size_of::<tr_sha256_digest_t>().wrapping_mul(2)).wrapping_add(1) }>;
 //|
 //| /**
 //|  * @brief Generate an ascii hex string for a sha256 digest.
@@ -891,8 +891,8 @@ mod hex_impl {
     pub trait tr_binary_to_hex__OutIt {
         fn insert(&mut self, value: u8);
     }
-    impl<'a, const N: usize> tr_binary_to_hex__OutIt for &'a mut tr_strbuf<u8, N> {
-        fn insert(&mut self, value: u8) { self.push_back(&value); }
+    impl<'a, const N: usize> tr_binary_to_hex__OutIt for &'a mut tr_strbuf<N> {
+        fn insert(&mut self, value: u8) { self.append([value]); }
     }
 //|
 //| constexpr void tr_hex_to_binary(char const* input, void* voutput, size_t byte_length)

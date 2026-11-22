@@ -351,16 +351,16 @@ impl RemoveTest {
             while i < n {
 //|             auto walk = tr_pathbuf{ parent, '/', files.path(i) };
             // [deviation: remove_test.001]
-            let mut walk = tr_pathbuf::new__2((&cs(parent), &b'/', files.path(i)));
+            let mut walk = tr_pathbuf::from_parts(&[cs(parent).to_bytes(), b"/", files.path(i)]);
 //|             createFileWithContents(walk, std::data(Content), std::size(Content));
-            SandboxedTest::createFileWithContents(walk.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
+            SandboxedTest::createFileWithContents(walk.sv(), RemoveTest::Content, RemoveTest::Content.len());
 //|             paths.emplace(walk);
             paths.insert(walk.sv().to_vec());
 //|
 //|             while (!tr_sys_path_is_same(parent, walk))
 //|             {
             // C++ picks the char const* overload here: the T const& template is removed by its decltype(&T::c_str) SFINAE for T = char const*, and tr_strbuf converts through operator auto (tr-strbuf.h).
-            while !tr_sys_path_is_same(parent, walk.operator_auto() as *const c_char, None) {
+            while !tr_sys_path_is_same(parent, walk.c_str().as_ptr(), None) {
 //|                 walk.popdir();
                 walk.popdir();
 //|                 paths.emplace(walk);
@@ -485,9 +485,9 @@ TEST_F!(RemoveTest, RemovesLeftoverJunk, |this| {
 //|
 //|     // add a junk file *inside of* the torrent's top directory.
 //|     auto const junk_file = tr_pathbuf{ parent, "/alice_in_wonderland_librivox/"sv, JunkBasename };
-    let junk_file = tr_pathbuf::new__2((&parent, sv!("/alice_in_wonderland_librivox/"), RemoveTest::JunkBasename));
+    let junk_file = tr_pathbuf::from_parts(&[&parent, sv!("/alice_in_wonderland_librivox/"), RemoveTest::JunkBasename]);
 //|     createFileWithContents(junk_file, std::data(Content), std::size(Content));
-    SandboxedTest::createFileWithContents(junk_file.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
+    SandboxedTest::createFileWithContents(junk_file.sv(), RemoveTest::Content, RemoveTest::Content.len());
 //|     expected_tree.emplace(junk_file);
     expected_tree.insert(junk_file.sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
@@ -523,9 +523,9 @@ TEST_F!(RemoveTest, LeavesSiblingsAlone, |this| {
 //|
 //|     // add a junk file *as a sibling of* the torrent's top directory.
 //|     auto const junk_file = tr_pathbuf{ parent, '/', JunkBasename };
-    let junk_file = tr_pathbuf::new__2((&parent, &b'/', RemoveTest::JunkBasename));
+    let junk_file = tr_pathbuf::from_parts(&[&parent, b"/", RemoveTest::JunkBasename]);
 //|     createFileWithContents(junk_file, std::data(Content), std::size(Content));
-    SandboxedTest::createFileWithContents(junk_file.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
+    SandboxedTest::createFileWithContents(junk_file.sv(), RemoveTest::Content, RemoveTest::Content.len());
 //|     expected_tree.emplace(junk_file);
     expected_tree.insert(junk_file.sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
@@ -533,9 +533,9 @@ TEST_F!(RemoveTest, LeavesSiblingsAlone, |this| {
 //|
 //|     // add a non-junk file *as a sibling of* the torrent's top directory.
 //|     auto const non_junk_file = tr_pathbuf{ parent, '/', NonJunkBasename };
-    let non_junk_file = tr_pathbuf::new__2((&parent, &b'/', RemoveTest::NonJunkBasename));
+    let non_junk_file = tr_pathbuf::from_parts(&[&parent, b"/", RemoveTest::NonJunkBasename]);
 //|     createFileWithContents(non_junk_file, std::data(Content), std::size(Content));
-    SandboxedTest::createFileWithContents(non_junk_file.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
+    SandboxedTest::createFileWithContents(non_junk_file.sv(), RemoveTest::Content, RemoveTest::Content.len());
 //|     expected_tree.emplace(non_junk_file);
     expected_tree.insert(non_junk_file.sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
@@ -569,9 +569,9 @@ TEST_F!(RemoveTest, LeavesNonJunkAlone, |this| {
 //|
 //|     // add a non-junk file.
 //|     auto const nonjunk_file = tr_pathbuf{ parent, "/alice_in_wonderland_librivox/"sv, NonJunkBasename };
-    let nonjunk_file = tr_pathbuf::new__2((&parent, sv!("/alice_in_wonderland_librivox/"), RemoveTest::NonJunkBasename));
+    let nonjunk_file = tr_pathbuf::from_parts(&[&parent, sv!("/alice_in_wonderland_librivox/"), RemoveTest::NonJunkBasename]);
 //|     createFileWithContents(nonjunk_file, std::data(Content), std::size(Content));
-    SandboxedTest::createFileWithContents(nonjunk_file.operator_string_view(), RemoveTest::Content, RemoveTest::Content.len());
+    SandboxedTest::createFileWithContents(nonjunk_file.sv(), RemoveTest::Content, RemoveTest::Content.len());
 //|     expected_tree.emplace(nonjunk_file);
     expected_tree.insert(nonjunk_file.sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
@@ -580,7 +580,7 @@ TEST_F!(RemoveTest, LeavesNonJunkAlone, |this| {
 //|     files.remove(parent, "tmpdir_prefix"sv, sysPathRemove);
     files.remove(&parent, sv!("tmpdir_prefix"), &mut RemoveTest::sysPathRemove, None);
 //|     expected_tree = { parent, std::string{ tr_sys_path_dirname(nonjunk_file) }, nonjunk_file.c_str() };
-    expected_tree = BTreeSet::from([parent.clone(), tr_sys_path_dirname(nonjunk_file.operator_string_view()).to_vec(), nonjunk_file.sv().to_vec()]);
+    expected_tree = BTreeSet::from([parent.clone(), tr_sys_path_dirname(nonjunk_file.sv()).to_vec(), nonjunk_file.sv().to_vec()]);
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
     EXPECT_EQ!(expected_tree, RemoveTest::getSubtreeContents(&parent));
 //| }
@@ -598,7 +598,7 @@ TEST_F!(RemoveTest, PreservesDirectoryHierarchyIfPossible, |this| {
 //|
 //|     // add a recycle bin
 //|     auto const recycle_bin = tr_pathbuf{ parent, "/Trash"sv };
-    let recycle_bin = tr_pathbuf::new__2((&parent, sv!("/Trash")));
+    let recycle_bin = tr_pathbuf::from_parts(&[&parent, sv!("/Trash")]);
 //|     tr_sys_dir_create(recycle_bin, TR_SYS_DIR_CREATE_PARENTS, 0777);
     tr_sys_dir_create__2(&recycle_bin, TR_SYS_DIR_CREATE_PARENTS.0 as i32, 0o777, None);
 //|     expected_tree.emplace(recycle_bin);
@@ -621,7 +621,7 @@ TEST_F!(RemoveTest, PreservesDirectoryHierarchyIfPossible, |this| {
 //|         tr_sys_path_rename(filename, tr_pathbuf{ recycle_bin, '/', tr_sys_path_basename(filename) });
         // C++ picks the char const* overload here: the T const& template is removed by its decltype(&T::c_str) SFINAE for T = char const*, and tr_strbuf converts through operator auto (tr-strbuf.h).
         // SAFETY: filename is a NUL-terminated C string passed by depthFirstWalk(), as upstream.
-        tr_sys_path_rename(filename, tr_pathbuf::new__2((&recycle_bin, &b'/', tr_sys_path_basename(c_sv(filename), None))).operator_auto() as *const c_char, None);
+        tr_sys_path_rename(filename, tr_pathbuf::from_parts(&[&recycle_bin, b"/", tr_sys_path_basename(c_sv(filename), None)]).c_str().as_ptr(), None);
 //|     };
     };
 //|     files.remove(parent, "tmpdir_prefix"sv, recycle_func);
@@ -637,17 +637,17 @@ TEST_F!(RemoveTest, PreservesDirectoryHierarchyIfPossible, |this| {
             let n: tr_file_index_t = files.file_count();
             while i < n {
 //|         expected_tree.emplace(tr_pathbuf{ recycle_bin, '/', files.path(i) });
-        expected_tree.insert(tr_pathbuf::new__2((&recycle_bin, &b'/', files.path(i))).sv().to_vec());
+        expected_tree.insert(tr_pathbuf::from_parts(&[&recycle_bin, b"/", files.path(i)]).sv().to_vec());
 //|     }
         i = i.wrapping_add(1);
         }
         }
 //|     expected_tree.emplace(tr_pathbuf{ recycle_bin, "/alice_in_wonderland_librivox"sv });
-    expected_tree.insert(tr_pathbuf::new__2((&recycle_bin, sv!("/alice_in_wonderland_librivox"))).sv().to_vec());
+    expected_tree.insert(tr_pathbuf::from_parts(&[&recycle_bin, sv!("/alice_in_wonderland_librivox")]).sv().to_vec());
 //|     expected_tree.emplace(tr_pathbuf{ recycle_bin, "/alice_in_wonderland_librivox/history"sv });
-    expected_tree.insert(tr_pathbuf::new__2((&recycle_bin, sv!("/alice_in_wonderland_librivox/history"))).sv().to_vec());
+    expected_tree.insert(tr_pathbuf::from_parts(&[&recycle_bin, sv!("/alice_in_wonderland_librivox/history")]).sv().to_vec());
 //|     expected_tree.emplace(tr_pathbuf{ recycle_bin, "/alice_in_wonderland_librivox/history/files"sv });
-    expected_tree.insert(tr_pathbuf::new__2((&recycle_bin, sv!("/alice_in_wonderland_librivox/history/files"))).sv().to_vec());
+    expected_tree.insert(tr_pathbuf::from_parts(&[&recycle_bin, sv!("/alice_in_wonderland_librivox/history/files")]).sv().to_vec());
 //|     EXPECT_EQ(expected_tree, getSubtreeContents(parent));
     EXPECT_EQ!(expected_tree, RemoveTest::getSubtreeContents(&parent));
 //| }

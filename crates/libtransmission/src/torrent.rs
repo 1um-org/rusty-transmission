@@ -3844,7 +3844,7 @@ let tor_ref: &tr_torrent = unsafe { &*tor };
 let now = tr_time();
 //|
 //|     auto torrent_dir = tr_pathbuf{ tor->current_dir() };
-let mut torrent_dir = tr_pathbuf::new__2((tor_ref.current_dir().sv(),));
+let mut torrent_dir = tr_pathbuf::from_parts(&[tor_ref.current_dir().sv()]);
 //|     tr_sys_path_native_separators(std::data(torrent_dir));
 tr_sys_path_native_separators(torrent_dir.data() as *mut c_char);
 //|
@@ -6034,7 +6034,7 @@ let mut ret = tr_torrent_view::new();
 ret.name = tor.name_c_.as_ptr() as *const c_char;
 //|     ret.hash_string = tor->info_hash_string().c_str();
 // tr_sha1_string is a tr_strbuf that keeps its NUL (tr_strbuf.rs:627): no copy is needed (torrent.352 CORRECTION).
-ret.hash_string = tor.info_hash_string().c_str() as *const c_char;
+ret.hash_string = tor.info_hash_string().c_str().as_ptr();
 //|     ret.comment = tor->comment().c_str();
 // [deviation: torrent.352] NUL-terminated copy comment_c_ (D-106(b)).
 ret.comment = tor.comment_c_.as_ptr();
@@ -6348,9 +6348,9 @@ let oldpath = found.filename();
 //|         tr_pathbuf{ found->base(), '/', file_subpath(file), tr_torrent_files::PartialFileSuffix } :
 //|         tr_pathbuf{ found->base(), '/', file_subpath(file) };
 let newpath = if needs_suffix {
-    tr_pathbuf::new__2((found.base(), b'/', self.file_subpath(file), tr_torrent_files::PartialFileSuffix))
+    tr_pathbuf::from_parts(&[found.base(), b"/", self.file_subpath(file), tr_torrent_files::PartialFileSuffix])
 } else {
-    tr_pathbuf::new__2((found.base(), b'/', self.file_subpath(file)))
+    tr_pathbuf::from_parts(&[found.base(), b"/", self.file_subpath(file)])
 };
 //|
 //|     if (tr_sys_path_is_same(oldpath, newpath))
@@ -6685,11 +6685,11 @@ impl tr_torrent {
 //|         auto const& subpath = file_subpath(file_index);
             let subpath = self.file_subpath(file_index);
 //|         filename.assign(base, '/', subpath);
-            filename.assign((&base.sv().to_vec(), &b'/', subpath));
+            filename.assign(&[&base.sv().to_vec(), b"/", subpath]);
 //|
 //|         // create subfolders, if any
 //|         auto dir = tr_pathbuf{ filename.sv() };
-            let mut dir = tr_pathbuf::new__2((&filename.sv().to_vec(),));
+            let mut dir = tr_pathbuf::from_parts(&[&filename.sv().to_vec()]);
 //|         dir.popdir();
             dir.popdir();
 //|         tr_sys_dir_create(dir, TR_SYS_DIR_CREATE_PARENTS, 0777);
@@ -6705,7 +6705,7 @@ impl tr_torrent {
             // create the file
             // [deviation: torrent.405]
             let fd = crate::file_posix::tr_sys_file_open(
-                filename.c_str().cast(),
+                filename.c_str().as_ptr(),
                 (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32) | (TR_SYS_FILE_SEQUENTIAL.0 as i32),
                 0o666,
                 if dir_ok { Some(&mut error) } else { None },
@@ -7689,10 +7689,10 @@ return false;
 //|
 //|     auto const newpath = tr_strv_contains(oldpath, '/') ? tr_pathbuf{ tr_sys_path_dirname(oldpath), '/', newname } :
 //|                                                           tr_pathbuf{ newname };
-let newpath = if tr_strv_contains(oldpath, b'/') { tr_pathbuf::new__2((tr_sys_path_dirname(oldpath), &b'/', newname)) } else { tr_pathbuf::new__2((newname,)) };
+let newpath = if tr_strv_contains(oldpath, b'/') { tr_pathbuf::from_parts(&[tr_sys_path_dirname(oldpath), b"/", newname]) } else { tr_pathbuf::from_parts(&[newname]) };
 //|
 //|     if (newpath == oldpath)
-if newpath.operator_eq(&oldpath) {
+if newpath.sv() == oldpath {
 //|     {
 //|         return true;
 return true;
@@ -7700,7 +7700,7 @@ return true;
 }
 //|
 //|     auto const newpath_as_dir = tr_pathbuf{ newpath, '/' };
-let newpath_as_dir = tr_pathbuf::new__2((newpath.sv(), &b'/'));
+let newpath_as_dir = tr_pathbuf::from_parts(&[newpath.sv(), b"/"]);
 //|     auto const n_files = tor->file_count();
 // SAFETY: tor is a live torrent for the whole call
 let tor: &tr_torrent = unsafe { &*tor };
@@ -7712,7 +7712,7 @@ for i in 0..(n_files as tr_file_index_t) {
 //|         auto const& name = tor->file_subpath(i);
 let name = tor.file_subpath(i);
 //|         if (newpath == name || tr_strv_starts_with(name, newpath_as_dir))
-if newpath.operator_eq(name) || tr_strv_starts_with__2(name, newpath_as_dir.sv()) {
+if newpath.sv() == &name[..] || tr_strv_starts_with__2(name, newpath_as_dir.sv()) {
 //|         {
 //|             return false;
 return false;
@@ -7732,7 +7732,7 @@ pub fn renameFindAffectedFiles(tor: &tr_torrent, oldpath: &[u8]) -> Vec<tr_file_
 //|     auto indices = std::vector<tr_file_index_t>{};
 let mut indices: Vec<tr_file_index_t> = Vec::new();
 //|     auto const oldpath_as_dir = tr_pathbuf{ oldpath, '/' };
-let oldpath_as_dir = tr_pathbuf::new__2((oldpath, &b'/'));
+let oldpath_as_dir = tr_pathbuf::from_parts(&[oldpath, b"/"]);
 //|     auto const n_files = tor->file_count();
 // SAFETY: tor is a live torrent for the whole call
 let tor: &tr_torrent = unsafe { &*tor };
@@ -7770,13 +7770,13 @@ let tor: &tr_torrent = unsafe { &*tor };
 let base = if tor.is_done() || tor.incomplete_dir().empty() { tor.download_dir() } else { tor.incomplete_dir() };
 //|
 //|     auto src = tr_pathbuf{ base, '/', oldpath };
-let mut src = tr_pathbuf::new__2((base.sv(), &b'/', oldpath));
+let mut src = tr_pathbuf::from_parts(&[base.sv(), b"/", oldpath]);
 //|
 //|     if (!tr_sys_path_exists(src)) /* check for it as a partial */
 if !tr_sys_path_exists__2(&src, None) { /* check for it as a partial */
 //|     {
 //|         src += tr_torrent_files::PartialFileSuffix;
-src.operator_add_assign(tr_torrent_files::PartialFileSuffix);
+src.append(tr_torrent_files::PartialFileSuffix);
 //|     }
 }
 //|
@@ -7788,7 +7788,7 @@ let parent = tr_sys_path_dirname(src.sv());
 //|         auto const tgt = tr_strv_ends_with(src, tr_torrent_files::PartialFileSuffix) ?
 //|             tr_pathbuf{ parent, '/', newname, tr_torrent_files::PartialFileSuffix } :
 //|             tr_pathbuf{ parent, '/', newname };
-let tgt = if tr_strv_ends_with(src.sv(), tr_torrent_files::PartialFileSuffix) { tr_pathbuf::new__2((parent, &b'/', newname, tr_torrent_files::PartialFileSuffix)) } else { tr_pathbuf::new__2((parent, &b'/', newname)) };
+let tgt = if tr_strv_ends_with(src.sv(), tr_torrent_files::PartialFileSuffix) { tr_pathbuf::from_parts(&[parent, b"/", newname, tr_torrent_files::PartialFileSuffix]) } else { tr_pathbuf::from_parts(&[parent, b"/", newname]) };
 //|
 //|         auto tmp = errno;
 let mut tmp = errno();
@@ -7989,12 +7989,12 @@ tor.mark_changed();
 //|     {
 if let Some(cb) = callback.as_mut() {
 //|         auto const szold = tr_pathbuf{ oldpath };
-let szold = tr_pathbuf::new__2((oldpath,));
+let szold = tr_pathbuf::from_parts(&[oldpath]);
 //|         auto const sznew = tr_pathbuf{ newname };
-let sznew = tr_pathbuf::new__2((newname,));
+let sznew = tr_pathbuf::from_parts(&[newname]);
 //|         callback(this, szold.c_str(), sznew.c_str(), error, callback_user_data);
 // szold and sznew are tr_pathbuf (tr_strbuf, which keeps its NUL: tr_strbuf.rs:627), so their c_str is NUL-terminated (torrent.501 withdrawn).
-cb(this, szold.c_str() as *const c_char, sznew.c_str() as *const c_char, error);
+cb(this, szold.c_str().as_ptr(), sznew.c_str().as_ptr(), error);
 //|     }
 }
 //| }

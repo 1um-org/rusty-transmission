@@ -284,7 +284,7 @@ impl tr_stats {
 //|
 //|     if (auto file = tr_pathbuf{ config_dir, "/stats.json"sv }; tr_sys_path_exists(file))
 //|     {
-        { let mut file = tr_pathbuf::new__2((config_dir, sv!("/stats.json"))); if tr_sys_path_exists__2(&file, None) {
+        { let mut file = tr_pathbuf::from_parts(&[config_dir, sv!("/stats.json")]); if tr_sys_path_exists__2(&file, None) {
 //|         var = tr_variant_serde::json().parse_file(file);
             let mut serde = tr_variant_serde::json();
             var = serde.parse_file(file.sv());
@@ -294,7 +294,7 @@ impl tr_stats {
         } else {
 //|     else if (auto oldfile = tr_pathbuf{ config_dir, "/stats.benc"sv }; tr_sys_path_exists(oldfile))
 //|     {
-            let mut oldfile = tr_pathbuf::new__2((config_dir, sv!("/stats.benc"))); if tr_sys_path_exists__2(&oldfile, None) {
+            let mut oldfile = tr_pathbuf::from_parts(&[config_dir, sv!("/stats.benc")]); if tr_sys_path_exists__2(&oldfile, None) {
 //|         var = tr_variant_serde::benc().parse_file(oldfile);
                 let mut serde = tr_variant_serde::benc();
                 var = serde.parse_file(oldfile.sv());
@@ -339,7 +339,7 @@ impl tr_stats {
 //|     api_compat::convert_outgoing_data(var);
         convert_outgoing_data(&mut var);
 //|     tr_variant_serde::json().to_file(var, tr_pathbuf{ config_dir_, "/stats.json"sv });
-        tr_variant_serde::json().to_file(&var, tr_pathbuf::new__2((&self.config_dir_, sv!("/stats.json"))).sv());
+        tr_variant_serde::json().to_file(&var, tr_pathbuf::from_parts(&[&self.config_dir_, sv!("/stats.json")]).sv());
 //| }
     }
 }

@@ -50,7 +50,7 @@ impl tr_lock_file__Status {
 impl tr_lock_file {
     pub fn new(filename: &[u8]) -> Self {
         let mut this = Self {
-            filename_: tr_pathbuf::new__2((&filename,)),
+            filename_: tr_pathbuf::from_parts(&[&filename]),
             handle_: TR_BAD_SYS_FILE,
             status_: tr_lock_file__Status::Unavailable,
         };
@@ -151,7 +151,7 @@ impl tr_lock_file {
         }
 //|
 //|     auto const handle = tr_sys_file_open(filename_, TR_SYS_FILE_READ | TR_SYS_FILE_WRITE | TR_SYS_FILE_CREATE, 0600);
-        let handle = tr_sys_file_open(self.filename_.operator_auto() as *const c_char, ((TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32)), 0o600, None);
+        let handle = tr_sys_file_open(self.filename_.c_str().as_ptr(), ((TR_SYS_FILE_READ.0 as i32) | (TR_SYS_FILE_WRITE.0 as i32) | (TR_SYS_FILE_CREATE.0 as i32)), 0o600, None);
 //|     if (handle == TR_BAD_SYS_FILE)
 //|     {
         if handle == TR_BAD_SYS_FILE {

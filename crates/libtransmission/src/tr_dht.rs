@@ -545,7 +545,7 @@ impl tr_dht_impl {
         // SAFETY: the closure is only called while this_ptr's object is alive (its timers are dropped with it), as upstream's [this] capture assumes
         let tick = move |f: fn(&mut tr_dht_impl)| -> Box<dyn FnMut()> { Box::new(move || unsafe { f(&mut *this_ptr) }) };
         // [deviation: tr_dht.010]
-        (*this_ptr).state_filename_ = tr_pathbuf::new__2((&(*(*this_ptr).mediator_).config_dir(), &b"/dht.dat")).sv().to_vec();
+        (*this_ptr).state_filename_ = tr_pathbuf::from_parts(&[&(*(*this_ptr).mediator_).config_dir(), b"/dht.dat"]).sv().to_vec();
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
         (*this_ptr).announce_timer_ = (*(*this_ptr).mediator_).timer_maker().create__2(tick(tr_dht_impl::on_announce_timer));
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes
@@ -563,7 +563,7 @@ impl tr_dht_impl {
         (*this_ptr).init_state(&state_filename);
 //|
 //|         get_nodes_from_bootstrap_file(tr_pathbuf{ mediator_.config_dir(), "/dht.bootstrap"sv }, bootstrap_queue_);
-        Self::get_nodes_from_bootstrap_file(tr_pathbuf::new__2((&(*(*this_ptr).mediator_).config_dir(), &b"/dht.bootstrap")).sv(), &mut (*this_ptr).bootstrap_queue_);
+        Self::get_nodes_from_bootstrap_file(tr_pathbuf::from_parts(&[&(*(*this_ptr).mediator_).config_dir(), b"/dht.bootstrap"]).sv(), &mut (*this_ptr).bootstrap_queue_);
 //|         get_nodes_from_name("dht.transmissionbt.com", tr_port::from_host(6881), bootstrap_queue_);
         Self::get_nodes_from_name(c"dht.transmissionbt.com".as_ptr(), tr_port::from_host(6881), &mut (*this_ptr).bootstrap_queue_);
 //|         bootstrap_timer_->start_single_shot(100ms);
