@@ -244,10 +244,18 @@ TEST_F!(
         let _turn = B106_TURN.lock().unwrap_or_else(|e| e.into_inner());
         b106_start(sp, "");
         assert!(SessionLoops::set_closed_for_test(sp, true));
+        // reopens the entry even if b106_add panics (TearDown's post_final would be refused otherwise)
+        struct Reopen(usize);
+        impl Drop for Reopen {
+            fn drop(&mut self) {
+                SessionLoops::set_closed_for_test(self.0, false);
+            }
+        }
+        let reopen = Reopen(sp);
         let t0 = Instant::now();
         let tor = b106_add(sp, 40);
         let took = t0.elapsed();
-        assert!(SessionLoops::set_closed_for_test(sp, false));
+        drop(reopen);
         let seen = b106_stop();
         assert!(tor.is_null(), "a refused post added the torrent");
         assert!(
@@ -283,22 +291,44 @@ TEST_F!(SessionTest, bug106_dropped_unrun_returns_null, |this| {
         .recv_timeout(LONG)
         .expect("the loop was not parked");
     b106_start(sp, "");
-    let adder = std::thread::spawn(move || b106_add(sp, 50) as usize);
+    // work already queued behind the parked closure (init's), so that "the add is the one more" can be pinned
+    let queued_before = SessionLoops::queued_for_test(sp);
+    let (res_tx, res_rx) = mpsc::channel::<usize>();
+    let adder = std::thread::spawn(move || {
+        let _ = res_tx.send(b106_add(sp, 50) as usize);
+    });
     let t0 = Instant::now();
-    while SessionLoops::queued_for_test(sp) == 0
-        && !adder.is_finished()
+    while SessionLoops::queued_for_test(sp) <= queued_before
+        && res_rx.try_recv().is_err()
         && t0.elapsed() < Duration::from_secs(10)
     {
         std::thread::sleep(Duration::from_millis(5));
     }
+    // the adder must still be waiting here (blocked on the add's closure), and the add's closure is the one queued more
+    let still_waiting = !adder.is_finished();
+    let queued_now = SessionLoops::queued_for_test(sp);
     let dropped = SessionLoops::drop_queued_for_test(sp);
     let _ = park_tx.send(());
-    let tor = adder.join().expect("the adder thread panicked");
+    // bounded wait for the adder: a regression that hangs on a dropped closure fails here instead of blocking a join
+    let result = res_rx.recv_timeout(LONG);
+    if result.is_ok() {
+        adder.join().expect("the adder thread panicked");
+    }
     let seen = b106_stop();
     assert!(
-        dropped >= 1,
-        "the add was not queued for the session thread"
+        still_waiting,
+        "the adder had already finished before its closure was dropped"
     );
+    assert_eq!(
+        queued_now,
+        queued_before + 1,
+        "the add did not queue exactly one closure for the session thread"
+    );
+    assert_eq!(
+        dropped, queued_now,
+        "the drained closures were not the queued ones (dropped {dropped}, queued {queued_now})"
+    );
+    let tor = result.expect("the adder did not return after its closure was dropped (hang)");
     assert_eq!(
         tor, 0,
         "a closure dropped unrun did not end the wait with null"
