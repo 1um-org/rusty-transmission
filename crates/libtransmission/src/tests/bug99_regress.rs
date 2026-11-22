@@ -36,6 +36,14 @@ impl tr_ip_cache__Mediator for Redirect {
         o.done_func = Some(tr_web__FetchOptions::send_done(
             move |r: &tr_web__FetchResponse| {
                 *probe.done_thread.lock().unwrap() = Some(std::thread::current().id());
+                // wait (bounded) until the cache is dropped, then a short grace so the closer finishes its implicit weak
+                // release: on the base the closer thread then always drops its Rc first, so the failure is deterministic
+                let t0 = Instant::now();
+                while !probe.dropped.load(Ordering::SeqCst) && t0.elapsed() < Duration::from_secs(5)
+                {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                std::thread::sleep(Duration::from_millis(50));
                 probe
                     .cache_gone_at_done
                     .store(probe.dropped.load(Ordering::SeqCst), Ordering::SeqCst);
@@ -63,7 +71,9 @@ TEST_F!(
     SessionTest,
     bug99_deadline_close_drops_ip_cache_on_session_thread,
     |this| {
-        // a server that accepts (backlog) and never answers: the IP query stays in flight
+        // a server that accepts and never answers: the IP query stays in flight. The fixture's SessionTest init may also
+        // fetch the real IP services when the container has a route; that is the fixture's, not this test's, concern
+        // (the init cache is replaced below and its in-flight query is harmless: its Weak is dead).
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -101,13 +111,19 @@ TEST_F!(
             .expect("session thread did not run the closure");
         // the query is in flight once the silent server has accepted it
         let t0 = Instant::now();
-        while listener.accept().is_err() {
-            assert!(
-                t0.elapsed() < Duration::from_secs(10),
-                "the IP query never connected"
-            );
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        // the accepted stream is kept open until after the close, so the exit is the deadline exit (no EOF for curl)
+        let _conn = loop {
+            match listener.accept() {
+                Ok(c) => break c,
+                Err(_) => {
+                    assert!(
+                        t0.elapsed() < Duration::from_secs(10),
+                        "the IP query never connected"
+                    );
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        };
 
         let t0 = Instant::now();
         // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
