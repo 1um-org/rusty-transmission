@@ -427,11 +427,25 @@ impl<T> PState<T> {
 }
 type Shared<T> = sync::Arc<(sync::Mutex<PState<T>>, sync::Condvar)>;
 
-/// `std::promise<T>`.
+/// `std::promise<T>`. BUG-108 [deviation: shim.conc.002]: every byte of the promise is in one `UnsafeCell`, so the
+/// `&Promise` that `set_value` receives carries no protector (rust-lang/rust#55005): a waiter may free its promise as
+/// soon as the value is published, while `set_value` has not yet returned (C++ allows the same for a member function
+/// that touches nothing after that point).
 pub struct Promise<T> {
+    cell: std::cell::UnsafeCell<PromiseCell<T>>,
+}
+
+struct PromiseCell<T> {
     sh: Shared<T>,
     future_taken: bool,
 }
+
+// SAFETY: the cell is written only through `&mut Promise` (get_future, drop) and read through `&Promise` only by
+// set_value's clone of the Arc, so shared `&Promise`s on several threads never race a write; the shared state is
+// Send + Sync for T: Send, the bound the auto impl had before BUG-108
+unsafe impl<T: Send> Sync for Promise<T> {}
+// keeps the auto trait the promise had before BUG-108 (the UnsafeCell would remove it); poisoning is ignored throughout
+impl<T> std::panic::RefUnwindSafe for Promise<T> {}
 
 /// `std::future<T>`.
 pub struct Future<T> {
@@ -447,31 +461,40 @@ impl<T> Default for Promise<T> {
 impl<T> Promise<T> {
     pub fn new() -> Self {
         Promise {
-            sh: sync::Arc::new((sync::Mutex::new(PState::Pending), sync::Condvar::new())),
-            future_taken: false,
+            cell: std::cell::UnsafeCell::new(PromiseCell {
+                sh: sync::Arc::new((sync::Mutex::new(PState::Pending), sync::Condvar::new())),
+                future_taken: false,
+            }),
         }
     }
     pub fn get_future(&mut self) -> Future<T> {
-        assert!(!self.future_taken, "future already retrieved");
-        self.future_taken = true;
-        Future {
-            sh: self.sh.clone(),
-        }
+        let c = self.cell.get_mut();
+        assert!(!c.future_taken, "future already retrieved");
+        c.future_taken = true;
+        Future { sh: c.sh.clone() }
     }
-    pub fn set_value(&mut self, v: T) {
-        let mut st = unpoison(self.sh.0.lock());
+    /// Sets the value and wakes the waiters. The promise is read only before the value is published (the clone below):
+    /// from the unlock on, a waiter may already have freed it (BUG-108), so the rest runs on this call's own count of
+    /// the shared state, which keeps the mutex and condvar alive through the unlock and its wake.
+    pub fn set_value(&self, v: T) {
+        // SAFETY: a shared read of the cell; it is written only through `&mut Promise`, which cannot exist while this
+        // `&self` does
+        let sh = unsafe { &*self.cell.get() }.sh.clone();
+        let mut st = unpoison(sh.0.lock());
         assert!(!st.is_done(), "promise already satisfied");
         *st = PState::Ready(v);
-        self.sh.1.notify_all();
+        sh.1.notify_all();
+        drop(st);
     }
 }
 
 impl<T> Drop for Promise<T> {
     fn drop(&mut self) {
-        let mut st = unpoison(self.sh.0.lock());
+        let sh = &self.cell.get_mut().sh;
+        let mut st = unpoison(sh.0.lock());
         if !st.is_done() {
             *st = PState::Broken;
-            self.sh.1.notify_all();
+            sh.1.notify_all();
         }
     }
 }
