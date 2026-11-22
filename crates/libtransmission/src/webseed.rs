@@ -34,9 +34,9 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicPtr, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// The webseed's event sink. `ClientGotPieceData` arrives on the curl thread, under the session lock; every other event
-/// on the session thread. The peer pointer is the webseed object's address: a callback may touch only state the session
-/// lock protects on the curl thread, and must not dereference the peer for `ClientGotPieceData` (RW-19b S9, T6/T9).
+/// The webseed's event sink. Every event of a webseed is published on the session thread, `ClientGotPieceData` too
+/// (BUG-94: upstream publishes it on the curl thread). The peer pointer is the webseed object's address (RW-19b S9,
+/// T6/T9).
 pub type tr_peer_callback_webseed = tr_peer_callback_generic;
 
 impl tr_webseed {
@@ -223,7 +223,8 @@ struct SendBandwidth(Box<tr_bandwidth>);
 // SAFETY: see the type note; every access from here goes through the `Core::bandwidth` mutex
 unsafe impl Send for SendBandwidth {}
 
-/// What the curl thread shares with the session thread: the connection limiter and the ids of the live tasks. Only ever
+/// What the curl thread shares with the session thread: the ids of the live tasks, and the connection limiter (which
+/// the curl thread no longer touches since BUG-94: `got_data` runs on the session thread). Only ever
 /// locked for a short, self-contained step (no other lock and no callback while it is held).
 #[derive(Default)]
 struct Shared {
@@ -275,6 +276,18 @@ impl Core {
             callback(p as *mut (dyn tr_peer__virtual + 'static), event, self.callback_data as *mut c_void);
         }
     }
+
+    /// `tr_session::run_in_session_thread` for this webseed's session: inline on the session thread, queued from any
+    /// other. Callers: `run_steps`' `Block` step (session thread) and `on_data_received` (curl thread; BUG-94).
+    fn run_in_session_thread(&self, f: impl FnOnce() + Send + 'static) {
+        // the unit tests' `Core` (`rw10_slab_tests::test_core`) has no session: there the work runs inline
+        #[cfg(test)]
+        if self.session == 0 {
+            return f();
+        }
+        // SAFETY: `self.session` is the session of this webseed's torrent, and it and its `session_thread_` are live for every call: `run_steps` runs on the session thread (from a done function, a queued closure or the idle timer, all of which run before the session thread is joined and the session freed); `on_data_received` runs on the curl thread, which is joined when the session's `web_` drops, before its `session_thread_` and before the session is freed (field order); the field is used through a place (session.052, as the done hand-off session.603); `f` is `Send + 'static`, owns its data (an `Arc<Core>` and plain values), and runs on the session thread or is dropped unrun after the join
+        unsafe { tr_session::run_in_session_thread(self.session as *mut tr_session, f, ()) };
+    }
 }
 
 fn run_steps(core: &Arc<Core>, steps: Steps) {
@@ -287,18 +300,12 @@ fn run_steps(core: &Arc<Core>, steps: Steps) {
             }
             Step::Block { block, data } => {
                 let core2 = core.clone();
-                // SAFETY: the session outlives the tasks that run on its thread, as upstream; the closure owns its data and finds the webseed through `Core`
-                unsafe {
-                    tr_session::run_in_session_thread(
-                        core.session as *mut tr_session,
-                        move || {
-                            if let Some(steps) = core2.with_peer(|ws| ws.on_block(block, data)) {
-                                run_steps(&core2, steps);
-                            }
-                        },
-                        (),
-                    )
-                };
+                // the closure owns its data and finds the webseed through `Core`
+                core.run_in_session_thread(move || {
+                    if let Some(steps) = core2.with_peer(|ws| ws.on_block(block, data)) {
+                        run_steps(&core2, steps);
+                    }
+                });
             }
             Step::CacheWrite { block, data } => {
                 let _ = tr_session::cache_write_block(core.session as *mut tr_session, core.tor_id, block, Some(Box::new(data)));
@@ -347,11 +354,11 @@ impl<T> RootCell<T> {
         self.0.get()
     }
     pub(crate) fn get(&self) -> &T {
-        // SAFETY: references to the object come only from: `get`/`get_mut` (borrowck keeps them apart); the address `Core` keeps (`as_ptr`), turned into a `&mut` by `Core::with_peer` and by the swarm's GotBlock arm reached from `Core::publish` (peer_mgr.rs blocks_sent_to_client/blame writes), and into a `&` by the `has_piece` closure of `tr_peerMgrGetNextRequests_raw` (from `on_idle`), each statement-scoped on the session thread and none while a `get`/`get_mut` borrow is live; and `Drop`, which `Rc` runs only when the one handle is dropped, so no borrow from it is live. The forwards below hand `get`'s borrow to their callers (`base`, `has`), which use it within one expression (peer_mgr.rs add_strike, maybe_add_strike, the mediator's has_piece fold, count_active_webseeds, tr_peerMgrWebseed); the curl thread's GotPieceData publish never dereferences the address
+        // SAFETY: references to the object come only from: `get`/`get_mut` (borrowck keeps them apart); the address `Core` keeps (`as_ptr`), turned into a `&mut` by `Core::with_peer` and by the swarm's GotBlock arm reached from `Core::publish` (peer_mgr.rs blocks_sent_to_client/blame writes), and into a `&` by the `has_piece` closure of `tr_peerMgrGetNextRequests_raw` (from `on_idle`), each statement-scoped on the session thread and none while a `get`/`get_mut` borrow is live; and `Drop`, which `Rc` runs only when the one handle is dropped, so no borrow from it is live. The forwards below hand `get`'s borrow to their callers (`base`, `has`), which use it within one expression (peer_mgr.rs add_strike, maybe_add_strike, the mediator's has_piece fold, count_active_webseeds, tr_peerMgrWebseed)
         unsafe { &*self.0.get() }
     }
     pub(crate) fn get_mut(&mut self) -> &mut T {
-        // SAFETY: as `get`, with `&mut self`: no `get` borrow is live; the address paths (`Core::with_peer`, the GotBlock arm via `Core::publish`, the `has_piece` read from `on_idle`) are statement-scoped on the session thread and none runs while this borrow (handed to the caller by `base_mut`, used within one expression in peer_mgr.rs add_strike/maybe_add_strike) is live; the curl thread's GotPieceData publish never dereferences the address
+        // SAFETY: as `get`, with `&mut self`: no `get` borrow is live; the address paths (`Core::with_peer`, the GotBlock arm via `Core::publish`, the `has_piece` read from `on_idle`) are statement-scoped on the session thread and none runs while this borrow (handed to the caller by `base_mut`, used within one expression in peer_mgr.rs add_strike/maybe_add_strike) is live
         unsafe { &mut *self.0.get() }
     }
 }
@@ -612,7 +619,8 @@ impl Drop for tr_webseed_impl {
     fn drop(&mut self) {
         // [deviation: webseed.013]
         // BUG-72: under the session lock, like the curl thread's data callback (`on_data_received`), so a callback that
-        // passed the liveness check finishes its publish before the address is cleared and the object freed
+        // passed the liveness check finishes its bandwidth booking and hand-off before the address is cleared, the
+        // bandwidth node taken and the object freed (since BUG-94 the callback publishes nothing on the curl thread)
         let _lock = RecursiveRawGuard::new(self.core.session_mutex.clone());
         self.stop();
         self.core.peer.store(std::ptr::null_mut(), Ordering::Release);
@@ -635,9 +643,15 @@ fn on_partial_data_fetched(core: &Arc<Core>, key: TaskKey, response: &tr_web__Fe
     }
 }
 
-/// Data callback of the curl thread, under the session lock. It never forms a reference to the webseed object: the
-/// task's liveness, the bandwidth node and the limiter live in `Core` behind their own mutexes, and the event goes out
-/// through the stored address as before.
+/// Data callback of the curl thread, under the session lock. It forms no reference to the webseed object, the torrent or
+/// the session's counters (the hand-off uses only the session's `session_thread_` field, through a place, as the web
+/// mediator's done hand-off does): the task's liveness and the bandwidth node live in `Core` behind their own mutexes,
+/// and the piece-data event (which the swarm turns into torrent and session counters) and `got_data` run on the session
+/// thread, in upstream's order and ahead of the task's done function, which the web mediator queues after the data
+/// (BUG-94). Lock
+/// order: the session lock, then the work-queue mutex and libevent's base lock in `event_active`; libevent runs
+/// callbacks with the base lock released, so no session-thread path holds it and then takes the session lock. Cost: one
+/// boxed queue item and one loop wake-up per write callback (upstream: none).
 fn on_data_received(core: &Arc<Core>, key: TaskKey, n_bytes: usize) {
     if n_bytes == 0 {
         return;
@@ -654,8 +668,13 @@ fn on_data_received(core: &Arc<Core>, key: TaskKey, n_bytes: usize) {
         b.notify_bandwidth_consumed(TR_DOWN, n_bytes, false, now);
         b.notify_bandwidth_consumed(TR_DOWN, n_bytes, true, now);
     });
-    core.publish(&tr_peer_event::GotPieceData(n_bytes as u32));
-    core.limiter(|l| l.got_data());
+    // [deviation: webseed.015]
+    // [upstream-bug: UB-peer_mgr-001] upstream publishes the event and calls `got_data` here, on the curl thread
+    // (webseed.cc:250-257, :415-416); the swarm's handler then writes torrent and session counters that the session
+    // thread uses without the session lock. Here both run on the session thread; the event is built there, so the
+    // closure owns only an `Arc<Core>` and a byte count.
+    let core2 = core.clone();
+    core.run_in_session_thread(move || run_steps(&core2, vec![Step::Publish(tr_peer_event::GotPieceData(n_bytes as u32)), Step::GotData]));
 }
 
 fn makeUrl(base_url: &[u8], name: &[u8], out: &mut tr_urlbuf) {
