@@ -4,7 +4,7 @@
 # Env: GR_OUT (output dir), GR_WORKERS (default 4), GR_ITERS (default 75), GR_TIMEOUT (seconds per binary run, default 600).
 set -u
 OUT=${GR_OUT:-/tmp/gr-out}; W=${GR_WORKERS:-4}; N=${GR_ITERS:-75}; TMO=${GR_TIMEOUT:-600}
-mkdir -p "$OUT"; : > "$OUT/runs.log"; : > "$OUT/failed-tests.txt"; : > "$OUT/passed-tests.txt"
+mkdir -p "$OUT"; : > "$OUT/k.txt"; : > "$OUT/runs.log"; : > "$OUT/failed-tests.txt"; : > "$OUT/passed-tests.txt"
 resolve() { # crate -> lib test executable
   cargo test -p "$1" --lib --no-run --message-format=json 2>/dev/null | grep '"reason":"compiler-artifact"' \
     | grep '"profile":{[^}]*"test":true' | grep '"kind":\["lib"' | grep -E "/crates/$1/Cargo.toml" \
@@ -20,6 +20,7 @@ worker() {
     ( cd /w/crates/libtransmission && timeout "$TMO" "$LIB" rw31f > "$tmp.lib" 2>&1 ); local rl=$?
     ( cd /w/crates/daemon && timeout "$TMO" "$DMN" rw31f > "$tmp.dmn" 2>&1 ); local rd=$?
     cat "$tmp.lib" "$tmp.dmn" > "$tmp"
+    grep -h '^rw31f k=' "$tmp" | sed "s/^/$id /" >> "$OUT/k.txt"   # C108-R2: k and overshoot of every run
     rc="lib=$rl,daemon=$rd"
     passed=$(grep -h 'test result' "$tmp" | sed -n 's/.* \([0-9][0-9]*\) passed.*/\1/p' | tr '\n' '+' | sed 's/+$//')
     failed=$(grep -h '^test .* \.\.\. FAILED' "$tmp" | sed 's/^test \(.*\) \.\.\. FAILED/\1/' | sort -u)
