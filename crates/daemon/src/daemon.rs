@@ -330,7 +330,7 @@ fn onFileAdded(session: SessionRef, dirname: &[u8], basename: &[u8]) -> Watchdir
     if !is_torrent && !is_magnet {
         return Watchdir__Action::Done;
     }
-    let filename = tr_pathbuf::from_parts(&[&dirname, b"/", &basename]);
+    let filename = tr_pathbuf::from_parts(&[dirname, b"/", basename]);
     let mut ctor = tr_ctorNew(session.as_ref());
     let mut retry = false;
     if is_torrent {
@@ -475,8 +475,7 @@ fn raw_speed_on_session_thread(session: SessionRef, dir: tr_direction) -> f64 {
 }
 
 fn set_preferred_transports(settings: &mut tr_variant__Map, mut comma_delimited_protocols: &[u8]) {
-    let mut preferred_protocols = tr_variant__Vector::new();
-    preferred_protocols.reserve(2);
+    let mut preferred_protocols = tr_variant__Vector::with_capacity(2);
     let mut protocol: &[u8] = b"";
     while tr_strv_sep__4(&mut comma_delimited_protocols, &mut protocol, b',') {
         preferred_protocols.push(tr_variant::new__2(protocol));
