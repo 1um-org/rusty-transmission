@@ -19,19 +19,23 @@ use std::time::Duration;
 /// Ports handed out by `free_port` and `held_port` in this process.
 static HANDED_OUT: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
 
+/// Probes kept for the rest of the test process by `free_port` ([HK-35], w19 case).
+static HELD: std::sync::Mutex<Vec<socket2::Socket>> = std::sync::Mutex::new(Vec::new());
+
 /// A loopback port no other rw31d test was given (the OS may hand out a just-dropped port again; see rpc_test.rs RW-23).
+/// [HK-35] On Linux the probe is a bound, never-listening SO_REUSEADDR socket on 0.0.0.0 that stays in `HELD` until the
+/// process exits, so no other process can get the port from bind(0) or an outgoing connect, while a test's own
+/// SO_REUSEADDR bind (std `TcpListener` sets it on Unix) and the server's bind+listen still succeed (w19: its blocker is
+/// released and the server retries; without the hold a foreign listener could take the port in between). Holding for
+/// the process lifetime is fine: a test process uses a few dozen ports. On macOS the probe is dropped at once.
 pub(crate) fn free_port() -> u16 {
-    loop {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
-        let mut seen = HANDED_OUT
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !seen.contains(&port) {
-            seen.push(port);
-            return port;
-        }
+    let (port, hold) = held_port();
+    if let Some(s) = hold {
+        HELD.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(s);
     }
+    port
 }
 
 /// [HK-35] A port plus, on Linux, a socket that keeps it reserved. The RPC server and the peer listener bind with
