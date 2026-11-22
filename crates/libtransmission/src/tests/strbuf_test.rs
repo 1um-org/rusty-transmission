@@ -381,14 +381,14 @@ TEST_F!(StrbufTest, movedFromStaysNulTerminated, |this| {
     let dst = tr_pathbuf::new_move(&mut src);
     EXPECT_EQ!(&b"abc"[..], dst.sv());
     EXPECT_EQ!(0usize, src.size());
-    EXPECT_EQ!(0u8, src.c_str().to_bytes_with_nul()[0]);
+    EXPECT_EQ!(0u8, src.at__2(src.size()));
 
     let mut a = tr_pathbuf::from_parts(&[&b"xyz"[..]]);
     let mut b = tr_pathbuf::new();
     b.operator_move_assign(&mut a);
     EXPECT_EQ!(&b"xyz"[..], b.sv());
     EXPECT_EQ!(0usize, a.size());
-    EXPECT_EQ!(0u8, a.c_str().to_bytes_with_nul()[0]);
+    EXPECT_EQ!(0u8, a.at__2(a.size()));
 });
 
 // ---- Rust-only section: RW-01 golden (written on the old API, d88ae31f; COORD 99, B99).

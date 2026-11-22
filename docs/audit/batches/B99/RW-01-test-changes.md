@@ -295,10 +295,10 @@ Reasons (worker 99-6 handover): line 2 `use std::ffi::c_char;` removed (unused a
 - strbuf_test.rs:368: `// not allocated, and the mutable accessors must not panic there; the const accessors read 0 as upstream does.` -> `// the mutable accessors must not panic there, and the const accessors read 0 as upstream does.`
 - strbuf_test.rs:370: `let mut src = tr_pathbuf::new__2((c"abc",));` -> `let mut src = tr_pathbuf::from_parts(&[c"abc".to_bytes()]);`
 - strbuf_test.rs:383: `let mut src = tr_pathbuf::new__2((&b"abc"[..],));` -> `let mut src = tr_pathbuf::from_parts(&[&b"abc"[..]]);`
-- strbuf_test.rs:387: `// SAFETY: c_str() of a strbuf points at its NUL-terminated storage.` -> `EXPECT_EQ!(0u8, src.c_str().to_bytes_with_nul()[0]);`
+- strbuf_test.rs:387: `// SAFETY: c_str() of a strbuf points at its NUL-terminated storage.` -> `EXPECT_EQ!(0u8, src.at__2(src.size()));` (reads the stored byte at size(); code review SF-1)
 - strbuf_test.rs:388: `EXPECT_EQ!(0u8, unsafe { *src.c_str() });` -> `(removed)`
 - strbuf_test.rs:390: `let mut a = tr_pathbuf::new__2((&b"xyz"[..],));` -> `let mut a = tr_pathbuf::from_parts(&[&b"xyz"[..]]);`
-- strbuf_test.rs:395: `// SAFETY: as above.` -> `EXPECT_EQ!(0u8, a.c_str().to_bytes_with_nul()[0]);`
+- strbuf_test.rs:395: `// SAFETY: as above.` -> `EXPECT_EQ!(0u8, a.at__2(a.size()));` (reads the stored byte at size(); code review SF-1)
 - strbuf_test.rs:396: `EXPECT_EQ!(0u8, unsafe { *a.c_str() });` -> `(removed)`
 - strbuf_test.rs:406: `pub type Sb<const N: usize> = tr_strbuf<u8, N>;` -> `pub type Sb<const N: usize> = tr_strbuf<N>;`
 - strbuf_test.rs:408: `Sb::new__2((a, b, c))` -> `Sb::from_parts(&[a, b, c])`
@@ -314,4 +314,5 @@ Reasons (worker 99-6 handover): line 2 `use std::ffi::c_char;` removed (unused a
 - strbuf_test.rs:443: `b.append__2(other)` -> `b.append(other)`
 - strbuf_test.rs:446: `b.sv().len()` -> `b.len()`
 - after :663: added 14 line(s) (new code)
-
+- shim/iter.rs:141 (`copy_into_tr_strbuf_grows_past_inline_capacity`): `let mut s: tr_strbuf<u8, 8> = tr_strbuf::new();` -> `let mut s: tr_strbuf<8> = tr_strbuf::new();` (Char parameter removed, DEV tr_strbuf.024; code review SF-2)
+- announcer_http.rs:1465 (`uns03_golden::url_of`): `url.append__2(b"stale text");` -> `url.append(b"stale text");` (append API shape, DEV tr_strbuf.024; code review SF-2)
