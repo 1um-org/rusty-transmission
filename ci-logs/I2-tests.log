@@ -1,0 +1,314 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.60s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 279 tests
+test announcer::uns03_golden::Uns03TrackerViewTest_host_and_port_sitename_log_name ... ok
+test announcer_common::rs07_golden::compare_failed_orders_by_reach ... ok
+test announcer_common::rs07_golden::defaults_are_zeroed ... ok
+test announcer_http::rs07_golden::scrape_response_rows_and_announce_response ... ok
+test announcer_http::rs07_golden::scrape_url_new_table ... ok
+test announcer_http::uns03_golden::Uns03AnnounceUrlTest_every_optional_part ... ok
+test announcer_udp::bug24_tests::bug24_dns_lookup_runs_on_the_resolver_not_the_mediator ... ok
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... ok
+test announcer_udp::bug43b_tests::bug43b_tracker_sendto_takes_a_slice ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_connect_error_text_comes_from_the_tracker ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_connect_timeout_fails_that_family_with_the_connection_failed_text ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_expired_requests_fail_in_order_and_leave_the_queue ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_wire_bytes_of_connect_announce_and_scrape_requests ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseFailureReason ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseNoPeers ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexCompact ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexList ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMulti ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithMissing ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithUnexpected ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts ... ok
+test tests::announcer_test::SessionTest_rw20_announce_done_error_events_and_rotation ... ok
+test tests::announcer_test::SessionTest_rw20_announce_done_event_order ... ok
+test tests::announcer_test::SessionTest_rw20_event_order_with_reentrant_callback ... ok
+test tests::announcer_test::SessionTest_rw20_scrape_done_fields_and_events ... ok
+test tests::announcer_test::SessionTest_rw20_stop_flush_at_shutdown ... ok
+test tests::announcer_test::SessionTest_rw20_tracker_view_fields_for_rpc ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::announcer_udp_test::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short ... ok
+test tests::announcer_udp_test::bug69_announcer_udp_fixture_holds_the_global_state_lock ... ok
+test tests::announcer_udp_test::rw21_dns_failure_message_format_is_pinned ... ok
+test tests::announcer_udp_test::rw21_dns_lookup_failure_logs_the_cxx_text_shape ... ok
+test tests::bug86_regress::Bug86Test_bug86_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_idle_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_idle_pulse_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_ratio_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_set_download_dir_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_set_metainfo_from_file_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86_torrent_new_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86b_torrent_set_completeness_callback_removes_torrent ... ok
+test tests::bug86_regress::Bug86Test_bug86b_torrent_set_duplicate_id_after_removal ... ok
+test tests::bug86_regress::Bug86Test_bug86c_queue_move_top_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_reannounce_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_remove_callback_removes_in_notify ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_remove_duplicate_id ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_remove_id_and_hash_alias ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_set_location_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_start_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_stop_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug86c_torrent_verify_duplicate_id_callback_removes ... ok
+test tests::bug86_regress::Bug86Test_bug92_queue_start_completeness_removes_no_callback ... ok
+test tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify ... ok
+test tests::dht_test::DhtTest_BUG43a_objectOwnsItsMediator ... ok
+test tests::dht_test::DhtTest_BUG43a_timersFireAfterOwnerMutCall ... ok
+test tests::dht_test::DhtTest_BUG43b_handleMessageTakesASlice ... ok
+test tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic ... ok
+test tests::dht_test::DhtTest_BUG96_callbackInsideSearch ... ok
+test tests::dht_test::DhtTest_announcesTorrents ... ok
+test tests::dht_test::DhtTest_callsPeriodicPeriodically ... ok
+test tests::dht_test::DhtTest_callsUninitOnDestruct ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateIfSwarmIsBad ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateToAConfigDirAnotherSessionHolds ... ok
+test tests::dht_test::DhtTest_initsWithCorrectSockets ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileOverflowingIdTimestamp ... ok
+test tests::dht_test::DhtTest_pingsAddedNodes ... ok
+test tests::dht_test::DhtTest_savesStateIfSwarmIsGood ... ok
+test tests::dht_test::DhtTest_skipsBadBootstrapPorts ... ok
+test tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough ... ok
+test tests::dht_test::DhtTest_usesBootstrapFile ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_0 ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_1 ... ok
+test tests::move_test::IncompleteDir_IncompleteDirTest_incompleteDir_2 ... ok
+test tests::move_test::MoveTest_setLocation ... ok
+test tests::remove_test::RemoveTest_LeavesNonJunkAlone ... ok
+test tests::remove_test::RemoveTest_LeavesSiblingsAlone ... ok
+test tests::remove_test::RemoveTest_PreservesDirectoryHierarchyIfPossible ... ok
+test tests::remove_test::RemoveTest_RemovesLeftoverJunk ... ok
+test tests::remove_test::RemoveTest_RemovesSingleFile ... ok
+test tests::remove_test::RemoveTest_RemovesSubtree ... ok
+test tests::rpc_test::RpcTest_BlocklistGzipBombRejected ... ok
+test tests::rpc_test::RpcTest_Bug19NoneCallbackDoesNotPanic ... ok
+test tests::rpc_test::RpcTest_Bug19SessionSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentAddNumericRange ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentIdIsNotNarrowed ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetKeepsFirstError ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TrackerAndFileIdsAreNotNarrowed ... ok
+test tests::rpc_test::RpcTest_EmptyRequest ... ok
+test tests::rpc_test::RpcTest_JsonRpcWrongVersion ... ok
+test tests::rpc_test::RpcTest_NotArrayOrObject ... ok
+test tests::rpc_test::RpcTest_NotificationAsync ... ok
+test tests::rpc_test::RpcTest_NotificationSync ... ok
+test tests::rpc_test::RpcTest_Rw23DisableStopsTheListenerAndEnableRestarts ... ok
+test tests::rpc_test::RpcTest_Rw23HttpHandshakeAndReply ... ok
+test tests::rpc_test::RpcTest_Rw23PortChangeRestartsTheListener ... ok
+test tests::rpc_test::RpcTest_Rw23SessionCloseWithRequestInFlight ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenBatch ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenSessionSetGet ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenTorrentSetGet ... ok
+test tests::rpc_test::RpcTest_batch ... ok
+test tests::rpc_test::RpcTest_idAsync ... ok
+test tests::rpc_test::RpcTest_idSync ... ok
+test tests::rpc_test::RpcTest_idWrongType ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::rpc_test::RpcTest_tagAsyncLegacy ... ok
+test tests::rpc_test::RpcTest_tagNoHandler ... ok
+test tests::rpc_test::RpcTest_tagNoHandlerLegacy ... ok
+test tests::rpc_test::RpcTest_tagSyncLegacy ... ok
+test tests::rpc_test::RpcTest_torrentGet ... ok
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceError ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceErrorLegacy ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_done_signal_before_reconnect_close ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_bandwidth_upkeep_per_torrent_in_list_order ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_per_torrent_interleave ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_rechoke_seed_limit_stop_before_choke ... ok
+test tests::rw15b_regress::rw15e_regress::SessionTest_rw15e_reconnect_close_before_new_connections ... ok
+test tests::rw18_regress::rw18_each_setting_force_false ... ok
+test tests::rw18_regress::rw18_init_and_force_true_take_every_step_in_order ... ok
+test tests::rw18_regress::rw19_add_torrent_swarm_keyed_by_new_id ... ok
+test tests::rw18_regress::rw19_blocklist_set_enabled_observer ... ok
+test tests::rw18_regress::rw19_miri_alt_load_mediator_reads_owner ... ok
+test tests::rw18_regress::rw19_miri_blocklists_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19_rpc_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... ok
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... ok
+test tests::rw18_regress::rw19_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_set_location_off_thread_stores_moving ... ok
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_stop_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19_verify_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_add_torrent_from_new_registers_root ... ok
+test tests::rw18_regress::rw19b_alt_setter_applies_schedule_inline ... ok
+test tests::rw18_regress::rw19b_alt_use_alt_speed_user_inline ... ok
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... ok
+test tests::rw18_regress::rw19b_init_files_wanted_bootstraps_and_emits ... ok
+test tests::rw18_regress::rw19b_init_loads_blocklist ... ok
+test tests::rw18_regress::rw19b_metainfo_completed_date_done_after_recheck ... ok
+test tests::rw18_regress::rw19b_metainfo_completion_order ... ok
+test tests::rw18_regress::rw19b_miri_alt_mediator_reenters ... ok
+test tests::rw18_regress::rw19b_miri_alt_setter_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_alt_use_alt_speed_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19b_now_timer_applies_scheduler_change ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+test tests::rw18_regress::rw19b_peer_read_flushes_overlapping_cache ... ok
+test tests::rw18_regress::rw19b_reload_blocklists_observer ... ok
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... ok
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_rpc_files_unwanted_rechecks_and_drains ... ok
+test tests::rw18_regress::rw19b_session_set_alt_schedule_order ... ok
+test tests::rw18_regress::rw19b_set_content_observer ... ok
+test tests::rw18_regress::rw19b_set_download_dir_date_done_after_recheck ... ok
+test tests::rw18_regress::rw19b_set_download_dir_verifies_inline ... ok
+test tests::rw18_regress::rw19b_set_file_dls_rechecks_inline_and_queues ... ok
+test tests::rw18_regress::rw19b_set_files_wanted_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_set_files_wanted_rechecks_and_drains ... ok
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... ok
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... ok
+test tests::rw19c_regress::SessionTest_rw19c_alt_speed_callback_sees_alt_limit ... ok
+test tests::rw19c_regress::SessionTest_rw19c_announce_done_finds_torrent_by_hash ... ok
+test tests::rw19c_regress::SessionTest_rw19c_announce_external_ip_sets_global_address ... ok
+test tests::rw19c_regress::SessionTest_rw19c_fetch_bad_url_completes_inline_on_session_thread ... ok
+test tests::rw19c_regress::SessionTest_rw19c_fetch_curl_thread_done_runs_on_session_thread ... ok
+test tests::rw19c_regress::SessionTest_rw19c_lpd_drops_its_mediator_once ... ok
+test tests::rw19c_regress::SessionTest_rw19c_lpd_mediator_session_side ... ok
+test tests::rw19c_regress::SessionTest_rw19c_scrape_rows_matched_by_hash ... ok
+test tests::rw19c_regress::SessionTest_rw19c_upkeep_scrapes_due_tier ... ok
+test tests::rw19c_regress::rw19c_queue_file_lists_store_filenames_in_queue_order ... ok
+test tests::rw19c_regress::rw19c_queue_order_restored_on_load ... ok
+test tests::rw19c_regress::rw19c_web_reads_user_agent_cookie_and_proxy ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canActivate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canInstantiate ... ok
+test tests::session_alt_speeds_test::SessionAltSpeedsTest_canSchedule ... ok
+test tests::session_alt_speeds_test::is_active_minute_unrepresentable_time_is_false ... ok
+test tests::session_alt_speeds_test::scheduler_change_is_pure_decision ... ok
+test tests::session_alt_speeds_test::scheduler_window_wraps_past_midnight ... ok
+test tests::session_test::SessionTest_bug19TailRejectsNonPositiveNarrowing ... ok
+test tests::session_test::SessionTest_claimsAConfigDirItHadToCreate ... ok
+test tests::session_test::SessionTest_doesNotOwnAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_doesNotWriteToAConfigDirAnotherSessionHolds ... ok
+test tests::session_test::SessionTest_getDefaultSettingsIncludesSubmodules ... ok
+test tests::session_test::SessionTest_honorsSettings ... ok
+test tests::session_test::SessionTest_loadTorrentsThenMagnets ... ok
+test tests::session_test::SessionTest_p6BandwidthGroupLimitsSurviveRestart ... ok
+test tests::session_test::SessionTest_peerId ... ok
+test tests::session_test::SessionTest_propertiesApi ... ok
+test tests::session_test::SessionTest_releasesTheConfigDirWhenItCloses ... ok
+test tests::session_test::SessionTest_savesSettings ... ok
+test tests::session_test::SessionTest_sessionId ... ok
+test tests::session_test::SessionTest_sessionIdValueSurvivesExpiry ... ok
+test tests::session_test::SessionTest_startsOnAConfigDirItCannotLock ... ok
+test tests::session_test::rw17::SessionTest_rw17_initReturnsAfterSettingsApplied ... ok
+test tests::session_test::rw17::SessionTest_rw17_nullTolerantGetters ... ok
+test tests::session_test::rw17::SessionTest_rw17_nullableInputsAreEmpty ... ok
+test tests::session_test::rw17::SessionTest_rw17_togglesApplyOnSessionThread ... ok
+test tests::session_test::session_id_alphabet_is_unbiased ... ok
+test tests::settings_test::SettingsTest_canInstantiate ... ok
+test tests::settings_test::SettingsTest_canLoadBools ... ok
+test tests::settings_test::SettingsTest_canLoadDiffServ ... ok
+test tests::settings_test::SettingsTest_canLoadDoubles ... ok
+test tests::settings_test::SettingsTest_canLoadEncryptionMode ... ok
+test tests::settings_test::SettingsTest_canLoadLogLevel ... ok
+test tests::settings_test::SettingsTest_canLoadMode ... ok
+test tests::settings_test::SettingsTest_canLoadNullableString ... ok
+test tests::settings_test::SettingsTest_canLoadPort ... ok
+test tests::settings_test::SettingsTest_canLoadPreallocation ... ok
+test tests::settings_test::SettingsTest_canLoadPreferredTransport ... ok
+test tests::settings_test::SettingsTest_canLoadSizeT ... ok
+test tests::settings_test::SettingsTest_canLoadSleepPerSecondsDuringVerify ... ok
+test tests::settings_test::SettingsTest_canLoadString ... ok
+test tests::settings_test::SettingsTest_canLoadVerify ... ok
+test tests::settings_test::SettingsTest_canSaveBools ... ok
+test tests::settings_test::SettingsTest_canSaveDiffServ ... ok
+test tests::settings_test::SettingsTest_canSaveDoubles ... ok
+test tests::settings_test::SettingsTest_canSaveEncryptionMode ... ok
+test tests::settings_test::SettingsTest_canSaveLogLevel ... ok
+test tests::settings_test::SettingsTest_canSaveMode ... ok
+test tests::settings_test::SettingsTest_canSaveNullableString ... ok
+test tests::settings_test::SettingsTest_canSavePort ... ok
+test tests::settings_test::SettingsTest_canSavePreallocation ... ok
+test tests::settings_test::SettingsTest_canSavePreferredTransport ... ok
+test tests::settings_test::SettingsTest_canSaveSizeT ... ok
+test tests::settings_test::SettingsTest_canSaveSleepPerSecondsDuringVerify ... ok
+test tests::settings_test::SettingsTest_canSaveString ... ok
+test tests::settings_test::SettingsTest_canSaveVerify ... ok
+test tests::settings_test::SettingsTest_fixupFromPreferredTransports ... ok
+test tests::settings_test::SettingsTest_fixupToPreferredTransports ... ok
+test tests::torrent_queue_test::TorrentQueueTest_addRemoveToFromQueue ... ok
+test tests::torrent_queue_test::TorrentQueueTest_setQueuePos ... ok
+test tests::torrent_queue_test::TorrentQueueTest_toFromFile ... ok
+test tests::web_test::WebTest_destroyWhileIdleDoesNotHang ... ok
+test tests::web_test::WebTest_destroyWithTaskInFlightDoesNotHang ... ok
+test tests::web_test::WebTest_startShutdownThenDestroyDoesNotHang ... ok
+test tests::web_test::rw09_golden::rw09_bandwidth_pause_delays_the_transfer_and_resumes_it ... ok
+test tests::web_test::rw09_golden::rw09_compressed_answers_are_decoded_but_not_for_range_requests ... ok
+test tests::web_test::rw09_golden::rw09_connections_to_one_host_are_reused ... ok
+test tests::web_test::rw09_golden::rw09_fetch_after_start_of_shutdown_is_dropped_without_a_done_call ... ok
+test tests::web_test::rw09_golden::rw09_get_reports_status_body_ip_and_sends_options ... ok
+test tests::web_test::rw09_golden::rw09_ip_protocol_selects_the_address_family ... ok
+test tests::web_test::rw09_golden::rw09_non_utf8_option_bytes_reach_curl_unchanged ... ok
+test tests::web_test::rw09_golden::rw09_proxy_url_from_the_mediator_is_used ... ok
+test tests::web_test::rw09_golden::rw09_range_request_answered_with_200_is_aborted_without_body ... ok
+test tests::web_test::rw09_golden::rw09_range_request_gets_206_body_and_reports_data_received ... ok
+test tests::web_test::rw09_golden::rw09_redirects_are_followed_with_referer_and_capped_at_ten ... ok
+test tests::web_test::rw09_golden::rw09_refused_connection_reports_zero_status_without_connect_or_timeout ... ok
+test tests::web_test::rw09_golden::rw09_shutdown_deadline_kills_pending_requests_with_408 ... ok
+test tests::web_test::rw09_golden::rw09_socket_buffer_options_do_not_stop_the_transfer ... ok
+test tests::web_test::rw09_golden::rw09_timeout_reports_zero_status_did_connect_and_did_timeout ... ok
+
+test result: ok. 277 passed; 0 failed; 2 ignored; 0 measured; 1769 filtered out; finished in 219.07s
+
+[2026-11-22T07:10:46.778+0000] tr_lpd.rs:696: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-22T07:11:04.344+0000] session.rs:6477: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T07:11:05.187+0000] ip_cache.rs:647: Cached IPv4 global address 179.100.104.234
+[2026-11-22T07:11:05.232+0000] session.rs:6477: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T07:11:06.009+0000] ip_cache.rs:647: Cached IPv4 global address 179.100.104.234
+[2026-11-22T07:11:06.068+0000] session.rs:6477: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T07:11:06.842+0000] ip_cache.rs:647: Cached IPv4 global address 179.100.104.234
+[2026-11-22T07:11:34.384+0000] session.rs:4574: Transmission version 4.1.4 (0) starting
+[2026-11-22T07:11:34.384+0000] ip_cache.rs:949: Cached IPv4 source address 192.168.215.2
+[2026-11-22T07:11:34.384+0000] session.rs:4184: Listening to incoming peer connections on 0.0.0.0:59015
+[2026-11-22T07:11:34.384+0000] session.rs:4184: Listening to incoming peer connections on [::]:59015
+[2026-11-22T07:11:34.385+0000] port_forwarding.rs:512: State changed from 'Not forwarded' to 'Starting'
+[2026-11-22T07:11:34.385+0000] tr_udp.rs:420: Bound UDP IPv4 address 0.0.0.0:59015
+[2026-11-22T07:11:34.385+0000] tr_udp.rs:499: Bound UDP IPv6 address [::]:59015
+[2026-11-22T07:11:34.385+0000] tr_lpd.rs:696: Couldn't initialize IPv6 LPD: No such device (19)
+[2026-11-22T07:11:34.389+0000] session_alt_speeds.rs:634: Time to turn off turtle mode
+[2026-11-22T07:11:34.389+0000] rpc_server.rs:2441: Added '127.0.0.1' to host whitelist
+[2026-11-22T07:11:34.389+0000] rpc_server.rs:2441: Added '::1' to host whitelist
+[2026-11-22T07:11:34.389+0000] rpc_server.rs:2722: Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+[2026-11-22T07:11:34.389+0000] rpc_server.rs:2730: Whitelist enabled
+[2026-11-22T07:11:34.389+0000] rpc_server.rs:2337: Listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-22T07:11:34.389+0000] session.rs:6477: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T07:11:34.389+0000] rpc_server.rs:2399: Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+[2026-11-22T07:11:35.188+0000] ip_cache.rs:647: Cached IPv4 global address 179.100.104.234
+[2026-11-22T07:11:35.193+0000] ip_cache.rs:647: Cached IPv4 global address 179.100.104.234
+[2026-11-22T07:11:35.193+0000] session.rs:6477: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T07:11:36.144+0000] utils.rs:680: Couldn't read '/tmp/transmission-test-pCsuV3/p6-bandwidth-groups/settings.json': No such file or directory (2)

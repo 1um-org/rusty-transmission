@@ -619,3 +619,11 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Fix: form Q1h (0 production unsafe): the event and `got_data` go to the session thread as one queued item in upstream's order, ahead of the task's done function; one safe helper `Core::run_in_session_thread` also used by `Step::Block`. R3 (`WebMediator::clamp` whole-torrent `&mut` on the curl thread) goes to A91 RS-04; R1 to RW-31f.
 - High · GR, G0, GS, RW-19b cell tests · n · opus · M
 - Status: done A98 (D-10410): R94a fails on base; mutations M94a-f killed; unsafe production 1160 -> 1160, tests 786 -> 789; design and code reviews applied.
+
+### BUG-96 tr_dht_impl passed the Box root as libdht's closure while `&mut self` was protected (B101 RW-19c Q5, D-10704)
+- What: `announce_torrent(&mut self)` and `periodic(&mut self)` gave libdht the `self_` root pointer as the callback closure; libdht calls the closure synchronously during the call, and the callback reads `mediator_` through the root while `&mut self` is strongly protected: Stacked Borrows UB.
+- Where: `crates/libtransmission/src/tr_dht.rs` (892, 996 at 520bd0f3).
+- Upstream: no counterpart (upstream passes `this`, tr-dht.cc:321, :376).
+- Fix: the closure argument is `self as *mut Self as *mut c_void` at 892 and 996 (closure is `self`, as upstream's `this`); 0 unsafe change; `tr_dht_impl::self_` is now write-only (DC candidate).
+- Tests: `DhtTest_BUG96_callbackInsidePeriodic`, `DhtTest_BUG96_callbackInsideSearch` in `crates/libtransmission/src/tests/dht_test.rs`; both fail under Miri Stacked Borrows on the base and pass after (Tree Borrows does not flag the base).
+- Status: done B101 (D-10704, D-10705).
