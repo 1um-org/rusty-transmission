@@ -1262,7 +1262,8 @@ impl EvLoop {
     // can vouch that this is allowed (the loop-thread contract in # Safety), so the obligation stays with it and is
     // passed on to `run_loop`, whose contract it is.
     pub unsafe fn run(&self, flags: i32) -> i32 {
-        self.core.run_loop(flags)
+        // SAFETY: the caller's loop-thread contract (# Safety) is passed on to `run_loop`, whose contract it is: callbacks registered on this base may run on this thread and no other thread runs the base.
+        unsafe { self.core.run_loop(flags) }
     }
     /// event_base_loopexit(base, NULL): an immediate activation; the loop ends after the queue it is in has run.
     pub fn loopexit(&self) -> i32 {
@@ -1454,7 +1455,8 @@ pub mod evcompat {
     // the base only the caller can vouch for (the loop-thread contract in # Safety), so the obligation stays with it.
     pub unsafe fn event_base_loop(base: *mut event_base, flags: c_int) -> c_int {
         match loop_of(base as usize) {
-            Some(core) => core.run_loop(flags),
+            // SAFETY: the caller's loop-thread contract (# Safety) is passed on to `run_loop`, whose contract it is: callbacks registered on this base may run on this thread and no other thread runs the base.
+            Some(core) => unsafe { core.run_loop(flags) },
             None => -1,
         }
     }
@@ -1466,7 +1468,8 @@ pub mod evcompat {
     // the base only the caller can vouch for (the loop-thread contract in # Safety), so the obligation stays with it.
     pub unsafe fn event_base_dispatch(base: *mut event_base) -> c_int {
         match loop_of(base as usize) {
-            Some(core) => core.run_loop(0),
+            // SAFETY: the caller's loop-thread contract (# Safety) is passed on to `run_loop`, whose contract it is: callbacks registered on this base may run on this thread and no other thread runs the base.
+            Some(core) => unsafe { core.run_loop(0) },
             None => -1,
         }
     }
@@ -1481,7 +1484,7 @@ pub mod evcompat {
     pub unsafe fn event_base_loopexit(base: *mut event_base, tv: *const timeval) -> c_int {
         let Some(core) = loop_of(base as usize) else { return -1 };
         // SAFETY: the caller's contract: tv is null, or aligned and valid for reads of one timeval during this call.
-        let d = read_tv(tv.as_ref());
+        let d = read_tv(unsafe { tv.as_ref() });
         match d.filter(|d| !d.is_zero()) {
             None => {
                 if core.push_activation(Activation::Exit) {
@@ -1555,7 +1558,7 @@ pub mod evcompat {
             return -1;
         }
         // SAFETY: the caller's contract: tv is null, or aligned and valid for reads of one timeval during this call.
-        let d = read_tv(tv.as_ref());
+        let d = read_tv(unsafe { tv.as_ref() });
         let arg = arg as usize;
         let call = move |fd: i32, res: i16| {
             // SAFETY: contract of event_base_once: cb may be called once with fd, the result bits and arg on the loop
@@ -1607,7 +1610,7 @@ pub mod evcompat {
     pub unsafe fn event_add(ev: *mut event, tv: *const timeval) -> c_int {
         let Some((core, id)) = event_of(ev as usize) else { return -1 };
         // SAFETY: the caller's contract: tv is null, or aligned and valid for reads of one timeval during this call.
-        let d = read_tv(tv.as_ref());
+        let d = read_tv(unsafe { tv.as_ref() });
         core.add(id, d)
     }
     /// event_del: the event stops being pending and active; when another thread runs its callback right now, waits
