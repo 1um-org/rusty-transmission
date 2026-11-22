@@ -340,3 +340,34 @@ TEST_F!(SessionTest, cacheS8ReadFlushErrorQueuesStop, |this| {
     assert_eq!(first, S8Snap { rc: libc::EIO, local: false, len: 1, logs: s8_logs(&["open"]) }, "the read: EIO, no error step yet");
     assert_eq!(second, S8Snap { rc: 0, local: true, len: 0, logs: s8_logs(&S8_OWN[1..]) }, "next task: the queued error step");
 });
+
+/// Test thread: `progress.mtimes[file]` of the resume file `filename`, if present.
+fn s8_resume_mtime(filename: &[u8], file: usize) -> Option<i64> {
+    use crate::variant::*;
+    let v = tr_variant_serde::benc().parse_file(filename)?;
+    let prog = v.get_if__2::<tr_variant__Map>()?.find_if__2::<tr_variant__Map>(crate::quark::TR_KEY_progress)?;
+    prog.find_if__2::<tr_variant__Vector>(crate::quark::TR_KEY_mtimes)?.get(file)?.value_if__2::<i64>()
+}
+
+// G27f (RW-19b S8b): a file completes while its cached block cannot be written: the close-flush fails and stops the
+// torrent inline (the stop saves the resume file), and only then is the file's mtime taken (upstream order: close,
+// mtime, rename). The resume file therefore still holds the old mtime.
+TEST_F!(SessionTest, cacheS8FileCompletedErrorStopsBeforeMtime, |this| {
+    let (local, filename, mtime_changed) = s8_case(this, |p| s8_on(p, |s, tor| {
+        let dir = s8_setup(s, tor, &[0], None, true);
+        // SAFETY: the live torrent, on the session thread; each borrow ends with its statement
+        let filename = unsafe {
+            (&mut (*tor).file_mtimes_)[0] = 1;
+            (*tor).set_dirty(true);
+            let filename = (*tor).resume_file();
+            (*tor).on_file_completed(0);
+            filename
+        };
+        let snap = s8_snap(s, tor, &dir, 0);
+        // SAFETY: as above
+        let mtime_changed = unsafe { (&(*tor).file_mtimes_)[0] } != 1;
+        s8_restore(&dir);
+        (snap.local, filename, mtime_changed)
+    }));
+    assert_eq!((local, s8_resume_mtime(&filename, 0), mtime_changed), (true, Some(1), true), "stopped (resume saved) before the mtime store");
+});

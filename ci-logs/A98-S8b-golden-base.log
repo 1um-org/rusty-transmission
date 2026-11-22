@@ -1,0 +1,11 @@
+# container swa-98-18-s8b-base, rusty-transmission/dev:latest, worktree /w = /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S8
+# command: cargo test -p libtransmission --lib -- cacheS8FileCompleted
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.83s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::cache_session_thread_test::SessionTest_cacheS8FileCompletedErrorStopsBeforeMtime ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2008 filtered out; finished in 1.12s
+
