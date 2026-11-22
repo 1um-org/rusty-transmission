@@ -1235,3 +1235,11 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: a client can send an arbitrarily large header block or body (up to memory), so a request can exhaust memory.
 - translated-as: faithful behaviour (the libevent defaults are copied 1:1; no limit)
 - status: open
+## UB-timer_ev-001
+- upstream: libtransmission/timer-ev.cc:70, :148
+- rust: crates/libtransmission/src/timer_ev.rs   (anchor: `// [upstream-bug: UB-timer_ev-001]` at handleTimer)
+- kind: race
+- what: EvTimer's plain members (is_running_, is_repeating_, interval_, callback_) are written by start/stop/the setters on the caller thread and by handleTimer on the loop thread. Timers are started off the session thread by the tr_session constructor (session.cc:2291-2293 on the tr_sessionInit thread, :607), ip-cache.cc:153, announcer.cc:129, peer-mgr.cc:1190-1192, and webseed.cc:184 via tr_torrentNew
+- why-bug: a data race, because libevent's lock covers only the event, not the members. A start racing a fire also loses the wake-up (is_running_ stored after evtimer_add, timer-ev.cc:68-70, so a single shot that fires in between stays marked running and every later start is a no-op)
+- translated-as: not faithful (DEV timer_ev.010, timer_ev.011, timer_ev.012)
+- status: fixed in port (BUG-98)
