@@ -1,0 +1,47 @@
+# HK-38: K4 share-one-heap test assumed same delay => same EVLOOP_ONCE batch (C104-H38, test-only)
+
+Test: `tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap`
+(crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1265-1298 on 15212a09). Found: one failure in a loaded
+container, panic at :1288 "EvTimer armed first: true", passed on re-run.
+
+## Cause
+- Each arm path reads its own `Instant::now()`: the EvTimer path timer_ev.rs:212 (`bridge.arm`) -> ev_loop.rs:1075
+  (`arm_timer`), the evcompat path ev_loop.rs:963 (`event_add` timeout). Same delay, two different deadlines.
+- The heap key `(deadline, seq)` never swaps their order (the later-armed one has the later deadline and seq).
+- `fire` (ev_loop.rs:840-853) takes only entries due by post-poll `now + 1 ms`. A preemption of more than about 1 ms
+  between the two arm calls puts the second timer in a later pass; `EVLOOP_ONCE` exits after one pass, so the log
+  is `["EvTimer"]`, not `["EvTimer", "event"]`.
+- Only (deadline, seq) order is promised, not "same delay => same batch". Production code is not wrong; the test is.
+- About 90% by analysis, confirmed by the deterministic reproduction below.
+
+## Reproduction (scratch edit, reverted)
+`std::thread::sleep(Duration::from_millis(5))` between `t.start_single_shot(...)` and `add_tv(...)` in the
+`ev_timer_first` branch; `scripts/dev.sh cargo test -p libtransmission --lib -- --exact <test>`:
+rc 101, panic at rw31f_ev_loop_unit.rs:1289 (= :1288 shifted by the one scratch line), `EvTimer armed first: true`,
+`left: ["EvTimer"]`, `right: ["EvTimer", "event"]`. Log: ci-logs/C104-H38-repro.log (+ .rc). Reverted; `git diff` empty.
+
+## Fix (commit 04bd5202, test-only, 2 lines added, this test only)
+After both arm calls (one line after the if/else, so it covers both branches) and before `run(base, EVLOOP_ONCE)`:
+`std::thread::sleep(Duration::from_millis(20 + 10))` (delay 20 ms + 10) with a one-line HK-38 comment. Both branches
+and the order assertion are unchanged. No existing line changed.
+
+## Mutation
+K4heap (S1-native.md mutation table; texts of ci-logs/C100-S1b-mutations.py: EvTimer entries in a second heap fired
+after the first), applied alone on the fixed test: rc 101, `left: ["event", "EvTimer"]`, `right: ["EvTimer", "event"]`,
+killed. Log: ci-logs/C104-H38-mutation.log (+ .rc). Reverted; diff only the fix.
+
+## Repeat (docs/audit/batches/C100/hk38-repeat.sh = hang-loop.sh at 16e0f9d4 with HK-38 SPECS)
+Fixed head, host load 16.42 at start, 49.26 at end:
+- hk38_alone (`--exact`): 200 runs, 200 pass, 0 fail, 0 hang.
+- hk38_module (`rw31f_golden::ev_loop_unit`, 35 tests, parallel threads): 100 runs, 98 pass, 2 fail (runs 50, 62),
+  0 hang. Both failures are another test, `ev_loop_waker_coalesces_cross_thread_activations` (:359, "wakes coalesce:
+  100 for 100 activations"); the HK-38 test was `ok` in both. HK-38 test: 0 failures in 300.
+- Logs: ci-logs/C104-H38-repeat.log (+ .rc, .load), ci-logs/C104-H38-repeat/.
+
+## Natural rate on unfixed 15212a09
+hk38_module 300 runs (host load 26.72 at start, 28.30 at end; above 20, no permitted wait): 298 pass, 2 fail, 0 hang.
+HK-38 test: 0 failures in 300 (ok in both failing runs). The 2 failures are other tests:
+run 117 `ev_loop_waker_coalesces_cross_thread_activations` (:359, 100 wakes for 100 activations), run 191
+`ev_loop_socket_wake_does_not_fire_timer_early` (:904, "the socket callback ran": writer thread sleeps 25 ms against
+a 50 ms timer that exits the loop). Logs: ci-logs/C104-H38-natural.log (+ .rc, .load), ci-logs/C104-H38-natural/.
+These two are new findings for the COORD/OWNER (not fixed here).

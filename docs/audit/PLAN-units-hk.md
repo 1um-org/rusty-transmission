@@ -215,3 +215,10 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Fix: header k belongs to the k-th `test result:` block. The first header after a result line is bound (`has_hdr`); every further header before the next result line queues in `pending` (now a list) and is applied after that result line. Nothing else changed; the fixtures in tools/test-names/*.log give byte-identical output before and after.
 - Test: `scripts/tests/test-names-selftest.sh` (the two real logs and their bases read in place from ci-logs/, the fixtures, `--self-test`). Old script: rc 1 (C87s missing 2, A95g missing 1); new: rc 0, missing 0 on both, names parsed per log unchanged (1876, 2147, 1885, 2166), the three formerly missing names `ok` in their own binary.
 - Status: done (B99).
+
+### HK-38 K4 share-one-heap test assumed same delay => same EVLOOP_ONCE batch (OWNER finding, COORD 104)
+- What: `tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap` failed once in a loaded container (panic at rw31f_ev_loop_unit.rs:1288 "EvTimer armed first: true") and passed on re-run. Test-only.
+- Cause: each arm reads its own `Instant::now()` (timer_ev.rs:212 -> ev_loop.rs:1075; evcompat ev_loop.rs:963); `fire` takes only entries due by post-poll now + 1 ms (ev_loop.rs:840-853); a >~1 ms preemption between the two arms puts the second timer in a later pass and EVLOOP_ONCE exits after one. Only (deadline, seq) order is promised. About 90% by analysis, confirmed by the deterministic reproduction (5 ms sleep between the arms: left ["EvTimer"]).
+- Where: `crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs` (this test only).
+- Fix: sleep delay + 10 ms after both arms, before `run(base, EVLOOP_ONCE)`; both branches and the order assertion kept. K4heap mutation still kills it. Repeat: 200 alone + 100 module runs, 0 failures of this test. Record docs/audit/batches/C100/HK-38-note.md.
+- Status: done in C100 (C104-H38), test-only.

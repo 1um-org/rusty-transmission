@@ -1,0 +1,52 @@
+
+running 35 tests
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_with_live_bridge_panics - should panic ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_panics - should panic ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_rearm_while_active_runs_and_stays_armed ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_watch_epoll_sequences_match_bridge ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_removal_of_last_io_watch_ends_loop_0 ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_cross_thread_free_of_last_fd_event_ends_loop_0 ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_drops_pending_outside_the_lock ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_del_of_collected_sibling_skips_it ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_del_removes_queued_activation ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_concurrent_run_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_wakes_a_polling_loop ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_pending_leaves_tv_untouched ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_keys_never_reused ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_start_from_another_thread_wakes ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_once_null_from_callback_runs_in_same_pass ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_level_rearm_skips_entry_with_new_token ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_ready_fd_without_callback_is_rearmed ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_reentrant_run_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_registry_removal_on_event_base_free ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_poll_restored_after_panicking_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_snapshot_is_a_boundary_not_a_count ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_unsupported_arguments ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalescing_rule ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations ... FAILED
+test tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_timeouts_once_and_loopexit_tv ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_with_nothing_armed_keeps_loop_0_alive ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_free_races_queued_activation ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_free_races_fan_out_turn ... ok
+
+failures:
+
+---- tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations stdout ----
+
+thread 'rw31f-unit-coalesce' (7128) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:359:9:
+wakes coalesce: 100 for 100 activations
+
+
+failures:
+    tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations
+
+test result: FAILED. 34 passed; 1 failed; 0 ignored; 0 measured; 2118 filtered out; finished in 0.73s
+
+[2026-11-22T14:31:15.997+0000] timer_ev.rs:208: EvTimer: the timer has no event base; not started

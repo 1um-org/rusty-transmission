@@ -1,0 +1,5 @@
+hang-loop start 2026-11-22T14:18:38Z uptime:  14:18:38 up 4 days, 10:34,  0 users,  load average: 9.04, 9.42, 7.28
+reduced stack form (D-10302): no ptrace; proc files per thread where readable
+per-run timeout 120s; id | runs | pass | fail | hang | rc(s) of failures
+hk38_module | 300 | 298 | 2 | 0 | rc101#117 rc101#191
+hang-loop end 2026-11-22T14:23:50Z overall_rc=1 uptime:  14:23:50 up 4 days, 10:39,  0 users,  load average: 8.72, 9.33, 7.88
