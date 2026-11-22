@@ -1,0 +1,21 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::bug97_regress::SessionTest_bug97_did_write_callback_empties_queue_does_not_panic ... FAILED
+
+failures:
+
+---- tests::bug97_regress::SessionTest_bug97_did_write_callback_empties_queue_does_not_panic stdout ----
+
+thread '<unnamed>' (283) panicked at crates/libtransmission/src/peer_io.rs:1374:88:
+called `Option::unwrap()` on a `None` value
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::bug97_regress::SessionTest_bug97_did_write_callback_empties_queue_does_not_panic
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 1.09s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
