@@ -665,10 +665,9 @@ impl tr_web__Mediator for tr_session__WebMediator {
 struct tr_session__WebMediatorSend(tr_session__WebMediator);
 // SAFETY: the wrapper holds only the session address. It is built only in the session constructor and moved into the session's
 // tr_web, which drops it on the thread that drops web_ after joining the curl thread (Drop for tr_web). On the close path that is
-// the session thread in closeImplPart2's `web_.take()` drop, before any member drop (session.621); for a session dropped without
-// a close, web_ is declared before torrents_, session_mutex_ and session_thread_, so the join precedes their drop and the removal
-// of the registry entry. The curl
-// thread calls only now (no session access), clamp (takes the session lock through the registry, then reads only the torrents_
+// the session thread in closeImplPart2's `web_.take()` drop, before any member drop (session.621). No other path drops the session:
+// tr_sessionClose is the only free (a session dropped without a close does not exist; the field order, web_ before torrents_,
+// session_mutex_ and session_thread_, would give the same join-before-drop). The curl thread calls only now (no session access), clamp (takes the session lock through the registry, then reads only the torrents_
 // table by field place; the table's writers hold the same lock) and run (posts through SessionLoops by address, no session memory).
 // cookieFile and userAgent run in tr_web::create on the constructing thread; proxyUrl and bind_address_* run in tr_web::fetch on the
 // fetching thread (the session thread, by tr_sessionFetch's contract; web.611). The curl thread reads no session byte outside the
@@ -6749,7 +6748,7 @@ impl Drop for ClosePromiseGuard {
 //| }
 //|
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2). The call frees the session (field by field, then dealloc; BUG-100), so the pointer is invalid afterwards.
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2). The call frees the session (field by field, then dealloc; BUG-100), so the pointer is invalid afterwards. An event a client registered on the session's event base (`SessionLoops::event_base`, `tr_session::event_base`) is not gated by the close and must be removed before the call: the members drop while the session thread still runs its loop until session_thread_'s drop joins it, and such an event must read no session memory.
 /// The caller must not hold the session lock (`tr_sessionLock`) across the call: the curl thread waits on that lock (clamp, webseed on_data_received), the session thread waits on the curl thread's join (closeImplPart2), and the caller waits on the close promise, a deadlock (BUG-102 R-5; the same before the fix and upstream). A second, concurrent tr_sessionClose is excluded: its post is refused after the first close's guard and it would wait forever.
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
@@ -6790,9 +6789,15 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     // SAFETY: session is the live session of tr_sessionInit (the constructor's Box::into_raw of a Box::new, BUG-101);
     // every field is dropped exactly once through its own place (the list is exhaustive: the guard after the struct), and
     // the allocation is freed once afterwards with the layout Box::new used. After BUG-102 the curl thread is joined and
-    // every done function it posted has run (closeImplPart2), and the session thread idles in its loop until
-    // session_thread_'s drop joins it; the session loop accepts no post after the close guard (session_thread.017), so no
-    // closure runs on the session thread while the members drop (DEV session.621)
+    // every done function it posted has run (closeImplPart2: the guard's closure, which sets the promise, was queued
+    // after them), and the session thread idles in its loop until session_thread_'s drop joins it. No post is accepted
+    // after the close guard (session_thread.017), and no session-owned timer or socket event is left on the loop (their
+    // owners were dropped on the session thread in closeImplPart1/2), so nothing on the session thread reads session
+    // memory while the members drop. An event a client put on the session base (SessionLoops::event_base,
+    // tr_session::event_base) is not gated by the closed flag: removing it before tr_sessionClose is the client's part of
+    // the contract (BUG-100 T2 fires such a timer on purpose, and it reads no session memory). If the guard's closure was
+    // dropped unrun (a panic on the session thread), the guard set the promise during that unwind; the curl thread was
+    // joined before the guard existed (web_'s drop precedes it, DEV session.621)
     unsafe {
         with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
         std::alloc::dealloc(
