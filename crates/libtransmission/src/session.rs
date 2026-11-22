@@ -4695,7 +4695,7 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
             // first on the session thread, before initImpl's head, under the session lock (getBandwidthGroup's contract; the
             // constructing thread's guard is dropped before it waits, so this blocks only until then). Its writes to
             // `bandwidth_groups_` are then serialized with every timer callback and RPC call, which also run on the session
-            // thread; they are not ordered before them (a timer or the RPC start may have run first, as it can in upstream).
+            // thread; they are not ordered before them (a timer may have run first, as it can in upstream; the RPC start is posted by setSettings in this same closure, after the read: BUG-112).
             // SAFETY: session is the live Box::into_raw root and, on the session thread, no other reference to it is live
             // during initImpl; bandwidthGroupRead runs under the session lock taken here and getBandwidthGroup borrows only the
             // `bandwidth_groups_` and `top_bandwidth_` field places (RW-19d), its guard dropped before the head takes its own;
@@ -6858,6 +6858,9 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     // BUG-102 test hook H1 (test builds only): the closer is about to drop the first member
     #[cfg(test)]
     close_hooks::run(session as usize);
+    // BUG-101 H1 test hook: drop this address's records so a session allocated at the reused address starts clean
+    #[cfg(test)]
+    let _ = bwgroup_hooks::take(session as usize);
 
     // [deviation: session.357] `delete session` (upstream) frees the boxed session field by field (session.618)
     // [deviation: session.618] BUG-100: the members are dropped one by one through their field places, in declaration
