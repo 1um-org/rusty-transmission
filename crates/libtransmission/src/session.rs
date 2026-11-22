@@ -2616,7 +2616,9 @@ pub fn has_ip_protocol(&self, r#type: tr_address_type) -> bool {
 //|         TR_ASSERT(tr_address::is_valid(type));
 TR_ASSERT!(tr_address::is_valid(r#type));
 //|         return ip_cache_->has_ip_protocol(type);
-return self.ip_cache_.as_ref().expect("ip_cache_").has_ip_protocol(r#type);
+// [deviation: session.617] after closeImplPart2 took ip_cache_ (BUG-99 OPEN-1) a late setSettings reaches here; upstream's cache with no data answers its initializer:
+//|     array_ip_t<bool> has_ip_protocol_ = { true, true };   (ip-cache.h:142)
+return match self.ip_cache_.as_ref() { Some(c) => c.has_ip_protocol(r#type), None => true };
 //|     }
 } }
 //|
@@ -2651,7 +2653,9 @@ pub fn source_address(&self, r#type: tr_address_type) -> Option<tr_address> {
 //|         TR_ASSERT(tr_address::is_valid(type));
 TR_ASSERT!(tr_address::is_valid(r#type));
 //|         return ip_cache_->source_addr(type);
-return self.ip_cache_.as_ref().expect("ip_cache_").source_addr(r#type);
+// [deviation: session.617] ip_cache_ already taken (BUG-99 OPEN-1); upstream's cache with no data holds an empty optional:
+//|     array_ip_t<std::optional<tr_address>> source_addr_;   (ip-cache.h:133, never set -> source_addr() returns nullopt, ip-cache.h:72-77)
+return match self.ip_cache_.as_ref() { Some(c) => c.source_addr(r#type), None => None };
 //|     }
 } }
 //|
@@ -4231,7 +4235,13 @@ impl tr_session {
 //|         // if user provided an address, use it.
 //|         // otherwise, use any_ipv4 (0.0.0.0).
 //|         return ip_cache_->bind_addr(type);
-            return self.ip_cache_.as_ref().expect("ip_cache_").bind_addr(r#type);
+            // [deviation: session.617] ip_cache_ already taken (BUG-99 OPEN-1); bind_addr holds no data of its own, it is computed from the mediator's settings_bind_addr (session.h:339) which is settings_.bind_address_ipv4, so the same computation runs on the session settings:
+//|     if (auto const addr = tr_address::from_string(mediator_.settings_bind_addr(type)); addr && type == addr->type) { return *addr; }
+//|     return tr_address::any(type);   (ip-cache.cc:201-205)
+            return match self.ip_cache_.as_ref() {
+                Some(c) => c.bind_addr(r#type),
+                None => { let addr = tr_address::from_string(&self.settings_.bind_address_ipv4); if addr.is_some() && r#type == addr.as_ref().unwrap().r#type { addr.unwrap() } else { tr_address::any(r#type) } }
+            };
 //|     }
         }
 //|

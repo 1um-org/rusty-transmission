@@ -25,10 +25,30 @@ no panic; **G** = the owner object that reads is already gone (reset/dropped ear
 
 ## OPEN
 
-**OPEN-1: `tr_sessionSet` / `setSettings` with a changed port or bind address, called after closeImplPart2 took the cache.**
-`rebind_listener` (session.rs:5076, called at 5222 and 5235) reads `bind_address(family)` -> session.rs:4234 `expect("ip_cache_")`
-(and for v6 `source_address` 4245 -> 2654 `expect`); the `udp_core_` rebuild at session.rs:5280 (`tr_udp_core::new`) reads
-`has_ip_protocol` (2619, `expect`) and `bind_address`. After the take these `expect`s panic on `None`. Reached by an embedder API
-call (or an RPC `session-set`) that races `tr_sessionClose`: a contract violation upstream too (upstream frees the session), but there it does not
-panic while the session object is alive. Not one of T/W/S; no fix invented here (it needs a ruling: e.g. `if let Some` in the four
-`tr_session` readers 2619/2633/2643/2654 plus 4234, or a closing flag checked in setSettings).
+No open row. OPEN-1 is closed (OWNER ruling (a)): `has_ip_protocol` (session.rs:2615), `source_address` (2652) and the v4 branch of
+`bind_address` (4231) take `if let Some` / `match` on `ip_cache_` instead of `expect`, each returning what upstream's cache answers when it holds
+no data, quoted as `//|` above the fallback, tagged `[deviation: session.617]`. No guard in setSettings. Line numbers in the table above
+predate this change (the take is now session.rs:6511).
+
+| getter | fallback | upstream |
+|---|---|---|
+| `has_ip_protocol` | `true` | ip-cache.h:142 `has_ip_protocol_ = { true, true }` |
+| `source_address` | `None` | ip-cache.h:133 `source_addr_` (`std::optional`, never set), returned by `source_addr()` ip-cache.h:72-77 |
+| `bind_address` v4 | `from_string(settings_.bind_address_ipv4)` if valid and the right family, else `any(AF_INET)` | the cache stores nothing for it; ip-cache.cc:201-205 computes it from `mediator_.settings_bind_addr`, which is `session_.settings_.bind_address_ipv4` (session.h:339); the same computation on the session settings. v6 branch is session code and goes through `source_address` (None) |
+
+Tests (src/tests/bug99_regress.rs): `bug99_has_ip_protocol_after_take_is_true`, `bug99_source_address_after_take_is_none`,
+`bug99_bind_address_after_take_follows_settings` (take the cache on the session thread, assert the fallback, put it back).
+
+Grep (`grep -n "ip_cache_" crates/libtransmission/src/session.rs | grep "expect\|unwrap"`):
+
+```
+2635:return self.ip_cache_.as_ref().expect("ip_cache_").global_addr(r#type);
+2645:return self.ip_cache_.as_ref().expect("ip_cache_").set_global_addr(addr);
+6411:    let _ = unsafe { (*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown() };
+6475:        || !unsafe { (*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown() })
+```
+
+Remaining hits: 2635 `global_address` and 2645 `set_global_address` are class G (rows 7, 8: their callers, announcer_/peer_mgr_, are gone before the
+take, so no caller exists after it); 6411 and 6475 are class T (rows 1, 2: before the take). None is reachable from setSettings.
+
+Evidence status: unbuilt (no heavy slot at commit time); the evidence set is pending.

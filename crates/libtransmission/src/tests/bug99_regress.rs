@@ -150,3 +150,73 @@ TEST_F!(
         );
     }
 );
+
+// OPEN-1 (docs/audit/batches/A106/BUG-99-ip-cache-readers.md): the getters a late setSettings reaches after closeImplPart2 took
+// `ip_cache_` must return the no-data value (no panic). The take is done here on the session thread; the cache is put back before
+// the fixture's own close (closeImplPart1/2 `expect` it, being before the real take).
+fn with_cache_taken<R: Send + 'static>(
+    this: &mut SessionTest,
+    f: impl FnOnce(*mut tr_session) -> R + Send + 'static,
+) -> std::thread::Result<R> {
+    let sp = SessionPtr::new(this.session_);
+    let (tx, rx) = std::sync::mpsc::channel::<std::thread::Result<R>>();
+    // SAFETY: session is the live session of the fixture; the closure runs on the session thread and the call waits on rx below.
+    unsafe {
+        tr_session::run_in_session_thread(
+            this.session_,
+            move || {
+                let s = sp.get();
+                // SAFETY: on the session thread, the only thread that touches ip_cache_ while the session is open; s is live
+                let taken = unsafe { (*s).ip_cache_.take() };
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(s)));
+                // SAFETY: as above
+                unsafe { (*s).ip_cache_ = taken };
+                let _ = tx.send(r);
+            },
+            (),
+        )
+    };
+    rx.recv_timeout(Duration::from_secs(20))
+        .expect("session thread did not run the closure")
+}
+
+// ip-cache.h:142 `has_ip_protocol_ = { true, true }`
+TEST_F!(SessionTest, bug99_has_ip_protocol_after_take_is_true, |this| {
+    let r = with_cache_taken(this, |s| {
+        // SAFETY: s is the live session, on its thread
+        let s = unsafe { &*s };
+        (s.has_ip_protocol(TR_AF_INET), s.has_ip_protocol(TR_AF_INET6))
+    });
+    assert_eq!(r.expect("has_ip_protocol panicked"), (true, true));
+});
+
+// ip-cache.h:133 `source_addr_` is an empty optional
+TEST_F!(SessionTest, bug99_source_address_after_take_is_none, |this| {
+    let r = with_cache_taken(this, |s| {
+        // SAFETY: s is the live session, on its thread
+        let s = unsafe { &*s };
+        (s.source_address(TR_AF_INET), s.source_address(TR_AF_INET6))
+    });
+    assert_eq!(r.expect("source_address panicked"), (None, None));
+});
+
+// ip-cache.cc:201-205: a valid configured address of the right family, else any(type)
+TEST_F!(SessionTest, bug99_bind_address_after_take_follows_settings, |this| {
+    let r = with_cache_taken(this, |s| {
+        // SAFETY: s is the live session, on its thread
+        let s = unsafe { &mut *s };
+        let any4 = s.bind_address(TR_AF_INET);
+        s.settings_.bind_address_ipv4 = b"127.0.0.1".to_vec();
+        let set4 = s.bind_address(TR_AF_INET);
+        s.settings_.bind_address_ipv4 = b"::1".to_vec(); // wrong family: any
+        let wrong4 = s.bind_address(TR_AF_INET);
+        s.settings_.bind_address_ipv4 = Vec::new();
+        let v6 = s.bind_address(TR_AF_INET6); // reaches source_address (None) too
+        (any4, set4, wrong4, v6)
+    });
+    let (any4, set4, wrong4, v6) = r.expect("bind_address panicked");
+    assert_eq!(any4, tr_address::any(TR_AF_INET));
+    assert_eq!(set4, tr_address::from_string(b"127.0.0.1").unwrap());
+    assert_eq!(wrong4, tr_address::any(TR_AF_INET));
+    assert_eq!(v6.r#type, TR_AF_INET6);
+});
