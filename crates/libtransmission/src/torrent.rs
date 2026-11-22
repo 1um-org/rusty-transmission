@@ -1287,7 +1287,7 @@ impl tr_torrent {
 //|     [[nodiscard]] constexpr auto const& comment() const noexcept
 //|     {
 impl tr_torrent {
-    pub fn comment(&self) -> &Vec<u8> {
+    pub fn comment(&self) -> &[u8] {
 //|         return metainfo_.comment();
         self.metainfo_.comment()
 //|     }
@@ -1297,7 +1297,7 @@ impl tr_torrent {
 //|     [[nodiscard]] constexpr auto const& creator() const noexcept
 //|     {
 impl tr_torrent {
-    pub fn creator(&self) -> &Vec<u8> {
+    pub fn creator(&self) -> &[u8] {
 //|         return metainfo_.creator();
         self.metainfo_.creator()
 //|     }
@@ -1307,7 +1307,7 @@ impl tr_torrent {
 //|     [[nodiscard]] constexpr auto const& source() const noexcept
 //|     {
 impl tr_torrent {
-    pub fn source(&self) -> &Vec<u8> {
+    pub fn source(&self) -> &[u8] {
 //|         return metainfo_.source();
         self.metainfo_.source()
 //|     }
@@ -2217,7 +2217,7 @@ impl tr_torrent__Error {
 //|         [[nodiscard]] constexpr auto const& errmsg() const noexcept
 //|         {
 impl tr_torrent__Error {
-    pub fn errmsg(&self) -> &Vec<u8> {
+    pub fn errmsg(&self) -> &[u8] {
 //|             return errmsg_;
         return &self.errmsg_;
 //|         }

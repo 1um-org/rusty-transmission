@@ -37,3 +37,11 @@ Items skipped because the change would move or merge `//|` lines. Reason per D-6
 | S11 test copies: fixture loops and `TorFilenames` in torrent_queue_test.rs | torrent_queue_test.rs 97, 141, 213, 292 | the 1:1 line form outranks the rustification (D-695) |
 | S11 test copies: fixture loops and `Filenames` lists in torrents_test.rs | torrents_test.rs ~347-506, ~405, ~469 | the 1:1 line form outranks the rustification (D-695) |
 | S11 test copies: `expected_log_size += 1` | 51 sites (torrents_test.rs) | the 1:1 line form outranks the rustification (D-695) |
+## getters (OWNER grant D-647)
+
+Done: `comment`, `creator`, `source`, `errmsg` return `&[u8]`; rpcimpl.rs:763, 765, 827 drop `.as_slice()`. `errmsg` has no caller needing a change.
+Rests (getter stays `&Vec<u8>`, workspace would need an ungranted line):
+- `name`: torrent.rs:3959 (`tor_ref.name().as_slice()`); the granted resume.rs:696 and rpcimpl.rs:799 stay unchanged.
+- `file_subpath`: torrent.rs:7831 (`name.as_slice() == oldpath`) and torrent.rs:7921 (`.clone()` to `Vec<u8>`); granted inout.rs:260, resume.rs:356, 694 stay unchanged.
+- `webseed`: rpcimpl.rs:594 `tor.webseed(idx).clone()` would become a no-op reference copy (new clippy `noop_method_call` warning, passes `&[u8]` instead of an owned `Vec`).
+Evidence: `cargo check --workspace --all-targets` rc 0; `cargo test -p libtransmission --lib -- torrent move rename resume rpc inout`: 293 passed, 2 ignored before and after, sorted name lists identical (the webseed revert came after the after-run; it only restores the original signature); fmt --check rc 0; clippy on the lib 0 warnings; unsafe torrent.rs 202/197, inout.rs 4/4, rpcimpl.rs 26/26, unchanged. No test line changed.
