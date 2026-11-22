@@ -1,0 +1,11 @@
+# R112 step 9 count-unsafe, head 460910a4 vs rpc_server.rs and session.rs at fa49184a (the tree before the test and fix commits)
+# uptime start: 19:36  up 82 days,  6:21, 3 users, load averages: 14.98 16.04 18.71
+## head
+     5 unsafe      5 SAFETY  crates/libtransmission/src/rpc_server.rs
+   291 unsafe    297 SAFETY  crates/libtransmission/src/session.rs
+TOTAL unsafe=2397 SAFETY=2443
+## fa49184a
+     5 unsafe      5 SAFETY  crates/libtransmission/src/rpc_server.rs
+   291 unsafe    297 SAFETY  crates/libtransmission/src/session.rs
+TOTAL unsafe=2397 SAFETY=2443
+# uptime end: 19:36  up 82 days,  6:21, 3 users, load averages: 14.26 15.88 18.64
