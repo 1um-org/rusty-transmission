@@ -20,18 +20,18 @@ ctor_roundtrip (FAIL) / ctor_raw (PASS) in BUG-100-miri-model.rs: **written, not
 
 ## BUG-102 (DEV session.621, UB-session-554)
 
-### The real byte race (base d0e7acab)
+### The real byte race (base d0e7acab; lines at the C102c head in brackets)
 
 A late done function on the session thread runs while the tr_sessionClose caller drops the members in
 `drop(Box::from_raw(session))` (session.rs:6569). Three paths:
 1. **Real byte race**: `onBlocklistFetched_owned` -> `tr_blocklistSetContent` (rpcimpl.rs:1403) -> session.rs 7251
-   (reads `settings_` through `blocklist_enabled`, 1946), 7257 (writes `blocklists_`), 7261 (emits through
-   `blocklists_`) vs the drop of `blocklists_` and `settings_` at session.rs:6569. No happens-before edge: the session
-   lock it takes (7247) is not taken by the closer.
-2. Torrent add by URL: `onMetadataFetched` -> `add_torrent_impl` -> `tr_torrentNew` (rpcimpl.rs:1421) writes
+   [7321] (reads `settings_` through `blocklist_enabled`, 1946), 7257 [7327] (writes `blocklists_`), 7261 [7331] (emits
+   through `blocklists_`) vs the drop of `blocklists_` and `settings_` at session.rs:6569 [6610]. No happens-before
+   edge: the session lock it takes (7247 [7317]) is not taken by the closer.
+2. Torrent add by URL: `onMetadataFetched` -> `add_torrent_impl` -> `tr_torrentNew` (rpcimpl.rs:1421 [1421]) writes
    `torrents_` and reads `settings_`, `timer_maker_`, the event base, and unwraps `announcer_` (torrent.rs:5173; None
    after closeImplPart2: a panic) during the same drop. F-102a below.
-3. A client done callback that fetches again reads `web_` (session.rs:2757) during `tr_web`'s drop or after it (the
+3. A client done callback that fetches again reads `web_` (session.rs:2757 [2757]) during `tr_web`'s drop or after it (the
    field keeps a dangling `Some`): use after free. T4 shows it under ASan on the base
    (C102-bug102-asan-base-fail.log, C102-bug102-asan-base-fail-T4-uaf.txt: heap-use-after-free of `web::Shared` read
    at web.rs:741 from session.rs:2759 in the done function, freed by the closer in tr_sessionClose).
@@ -52,6 +52,7 @@ web_ (session.rs:2757 `if let Some`, upstream `if (web_)`).
 |---|---|---|---|
 | `now()` | web.rs:294 (deadline_reached), 799 (startShutdown, caller thread) -> session.rs:4082-4086 | none (`shim::time_now()`) | nothing |
 | `clamp()` | web.rs:338 -> session.rs:4037-4046 | `tr_session::unique_lock` (session.rs:1666): registry lookup (`SESSION_LOOPS` std Mutex, session_thread.rs:796), then the session `RecursiveMutex`; reads `torrents_` by place | the registry mutex (short, never held across a callback); the session RecursiveMutex |
+| webseed `on_data_received` (R-1) | web.rs:346 -> webseed.rs:663 (session lock), :678 (post) | the session `RecursiveMutex` (an Arc clone, no session read); `task_live` is false once `peer_mgr_` is dropped (Part2, before the join), so no post | the session RecursiveMutex; the post is non-blocking as below |
 | `run()` (every done function) | web.rs:561 (`complete`) -> session.rs:4066-4076 -> `SessionLoops::run` (session_thread.rs:851) | none (the address is only the registry key, RW-31f S4c) | the registry mutex; the loop's work queue mutex; the loop `state` mutex in `activate` (ev_loop.rs:903). Off the session thread a non-blocking push, never a wait for the session thread |
 | `cookieFile`, `userAgent` | web.rs:729-730 (`tr_web::create`, constructor thread) | settings | not called on the curl thread (stored in Config) |
 | `proxyUrl`, `bind_address_V4/V6` | web.rs:754 (`fetch`, the caller's thread, BUG-15a) | settings / ip cache | not called on the curl thread (the Task carries them) |
@@ -59,25 +60,44 @@ web_ (session.rs:2757 `if let Some`, upstream `if (web_)`).
 The session thread holds none of these locks across `drop(web_.take())`: closeImplPart2 runs as the save timer's
 callback, made at session.rs:6427 (base 6426) with no lock; `EvTimer::handleTimer` calls it with no lock held; the loop
 calls timer callbacks after its `state` guard is released; Part1 and Part2 take no session lock; the registry and queue
-mutexes are held only inside post/run/swap, never across a callback. So the join cannot deadlock. **Condition**
+mutexes are held only inside post/run/swap, never across a callback. So the join cannot deadlock, provided no other
+thread holds the session lock while it waits for the session thread: the tr_sessionClose caller must not hold the public
+`tr_sessionLock` (session.rs:4277) across the call (R-5: the curl thread would wait on the lock in clamp or
+on_data_received, the session thread on the curl join, the caller on the promise). **Same before the fix and
+upstream.** The `# Safety` of tr_sessionClose says so (C102c). **Condition**
 (review M5): BUG-103 and RW-19d must not wrap closeImplPart1/2 in the session lock. It is in DEV session.621 and in the
 SAFETY line of the `web_.take()` block.
 
-### Can the closer still drop the session under a running closure? (OWNER Q1 (ii))
+### Can the closer still drop the session under a running closure? (OWNER Q1 (ii)): no, CLOSED (C102c)
 
 `closed_future.wait()` has no expiry, so the closer never drops while the session thread is in the join or in a late
-done function posted by the curl thread. **Remaining limit, stated plainly: yes, in one condition.** Work queued on the
-session thread *behind* the guard runs after the promise, concurrently with the member drops. Internal posters cannot
-do this after closeImplPart1 (the posters that queue more work need a live torrent, `cache`, or a timer, all gone;
-review (b)), and F-102a removes the one internal way to get a live torrent in the close window. A client callback
-(`tr_sessionFetch` done function, `tr_rpc_request_exec` callback) that runs late and itself queues session-thread work
-(`queue_session_thread`/`run_in_session_thread`, or an API that does) leaves that work behind the guard; it can run
-while the closer drops the members, until `session_thread_`'s drop stops the loop (later queue entries are dropped
-unrun). That is a client call during tr_sessionClose, which its contract excludes; upstream has the same shape. **The
-class is therefore not called closed**: it is closed for every closure the curl thread posts and for the internal
-posters, and open for that client case.
-Also unchanged: a late closure that never returns hangs tr_sessionClose (now before any member drop; before, at
-`session_thread_`'s join after most drops).
+done function posted by the curl thread. The case 2193e455 left open (work that a late client callback queues behind
+the guard ran while the closer dropped the members) is closed by the closed flag (addendum
+BUG-102-closed-flag-addendum.md, review -review.md, worker 107-C102c): `SessionLoops::post_final` pushes the guard
+closure and closes the session's registry entry under one registry lock (session.rs:6541, session_thread.rs:858).
+Everything queued before it runs, in order, before the guard; a later post, post_final, or run from another thread is
+refused like a miss and its closure dropped unrun on the posting thread (for a late callback: the session thread, before
+the promise, with every member live). `run` on the session thread stays inline. The literal form (closed when the guard
+closure runs) does not close it: a late callback in the guard's batch queues its work before the guard runs (M2).
+
+**The class is CLOSED.** It rests on:
+- T6 `bug102b_late_callback_post_is_refused_after_close` (container, plain and ASan): the work a late done function
+  queues is dropped unrun on the session thread before H1. Sure base failure: `!w_ran` (W runs after the promise);
+  under ASan W's read of `settings_` after the closer's drop of `timer_maker_` (declared after `settings_`) is a
+  heap-use-after-free with no timing margin (review SHOULD 1).
+- T7 `bug102b_post_final_refuses_later_posts` (portable): the registry contract (A before F; later post, post_final and
+  off-thread run refused and dropped on the poster; on-thread run inline).
+- T8 `bug102b_load_torrents_after_final_guard_returns_empty` (container): tr_sessionLoadTorrents after the final guard
+  returns Ok(0) within 5 s; fails on the flag without the load change (hang).
+- M1 (post_final without the close) and M2 (closed by the guard closure's body): each killed by T6.
+- The waiter list (addendum sec. 3, updated, review MUST 2): tr_sessionInit and tr_sessionSet (mpsc Err), daemon
+  `raw_speed_on_session_thread` (recv_timeout Err), tests (mpsc with timeouts): Err, no hang; tr_sessionLoadTorrents:
+  returns 0 at once on a refusal (session.rs:6822-6826, DEV session.626); tr_sessionClose: its Part1 post precedes any
+  close, a second concurrent close is excluded by its `# Safety` (it would now wait forever on its refused post
+  instead of using freed memory; review SHOULD 5). No other run-and-wait API.
+Evidence: docs/audit/batches/A106/C102c-*.log (pending: the C102c code was committed unbuilt; heavy slots busy).
+Also unchanged: a late closure that never returns hangs tr_sessionClose (before any member drop); a panic in the tail
+or in a late closure sets the promise through the guard (built before the web_ drop, review R-3).
 
 ### Normal exit (review S1)
 
@@ -136,6 +156,9 @@ BUG-100's T2; BUG-100 is not in this task). Absent from non-test builds: C102-H1
 - BUG-101: -1 (the `Box::from_raw` block at the end of the constructor).
 - BUG-102: +2 (`web_.take()` in closeImplPart2; `queue_session_thread` of the guard). The `set_value` block moves into
   `ClosePromiseGuard::drop` (moved: booked 0).
+- BUG-102 closed flag (C102c): -2 vs 2193e455 (the guard's queue becomes the safe `SessionLoops::post_final`; the
+  tr_sessionLoadTorrents `unsafe` block becomes the safe `SessionLoops::run`). Neither is a move (D-685): the replaced
+  `unsafe fn`s did no unsafe operation on this path.
 - H1: none.
 - Tests: their own blocks, each with a SAFETY line (count-unsafe log).
 

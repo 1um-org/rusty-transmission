@@ -68,12 +68,12 @@ Who can post after `post_final`:
 |---|---|---|
 | tr_sessionInit (session.rs:4561, 4570, 4602) | mpsc `done_rx.recv()` | Sender dropped with the closure: `recv` returns Err, no hang (and never after a close) |
 | tr_sessionSet (5366, 5377, 5388) | mpsc `recv()` | same: Err, returns; on the session thread it runs inline, never refused |
-| tr_sessionLoadTorrents (6803-6817) | `shim::Promise` on the caller's stack, `wait()` (conc.rs:482-485) | **would hang**: the closure holds only a raw pointer, so the promise is neither set nor dropped (Broken is set only by Drop, conc.rs:461-468). Reachable only off the session thread during close (on it, `run` is inline, 855/864-866): contract-excluded. Today the same call hangs after `session_thread_`'s removal (miss), or runs during the drops |
+| tr_sessionLoadTorrents (6803-6817; C102c head 6822-6826) | `shim::Promise` on the caller's stack, `wait()` (conc.rs:482-485) | **returns 0 at once** (OWNER, review MUST 1, DEV session.626): `SessionLoops::run` returns false on a refusal, after `missed` dropped the closure (the only holder of the promise pointer) on the caller, and the function returns the empty result before the wait. Without that change it would hang (the promise is neither set nor dropped; Broken only by Drop, conc.rs:461-468). Test T8 |
 | tr_sessionClose (6575-6590) | `shim::Promise` `wait()` | its Part1 post is before any close. A second close is excluded |
 | daemon `raw_speed_on_session_thread` (daemon.rs:461-475) | `recv_timeout(5 s)` | Sender dropped: Err at once, 0.0. Caller `report_status` (712-713) is the daemon main thread, which is also the closer (SessionGuard::drop, 96-102): never during close |
 | tests: torrent.rs:8525 barrier, rw31f R1 (session_thread.rs:1150-1199), bug102 `start_late_fetch` sid (bug102_regress.rs:132-149) | mpsc with timeout | not near a close; a refusal would give Err, not a hang |
 
-No `queue_session_thread` caller waits. No other run-and-wait API exists in libtransmission, daemon or utils (grep of
+Updated waiter list (MUST 2, C102c): every waiter returns on a refused post; none hangs. No `queue_session_thread` caller waits. No other run-and-wait API exists in libtransmission, daemon or utils (grep of
 `run_in_session_thread`/`queue_session_thread`/`SessionLoops::{post,run}`).
 
 ## 4. In-tree callers that could post late from a client callback

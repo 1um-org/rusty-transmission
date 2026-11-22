@@ -1259,7 +1259,7 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - kind: concurrency
 - what: on the close deadline exit (and for a done function posted just before web went idle), ~tr_web's last curl turn posts every running task's done function to the still-running session thread, which runs them while ~tr_session destroys the remaining members on the closer: onBlocklistFetched writes the blocklists member during its destruction; a torrent-add-by-URL done (200) calls tr_torrentNew with announcer_ reset (null dereference, see UB-torrent-002); a client done function that fetches again reads web_ during or after its reset. Note (RD100 X1): libstdc++'s ~unique_ptr stores nullptr, so even the announcer closures' read of announcer_ races its destruction.
 - why-bug: data race and use after destroy on the session's members; no happens-before edge between the session thread and the closer.
-- translated-as: fixed in port (BUG-102, DEV session.621): web_ is dropped on the session thread in closeImplPart2 and the promise is set by a closure queued behind the late done functions, so they run before the first member drop
+- translated-as: fixed in port (BUG-102, DEV session.621): web_ is dropped on the session thread in closeImplPart2 and the promise is set by a closure queued behind the late done functions, so they run before the first member drop. The promise's closure is the final post the session loop accepts (session_thread.017): work a late callback queues after it is refused and dropped unrun on the session thread, where upstream runs it during ~tr_session; tr_sessionLoadTorrents then returns 0 without waiting (session.626)
 - status: fixed in port (BUG-102, A106)
 
 ## UB-torrent-002

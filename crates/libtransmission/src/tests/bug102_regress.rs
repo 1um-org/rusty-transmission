@@ -283,8 +283,10 @@ fn release_when_closing(sp: SessionPtr<tr_session>, go: mpsc::Sender<()>) {
     // SAFETY: only the registry key; the closure runs on the session thread of the live session
     unsafe {
         tr_session::queue_session_thread(sp.get(), move || {
-            // SAFETY: on the session thread, which is the only writer of is_closing_; the session is live (the close
-            // waits for the session thread's queue up to its promise, and this closure runs before closeImplPart2)
+            // SAFETY: on the session thread, which is the only writer of is_closing_; the session is live: this closure
+            // runs only if it was queued before the close guard (a later requeue is refused, session_thread.017), and
+            // tr_sessionClose drops no member before the guard has run. Its order against closeImplPart2's tail is not
+            // enforced and need not be
             if unsafe { (*sp.get()).is_closing_ } {
                 let _ = go.send(());
             } else {

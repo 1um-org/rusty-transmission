@@ -6649,10 +6649,14 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     // thread, whose last turn queues the remaining done functions behind this call; the promise below is queued after
     // them, so they all run before tr_sessionClose drops a member. A later fetch sees no web_ (fetch's `if (web_)`).
     // SAFETY: `this` is the live session (`# Safety` contract of closeImplPart2); this is the session thread, so no late
-    // done function runs while the field is written; the curl thread holds only its Arc of the web's shared state. The
-    // join cannot deadlock: the session thread holds no lock across it (closeImplPart2 runs as the save timer's callback,
-    // which takes no lock; BUG-103/RW-19d must not lock closeImplPart1/2), and the curl thread only posts to the session
-    // thread (non-blocking) and takes the session lock in clamp
+    // done function runs while the field is written. The curl thread holds no reference into web_ or its Box: it holds
+    // its Arc of the web's shared state and the mediator's raw pointer to web_mediator_, and in clamp reads torrents_
+    // by place; both are session fields that tr_sessionClose drops later. The join cannot deadlock: the session thread
+    // holds no lock across it (closeImplPart2 runs as the save timer's callback, which takes no lock; BUG-103/RW-19d
+    // must not lock closeImplPart1/2); the curl thread only posts to the session thread (non-blocking: complete,
+    // web.rs:561) and takes the session lock in two places, clamp (web.rs:338 -> session.rs:4040) and webseed
+    // on_data_received (web.rs:346 -> webseed.rs:663, its post at :678), a lock that no thread holds while it waits for
+    // the session thread (tr_sessionClose `# Safety`)
     drop(unsafe { (*this).web_.take() });
     // [deviation: session.617] BUG-99: the ip cache is dropped here, on the session thread, not with the session's members on the tr_sessionClose caller thread; on the deadline exit its in-flight query's done closure runs on this thread after web_'s shutdown and then finds its Weak dead, so every Rc/Weak count change stays on this thread
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access, and this is the session thread, which owns every Rc/Weak count of the cache
@@ -6672,8 +6676,9 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
 struct ClosePromiseGuard(SessionPtr<shim::Promise<()>>);
 impl Drop for ClosePromiseGuard {
     fn drop(&mut self) {
-        // SAFETY: the promise lives on tr_sessionClose's stack until its wait returns, which needs this set; the guard is
-        // made once per close and dropped once, so the promise is set exactly once (as upstream)
+        // SAFETY: the promise is tr_sessionClose's local `closed_promise`, which that frame keeps until after the member
+        // drops have joined the session thread (session_thread_'s drop), so it outlives this `&mut` on any thread; the
+        // guard is made once per close and dropped once, so the promise is set exactly once (as upstream)
         unsafe { (*self.0.get()).set_value(()) };
     }
 }
@@ -6697,6 +6702,7 @@ impl Drop for ClosePromiseGuard {
 //|
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2). The call frees the session (`Box::from_raw` below), so the pointer is invalid afterwards.
+/// The caller must not hold the session lock (`tr_sessionLock`) across the call: the curl thread waits on that lock (clamp, webseed on_data_received), the session thread waits on the curl thread's join (closeImplPart2), and the caller waits on the close promise, a deadlock (BUG-102 R-5; the same before the fix and upstream). A second, concurrent tr_sessionClose is excluded: its post is refused after the first close's guard and it would wait forever.
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     TR_ASSERT!(!session.is_null());
