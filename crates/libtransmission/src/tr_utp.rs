@@ -293,8 +293,13 @@ unsafe fn restart_timer(session: *mut tr_session) {
 //|
 //|     if (session->allowsUTP())
 //|     {
-    // SAFETY: session is live (function note); a shared temporary for the read, which takes the session lock inside (session.605).
-    if unsafe { (*session).allowsUTP() } {
+    // [deviation: tr_utp.013] BUG-106 R1: the session lock is taken first, by the raw session (a registry lookup, no
+    // reference), and allowsUTP's shared temporary is formed under it (allowsUTP re-takes it: recursive, session.605)
+    // SAFETY: session is live (function note); the guard is taken before the shared temporary and ends with this block
+    if unsafe {
+        let _l = tr_session::unique_lock(session);
+        (*session).allowsUTP()
+    } {
 //|         static auto constexpr MinInterval = UtpInterval * 0.5;
         // [gap: chrono duration<double>; the scaled intervals are held as f64 milliseconds]
         const MinInterval: f64 = UtpInterval.0 as f64 * 0.5;
