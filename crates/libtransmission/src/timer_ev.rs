@@ -330,8 +330,9 @@ impl EvTimer {
 //|         if (was_running)
 //|         {
         if was_running {
-//|             stop();
+            // [deviation: timer_ev.014] BUG-98 S4: stop() returns at once while is_running_ is false, so an armed entry with the flag false would not be disarmed; the flag is set so the stop below disarms it
             self.is_running_.store(true, SeqCst);
+//|             stop();
             self.stop();
 //|         }
         }
@@ -477,11 +478,14 @@ impl EvTimerHandle {
 impl Drop for EvTimerHandle {
     fn drop(&mut self) {
         // [deviation: timer_ev.012] BUG-98: disarm first, through a shared access: it waits for a run of the callback on another thread (and does not wait from inside the callback, BUG-83). Only then is the Box rebuilt, so no `&mut EvTimer` exists while the loop thread still touches the timer.
-        // SAFETY: root came from Box::into_raw in EvTimer::new_raw and is reclaimed exactly once, here. Disarm first: after it the entry is gone and a run of the callback on another thread has returned, so no other thread touches the timer, and the shared reference of the disarm is dead before the Box is rebuilt.
+        // SAFETY: root came from Box::into_raw in EvTimer::new_raw and is reclaimed exactly once, here. Disarm first: after it the entry is gone and a run of the callback on another thread has returned, so no other thread touches the timer, and the shared reference of the disarm is dead before the Box is rebuilt. `dying_`, stored before the disarm, keeps a start from the running callback from re-arming the entry (timer_ev.013).
         unsafe {
             let t = &*self.root;
             t.dying_.store(true, SeqCst);
             if let Some(bridge) = &t.bridge_ {
+                // BUG-98 S3 test hook: signals that dying_ is stored, before the disarm (send only; the test opens its gate beforehand)
+                #[cfg(test)]
+                bridge.hold_at_test_hook("dying", t.id_);
                 bridge.disarm(t.id_);
                 #[cfg(test)]
                 bridge.hold_at_test_hook("drop", t.id_);

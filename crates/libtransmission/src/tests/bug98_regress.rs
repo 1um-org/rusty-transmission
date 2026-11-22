@@ -3,17 +3,18 @@
 // the setters) while the loop thread of the timer's base runs handleTimer.
 //
 // The loop is the real one: `tr_session_thread::create` runs it on its own thread L; the case thread M owns the timers.
-// Callbacks capture only atomics and Arcs (Send), so this file has no `unsafe`.
+// Callbacks capture only atomics and Arcs (Send); S3 and S4 reach the timer through its root pointer in two `unsafe`
+// blocks (each with its SAFETY line).
 // - R98a (flags): M toggles interval / stop / start of a repeating timer while L fires it.
 // - R98b (callback): M replaces the callback while L fires it; every closure is dropped exactly once.
 // - R98c (lost start, deterministic): a start whose arm is followed by a fire before the is_running_ store (per-timer
 //   `cfg(test)` hold, `Bridge::set_start_hold_for_test`) must leave the timer startable.
 // - R98d (drop while the callback runs on L): the handle's drop waits in its disarm before it rebuilds the Box.
 // - S3 (code review): a callback that restarts its own timer while the handle's drop waits for it must not leave the
-//   entry armed (per-timer `cfg(test)` hold "drop", after the drop's disarm).
+//   entry armed (per-timer `cfg(test)` points "dying", after the drop's `dying_` store, and "drop", after its disarm).
 // - S4 (code review): an off-thread set_repeating(false) racing a fire must leave a timer that stop() stops (hold "apply").
 // R98a, R98b and R98d show their failure on the base only under Miri (scripts/miri.sh, SB and MIRI_TREE=1); natively
-// they pass on the base too. R98c fails natively on the base.
+// they pass on the base too. R98c, S3 and S4 fail natively on the base (S2, R98a's post-stop assert, passes on it).
 use super::rw31f_golden::loop_cases::{deadline_ms, watchdog};
 use crate::session_thread::tr_session_thread;
 use crate::shim::time::milliseconds;
@@ -258,6 +259,9 @@ fn s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_
         let hold_gate = new_gate();
         let (in_tx, in_rx) = mpsc::channel::<()>();
         let (hold_tx, hold_rx) = mpsc::channel::<()>();
+        let (dying_tx, dying_rx) = mpsc::channel::<()>();
+        let dying_gate = new_gate();
+        open_gate(&dying_gate); // "dying" only signals: its gate is open from the start
         let fires = Arc::new(AtomicUsize::new(0));
         let seen_at_hold = Arc::new(AtomicUsize::new(usize::MAX));
         let mut t = EvTimerHandle::new(base);
@@ -281,6 +285,7 @@ fn s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_
             "drop",
             Some((t.id_for_test(), hold_tx, Arc::clone(&hold_gate))),
         );
+        bridge.set_hold_at_for_test("dying", Some((t.id_for_test(), dying_tx, dying_gate)));
         t.start_single_shot(milliseconds(0));
         assert!(
             in_rx.recv_timeout(limit(5_000)).is_ok(),
@@ -290,7 +295,9 @@ fn s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_
             let (cb_gate, hold_gate) = (Arc::clone(&cb_gate), Arc::clone(&hold_gate));
             let (fires, seen) = (Arc::clone(&fires), Arc::clone(&seen_at_hold));
             std::thread::spawn(move || {
-                // M is in the drop's disarm by now
+                // M has stored dying_ (the signal; a base without the fix has no such point and the wait times out),
+                // and is in the drop's disarm shortly after
+                let _ = dying_rx.recv_timeout(limit(5_000));
                 std::thread::sleep(Duration::from_millis(100) * SLOW as u32);
                 open_gate(&cb_gate);
                 let reached = hold_rx.recv_timeout(limit(5_000)).is_ok();
@@ -310,6 +317,7 @@ fn s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_
         drop(t);
         helper.join().unwrap();
         bridge.set_hold_at_for_test("drop", None);
+        bridge.set_hold_at_for_test("dying", None);
         assert_ne!(
             seen_at_hold.load(SeqCst),
             usize::MAX - 1,
