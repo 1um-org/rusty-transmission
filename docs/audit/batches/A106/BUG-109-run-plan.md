@@ -14,7 +14,7 @@ All commands run from the worktree root `/Users/amartins/Desktop/1um/rusty-trans
 (the multi-line texts are given with `\n`; use `$'...'` quoting).
 
 ## 1. Base failures (test commits on the base code)
-- T1 at `496e6e18`: `scripts/dev.sh cargo test -p libtransmission --lib <T>` -> `C109-base-bug109.log`. Expected: A1-A4, B1, N1, D1 fail (child exit 101: the child's `drop(st)` re-raises, or A4 hangs and is killed at 60 s "hung"); G1 fails (promise set during the unwind); S1 debug hangs, killed at 60 s; G0 passes.
+- T1 at `496e6e18`: `scripts/dev.sh cargo test -p libtransmission --lib <T>` -> `C109-base-bug109.log`. Expected: A1-A4, B1, N1, D1 fail (child exit 101: the child's `drop(st)` re-raises, or A4 hangs and is killed at 60 s "hung"); A4 now holds its panic ~300 ms (helper thread) so the close is posted and waiting: same outcome, a hang killed at 60 s on the base; G1 fails (promise set during the unwind); S1 debug hangs, killed at 60 s; G0 passes.
 - T3 at `3fe41677` (F4 absent): same command, filter `<T>::t1_ <T>::i1_` (two runs, or `<T>`) -> `C109-base-t1i1.log`. Expected in debug: T1 and I1 fail (exit 0, no SIGABRT); everything else as at head of F2.
 
 ## 2. Head, debug and release (the new module)
