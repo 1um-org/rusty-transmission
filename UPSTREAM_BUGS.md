@@ -1226,3 +1226,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: the session thread reads and writes the same fields without that mutex (tr_session::on_save_timer session.cc:738-751 -> save_resume_file torrent.cc:1730-1740, stats().save_if_dirty(); count_queue_free_slots session.cc:691 -> idle_seconds), so the accesses race; a dirty mark set by the curl thread can be lost by set_dirty(false).
 - translated-as: not faithful: the event and got_data run on the session thread (DEV webseed.015)
 - status: fixed in port (BUG-94, S10)
+
+## UB-rpc_server-002
+- upstream: libtransmission/rpc-server.cc:783 (`evhttp_new(base)`; no evhttp_set_max_headers_size, evhttp_set_max_body_size or evhttp_set_max_connections anywhere in libtransmission); third-party/libevent/http.c:3678-3679 (defaults EV_SIZE_MAX), :4260-4261 (copied to each connection)
+- rust: crates/libtransmission/src/rpc_http.rs:7477-7478   (`MAX_HEADERS_SIZE = usize::MAX`, `MAX_BODY_SIZE = u64::MAX`)
+- kind: other
+- what: the RPC server accepts requests of any size: libevent's default header and body limits are unlimited and the server sets none.
+- why-bug: a client can send an arbitrarily large header block or body (up to memory), so a request can exhaust memory.
+- translated-as: faithful behaviour (the libevent defaults are copied 1:1; no limit)
+- status: open

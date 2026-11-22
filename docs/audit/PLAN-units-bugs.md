@@ -665,3 +665,9 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Evidence: `docs/audit/batches/A106/BUG-99-*-r2.log` (head-bug99-r2, asan-r2, repeat-r2, mod-*-r2, fmt-r2, line-check-r2, count-unsafe-r2); ASan r2: `bug99_web_fetch_regress` clean, `bug99_regress` 4 passed with LEAK(harness) at exit (accepted class in `scripts/asan.sh`, script rc 0). Hang-loop row: `docs/audit/batches/A106/BUG-99-hang-row.txt`.
 - Dependency: BUG-95 row 5 (ip_cache) depends on BUG-99 (lands first).
 - Status: fixed on A106 (branch A106-C99, head 3cab0cdb), not landed.
+
+### BUG-105 `mut_from_ref`: tr_torrentFindFromId / FromMetainfo / FromMagnetLink return `Option<&mut tr_torrent>` from `&tr_session` (RS-18 scan, A106-X104 21e59430)
+- What: `tr_torrentFindFromId`, `tr_torrentFindFromMetainfo` and `tr_torrentFindFromMagnetLink` take `&tr_session` and return `Option<&mut tr_torrent>`; two calls give two live `&mut` to the same torrent. Aliasing hole, no UB shown on a normal path.
+- Where: `crates/libtransmission/src/torrent.rs` 3424, 3433, 3447 (clippy::mut_from_ref; docs/audit/batches/A106/RS-18-correctness-scan.md).
+- Home: the cell after A106 (with RS-18).
+- Status: open.
