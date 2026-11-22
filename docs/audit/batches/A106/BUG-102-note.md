@@ -95,7 +95,7 @@ closure runs) does not close it: a late callback in the guard's batch queues its
   returns 0 at once on a refusal (session.rs:6822-6826, DEV session.626); tr_sessionClose: its Part1 post precedes any
   close, a second concurrent close is excluded by its `# Safety` (it would now wait forever on its refused post
   instead of using freed memory; review SHOULD 5). No other run-and-wait API.
-Evidence: docs/audit/batches/A106/C102c-*.log (pending: the C102c code was committed unbuilt; heavy slots busy).
+Evidence: docs/audit/batches/A106/C102e-*.log (C102c code built and run at ffd2557f: base-fail T6/T7 plain, T6 ASan heap-use-after-free, T8 fails with noB, M1/M2 killed by T6, head green, 20-run repeat 0 of 20 failed, ASan rc 0; production unsafe -2 vs 2193e455).
 Also unchanged: a late closure that never returns hangs tr_sessionClose (before any member drop); a panic in the tail
 or in a late closure sets the promise through the guard (built before the web_ drop, review R-3).
 

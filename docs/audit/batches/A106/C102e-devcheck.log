@@ -1,0 +1,27 @@
+checked 1938 DEV rows, 302 WITHDRAWN, active 1636, findings 23
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 23
+  e-locator: 0
+  f-reason: 0
+rc=1 (23 findings = d-orphan-tag timer.002, accepted on this branch: no A106 timer.002 row; see scratch check below)
+== timer.002 orphans in report: 23
+== session module:
+checked 104 DEV rows, 15 WITHDRAWN, active 89, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+rc=0
+== session_thread module:
+checked 16 DEV rows, 3 WITHDRAWN, active 13, findings 0
+  a-id/dup/withdrawn: 0
+  b-category: 0
+  c-anchor: 0
+  d-orphan-tag: 0
+  e-locator: 0
+  f-reason: 0
+rc=0

@@ -1,0 +1,5 @@
+=== asan test 2026-11-22T16:57:16Z: 2 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::bug102b_regress	rc=1	LEAK-EXIT+LEAK(harness)	3 passed; 0 failed; 0 ignored (1 result lines)
+tests::bug102_regress	rc=1	LEAK-EXIT+LEAK(harness)	5 passed; 0 failed; 0 ignored (1 result lines)
+asan total wall incl. build: 30s
+per-group timed ASan passes (each includes asan.sh startup, build check up to date): bug102_regress 8s, bug102b_regress 3s (both rc=0, leaks harness class only)
