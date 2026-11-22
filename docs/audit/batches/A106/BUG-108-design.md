@@ -242,6 +242,7 @@ Shim `Condvar`, the other wait/notify type in conc.rs (147-226):
     thread). Covered.
 - The other `Condvar` hits are std's (web.rs:26, ev_loop.rs:29, port_forwarding_upnp.rs:941 test). session_thread.rs
   242-266 (libevent cond callbacks) has no Rust equivalent since RW-31f (EvLoop).
+- STALE after parts 2 and 3: Condvar::notify_all and Mutex::release were changed; see DEV shim.conc.003 and shim.conc.004 in DEVIATIONS.md.
 - No change is proposed for `Condvar`. Its keep-alive condition could be written into its doc comment, as a hardening
   candidate rather than a bug.
 
@@ -327,6 +328,8 @@ The cell COORD runs these on the later task, in order on the unit branch:
 ```
 
 ## 6. Findings outside the task (not fixed, not numbered)
+
+- STALE after parts 2 and 3: the Condvar::notify_all finding below was fixed (DEV shim.conc.003, .004 in DEVIATIONS.md).
 
 - conc.rs Condvar::notify_all 222-225: the `cv.notify_all()` after the generation unlock can run on a freed `Condvar`
   if a notifier ever holds neither the user lock nor an owning count. Both current users are safe (sec. 3). This is a
