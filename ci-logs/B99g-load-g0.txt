@@ -1,0 +1,6 @@
+G0 start
+23:21  up 81 days, 10:07, 3 users, load averages: 20.87 12.24 9.15
+/dev/disk3s5   460Gi   327Gi    86Gi    80%    6.0M  900M    1%   /System/Volumes/Data
+23:21  up 81 days, 10:07, 3 users, load averages: 19.84 12.17 9.14
+G0 end
+23:46  up 81 days, 10:31, 3 users, load averages: 5.62 6.66 10.30
