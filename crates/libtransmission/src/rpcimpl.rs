@@ -384,6 +384,7 @@ fn ids_of(torrents: &[*mut tr_torrent]) -> Vec<tr_torrent_id_t> {
 }
 // RW-19b S8 review F1 (D-10407): the session table's own pointer (root provenance), not a `&mut` reborrow of it, so a stop
 // run inline by a callee (which reborrows the table pointer) and the `alive()` lookups leave the returned pointer valid.
+// [deviation: rpcimpl.511]
 fn find_live_torrent(session: *mut tr_session, id: tr_torrent_id_t) -> Option<*mut tr_torrent> {
     let p = session_ref(session).torrents__2().get(id);
     (!p.is_null()).then_some(p)
@@ -1155,6 +1156,7 @@ impl<'a> TorrentSetArgs<'a> {
             tr_torrentSetSpeedLimit_KBps(torrent_mut(tor), TR_DOWN, v);
         }
         if let Some(v) = self.sequential_download {
+            // [deviation: rpcimpl.511]
             // SAFETY: tor is the live torrent of this request on the session thread, the session table's own pointer (find_live_torrent,
             // root provenance), with no reference to it live across the call
             unsafe { tr_torrent::set_sequential_download_queued(tor, v) };

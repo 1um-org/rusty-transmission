@@ -609,5 +609,5 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Upstream: not present. Upstream `Cache::read_block` (`libtransmission/cache.cc:175-184`) copies a hit or calls `tr_ioRead` and never writes, so a read never runs the write error step. Port-only; no UPSTREAM_BUGS row.
 - Fix: the error step is queued to the session thread (R2, form F3) and a Cache pending-stop guard holds back every further read and write of that torrent until a step for it runs (D-10406); this gives upstream's inline-stop effect without freeing the peer under the pulse. 0 unsafe. Behaviour change on a port-only path (deviation cache.006 extended, cache.010).
 - Tests: `bug93_upload_read_flush_error_no_uaf` and G26g `cacheS8PendingStopHoldsBackIo` in `cache_session_thread_test.rs`; container ASan fails on the base (`heap-use-after-free` in `io_ref` <- `add_next_block`) and passes after (rc 0, 0 ASan reports). Mutation MG (guard off) fails G26g and BUG-93.
-- High · RW-19b S8 cell tests (G26g, BUG-93) · n · n/a · S
+- High · RW-19b S8 cell tests (G26g, BUG-93) · n · opus · S
 - Status: done A98 (D-10409, RW-19b S8a; review fixes D-10406).

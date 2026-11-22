@@ -4179,6 +4179,7 @@ impl tr_peerMsgsImpl {
 //| // returns 0 on success, or an errno on failure
 //| int tr_peerMsgsImpl::client_got_block(std::unique_ptr<Cache::BlockData> block_data, tr_block_index_t const block)
 impl tr_peerMsgsImpl {
+    // [deviation: peer_msgs.480]
     // SAFETY: `this` is the live tr_peerMsgsImpl; it stays raw so no `&mut self` is live across a call that can re-enter this object (D-088, D-075(e)).
     pub unsafe fn client_got_block(this: *mut Self, block_data: Option<Box<Cache__BlockData>>, block: tr_block_index_t) -> i32 {
 //| {
@@ -4716,6 +4717,7 @@ impl tr_peerMsgsImpl {
 //| [[nodiscard]] size_t tr_peerMsgsImpl::add_next_block(time_t now_sec, uint64_t now_msec)
 //| {
 impl tr_peerMsgsImpl {
+    // [deviation: peer_msgs.480]
     pub fn add_next_block(&mut self, now_sec: i64, now_msec: u64) -> usize {
         let tor: *mut tr_torrent = self.tor_;
 //|     if (std::empty(peer_requested_) || io_->get_write_buffer_space(now_msec) == 0U)

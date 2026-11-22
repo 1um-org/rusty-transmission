@@ -307,6 +307,7 @@ fn run_steps(core: &Arc<Core>, steps: Steps) {
                     }
                 });
             }
+            // [deviation: webseed.016]
             Step::CacheWrite { block, data } => {
                 let _ = tr_session::cache_write_block(core.session as *mut tr_session, core.tor_id, block, Some(Box::new(data)));
             }
@@ -608,6 +609,7 @@ impl tr_webseed_impl {
         // SAFETY: the session outlives the torrent and so the webseed; a shared reference for the lookup only, on the session thread
         if tr_torrentFindFromId(unsafe { &*session }, tor_id).is_some() {
             self.base.base.active_requests.unset(block as usize);
+            // [deviation: webseed.016]
             steps.push(Step::CacheWrite { block, data });
             steps.push(Step::Publish(tr_peer_event::GotBlock(self.tor().block_info(), block)));
         }
