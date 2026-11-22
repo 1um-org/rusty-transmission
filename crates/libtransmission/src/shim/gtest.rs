@@ -49,7 +49,7 @@ struct State {
     failures: Vec<String>,
     traces: Vec<String>,
     fatal: bool,
-    info: &'static TestInfo,
+    info: Arc<TestInfo>,
 }
 
 thread_local! {
@@ -89,10 +89,10 @@ fn test_id(info: &TestInfo) -> String {
     format!("{}.{}", info.suite_str(), info.name_str())
 }
 
-/// The running test's info (leaked per test run, a few bytes).
-pub fn current_test_info() -> &'static TestInfo {
+/// The running test's info (shared; freed when `finish` pops the state and the last clone is dropped).
+pub fn current_test_info() -> Arc<TestInfo> {
     STATE
-        .with(|s| s.borrow().last().map(|st| st.info))
+        .with(|s| s.borrow().last().map(|st| Arc::clone(&st.info)))
         .expect("current_test_info() outside a running test")
 }
 
@@ -637,10 +637,10 @@ fn payload_msg(p: &Payload) -> String {
 }
 
 fn begin(suite: &str, name: &str) {
-    let info: &'static TestInfo = Box::leak(Box::new(TestInfo {
+    let info = Arc::new(TestInfo {
         suite: CString::new(suite).unwrap_or_default(),
         name: CString::new(name).unwrap_or_default(),
-    }));
+    });
     ACTIVE_TESTS.fetch_add(1, Ordering::SeqCst);
     STATE.with(|s| {
         s.borrow_mut().push(State {
@@ -657,7 +657,7 @@ fn finish(mut panics: Vec<Payload>) {
     let mut st = STATE.with(|s| s.borrow_mut().pop()).expect("test state");
     st.failures.append(&mut helper_failures());
     if let Some(map) = owned_failures().as_mut() {
-        if let Some(mut own) = map.remove(&test_id(st.info)) {
+        if let Some(mut own) = map.remove(&test_id(&st.info)) {
             st.failures.append(&mut own);
         }
     }
@@ -1166,7 +1166,7 @@ mod tests {
 /// A helper thread for a test body. Its failures are reported as failures of the test that
 /// spawned it (BUG-50c, SHIM-B14).
 pub fn spawn<F: FnOnce() + Send + 'static>(f: F) -> std::thread::JoinHandle<()> {
-    let owner = STATE.with(|s| s.borrow().last().map(|st| test_id(st.info)));
+    let owner = STATE.with(|s| s.borrow().last().map(|st| test_id(&st.info)));
     std::thread::spawn(move || {
         HELPER_OWNER.with(|o| *o.borrow_mut() = owner);
         f();

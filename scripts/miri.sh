@@ -59,7 +59,10 @@ run_one() {
   timeout "$T" cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact "$t" >"$f" 2>&1
   rc=$?
   if [ $rc -eq 124 ]; then cls="timeout"
-  elif grep -q "test result: ok. 1 passed" "$f"; then cls="clean"
+  elif grep -q "memory leaked\|the evaluated program leaked memory" "$f"; then
+    # HK-37: Miri's end-of-run leak check fires after "test result: ok", so the leak check comes before the clean mark.
+    cls="leak: $(grep -m1 -o 'memory leaked: .*' "$f" | head -c 120)"
+  elif [ $rc -eq 0 ] && grep -q "test result: ok. 1 passed" "$f"; then cls="clean"
   elif grep -q "^test .*error: Undefined Behavior\|^error: Undefined Behavior" "$f"; then
     cls="UB: $(grep -m1 -o 'Undefined Behavior: .*' "$f" | sed 's/Undefined Behavior: //') @ $(awk '/error: Undefined Behavior/{p=1} p&&/-->/{print $2; exit}' "$f")"
   elif grep -q "0 passed; 0 failed; 1 ignored" "$f"; then cls="ignored"
@@ -71,7 +74,7 @@ run_one() {
   else cls="other (rc=$rc)"; fi
   printf '%s\t%s\n' "$t" "$cls" >>"$res"
   printf '%s\t%s\n' "$t" "$cls" >>"$log"
-  case "$cls" in UB*|other*|test-failed|timeout) { echo "--- full output: $t"; head -80 "$f"; } >>"$log";; esac
+  case "$cls" in UB*|leak*|other*|test-failed|timeout) { echo "--- full output: $t"; head -80 "$f"; } >>"$log";; esac
 }
 export -f run_one; export out res log T NIGHTLY MIRIFLAGS
 start=$(wc -l <"$res")   # rows of this run start after this line (the results file is appended across runs)
@@ -87,7 +90,7 @@ cut -f2 "$res" | sed 's/:.*//;s/ (rc.*//' | sort | uniq -c | tee -a "$log"
 allow="${MIRI_ALLOW:-/w/docs/audit/miri-allow.txt}"
 bad=0; known=0
 while IFS=$'\t' read -r t cls; do
-  case "$cls" in UB*|other*|test-failed|timeout) ;; *) continue ;; esac
+  case "$cls" in UB*|leak*|other*|test-failed|timeout) ;; *) continue ;; esac
   id=""
   if [ -f "$allow" ]; then
     id=$(awk -F'\t' -v t="$t" -v c="$cls" '$0 !~ /^#/ && NF>=2 { q = ($2 ~ /::/) ? $2 : "tests::" $2; if ((t==q || index(t,q "::")==1) && ($3=="" || index(c,$3)==1)) {print $1; exit} }' "$allow")

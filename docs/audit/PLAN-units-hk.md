@@ -278,3 +278,11 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Where: `scripts/docker-ci.sh`, `scripts/docker-build.sh`, docs in `docs/docker.md` (handover files untouched).
 - Fix (OWNER ruling): default command lines unchanged (product tags as before, no new variable). One image name (TAG_PREFIX + `IMAGE_REPO` or `IMAGE`, default product) goes to build, stale check, smoke and `:latest`; `IMAGE_REPO` and `IMAGE` both set and different is refused, `ALLOW_PRODUCT_TAG=1` overrides only that case; `DRY_RUN=1` shows resolved names. Evidence: docs/audit/batches/B103/HK-36-note.md.
 - Status: done on B103-hk36 (dry-run checked; real build evidence by the COORD).
+
+### HK-37 gtest shim `begin()` leaks three allocations per test; miri.sh marks clean before the leak check (OWNER, from D-11004 on C100-D, COORD 103)
+- What: `crates/libtransmission/src/shim/gtest.rs` `begin()` made the per-test `TestInfo` with `Box::leak` (the Box plus two CStrings, three allocations per test run, since c935086b). It is the `harness` leak class every ASan gate accepts, and Miri reports it once a test finishes. `scripts/miri.sh` marked a test `clean` on "test result: ok. 1 passed" before looking for Miri's end-of-run leak report.
+- Where: `crates/libtransmission/src/shim/gtest.rs` (`State.info`, `begin`, `current_test_info`, `finish`, `spawn`); `scripts/miri.sh` (classification in `run_one`, the two class lists); `docs/audit/asan-allow.txt` (comment line only).
+- Fix: `TestInfo` is held as `Arc<TestInfo>` in the thread-local `State`; `current_test_info()` returns a clone; the value is freed when `finish` pops the state and the last clone drops. miri.sh: a `leak` class is tested before `clean`, and `clean` also requires rc 0; `leak` is a failing class like UB. No test body changed; no unsafe added or removed.
+- Evidence the runner gives: full ASan with the `harness`-only groups listed in docs/audit/batches/B103/HK-37-note.md clean; Miri on the session-less modules of `scripts/miri.sh` with no `leak` rows. Analysis: docs/audit/batches/B103/HK-37-note.md.
+- Link: D-11004, HK-06 (buffer_test note).
+- Status: edited on B103-hk37, not yet run (COORD gate).
