@@ -52,3 +52,23 @@ Added OWNER condition (b) extension: `git diff 48f4172e 9cfddafc -- crates` is o
 
 ## Findings (gate 3 re-run)
 - F1 (FINDING, passes on re-run): in the full ASan run tests::rw31d_access failed 1 of 51: a48_ip_whitelist_matches_ipv4_mapped_peer, rw31d_common.rs:172 "expected one response, got 0" (ci-logs/asan-fail-tests__rw31d_access-20261122T075054Z.txt). The same group alone re-ran clean 51/51 (rc 0). A98g had it clean. Load was 17-19 during the full run (parallel ASan processes); looks like a timing flake of a network-response test, not in code touched by B101 (code diff vs A98 is RS-05/RW-19c/BUG-96), but not proven. G0 passed the same test.
+
+## Gate 2 (runner 101-GB, GB on ea48bceb; rows in GATE2.md)
+
+| Gate | Result | Log |
+|---|---|---|
+| GRPC, GS, hang loops, GDC smoke on ea48bceb | GRPC 2701/243 (= A98g), GS 52/52, hang 90/90, GDC arm64 PASS; kept for the final head under D-10706 and docs/audit/batches/B101/GB-diff-conditions.md (f1dac3bf) | docs/audit/batches/B101/GATE2.md, ci-logs/*B101g-* |
+
+## Finding (closed)
+
+Full ASan rc 123 on 9cfddafc = tests::rw31d_access a48_ip_whitelist_matches_ipv4_mapped_peer, rw31d_common.rs:172 "expected one response, got 0". Not B101, not a product defect. Class (a): test-helper defect. Home HK-35 (cell B103).
+
+Cause, shown by B103 (branch B103-rep 57176633, ci-logs/repeat-B103/h1/ on that branch):
+- e1: the container has only lo ::1; `getaddrinfo("::", AI_PASSIVE|AI_ADDRCONFIG)` = EAI_ADDRFAMILY (-9), so the RPC server never listens.
+- e2: a48 alone skips silently (warn -9 plus a "skipped" line), 5/5.
+- e3: port-steal stress 90/100 failures with the identical text and the -9 warn; accepted-and-closed count equals failures (46 + 44); control 0/100.
+- Cause of the port steal: `free_port()` (rw31d_common.rs:20-33) releases the port before the server binds it.
+
+Repeat counts at time of writing: 9cfddafc parallel 300/0 fail, serial 50/0.
+
+GB slip (HK-36): GDC try1 with IMAGE_REPO only retagged rusty-transmission/transmission:arm64 and :latest, c8f2e1cecb77 -> d560810d7af5 (see GATE2.md F1).
