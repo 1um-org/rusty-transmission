@@ -4607,7 +4607,8 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
 //|     // initialize the bare skeleton of the session object
 //|     auto* const session = new tr_session{ config_dir, tr_variant::make_map() };
     // [deviation: session.613] BUG-89: the constructor also receives the RPC callback pair
-    let session = Box::into_raw(tr_session::new_with_rpc_func(config_dir, &tr_variant::make_map(0), rpc_func, rpc_func_user_data));
+    // [deviation: session.619] BUG-101: the constructor returns its own raw pointer (the one its timers hold), no Box round trip
+    let session = tr_session::new_with_rpc_func(config_dir, &tr_variant::make_map(0), rpc_func, rpc_func_user_data);
 //|     bandwidthGroupRead(session, config_dir);
     bandwidth_group_helpers::bandwidthGroupRead(session, config_dir);
 //|
@@ -8196,17 +8197,20 @@ fn makeConfigDirLock(config_dir: &[u8]) -> tr_config_dir_lock {
 // refer to `this`) are split as follows (R4.8, D-046, classes-ctors.md): values that do not need the
 // session address are computed first, in member order; the struct literal then holds placeholders
 // for the `this`-dependent members; once the Box exists, every such member is set through `this_ptr`
-// in the upstream order, and the constructor ends with `Box::from_raw`.
+// in the upstream order, and the constructor returns `this_ptr` itself (BUG-101, below).
 // [deviation: session.457] header default member initialisers (port forwarding, ip cache, web, cache,
 // announcers, verifier) are run here instead of in the class; no upstream statement is dropped.
 impl tr_session {
-pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> Box<Self> {
+pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> *mut Self {
     // [deviation: session.613] BUG-89: the body is new_with_rpc_func's, with no RPC callback (as upstream's nullptr)
     Self::new_with_rpc_func(config_dir, settings_dict, None, std::ptr::null_mut())
 }
 // [deviation: session.613] BUG-89: the constructor also takes the RPC callback pair, so it is in the session before
 // tr_rpc_server::new queues the server start (tr_sessionInitWithRPCCallback)
-pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func: tr_rpc_func, rpc_func_user_data: *mut c_void) -> Box<Self> {
+// [deviation: session.619] BUG-101: returns the raw pointer of Box::into_raw below (upstream's `new` result), the same
+// pointer the timers capture; rebuilding a Box from it after the timers were started gave the session a second pointer
+// lineage for its life (Stacked Borrows: the Box retag invalidates the timers' pointer)
+pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func: tr_rpc_func, rpc_func_user_data: *mut c_void) -> *mut Self {
     // member initialisers that do not refer to `this`, in member order
     let config_dir_lock = makeConfigDirLock(config_dir);
     let resume_dir = makeResumeDir(config_dir);
@@ -8312,7 +8316,7 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         (*this).rpc_server_ = Some(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict)));
         // [deviation: timer.002] BUG-95: the timer closures must be Send; the session pointer travels as a SessionPtr (a bare address)
         let this_sp = SessionPtr::new(this);
-        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream). The closure's deref: the timers are armed on this (tr_sessionInit caller) thread and fire on the session thread; the writes before the arm happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn); the construction window after the arm (this function reads and frees `this` below) is ordered only by the timers' interval. BUG-98 made the timers' own state (flags, interval, callback) safe to share with the loop thread, so that part is closed; what stays open is the owner object's construction window (F-1: this function reads and frees `this` while a timer may already fire).
+        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream). The closure's deref: the timers are armed on this (tr_sessionInit caller) thread and fire on the session thread; the writes before the arm happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn); the construction window after the arm (this function reads the config dir lock field below) is ordered only by the timers' interval. BUG-98 made the timers' own state (flags, interval, callback) safe to share with the loop thread, so that part is closed; what stays open is the owner object's construction window (F-1: this function reads `this` while a timer may already fire).
         (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_now_timer(this_sp.get()) }));
         // SAFETY: as the now timer above.
         (*this).queue_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_queue_timer(this_sp.get()) }));
@@ -8345,9 +8349,12 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
 //|                 fmt::arg("path", config_dir_)));
 //|     }
     // [deviation: session.451] the warning's fmt::format/fmt::runtime/_() becomes shim::fmt_runtime (blocklist.rs form); gettext dropped.
-    // SAFETY: the pointer is live for the duration of this access (as upstream)
+    // [deviation: session.619] BUG-101: configDirLockStatus()'s body on the field place, so no whole-session `&tr_session`
+    // is formed while the timers started above may already run on the session thread
+    // SAFETY: the pointer is live for the duration of this access (as upstream); only the config_dir_lock_ and config_dir_
+    // fields are read, by place, and the session thread never writes either of them
     unsafe {
-        if (*this_ptr).configDirLockStatus() == tr_config_dir_lock__Status::Unavailable {
+        if (*this_ptr).config_dir_lock_.status() == tr_config_dir_lock__Status::Unavailable {
             tr_logAddWarn!(shim::fmt_runtime(
                 __!(b"Couldn't claim '{path}'. If another session is using it, the two will overwrite each other's settings, resume files and stats."),
                 &[("path", &shim::B(&(*this_ptr).config_dir_))]
@@ -8355,8 +8362,7 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         }
     }
 //| }
-    // SAFETY: the Box was leaked by Box::into_raw above and is reclaimed exactly once here.
-    unsafe { Box::from_raw(this_ptr) }
+    this_ptr
 }
 }
 //|
