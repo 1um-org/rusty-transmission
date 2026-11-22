@@ -1574,7 +1574,8 @@ impl tr_torrent {
     // [deviation: torrent.557] RW-19b S8c: raw receiver: the flush may fail and stop this torrent inline (tr_ioWrite's
     // error step writes it through the table), so no reference to it may be protected across the call.
     /// # Safety
-    /// `this` must be a live torrent with no reference to it live across the call (the flush may stop it).
+    /// `this` must be a live torrent with no reference to it live across the call (the flush may stop it). `this` is the
+    /// session-table (root) pointer, or a pointer derived from the caller's own `&mut` when no stop can run (bootstrapping).
     // SAFETY: the caller upholds the `# Safety` contract above
     pub(crate) unsafe fn set_sequential_download_queued(this: *mut tr_torrent, is_sequential: bool) {
         // SAFETY: this is live (contract); every borrow of it ends with its statement, so none is live at the flush
@@ -2885,6 +2886,9 @@ impl tr_torrent {
     // [deviation: torrent.590] RW-19b S8c (D2): the drain for a caller that holds the torrent's `&mut` (bootstrapping:
     // init_files_wanted and the init-time wrappers): pops and emits through the caller's pointer `this` only and never
     // reads the session table. No observer of the bootstrapping signals can remove the torrent.
+    // The drain empties the whole queue, not only the caller's signal: the queue holds only the caller's bootstrapping
+    // signals (every other push site drains at once); their only observers are the swarm's wishlist closures, which read
+    // no torrent byte without a wishlist.
     #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub(crate) fn emit_pending_signals_own(this: *mut tr_torrent) {
         tr_torrent::drain_pending_signals_(this, false);
@@ -2988,6 +2992,8 @@ impl tr_torrent {
     // [deviation: torrent.557] RW-19b S8c: raw receiver (test-only, c37): a completeness callback may free the torrent.
     /// # Safety
     /// `this` must be a live torrent with no reference to it live across the call; it may be freed before this returns.
+    /// `this` is the session-table (root) pointer, or a pointer derived from the caller's own `&mut` when no stop can run
+    /// (bootstrapping).
     // SAFETY: the caller upholds the `# Safety` contract above
     pub unsafe fn do_idle_work(this: *mut tr_torrent) {
         // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
@@ -7558,6 +7564,7 @@ impl tr_torrent {
 pub(crate) fn on_block_received_queued(session: *mut tr_session, id: tr_torrent_id_t, block: tr_block_index_t) {
 //| {
 // SAFETY: `session` is the live session; a non-null table entry is a live torrent, which a stop does not free; every borrow of it ends with its statement, so none is live at a piece completion (which may stop the torrent inline).
+// The two longer borrows: `check_piece`'s `&self` spans a cache read, whose flush failure is queued (R2), never run inline; `on_piece_failed`'s `&mut` reaches no IO.
 unsafe {
 //|     TR_ASSERT(session->am_in_session_thread());
 TR_ASSERT!((*session).am_in_session_thread());

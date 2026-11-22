@@ -1,0 +1,23 @@
+# container swa-98-23-mutbase, rusty-transmission/dev:latest, worktree /w = /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S8
+# command: set -o pipefail; echo '# mutation MF1: find_live_torrent reverted to the &mut reborrow (base pointer source); plain run, then ASan'; cargo test -p libtransmission --lib -- cacheS8RpcSequentialErrorStopsInline 2>&1 | grep -v '^\[20'; echo plain-rc=$?; export CARGO_TARGET_DIR=/w/target/linux-asan RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g' CXXFLAGS='-fsanitize=address -fno-omit-frame-pointer -g' ASAN_OPTIONS=detect_leaks=0:symbolize=1; cargo +nightly-2026-11-10 test --target aarch64-unknown-linux-gnu -p libtransmission --lib -- cacheS8RpcSequentialErrorStopsInline 2>&1 | grep -v '^\[20'; echo asan-rc=$?
+# mutation MF1: find_live_torrent reverted to the &mut reborrow (base pointer source); plain run, then ASan
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.58s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::cache_session_thread_test::SessionTest_cacheS8RpcSequentialErrorStopsInline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2012 filtered out; finished in 0.96s
+
+plain-rc=0
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.33s
+     Running unittests src/lib.rs (target/linux-asan/aarch64-unknown-linux-gnu/debug/build/libtransmission/82045f6bea57ebdf/out/libtransmission-82045f6bea57ebdf)
+
+running 1 test
+test tests::cache_session_thread_test::SessionTest_cacheS8RpcSequentialErrorStopsInline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2012 filtered out; finished in 0.99s
+
+asan-rc=0

@@ -242,12 +242,12 @@ Logs: `A98-S8c-golden-base-G27s.log`, `-golden-base-G27d.log`, `-mut-base-M27s.l
 - Stage S8 total (S8a + S8b + S8c): production 1150 -> 1158 (**+8 measured**, +11 booked); tests 761 -> 786 (+25).
 
 ### Changed lines of existing tests (D-697)
-- c37_regress.rs:174 `torr_mut(t).do_idle_work()` -> `unsafe { tr_torrent::do_idle_work(t) }` + SAFETY: signature (raw).
-- c37_regress.rs:192-195 (review F1, runtime caller: the blocks written at :171 may still be cached)
+- c37_regress.rs:175 `torr_mut(t).do_idle_work()` -> `unsafe { tr_torrent::do_idle_work(t) }` + SAFETY: signature (raw).
+- c37_regress.rs:193-201 (review F1, runtime caller: the blocks written at :171 may still be cached)
   `torr_mut(t).set_sequential_download(true)` -> `unsafe { tr_torrent::set_sequential_download_queued(t, true) }` +
   `tr_torrent::emit_pending_signals(t)`; `torr_mut(t).set_sequential_download_from_piece(1)` ->
   `..._from_piece_queued(1)` + `emit_pending_signals(t)` (the c37 :178-190 shape). Same emits, same order.
-- rw15a_regress.rs:261-264 (review F1, a started torrent with a wishlist; **forced line**: rw15a is in no inflight list,
+- rw15a_regress.rs:261-267 (review F1, a started torrent with a wishlist; **forced line**: rw15a is in no inflight list,
   named here per F1/Q3) `let t = &mut *addr; t.set_sequential_download(true); t.set_sequential_download_from_piece(last)`
   -> raw queued call + `emit_pending_signals(t)`, then `(*t).set_sequential_download_from_piece_queued(last)` +
   `emit_pending_signals(t)`. Assertions unchanged.
@@ -355,3 +355,71 @@ No assertion or expected value changed.
   resume bug91 rpc`, all test targets, `set -o pipefail`: **499 passed (483 + 16), 0 failed, 2 ignored**, rc 0
   (`A98-S8a-fix-tests.log`). `cargo fmt --all --check` rc 0 (`A98-S8a-fix-fmt.log`).
 - Unsafe (`A98-S8a-fix-unsafe.txt`, rc 0): production 1158 -> 1158 (0); tests 786 -> 784 (-2).
+
+## S8b/S8c review fixes (worker 98-23; review `RW-19b-code-review-S8bc.md` F1-F7, OWNER D-10407, COORD D-10408)
+
+### Commit
+- (this commit) rpcimpl table pointer + `# Safety` provenance clause + F2/F3 texts + G27r + G27d note + this section;
+  logs `ci-logs/A98-S8bc-fix-*`.
+
+### F1 (D-10407, 0 unsafe, no residual)
+- rpcimpl.rs `find_live_torrent` (granted track C line): `let p = session_ref(session).torrents__2().get(id);
+  (!p.is_null()).then_some(p)` replaces `tr_torrentFindFromId(..).map(|t| t as *mut _)` (a `&mut` reborrow's pointer).
+  Every RPC method that uses it (its 10 call sites in rpcimpl.rs, notifyBatchQueueChange, the by-id walkers and
+  torrent-set among them) now holds the session table's own pointer, so a stop run inline by a callee (`stop_now` reborrows the table
+  pointer) and the `alive()` lookups of `apply` (each an `as_mut()` reborrow of the table pointer) leave `tor` valid.
+  This also closes the pre-existing BUG-86b reborrow gap the review names (`apply`'s later `torrent_mut(tor)` uses).
+- rpcimpl torrent-set SAFETY (sequential_download): now names the provenance ("the session table's own pointer
+  (find_live_torrent, root provenance)").
+- torrent.rs `# Safety` of `set_sequential_download_queued` and `do_idle_work`: added "`this` is the session-table (root)
+  pointer, or a pointer derived from the caller's own `&mut` when no stop can run (bootstrapping)".
+- New test G27r `cacheS8RpcSequentialErrorStopsInline` (cache_session_thread_test.rs): torrentSet over the RPC with
+  `sequential_download: true` and `upload_limited: true` on a torrent whose cached block cannot be flushed: the flush
+  fails and stops the torrent inline; expected: success, local error, resume file still not sequential (stop before the
+  flag store), flag set, the later setter applied through `tor`, queue drained.
+- Fail-before evidence: **none possible; G27r is a pin.** Mutation MF1 (find_live_torrent back to the reborrow):
+  plain rc 0 and ASan rc 0, 0 AddressSanitizer reports (`A98-S8bc-fix-mut-base-MF1.log`). Reason: the defect is a
+  Stacked/Tree Borrows provenance violation with no free (a stop does not free the torrent) and the same address, so
+  no deterministic check and no ASan can tell the two pointers apart; Miri is the only checker that can, and it cannot
+  run the session (libevent/OpenSSL C code, threads, sockets, files). Run on the Linux container; no crash simulated.
+
+### F2, F3 (texts)
+- torrent.rs `emit_pending_signals_own`: comment adds that the drain empties the whole queue, which holds only the
+  caller's bootstrapping signals (every other push site drains at once), observed only by the swarm's wishlist closures,
+  which read no torrent byte without a wishlist.
+- torrent.rs `on_block_received_queued` SAFETY: continuation line names the two longer borrows (`check_piece`'s `&self`
+  across a cache read whose flush failure is queued (R2), never inline; `on_piece_failed`'s `&mut` reaches no IO).
+
+### F4: DECLINED (COORD D-10408)
+- `on_block_received` (by id) and `do_idle_work` (raw) stay production code, not `#[cfg(test)]`: the test-only
+  functions stay in production to keep upstream's function structure (D-19050). Their 2 unsafe keywords stay booked as
+  production.
+
+### F5
+- Line numbers in the S8c "Changed lines" above corrected in place: c37 do_idle_work :174 -> :175, set_sequential steps
+  :192-195 -> :193-201, rw15a :261-264 -> :261-267.
+- G27d comment (cache_session_thread_test.rs): added two comment lines: a D1 regression aborts the test process
+  (non-unwinding panic), so a host run would end in SIGABRT; mutation runs of it stay in the Linux container.
+
+### F6, F7 (info, no change)
+- F6: `flush_file_in` on an unregistered torrent returns `Ok` without the cache.007 "Dropping cached blocks of removed
+  torrent" line; unreachable from production (`on_file_completed` returns on null first). Recorded, no change.
+- F7: integration order with S9 does not matter. Whoever integrates second keeps S8a's `Step::CacheWrite` in `on_block`
+  and rewrites S9's `with_peer` SAFETY clause "relies on P8 (open until S8 lands its step form or proof)" (A98-S9
+  webseed.rs:266) to "the cache write is `Step::CacheWrite`, run after the borrow (RW-19b S8a)".
+
+### Paperwork text
+- rpcimpl (add to the S8c row): "find_live_torrent returns the session table's own pointer (RW-19b S8 review F1,
+  D-10407, 0 unsafe), so an inline stop or a lookup by id leaves it valid."
+
+### Changed lines of existing tests (D-697)
+- cache_session_thread_test.rs G27d: two comment lines added (F5). No code, assertion or expected value changed.
+
+### Tests, fmt, unsafe
+- S8 goldens + new test (`cacheS8 s8Init bug93_ rw19b_`, --lib): 43 passed, rc 0 (`A98-S8bc-fix-goldens-stage.log`).
+- RPC filters `rpc rs06 rs07b rw18 rw22 bug85 bug86 phase6 uns18 rpc_test`, all test targets: 209 passed, 0 failed,
+  2 ignored, rc 0 (`A98-S8bc-fix-rpc.log`). Files of these tests not edited.
+- Filters `rw15 rw19 peer_mgr session torrent cache inout c37 cache_session_thread resume bug91`, all test targets:
+  333 passed (317 + 16), 0 failed, rc 0 (`A98-S8bc-fix-tests.log`).
+- `cargo fmt --all --check` rc 0 (`A98-S8bc-fix-fmt.log`).
+- Unsafe (`A98-S8bc-fix-unsafe.txt`, rc 0): production 1158 -> 1158 (0); tests 784 -> 786 (+2, G27r).

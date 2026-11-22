@@ -446,6 +446,8 @@ fn tr_variant_resume_bool(filename: &[u8], key: crate::quark::tr_quark) -> Optio
 // the swarm has no wishlist (here: a complete torrent). The swarm's torrent pointer is nulled for the call: a read
 // through it is a null dereference (on the base: `tor_of` in wishlist_notify, debug null check, abort; run in the Linux
 // container only). Fixed: nothing reads it, the signal is emitted once and the file is wanted again.
+// A D1 regression aborts the test process (non-unwinding panic), so a host run would end in SIGABRT: mutation runs of
+// this test stay in the Linux container (RW-19b S8b/S8c review F5).
 TEST_F!(SessionTest, s8InitDrainReadsNoTorrentWithoutWishlist, |this| {
     let got = s8_case(this, |p| s8_on(p, |_s, tor| {
         // SAFETY: the live torrent and its swarm, on the session thread; each borrow ends with its statement, and the
@@ -461,4 +463,50 @@ TEST_F!(SessionTest, s8InitDrainReadsNoTorrentWithoutWishlist, |this| {
         }
     }));
     assert_eq!(got, (false, true, 0), "no wishlist, file wanted again, queue drained");
+});
+
+// G27r (RW-19b S8b/S8c review F1, D-10407): torrentSet `sequential_download: true` through the RPC. The flush fails and
+// stops the torrent inline (the stop reborrows the session table's pointer); torrentSet then stores the flag, drains the
+// queue and applies the later `upload_limited` through its own `tor`. With the fix `tor` is the table pointer itself
+// (find_live_torrent), so it stays valid across the stop; before, it was a `&mut` reborrow's pointer, invalidated by the
+// stop's reborrow (Stacked/Tree Borrows). The stop frees nothing, so no runtime check (deterministic or ASan) sees the
+// difference and Miri cannot run the session (C libraries, threads, sockets): this test pins the path and its upstream
+// order (flush and stop before the flag store; the later setter still applied; success).
+TEST_F!(SessionTest, cacheS8RpcSequentialErrorStopsInline, |this| {
+    let got = s8_case(this, |p| s8_on(p, |s, tor| {
+        let (dir, id) = s8_setup(s, tor, &[0], None, true);
+        // SAFETY: the live torrent, on the session thread; each borrow ends with its statement
+        let (filename, up_before) = unsafe {
+            (*tor).set_dirty(true);
+            ((*tor).resume_file(), (*tor).uses_speed_limit(TR_UP))
+        };
+        let req = format!(r#"{{"jsonrpc":"2.0","method":"torrent_set","params":{{"ids":[{id}],"sequential_download":true,"upload_limited":true}},"id":1}}"#);
+        let out: std::sync::Arc<std::sync::Mutex<Vec<u8>>> = Default::default();
+        let out2 = out.clone();
+        crate::rpcimpl::tr_rpc_request_exec__2(
+            s,
+            req.as_bytes(),
+            Some(Box::new(move |_s: *mut tr_session, resp: crate::variant::tr_variant| {
+                let mut serde_tmp = crate::variant::tr_variant_serde::json();
+                let text = serde_tmp.inplace().to_string(&resp);
+                if let Ok(mut g) = out2.lock() {
+                    *g = text;
+                }
+            })),
+        );
+        let text = out.lock().map(|g| String::from_utf8_lossy(&g).into_owned()).unwrap_or_default();
+        let snap = s8_snap(s, tor, &dir, 0);
+        // SAFETY: as above
+        let (flag, up_after, queued) = unsafe { ((*tor).is_sequential_download(), (*tor).uses_speed_limit(TR_UP), (*tor).pending_signals_.len()) };
+        s8_restore(&dir);
+        let ok = text.contains("\"result\"") && !text.contains("\"error\"");
+        (ok, snap.local, filename, flag, up_before, up_after, queued, text)
+    }));
+    let (ok, local, filename, flag, up_before, up_after, queued, text) = got;
+    let resume = tr_variant_resume_bool(&filename, crate::quark::TR_KEY_sequential_download);
+    assert_eq!(
+        (ok, local, resume, flag, up_before, up_after, queued),
+        (true, true, Some(false), true, false, true, 0),
+        "stopped (resume saved) before the flag store, later setter applied, queue drained, success: {text}"
+    );
 });

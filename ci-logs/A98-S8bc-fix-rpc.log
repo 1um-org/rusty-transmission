@@ -1,0 +1,32 @@
+# container swa-98-23-rpc, rusty-transmission/dev:latest, worktree /w = /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S8
+# command: set -o pipefail; cargo test -p libtransmission -- rpc rs06 rs07b rw18 rw22 bug85 bug86 phase6 uns18 rpc_test 2>&1 | grep -v '^test .* ok$' | grep -v '^\[20'; echo tests-rc=$?; cargo fmt --all --check > /w/ci-logs/A98-S8bc-fix-fmt.log 2>&1; echo fmt-rc=$?
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.53s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 211 tests
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+
+test result: ok. 209 passed; 0 failed; 2 ignored; 0 measured; 1802 filtered out; finished in 154.07s
+
+     Running unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/19681d10d492ca23/out/subprocess_test-19681d10d492ca23)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/log_queue.rs (target/linux/debug/build/libtransmission/95842ad0bddf0278/out/log_queue-95842ad0bddf0278)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+   Doc-tests libtransmission
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 47 filtered out; finished in 0.00s
+
+tests-rc=0
+fmt-rc=0
