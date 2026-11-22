@@ -1,0 +1,1 @@
+after A106: rustfmt (3 lib.rs attr lines): cargo fmt --all --check rc=0; before: rc=1 on those 3 files only; base 15212a09 passes

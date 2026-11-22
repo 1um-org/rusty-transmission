@@ -1,0 +1,48 @@
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+crates/libtransmission/src/tests/dht_test.rs:1593:25: warning[E0133]: call to unsafe function is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/dht_test.rs:1610:9: warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/dht_test.rs:1612:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/dht_test.rs:1621:9: warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_loop_cases.rs:110:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_loop_cases.rs:430:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:87:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:767:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1043:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:139:24: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:167:9: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:266:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:430:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:439:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:448:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:679:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:774:28: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:861:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:984:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:985:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:996:13: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1119:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1122:17: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loop` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1295:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1301:13: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1529:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1530:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1550:13: warning[E0133]: call to unsafe function `libc::shutdown` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1557:30: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1563:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1564:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1580:30: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block: call to unsafe function
+warning: `libtransmission` (lib test) generated 32 warnings (run `cargo fix --lib -p libtransmission --tests` to apply 21 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 24.30s
