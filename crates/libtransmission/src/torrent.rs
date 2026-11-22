@@ -235,7 +235,7 @@ impl tr_torrent__CumulativeCount {
 impl tr_torrent__CumulativeCount {
     pub fn reduce(&mut self, count: u64) {
 //|             cur_ = cur_ >= count ? cur_ - count : 0U;
-        self.cur_ = if self.cur_ >= count { self.cur_.wrapping_sub(count) } else { 0 };
+        self.cur_ = self.cur_.saturating_sub(count);
 //|         }
     } }
 //|
@@ -2485,7 +2485,7 @@ impl tr_torrent {
         if self.uses_session_limits() {
 //|             if (auto const limit = session->active_speed_limit(direction); limit && limit->is_zero())
 //|             {
-            { let limit = self.session_ref().active_speed_limit(direction); if limit.is_some() && limit.as_ref().unwrap().is_zero() {
+            { let limit = self.session_ref().active_speed_limit(direction); if limit.as_ref().is_some_and(|l| l.is_zero()) {
 //|                 return false;
                 return false;
 //|             }
@@ -3533,7 +3533,7 @@ pub unsafe fn tr_torrentSetMetainfoFromFile(tor: *mut tr_torrent, metainfo: &tr_
 //| {
 fn did_files_disappear(tor: &mut tr_torrent, has_any_local_data: Option<bool>) -> bool {
 //|     auto const has = has_any_local_data ? *has_any_local_data : tor->has_any_local_data();
-    let has = if has_any_local_data.is_some() { has_any_local_data.unwrap() } else { tor.has_any_local_data() };
+    let has = has_any_local_data.unwrap_or_else(|| tor.has_any_local_data());
 //|     return tor->has_total() > 0 && !has;
     return tor.has_total() > 0 && !has;
 //| }
@@ -3900,7 +3900,7 @@ pub(crate) fn buildTrackersString(tor: &tr_torrent) -> Vec<u8> {
 //|
 //| void torrentCallScript(tr_torrent const* tor, std::string const& script)
 //| {
-pub fn torrentCallScript(tor: &tr_torrent, script: &Vec<u8>) {
+pub fn torrentCallScript(tor: &tr_torrent, script: &[u8]) {
 //|     if (std::empty(script))
 //|     {
 if script.is_empty() {
@@ -3921,7 +3921,7 @@ tr_sys_path_native_separators(torrent_dir.data() as *mut c_char);
 //|
 //|     auto const cmd = std::array<char const*, 2>{ script.c_str(), nullptr };
 // [deviation: torrent.253]
-let cmd: [&[u8]; 1] = [script.as_slice()];
+let cmd: [&[u8]; 1] = [script];
 //|
 //|     auto const id_str = std::to_string(tr_torrentId(tor));
 // [deviation: torrent.252]
@@ -7353,7 +7353,7 @@ pub fn tr_torrentSetTrackerList(tor: &mut tr_torrent, text: Option<&std::ffi::CS
     tr_return_val_if_fail!(tr_isTorrent(tor), false);
 //|
 //|     return text != nullptr && tor->set_announce_list(text);
-    return text.is_some() && tor.set_announce_list__2(text.unwrap().to_bytes());
+    return text.is_some_and(|text| tor.set_announce_list__2(text.to_bytes()));
 
 //| }
 }
