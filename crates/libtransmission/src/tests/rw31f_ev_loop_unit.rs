@@ -1279,6 +1279,8 @@ mod bridge {
                     assert_eq!(add_tv(evt, Duration::from_millis(20)), 0);
                     t.start_single_shot(milliseconds(20));
                 }
+                // HK-38: same delay != same EVLOOP_ONCE batch; only (deadline, seq) order is promised: wait past both
+                std::thread::sleep(Duration::from_millis(20 + 10));
                 assert_eq!(run(base, EVLOOP_ONCE), 0);
                 let want = if ev_timer_first {
                     vec!["EvTimer", "event"]
