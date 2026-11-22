@@ -25,6 +25,12 @@ if [ -n "${IMAGE_REPO:-}" ] && [ -n "${IMAGE:-}" ] && [ "$IMAGE_REPO" != "$IMAGE
   echo "docker-build: IMAGE_REPO=$IMAGE_REPO and IMAGE=$IMAGE name different images; set one (ALLOW_PRODUCT_TAG=1 overrides, IMAGE_REPO wins)" >&2
   exit 2
 fi
+case "${IMAGE_REPO:-${IMAGE:-}}" in
+  *:*)
+  echo "docker-build: image repo name \"${IMAGE_REPO:-${IMAGE:-}}\" contains a colon; give the repo only (no :tag), the script adds :<arch>" >&2
+  exit 2
+  ;;
+esac
 REPO="${TAG_PREFIX:-}${IMAGE_REPO:-${IMAGE:-rusty-transmission/transmission}}"
 DOCKERFILE=docker/daemon/Dockerfile
 LOGDIR=ci-logs

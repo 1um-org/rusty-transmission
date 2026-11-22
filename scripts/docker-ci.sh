@@ -22,6 +22,12 @@ if [ -n "${IMAGE_REPO:-}" ] && [ -n "${IMAGE:-}" ] && [ "$IMAGE_REPO" != "$IMAGE
   echo "docker-ci: IMAGE_REPO=$IMAGE_REPO and IMAGE=$IMAGE name different images; set one (ALLOW_PRODUCT_TAG=1 overrides, IMAGE_REPO wins)" >&2
   echo "DOCKER-CI FAIL: IMAGE and IMAGE_REPO differ"; exit 2
 fi
+case "${IMAGE_REPO:-${IMAGE:-}}" in
+  *:*)
+  echo "docker-ci: image repo name \"${IMAGE_REPO:-${IMAGE:-}}\" contains a colon; give the repo only (no :tag), the script adds :<arch>" >&2
+  echo "DOCKER-CI FAIL: image repo name contains a colon"; exit 2
+  ;;
+esac
 REPO="${TAG_PREFIX:-}${IMAGE_REPO:-${IMAGE:-rusty-transmission/transmission}}"
 BUILD_TIMEOUT="${BUILD_TIMEOUT:-3000}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-2400}"
