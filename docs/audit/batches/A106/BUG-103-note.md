@@ -25,7 +25,7 @@ Also on the session thread without the lock and out of this unit's scope (report
 - The session lock is `RecursiveMutex` (`session_lock()` / `tr_sessionLock`): the session thread re-enters it freely. The timers are called with no lock held, or with it held by the same thread (the timers' tests call them inside `run_in_session_thread`).
 - Under the lock the new scopes call only: slice iteration of the table, `tor.activity()` / `idle_seconds()` / `is_queued()` (field reads), `Vec` building and sorting, `queueEnabled()`/`queueSize()` (settings reads), and in `to_file` the file write plus `torrents_.get(id)` / `store_filename()`. None takes another mutex, none calls into the announcer or peer manager, none runs a callback.
 - No lock is held across `save_resume_file`, `tr_torrentStartNow` or the `queue_start_callback_`: the guards end with the snapshot, the candidate vector, each by-id lookup and the `to_file` call. A callback that takes the lock would only re-enter on the same thread anyway.
-- The other direction (a lock holder waiting on the session thread while the timer waits for the lock) cannot happen: off-thread callers of `tr_torrentNew` hold the lock during `init`, and `init` posts its session-thread work with `run_in_session_thread`, which from another thread only queues (session_thread.rs `SessionLoops::run`) and never blocks on a result; `tr_sessionLoadTorrents` waits on a promise but runs on the session thread and takes the lock itself. So a thread holding the lock never waits for the session thread, and the timer's wait for the lock ends when that thread leaves `init`.
+- The other direction (a lock holder waiting on the session thread while the timer waits for the lock) cannot happen: off-thread callers of `tr_torrentNew` hold the lock during `init`, and `init` posts its session-thread work with `run_in_session_thread`, which from another thread only queues (session_thread.rs `SessionLoops::run`) and never blocks on a result; `tr_sessionLoadTorrents` runs on the caller's thread (daemon main, daemon.rs:924) and waits for the posted `session_load_torrents` without holding the lock (review S1; the earlier text said it ran on the session thread, which was wrong). So a thread holding the lock never waits for the session thread, and the timer's wait for the lock ends when that thread leaves `init`.
 - A new lock-order edge exists only for `count_queue_free_slots` called from torrent.rs 4243 on a thread that does not hold the lock: it takes the session lock and nothing else, so it adds no cycle.
 
 ## Not changed
@@ -35,3 +35,13 @@ Also on the session thread without the lock and out of this unit's scope (report
 ## Upstream
 
 session.cc 665-690 (`count_queue_free_slots`), 710-735 (`on_queue_timer`), 738-751 (`on_save_timer`): no `unique_lock()`. UPSTREAM_BUGS UB-session-555.
+
+## Review follow-ups (A106 I4, from BUG-103-code-review.md)
+
+- S1: lock-order text corrected above; UB-session-555 now says five reads.
+- S2: the SAFETY lines above the candidate walk, the two lookups, the save snapshot and `to_file` now say the table read runs under the session lock, which excludes the off-thread push (addTorrent).
+- S3: `torrent_queue_` coverage (the `queue_` walk in `to_file`, `queue_position` in the candidate sort, pushed at `torrent_queue_.add`) recorded in DEV session.627.
+- S4 (test for the two by-id lookups around `tr_torrentStartNow`): skipped here; it comes with the joint BUG-103/BUG-106 work.
+- S5: lock-form consistency (`(*this).session_lock()` vs `tr_session::unique_lock(this)`) recorded in DEV session.627; code not changed.
+- S6: the `.inspect` test hooks recorded as a nit in DEV session.627; code not changed.
+- Part B (the other session-thread readers of `torrents_`): not touched; OWNER, joint design later.

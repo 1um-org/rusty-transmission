@@ -4875,7 +4875,8 @@ impl tr_session {
             // again after it (a start may free the torrent), and a torrent that is gone gets no start and no callback
             // [deviation: session.623] a shared place borrow of the torrents_ field instead of the non-const torrents() accessor
             // SAFETY: as above; the `&tr_torrents` is a temporary shared place borrow of the field (RW-19b C6s, RW-19d) that ends
-            // when the candidate vector is built; each candidate is a live table pointer, read for its id only
+            // when the candidate vector is built; each candidate is a live table pointer, read for its id only; the table read
+            // runs under the session lock, which excludes the off-thread push (addTorrent)
             // [deviation: session.627] BUG-103: the candidate walk holds the session lock (the lock ends with the vector, before any start or callback)
             let ids = unsafe {
                 let _lock = (*this).session_lock();
@@ -4884,7 +4885,8 @@ impl tr_session {
             for id in ids {
 //|             tr_torrentStartNow(tor);
                 // SAFETY: as above; the table pointer is live (looked up on the session thread) and unreferenced; the start
-                // may free it (a completeness callback, BUG-86), so it is looked up again after the start
+                // may free it (a completeness callback, BUG-86), so it is looked up again after the start; each table lookup
+                // runs under the session lock, which excludes the off-thread push (addTorrent)
                 // [deviation: session.627] BUG-103: each of the two lookups holds the session lock for its own read (neither guard spans the start)
                 let tor = unsafe {
                     let t = {
@@ -4939,7 +4941,8 @@ impl tr_session {
 //|     for (auto* const tor : torrents())
 //|     {
         // [deviation: session.554] the range-for runs over a snapshot of the torrent pointers (as session.551), so the loop body does not borrow the container while save_resume_file re-enters the session.
-        // SAFETY: as above; the `&tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends with the snapshot
+        // SAFETY: as above; the `&tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends with the snapshot; the
+        // snapshot is taken under the session lock, which excludes the off-thread push (addTorrent)
         // [deviation: session.627] BUG-103: the snapshot holds the session lock (the lock ends with the snapshot, before any save)
         let torrents: Vec<*mut tr_torrent> = unsafe {
             let _lock = (*this).session_lock();
@@ -4960,7 +4963,7 @@ impl tr_session {
         // SAFETY: as above; only the session_stats_ field is borrowed (`&mut`, for its dirty flag)
         unsafe { (*this).session_stats_.save_if_dirty() };
 //|     torrent_queue().to_file();
-        // SAFETY: as above
+        // SAFETY: as above; the QueueMediator's id lookups in `torrents_` run under the session lock, which excludes the off-thread push (addTorrent)
         // [deviation: session.627] BUG-103: the queue file's id lookups in `torrents_` hold the session lock
         unsafe {
             let _lock = (*this).session_lock();

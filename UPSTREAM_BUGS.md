@@ -1250,5 +1250,5 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - kind: race
 - what: the queue and save timers run on the session thread and walk the torrent table without taking the session lock; the watch-dir add (daemon main thread) and any other off-thread `tr_torrentNew` push to the table under that lock.
 - why-bug: a push that reallocates the table's vector frees the buffer the timer's iterator reads (C++: iterator invalidation of a `std::vector`), so the walk reads freed memory.
-- translated-as: not faithful: the three reads hold the session lock (DEV session.627)
+- translated-as: not faithful: the five reads (the queue walk, the candidate vector, the two by-id lookups, the save snapshot, `to_file`) hold the session lock (DEV session.627)
 - status: fixed in port (BUG-103, A106)
