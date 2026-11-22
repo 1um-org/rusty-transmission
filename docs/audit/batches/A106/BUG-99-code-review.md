@@ -41,7 +41,7 @@ Conclusion: no `expect` on `ip_cache_` is reachable after close began (ruling sa
 
 ## 3. `unsafe` and SAFETY
 
-- Product unsafe +1 (session.rs:6510, the take; session.rs count 286 in BUG-99-count-unsafe*.log, base 285 by keyword
+- Product unsafe +1 (session.rs:6510, the take; session.rs 286 unsafe / 291 SAFETY at head in BUG-99-count-unsafe*.log, no MISSING; by
   grep 232 -> 233 `unsafe {`). The design's "+0" assumed the pre-RS-01 shape; under the RS-01 per-statement wrapping a
   new field write is necessarily its own block, like its neighbours 6505/6507. Acceptable.
 - SAFETY at 6509 is true: `this` is live per the fn contract; this is the session thread; at this point the only strong
