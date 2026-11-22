@@ -258,9 +258,16 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
   tr_sessionClearStats (`stats().clear()`). Plus the 7 methods reached only through them and the 4 with no production
   caller (torrent_queue, useAnnounceIP__2, add_file_created, setDefaultTrackers). Upstream takes the session lock in
   none of them (session.cc takes it only at 348, 466, 612, 756, 798, 1870).
-- Rests (Q6, recorded, a later "raw C-API layer" unit or closed by the OWNER): the whole-object shared borrows on the
-  daemon main thread (daemon.rs:82, 334, 920 `SessionRef::as_ref`; torrent.rs:6985 `session_ref().top_bandwidth_`) and
-  the class-1 overlap with the daemon thread. Miri on the models (C19d-miri-sb.log, -tb.log, -ignored.log): M2, M3, M4
+- Rests (Q6, recorded; open, BUG-106, fixed in cell A106): the whole-object shared borrows on the
+  daemon main thread (daemon.rs:82, 334, 920 `SessionRef::as_ref`; torrent.rs:4990, 5001, 5030, 5051 and 6985 `session_ref()`/
+  `session_ref().top_bandwidth_`) and the class-1 overlap with the daemon thread. M5 models production UB today, in both
+  directions, in the daemon with a watch dir (daemon.rs:359 tr_torrentNew -> tr_torrent::init, lock held), UB under SB and TB,
+  older than RW-19d (before it the session thread formed a whole-session `&mut`, the M1 shape, which is worse): (a) the session
+  thread's unlocked protected `&tr_session` (tr_utp.rs:297 allowsUTP, net.rs:1777 and 2047, session.rs:3723 update_bandwidth and
+  7823 verify_remove) against the daemon thread's locked field writes (session.rs:8337 torrents_.add, 8341 torrent_queue_.add,
+  7188/7204 getBandwidthGroup, torrent.rs:5173 announcer_.as_mut); (b) the daemon thread's shared retags (torrent.rs:4990, 5001,
+  5030, 5051, 6985; daemon.rs:57/82/334/920) against the session thread's unlocked field writes (e.g. session.rs:4930
+  session_stats_.save_if_dirty). Miri on the models (C19d-miri-sb.log, -tb.log, -ignored.log): M2, M3, M4
   clean under SB and TB; M1 (base form) UB under SB (foreign read of a protected Unique), clean under TB; M5 (this
   rest's shape: a protected whole-object `&` next to another thread's field write under the lock) UB under SB and also
   under TB ("write access ... is forbidden"), so the rest is not SB-only (review S1 confirmed); R1 of the design
