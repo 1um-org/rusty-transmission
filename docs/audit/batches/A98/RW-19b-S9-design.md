@@ -219,3 +219,54 @@ it is 0 unsafe: the :557 block moves into `run_steps`. S9 itself does not touch 
   behaviour. Accept the doc line?
 - **Q4** Budget: +2 booked/measured, the top of 0..+2. W1 (+3) not taken. Confirm.
 - **Q5** UB-webseed-002 (sec. 5.2): add the UPSTREAM_BUGS row (the port is not affected, no code)?
+
+## r2 (review applied; COORD rulings D-10402; coder 98-10)
+Every finding of `RW-19b-S9-design-review.md` is applied here. Where r2 and sec. 0-9 differ, r2 wins.
+- **Q1/Q4 (D-10402):** W2 confirmed; it replaces the A92 3.7 sketch. Booked +2 production, measured +2 (webseed.rs 11 -> 13).
+- **F1:** G9b expects `ranges == 2` and stable, which is (2, true, true). The base run confirmed 2. Each round is one range: four
+  blocks make one span and one task. Round 1 gives 4 strikes. The trailing Step::Idle starts round 2, and its first bad
+  piece is strike 5, which bans the webseed. The kill under M9d depends on Step::Idle following the Block steps
+  (`partial_data_fetched`, `use_fetched_blocks`), because `stop()` has already stopped the timer. The test comment says so.
+- **F2:** the SAFETY texts of `RootCell::get`/`get_mut` name every path that turns `Core.peer` into a reference:
+  - `Core::with_peer`;
+  - the GotBlock arm reached from `Core::publish` (peer_mgr.rs `blocks_sent_to_client`/`blame` writes);
+  - the `has_piece` read in `tr_peerMgrGetNextRequests_raw` (from `on_idle`).
+
+  Each is statement-scoped on the session thread, and none overlaps a `get`/`get_mut` borrow. The curl thread's
+  GotPieceData publish never dereferences the address. The with_peer SAFETY says "on the session thread (the inline test
+  mediator would call it on the curl thread, and no webseed test uses one)".
+- **F3 (T6 corrected):** "webseed object: no access through r1 (sound); swarm, torrent and session: written from the curl
+  thread under the session lock only, see T9".
+- **T9 (new row, not S9, residual):** the GotPieceData arm (peer_mgr `on_client_got_piece_data`) runs on the curl thread
+  under the session lock. It writes `bytes_downloaded_`, then `set_date_active(&mut self)` (a whole-torrent `&mut`),
+  then `add_downloaded(&mut self)` on the session, and it reads `(*s).tor`. Timer callbacks run with no lock, so the
+  session thread's `on_idle` can hold `&mut tr_swarm` / `&tr_torrent` (`tr_peerMgrGetNextRequests_raw`) at the same time.
+  Under SB that is cross-thread aliasing, and it is a data race wherever an unlocked session-thread path reads the same
+  fields. The shape is the same before and after W2 and the same upstream. **Not fixed in S9.** The COORD opens a
+  residual item (UNS-06b follow-up). UNS-06b (d) closes only for the webseed object.
+
+  The Q3 doc line on `tr_peer_callback_webseed` says that ClientGotPieceData arrives on the curl thread under the
+  session lock, that the callback may touch only lock-protected state, and that it must not dereference the peer for
+  that event.
+- **F4:** T5 is UB under SB only. Under TB the `&mut` reborrow is a read, and nothing writes through `tor`. The fix (`&`) is
+  unchanged.
+- **F5 (verdict):** sound given S8 precondition P8. P8 says that nothing reached from the cache write in `on_block`
+  (webseed.rs `write_block_in`, under the protected `&mut`) touches this webseed (handle `get`/`get_mut`, `Core.peer`) or
+  drops its swarm. The step form for that write (Q2) belongs to S8. S9 does not touch the `on_block` lines.
+  UNS-06b (d) is closed only once S9 has landed together with either S8's step form or S8's proof of P8. Until then, P8
+  is open.
+- **F6:** T1. The first Box retag after `new` returns, at `create`'s `as Box<dyn>`, pops the address (Miri retags Box
+  values like `&mut`). The conclusion stands.
+- **F7:** `impl tr_peer__virtual for RootCell<tr_webseed_impl>` forwards the eight required methods: `base`, `base_mut`,
+  `get_piece_speed`, `display_name`, `has`, `active_req_count`, `request_blocks` and `ban`. `maybe_cancel_block_request`
+  keeps its default, as on the object.
+- **F8:** the upstream bug is **UB-webseed-001**. The row is written by paperwork, not by S9. The anchor
+  `// [upstream-bug: UB-webseed-001]` is in `on_data_received` (webseed.rs 641).
+- **F9:** the with_peer doc says "steps run from `on_idle` must not free the webseed (true: SentRequest, GotRej)". There
+  is no code change.
+- **F10:** MS9a moves the handle through a `Box<dyn Trait>` in a Vec and reallocates the Vec. It then upcasts
+  `&mut **b as *mut dyn` (as peer_mgr's bad-piece loop does), calls a fn with `get_mut()`'s protected `&mut`, and writes
+  through `p`. It runs with `MIRI_ONLY=rw19b_s9_miri scripts/miri.sh rw10_webseed_golden`, with and without MIRI_TREE=1.
+  Row M-38 is in docs/phase4/miri-list.md.
+- **Tests Δt measured +2, not +5:** `ws_start`'s `tr_torrentStart` block and MS9a's one block. The snapshot closure uses
+  `torr` and has no unsafe.
