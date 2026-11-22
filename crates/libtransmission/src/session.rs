@@ -4718,7 +4718,11 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
     // [deviation: session.501] condition_variable_any::wait(lock) is an mpsc channel (D-667 ruling 3): the session lock
     // is released, then this thread blocks until `done` is sent after initImpl returned; no reference to the session is held here.
     drop(lock);
-    let _ = done_rx.recv();
+    // [deviation: session.630] BUG-109 (folded in): `done` is dropped unsent only if initImpl's closure was refused or
+    // unwound (a panic on the session thread: in production the process has aborted); upstream's wait has no such case.
+    // Debug builds abort; release builds return the session as before (the function has no error return)
+    let done = done_rx.recv().is_ok();
+    TR_ASSERT_MSG!(done, b"tr_sessionInit: initImpl's closure was dropped without running to its end");
 //|
 //|     return session;
     return session;
@@ -5542,7 +5546,10 @@ pub unsafe fn tr_sessionSet(session: *mut tr_session, settings: *const tr_varian
         );
     }
 //|     done_future.wait();
-    let _ = done_rx.recv();
+    // [deviation: session.630] BUG-109 (folded in): `done_tx` is dropped unsent only if the closure was refused (the
+    // session's close has begun: a contract breach) or unwound; debug builds abort, release builds return (as before)
+    let done = done_rx.recv().is_ok();
+    TR_ASSERT_MSG!(done, b"tr_sessionSet: the settings closure was dropped without running");
 //| }
 }
 //|
