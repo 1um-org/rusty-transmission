@@ -1,0 +1,24 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 20.18s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw19c_regress::rw19c_queue_order_restored_on_load ... FAILED
+
+failures:
+
+---- tests::rw19c_regress::rw19c_queue_order_restored_on_load stdout ----
+
+thread 'tests::rw19c_regress::rw19c_queue_order_restored_on_load' (282) panicked at crates/libtransmission/src/tests/rw19c_regress.rs:201:5:
+assertion `left == right` failed: queue.json order wins over the directory order
+  left: [(true, 0), (true, 1)]
+ right: [(true, 1), (true, 0)]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw19c_regress::rw19c_queue_order_restored_on_load
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2045 filtered out; finished in 1.89s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

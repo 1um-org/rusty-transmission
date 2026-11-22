@@ -1,0 +1,25 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12.71s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw19c_regress::SessionTest_rw19c_lpd_drops_its_mediator_once ... FAILED
+
+failures:
+
+---- tests::rw19c_regress::SessionTest_rw19c_lpd_drops_its_mediator_once stdout ----
+
+thread 'tests::rw19c_regress::SessionTest_rw19c_lpd_drops_its_mediator_once' (282) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/rw19c_regress.rs:599: Failure
+Expected: ((true, 0usize, 1usize)) == ((some, before, after)), actual: (true, 0, 1) vs (true, 0, 0)
+
+[  FAILED  ] SessionTest.rw19c_lpd_drops_its_mediator_once (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw19c_regress::SessionTest_rw19c_lpd_drops_its_mediator_once
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2045 filtered out; finished in 1.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

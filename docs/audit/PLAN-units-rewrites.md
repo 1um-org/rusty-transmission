@@ -194,6 +194,29 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Adds (A88, D-19043): `tr_torrents` owning `Box<tr_torrent>` with `remove` returning the Box, and queue `get_pos`/`set_pos` (`tr_torrent_queue::get_pos` mutates a cache, needs `&mut`; torrent_queue.rs) from the UNS-07 rest (docs/audit/batches/A88/UNS-07-plan.md).
 - Add (D-9702, B89 UNS-06b rest): webseed task raw pointer — `Core::with_peer` `&mut *p` (webseed.rs:259) is the peer identity for the swarm callback and `tr_peerMgrGetNextRequests_raw` (publish :265, on_idle :312) and writes swarm-owned `tr_peer::active_requests` (request_spans :450, on_rejection :491, Step::UnsetRequests :294, on_block :559; swarm reads it via `&sw.webseeds`, peer_mgr.rs:4080); needs a peer handle.
 
+### RW-19c per-call session context in the mediators and the announcer (from RW-31f design r4; D-10600 Q1)
+- Design: context per call where a caller holds the session (queue mediator built per call from `&config_dir_` and
+  `&torrents_`; `set_global_address(&self)`; `fetch` keeps its raw receiver and reaches `web_` once, shared, with
+  `tr_web::fetch(&self)`); thread-crossing callbacks carry one documented contract (the web mediator, owned by
+  `tr_web`, `Send + Sync` stated once on a private wrapper built only in the session constructor; the curl thread
+  calls only `now`, `clamp` in A91's form and `run` through `SessionLoops`); loop-dispatched mediators keep the
+  upstream reference (port forwarding, ip cache, announcer UDP, DHT, LPD session side, alt speeds; announcer
+  `session`; tier `session`; tr_udp_core `session_` and BoundSocket `cb_data_` recorded) with their readers traced;
+  the announcer's whole-session `&mut` reads become the const overload; tr_lpd owns its mediator as a `Box`; tr_dht
+  keeps its raw mediator (`&self` members need the `&mut` API). Design docs/audit/batches/B101/RW-19c-design.md (r2).
+- Where: `session.rs` (mediators 547-661 and the wrapper at 662, 3008-3018, 3117-3133, fields 3696/3702/3711, queue
+  calls 5248/6740/7046, constructor 8422-8508), `announcer.rs` (782, 1516, 2433, 2628, 3123, 3584), `web.rs`
+  (209-221, 701-703, 733, 740), `tr_lpd.rs` (546-652, 1353), `crates/utils/src/show.rs` 639/641; tests web_test,
+  bug40, bug54, uns06b call lines (24); lines of 520bd0f3.
+- Medium (ownership of the web mediator crosses the curl thread; order of effects kept) · G0, full ASan, GS, GRPC,
+  GPe, Miri on the session-less parts (queue mediator, lpd ownership), new tests::rw19c_regress (12 goldens, 23
+  mutations) · RW-31f (S4c for S4; landed for S5), A91 (R3 for S4), RW-19b · n · opus · M
+- Done when: S0-S6 on `port` (or S0-S3 with S4-S5 as wave 2, Q2), production unsafe down by 8 to 10 with each stage's
+  measured delta in its note, every golden passing at every stage, the D-685 booking per stage in the record, DEV
+  rows written, and RW-19 items 1, 3 (data part) and 12 marked done here or closed as recorded per the OWNER's Q1
+  ruling.
+- Status (B101, D-10703): S0 done on branch B101-D 399ef734: tests::rw19c_regress 12 goldens pass on 520bd0f3 (3 runs), 23/23 named mutations killed (docs/audit/batches/B101/RW-19c-S0-note.md); test unsafe +32 (design estimate +19; one block per entry call, none merged into helpers); design r2 ddfa7c47 after opus review 1 f07acc64 (ACCEPT WITH CHANGES, MF-1/MF-2 and SF-1..9 applied); S1-S6 wait for the OWNER (D-647 lines, Q1-Q8).
+
 ### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
 - Where: `announcer.rs` (175 blocks + 14 `unsafe fn`).
