@@ -14,3 +14,5 @@ Miri-rw19b start Sun Nov 22 00:21:42 -03 2026
  0:21  up 81 days, 11:07, 3 users, load averages: 4.44 8.45 10.35
 Miri-rw19b end Sun Nov 22 00:23:45 -03 2026
  0:23  up 81 days, 11:09, 3 users, load averages: 4.75 7.12 9.55
+G0-r2 start:  3:13  up 81 days, 13:59, 3 users, load averages: 7.50 5.43 8.88
+G0-r2 end:  3:36  up 81 days, 14:22, 3 users, load averages: 11.25 12.06 11.06

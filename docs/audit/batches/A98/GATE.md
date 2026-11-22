@@ -14,8 +14,10 @@ Gated head: **c8a872f2** on branch A98-RW (= B99 5639d2ab + RW-19b wave 3). Runn
 | GPe `scripts/difftest-peer.sh` | rc 0, byte-identical to gpe-A95g.log | ci-logs/gpe-A98g.log | A95g | 2.70 / see A98g2-load.txt |
 | GRPC `scripts/rpc-diff.sh` (BUILD=1, full) | 2944 requests, 2701 identical, 243 differing, 29 classes; classes identical, same 138 differing ids as A95g; 4 rows (malformed.0027/0028/0029/0042) differ only in seconds_active (timing) | ci-logs/grpc-A98g.log, grpc-A98g-results.json | A95g 2701/243 | 13.18 / 16.12 |
 | GS (52 swarm scenarios) | 52/52 PASS, status/rounds identical to gs-A95g-summary.log | ci-logs/gs-A98g-summary.log, swarm-A98g-*.log | A95g | 13.01 / 2.46 |
+| G0 re-run after rebase on port 92aa690c (head see git log) `scripts/ci.sh` | rc 0, CI PASSED; 2252 passed / 0 failed / 12 ignored summed over all `test result:` lines (same as ci-A98g.log); test-names vs ci-A98g.log base=2264 new=2264 missing=0 not_ok=2 (the same 2 shim::strings::write_tests) | ci-logs/ci-A98g-r2.log, ci-A98g-r2.rc, test-names-A98g-r2.log | A98g c8a872f2 | 7.50 / 11.25 (ci-logs/A98g-load.txt) |
 
 ## Findings
 - F1: line-check (ci-inner.sh step [e]) fails on rpc_http.rs libevent sections at base C97g too; rpc_http.rs and tools/line-check unchanged since C97g. Needs a home (RW-31d tag format: sections not starting at upstream line 1).
 - Runner slip: one no-op `for` shell loop in a scratch command (no effect on the tree).
 - Runner 98-G2 slip: one no-op `for` loop in a scratch cp command (no effect). Load lines: ci-logs/A98g2-load.txt.
+- bug91_regress LEAK(harness): 3 sites, all shim/gtest.rs:640-642 gtest::begin, 3x bug88_regress's (3 tests vs 1); no frame of the test's own code (asan-A98g-bug91.leaks, asan-A98g-bug88.leaks)

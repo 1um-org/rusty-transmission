@@ -1,0 +1,4 @@
+== harness: 3 distinct sites, 90 bytes
+      1 obj       48 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:642
+      1 obj       32 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:640
+      1 obj       10 B  in  1 file(s)  libtransmission::shim::gtest::begin @ shim/gtest.rs:641
