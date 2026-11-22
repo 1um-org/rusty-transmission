@@ -1418,12 +1418,13 @@ impl tr_dht_impl {
 //|         addrinfo* info = nullptr;
 //|         if (int const rc = getaddrinfo(name, port_str.c_str(), &hints, &info); rc != 0)
 //|         {
-        // Miri seam (D-10608): Miri cannot call getaddrinfo (a foreign function); under Miri the lookup succeeds with no
-        // address, so a test that reaches this function (tr_dht_impl::create, the bootstrap file) runs without FFI.
+        // Miri seam (D-10608): Miri cannot call getaddrinfo (a foreign function). Under Miri a numeric host gives its one
+        // address (tr_address::from_string, std-based) and any other name succeeds with no address, so a test that reaches
+        // this function (tr_dht_impl::create: "dht.transmissionbt.com", the dht.bootstrap file) runs without FFI.
         #[cfg(miri)]
         let found: Result<Vec<Option<libc::sockaddr_storage>>, i32> = {
-            let _ = (name, &port_str, ai_family, ai_socktype, ai_protocol, ai_flags);
-            Ok(Vec::new())
+            let _ = (&port_str, ai_family, ai_socktype, ai_protocol, ai_flags);
+            Ok(tr_address::from_string(name).map(|a| Some(tr_socket_address::to_sockaddr(&a, port_in).0)).into_iter().collect())
         };
         #[cfg(not(miri))]
         let found = crate::sys_net::sys_getaddrinfo_bytes(name, &port_str, ai_family, ai_socktype, ai_protocol, ai_flags);
@@ -1464,7 +1465,7 @@ impl tr_dht_impl {
 //|     }
     }
 }
-// [no-equivalent: RW-31f S4d tests (design 3.5) of get_nodes_from_name; under Miri the D-10608 seam finds no node]
+// [no-equivalent: RW-31f S4d tests (design 3.5) of get_nodes_from_name; under Miri they run through the D-10608 seam]
 #[cfg(test)]
 mod rw31f_s4d_dht_tests {
     use super::*;
@@ -1482,7 +1483,13 @@ mod rw31f_s4d_dht_tests {
             assert!(nodes.iter().skip(1).all(|n| n.display_name__2() == b"127.0.0.1:6881"));
         }
         #[cfg(miri)]
-        assert_eq!(1, nodes.len());
+        {
+            assert_eq!(2, nodes.len());
+            assert_eq!(b"127.0.0.1:6881".to_vec(), nodes[1].display_name__2());
+            // the seam: a name that is not a numeric host finds no node under Miri
+            tr_dht_impl::get_nodes_from_name(c"dht.transmissionbt.com".as_ptr(), tr_port::from_host(6881), &mut nodes);
+            assert_eq!(2, nodes.len());
+        }
     }
 
     #[cfg(not(miri))]
