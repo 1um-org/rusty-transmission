@@ -170,7 +170,7 @@ pub trait tr_dht__API {
     // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn periodic(&mut self, buf: *const c_void, buflen: usize, from: *const tr_dht_sys::sockaddr, fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         // SAFETY: the pointers are the caller's and valid for the dht library, as upstream
-        dht_periodic(buf, buflen, from, fromlen, tosleep, callback, closure)
+        unsafe { dht_periodic(buf, buflen, from, fromlen, tosleep, callback, closure) }
     }
     fn ping_node(&mut self, sa: tr_dht__PingAddr) -> i32 {
         let (sa, salen) = sa.as_raw();
@@ -182,21 +182,21 @@ pub trait tr_dht__API {
     // SAFETY: the caller upholds the `# Safety` contract above: the pointers are valid for the dht library
     unsafe fn search(&mut self, id: *const u8, port: i32, af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         // SAFETY: id points to the 20-byte info hash, as upstream
-        dht_search(id, port, af, callback, closure)
+        unsafe { dht_search(id, port, af, callback, closure) }
     }
     /// # Safety
     /// No other call into the dht library runs at the same time (its routing table lives in process globals), and the call is not made from inside a libdht callback.
     // SAFETY: the caller upholds the `# Safety` contract above: exclusive use of the dht library
     unsafe fn init(&mut self, s: i32, s6: i32, id: &[u8; 20], v: Option<&[u8; 4]>) -> i32 {
         // SAFETY: id is a live 20-byte node id and v, when given, a live 4-byte version string, the sizes the library reads
-        dht_init(s, s6, id.as_ptr(), v.map_or(std::ptr::null(), |v| v.as_ptr()))
+        unsafe { dht_init(s, s6, id.as_ptr(), v.map_or(std::ptr::null(), |v| v.as_ptr())) }
     }
     /// # Safety
     /// No other call into the dht library runs at the same time (uninit frees the routing table the readers walk), and the call is not made from inside a libdht callback.
     // SAFETY: the caller upholds the `# Safety` contract above: exclusive use of the dht library
     unsafe fn uninit(&mut self) -> i32 {
         // SAFETY: no arguments; uninit on an uninitialised library only returns an error, as upstream
-        dht_uninit()
+        unsafe { dht_uninit() }
     }
 }
 //|
