@@ -1,0 +1,20 @@
+# container swa-98-18-s8c-goldens, rusty-transmission/dev:latest, worktree /w = /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S8
+# command: cargo test -p libtransmission --lib -- cacheS8 s8InitDrain rw19b_init_files_wanted
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.79s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 10 tests
+test tests::cache_session_thread_test::SessionTest_cacheS8FileCompletedErrorStopsBeforeMtime ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OwnTrimErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8SequentialErrorStopsBeforeFlag ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8VerifyReadNeverFlushes ... ok
+test tests::cache_session_thread_test::SessionTest_s8InitDrainReadsNoTorrentWithoutWishlist ... ok
+test tests::rw18_regress::rw19b_init_files_wanted_bootstraps_and_emits ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 2001 filtered out; finished in 9.01s
+

@@ -3,7 +3,7 @@
 Design: `RW-19b-S8-design.md` as amended by `RW-19b-S8-design-review.md` (F1-F11). OWNER D-10403: form K, S8a/S8b/S8c,
 production cap +11 (S8a +2, S8b +4, S8c +5). Base 039ab517. Container: `rusty-transmission/dev:latest`, worktree at
 `/w`, `CARGO_TARGET_DIR=/w/target/linux` (ASan: `/w/target/linux-asan`, nightly, `-Zsanitizer=address`). Logs under
-`ci-logs/A98-S8a-*`. Status: **S8a done; S8b and S8c not started** (handover `worker-98-11-handover.md`).
+`ci-logs/A98-S8a-*`, `-S8b-*`, `-S8c-*`. Status: **S8a (worker 98-11), S8b and S8c (worker 98-18) done.**
 
 ## S8a
 
@@ -127,5 +127,137 @@ the second-task closure), bug88 +1, bug38c +1, cache_test +1 (restore), c37 -1.
 - webseed (new row): "on_block's cache write is `Step::CacheWrite`, run after the webseed borrow (order kept)."
 - LEDGER/UPSTREAM: BUG-93 port bug, fixed in S8a (no UPSTREAM_BUGS row: upstream's read never writes).
 
-## S8b, S8c
-Not done by this worker (context limit). See `worker-98-11-handover.md`.
+## S8b (worker 98-18)
+
+### Commits
+- f1ab82f9 golden G27f (base form `(*tor).on_file_completed(0)`), passes on base (`A98-S8b-golden-base.log`).
+- 107de63e S8b code + call lines + G27f stage form; logs (tests, fmt, unsafe, M27f on base).
+
+### Changes (production)
+- torrent.rs: `on_block_received_queued(session, id, block)`, `on_piece_completed(session, id, piece)`,
+  `on_file_completed(session, id, file)`: `pub(crate)` safe fns, one block each (lookup `(*session).torrents_.get(id)`,
+  return on null (F8), every access statement-scoped through the table pointer; `//|` lines unmoved). The sequential
+  flush in on_piece_completed stays `flush_torrent_files(session, &*tor)` until S8c (as design). The test wrapper
+  `on_block_received(session, id, block)` (`pub(crate)`, `cfg_attr(not(test), allow(dead_code))`): queued call, then
+  the drain of the table entry if non-null (one block for the lookup).
+- session.rs: `close_torrent_file(this, tor_id, file)`, `cache_flush_file(this, tor_id, file)` (upstream id form).
+- cache.rs: `flush_file_in(reg, tor_id, file)` (span via `torrent_ref`, unregistered -> Ok, nothing to flush); private
+  `flush_file_span`; the i32 adapter `flush_file(.., tor: &tr_torrent, ..)` keeps its signature (oracle trait, F11) and
+  computes the span from its `tor` as before (writes through the registry entry; same torrent, same bytes).
+- peer_mgr.rs:3159 `tr_torrent::on_block_received_queued((*tor).session, (*tor).id(), loc.block)` (existing block).
+
+### Golden and mutation kills
+| golden | base | M27f base | stage | M27f stage |
+|---|---|---|---|---|
+| G27f cacheS8FileCompletedErrorStopsBeforeMtime | pass | killed: resume mtime 1795309130, want 1 | pass | killed: resume mtime 1795309982 |
+Logs: `A98-S8b-golden-base.log`, `-mut-base-M27f.log`, `-mut-stage-M27f.log` (each with the command and the mutation
+diff in its header; mutation reverted by `git checkout` of the committed file). M27f = the `file_mtimes_` store moved
+above `close_torrent_file`. G27f: block 0 cached, `file_mtimes_[0] = 1`, dirty, dir broken; the close-flush fails, the
+inline stop saves the resume file (mtime 1), then the mtime is taken (!= 1), local error set.
+
+### Tests, fmt, unsafe
+- Filters (`rw15 rw18 rw19 rw22 rw27 peer_mgr session torrent blocklist cache inout move c37 tb17 webseed bug38c
+  cache_session_thread resume magnet bug91 rpc` + S8a's `bug88 bug93 peer_msgs rw10 files_wanted verify p6_uc`), all test
+  targets: **565 passed, 0 failed** (`A98-S8b-tests.log`). `cargo fmt --all --check` rc 0 (`A98-S8b-fmt.log`).
+- Miri: none; G27f needs a session, the fd pool and the session thread (no session-less golden).
+- Unsafe (`A98-S8b-unsafe.txt`): production 1149 -> 1153 (**+4** = cap): torrent.rs +4 (three by-id frames, the wrapper
+  lookup). Tests 778 -> 780 (+2): cache_session_thread_test.rs (G27f: setup block, mtime read).
+
+### Changed lines of existing tests (D-697)
+- cache_test.rs:35 (`close_file` helper) `close_torrent_file(session, tor, f)` -> `(session, tor.id(), f)`: signature.
+- cache_session_thread_test.rs:45 (old test) same: signature.
+- move_test.rs:209 `(*(*data).tor).on_block_received(block)` -> `tr_torrent::on_block_received((*data).session,
+  (*(*data).tor).id(), block)`: by-id wrapper (same SAFETY block).
+- c37_regress.rs:171 `torr_mut(t).on_block_received(block)` -> `tr_torrent::on_block_received(session, torr(t).id(),
+  block)`: by-id wrapper, no `&mut` formed.
+- rw18_regress.rs:1812 (track C, granted call form) `cache_flush_file(s, &*tor, 0)` -> `(s, (*tor).id(), 0)`.
+No assertion or expected value changed.
+
+### Paperwork texts
+- torrent.557 (add): "RW-19b S8b: on_block_received_queued, on_piece_completed, on_file_completed take (session, id)
+  (a completion may stop the torrent inline: no `&mut self` across it); the test wrapper on_block_received by id."
+- session.459 (add): "close_torrent_file and cache_flush_file take the torrent id (upstream form, RW-19b S8b)."
+- cache (cache.010, add): "flush_file_in takes the torrent id; the i32 adapter flush_file keeps its `&tr_torrent`."
+
+## S8c (worker 98-18)
+
+### Commits
+- b4fb5111 goldens G27s (base form `(*tor).set_sequential_download(true)`, passes on base) and G27d (fails on base:
+  abort in the container), `#[cfg(test)]` seam `tr_swarm::test_swap_tor` (peer_mgr.rs file end, S8a seam block, 0 unsafe).
+- 45005da7 S8c code + call lines + G27s stage form; logs (tests, fmt, unsafe, M27s on base).
+- (this commit) stage mutation logs, goldens-stage log, note, handover.
+
+### Changes (production)
+- torrent.rs: `set_sequential_download_queued` -> `pub(crate) unsafe fn(this: *mut tr_torrent, is_sequential)`
+  (`# Safety`, one body block; flush `tr_session::flush_torrent_files((*this).session, (*this).id())`).
+  `do_idle_work` -> `pub unsafe fn do_idle_work(this: *mut)` (registration + raw call in one block; BUG-86 gone check and
+  drain as before). `emit_pending_signals` body moved to private `drain_pending_signals_(tor, reresolve)`;
+  `emit_pending_signals(tor)` = reresolve (unchanged behaviour); new `pub(crate) emit_pending_signals_own(this)` never
+  reads the session table (D2). Used by `init_files_wanted` (SAFETY text corrected) and the bootstrapping wrappers
+  `set_sequential_download` (raw queued call in a block), `set_sequential_download_from_piece`, `set_file_priorities`;
+  these and `set_file_priority` are `pub(crate)` (no caller outside libtransmission; grep of `crates/`) with the
+  "bootstrapping only: no wishlist, no cached block; runtime callers use the raw `_queued` fn and
+  `emit_pending_signals`" doc lines (review F1). on_piece_completed's sequential flush by id.
+- session.rs: `flush_torrent_files(this, tor_id)` with `flush_torrent_in` (upstream id form); cache.rs
+  `flush_torrent_own` removed (no caller left).
+- peer_mgr.rs `wishlist_notify` (D1): the mediator is built inside `if let Some(w)`; no torrent byte is read without a
+  wishlist.
+- rpcimpl.rs ~1155 (granted, the only rpcimpl line): `unsafe { tr_torrent::set_sequential_download_queued(tor, v) }` +
+  SAFETY line.
+
+### init_files_wanted drain UB (every tr_torrentNew): evidence
+- Miri cannot run it: the path needs a session (libevent callbacks; docs/phase4/miri-list.md), and session-less the
+  drain does not read the table and there is no swarm. ASan cannot see an aliasing violation. Evidence is G27d, a
+  behavioural golden on the real path: the swarm's torrent pointer is nulled (test seam) around two real
+  `init_files_wanted` calls on a complete (no wishlist) torrent, so any read of the torrent through the swarm's pointer
+  during the init drain is a null reference (debug check, non-unwinding abort).
+- Before (base b4fb5111 code = S8b): `A98-S8c-golden-base-G27d.log`: `panicked at peer_mgr.rs:2239:14: null reference
+  produced` (`tor_of` in `wishlist_notify`, reached from the FilesWantedChanged observer inside the init drain),
+  SIGABRT, **in the Linux container only** (crash simulated there, never on the host).
+- After (S8c): pass (`A98-S8c-goldens-stage.log`: no wishlist, file wanted again, queue drained). Mutation MD1 at the
+  stage (mediator built before the wishlist test, the base form): the same abort (`A98-S8c-mut-stage-MD1.log`).
+- D2 (the drain no longer re-resolves through the table and pops through the table pointer under the caller's
+  protected `&mut`): no golden distinguishes it (the table entry is the same address; a pop through either pointer is
+  observably equal). Evidence: code reading of `drain_pending_signals_(this, false)` (no `(*session)` access at all) and
+  the unchanged G7e-b pin `rw19b_init_files_wanted_bootstraps_and_emits` (count 1). Named as not killed by a mutation.
+
+### Goldens and mutation kills
+| golden | base | mutation, base | stage | mutation, stage |
+|---|---|---|---|---|
+| G27s cacheS8SequentialErrorStopsBeforeFlag | pass | M27s (flag store above the flush): killed, resume `sequential_download` true | pass | M27s: killed |
+| G27d s8InitDrainReadsNoTorrentWithoutWishlist | **fails** (abort, container) | (base is the bug) | pass | MD1: killed (abort, container) |
+Logs: `A98-S8c-golden-base-G27s.log`, `-golden-base-G27d.log`, `-mut-base-M27s.log`, `-mut-stage-M27s.log`,
+`-mut-stage-MD1.log`, `-goldens-stage.log` (all ten S8 goldens + G7e-b: 10 passed).
+
+### Tests, fmt, unsafe
+- Same filters as S8b, all test targets, `set -o pipefail`: **567 passed, 0 failed**, rc 0 (`A98-S8c-tests.log`).
+  `cargo fmt --all --check` rc 0 (`A98-S8c-fmt.log`).
+- Miri: none (no session-less golden; see the evidence section).
+- Unsafe (`A98-S8c-unsafe.txt`): production 1153 -> 1158 (**+5** = cap): torrent.rs +4 (set_sequential_download_queued
+  fn + block, wrapper block, do_idle_work fn), rpcimpl.rs +1. Tests 780 -> 786 (+6): cache_session_thread_test.rs +3
+  (G27s 2, G27d 1), c37_regress.rs +2, rw15a_regress.rs +1.
+- Stage S8 total (S8a + S8b + S8c): production 1150 -> 1158 (**+8 measured**, +11 booked); tests 761 -> 786 (+25).
+
+### Changed lines of existing tests (D-697)
+- c37_regress.rs:174 `torr_mut(t).do_idle_work()` -> `unsafe { tr_torrent::do_idle_work(t) }` + SAFETY: signature (raw).
+- c37_regress.rs:192-195 (review F1, runtime caller: the blocks written at :171 may still be cached)
+  `torr_mut(t).set_sequential_download(true)` -> `unsafe { tr_torrent::set_sequential_download_queued(t, true) }` +
+  `tr_torrent::emit_pending_signals(t)`; `torr_mut(t).set_sequential_download_from_piece(1)` ->
+  `..._from_piece_queued(1)` + `emit_pending_signals(t)` (the c37 :178-190 shape). Same emits, same order.
+- rw15a_regress.rs:261-264 (review F1, a started torrent with a wishlist; **forced line**: rw15a is in no inflight list,
+  named here per F1/Q3) `let t = &mut *addr; t.set_sequential_download(true); t.set_sequential_download_from_piece(last)`
+  -> raw queued call + `emit_pending_signals(t)`, then `(*t).set_sequential_download_from_piece_queued(last)` +
+  `emit_pending_signals(t)`. Assertions unchanged.
+No assertion or expected value changed.
+
+### Paperwork texts
+- torrent.557 (add): "RW-19b S8c: set_sequential_download_queued and do_idle_work take `*mut tr_torrent` (unsafe fn);
+  the bootstrapping wrappers set_sequential_download, set_sequential_download_from_piece, set_file_priorities,
+  set_file_priority are crate-only and documented bootstrapping-only."
+- torrent.590 (add): "RW-19b S8c (D2): bootstrapping drains (init_files_wanted, the wrappers) pop and emit through the
+  caller's pointer (emit_pending_signals_own) and never read the session table."
+- session.453 (reword): "flush_torrent_files takes the torrent id (upstream form, RW-19b S8c), through the executor."
+- peer_mgr.667 (add): "wishlist_notify builds the mediator only when the swarm has a wishlist (RW-19b S8c, D1): no
+  torrent read during the bootstrapping drains."
+- rpcimpl (new row or add to the S7 row): "torrent-set sequentialDownload calls the raw set_sequential_download_queued
+  (RW-19b S8c, granted line)."

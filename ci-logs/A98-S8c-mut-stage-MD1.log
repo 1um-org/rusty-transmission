@@ -1,0 +1,31 @@
+# container swa-98-18-s8c-mstage-d, rusty-transmission/dev:latest, worktree /w = /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S8
+# command: cargo test -p libtransmission --lib -- s8InitDrainReadsNoTorrentWithoutWishlist
+# mutation: MD1 stage: wishlist_notify builds the mediator (reads the torrent) before testing the wishlist, as the base
+diff --git a/crates/libtransmission/src/peer_mgr.rs b/crates/libtransmission/src/peer_mgr.rs
+index 2710c4e8..fed75eb7 100644
+--- a/crates/libtransmission/src/peer_mgr.rs
++++ b/crates/libtransmission/src/peer_mgr.rs
+@@ -4790,8 +4790,8 @@ fn wishlist_notify(&mut self, f: impl FnOnce(&mut Wishlist, &tr_swarm__WishlistM
+     // RW-15a: the mediator borrows the swarm's peers and webseeds and the torrent, disjoint from the wishlist
+     // [deviation: peer_mgr.667] RW-19b S8c (D1): built only when there is a wishlist, so no torrent byte is read without
+     // one (the bootstrapping drains run under the caller's `&mut tr_torrent`); the mediator has no side effect
++    let med = tr_swarm__WishlistMediator { tor_: tr_swarm::tor_of(&self.tor), peers_: &self.peers, webseeds_: &self.webseeds };
+     if let Some(w) = self.wishlist.as_mut() {
+-        let med = tr_swarm__WishlistMediator { tor_: tr_swarm::tor_of(&self.tor), peers_: &self.peers, webseeds_: &self.webseeds };
+         f(w, &med);
+     }
+ }
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.96s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::cache_session_thread_test::SessionTest_s8InitDrainReadsNoTorrentWithoutWishlist ... 
+thread '<unnamed>' (283) panicked at crates/libtransmission/src/peer_mgr.rs:2239:14:
+null reference produced
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+thread caused non-unwinding panic. aborting.
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2 s8InitDrainReadsNoTorrentWithoutWishlist` (signal: 6, SIGABRT: process abort signal)
