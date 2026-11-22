@@ -7,18 +7,9 @@
     unused_mut,
     unused_imports
 )]
-#![allow(
-    unused_parens,
-    unused_braces,
-    unused_macros,
-    unused_comparisons
-)]
+#![allow(unused_parens, unused_braces, unused_macros, unused_comparisons)]
 #![allow(unreachable_code, unreachable_patterns, irrefutable_let_patterns)]
-#![allow(
-    private_interfaces,
-    private_bounds,
-    mismatched_lifetime_syntaxes
-)]
+#![allow(private_interfaces, private_bounds, mismatched_lifetime_syntaxes)]
 #![allow(clippy::needless_return, clippy::pedantic, clippy::nursery)]
 #![warn(unsafe_op_in_unsafe_fn)]
 #![recursion_limit = "1024"]
