@@ -361,6 +361,19 @@ impl EvTimer {
 //|
 //|     void handleTimer()
 //|     {
+// [deviation: timer_ev.015] BUG-98 (V98): resets `running_alive_` to null when handleTimer's call of the callback ends, by return or by unwind, unless the callback dropped the timer
+struct RunningAliveReset<'a> {
+    this: *mut EvTimer,
+    alive: &'a std::cell::Cell<bool>,
+}
+impl Drop for RunningAliveReset<'_> {
+    fn drop(&mut self) {
+        if self.alive.get() {
+            // SAFETY: `alive` is still true, so the callback did not drop the timer (Drop clears it) and `this` is still live.
+            unsafe { (*self.this).running_alive_.store(std::ptr::null_mut(), SeqCst) };
+        }
+    }
+}
 impl EvTimer {
     // SAFETY: `this` is the live timer whose event fired; it stays valid for the call except that the callback itself may drop it (BUG-83: Drop clears `alive`, and then `this` is not touched after the call). The loop thread forms no reference to the whole timer, only to single fields, and holds none across the callback; the fields it shares with the owner thread are atomics or behind callback_'s mutex (BUG-98).
     // [upstream-bug: UB-timer_ev-001]
@@ -387,10 +400,11 @@ impl EvTimer {
         let alive = std::cell::Cell::new(true);
         // SAFETY: `this` is still live (the callback has not run yet); `alive` outlives the call and is cleared through this pointer only by Drop while the callback runs.
         unsafe { (*this).running_alive_.store((&alive as *const std::cell::Cell<bool>).cast_mut(), SeqCst) };
+        // [deviation: timer_ev.015] BUG-98 (V98): the reset of running_alive_ is a drop guard, so it also runs when the callback panics (the unwind leaves handleTimer, and `alive` with it); EvTimer::drop would otherwise read a pointer to a dead stack flag
+        let guard = RunningAliveReset { this, alive: &alive };
         callback();
+        drop(guard);
         if alive.get() {
-            // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live.
-            unsafe { (*this).running_alive_.store(std::ptr::null_mut(), SeqCst) };
             // a callback that set a new callback keeps the new one; the old one is freed here, after the guard is released
             // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live; the guard is a block-local and no other lock is taken while it is held.
             let leftover = unsafe {

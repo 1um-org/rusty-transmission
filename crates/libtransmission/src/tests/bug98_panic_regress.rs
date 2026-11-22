@@ -42,12 +42,18 @@ fn p98a_drop_of_a_timer_whose_callback_panicked() {
             panic!("bug98_panic_regress: the timer callback panics");
         }));
         t.start_single_shot(milliseconds(0));
-        assert!(wait_for(10_000, || started.load(SeqCst)), "the callback did not run");
+        assert!(
+            wait_for(10_000, || started.load(SeqCst)),
+            "the callback did not run"
+        );
         // the drop waits in its disarm until the unwinding L has left the callback; the frame of handleTimer is gone then
         drop(t);
         // the session thread died of the panic: its destructor re-raises it (an unwind, no crash signal)
         let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || drop(st)));
-        assert!(dropped.is_err(), "the session thread's panic is propagated by its destructor");
+        assert!(
+            dropped.is_err(),
+            "the session thread's panic is propagated by its destructor"
+        );
     });
 }
 
@@ -64,9 +70,15 @@ fn p98b_handle_drop_after_a_panicking_callback() {
             panic!("bug98_panic_regress: the timer callback panics");
         }));
         t.start_single_shot(milliseconds(0));
-        assert!(wait_for(10_000, || started.load(SeqCst)), "the callback did not run");
+        assert!(
+            wait_for(10_000, || started.load(SeqCst)),
+            "the callback did not run"
+        );
         drop(t);
         let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || drop(st)));
-        assert!(dropped.is_err(), "the session thread's panic is propagated by its destructor");
+        assert!(
+            dropped.is_err(),
+            "the session thread's panic is propagated by its destructor"
+        );
     });
 }
