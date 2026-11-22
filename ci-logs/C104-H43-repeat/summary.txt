@@ -1,0 +1,11 @@
+start 2026-11-22T16:11:12Z uptime:  16:11:12 up 4 days, 12:27,  0 users,  load average: 3.21, 2.87, 4.16
+lib=/w/target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568 filter=rw31f_s4 workers=4 iters=75
+end 2026-11-22T16:17:30Z uptime:  16:17:30 up 4 days, 12:33,  0 users,  load average: 1.54, 2.27, 3.48
+runs: 300; runs with failure: 0
+test name | failures/runs
+HK-43 test rw31f_s4d_get_nodes_from_name_failure_adds_nothing_and_warns: ok 300, FAILED 0
+HK-43 test rw31f_s4b_session_udp_watch_drains_the_socket: ok 300, FAILED 0
+HK-43 test rw31f_s4b_lpd_watch_reads_a_bt_search_datagram: ok 300, FAILED 0
+tests seen passing at least once: 15
+host (macOS) load at launch 2026-11-22 13:10 local: load averages: 14.80 15.56 19.03 (container uptime above is the Docker VM's load)
+host load after docker wait: 13:17  up 82 days, 3 mins, 3 users, load averages: 17.76 17.82 18.85
