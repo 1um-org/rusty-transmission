@@ -90,3 +90,23 @@ Commits: c6549e85 (code + tests), 0055c811 (DEVIATIONS row torrents.003).
 - A torrent still in the table when the table drops keeps its node alive until then. That cannot happen in production:
   every torrent leaves through `remove` before it is freed.
 - Build dirs: none created or deleted by this task.
+
+## Results (worker, heavy slot A3; commit of the format fix fe3a8641)
+All run from this worktree; upstream/ synced with the rulebook rsync (untracked, not committed).
+- Build + tests: `scripts/dev.sh cargo test -p libtransmission --lib -- a91_r3 torrents_test bandwidth webseed rw10 bug72 bug91` rc 0,
+  43 passed, 0 failed (3 a91_r3 tests ok). Log ci-logs/A91-R3-tests.log. No compile error; no production line changed by the worker.
+- Clippy: `scripts/dev.sh cargo clippy -p libtransmission --tests` rc 0, 0 warnings (ci-logs/A91-R3-clippy.log).
+- fmt: first `cargo fmt -p libtransmission -- --check` rc 1 (ci-logs/A91-R3-fmt.log): only the new test file (formatting) and the
+  `mod.rs` line (rustfmt wants it sorted after a44_char_regress, so the appended line moved: same line). Fixed by `cargo fmt`;
+  re-check rc 0. Commit fe3a8641.
+- Unsafe: scripts/count-unsafe.sh rc 0: session.rs 260 (port 261: production -1), a91_r3_bandwidth_share.rs 2 (tests +2).
+- Miri SB: `MIRI_ONLY=a91_r3_miri scripts/miri.sh a91_r3_bandwidth_share` rc 0, 2 clean (ci-logs/miri-A91-R3-sb.log).
+  Miri TB: `MIRI_TREE=1 ...` rc 0, 2 clean (ci-logs/miri-A91-R3-tb.log).
+- Base demo (temporary edit, reverted with `git checkout --`, git diff empty): `MIRI_ONLY=a91_r3_miri_mediator scripts/miri.sh ...` rc 1,
+  SB: `error: Undefined Behavior: trying to retag from <176606> for SharedReadWrite permission at alloc61106[0x0], but that tag does not exist in the borrow stack for this location`
+  (ci-logs/miri-A91-R3-base-demo.log). TB rc 1: `write access through <175583> at alloc61166[0x699] is forbidden @ torrent.rs:2628:1`
+  (ci-logs/miri-A91-R3-base-demo-tb.log). The edit used rustfmt's multi-line form of the read in place of the note's one-liner.
+  miri.sh appended to the tracked ci-logs/miri-p4.log; reverted with git checkout.
+- Mutation M2 (line session.rs:8596 commented out, reverted afterwards): `cargo test ... -- a91_r3` rc 101; the session test FAILS:
+  `Expected: (1000) == (this.session().web_mediator_.clamp(id, 1000)), actual: 1000 vs 0`; the 2 Miri-tests pass (they are session-less). ci-logs/a91-r3-mutation.log.
+- Not run: mutations M1 and M3 (not requested).

@@ -1,0 +1,29 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.84s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 3 tests
+test tests::a91_r3_bandwidth_share::A91R3Test_a91_r3_session_web_mediator_clamp_follows_the_table ... FAILED
+test tests::a91_r3_bandwidth_share::a91_r3_miri_mediator_read_races_session_setters ... ok
+test tests::a91_r3_bandwidth_share::a91_r3_miri_share_is_the_torrent_node_and_leaves_with_the_entry ... ok
+
+failures:
+
+---- tests::a91_r3_bandwidth_share::A91R3Test_a91_r3_session_web_mediator_clamp_follows_the_table stdout ----
+
+thread 'tests::a91_r3_bandwidth_share::A91R3Test_a91_r3_session_web_mediator_clamp_follows_the_table' (363) panicked at crates/libtransmission/src/shim/gtest.rs:690:5:
+crates/libtransmission/src/tests/a91_r3_bandwidth_share.rs:152: Failure
+Expected: (1000) == (this.session().web_mediator_.clamp(id, 1000)), actual: 1000 vs 0
+
+[  FAILED  ] A91R3Test.a91_r3_session_web_mediator_clamp_follows_the_table (1 failure(s))
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::a91_r3_bandwidth_share::A91R3Test_a91_r3_session_web_mediator_clamp_follows_the_table
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 2034 filtered out; finished in 0.86s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
