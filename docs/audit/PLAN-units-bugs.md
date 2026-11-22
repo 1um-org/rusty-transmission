@@ -702,7 +702,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Status: fixed on A106 (branch A106-C103), not landed.
 ### BUG-104 safe functions dereferencing raw pointer arguments, hidden from clippy (A106, D-19063)
 - What: `session_load_torrents`, `bandwidthGroupRead`, `bandwidthGroupWrite` took raw pointers in safe `pub fn`s inside private modules (never checked by `clippy::not_unsafe_ptr_arg_deref`; `allow(clippy::all)` at the root).
-- Where: `crates/libtransmission/src/session.rs` bandwidthGroupRead/Write (~3601, ~3708), call 4641; session_load_torrents ~6842, call in tr_sessionLoadTorrents ~6925. DEV session.627. Record: `docs/audit/batches/A106/BUG-104-note.md`; class scan `BUG-104-class-scan.md`.
+- Where: `crates/libtransmission/src/session.rs` bandwidthGroupRead/Write (~3601, ~3708), call 4641; session_load_torrents ~6842, call in tr_sessionLoadTorrents ~6925. DEV session.628 (unsafe session.rs 287 -> 290 = +3: removed 1, moved 0, new 4). Record: `docs/audit/batches/A106/BUG-104-note.md`; class scan `BUG-104-class-scan.md`.
 - Fix: Write takes `&tr_session`; Read and load are `unsafe fn` with `# Safety`, their callers get `unsafe` blocks with `// SAFETY:` (no whole-session `&mut`, RW-19d/BUG-106).
 - Status: fixed on A106 (branch A106-B104), unbuilt, not landed. Rest of the class: RS-18, RS-19.
 

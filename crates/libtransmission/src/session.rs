@@ -3612,7 +3612,7 @@ fn read_limit(group_map: &tr_variant__Map, key: tr_quark) -> Option<i64> {
 //| void bandwidthGroupRead(tr_session* session, std::string_view config_dir)
 //| {
 /// # Safety
-/// `session` must be non-null, aligned and point at a live `tr_session` for the whole call, and nothing else may borrow or mutate it meanwhile (the caller is the session's constructor, before any thread shares it), as upstream requires (BUG-104).
+/// `session` must be non-null, aligned and point at a live `tr_session` for the whole call. The only caller is `tr_sessionInitWithRPCCallback`, on the fresh pointer from the constructor, not yet returned to any API user; but the session thread is already spawned, the timers are armed and an RPC start may be posted, so exclusivity holds only by the timer intervals (open overlap, BUG-98/F-1, tracked in the joint BUG-103/106 design), as upstream (BUG-104).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-104)
 pub unsafe fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|     auto const filename = tr_pathbuf{ config_dir, '/', BandwidthGroupsFilename };
@@ -3719,7 +3719,7 @@ pub unsafe fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|
 //| void bandwidthGroupWrite(tr_session const* session, std::string_view config_dir)
 //| {
-// [deviation: session.627] BUG-104: takes `&tr_session` (upstream: `tr_session const*`), so the contract is the type's and no pointer is dereferenced here
+// [deviation: session.628] BUG-104: takes `&tr_session` (upstream: `tr_session const*`), so the contract is the type's and no pointer is dereferenced here
 pub fn bandwidthGroupWrite(session: &tr_session, config_dir: &[u8]) {
 //|     auto const& groups = session->bandwidthGroups();
     let groups = session.bandwidthGroups();
@@ -4656,8 +4656,8 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
     // [deviation: session.619] BUG-101: the constructor returns its own raw pointer (the one its timers hold), no Box round trip
     let session = tr_session::new_with_rpc_func(config_dir, &tr_variant::make_map(0), rpc_func, rpc_func_user_data);
 //|     bandwidthGroupRead(session, config_dir);
-    // [deviation: session.627] BUG-104: bandwidthGroupRead is an `unsafe fn`; this call is the dereference that used to sit inside it
-    // SAFETY: `session` was just returned by the constructor; no thread or timer has run on it yet (the session thread starts below), so this is the only access
+    // [deviation: session.628] BUG-104: bandwidthGroupRead is an `unsafe fn`; this call is the dereference that used to sit inside it
+    // SAFETY: `session` was just returned by the constructor and is live; this thread is the only API user (the pointer is not returned yet). NOT exclusive: the session thread is already spawned, the now/queue/save and bandwidth timers are armed (first fire >= 500 ms away) and the RPC start is posted, and bandwidthGroupRead forms a whole-session `&mut` (getBandwidthGroup) in that window, ordered only by the timer intervals. Open overlap, same window as BUG-98/F-1, tracked in the joint BUG-103/106 design (upstream has the same order, session.cc:606-608)
     unsafe { bandwidth_group_helpers::bandwidthGroupRead(session, config_dir) };
 //|
 //|     // run initImpl() in the libtransmission thread
@@ -6946,7 +6946,7 @@ pub fn get_remaining_files(folder: &[u8], queue_order: &mut Vec<Vec<u8>>) -> Vec
 //| } // namespace
 //|
 /// # Safety
-/// All three pointers must be non-null, aligned and point at live objects of their type for the whole call: `session` and `ctor` with no other reference to them live, `loaded_promise` alive until `set_value` returns. Called on the session thread (BUG-104; BUG-55a, SESSION-B2).
+/// All three pointers must be non-null, aligned and point at live objects of their type for the whole call: `loaded_promise` alive until `set_value` returns. As for tr_sessionLoadTorrents, the caller holds no reference to `session` or `ctor` across the call, and the function runs on the session thread (it re-enters the session, e.g. through `tr_torrentNew`) (BUG-104; BUG-55a, SESSION-B2).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-104)
 pub unsafe fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loaded_promise: *mut shim::Promise<usize>) {
     let mut n_torrents: usize = 0;
@@ -7030,7 +7030,8 @@ pub unsafe fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_cto
     // (inline on the session thread, else queued); the pointers stay live until the closure has completed, as upstream
     if !crate::session_thread::SessionLoops::run(
         session as usize,
-        // SAFETY: the pointers are the caller's, live until `loaded_future.wait()` below returns (the closure completes first), as upstream; the closure runs once on the session thread (BUG-104)
+        // [deviation: session.628] BUG-104: session_load_torrents is an `unsafe fn`; this call is the dereference that used to sit inside it
+        // SAFETY: `session` and `ctor` are the caller's pointers; exclusivity comes from the tr_sessionLoadTorrents contract (no caller reference held across the call; closure runs once on the session thread). `loaded_promise` is on this frame: `Future::wait` returns inside `set_value` (shim/conc.rs:453-458, 482-485) once the value is stored and the lock released, so the frame may pop while set_value's `&mut self` epilogue is live (open window F-3: the promise should move into the closure by value)
         Box::new(move || unsafe { load_torrents_helpers::session_load_torrents(session_p.get(), ctor_p.get(), promise_p.get()) }),
     ) {
         return 0;

@@ -18,7 +18,7 @@ Three safe functions dereferenced raw-pointer arguments. clippy never saw them: 
 
 ## Unsafe booking (D-685)
 
-Blocks are moved, not new: the deref sites inside the three bodies stay as they were (Read, load) or go (Write: -1); the two call sites each gain one `unsafe` block with `// SAFETY:` standing in for the deref the callee used to hide (Read +1, load +1). Net production blocks +1 (Write -1, Read +1, load +1); the contract is now visible to the caller and to clippy. `unsafe fn` themselves are not blocks. `//|` upstream lines are unchanged. Record: DEV session.627.
+`scripts/count-unsafe.sh` on session.rs (counts `unsafe fn` keywords too): c637cc2f 287 -> A106-B104 290, +3 net, split per D-685: removed 1 (Write's deref block, the obligation is now carried by the caller's `&tr_session`), moved 0 (the deref blocks inside Read and load stay where they were), new 4 (2 `unsafe fn` keywords, 2 call-site blocks at ~4643 and ~6929). Contract surfaced, not hidden. `//|` upstream lines are unchanged. Record: DEV session.628.
 
 ## Tests
 
