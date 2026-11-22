@@ -546,8 +546,8 @@ impl tr_lpd_impl {
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             self_: std::ptr::null_mut(),
             cookie_: makeCookie(),
-            // [deviation: tr_lpd.013] [deviation: tr_lpd.204] BUG-43a (DHT-UDP-B3): the object owns its mediator; the box is reclaimed in Drop
-            mediator_: Box::into_raw(mediator),
+            // [deviation: tr_lpd.013] [deviation: tr_lpd.204] BUG-43a (DHT-UDP-B3): the object owns its mediator Box, dropped with the object
+            mediator_: mediator,
             mcast_sockets_: [TR_BAD_SOCKET; NUM_TR_AF_INET_TYPES.0 as usize],
             events_: std::array::from_fn(|_| None),
             mcast_addr_: CPlain::zeroed(),
@@ -628,9 +628,7 @@ impl Drop for tr_lpd_impl {
 //|         tr_logAddTrace("Done uninitialising Local Peer Discovery");
         // [deviation: tr_lpd.014]
         tr_logAddTrace!(b"Done uninitialising Local Peer Discovery".to_vec());
-        // [deviation: tr_lpd.204] BUG-43a (DHT-UDP-B3)
-        // SAFETY: mediator_ came from Box::into_raw in new_raw, is freed exactly once here, and nothing reads it afterwards (the timers own no mediator state).
-        unsafe { drop(Box::from_raw(self.mediator_)) };
+        // [deviation: tr_lpd.204] BUG-43a (DHT-UDP-B3): the mediator Box is dropped by field drop right after this body (the timers own no mediator state)
 //|     }
     }
 }
@@ -641,15 +639,13 @@ impl Drop for tr_lpd_impl {
 //|     {
 impl tr_lpd_impl {
     // [deviation: tr_lpd.200]
-    // The mediator this object was created with (upstream's mediator_ reference): the one place the raw mediator_ pointer is read, for const members.
+    // The mediator this object owns (upstream's mediator_ reference), for const members.
     fn mediator(&self) -> &dyn tr_lpd__Mediator {
-        // SAFETY: mediator_ points at the mediator passed to new(), which outlives this object as in upstream; the shared borrow is tied to &self.
-        unsafe { &*self.mediator_ }
+        &*self.mediator_
     }
     // The same mediator for its non-const members.
     fn mediator_mut(&mut self) -> &mut dyn tr_lpd__Mediator {
-        // SAFETY: as mediator(); the exclusive borrow is tied to &mut self, and the mediator is a separate object from this one.
-        unsafe { &mut *self.mediator_ }
+        &mut *self.mediator_
     }
     fn init(&mut self, event_base: *mut event_base) -> bool {
 //|         ipp_t n_success = NUM_TR_AF_INET_TYPES;
@@ -1348,7 +1344,7 @@ impl tr_lpd_impl {
 pub struct tr_lpd_impl {
     self_: *mut tr_lpd_impl,
     cookie_: Vec<u8>,
-    mediator_: *mut (dyn tr_lpd__Mediator + 'static),
+    mediator_: Box<dyn tr_lpd__Mediator>,
     mcast_sockets_: [tr_socket_t; NUM_TR_AF_INET_TYPES.0 as usize],
     events_: [Option<FdWatch>; NUM_TR_AF_INET_TYPES.0 as usize],
     mcast_addr_: libc::sockaddr_in,
