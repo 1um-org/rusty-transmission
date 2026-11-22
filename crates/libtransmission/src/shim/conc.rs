@@ -620,8 +620,10 @@ impl<T> AsyncFuture<T> {
             .take()
             .expect("handle is taken only by get or drop")
             .join()
-            // SHIM-B6: rethrow the task's own panic payload (as C++ future::get rethrows the exception).
-            .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
+            // SHIM-B6: rethrow the task's own panic payload (as C++ future::get rethrows the exception); on the session
+            // thread the rethrow ends the process at once, as upstream's rethrow reaches std::terminate (BUG-109, DEV
+            // session_thread.018)
+            .unwrap_or_else(|payload| crate::session_thread::resume_unwind_or_abort(payload))
     }
 }
 

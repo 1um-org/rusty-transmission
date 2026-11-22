@@ -396,9 +396,29 @@ impl tr_session_thread_impl {
         // [deviation: session_thread.004]
         // the event base is only used by the new thread; the shared state behind the Arc is used by it only through its locks and atomics
         let args = (std::sync::Arc::clone(&shared), shim::SendPtr::new(evbase));
+        // [deviation: session_thread.018] BUG-109 (OWNER, option U): this is the port's form of upstream's terminate
+        // (session-thread.cc:218): an exception that leaves the session thread's function, or a libevent callback, ends
+        // the process. The thread is marked first; the panic hook (installed once) aborts on a marked thread before any
+        // unwind, so no destructor runs and no other thread goes on with a dying session. The catch below is the
+        // backstop for a hook replaced later: it aborts with the same line.
         this.thread_ = Some(std::thread::spawn(move || {
-            let (p, e) = args;
-            tr_session_thread_impl::session_thread_func(&p, e.get())
+            install_session_thread_panic_hook();
+            SESSION_THREAD_MARK.with(|m| m.set(true));
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+                let (p, e) = args;
+                tr_session_thread_impl::session_thread_func(&p, e.get())
+            }));
+            if let Err(payload) = r {
+                // BUG-109 test builds only: the default is today's re-raise (the thread ends with Err, the destructor's
+                // join re-raises); a child-process test turns the flag on first and then reaches the line below
+                #[cfg(test)]
+                if !session_thread_panic_aborts() {
+                    std::panic::resume_unwind(payload);
+                }
+                // the payload is never dropped (its Drop could panic again, outside this catch)
+                std::mem::forget(payload);
+                session_thread_panicked();
+            }
         }));
 //|         thread_id_ = thread_.get_id();
         let _ = shared.thread_id_.set(this.thread_.as_ref().unwrap().thread().id());
@@ -633,10 +653,73 @@ impl tr_session_thread_impl {
 #[cfg(test)]
 pub(crate) static SESSION_THREAD_PANIC_ABORTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-// [gap: Rust-only] BUG-109 (test scaffolding, commit 1): whether a session-thread panic ends the process; the test flag
+// [gap: Rust-only] BUG-109: whether a session-thread panic ends the process. Always true in a non-test build (no
+// switch in production); the test flag above in a test build.
+// (two definitions: a `#[cfg]` on a tail expression does not compile)
+#[cfg(not(test))]
+#[inline(always)]
+pub(crate) fn session_thread_panic_aborts() -> bool {
+    true
+}
 #[cfg(test)]
 pub(crate) fn session_thread_panic_aborts() -> bool {
     SESSION_THREAD_PANIC_ABORTS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+// [gap: Rust-only] BUG-109: set at the top of the session thread's spawn closure; read by the panic hook and by
+// resume_unwind_or_abort only. Thread-locals start false, so every other thread is unmarked.
+thread_local! {
+    static SESSION_THREAD_MARK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+// [gap: Rust-only] BUG-109: chains a hook after the one in place (which prints the panic message first); on a thread
+// with the session-thread mark it aborts before the unwind. Other threads: the previous hook only, then the unwind goes
+// on as before. Installed once per process; in a test build only once the flag is on (the Once is not consumed before).
+// A hook that replaces ours later without chaining (set_hook) leaves the backstop at the spawn closure to do the abort.
+// Edge cases (recorded): take_hook puts the default hook in place until set_hook, so a panic on another thread in that
+// window prints through the default hook; if the previous hook itself panics, std aborts ("panicked while processing
+// panic") with no BUG-109 line.
+fn install_session_thread_panic_hook() {
+    static HOOK: std::sync::Once = std::sync::Once::new();
+    if !session_thread_panic_aborts() {
+        return;
+    }
+    HOOK.call_once(|| {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            previous(info);
+            // try_with: false while the thread's locals are being destroyed (a panic there aborts in std anyway)
+            if SESSION_THREAD_MARK.try_with(std::cell::Cell::get).unwrap_or(false) {
+                session_thread_panicked();
+            }
+        }));
+    });
+}
+
+// [gap: Rust-only] BUG-109: the one line naming the session thread, then abort (std::terminate's default handler is
+// std::abort). The only abort of BUG-109: the hook, the backstop and resume_unwind_or_abort all call it. The write
+// error is ignored on purpose (eprintln! would panic on a closed stderr); the process aborts next (as D-1612).
+// (std::thread::current() can itself panic during the thread's TLS teardown: the result is a nested abort, accepted.)
+fn session_thread_panicked() -> ! {
+    use std::io::Write;
+    let _ = writeln!(
+        std::io::stderr(),
+        "transmission: a panic on the session thread ({:?}); aborting the process (upstream: std::terminate)",
+        std::thread::current().id()
+    );
+    std::process::abort()
+}
+
+// [gap: Rust-only] BUG-109 (r3): `resume_unwind` does not run the panic hook. A payload re-raised on the marked session
+// thread in abort mode takes the hook's path instead (no unwind, the one abort function); any other thread, or a test
+// build with the flag off: `resume_unwind` as before
+pub(crate) fn resume_unwind_or_abort(payload: Box<dyn std::any::Any + Send>) -> ! {
+    if session_thread_panic_aborts() && SESSION_THREAD_MARK.try_with(std::cell::Cell::get).unwrap_or(false) {
+        // the payload is never dropped (its Drop could panic again), as at the backstop
+        std::mem::forget(payload);
+        session_thread_panicked();
+    }
+    std::panic::resume_unwind(payload)
 }
 //|
 //|     static void on_work_available_static(evutil_socket_t /*fd*/, short /*flags*/, void* vself)

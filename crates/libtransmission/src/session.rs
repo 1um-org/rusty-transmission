@@ -1660,6 +1660,13 @@ impl tr_session {
         crate::session_thread::SessionLoops::run(this as usize, Box::new(move || Args::apply(func, args)));
 //|     }
     }
+    // [deviation: session.629] BUG-109: run_in_session_thread that returns whether the closure ran or was queued (false:
+    // a miss or a closed loop, the closure was dropped unrun on the caller). A safe fn: `this` is only the session loop
+    // registry key, never dereferenced (SessionLoops::run is safe); the callers that ignore the bool use the twin above
+    #[must_use]
+    pub(crate) fn run_in_session_thread_r<Func: Send + 'static, Args: crate::session_thread::tr_session_thread__Args<Func> + Send + 'static>(this: *mut tr_session, func: Func, args: Args) -> bool {
+        crate::session_thread::SessionLoops::run(this as usize, Box::new(move || Args::apply(func, args)))
+    }
 }
 //|
 //|     [[nodiscard]] auto* event_base() noexcept
@@ -6736,11 +6743,13 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     // the closeImplPart1 deadline bounds only the part-1 drain) and never frees the session under a curl thread that
     // is detached on that unwind. This is not reachable today: Drop for tr_web discards the join result of a panicked
     // curl thread (web.rs:806-809) and tr_ip_cache's drop only reads its state and logs, so neither drop panics; the
-    // wait would be a hang, chosen over a use after free
+    // wait would be a hang, chosen over a use after free. [deviation: session.629] BUG-109: in production a panic there
+    // aborts the process (session_thread.018); the set during an unwind remains for test builds with the abort flag off
     let guard = ClosePromiseGuard(SessionPtr::new(closed_promise));
     // [deviation: session.621] the promise is set by a closure queued behind the done functions that web_'s drop
     // queued, so that they have all run when tr_sessionClose starts to drop the members (BUG-102); the guard also sets
-    // it if that closure is dropped unrun (a panic on the session thread), as a finished closeImplPart2 did before.
+    // it if that closure is dropped unrun (a panic on the session thread), as a finished closeImplPart2 did before
+    // (BUG-109: in production a panic there aborts the process; this remains for test builds with the abort flag off).
     // It is the final post the session loop accepts (session_thread.017): later posts are refused and dropped unrun on
     // the posting thread, so no work runs behind the promise
     crate::session_thread::SessionLoops::post_final(this as usize, Box::new(move || drop(guard)));
@@ -6758,6 +6767,12 @@ impl ClosePromiseGuard {
 }
 impl Drop for ClosePromiseGuard {
     fn drop(&mut self) {
+        // [deviation: session.629] BUG-109: dropped during an unwind, the guard is on the session thread, which aborts
+        // next (the backstop of session_thread.018); the promise stays unset, so tr_sessionClose never starts the member
+        // drops beside the unwind. Test builds with the abort flag off keep the set (today's re-raise path).
+        if std::thread::panicking() && crate::session_thread::session_thread_panic_aborts() {
+            return;
+        }
         // SAFETY: the promise is tr_sessionClose's local `closed_promise`, which that frame keeps until after the member
         // drops have joined the session thread (session_thread_'s drop), so it outlives this `&` on any thread; the
         // guard is made once per close and dropped once, so the promise is set exactly once (as upstream)
@@ -6784,7 +6799,8 @@ impl Drop for ClosePromiseGuard {
 //|
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2). The call frees the session (field by field, then dealloc; BUG-100), so the pointer is invalid afterwards. An event a client registered on the session's event base (`SessionLoops::event_base`, `tr_session::event_base`) is not gated by the close and must be removed before the call: the members drop while the session thread still runs its loop until session_thread_'s drop joins it, and such an event must read no session memory.
-/// The caller must not hold the session lock (`tr_sessionLock`) across the call: the curl thread waits on that lock (clamp, webseed on_data_received), the session thread waits on the curl thread's join (closeImplPart2), and the caller waits on the close promise, a deadlock (BUG-102 R-5; the same before the fix and upstream). A second, concurrent tr_sessionClose is excluded: its post is refused after the first close's guard and it would wait forever.
+/// The caller must not hold the session lock (`tr_sessionLock`) across the call: the curl thread waits on that lock (clamp, webseed on_data_received), the session thread waits on the curl thread's join (closeImplPart2), and the caller waits on the close promise, a deadlock (BUG-102 R-5; the same before the fix and upstream).
+/// The session is consumed: a second tr_sessionClose of the same session, concurrent with the first or after it, is a contract breach. If its post to the session loop is refused (the first close's guard has closed the loop, or the session is gone), a debug build aborts (assertion) and a release build returns at once without touching the session; a second close posted before the first close's guard is undefined, as upstream. A panic on the session thread aborts the process (BUG-109), so a close never meets a dead session thread.
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     TR_ASSERT!(!session.is_null());
@@ -6800,14 +6816,21 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     let closed_promise_ptr: *mut shim::Promise<()> = &mut closed_promise;
     // SAFETY: the pointer is live for the duration of this access (as upstream)
     let (session_p, promise_p) = (SessionPtr::new(session), SessionPtr::new(closed_promise_ptr));
-    // SAFETY: the pointers wrapped above stay live until the session-thread closure has completed, as upstream
-    unsafe {
-        tr_session::run_in_session_thread(
-            session,
-            // SAFETY: the pointer is live for the duration of this access (as upstream)
-            move || unsafe { tr_session::closeImplPart1(session_p.get(), promise_p.get(), deadline) },
-            (),
-        );
+    // [deviation: session.629] BUG-109: a session loop never dies with the process alive (session_thread.018), so a
+    // refused post is a second tr_sessionClose of the same session (closed by the first close's guard, or freed): a
+    // contract breach (# Safety). It never reaches the member drops (a double free): debug builds abort, release
+    // builds return without touching the session (upstream would use the freed session_thread_). A refused closure is
+    // dropped on the caller: its captures are two SessionPtrs and an Instant (no Drop), and `closed_promise` drops
+    // unset with no waiter
+    let posted = tr_session::run_in_session_thread_r(
+        session,
+        // SAFETY: the pointers wrapped above stay live until the session-thread closure has completed, as upstream
+        move || unsafe { tr_session::closeImplPart1(session_p.get(), promise_p.get(), deadline) },
+        (),
+    );
+    TR_ASSERT_MSG!(posted, b"tr_sessionClose: second close of the same session");
+    if !posted {
+        return;
     }
     closed_future.wait();
     // BUG-102 test hook H1 (test builds only): the closer is about to drop the first member
