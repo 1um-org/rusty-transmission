@@ -556,7 +556,7 @@ impl tr_lpd_impl {
             dos_timer_: None,
             messages_received_since_upkeep_: 0,
         }));
-        // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the statements below reach the object only through this_ptr, and the mediator outlives this object as in upstream.
+        // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the statements below reach the object only through this_ptr, and the object owns its mediator (mediator_, a Box dropped by field drop with the object).
         unsafe {
             (*this_ptr).self_ = this_ptr;
             // [deviation: timer.002] BUG-95: the timer closures must be Send; the pointer travels as a SendPtr (a bare address)
