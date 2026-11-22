@@ -14,3 +14,18 @@ Pre-checks at the gated head: fmt rc 0 (ci-logs/B99g-fmt.log), devcheck rc 0, 0 
 - F1 G0 rc 1: step [e] line-check reports 4 errors in crates/libtransmission/src/rpc_http.rs (sections third-party/libevent/evutil.c:147, evutil_time.c:337, buffer.c:405, http.c:580: "upstream line 1 differs", 2765/621/3467/5089 differing lines), so ci-inner.sh stops under `set -e` before [f]-[h]. The same 4 errors and rc 1 are in the base log (ci-C97g.log lines 3255-3258, ci-C97g.log.rc = 1); rpc_http.rs is not touched by B99 (`git diff --stat d88ae31f HEAD -- crates/libtransmission/src/rpc_http.rs` empty); A95g (port) had no such errors. Source: the RW-31d/C97 rpc_http.rs sections, not RW-01. Needs a home (fix the section locators or the checker) before the gate can say "CI PASSED" at G0. The upstream tree in this worktree is the rsynced one (evutil.c 72275 bytes, same as the main checkout).
 - F2 The base C97 gate record (GATE-part1.md) says G0 rc 0 / CI PASSED, but its ci-C97g.log.rc is 1 and the log has no "CI PASSED" line: the record and the log disagree.
 - Rule slips (runner 99-G1): one `rm -rf` of a scratch dir (scratch-d88, a git archive copy) was issued as a compound command piped to head, against the one-path-per-command delete rule; scratch files for text diffs were written once to /tmp.
+
+## G0 re-run on def0ce2f (rebased onto C97-LC d7419826) (runner 99-G3)
+
+Worktree target/wt/B99-gate, branch B99, records head c5a2231b, code head def0ce2f (B99 rebased onto C97-LC d7419826; the base adds comment lines to rpc_http.rs). upstream/ was populated.
+
+| Check | Result | Log |
+|---|---|---|
+| fmt `cargo fmt --all --check` | rc 0 | ci-logs/B99g-r2-fmt.log |
+| devcheck | rc 0, 1898 DEV rows, 298 WITHDRAWN, active 1600, findings 0 | ci-logs/B99g-r2-devcheck.log |
+| count-unsafe (production/tests split as above) | rc 0; unsafe=1908 = production 1150 + tests 758 (SAFETY=1965); as expected | ci-logs/B99g-r2-count-unsafe.log |
+| G0 `scripts/ci.sh` | **rc 0** (ci-B99g-r2.log.rc = 0) and "CI PASSED" at log line 3522. Summed `test result:` lines 2230 passed / 0 failed / 12 ignored, identical to the first run; F1 (line-check) no longer fails on this head | ci-logs/ci-B99g-r2.log, .rc |
+| test-names (scripts/test-names.py --base ci-B99g.log --new ci-B99g-r2.log) | rc 0, base 2242, new 2242, **missing 0**, not_ok 3 (the known unresolved shim write_tests / honorsSettings names) | ci-logs/B99g-r2-test-names.log |
+
+Load/df: start 19.30 (pre-checks, df 77 GiB free), 20.24 at ci.sh start (slightly over 20, recorded, not re-run); end 3.64, df 70 GiB free (ci-logs/B99g-r2-load-pre.txt, B99g-r2-load-end.txt). No failures, no re-run.
+Rule slip (99-G3): one shell `until` loop typed while waiting (stopped at once with TaskStop; it only read the .rc file); waiting then done with caffeinate -w on the ci docker pid.
