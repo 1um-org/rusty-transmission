@@ -40,6 +40,14 @@ use crate::shim::gtest::*;
 //|     void SetUp() override
 //|     {
 impl TimerTest {
+    // counting callback shared by the timer tests (same wrapping_add as the original lambda)
+    fn counting_callback() -> (std::rc::Rc<std::cell::Cell<usize>>, impl FnMut() + 'static) {
+        let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let n_calls__p = n_calls.clone();
+        (n_calls, move || {
+            n_calls__p.set(n_calls__p.get().wrapping_add(1));
+        })
+    }
     pub fn SetUp(&mut self) {
 //|         ::testing::Test::SetUp();
         self.base.SetUp();
@@ -292,15 +300,12 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let (n_calls, callback) = TimerTest::counting_callback();
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p = n_calls.clone();
-    let callback = move || {
-        n_calls__p.set(n_calls__p.get().wrapping_add(1));
-    };
+    // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
 //|
@@ -345,15 +350,12 @@ TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let (n_calls, callback) = TimerTest::counting_callback();
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p = n_calls.clone();
-    let callback = move || {
-        n_calls__p.set(n_calls__p.get().wrapping_add(1));
-    };
+    // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
 //|
@@ -400,15 +402,12 @@ TEST_F!(TimerTest, DISABLED_restartWithSameInterval, |this| {
     EXPECT_TRUE!(timer.borrow().is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let (n_calls, callback) = TimerTest::counting_callback();
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p = n_calls.clone();
-    let callback = move || {
-        n_calls__p.set(n_calls__p.get().wrapping_add(1));
-    };
+    // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
     timer.borrow_mut().as_mut().unwrap().set_callback(Box::new(callback));
 //|
@@ -460,15 +459,12 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let (n_calls, callback) = TimerTest::counting_callback();
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p = n_calls.clone();
-    let callback = move || {
-        n_calls__p.set(n_calls__p.get().wrapping_add(1));
-    };
+    // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
 //|
@@ -534,15 +530,12 @@ TEST_F!(#[ignore] TimerTest, DISABLED_singleShotStop, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let (n_calls, callback) = TimerTest::counting_callback();
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p = n_calls.clone();
-    let callback = move || {
-        n_calls__p.set(n_calls__p.get().wrapping_add(1));
-    };
+    // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
 //|
@@ -584,15 +577,12 @@ TEST_F!(TimerTest, repeatingStop, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let (n_calls, callback) = TimerTest::counting_callback();
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p = n_calls.clone();
-    let callback = move || {
-        n_calls__p.set(n_calls__p.get().wrapping_add(1));
-    };
+    // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
 //|
@@ -637,15 +627,12 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
     EXPECT_TRUE!(timer.is_some());
 //|
 //|     auto n_calls = size_t{ 0U };
-    let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
+    let (n_calls, callback) = TimerTest::counting_callback();
 //|     auto callback = [&n_calls]()
 //|     {
 //|         ++n_calls;
 //|     };
-    let n_calls__p = n_calls.clone();
-    let callback = move || {
-        n_calls__p.set(n_calls__p.get().wrapping_add(1));
-    };
+    // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
     timer.as_mut().unwrap().set_callback(Box::new(callback));
 //|

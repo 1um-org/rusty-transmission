@@ -340,6 +340,13 @@ impl AnnouncerUdpTest__MockMediator {
 //|         }
 //|     }
 impl AnnouncerUdpTest {
+    pub fn mock_and_shared_announcer() -> (AnnouncerUdpTest__MockMediator, AnnouncerUdpTest__SharedAnnouncer) {
+        let mediator = AnnouncerUdpTest__MockMediator::new();
+        let mediator_handle = mediator.handle();
+        // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
+        let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+        (mediator, announcer_shared)
+    }
     pub fn expectEqual(expected: &tr_scrape_response, actual: &tr_scrape_response) {
         EXPECT_EQ!(expected.did_connect, actual.did_connect);
         EXPECT_EQ!(expected.did_timeout, actual.did_timeout);
@@ -857,11 +864,9 @@ TEST_F!(AnnouncerUdpTest, canInstantiate, |this| {
 //| {
 TEST_F!(AnnouncerUdpTest, canScrape, |this| {
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -952,11 +957,9 @@ TEST_F!(AnnouncerUdpTest, canScrape, |this| {
 //| {
 TEST_F!(AnnouncerUdpTest, canDestructCleanlyEvenWhenBusy, |this| {
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -986,11 +989,9 @@ TEST_F!(AnnouncerUdpTest, canDestructCleanlyEvenWhenBusy, |this| {
 //| {
 TEST_F!(AnnouncerUdpTest, canMultiScrape, |this| {
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1114,11 +1115,9 @@ TEST_F!(AnnouncerUdpTest, canHandleScrapeError, |this| {
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1198,11 +1197,9 @@ TEST_F!(AnnouncerUdpTest, canHandleConnectError, |this| {
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1255,11 +1252,9 @@ TEST_F!(AnnouncerUdpTest, handleMessageReturnsFalseOnInvalidMessage, |this| {
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1406,11 +1401,9 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv4, |this| {
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1562,11 +1555,9 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
@@ -1754,11 +1745,9 @@ TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finishe
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, mut announcer) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer);
 //|
@@ -1954,11 +1943,9 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, mut announcer) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer);
 //|
@@ -2158,11 +2145,9 @@ TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finishe
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, mut announcer) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer);
 //|
@@ -2340,11 +2325,9 @@ TEST_F!(AnnouncerUdpTest, announceDualStackNoneSuccessful, |this| {
 //|
 //|     // build the announcer
 //|     auto mediator = MockMediator{};
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
+    let (mediator, mut announcer) = AnnouncerUdpTest::mock_and_shared_announcer();
 //|     auto announcer = tr_announcer_udp::create(mediator);
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let mut announcer = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    // [folded: AnnouncerUdpTest::mock_and_shared_announcer]
 //|     auto const upkeep_timer = createUpkeepTimer(mediator, announcer);
     let upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer);
 //|
@@ -2449,10 +2432,7 @@ fn bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short() {
     request.scrape_url = tr_interned_string::new__3(AnnouncerUdpTest::DefaultScrapeUrl);
     request.info_hash_count = 1;
     request.info_hash[0] = tr_rand_obj::<tr_sha1_digest_t>();
-    let mediator = AnnouncerUdpTest__MockMediator::new();
-    let mediator_handle = mediator.handle();
-    // UNS-17a: the announcer owns the handle; the mock state is shared with `mediator`
-    let announcer_shared = AnnouncerUdpTest__SharedAnnouncer::new(<dyn tr_announcer_udp>::create(Box::new(mediator_handle) as Box<dyn tr_announcer_udp__Mediator>));
+    let (mediator, announcer_shared) = AnnouncerUdpTest::mock_and_shared_announcer();
     let _upkeep_timer = AnnouncerUdpTest::createUpkeepTimer(&mediator, &announcer_shared);
     let mut announcer_main = announcer_shared.clone();
     let announcer = &mut announcer_main;
