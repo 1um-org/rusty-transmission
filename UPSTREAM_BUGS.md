@@ -1279,3 +1279,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: a push that reallocates the table's vector (or a rehash of the swarm map) frees the buffer the session thread's iterator reads: use after free (C++: iterator invalidation of a `std::vector`, concurrent `std::unordered_map` insert and lookup).
 - translated-as: not faithful: tr_torrentNew posts the upstream body to the session thread and waits when called off it (inline on it, without a registered loop, or when the caller holds the session lock); a refused or dropped post returns null (DEV torrent.596). Test `tests::bug106_regress` (ASan heap-use-after-free at the port, DHT and LPD walks before the fix).
 - status: fixed in port (BUG-106, A106)
+
+## UB-daemon-003
+- upstream: daemon/daemon.cc:1059-1062 (SIGHUP: tr_sessionReloadBlocklists on the main thread), libtransmission/session.cc:1835-1838 (blocklists_.load, no lock), libtransmission/session.cc:529 (tr_sessionSaveSettings reads settings_ and the bandwidth groups, no lock), daemon/daemon.cc:242 (tr_ctorNew on the main thread), libtransmission/torrent-ctor.cc:77-79 (ctor reads session settings), libtransmission/session.cc:1772 (configDirIsContended on the main thread)
+- rust: crates/daemon/src/daemon.rs (anchors `[deviation: daemon.261]`, `[deviation: daemon.262]`)
+- kind: race
+- what: the daemon's main thread calls into the running session directly: the SIGHUP blocklist reload replaces `blocklists_` (and runs the blocklist observers) with no lock while the session thread reads the rules for every peer; the settings save reads `settings_` and the bandwidth groups with no lock while RPC session-set and group-set write them on the session thread; the watch-dir add and the start-up load make a `tr_ctor` that reads the session settings (download dir, pause default) on the main thread; the config-dir contention check reads through the session.
+- why-bug: a Vec replaced under a reader is a use after free (reload); a copy of a freed buffer (save, download dir); in Rust the daemon thread also held a protected `&tr_session` while the session thread wrote.
+- translated-as: fixed in port (BUG-107, DEV daemon.261, daemon.262): each entry runs in a closure posted to the session thread, the daemon waits; no library signature changes.
+- status: fixed in port (BUG-107, A106; written, not run)
