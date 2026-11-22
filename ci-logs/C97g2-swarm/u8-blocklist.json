@@ -1,0 +1,190 @@
+{
+ "doc": "blocklist with the peer's address: not connected / dropped; disabled: connects; blocklist-size (U8)",
+ "duration_s": 124.2,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "ref2 seeds u8bl with all data valid",
+     true,
+     "have_valid=12582912 total=12582912 error=0 "
+    ],
+    [
+     "blocklist-size is 2 after the update",
+     true,
+     "{'blocklist_enabled': True, 'blocklist_size': 2, 'blocklist_url': 'http://192.168.155.9:8099/blocklist.txt'}"
+    ],
+    [
+     "A: blocked peer never connected and no data flowed",
+     true,
+     "max_peers=0 downloaded=0 peer_uploaded=0"
+    ],
+    [
+     "D: download completed after disabling the blocklist, sha256 equal",
+     true,
+     ""
+    ]
+   ],
+   "dut": "rs1",
+   "info": {
+    "C.have": [
+     2555904,
+     2555904,
+     2555904
+    ]
+   },
+   "kind": "rs",
+   "leechers": [],
+   "obs": {
+    "A.downloaded_ever": 0,
+    "A.max_peers_connected_25s": 0,
+    "A.peer_uploaded_ever": 0,
+    "B.connects_and_downloads_after_disable": true,
+    "B.size_when_disabled": 2,
+    "C.peers_connected_after_enable": [
+     0,
+     0
+    ],
+    "C.progress_continues": false,
+    "C.size_enabled": 2,
+    "E.size_after_second_update": 1,
+    "session_blocklist_size": 2,
+    "size_initial": 0,
+    "update_result_size": 2
+   },
+   "ok": true,
+   "payload": "u8-blocklist[rs1]",
+   "secs": 62.6,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "ref2 seeds u8bl with all data valid",
+     true,
+     "have_valid=12582912 total=12582912 error=0 "
+    ],
+    [
+     "blocklist-size is 2 after the update",
+     true,
+     "{'blocklist_enabled': True, 'blocklist_size': 2, 'blocklist_url': 'http://192.168.155.9:8099/blocklist.txt'}"
+    ],
+    [
+     "A: blocked peer never connected and no data flowed",
+     true,
+     "max_peers=0 downloaded=0 peer_uploaded=0"
+    ],
+    [
+     "D: download completed after disabling the blocklist, sha256 equal",
+     true,
+     ""
+    ]
+   ],
+   "dut": "ref1",
+   "info": {
+    "C.have": [
+     3047424,
+     3047424,
+     3047424
+    ]
+   },
+   "kind": "ref",
+   "leechers": [],
+   "obs": {
+    "A.downloaded_ever": 0,
+    "A.max_peers_connected_25s": 0,
+    "A.peer_uploaded_ever": 0,
+    "B.connects_and_downloads_after_disable": true,
+    "B.size_when_disabled": 2,
+    "C.peers_connected_after_enable": [
+     0,
+     0
+    ],
+    "C.progress_continues": false,
+    "C.size_enabled": 2,
+    "E.size_after_second_update": 1,
+    "session_blocklist_size": 2,
+    "size_initial": 0,
+    "update_result_size": 2
+   },
+   "ok": true,
+   "payload": "u8-blocklist[ref1]",
+   "secs": 61.6,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "obs A.downloaded_ever: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.max_peers_connected_25s: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.peer_uploaded_ever: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.connects_and_downloads_after_disable: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.size_when_disabled: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.peers_connected_after_enable: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.progress_continues: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.size_enabled: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs E.size_after_second_update: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs session_blocklist_size: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs size_initial: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs update_result_size: rs1 == ref1",
+     true,
+     ""
+    ]
+   ],
+   "leechers": [],
+   "obs": {},
+   "ok": true,
+   "payload": "u8-blocklist[compare]",
+   "seeders": [],
+   "total_bytes": 0
+  }
+ ],
+ "scenario": "u8-blocklist"
+}

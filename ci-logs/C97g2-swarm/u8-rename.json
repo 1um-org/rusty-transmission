@@ -1,0 +1,560 @@
+{
+ "doc": "torrent-rename-path of a file and of the top dir, complete and partial, Rust vs reference (U8)",
+ "duration_s": 127.3,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "rs1 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "A: renamed files on disk, content intact (sha256)",
+     true,
+     ""
+    ],
+    [
+     "A: verify after the renames finds everything",
+     true,
+     "have_valid=15798771"
+    ],
+    [
+     "peer downloaded u8mv intact",
+     true,
+     ""
+    ],
+    [
+     "ref2 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "B: renamed partial file exists under the new name",
+     true,
+     "['a/', 'a/b/', 'a/b/two.bin.part', 'a/one-renamed.bin.part', 'e/', 'e/\u00fcn\u00ef.bin', 'three.bin.part']"
+    ],
+    [
+     "B: no file left under the old name",
+     true,
+     "['a/', 'a/b/', 'a/b/two.bin.part', 'a/one-renamed.bin.part', 'e/', 'e/\u00fcn\u00ef.bin', 'three.bin.part']"
+    ],
+    [
+     "B: finished download under the new names, sha256 equal",
+     true,
+     ""
+    ],
+    [
+     "B: verify after finishing finds everything",
+     true,
+     "have_valid=15798771"
+    ],
+    [
+     "ref2 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "C: download completed under the new names, sha256 equal",
+     true,
+     ""
+    ]
+   ],
+   "dut": "rs1",
+   "info": {
+    "B.mid_listing": [
+     "a/",
+     "a/b/",
+     "a/b/two.bin.part",
+     "a/one-renamed.bin.part",
+     "e/",
+     "e/\u00fcn\u00ef.bin",
+     "three.bin.part"
+    ]
+   },
+   "kind": "rs",
+   "leechers": [],
+   "obs": {
+    "A.after_verify": {
+     "error": 0,
+     "pd": 1.0,
+     "status": "seed"
+    },
+    "A.err0(nope->x)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err1(u8mv-new/a->b/c)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err2(u8mv-new/a->..)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err3(u8mv-new/a->e)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err4(u8mv-new/a->)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err5(u8mv-new/nope->x)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.file_names": [
+     "u8mv-new/a/bee/two.bin",
+     "u8mv-new/a/one-renamed.bin",
+     "u8mv-new/e/\u00fcn\u00ef.bin",
+     "u8mv-new/three.bin"
+    ],
+    "A.listing_after_dir": [
+     "a/",
+     "a/bee/",
+     "a/bee/two.bin",
+     "a/one-renamed.bin",
+     "e/",
+     "e/\u00fcn\u00ef.bin",
+     "three.bin"
+    ],
+    "A.listing_after_file": [
+     "a/",
+     "a/b/",
+     "a/b/two.bin",
+     "a/one-renamed.bin",
+     "e/",
+     "e/\u00fcn\u00ef.bin",
+     "three.bin"
+    ],
+    "A.listing_root": [
+     "u8mv-new/",
+     "u8mv-new/a/",
+     "u8mv-new/a/bee/",
+     "u8mv-new/a/bee/two.bin",
+     "u8mv-new/a/one-renamed.bin",
+     "u8mv-new/e/",
+     "u8mv-new/e/\u00fcn\u00ef.bin",
+     "u8mv-new/three.bin"
+    ],
+    "A.r_dir": {
+     "name": "bee",
+     "path": "u8mv/a/b"
+    },
+    "A.r_file": {
+     "name": "one-renamed.bin",
+     "path": "u8mv/a/one.bin"
+    },
+    "A.r_top": {
+     "name": "u8mv-new",
+     "path": "u8mv"
+    },
+    "A.state": {
+     "error": 0,
+     "percent_done": 1.0,
+     "status": "seed"
+    },
+    "A.torrent_name": "u8mv-new",
+    "B.final_listing": [
+     "a/",
+     "a/b/",
+     "a/b/two.bin",
+     "a/one-renamed.bin",
+     "e/",
+     "e/\u00fcn\u00ef.bin",
+     "three.bin"
+    ],
+    "B.r_file": {
+     "name": "one-renamed.bin",
+     "path": "u8mv/a/one.bin"
+    },
+    "B.r_top": {
+     "name": "u8mv-new",
+     "path": "u8mv"
+    },
+    "B.root_after_top": [
+     "u8mv-new/"
+    ],
+    "B.state": {
+     "download_dir": "/dl",
+     "error": 0,
+     "percent_done": 1.0,
+     "status": "seed"
+    },
+    "C.final_listing": [
+     "u8mv-new/",
+     "u8mv-new/a/",
+     "u8mv-new/a/b/",
+     "u8mv-new/a/b/two.bin",
+     "u8mv-new/a/one.bin",
+     "u8mv-new/e/",
+     "u8mv-new/e/\u00fcn\u00ef.bin",
+     "u8mv-new/tres.bin"
+    ],
+    "C.r_file": {
+     "name": "tres.bin",
+     "path": "u8mv/three.bin"
+    },
+    "C.r_top": {
+     "name": "u8mv-new",
+     "path": "u8mv"
+    }
+   },
+   "ok": true,
+   "payload": "u8-rename[rs1]",
+   "secs": 63.1,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "ref1 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "A: renamed files on disk, content intact (sha256)",
+     true,
+     ""
+    ],
+    [
+     "A: verify after the renames finds everything",
+     true,
+     "have_valid=15798771"
+    ],
+    [
+     "peer downloaded u8mv intact",
+     true,
+     ""
+    ],
+    [
+     "ref2 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "B: renamed partial file exists under the new name",
+     true,
+     "['a/', 'a/b/', 'a/b/two.bin.part', 'a/one-renamed.bin.part', 'e/', 'e/\u00fcn\u00ef.bin', 'three.bin.part']"
+    ],
+    [
+     "B: no file left under the old name",
+     true,
+     "['a/', 'a/b/', 'a/b/two.bin.part', 'a/one-renamed.bin.part', 'e/', 'e/\u00fcn\u00ef.bin', 'three.bin.part']"
+    ],
+    [
+     "B: finished download under the new names, sha256 equal",
+     true,
+     ""
+    ],
+    [
+     "B: verify after finishing finds everything",
+     true,
+     "have_valid=15798771"
+    ],
+    [
+     "ref2 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "C: download completed under the new names, sha256 equal",
+     true,
+     ""
+    ]
+   ],
+   "dut": "ref1",
+   "info": {
+    "B.mid_listing": [
+     "a/",
+     "a/b/",
+     "a/b/two.bin.part",
+     "a/one-renamed.bin.part",
+     "e/",
+     "e/\u00fcn\u00ef.bin",
+     "three.bin.part"
+    ]
+   },
+   "kind": "ref",
+   "leechers": [],
+   "obs": {
+    "A.after_verify": {
+     "error": 0,
+     "pd": 1.0,
+     "status": "seed"
+    },
+    "A.err0(nope->x)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err1(u8mv-new/a->b/c)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err2(u8mv-new/a->..)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err3(u8mv-new/a->e)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err4(u8mv-new/a->)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.err5(u8mv-new/nope->x)": {
+     "code": 5,
+     "detail": "Invalid argument",
+     "error": "system error"
+    },
+    "A.file_names": [
+     "u8mv-new/a/bee/two.bin",
+     "u8mv-new/a/one-renamed.bin",
+     "u8mv-new/e/\u00fcn\u00ef.bin",
+     "u8mv-new/three.bin"
+    ],
+    "A.listing_after_dir": [
+     "a/",
+     "a/bee/",
+     "a/bee/two.bin",
+     "a/one-renamed.bin",
+     "e/",
+     "e/\u00fcn\u00ef.bin",
+     "three.bin"
+    ],
+    "A.listing_after_file": [
+     "a/",
+     "a/b/",
+     "a/b/two.bin",
+     "a/one-renamed.bin",
+     "e/",
+     "e/\u00fcn\u00ef.bin",
+     "three.bin"
+    ],
+    "A.listing_root": [
+     "u8mv-new/",
+     "u8mv-new/a/",
+     "u8mv-new/a/bee/",
+     "u8mv-new/a/bee/two.bin",
+     "u8mv-new/a/one-renamed.bin",
+     "u8mv-new/e/",
+     "u8mv-new/e/\u00fcn\u00ef.bin",
+     "u8mv-new/three.bin"
+    ],
+    "A.r_dir": {
+     "name": "bee",
+     "path": "u8mv/a/b"
+    },
+    "A.r_file": {
+     "name": "one-renamed.bin",
+     "path": "u8mv/a/one.bin"
+    },
+    "A.r_top": {
+     "name": "u8mv-new",
+     "path": "u8mv"
+    },
+    "A.state": {
+     "error": 0,
+     "percent_done": 1.0,
+     "status": "seed"
+    },
+    "A.torrent_name": "u8mv-new",
+    "B.final_listing": [
+     "a/",
+     "a/b/",
+     "a/b/two.bin",
+     "a/one-renamed.bin",
+     "e/",
+     "e/\u00fcn\u00ef.bin",
+     "three.bin"
+    ],
+    "B.r_file": {
+     "name": "one-renamed.bin",
+     "path": "u8mv/a/one.bin"
+    },
+    "B.r_top": {
+     "name": "u8mv-new",
+     "path": "u8mv"
+    },
+    "B.root_after_top": [
+     "u8mv-new/"
+    ],
+    "B.state": {
+     "download_dir": "/dl",
+     "error": 0,
+     "percent_done": 1.0,
+     "status": "seed"
+    },
+    "C.final_listing": [
+     "u8mv-new/",
+     "u8mv-new/a/",
+     "u8mv-new/a/b/",
+     "u8mv-new/a/b/two.bin",
+     "u8mv-new/a/one.bin",
+     "u8mv-new/e/",
+     "u8mv-new/e/\u00fcn\u00ef.bin",
+     "u8mv-new/tres.bin"
+    ],
+    "C.r_file": {
+     "name": "tres.bin",
+     "path": "u8mv/three.bin"
+    },
+    "C.r_top": {
+     "name": "u8mv-new",
+     "path": "u8mv"
+    }
+   },
+   "ok": true,
+   "payload": "u8-rename[ref1]",
+   "secs": 64.2,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "obs A.after_verify: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.err0(nope->x): rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.err1(u8mv-new/a->b/c): rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.err2(u8mv-new/a->..): rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.err3(u8mv-new/a->e): rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.err4(u8mv-new/a->): rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.err5(u8mv-new/nope->x): rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.file_names: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.listing_after_dir: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.listing_after_file: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.listing_root: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.r_dir: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.r_file: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.r_top: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.state: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.torrent_name: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.final_listing: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.r_file: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.r_top: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.root_after_top: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.state: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.final_listing: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.r_file: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.r_top: rs1 == ref1",
+     true,
+     ""
+    ]
+   ],
+   "leechers": [],
+   "obs": {},
+   "ok": true,
+   "payload": "u8-rename[compare]",
+   "seeders": [],
+   "total_bytes": 0
+  }
+ ],
+ "scenario": "u8-rename"
+}

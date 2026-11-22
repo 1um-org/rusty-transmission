@@ -1,0 +1,195 @@
+== sigparity: worktree /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2 head d88ae31f 2026-11-22T03:39:58Z
+
+=== case hup  (normalised, reference | port)
+  FACT                                       | REFERENCE                | PORT
+  start_marker_err_lines                     | ok                       | ok
+  running_after_HUP                          | yes                      | yes
+  rpc_speed-limit-down_after_HUP             | 777                      | 777
+  rpc_speed-limit-down-enabled_after_HUP     | True                     | True
+  reload_log_line                            | 1                        | 1
+  exit_code                                  | 0                        | 0
+  pidfile_removed                            | yes                      | yes
+  settings_saved_at_shutdown                 | yes                      | yes
+  settings_valid_json                        | yes                      | yes
+  -- reference log after start:
+     R: --- stderr after start
+     R: inf Reloading settings from '/cfg'
+     R: inf Added '127.0.0.1' to host whitelist
+     R: inf Added '::1' to host whitelist
+     R: inf Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+     R: inf Whitelist enabled
+     R: inf Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+     R: ERR Couldn't read '/cfg/settings.json': No such file or directory (2)
+     R: inf Transmission version VERSION shutting down
+     R: inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+     R: --- stdout
+     R: Closing transmission session... done.
+  -- port log after start:
+     P: --- stderr after start
+     P: inf Reloading settings from '/cfg'
+     P: inf Added '127.0.0.1' to host whitelist
+     P: inf Added '::1' to host whitelist
+     P: inf Serving RPC and Web requests on 0.0.0.0:9091/transmission/
+     P: inf Whitelist enabled
+     P: inf Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+     P: ERR Couldn't read '/cfg/settings.json': No such file or directory (2)
+     P: inf Transmission version VERSION shutting down
+     P: inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+     P: --- stdout
+     P: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+     P: this only works if you built against libcurl with openssl or gnutls, NOT nss
+     P: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+     P: Added '127.0.0.1' to host whitelist
+     P: Added '::1' to host whitelist
+     P: Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+     P: Closing transmission session... done.
+  VERDICT hup: DIFF
+  -- differing facts:
+  -- differing log lines:
+     --- /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2/target/sigparity-scratch/ref-hup.log	2026-11-22 00:40:03
+     +++ /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2/target/sigparity-scratch/port-hup.log	2026-11-22 00:40:07
+     @@ -9,4 +9,10 @@
+      inf Transmission version VERSION shutting down
+      inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+      --- stdout
+     +Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+     +this only works if you built against libcurl with openssl or gnutls, NOT nss
+     +Invalid certs will appear as 'Could not connect to tracker' like many other errors
+     +Added '127.0.0.1' to host whitelist
+     +Added '::1' to host whitelist
+     +Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+      Closing transmission session... done.
+
+=== case int  (normalised, reference | port)
+  FACT                                       | REFERENCE                | PORT
+  start_marker_err_lines                     | ok                       | ok
+  exit_code                                  | 0                        | 0
+  pidfile_removed                            | yes                      | yes
+  settings_saved_at_shutdown                 | yes                      | yes
+  settings_valid_json                        | yes                      | yes
+  -- reference log after start:
+     R: --- stderr after start
+     R: ERR Couldn't read '/cfg/settings.json': No such file or directory (2)
+     R: inf Transmission version VERSION shutting down
+     R: inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+     R: --- stdout
+     R: Closing transmission session... done.
+  -- port log after start:
+     P: --- stderr after start
+     P: ERR Couldn't read '/cfg/settings.json': No such file or directory (2)
+     P: inf Transmission version VERSION shutting down
+     P: inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+     P: --- stdout
+     P: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+     P: this only works if you built against libcurl with openssl or gnutls, NOT nss
+     P: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+     P: Added '127.0.0.1' to host whitelist
+     P: Added '::1' to host whitelist
+     P: Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+     P: Closing transmission session... done.
+  VERDICT int: DIFF
+  -- differing facts:
+  -- differing log lines:
+     --- /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2/target/sigparity-scratch/ref-int.log	2026-11-22 00:40:09
+     +++ /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2/target/sigparity-scratch/port-int.log	2026-11-22 00:40:11
+     @@ -3,4 +3,10 @@
+      inf Transmission version VERSION shutting down
+      inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+      --- stdout
+     +Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+     +this only works if you built against libcurl with openssl or gnutls, NOT nss
+     +Invalid certs will appear as 'Could not connect to tracker' like many other errors
+     +Added '127.0.0.1' to host whitelist
+     +Added '::1' to host whitelist
+     +Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+      Closing transmission session... done.
+
+=== case term  (normalised, reference | port)
+  FACT                                       | REFERENCE                | PORT
+  start_marker_err_lines                     | ok                       | ok
+  exit_code                                  | 0                        | 0
+  pidfile_removed                            | yes                      | yes
+  settings_saved_at_shutdown                 | yes                      | yes
+  settings_valid_json                        | yes                      | yes
+  -- reference log after start:
+     R: --- stderr after start
+     R: ERR Couldn't read '/cfg/settings.json': No such file or directory (2)
+     R: inf Transmission version VERSION shutting down
+     R: inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+     R: --- stdout
+     R: Closing transmission session... done.
+  -- port log after start:
+     P: --- stderr after start
+     P: ERR Couldn't read '/cfg/settings.json': No such file or directory (2)
+     P: inf Transmission version VERSION shutting down
+     P: inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+     P: --- stdout
+     P: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+     P: this only works if you built against libcurl with openssl or gnutls, NOT nss
+     P: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+     P: Added '127.0.0.1' to host whitelist
+     P: Added '::1' to host whitelist
+     P: Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+     P: Closing transmission session... done.
+  VERDICT term: DIFF
+  -- differing facts:
+  -- differing log lines:
+     --- /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2/target/sigparity-scratch/ref-term.log	2026-11-22 00:40:14
+     +++ /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2/target/sigparity-scratch/port-term.log	2026-11-22 00:40:16
+     @@ -3,4 +3,10 @@
+      inf Transmission version VERSION shutting down
+      inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+      --- stdout
+     +Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+     +this only works if you built against libcurl with openssl or gnutls, NOT nss
+     +Invalid certs will appear as 'Could not connect to tracker' like many other errors
+     +Added '127.0.0.1' to host whitelist
+     +Added '::1' to host whitelist
+     +Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+      Closing transmission session... done.
+
+=== case term2  (normalised, reference | port)
+  FACT                                       | REFERENCE                | PORT
+  start_marker_err_lines                     | ok                       | ok
+  exit_code                                  | 0                        | 0
+  pidfile_removed                            | yes                      | yes
+  settings_saved_at_shutdown                 | yes                      | yes
+  settings_valid_json                        | yes                      | yes
+  -- reference log after start:
+     R: --- stderr after start
+     R: ERR Couldn't read '/cfg/settings.json': No such file or directory (2)
+     R: inf Transmission version VERSION shutting down
+     R: inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+     R: --- stdout
+     R: Closing transmission session... done.
+  -- port log after start:
+     P: --- stderr after start
+     P: ERR Couldn't read '/cfg/settings.json': No such file or directory (2)
+     P: inf Transmission version VERSION shutting down
+     P: inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+     P: --- stdout
+     P: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+     P: this only works if you built against libcurl with openssl or gnutls, NOT nss
+     P: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+     P: Added '127.0.0.1' to host whitelist
+     P: Added '::1' to host whitelist
+     P: Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+     P: Closing transmission session... done.
+  VERDICT term2: DIFF
+  -- differing facts:
+  -- differing log lines:
+     --- /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2/target/sigparity-scratch/ref-term2.log	2026-11-22 00:40:18
+     +++ /Users/amartins/Desktop/1um/rusty-transmission/target/wt/C97-gate2/target/sigparity-scratch/port-term2.log	2026-11-22 00:40:20
+     @@ -3,4 +3,10 @@
+      inf Transmission version VERSION shutting down
+      inf Stopped listening for RPC and Web requests on '0.0.0.0:9091'
+      --- stdout
+     +Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+     +this only works if you built against libcurl with openssl or gnutls, NOT nss
+     +Invalid certs will appear as 'Could not connect to tracker' like many other errors
+     +Added '127.0.0.1' to host whitelist
+     +Added '::1' to host whitelist
+     +Serving RPC and Web requests from '/usr/local/share/transmission/public_html'
+      Closing transmission session... done.
+
+== SUMMARY: DIFF present

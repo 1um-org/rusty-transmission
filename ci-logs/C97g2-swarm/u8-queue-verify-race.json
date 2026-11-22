@@ -1,0 +1,464 @@
+{
+ "doc": "the original u8-queue add/start-all flow with no verification waits: invariants only, first-start order logged (HK-21b)",
+ "duration_s": 191.8,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "A: at most one torrent downloading in any snapshot",
+     true,
+     "max=1 trace=[(0.0, ['download', 'download_wait', 'download_wait']), (14.76, ['seed', 'download_wait', 'download_wait']), (15.37, ['seed', 'download', 'download_wait']), (30.26, ['seed', 'seed', 'download'])]"
+    ],
+    [
+     "A: every torrent completed",
+     true,
+     "order=['Q1', 'Q2', 'Q3']"
+    ],
+    [
+     "A: after the first, the rest ran in queue-position order",
+     true,
+     "order=['Q1', 'Q2', 'Q3'] positions=[0, 1, 2] expected tail=['Q2', 'Q3']"
+    ],
+    [
+     "A: u8q1 intact",
+     true,
+     ""
+    ],
+    [
+     "A: u8q2 intact",
+     true,
+     ""
+    ],
+    [
+     "A: u8q3 intact",
+     true,
+     ""
+    ],
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "B: at most one torrent downloading in any snapshot",
+     true,
+     "max=1 trace=[(0.0, ['download', 'download_wait', 'download_wait']), (15.01, ['seed', 'download_wait', 'download_wait']), (15.42, ['seed', 'download_wait', 'download']), (30.53, ['seed', 'download', 'seed'])]"
+    ],
+    [
+     "B: every torrent completed",
+     true,
+     "order=['Q1', 'Q3', 'Q2']"
+    ],
+    [
+     "B: after the first, the rest ran in queue-position order",
+     true,
+     "order=['Q1', 'Q3', 'Q2'] positions=[0, 2, 1] expected tail=['Q3', 'Q2']"
+    ],
+    [
+     "B: u8q1 intact",
+     true,
+     ""
+    ],
+    [
+     "B: u8q2 intact",
+     true,
+     ""
+    ],
+    [
+     "B: u8q3 intact",
+     true,
+     ""
+    ]
+   ],
+   "dut": "rs1",
+   "info": {
+    "A.first_download_snapshot": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "A.first_snapshot_statuses": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "A.first_started": "Q1",
+    "A.max_downloading_at_once": 1,
+    "A.positions_at_start": [
+     0,
+     1,
+     2
+    ],
+    "A.status_trace": [
+     [
+      0.0,
+      [
+       "download",
+       "download_wait",
+       "download_wait"
+      ]
+     ],
+     [
+      14.76,
+      [
+       "seed",
+       "download_wait",
+       "download_wait"
+      ]
+     ],
+     [
+      15.37,
+      [
+       "seed",
+       "download",
+       "download_wait"
+      ]
+     ],
+     [
+      30.26,
+      [
+       "seed",
+       "seed",
+       "download"
+      ]
+     ]
+    ],
+    "B.first_download_snapshot": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "B.first_snapshot_statuses": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "B.first_started": "Q1",
+    "B.max_downloading_at_once": 1,
+    "B.positions_at_start": [
+     0,
+     2,
+     1
+    ],
+    "B.status_trace": [
+     [
+      0.0,
+      [
+       "download",
+       "download_wait",
+       "download_wait"
+      ]
+     ],
+     [
+      15.01,
+      [
+       "seed",
+       "download_wait",
+       "download_wait"
+      ]
+     ],
+     [
+      15.42,
+      [
+       "seed",
+       "download_wait",
+       "download"
+      ]
+     ],
+     [
+      30.53,
+      [
+       "seed",
+       "download",
+       "seed"
+      ]
+     ]
+    ]
+   },
+   "kind": "rs",
+   "leechers": [],
+   "obs": {
+    "A.all_completed_and_single_download": true,
+    "B.all_completed_and_single_download": true
+   },
+   "ok": true,
+   "payload": "u8-queue-verify-race[rs1]",
+   "secs": 95.3,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "A: at most one torrent downloading in any snapshot",
+     true,
+     "max=1 trace=[(0.0, ['download', 'download_wait', 'download_wait']), (14.91, ['seed', 'download_wait', 'download_wait']), (15.31, ['seed', 'download', 'download_wait']), (30.41, ['seed', 'seed', 'download']), (45.35, ['seed', 'seed', 'seed'])]"
+    ],
+    [
+     "A: every torrent completed",
+     true,
+     "order=['Q1', 'Q2', 'Q3']"
+    ],
+    [
+     "A: after the first, the rest ran in queue-position order",
+     true,
+     "order=['Q1', 'Q2', 'Q3'] positions=[0, 1, 2] expected tail=['Q2', 'Q3']"
+    ],
+    [
+     "A: u8q1 intact",
+     true,
+     ""
+    ],
+    [
+     "A: u8q2 intact",
+     true,
+     ""
+    ],
+    [
+     "A: u8q3 intact",
+     true,
+     ""
+    ],
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "B: at most one torrent downloading in any snapshot",
+     true,
+     "max=1 trace=[(0.0, ['download', 'download_wait', 'download_wait']), (14.84, ['seed', 'download_wait', 'download']), (30.01, ['seed', 'download_wait', 'seed']), (31.03, ['seed', 'download', 'seed']), (45.91, ['seed', 'seed', 'seed'])]"
+    ],
+    [
+     "B: every torrent completed",
+     true,
+     "order=['Q1', 'Q3', 'Q2']"
+    ],
+    [
+     "B: after the first, the rest ran in queue-position order",
+     true,
+     "order=['Q1', 'Q3', 'Q2'] positions=[0, 2, 1] expected tail=['Q3', 'Q2']"
+    ],
+    [
+     "B: u8q1 intact",
+     true,
+     ""
+    ],
+    [
+     "B: u8q2 intact",
+     true,
+     ""
+    ],
+    [
+     "B: u8q3 intact",
+     true,
+     ""
+    ]
+   ],
+   "dut": "ref1",
+   "info": {
+    "A.first_download_snapshot": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "A.first_snapshot_statuses": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "A.first_started": "Q1",
+    "A.max_downloading_at_once": 1,
+    "A.positions_at_start": [
+     0,
+     1,
+     2
+    ],
+    "A.status_trace": [
+     [
+      0.0,
+      [
+       "download",
+       "download_wait",
+       "download_wait"
+      ]
+     ],
+     [
+      14.91,
+      [
+       "seed",
+       "download_wait",
+       "download_wait"
+      ]
+     ],
+     [
+      15.31,
+      [
+       "seed",
+       "download",
+       "download_wait"
+      ]
+     ],
+     [
+      30.41,
+      [
+       "seed",
+       "seed",
+       "download"
+      ]
+     ],
+     [
+      45.35,
+      [
+       "seed",
+       "seed",
+       "seed"
+      ]
+     ]
+    ],
+    "B.first_download_snapshot": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "B.first_snapshot_statuses": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "B.first_started": "Q1",
+    "B.max_downloading_at_once": 1,
+    "B.positions_at_start": [
+     0,
+     2,
+     1
+    ],
+    "B.status_trace": [
+     [
+      0.0,
+      [
+       "download",
+       "download_wait",
+       "download_wait"
+      ]
+     ],
+     [
+      14.84,
+      [
+       "seed",
+       "download_wait",
+       "download"
+      ]
+     ],
+     [
+      30.01,
+      [
+       "seed",
+       "download_wait",
+       "seed"
+      ]
+     ],
+     [
+      31.03,
+      [
+       "seed",
+       "download",
+       "seed"
+      ]
+     ],
+     [
+      45.91,
+      [
+       "seed",
+       "seed",
+       "seed"
+      ]
+     ]
+    ]
+   },
+   "kind": "ref",
+   "leechers": [],
+   "obs": {
+    "A.all_completed_and_single_download": true,
+    "B.all_completed_and_single_download": true
+   },
+   "ok": true,
+   "payload": "u8-queue-verify-race[ref1]",
+   "secs": 96.5,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "obs A.all_completed_and_single_download: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.all_completed_and_single_download: rs1 == ref1",
+     true,
+     ""
+    ]
+   ],
+   "leechers": [],
+   "obs": {},
+   "ok": true,
+   "payload": "u8-queue-verify-race[compare]",
+   "seeders": [],
+   "total_bytes": 0
+  }
+ ],
+ "scenario": "u8-queue-verify-race"
+}

@@ -1,0 +1,250 @@
+{
+ "doc": "damage completed data on disk, torrent-verify, bad pieces re-downloaded from a peer, Rust vs reference (U8)",
+ "duration_s": 54.3,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "rs1 seeds u8vf with all data valid",
+     true,
+     "have_valid=11534347 total=11534347 error=0 "
+    ],
+    [
+     "ref2 seeds u8vf with all data valid",
+     true,
+     "have_valid=11534347 total=11534347 error=0 "
+    ],
+    [
+     "A: verify detected the damage (percent_done < 1)",
+     true,
+     "percent_done=0.9545454978942871"
+    ],
+    [
+     "A: bad data size as expected",
+     true,
+     "left_until_done=524288 want 524288"
+    ],
+    [
+     "A: re-downloaded, final hashes equal to the source",
+     true,
+     ""
+    ],
+    [
+     "rs1 seeds u8vf with all data valid",
+     true,
+     "have_valid=11534347 total=11534347 error=0 "
+    ],
+    [
+     "ref2 seeds u8vf with all data valid",
+     true,
+     "have_valid=11534347 total=11534347 error=0 "
+    ],
+    [
+     "B: verify detected the damage (percent_done < 1)",
+     true,
+     "percent_done=0.7272720336914062"
+    ],
+    [
+     "B: bad data size as expected",
+     true,
+     "left_until_done=3145739 want 3145739"
+    ],
+    [
+     "B: re-downloaded, final hashes equal to the source",
+     true,
+     ""
+    ]
+   ],
+   "dut": "rs1",
+   "info": {},
+   "kind": "rs",
+   "leechers": [],
+   "obs": {
+    "A.after_verify": {
+     "error": 0,
+     "have_valid": 11010059,
+     "left_until_done": 524288,
+     "status_is_downloading_state": true
+    },
+    "A.final": {
+     "corrupt_ever": 0,
+     "downloaded_since_verify": 524288,
+     "error": 0,
+     "have_valid_eq_total": true
+    },
+    "A.final_listing": [
+     "u8vf/",
+     "u8vf/v/",
+     "u8vf/v/a.bin",
+     "u8vf/v/b.bin"
+    ],
+    "B.after_verify": {
+     "error": 0,
+     "have_valid": 8388608,
+     "left_until_done": 3145739,
+     "status_is_downloading_state": true
+    },
+    "B.final": {
+     "corrupt_ever": 0,
+     "downloaded_since_verify": 3145739,
+     "error": 0,
+     "have_valid_eq_total": true
+    },
+    "B.final_listing": [
+     "u8vf/",
+     "u8vf/v/",
+     "u8vf/v/a.bin",
+     "u8vf/v/b.bin"
+    ]
+   },
+   "ok": true,
+   "payload": "u8-verify[rs1]",
+   "secs": 27.1,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "ref1 seeds u8vf with all data valid",
+     true,
+     "have_valid=11534347 total=11534347 error=0 "
+    ],
+    [
+     "ref2 seeds u8vf with all data valid",
+     true,
+     "have_valid=11534347 total=11534347 error=0 "
+    ],
+    [
+     "A: verify detected the damage (percent_done < 1)",
+     true,
+     "percent_done=0.9545454978942871"
+    ],
+    [
+     "A: bad data size as expected",
+     true,
+     "left_until_done=524288 want 524288"
+    ],
+    [
+     "A: re-downloaded, final hashes equal to the source",
+     true,
+     ""
+    ],
+    [
+     "ref1 seeds u8vf with all data valid",
+     true,
+     "have_valid=11534347 total=11534347 error=0 "
+    ],
+    [
+     "ref2 seeds u8vf with all data valid",
+     true,
+     "have_valid=11534347 total=11534347 error=0 "
+    ],
+    [
+     "B: verify detected the damage (percent_done < 1)",
+     true,
+     "percent_done=0.7272720336914062"
+    ],
+    [
+     "B: bad data size as expected",
+     true,
+     "left_until_done=3145739 want 3145739"
+    ],
+    [
+     "B: re-downloaded, final hashes equal to the source",
+     true,
+     ""
+    ]
+   ],
+   "dut": "ref1",
+   "info": {},
+   "kind": "ref",
+   "leechers": [],
+   "obs": {
+    "A.after_verify": {
+     "error": 0,
+     "have_valid": 11010059,
+     "left_until_done": 524288,
+     "status_is_downloading_state": true
+    },
+    "A.final": {
+     "corrupt_ever": 0,
+     "downloaded_since_verify": 524288,
+     "error": 0,
+     "have_valid_eq_total": true
+    },
+    "A.final_listing": [
+     "u8vf/",
+     "u8vf/v/",
+     "u8vf/v/a.bin",
+     "u8vf/v/b.bin"
+    ],
+    "B.after_verify": {
+     "error": 0,
+     "have_valid": 8388608,
+     "left_until_done": 3145739,
+     "status_is_downloading_state": true
+    },
+    "B.final": {
+     "corrupt_ever": 0,
+     "downloaded_since_verify": 3145739,
+     "error": 0,
+     "have_valid_eq_total": true
+    },
+    "B.final_listing": [
+     "u8vf/",
+     "u8vf/v/",
+     "u8vf/v/a.bin",
+     "u8vf/v/b.bin"
+    ]
+   },
+   "ok": true,
+   "payload": "u8-verify[ref1]",
+   "secs": 27.2,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "obs A.after_verify: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.final: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.final_listing: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.after_verify: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.final: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.final_listing: rs1 == ref1",
+     true,
+     ""
+    ]
+   ],
+   "leechers": [],
+   "obs": {},
+   "ok": true,
+   "payload": "u8-verify[compare]",
+   "seeders": [],
+   "total_bytes": 0
+  }
+ ],
+ "scenario": "u8-verify"
+}

@@ -1,0 +1,580 @@
+{
+ "doc": "download-queue-size 1 with 3 torrents, queue-move-*, start-now, seed queue, Rust vs reference (U8)",
+ "duration_s": 407.7,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "A: never more than one torrent downloading",
+     true,
+     "max=1"
+    ],
+    [
+     "A: u8q1 intact",
+     true,
+     ""
+    ],
+    [
+     "A: u8q2 intact",
+     true,
+     ""
+    ],
+    [
+     "A: u8q3 intact",
+     true,
+     ""
+    ],
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "B: torrents completed in queue order",
+     true,
+     "order=['Q1', 'Q3', 'Q2'] expected=['Q1', 'Q3', 'Q2']"
+    ],
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ]
+   ],
+   "dut": "rs1",
+   "info": {},
+   "kind": "rs",
+   "leechers": [],
+   "obs": {
+    "A.completion_order": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "A.max_downloading_at_once": 1,
+    "A.positions_initial": [
+     0,
+     1,
+     2
+    ],
+    "A.statuses_initial": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "B.completion_order": [
+     "Q1",
+     "Q3",
+     "Q2"
+    ],
+    "B.max_downloading_at_once": 1,
+    "B.pos0": [
+     0,
+     1,
+     2
+    ],
+    "B.pos_after_1_queue_move_down_Q1": [
+     1,
+     0,
+     2
+    ],
+    "B.pos_after_2_queue_move_bottom_Q2": [
+     0,
+     2,
+     1
+    ],
+    "B.pos_after_3_queue_move_up_Q2": [
+     0,
+     1,
+     2
+    ],
+    "B.pos_after_4_queue_move_top_Q3": [
+     1,
+     2,
+     0
+    ],
+    "B.pos_after_5_queue_move_up_Q3": [
+     1,
+     2,
+     0
+    ],
+    "B.pos_after_6_queue_move_down_Q3": [
+     0,
+     2,
+     1
+    ],
+    "B.statuses_after_start": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "C.completion_order": [
+     "Q1",
+     "Q3",
+     "Q2"
+    ],
+    "C.max_downloading_at_once": 1,
+    "C.positions": [
+     1,
+     2,
+     0
+    ],
+    "C.statuses": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "D.both_downloading_after_start_now": true,
+    "D.max_downloading_at_once": 2,
+    "D.statuses_before": [
+     "download",
+     "download_wait"
+    ],
+    "E.positions": [
+     0,
+     1,
+     2
+    ],
+    "E.positions_end": [
+     1,
+     2,
+     0
+    ],
+    "E.queued_seed_served_bytes": 0,
+    "E.running_seed_served_peer": true,
+    "E.statuses": [
+     "seed",
+     "seed_wait",
+     "seed_wait"
+    ],
+    "E.statuses_after_movetop_third_stop_second": [
+     "stopped",
+     "stopped",
+     "seed"
+    ],
+    "E.statuses_after_stop_first": [
+     "stopped",
+     "seed",
+     "seed_wait"
+    ]
+   },
+   "ok": true,
+   "payload": "u8-queue[rs1]",
+   "secs": 203.5,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "A: never more than one torrent downloading",
+     true,
+     "max=1"
+    ],
+    [
+     "A: u8q1 intact",
+     true,
+     ""
+    ],
+    [
+     "A: u8q2 intact",
+     true,
+     ""
+    ],
+    [
+     "A: u8q3 intact",
+     true,
+     ""
+    ],
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "B: torrents completed in queue order",
+     true,
+     "order=['Q1', 'Q3', 'Q2'] expected=['Q1', 'Q3', 'Q2']"
+    ],
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q1 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q2 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ],
+    [
+     "ref2 seeds u8q3 with all data valid",
+     true,
+     "have_valid=6291456 total=6291456 error=0 "
+    ]
+   ],
+   "dut": "ref1",
+   "info": {},
+   "kind": "ref",
+   "leechers": [],
+   "obs": {
+    "A.completion_order": [
+     "Q1",
+     "Q2",
+     "Q3"
+    ],
+    "A.max_downloading_at_once": 1,
+    "A.positions_initial": [
+     0,
+     1,
+     2
+    ],
+    "A.statuses_initial": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "B.completion_order": [
+     "Q1",
+     "Q3",
+     "Q2"
+    ],
+    "B.max_downloading_at_once": 1,
+    "B.pos0": [
+     0,
+     1,
+     2
+    ],
+    "B.pos_after_1_queue_move_down_Q1": [
+     1,
+     0,
+     2
+    ],
+    "B.pos_after_2_queue_move_bottom_Q2": [
+     0,
+     2,
+     1
+    ],
+    "B.pos_after_3_queue_move_up_Q2": [
+     0,
+     1,
+     2
+    ],
+    "B.pos_after_4_queue_move_top_Q3": [
+     1,
+     2,
+     0
+    ],
+    "B.pos_after_5_queue_move_up_Q3": [
+     1,
+     2,
+     0
+    ],
+    "B.pos_after_6_queue_move_down_Q3": [
+     0,
+     2,
+     1
+    ],
+    "B.statuses_after_start": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "C.completion_order": [
+     "Q1",
+     "Q3",
+     "Q2"
+    ],
+    "C.max_downloading_at_once": 1,
+    "C.positions": [
+     1,
+     2,
+     0
+    ],
+    "C.statuses": [
+     "download",
+     "download_wait",
+     "download_wait"
+    ],
+    "D.both_downloading_after_start_now": true,
+    "D.max_downloading_at_once": 2,
+    "D.statuses_before": [
+     "download",
+     "download_wait"
+    ],
+    "E.positions": [
+     0,
+     1,
+     2
+    ],
+    "E.positions_end": [
+     1,
+     2,
+     0
+    ],
+    "E.queued_seed_served_bytes": 0,
+    "E.running_seed_served_peer": true,
+    "E.statuses": [
+     "seed",
+     "seed_wait",
+     "seed_wait"
+    ],
+    "E.statuses_after_movetop_third_stop_second": [
+     "stopped",
+     "stopped",
+     "seed"
+    ],
+    "E.statuses_after_stop_first": [
+     "stopped",
+     "seed",
+     "seed_wait"
+    ]
+   },
+   "ok": true,
+   "payload": "u8-queue[ref1]",
+   "secs": 204.1,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "obs A.completion_order: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.max_downloading_at_once: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.positions_initial: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs A.statuses_initial: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.completion_order: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.max_downloading_at_once: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.pos0: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.pos_after_1_queue_move_down_Q1: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.pos_after_2_queue_move_bottom_Q2: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.pos_after_3_queue_move_up_Q2: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.pos_after_4_queue_move_top_Q3: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.pos_after_5_queue_move_up_Q3: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.pos_after_6_queue_move_down_Q3: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs B.statuses_after_start: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.completion_order: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.max_downloading_at_once: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.positions: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs C.statuses: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs D.both_downloading_after_start_now: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs D.max_downloading_at_once: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs D.statuses_before: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs E.positions: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs E.positions_end: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs E.queued_seed_served_bytes: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs E.running_seed_served_peer: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs E.statuses: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs E.statuses_after_movetop_third_stop_second: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs E.statuses_after_stop_first: rs1 == ref1",
+     true,
+     ""
+    ]
+   ],
+   "leechers": [],
+   "obs": {},
+   "ok": true,
+   "payload": "u8-queue[compare]",
+   "seeders": [],
+   "total_bytes": 0
+  }
+ ],
+ "scenario": "u8-queue"
+}

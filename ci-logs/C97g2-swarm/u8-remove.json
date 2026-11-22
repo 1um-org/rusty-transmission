@@ -1,0 +1,368 @@
+{
+ "doc": "torrent-remove with and without delete-local-data while downloading and seeding, Rust vs reference (U8)",
+ "duration_s": 144.6,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "ref2 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "R1: peer and DUT are connected before the removal",
+     true,
+     "peers of the other side: ['192.168.155.2']"
+    ],
+    [
+     "ref2 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "R2: peer and DUT are connected before the removal",
+     true,
+     "peers of the other side: ['192.168.155.2']"
+    ],
+    [
+     "R2: no payload files left after remove with delete",
+     true,
+     "[]"
+    ],
+    [
+     "rs1 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "R3: peer and DUT are connected before the removal",
+     true,
+     "peers of the other side: ['192.168.155.2']"
+    ],
+    [
+     "R3: data kept intact after remove without delete",
+     true,
+     ""
+    ],
+    [
+     "rs1 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "R4: peer and DUT are connected before the removal",
+     true,
+     "peers of the other side: ['192.168.155.2']"
+    ],
+    [
+     "R4: no payload files left after remove with delete",
+     true,
+     "[]"
+    ]
+   ],
+   "dut": "rs1",
+   "info": {},
+   "kind": "rs",
+   "leechers": [],
+   "obs": {
+    "R1.cfg_files_after": [],
+    "R1.cfg_files_before": [
+     "torrent"
+    ],
+    "R1.dut_dl_listing": [
+     "u8mv/",
+     "u8mv/a/",
+     "u8mv/a/b/",
+     "u8mv/a/b/two.bin",
+     "u8mv/a/one.bin",
+     "u8mv/e/",
+     "u8mv/e/\u00fcn\u00ef.bin",
+     "u8mv/three.bin"
+    ],
+    "R1.peer_disconnected_within_20s": true,
+    "R1.torrents_left": 0,
+    "R2.cfg_files_after": [],
+    "R2.cfg_files_before": [
+     "torrent"
+    ],
+    "R2.dut_dl_listing": [],
+    "R2.peer_disconnected_within_20s": true,
+    "R2.torrents_left": 0,
+    "R3.cfg_files_after": [],
+    "R3.cfg_files_before": [
+     "resume",
+     "torrent"
+    ],
+    "R3.dut_dl_listing": [
+     "u8mv/",
+     "u8mv/a/",
+     "u8mv/a/b/",
+     "u8mv/a/b/two.bin",
+     "u8mv/a/one.bin",
+     "u8mv/e/",
+     "u8mv/e/\u00fcn\u00ef.bin",
+     "u8mv/three.bin"
+    ],
+    "R3.peer_disconnected_within_20s": true,
+    "R3.peer_got_nothing_after_remove": true,
+    "R3.torrents_left": 0,
+    "R4.cfg_files_after": [],
+    "R4.cfg_files_before": [
+     "resume",
+     "torrent"
+    ],
+    "R4.dut_dl_listing": [],
+    "R4.peer_disconnected_within_20s": true,
+    "R4.peer_got_nothing_after_remove": true,
+    "R4.torrents_left": 0
+   },
+   "ok": true,
+   "payload": "u8-remove[rs1]",
+   "secs": 72.1,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "ref2 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "R1: peer and DUT are connected before the removal",
+     true,
+     "peers of the other side: ['192.168.155.6']"
+    ],
+    [
+     "ref2 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "R2: peer and DUT are connected before the removal",
+     true,
+     "peers of the other side: ['192.168.155.6']"
+    ],
+    [
+     "R2: no payload files left after remove with delete",
+     true,
+     "[]"
+    ],
+    [
+     "ref1 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "R3: peer and DUT are connected before the removal",
+     true,
+     "peers of the other side: ['192.168.155.6']"
+    ],
+    [
+     "R3: data kept intact after remove without delete",
+     true,
+     ""
+    ],
+    [
+     "ref1 seeds u8mv with all data valid",
+     true,
+     "have_valid=15798771 total=15798771 error=0 "
+    ],
+    [
+     "R4: peer and DUT are connected before the removal",
+     true,
+     "peers of the other side: ['192.168.155.6']"
+    ],
+    [
+     "R4: no payload files left after remove with delete",
+     true,
+     "[]"
+    ]
+   ],
+   "dut": "ref1",
+   "info": {},
+   "kind": "ref",
+   "leechers": [],
+   "obs": {
+    "R1.cfg_files_after": [],
+    "R1.cfg_files_before": [
+     "torrent"
+    ],
+    "R1.dut_dl_listing": [
+     "u8mv/",
+     "u8mv/a/",
+     "u8mv/a/b/",
+     "u8mv/a/b/two.bin",
+     "u8mv/a/one.bin",
+     "u8mv/e/",
+     "u8mv/e/\u00fcn\u00ef.bin",
+     "u8mv/three.bin"
+    ],
+    "R1.peer_disconnected_within_20s": true,
+    "R1.torrents_left": 0,
+    "R2.cfg_files_after": [],
+    "R2.cfg_files_before": [
+     "torrent"
+    ],
+    "R2.dut_dl_listing": [],
+    "R2.peer_disconnected_within_20s": true,
+    "R2.torrents_left": 0,
+    "R3.cfg_files_after": [],
+    "R3.cfg_files_before": [
+     "resume",
+     "torrent"
+    ],
+    "R3.dut_dl_listing": [
+     "u8mv/",
+     "u8mv/a/",
+     "u8mv/a/b/",
+     "u8mv/a/b/two.bin",
+     "u8mv/a/one.bin",
+     "u8mv/e/",
+     "u8mv/e/\u00fcn\u00ef.bin",
+     "u8mv/three.bin"
+    ],
+    "R3.peer_disconnected_within_20s": true,
+    "R3.peer_got_nothing_after_remove": true,
+    "R3.torrents_left": 0,
+    "R4.cfg_files_after": [],
+    "R4.cfg_files_before": [
+     "resume",
+     "torrent"
+    ],
+    "R4.dut_dl_listing": [],
+    "R4.peer_disconnected_within_20s": true,
+    "R4.peer_got_nothing_after_remove": true,
+    "R4.torrents_left": 0
+   },
+   "ok": true,
+   "payload": "u8-remove[ref1]",
+   "secs": 72.5,
+   "seeders": [],
+   "total_bytes": 0
+  },
+  {
+   "checks": [
+    [
+     "obs R1.cfg_files_after: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R1.cfg_files_before: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R1.dut_dl_listing: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R1.peer_disconnected_within_20s: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R1.torrents_left: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R2.cfg_files_after: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R2.cfg_files_before: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R2.dut_dl_listing: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R2.peer_disconnected_within_20s: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R2.torrents_left: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R3.cfg_files_after: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R3.cfg_files_before: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R3.dut_dl_listing: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R3.peer_disconnected_within_20s: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R3.peer_got_nothing_after_remove: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R3.torrents_left: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R4.cfg_files_after: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R4.cfg_files_before: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R4.dut_dl_listing: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R4.peer_disconnected_within_20s: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R4.peer_got_nothing_after_remove: rs1 == ref1",
+     true,
+     ""
+    ],
+    [
+     "obs R4.torrents_left: rs1 == ref1",
+     true,
+     ""
+    ]
+   ],
+   "leechers": [],
+   "obs": {},
+   "ok": true,
+   "payload": "u8-remove[compare]",
+   "seeders": [],
+   "total_bytes": 0
+  }
+ ],
+ "scenario": "u8-remove"
+}

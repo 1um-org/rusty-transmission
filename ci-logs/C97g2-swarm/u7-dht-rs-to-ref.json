@@ -1,0 +1,197 @@
+{
+ "doc": "U7 DHT: Rust seeds, reference leeches; no tracker; DHT bootstrapped from the local dhtlab nodes",
+ "duration_s": 38.3,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=4194304 total=4194304 error=0 "
+    ],
+    [
+     "ref1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=4194304 total=4194304 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref1 learned rs1 through the DHT (peers_from.from_dht >= 1)",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 1, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}"
+    ],
+    [
+     "no tracker, LPD or PEX source at the leecher",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 1, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}"
+    ],
+    [
+     "the lab stored an announce_peer from rs1 and answered a get_peers with values",
+     true,
+     "lab counters {'ping': 36, 'find_node': 17, 'get_peers': 23, 'get_peers_with_values': 12, 'announce_peer': 7, 'announce_bad_token': 0, 'unknown': 0, 'parse_error': 0, 'handler_error': 0}"
+    ],
+    [
+     "all four daemons are DHT nodes known to the lab",
+     true,
+     "daemons seen ['192.168.155.4:51413', '192.168.155.3:51413', '192.168.155.6:51413', '192.168.155.5:51413']"
+    ],
+    [
+     "the tracker never saw this torrent",
+     true,
+     ""
+    ],
+    [
+     "ref1 is connected to rs1",
+     true,
+     "peers ['192.168.155.6']"
+    ]
+   ],
+   "dht": {
+    "lab_counters": {
+     "announce_bad_token": 0,
+     "announce_peer": 7,
+     "find_node": 17,
+     "get_peers": 23,
+     "get_peers_with_values": 12,
+     "handler_error": 0,
+     "parse_error": 0,
+     "ping": 36,
+     "unknown": 0
+    },
+    "lab_daemons_seen": 4,
+    "lab_events_tail": [
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:51 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)",
+     "02:26:52 get_peers 06f74ac35119 from 192.168.155.3:51413 -> 1 value(s)"
+    ],
+    "leecher_peers_from": {
+     "from_cache": 0,
+     "from_dht": 1,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "seeder_peers_from": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "dht_ready_announce_s": 26.5,
+   "files": 1,
+   "from_seeders": {
+    "ref1": {
+     "rs1": 4194304
+    }
+   },
+   "info_hash": "06f74ac3511983dd3da39d20f29a2f6f8f2f7d11",
+   "leech": {
+    "ref1": {
+     "downloaded_ever": 4194304,
+     "first_byte_s": 10.469,
+     "mib_per_s": 0.35,
+     "secs": 11.527,
+     "xfer_mib_per_s": 3.78,
+     "xfer_s": 1.058
+    }
+   },
+   "leechers": [
+    "ref1"
+   ],
+   "ok": true,
+   "payload": "dht rs1>ref1",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 1,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.6": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.44,
+      "flags": [
+       "EH",
+       "KEH",
+       "DEH"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 4194304,
+      "max_to_peer": 0,
+      "samples": 50
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.44,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.99609375,
+      "max_to_client": 0,
+      "max_to_peer": 4197632,
+      "samples": 50
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 4194304,
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  }
+ ],
+ "scenario": "u7-dht-rs-to-ref"
+}

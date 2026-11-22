@@ -1,0 +1,310 @@
+{
+ "doc": "U7 PEX: Rust is the PEX receiver L (S=ref1, B=ref2, L=rs1)",
+ "duration_s": 41.5,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=8388608 total=8388608 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=8388608 total=8388608 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=8388608 total=8388608 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "tracker never handed L more than B (L max peers returned <= 1)",
+     true,
+     "tracker view of L {'protos': ['http'], 'events': ['started', 'none', 'completed'], 'max_returned': 1, 'compact': [True], 'announces': 3}"
+    ],
+    [
+     "tracker never handed S more than B",
+     true,
+     "tracker view of S {'protos': ['http'], 'events': ['started', 'none'], 'max_returned': 1, 'compact': [True], 'announces': 3}"
+    ],
+    [
+     "rs1 learned a peer through PEX (peers_from.from_pex >= 1)",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 1, 'from_tracker': 1}"
+    ],
+    [
+     "rs1 is connected to ref1 although the tracker never told it",
+     true,
+     "L's peers ['192.168.155.5', '192.168.155.4']"
+    ],
+    [
+     "ref1 got an incoming connection from rs1",
+     true,
+     "S's view of L {'flags': ['EI', '?EI', 'UEI'], 'is_utp': False, 'is_encrypted': True, 'is_incoming': True, 'client_names': ['Transmission 4.1.4'], 'max_to_client': 0, 'max_to_peer': 3574546, 'max_progress': 1.0, 'first_seen_s': 13.67, 'samples': 132}"
+    ],
+    [
+     "rs1 received data from ref1",
+     true,
+     "L's view of S {'flags': ['EX', 'KEX', 'DEX'], 'is_utp': False, 'is_encrypted': True, 'is_incoming': False, 'client_names': ['Transmission 4.1.4'], 'max_to_client': 3571712, 'max_to_peer': 0, 'max_progress': 1.0, 'first_seen_s': 14.1, 'samples': 130}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 8323072
+    },
+    "rs1": {
+     "ref1": 3571712
+    }
+   },
+   "info_hash": "0f3baf9348a7cfd39433574ed7b9abecceba8da3",
+   "l_added_s": 10.54,
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 8388608,
+     "first_byte_s": 10.55,
+     "mib_per_s": 0.2,
+     "secs": 40.636,
+     "xfer_mib_per_s": 0.27,
+     "xfer_s": 30.086
+    },
+    "rs1": {
+     "downloaded_ever": 8388608,
+     "first_byte_s": 21.146,
+     "mib_per_s": 0.2,
+     "secs": 39.621,
+     "xfer_mib_per_s": 0.43,
+     "xfer_s": 18.475
+    }
+   },
+   "leechers": [
+    "ref2",
+    "rs1"
+   ],
+   "ok": true,
+   "payload": "pex S=ref1 B=ref2 L=rs1",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 2,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 1,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 13.67,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 3574546,
+      "samples": 132
+     },
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.64,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 8329676,
+      "samples": 191
+     }
+    },
+    "ref2": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 12.01,
+      "flags": [
+       "EI",
+       "?EI",
+       "UKEI",
+       "DUEI",
+       "D?EI",
+       "DEI",
+       "KEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 65536,
+      "max_to_peer": 4820718,
+      "samples": 140
+     },
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.65,
+      "flags": [
+       "E",
+       "DE",
+       "KE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 8323072,
+      "max_to_peer": 0,
+      "samples": 191
+     }
+    },
+    "rs1": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 14.1,
+      "flags": [
+       "EX",
+       "KEX",
+       "DEX"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 3571712,
+      "max_to_peer": 0,
+      "samples": 130
+     },
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 12.01,
+      "flags": [
+       "E",
+       "KE",
+       "D?E",
+       "DUE",
+       "UKE",
+       "?E"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 4816896,
+      "max_to_peer": 65588,
+      "samples": 140
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 8388608,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none",
+      "completed"
+     ],
+     "max_returned": 2,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0,
+    "rs1": 0
+   }
+  }
+ ],
+ "scenario": "u7-pex-rs-receives"
+}

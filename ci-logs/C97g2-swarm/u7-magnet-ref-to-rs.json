@@ -1,0 +1,651 @@
+{
+ "doc": "U7 magnet: reference seeds, Rust leecher has only the magnet link (ut_metadata, TCP)",
+ "duration_s": 59.0,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=1000 total=1000 error=0 "
+    ],
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=1000 total=1000 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs1 metadata complete (metadata_percent_complete 1) and name 'm_tiny.bin'",
+     true,
+     "metadata_percent_complete=1.0 name='m_tiny.bin'"
+    ],
+    [
+     "rs1 learned the file list through ut_metadata (total_size)",
+     true,
+     "total_size=1000 want 1000"
+    ],
+    [
+     "peer source of the magnet leecher: tracker",
+     true,
+     "peers_from {'ref1': {'from_cache': 0, 'from_dht': 0, 'from_incoming': 1, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}, 'rs1': {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 1}}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs1": {
+     "ref1": 0
+    }
+   },
+   "info_hash": "04f2d39e410ea6eb607a394361f7bc30688c50bd",
+   "leech": {
+    "rs1": {
+     "downloaded_ever": 1000,
+     "first_byte_s": 12.391,
+     "mib_per_s": 0.0,
+     "secs": 12.391,
+     "xfer_mib_per_s": null,
+     "xfer_s": 0.0
+    }
+   },
+   "leechers": [
+    "rs1"
+   ],
+   "metadata_s": {
+    "ref1": 0.0,
+    "rs1": 1.83
+   },
+   "ok": true,
+   "payload": "ref1>rs1 m_tiny (magnet)",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.43,
+      "flags": [
+       "EI",
+       "?EI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.0,
+      "max_to_client": 0,
+      "max_to_peer": 0,
+      "samples": 52
+     }
+    },
+    "rs1": {
+     "192.168.155.6": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.43,
+      "flags": [
+       "DE",
+       "E",
+       "KE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 0,
+      "samples": 49
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 1000,
+   "tracker_view": {
+    "192.168.155.4": {
+     "announces": 4,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "stopped",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.6": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=1048576 total=1048576 error=0 "
+    ],
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=1048576 total=1048576 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs1 metadata complete (metadata_percent_complete 1) and name 'm_one.bin'",
+     true,
+     "metadata_percent_complete=1.0 name='m_one.bin'"
+    ],
+    [
+     "rs1 learned the file list through ut_metadata (total_size)",
+     true,
+     "total_size=1048576 want 1048576"
+    ],
+    [
+     "peer source of the magnet leecher: tracker",
+     true,
+     "peers_from {'ref1': {'from_cache': 0, 'from_dht': 0, 'from_incoming': 1, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}, 'rs1': {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 1}}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs1": {
+     "ref1": 524288
+    }
+   },
+   "info_hash": "2fe7ab67c6ce2e4d6a534a353b6ca524b144e292",
+   "leech": {
+    "rs1": {
+     "downloaded_ever": 1048576,
+     "first_byte_s": 12.33,
+     "mib_per_s": 0.08,
+     "secs": 12.939,
+     "xfer_mib_per_s": 1.64,
+     "xfer_s": 0.609
+    }
+   },
+   "leechers": [
+    "rs1"
+   ],
+   "metadata_s": {
+    "ref1": 0.0,
+    "rs1": 1.82
+   },
+   "ok": true,
+   "payload": "ref1>rs1 m_one (magnet)",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.41,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.5,
+      "max_to_client": 0,
+      "max_to_peer": 524704,
+      "samples": 55
+     }
+    },
+    "rs1": {
+     "192.168.155.6": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.41,
+      "flags": [
+       "DE",
+       "E",
+       "KE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 524288,
+      "max_to_peer": 0,
+      "samples": 52
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 1048576,
+   "tracker_view": {
+    "192.168.155.4": {
+     "announces": 4,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "stopped",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.6": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=4004588 total=4004588 error=0 "
+    ],
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=4004588 total=4004588 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs1 metadata complete (metadata_percent_complete 1) and name 'm_multi'",
+     true,
+     "metadata_percent_complete=1.0 name='m_multi'"
+    ],
+    [
+     "rs1 learned the file list through ut_metadata (total_size)",
+     true,
+     "total_size=4004588 want 4004588"
+    ],
+    [
+     "peer source of the magnet leecher: tracker",
+     true,
+     "peers_from {'ref1': {'from_cache': 0, 'from_dht': 0, 'from_incoming': 1, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}, 'rs1': {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 1}}"
+    ]
+   ],
+   "files": 5,
+   "from_seeders": {
+    "rs1": {
+     "ref1": 4004588
+    }
+   },
+   "info_hash": "ecf668e0376ae96efdb38e60b32b62be3c3b4bcf",
+   "leech": {
+    "rs1": {
+     "downloaded_ever": 4004588,
+     "first_byte_s": 12.513,
+     "mib_per_s": 0.28,
+     "secs": 13.52,
+     "xfer_mib_per_s": 3.79,
+     "xfer_s": 1.006
+    }
+   },
+   "leechers": [
+    "rs1"
+   ],
+   "metadata_s": {
+    "ref1": 0.0,
+    "rs1": 2.02
+   },
+   "ok": true,
+   "payload": "ref1>rs1 m_multi (magnet)",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.61,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.774193525314331,
+      "max_to_client": 0,
+      "max_to_peer": 4007773,
+      "samples": 58
+     }
+    },
+    "rs1": {
+     "192.168.155.6": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.61,
+      "flags": [
+       "DE",
+       "E",
+       "KE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 4004588,
+      "max_to_peer": 0,
+      "samples": 55
+     }
+    }
+   },
+   "piece_kib": 64,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 4004588,
+   "tracker_view": {
+    "192.168.155.4": {
+     "announces": 4,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "stopped",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.6": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=129990 total=129990 error=0 "
+    ],
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=129990 total=129990 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs1 metadata complete (metadata_percent_complete 1) and name 'm_manyfiles'",
+     true,
+     "metadata_percent_complete=1.0 name='m_manyfiles'"
+    ],
+    [
+     "rs1 learned the file list through ut_metadata (total_size)",
+     true,
+     "total_size=129990 want 129990"
+    ],
+    [
+     "peer source of the magnet leecher: tracker",
+     true,
+     "peers_from {'ref1': {'from_cache': 0, 'from_dht': 0, 'from_incoming': 1, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}, 'rs1': {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 1}}"
+    ]
+   ],
+   "files": 420,
+   "from_seeders": {
+    "rs1": {
+     "ref1": 129990
+    }
+   },
+   "info_hash": "a2cc076e3cab8979eec29cac2e35179dba15ed0f",
+   "leech": {
+    "rs1": {
+     "downloaded_ever": 129990,
+     "first_byte_s": 13.33,
+     "mib_per_s": 0.01,
+     "secs": 13.33,
+     "xfer_mib_per_s": null,
+     "xfer_s": 0.0
+    }
+   },
+   "leechers": [
+    "rs1"
+   ],
+   "metadata_s": {
+    "ref1": 0.0,
+    "rs1": 2.82
+   },
+   "ok": true,
+   "payload": "ref1>rs1 m_manyfiles (magnet)",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.42,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.0,
+      "max_to_client": 0,
+      "max_to_peer": 130094,
+      "samples": 58
+     }
+    },
+    "rs1": {
+     "192.168.155.6": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.42,
+      "flags": [
+       "DE",
+       "E",
+       "KE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 129990,
+      "max_to_peer": 0,
+      "samples": 55
+     }
+    }
+   },
+   "piece_kib": 16,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 129990,
+   "tracker_view": {
+    "192.168.155.4": {
+     "announces": 4,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "stopped",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.6": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  }
+ ],
+ "scenario": "u7-magnet-ref-to-rs"
+}

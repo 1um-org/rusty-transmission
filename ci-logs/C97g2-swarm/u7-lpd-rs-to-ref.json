@@ -1,0 +1,166 @@
+{
+ "doc": "U7 LPD: Rust seeds, reference leeches; no tracker, no DHT; peers found by multicast on the bridge",
+ "duration_s": 72.5,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=4194304 total=4194304 error=0 "
+    ],
+    [
+     "ref1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=4194304 total=4194304 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "a peer was learned through LPD (peers_from.from_lpd >= 1 on at least one side)",
+     true,
+     "seeder {'from_cache': 0, 'from_dht': 0, 'from_incoming': 1, 'from_lpd': 1, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0} leecher {'from_cache': 0, 'from_dht': 0, 'from_incoming': 1, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}"
+    ],
+    [
+     "no tracker, DHT or PEX peers: only LPD (and the incoming connection that follows)",
+     true,
+     "seeder {'from_cache': 0, 'from_dht': 0, 'from_incoming': 1, 'from_lpd': 1, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0} leecher {'from_cache': 0, 'from_dht': 0, 'from_incoming': 1, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}"
+    ],
+    [
+     "the tracker never saw this torrent (no announce at all)",
+     true,
+     "tracker swarms []"
+    ],
+    [
+     "ref1 is connected to rs1",
+     true,
+     "peers ['192.168.155.6']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref1": {
+     "rs1": 4194304
+    }
+   },
+   "info_hash": "c2038696b143c77262d383d28ed39141b535e492",
+   "leech": {
+    "ref1": {
+     "downloaded_ever": 4194304,
+     "first_byte_s": 70.835,
+     "mib_per_s": 0.06,
+     "secs": 71.86,
+     "xfer_mib_per_s": 3.9,
+     "xfer_s": 1.025
+    }
+   },
+   "leechers": [
+    "ref1"
+   ],
+   "lpd": {
+    "leecher": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "leecher_view_flags": [
+     "EI",
+     "dEI",
+     "DEI"
+    ],
+    "seeder": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 1,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "ok": true,
+   "payload": "rs1>ref1 lpd (no tracker, multicast)",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 1,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.6": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 60.33,
+      "flags": [
+       "EI",
+       "dEI",
+       "DEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 4194304,
+      "max_to_peer": 0,
+      "samples": 57
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 60.33,
+      "flags": [
+       "E",
+       "EI",
+       "?E",
+       "UE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.98046875,
+      "max_to_client": 0,
+      "max_to_peer": 4197632,
+      "samples": 58
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 4194304,
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  }
+ ],
+ "scenario": "u7-lpd-rs-to-ref"
+}

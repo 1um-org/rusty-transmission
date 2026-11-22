@@ -1,0 +1,722 @@
+{
+ "doc": "U7 trackers: Rust seeds, reference leeches; UDP (BEP 15), HTTP compact, HTTP non-compact",
+ "duration_s": 53.6,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=1048576 total=1048576 error=0 "
+    ],
+    [
+     "ref1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=1048576 total=1048576 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref1 announced over udp only (tracker log)",
+     true,
+     "tracker saw {'protos': ['udp'], 'events': ['started', 'completed'], 'max_returned': 1, 'compact': [True], 'announces': 2}"
+    ],
+    [
+     "ref1 announce: started, then completed",
+     true,
+     "events ['started', 'completed']"
+    ],
+    [
+     "ref1: peer list from the tracker (peers_from.from_tracker >= 1)",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 1}"
+    ],
+    [
+     "ref1 tracker_stats: last announce succeeded, peer count >= 1",
+     true,
+     "tracker_stats {'announce': 'udp://tracker:6969/announce', 'announce_state': 1, 'download_count': 0, 'downloader_count': -1, 'has_announced': True, 'has_scraped': True, 'host': 'tracker:6969', 'id': 0, 'is_backup': False, 'last_announce_peer_count': 1, 'last_announce_result': 'Success', 'last_announce_start_time': 1795316748, 'last_announce_succeeded': True, 'last_announce_time': 1795316748, 'last_announce_timed_out': False, 'last_scrape_result': '', 'last_scrape_start_time': 1795316750, 'last_scrape_succeeded': True, 'last_scrape_time': 1795316750, 'last_scrape_timed_out': False, 'leecher_count': 1, 'next_announce_time': 1795316768, 'next_scrape_time': 1795318550, 'scrape': 'udp://tracker:6969/scrape', 'scrape_state': 1, 'seeder_count': 1, 'sitename': 'tracker', 'tier': 0}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref1": {
+     "rs1": 1048576
+    }
+   },
+   "info_hash": "193e54ae5aeb719535a8fd97741e0ab1aa0f37d4",
+   "leech": {
+    "ref1": {
+     "downloaded_ever": 1048576,
+     "first_byte_s": 10.48,
+     "mib_per_s": 0.09,
+     "secs": 11.108,
+     "xfer_mib_per_s": 1.59,
+     "xfer_s": 0.627
+    }
+   },
+   "leechers": [
+    "ref1"
+   ],
+   "ok": true,
+   "payload": "rs1>ref1 tr_udp",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 2.05,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 1048576,
+      "max_to_peer": 0,
+      "samples": 45
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 2.05,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.796875,
+      "max_to_client": 0,
+      "max_to_peer": 1049408,
+      "samples": 45
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 1048576,
+   "tracker_stats": {
+    "ref1": {
+     "announce": "udp://tracker:6969/announce",
+     "has_announced": true,
+     "has_scraped": true,
+     "last_announce_peer_count": 1,
+     "last_announce_result": "Success",
+     "last_announce_succeeded": true,
+     "last_scrape_result": "",
+     "last_scrape_succeeded": true,
+     "leecher_count": 1,
+     "scrape": "udp://tracker:6969/scrape",
+     "seeder_count": 1
+    }
+   },
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "udp"
+     ]
+    },
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "udp"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=1048576 total=1048576 error=0 "
+    ],
+    [
+     "ref1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=1048576 total=1048576 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref1 announced over http only (tracker log)",
+     true,
+     "tracker saw {'protos': ['http'], 'events': ['started', 'completed'], 'max_returned': 1, 'compact': [True], 'announces': 2}"
+    ],
+    [
+     "ref1 announce: started, then completed",
+     true,
+     "events ['started', 'completed']"
+    ],
+    [
+     "ref1 announce compact=True (tracker log)",
+     true,
+     "compact [True]"
+    ],
+    [
+     "ref1: peer list from the tracker (peers_from.from_tracker >= 1)",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 1}"
+    ],
+    [
+     "ref1 tracker_stats: last announce succeeded, peer count >= 1",
+     true,
+     "tracker_stats {'announce': 'http://tracker:6969/announce', 'announce_state': 1, 'download_count': 0, 'downloader_count': -1, 'has_announced': True, 'has_scraped': True, 'host': 'tracker:6969', 'id': 1, 'is_backup': False, 'last_announce_peer_count': 1, 'last_announce_result': 'Success', 'last_announce_start_time': 1795316761, 'last_announce_succeeded': True, 'last_announce_time': 1795316761, 'last_announce_timed_out': False, 'last_scrape_result': '', 'last_scrape_start_time': 1795316770, 'last_scrape_succeeded': True, 'last_scrape_time': 1795316770, 'last_scrape_timed_out': False, 'leecher_count': 1, 'next_announce_time': 1795316781, 'next_scrape_time': 1795318570, 'scrape': 'http://tracker:6969/scrape', 'scrape_state': 1, 'seeder_count': 1, 'sitename': 'tracker', 'tier': 0}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref1": {
+     "rs1": 1048576
+    }
+   },
+   "info_hash": "7ceca317daf4e54bced652a2973050b465fe4752",
+   "leech": {
+    "ref1": {
+     "downloaded_ever": 1048576,
+     "first_byte_s": 10.241,
+     "mib_per_s": 0.09,
+     "secs": 10.848,
+     "xfer_mib_per_s": 1.65,
+     "xfer_s": 0.607
+    }
+   },
+   "leechers": [
+    "ref1"
+   ],
+   "ok": true,
+   "payload": "rs1>ref1 tr_compact",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.25,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 1048576,
+      "max_to_peer": 0,
+      "samples": 47
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.25,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.984375,
+      "max_to_client": 0,
+      "max_to_peer": 1049408,
+      "samples": 47
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 1048576,
+   "tracker_stats": {
+    "ref1": {
+     "announce": "http://tracker:6969/announce",
+     "has_announced": true,
+     "has_scraped": true,
+     "last_announce_peer_count": 1,
+     "last_announce_result": "Success",
+     "last_announce_succeeded": true,
+     "last_scrape_result": "",
+     "last_scrape_succeeded": true,
+     "leecher_count": 1,
+     "scrape": "http://tracker:6969/scrape",
+     "seeder_count": 1
+    }
+   },
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=1048576 total=1048576 error=0 "
+    ],
+    [
+     "ref1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=1048576 total=1048576 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref1 announced over http only (tracker log)",
+     true,
+     "tracker saw {'protos': ['http'], 'events': ['started', 'completed'], 'max_returned': 1, 'compact': [False], 'announces': 2}"
+    ],
+    [
+     "ref1 announce: started, then completed",
+     true,
+     "events ['started', 'completed']"
+    ],
+    [
+     "ref1 announce compact=False (tracker log)",
+     true,
+     "compact [False]"
+    ],
+    [
+     "ref1: peer list from the tracker (peers_from.from_tracker >= 1)",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 1}"
+    ],
+    [
+     "ref1 tracker_stats: last announce succeeded, peer count >= 1",
+     true,
+     "tracker_stats {'announce': 'http://tracker:6969/announce-noncompact', 'announce_state': 1, 'download_count': -1, 'downloader_count': -1, 'has_announced': True, 'has_scraped': True, 'host': 'tracker:6969', 'id': 2, 'is_backup': False, 'last_announce_peer_count': 1, 'last_announce_result': 'Success', 'last_announce_start_time': 0, 'last_announce_succeeded': True, 'last_announce_time': 1795316774, 'last_announce_timed_out': False, 'last_scrape_result': 'Tracker HTTP response 404 (Not Found)', 'last_scrape_start_time': 0, 'last_scrape_succeeded': False, 'last_scrape_time': 1795316780, 'last_scrape_timed_out': False, 'leecher_count': 1, 'next_announce_time': 1795316794, 'next_scrape_time': 1795316800, 'scrape': 'http://tracker:6969/scrape-noncompact', 'scrape_state': 1, 'seeder_count': 1, 'sitename': 'tracker', 'tier': 0}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref1": {
+     "rs1": 1048576
+    }
+   },
+   "info_hash": "c6ab08c6caa1d40735fab52148561084dd05f214",
+   "leech": {
+    "ref1": {
+     "downloaded_ever": 1048576,
+     "first_byte_s": 10.566,
+     "mib_per_s": 0.09,
+     "secs": 11.592,
+     "xfer_mib_per_s": 0.97,
+     "xfer_s": 1.026
+    }
+   },
+   "leechers": [
+    "ref1"
+   ],
+   "ok": true,
+   "payload": "rs1>ref1 tr_noncompact",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.66,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 1048576,
+      "max_to_peer": 0,
+      "samples": 49
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.66,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 1049408,
+      "samples": 49
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 1048576,
+   "tracker_stats": {
+    "ref1": {
+     "announce": "http://tracker:6969/announce-noncompact",
+     "has_announced": true,
+     "has_scraped": true,
+     "last_announce_peer_count": 1,
+     "last_announce_result": "Success",
+     "last_announce_succeeded": true,
+     "last_scrape_result": "Tracker HTTP response 404 (Not Found)",
+     "last_scrape_succeeded": false,
+     "leecher_count": 1,
+     "scrape": "http://tracker:6969/scrape-noncompact",
+     "seeder_count": 1
+    }
+   },
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 1,
+     "compact": [
+      false
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      false
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=4000020 total=4000020 error=0 "
+    ],
+    [
+     "ref1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=4000020 total=4000020 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref1 announced over udp only (tracker log)",
+     true,
+     "tracker saw {'protos': ['udp'], 'events': ['started', 'completed'], 'max_returned': 1, 'compact': [True], 'announces': 2}"
+    ],
+    [
+     "ref1 announce: started, then completed",
+     true,
+     "events ['started', 'completed']"
+    ],
+    [
+     "ref1: peer list from the tracker (peers_from.from_tracker >= 1)",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 1}"
+    ],
+    [
+     "ref1 tracker_stats: last announce succeeded, peer count >= 1",
+     true,
+     "tracker_stats {'announce': 'udp://tracker:6969/announce', 'announce_state': 1, 'download_count': 0, 'downloader_count': -1, 'has_announced': True, 'has_scraped': True, 'host': 'tracker:6969', 'id': 3, 'is_backup': False, 'last_announce_peer_count': 1, 'last_announce_result': 'Success', 'last_announce_start_time': 1795316787, 'last_announce_succeeded': True, 'last_announce_time': 1795316787, 'last_announce_timed_out': False, 'last_scrape_result': '', 'last_scrape_start_time': 1795316790, 'last_scrape_succeeded': True, 'last_scrape_time': 1795316790, 'last_scrape_timed_out': False, 'leecher_count': 1, 'next_announce_time': 1795316807, 'next_scrape_time': 1795318590, 'scrape': 'udp://tracker:6969/scrape', 'scrape_state': 1, 'seeder_count': 1, 'sitename': 'tracker', 'tier': 0}"
+    ]
+   ],
+   "files": 2,
+   "from_seeders": {
+    "ref1": {
+     "rs1": 4000020
+    }
+   },
+   "info_hash": "4db30d3358545ea6586ae2b5b3baf7ce11230472",
+   "leech": {
+    "ref1": {
+     "downloaded_ever": 4000020,
+     "first_byte_s": 10.593,
+     "mib_per_s": 0.32,
+     "secs": 12.033,
+     "xfer_mib_per_s": 2.65,
+     "xfer_s": 1.44
+    }
+   },
+   "leechers": [
+    "ref1"
+   ],
+   "ok": true,
+   "payload": "rs1>ref1 tr_udp_multi",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.47,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 4000020,
+      "max_to_peer": 0,
+      "samples": 52
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.47,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.8548387289047241,
+      "max_to_client": 0,
+      "max_to_peer": 4003205,
+      "samples": 52
+     }
+    }
+   },
+   "piece_kib": 64,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 4000020,
+   "tracker_stats": {
+    "ref1": {
+     "announce": "udp://tracker:6969/announce",
+     "has_announced": true,
+     "has_scraped": true,
+     "last_announce_peer_count": 1,
+     "last_announce_result": "Success",
+     "last_announce_succeeded": true,
+     "last_scrape_result": "",
+     "last_scrape_succeeded": true,
+     "leecher_count": 1,
+     "scrape": "udp://tracker:6969/scrape",
+     "seeder_count": 1
+    }
+   },
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "udp"
+     ]
+    },
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "udp"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 0
+   }
+  }
+ ],
+ "scenario": "u7-trk-rs-to-ref"
+}

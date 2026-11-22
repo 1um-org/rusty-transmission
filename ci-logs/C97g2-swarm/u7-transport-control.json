@@ -1,0 +1,3157 @@
+{
+ "doc": "U7 transport control: the same 3x3, ref1>ref2 and rs1>rs2 concurrently",
+ "duration_s": 209.6,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 and ref1 see each other",
+     true,
+     "leecher view ['192.168.155.4'] seeder view ['192.168.155.2']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher False seeder False"
+    ],
+    [
+     "transport is tcp (reference behaviour for this pair): is_utp=False, T flag absent",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 262144
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.548,
+     "mib_per_s": 0.02,
+     "secs": 10.751,
+     "xfer_mib_per_s": 1.23,
+     "xfer_s": 0.203
+    }
+   },
+   "leechers": [
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "transport ref1>ref2 tcp/tcp",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.45,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.25,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 46
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.45,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 46
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "E",
+      "KE",
+      "DE"
+     ],
+     "is_utp": false
+    },
+    "seeder_view": {
+     "flags": [
+      "EI",
+      "?EI",
+      "UEI"
+     ],
+     "is_utp": false
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 and rs1 see each other",
+     true,
+     "leecher view ['192.168.155.3'] seeder view ['192.168.155.5']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher False seeder False"
+    ],
+    [
+     "transport is tcp (reference behaviour for this pair): is_utp=False, T flag absent",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 262144
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {
+    "rs2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.36,
+     "mib_per_s": 0.02,
+     "secs": 10.566,
+     "xfer_mib_per_s": 1.21,
+     "xfer_s": 0.206
+    }
+   },
+   "leechers": [
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "transport rs1>rs2 tcp/tcp",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "rs1": {
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.45,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 45
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.45,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 45
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "E",
+      "KE",
+      "DE"
+     ],
+     "is_utp": false
+    },
+    "seeder_view": {
+     "flags": [
+      "EI",
+      "?EI",
+      "UEI"
+     ],
+     "is_utp": false
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 did not connect (no peers, no bytes, not complete)",
+     true,
+     "peers seen [] downloaded_ever=0 percent_done=0.0"
+    ],
+    [
+     "ref1 saw no peer connection",
+     true,
+     "peers seen []"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 0
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {},
+   "leechers": [
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "transport ref1>ref2 tcp/utp",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "ref1": {},
+    "ref2": {}
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 did not connect (no peers, no bytes, not complete)",
+     true,
+     "peers seen [] downloaded_ever=0 percent_done=0.0"
+    ],
+    [
+     "rs1 saw no peer connection",
+     true,
+     "peers seen []"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 0
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {},
+   "leechers": [
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "transport rs1>rs2 tcp/utp",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "rs1": {},
+    "rs2": {}
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 4,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started",
+      "none"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 and ref1 see each other",
+     true,
+     "leecher view ['192.168.155.4'] seeder view ['192.168.155.2']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher False seeder False"
+    ],
+    [
+     "transport is tcp (reference behaviour for this pair): is_utp=False, T flag absent",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 262144
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 30.53,
+     "mib_per_s": 0.01,
+     "secs": 30.942,
+     "xfer_mib_per_s": 0.61,
+     "xfer_s": 0.412
+    }
+   },
+   "leechers": [
+    "ref2"
+   ],
+   "maybe_outcome": "connected",
+   "ok": true,
+   "payload": "transport ref1>ref2 tcp/both",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 23.14,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 39
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 23.14,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 39
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 4,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started",
+      "none",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "E",
+      "KE",
+      "DE"
+     ],
+     "is_utp": false
+    },
+    "seeder_view": {
+     "flags": [
+      "EI",
+      "?EI",
+      "UEI"
+     ],
+     "is_utp": false
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 and rs1 see each other",
+     true,
+     "leecher view ['192.168.155.3'] seeder view ['192.168.155.5']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher False seeder False"
+    ],
+    [
+     "transport is tcp (reference behaviour for this pair): is_utp=False, T flag absent",
+     true,
+     "is_utp=False flags=['E', 'DE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=False flags=['E', 'DE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 262144
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {
+    "rs2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 30.53,
+     "mib_per_s": 0.01,
+     "secs": 30.53,
+     "xfer_mib_per_s": null,
+     "xfer_s": 0.0
+    }
+   },
+   "leechers": [
+    "rs2"
+   ],
+   "maybe_outcome": "connected",
+   "ok": true,
+   "payload": "transport rs1>rs2 tcp/both",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "rs1": {
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 23.34,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.25,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 36
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 23.34,
+      "flags": [
+       "E",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 36
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "E",
+      "DE"
+     ],
+     "is_utp": false
+    },
+    "seeder_view": {
+     "flags": [
+      "EI",
+      "?EI",
+      "UEI"
+     ],
+     "is_utp": false
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 and ref1 see each other",
+     true,
+     "leecher view ['192.168.155.4'] seeder view ['192.168.155.2']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher False seeder False"
+    ],
+    [
+     "transport is tcp (reference behaviour for this pair): is_utp=False, T flag absent",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 262144
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.59,
+     "mib_per_s": 0.02,
+     "secs": 10.995,
+     "xfer_mib_per_s": 0.62,
+     "xfer_s": 0.404
+    }
+   },
+   "leechers": [
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "transport ref1>ref2 utp/tcp",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.27,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.25,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 48
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.27,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 48
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "E",
+      "KE",
+      "DE"
+     ],
+     "is_utp": false
+    },
+    "seeder_view": {
+     "flags": [
+      "EI",
+      "?EI",
+      "UEI"
+     ],
+     "is_utp": false
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 and rs1 see each other",
+     true,
+     "leecher view ['192.168.155.3'] seeder view ['192.168.155.5']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher False seeder False"
+    ],
+    [
+     "transport is tcp (reference behaviour for this pair): is_utp=False, T flag absent",
+     true,
+     "is_utp=False flags=['E', 'DE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=False flags=['E', 'DE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 262144
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {
+    "rs2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.567,
+     "mib_per_s": 0.02,
+     "secs": 10.768,
+     "xfer_mib_per_s": 1.24,
+     "xfer_s": 0.202
+    }
+   },
+   "leechers": [
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "transport rs1>rs2 utp/tcp",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "rs1": {
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.46,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.25,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 46
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.46,
+      "flags": [
+       "E",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 46
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "E",
+      "DE"
+     ],
+     "is_utp": false
+    },
+    "seeder_view": {
+     "flags": [
+      "EI",
+      "?EI",
+      "UEI"
+     ],
+     "is_utp": false
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 and ref1 see each other",
+     true,
+     "leecher view ['192.168.155.4'] seeder view ['192.168.155.2']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher True seeder True"
+    ],
+    [
+     "transport is utp (reference behaviour for this pair): is_utp=True, T flag present",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 262144
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 30.528,
+     "mib_per_s": 0.01,
+     "secs": 30.943,
+     "xfer_mib_per_s": 0.6,
+     "xfer_s": 0.415
+    }
+   },
+   "leechers": [
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "transport ref1>ref2 utp/utp",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 21.1,
+      "flags": [
+       "TEI",
+       "T?EI",
+       "TUEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 49
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 21.1,
+      "flags": [
+       "TE",
+       "TdE",
+       "TDE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 49
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 4,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started",
+      "none",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "TE",
+      "TdE",
+      "TDE"
+     ],
+     "is_utp": true
+    },
+    "seeder_view": {
+     "flags": [
+      "TEI",
+      "T?EI",
+      "TUEI"
+     ],
+     "is_utp": true
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 and rs1 see each other",
+     true,
+     "leecher view ['192.168.155.3'] seeder view ['192.168.155.5']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher True seeder True"
+    ],
+    [
+     "transport is utp (reference behaviour for this pair): is_utp=True, T flag present",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 262144
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {
+    "rs2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.999,
+     "mib_per_s": 0.02,
+     "secs": 11.202,
+     "xfer_mib_per_s": 1.24,
+     "xfer_s": 0.202
+    }
+   },
+   "leechers": [
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "transport rs1>rs2 utp/utp",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "rs1": {
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.42,
+      "flags": [
+       "TEI",
+       "T?EI",
+       "TUEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 49
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.42,
+      "flags": [
+       "TE",
+       "TdE",
+       "TDE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 49
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "TE",
+      "TdE",
+      "TDE"
+     ],
+     "is_utp": true
+    },
+    "seeder_view": {
+     "flags": [
+      "TEI",
+      "T?EI",
+      "TUEI"
+     ],
+     "is_utp": true
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 and ref1 see each other",
+     true,
+     "leecher view ['192.168.155.4'] seeder view ['192.168.155.2']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher True seeder True"
+    ],
+    [
+     "transport is utp (reference behaviour for this pair): is_utp=True, T flag present",
+     true,
+     "is_utp=True flags=['TE', 'TKE', 'TDE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=True flags=['TE', 'TKE', 'TDE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 262144
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.613,
+     "mib_per_s": 0.02,
+     "secs": 10.818,
+     "xfer_mib_per_s": 1.22,
+     "xfer_s": 0.205
+    }
+   },
+   "leechers": [
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "transport ref1>ref2 utp/both",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 2.04,
+      "flags": [
+       "TEI",
+       "T?EI",
+       "TUEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 44
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 2.04,
+      "flags": [
+       "TE",
+       "TKE",
+       "TDE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 44
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "TE",
+      "TKE",
+      "TDE"
+     ],
+     "is_utp": true
+    },
+    "seeder_view": {
+     "flags": [
+      "TEI",
+      "T?EI",
+      "TUEI"
+     ],
+     "is_utp": true
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 and rs1 see each other",
+     true,
+     "leecher view ['192.168.155.3'] seeder view ['192.168.155.5']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher True seeder True"
+    ],
+    [
+     "transport is utp (reference behaviour for this pair): is_utp=True, T flag present",
+     true,
+     "is_utp=True flags=['TE', 'TKE', 'TDE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=True flags=['TE', 'TKE', 'TDE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 262144
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {
+    "rs2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.622,
+     "mib_per_s": 0.02,
+     "secs": 10.826,
+     "xfer_mib_per_s": 1.23,
+     "xfer_s": 0.204
+    }
+   },
+   "leechers": [
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "transport rs1>rs2 utp/both",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "rs1": {
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.64,
+      "flags": [
+       "TEI",
+       "T?EI",
+       "TUEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": true,
+      "max_progress": 0.9375,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 46
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.64,
+      "flags": [
+       "TE",
+       "TKE",
+       "TDE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 46
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "TE",
+      "TKE",
+      "TDE"
+     ],
+     "is_utp": true
+    },
+    "seeder_view": {
+     "flags": [
+      "TEI",
+      "T?EI",
+      "TUEI"
+     ],
+     "is_utp": true
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 and ref1 see each other",
+     true,
+     "leecher view ['192.168.155.4'] seeder view ['192.168.155.2']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher False seeder False"
+    ],
+    [
+     "transport is tcp (reference behaviour for this pair): is_utp=False, T flag absent",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=False flags=['E', 'KE', 'DE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 262144
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.654,
+     "mib_per_s": 0.02,
+     "secs": 10.86,
+     "xfer_mib_per_s": 1.22,
+     "xfer_s": 0.205
+    }
+   },
+   "leechers": [
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "transport ref1>ref2 both/tcp",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.65,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 46
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.66,
+      "flags": [
+       "E",
+       "KE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 46
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "E",
+      "KE",
+      "DE"
+     ],
+     "is_utp": false
+    },
+    "seeder_view": {
+     "flags": [
+      "EI",
+      "?EI",
+      "UEI"
+     ],
+     "is_utp": false
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 and rs1 see each other",
+     true,
+     "leecher view ['192.168.155.3'] seeder view ['192.168.155.5']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher False seeder False"
+    ],
+    [
+     "transport is tcp (reference behaviour for this pair): is_utp=False, T flag absent",
+     true,
+     "is_utp=False flags=['E', 'dE', 'DE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=False flags=['E', 'dE', 'DE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 262144
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {
+    "rs2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 11.064,
+     "mib_per_s": 0.02,
+     "secs": 11.064,
+     "xfer_mib_per_s": null,
+     "xfer_s": 0.0
+    }
+   },
+   "leechers": [
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "transport rs1>rs2 both/tcp",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "rs1": {
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.45,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.9375,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 48
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.45,
+      "flags": [
+       "E",
+       "dE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 48
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "E",
+      "dE",
+      "DE"
+     ],
+     "is_utp": false
+    },
+    "seeder_view": {
+     "flags": [
+      "EI",
+      "?EI",
+      "UEI"
+     ],
+     "is_utp": false
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 and ref1 see each other",
+     true,
+     "leecher view ['192.168.155.4'] seeder view ['192.168.155.2']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher True seeder True"
+    ],
+    [
+     "transport is utp (reference behaviour for this pair): is_utp=True, T flag present",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 262144
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 30.578,
+     "mib_per_s": 0.01,
+     "secs": 30.983,
+     "xfer_mib_per_s": 0.62,
+     "xfer_s": 0.404
+    }
+   },
+   "leechers": [
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "transport ref1>ref2 both/utp",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 20.57,
+      "flags": [
+       "TEI",
+       "T?EI",
+       "TUEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": true,
+      "max_progress": 0.9375,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 52
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 20.57,
+      "flags": [
+       "TE",
+       "TdE",
+       "TDE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 52
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 4,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started",
+      "none",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "TE",
+      "TdE",
+      "TDE"
+     ],
+     "is_utp": true
+    },
+    "seeder_view": {
+     "flags": [
+      "TEI",
+      "T?EI",
+      "TUEI"
+     ],
+     "is_utp": true
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 and rs1 see each other",
+     true,
+     "leecher view ['192.168.155.3'] seeder view ['192.168.155.5']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher True seeder True"
+    ],
+    [
+     "transport is utp (reference behaviour for this pair): is_utp=True, T flag present",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 262144
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {
+    "rs2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.981,
+     "mib_per_s": 0.02,
+     "secs": 11.184,
+     "xfer_mib_per_s": 1.23,
+     "xfer_s": 0.203
+    }
+   },
+   "leechers": [
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "transport rs1>rs2 both/utp",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "rs1": {
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.42,
+      "flags": [
+       "TEI",
+       "T?EI",
+       "TUEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 49
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.42,
+      "flags": [
+       "TE",
+       "TdE",
+       "TDE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 49
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "TE",
+      "TdE",
+      "TDE"
+     ],
+     "is_utp": true
+    },
+    "seeder_view": {
+     "flags": [
+      "TEI",
+      "T?EI",
+      "TUEI"
+     ],
+     "is_utp": true
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 and ref1 see each other",
+     true,
+     "leecher view ['192.168.155.4'] seeder view ['192.168.155.2']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher True seeder True"
+    ],
+    [
+     "transport is utp (reference behaviour for this pair): is_utp=True, T flag present",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=True flags=['TE', 'TdE', 'TDE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 262144
+    }
+   },
+   "info_hash": "5b4396e24f8933df143cce96b3dfae3cbd564733",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.515,
+     "mib_per_s": 0.02,
+     "secs": 10.922,
+     "xfer_mib_per_s": 0.61,
+     "xfer_s": 0.407
+    }
+   },
+   "leechers": [
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "transport ref1>ref2 both/both",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "ref2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.63,
+      "flags": [
+       "TEI",
+       "T?EI",
+       "TUEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 46
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.63,
+      "flags": [
+       "TE",
+       "TdE",
+       "TDE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 46
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.2": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "stopped",
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "TE",
+      "TdE",
+      "TDE"
+     ],
+     "is_utp": true
+    },
+    "seeder_view": {
+     "flags": [
+      "TEI",
+      "T?EI",
+      "TUEI"
+     ],
+     "is_utp": true
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "ref2": 0
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=262144 total=262144 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=262144 total=262144 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 and rs1 see each other",
+     true,
+     "leecher view ['192.168.155.3'] seeder view ['192.168.155.5']"
+    ],
+    [
+     "the leecher initiated the connection (outgoing at the leecher, incoming at the seeder)",
+     true,
+     "leecher view incoming=False, seeder view incoming=True"
+    ],
+    [
+     "both ends agree on the transport",
+     true,
+     "leecher True seeder True"
+    ],
+    [
+     "transport is utp (reference behaviour for this pair): is_utp=True, T flag present",
+     true,
+     "is_utp=True flags=['TE', 'TKE', 'TDE']"
+    ],
+    [
+     "flag T iff is_utp (leecher view)",
+     true,
+     "is_utp=True flags=['TE', 'TKE', 'TDE']"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs2": {
+     "rs1": 262144
+    }
+   },
+   "info_hash": "b398b1f208e484b8e5220044a4b896e090872f76",
+   "leech": {
+    "rs2": {
+     "downloaded_ever": 262144,
+     "first_byte_s": 10.77,
+     "mib_per_s": 0.02,
+     "secs": 10.77,
+     "xfer_mib_per_s": null,
+     "xfer_s": 0.0
+    }
+   },
+   "leechers": [
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "transport rs1>rs2 both/both",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs2": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "rs1": {
+     "192.168.155.5": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.66,
+      "flags": [
+       "TEI",
+       "T?EI",
+       "TUEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 0,
+      "max_to_peer": 262352,
+      "samples": 45
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.66,
+      "flags": [
+       "TE",
+       "TKE",
+       "TDE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": true,
+      "max_progress": 1.0,
+      "max_to_client": 262144,
+      "max_to_peer": 0,
+      "samples": 45
+     }
+    }
+   },
+   "piece_kib": null,
+   "seeders": [
+    "rs1"
+   ],
+   "total_bytes": 262144,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 1,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.5": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "transport": {
+    "leecher_view": {
+     "flags": [
+      "TE",
+      "TKE",
+      "TDE"
+     ],
+     "is_utp": true
+    },
+    "seeder_view": {
+     "flags": [
+      "TEI",
+      "T?EI",
+      "TUEI"
+     ],
+     "is_utp": true
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 0,
+    "rs2": 0
+   }
+  }
+ ],
+ "scenario": "u7-transport-control"
+}

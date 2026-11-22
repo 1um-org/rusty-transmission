@@ -1,0 +1,415 @@
+{
+ "doc": "U7 web seeds: Rust leecher completes from the web seed alone and from web seed + reference peer",
+ "duration_s": 33.5,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=6291456 total=6291456 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "web seed served bytes to rs1 (server counter 6291456)",
+     true,
+     "server stats {'requests': 259, 'bytes': 6291456}"
+    ],
+    [
+     "the web seed server saw requests only from rs1",
+     true,
+     "clients ['192.168.155.4']"
+    ],
+    [
+     "no 404 at the web seed server (URL layout right)",
+     true,
+     "not_found=0"
+    ],
+    [
+     "rs1 shows webseeds_sending_to_us >= 1 at some point",
+     true,
+     "peak 1"
+    ],
+    [
+     "web seed alone: server delivered the whole payload (6291456 >= 6291456)",
+     true,
+     "served 6291456 total 6291456"
+    ],
+    [
+     "web seed alone: no peer connection at all",
+     true,
+     "peers []"
+    ],
+    [
+     "web seed alone: peers_from all zero",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "rs1": {}
+   },
+   "info_hash": "bd5d60a28ad25ec3602304ed3ebbdd98d595293e",
+   "leech": {
+    "rs1": {
+     "downloaded_ever": 6291456,
+     "first_byte_s": 2.251,
+     "mib_per_s": 1.05,
+     "secs": 5.71,
+     "xfer_mib_per_s": 1.73,
+     "xfer_s": 3.459
+    }
+   },
+   "leechers": [
+    "rs1"
+   ],
+   "ok": true,
+   "payload": "ws-alone rs1 ws_one (single file, 6 MiB)",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "rs1": {}
+   },
+   "piece_kib": null,
+   "seeders": [],
+   "total_bytes": 6291456,
+   "tracker_view": {
+    "192.168.155.4": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 1
+   },
+   "webseed_peak_sending_to_us": 1,
+   "webseed_server": {
+    "bytes_to_leecher": 6291456,
+    "not_found": 0,
+    "other_clients": {},
+    "rate_limit": 0,
+    "requests": 259
+   }
+  },
+  {
+   "checks": [
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=8004596 total=8004596 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "web seed served bytes to rs1 (server counter 8004596)",
+     true,
+     "server stats {'requests': 134, 'bytes': 8004596}"
+    ],
+    [
+     "the web seed server saw requests only from rs1",
+     true,
+     "clients ['192.168.155.4']"
+    ],
+    [
+     "no 404 at the web seed server (URL layout right)",
+     true,
+     "not_found=0"
+    ],
+    [
+     "rs1 shows webseeds_sending_to_us >= 1 at some point",
+     true,
+     "peak 1"
+    ],
+    [
+     "web seed alone: server delivered the whole payload (8004596 >= 8004596)",
+     true,
+     "served 8004596 total 8004596"
+    ],
+    [
+     "web seed alone: no peer connection at all",
+     true,
+     "peers []"
+    ],
+    [
+     "web seed alone: peers_from all zero",
+     true,
+     "peers_from {'from_cache': 0, 'from_dht': 0, 'from_incoming': 0, 'from_lpd': 0, 'from_ltep': 0, 'from_pex': 0, 'from_tracker': 0}"
+    ]
+   ],
+   "files": 5,
+   "from_seeders": {
+    "rs1": {}
+   },
+   "info_hash": "a7b12b235d7d82196e673682b717416f4a851b12",
+   "leech": {
+    "rs1": {
+     "downloaded_ever": 8004596,
+     "first_byte_s": 2.227,
+     "mib_per_s": 2.2,
+     "secs": 3.475,
+     "xfer_mib_per_s": 6.12,
+     "xfer_s": 1.248
+    }
+   },
+   "leechers": [
+    "rs1"
+   ],
+   "ok": true,
+   "payload": "ws-alone rs1 ws_multi (5 files, nested, 0-byte, 1-byte, non-ASCII)",
+   "peers_from": {
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    }
+   },
+   "peers_seen": {
+    "rs1": {}
+   },
+   "piece_kib": 64,
+   "seeders": [],
+   "total_bytes": 8004596,
+   "tracker_view": {
+    "192.168.155.4": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "completed"
+     ],
+     "max_returned": 0,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "rs1": 1
+   },
+   "webseed_peak_sending_to_us": 1,
+   "webseed_server": {
+    "bytes_to_leecher": 8004596,
+    "not_found": 0,
+    "other_clients": {},
+    "rate_limit": 0,
+    "requests": 134
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=25265827 total=25265827 error=0 "
+    ],
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0, corrupt 0",
+     true,
+     "percent_done=1.0 have_valid=25265827 total=25265827 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "web seed served bytes to rs1 (server counter 6144000)",
+     true,
+     "server stats {'requests': 143, 'bytes': 6144000}"
+    ],
+    [
+     "the web seed server saw requests only from rs1",
+     true,
+     "clients ['192.168.155.4']"
+    ],
+    [
+     "no 404 at the web seed server (URL layout right)",
+     true,
+     "not_found=0"
+    ],
+    [
+     "rs1 shows webseeds_sending_to_us >= 1 at some point",
+     true,
+     "peak 1"
+    ],
+    [
+     "web seed + peer: web seed delivered AND ref1 delivered (bytes_to_client {'ref1': 19121827})",
+     true,
+     "web 6144000, peers {'ref1': 19121827}"
+    ],
+    [
+     "web seed + peer: web seed bytes + peer bytes >= 90 % of the payload (25265827)",
+     true,
+     "web 6144000 + peer {'ref1': 19121827}"
+    ]
+   ],
+   "files": 3,
+   "from_seeders": {
+    "rs1": {
+     "ref1": 19121827
+    }
+   },
+   "info_hash": "2cf586e34ebe152c6ebcb4cd311f8e7a6d4746f5",
+   "leech": {
+    "rs1": {
+     "downloaded_ever": 25265827,
+     "first_byte_s": 2.281,
+     "mib_per_s": 1.18,
+     "secs": 20.34,
+     "xfer_mib_per_s": 1.33,
+     "xfer_s": 18.059
+    }
+   },
+   "leechers": [
+    "rs1"
+   ],
+   "ok": true,
+   "payload": "ws+peer rs1<-ref1 ws_mixed (24 MiB; web seed 150 kB/s per connection, peer limited to 2000 kB/s)",
+   "peers_from": {
+    "ref1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 1,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 0
+    },
+    "rs1": {
+     "from_cache": 0,
+     "from_dht": 0,
+     "from_incoming": 0,
+     "from_lpd": 0,
+     "from_ltep": 0,
+     "from_pex": 0,
+     "from_tracker": 1
+    }
+   },
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.4": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.27,
+      "flags": [
+       "EI",
+       "?EI",
+       "UEI"
+      ],
+      "is_encrypted": true,
+      "is_incoming": true,
+      "is_utp": false,
+      "max_progress": 0.9948186278343201,
+      "max_to_client": 0,
+      "max_to_peer": 19137011,
+      "samples": 94
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "first_seen_s": 1.27,
+      "flags": [
+       "E",
+       "dE",
+       "DE"
+      ],
+      "is_encrypted": true,
+      "is_incoming": false,
+      "is_utp": false,
+      "max_progress": 1.0,
+      "max_to_client": 19121827,
+      "max_to_peer": 0,
+      "samples": 94
+     }
+    }
+   },
+   "piece_kib": 64,
+   "seeders": [
+    "ref1"
+   ],
+   "total_bytes": 25265827,
+   "tracker_view": {
+    "192.168.155.3": {
+     "announces": 2,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    },
+    "192.168.155.4": {
+     "announces": 3,
+     "compact": [
+      true
+     ],
+     "events": [
+      "started",
+      "none",
+      "completed"
+     ],
+     "max_returned": 1,
+     "protos": [
+      "http"
+     ]
+    }
+   },
+   "webseed_peak_connections": {
+    "ref1": 0,
+    "rs1": 1
+   },
+   "webseed_peak_sending_to_us": 1,
+   "webseed_server": {
+    "bytes_to_leecher": 6144000,
+    "not_found": 0,
+    "other_clients": {},
+    "rate_limit": 150000,
+    "requests": 143
+   }
+  }
+ ],
+ "scenario": "u7-ws-rs"
+}

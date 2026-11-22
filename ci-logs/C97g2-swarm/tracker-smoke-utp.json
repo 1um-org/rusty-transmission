@@ -1,0 +1,572 @@
+{
+ "doc": "as tracker-smoke but with uTP enabled on every daemon (the UDP tracker answer is the point)",
+ "duration_s": 27.4,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=1048576 total=1048576 error=0 "
+    ],
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=1048576 total=1048576 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0",
+     true,
+     "percent_done=1.0 have_valid=1048576 total=1048576 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0",
+     true,
+     "percent_done=1.0 have_valid=1048576 total=1048576 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "tracker saw 2 completed event(s)",
+     true,
+     "completed=2 events={'started': 4, 'completed': 2}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 524288,
+     "rs1": 524288
+    },
+    "rs2": {
+     "ref1": 65536,
+     "rs1": 65536
+    }
+   },
+   "info_hash": "78265961fc2aff97803d5171ba1e928d25e9b668",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 1048576,
+     "first_byte_s": 10.442,
+     "mib_per_s": 0.1,
+     "secs": 10.442,
+     "xfer_mib_per_s": null,
+     "xfer_s": 0.0
+    },
+    "rs2": {
+     "downloaded_ever": 1048576,
+     "first_byte_s": 10.441,
+     "mib_per_s": 0.09,
+     "secs": 11.054,
+     "xfer_mib_per_s": 1.63,
+     "xfer_s": 0.613
+    }
+   },
+   "leechers": [
+    "rs2",
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "udp_1m",
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.3": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 524704,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 262352,
+      "peer_id_b64": "LVRSNDE0MC1tMWVmM3g5cHozZTY=",
+      "samples": 45
+     },
+     "192.168.155.5": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1zNncxenExdDA0c3E=",
+      "samples": 2
+     },
+     "192.168.155.6": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 524704,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 262352,
+      "peer_id_b64": "LVRSNDE0MC1hbDMyem9oNDVoaHA=",
+      "samples": 45
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 524288,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 262144,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1laDc3c29zcml5OTM=",
+      "samples": 43
+     },
+     "192.168.155.5": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 524288,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 262144,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1zNncxenExdDA0c3E=",
+      "samples": 43
+     },
+     "192.168.155.6": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1hbDMyem9oNDVoaHA=",
+      "samples": 45
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 524704,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 262352,
+      "peer_id_b64": "LVRSNDE0MC1tMWVmM3g5cHozZTY=",
+      "samples": 45
+     },
+     "192.168.155.4": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1laDc3c29zcml5OTM=",
+      "samples": 2
+     },
+     "192.168.155.6": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 524704,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 262352,
+      "peer_id_b64": "LVRSNDE0MC1hbDMyem9oNDVoaHA=",
+      "samples": 45
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1tMWVmM3g5cHozZTY=",
+      "samples": 44
+     },
+     "192.168.155.4": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 65536,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 32768,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1laDc3c29zcml5OTM=",
+      "samples": 44
+     },
+     "192.168.155.5": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 65536,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 32768,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1zNncxenExdDA0c3E=",
+      "samples": 44
+     }
+    }
+   },
+   "piece_kib": null,
+   "samples": 55,
+   "seeder_uploaded_ever": {
+    "ref1": 1049408,
+    "rs1": 1049408
+   },
+   "seeders": [
+    "rs1",
+    "ref1"
+   ],
+   "to_leechers": {
+    "ref1": {
+     "ref2": 524704,
+     "rs2": 524704
+    },
+    "rs1": {
+     "ref2": 524704,
+     "rs2": 524704
+    }
+   },
+   "total_bytes": 1048576,
+   "tracker": {
+    "completed": 2,
+    "events": {
+     "completed": 2,
+     "started": 4
+    },
+    "seeders": 4
+   }
+  },
+  {
+   "checks": [
+    [
+     "seeder rs1 verified (have_valid == total)",
+     true,
+     "have_valid=1048576 total=1048576 error=0 "
+    ],
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=1048576 total=1048576 error=0 "
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0",
+     true,
+     "percent_done=1.0 have_valid=1048576 total=1048576 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "ref2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "ref2 percent_done 1, have_valid == total, error 0",
+     true,
+     "percent_done=1.0 have_valid=1048576 total=1048576 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "tracker saw 2 completed event(s)",
+     true,
+     "completed=2 events={'started': 4, 'completed': 2}"
+    ]
+   ],
+   "files": 1,
+   "from_seeders": {
+    "ref2": {
+     "ref1": 524288,
+     "rs1": 524288
+    },
+    "rs2": {
+     "ref1": 524288,
+     "rs1": 524288
+    }
+   },
+   "info_hash": "2946bc9fc61e3ded0745f2b4c350ed2f3c36a718",
+   "leech": {
+    "ref2": {
+     "downloaded_ever": 1048576,
+     "first_byte_s": 10.493,
+     "mib_per_s": 0.1,
+     "secs": 10.493,
+     "xfer_mib_per_s": null,
+     "xfer_s": 0.0
+    },
+    "rs2": {
+     "downloaded_ever": 1048576,
+     "first_byte_s": 10.492,
+     "mib_per_s": 0.09,
+     "secs": 10.912,
+     "xfer_mib_per_s": 2.38,
+     "xfer_s": 0.421
+    }
+   },
+   "leechers": [
+    "rs2",
+    "ref2"
+   ],
+   "ok": true,
+   "payload": "noncompact_1m",
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.3": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 524704,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 262352,
+      "peer_id_b64": "LVRSNDE0MC1sZzFrY29zdTY0aDE=",
+      "samples": 46
+     },
+     "192.168.155.5": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1uanA0bTJyNXE3dnA=",
+      "samples": 3
+     },
+     "192.168.155.6": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 524704,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 262352,
+      "peer_id_b64": "LVRSNDE0MC1pMjFpeHY0bHp0Mm0=",
+      "samples": 44
+     }
+    },
+    "ref2": {
+     "192.168.155.4": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 524288,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 262144,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC02OHQ2cXhtMjk0dDY=",
+      "samples": 46
+     },
+     "192.168.155.5": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 524288,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 262144,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1uanA0bTJyNXE3dnA=",
+      "samples": 43
+     },
+     "192.168.155.6": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1pMjFpeHY0bHp0Mm0=",
+      "samples": 44
+     }
+    },
+    "rs1": {
+     "192.168.155.3": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 524704,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 262352,
+      "peer_id_b64": "LVRSNDE0MC1sZzFrY29zdTY0aDE=",
+      "samples": 43
+     },
+     "192.168.155.4": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC02OHQ2cXhtMjk0dDY=",
+      "samples": 3
+     },
+     "192.168.155.6": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 524704,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 262352,
+      "peer_id_b64": "LVRSNDE0MC1pMjFpeHY0bHp0Mm0=",
+      "samples": 44
+     }
+    },
+    "rs2": {
+     "192.168.155.3": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1sZzFrY29zdTY0aDE=",
+      "samples": 44
+     },
+     "192.168.155.4": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 524288,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 262144,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC02OHQ2cXhtMjk0dDY=",
+      "samples": 44
+     },
+     "192.168.155.5": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": true,
+      "max_bytes_to_client": 524288,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 262144,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC1uanA0bTJyNXE3dnA=",
+      "samples": 44
+     }
+    }
+   },
+   "piece_kib": null,
+   "samples": 54,
+   "seeder_uploaded_ever": {
+    "ref1": 1049408,
+    "rs1": 1049408
+   },
+   "seeders": [
+    "rs1",
+    "ref1"
+   ],
+   "to_leechers": {
+    "ref1": {
+     "ref2": 524704,
+     "rs2": 524704
+    },
+    "rs1": {
+     "ref2": 524704,
+     "rs2": 524704
+    }
+   },
+   "total_bytes": 1048576,
+   "tracker": {
+    "completed": 2,
+    "events": {
+     "completed": 2,
+     "started": 4
+    },
+    "seeders": 4
+   }
+  }
+ ],
+ "scenario": "tracker-smoke-utp"
+}

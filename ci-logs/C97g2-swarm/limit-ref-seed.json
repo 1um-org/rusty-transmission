@@ -1,0 +1,192 @@
+{
+ "doc": "narrowing: ref1 seeds with an upload limit (4000 kB/s) to rs1 and rs2",
+ "duration_s": 39.3,
+ "ok": true,
+ "rounds": [
+  {
+   "checks": [
+    [
+     "seeder ref1 verified (have_valid == total)",
+     true,
+     "have_valid=64801346 total=64801346 error=0 "
+    ],
+    [
+     "rs1 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs1 percent_done 1, have_valid == total, error 0",
+     true,
+     "percent_done=1.0 have_valid=64801346 total=64801346 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "rs2 files identical to source (sha256)",
+     true,
+     ""
+    ],
+    [
+     "rs2 percent_done 1, have_valid == total, error 0",
+     true,
+     "percent_done=1.0 have_valid=64801346 total=64801346 error=0 '' corrupt_ever=0"
+    ],
+    [
+     "tracker saw 2 completed event(s)",
+     true,
+     "completed=2 events={'started': 3, 'none': 3, 'completed': 2}"
+    ]
+   ],
+   "files": 7,
+   "from_seeders": {
+    "rs1": {
+     "ref1": 53201474
+    },
+    "rs2": {
+     "ref1": 51300930
+    }
+   },
+   "info_hash": "3da77763a816771dbf2454062079ebe84c0b3299",
+   "leech": {
+    "rs1": {
+     "downloaded_ever": 64801346,
+     "first_byte_s": 10.354,
+     "mib_per_s": 1.7,
+     "secs": 36.296,
+     "xfer_mib_per_s": 2.38,
+     "xfer_s": 25.943
+    },
+    "rs2": {
+     "downloaded_ever": 64801346,
+     "first_byte_s": 10.354,
+     "mib_per_s": 1.7,
+     "secs": 36.297,
+     "xfer_mib_per_s": 2.38,
+     "xfer_s": 25.943
+    }
+   },
+   "leechers": [
+    "rs1",
+    "rs2"
+   ],
+   "ok": true,
+   "payload": "multi64",
+   "peers_seen": {
+    "ref1": {
+     "192.168.155.2": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": false,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 53243698,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 2699142,
+      "peer_id_b64": "LVRSNDE0MC1leHV0Z2pland1dmw=",
+      "samples": 168
+     },
+     "192.168.155.4": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": false,
+      "max_bytes_to_client": 0,
+      "max_bytes_to_peer": 51341646,
+      "max_rate_to_client": 0,
+      "max_rate_to_peer": 2355000,
+      "peer_id_b64": "LVRSNDE0MC01eHhkd3g3YTU5MXo=",
+      "samples": 168
+     }
+    },
+    "rs1": {
+     "192.168.155.4": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": false,
+      "max_bytes_to_client": 11599872,
+      "max_bytes_to_peer": 13511128,
+      "max_rate_to_client": 4980736,
+      "max_rate_to_peer": 6296448,
+      "peer_id_b64": "LVRSNDE0MC01eHhkd3g3YTU5MXo=",
+      "samples": 168
+     },
+     "192.168.155.6": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": false,
+      "max_bytes_to_client": 53201474,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 2695168,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC14ZnBkeXhzb3ZjcGY=",
+      "samples": 168
+     }
+    },
+    "rs2": {
+     "192.168.155.2": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": false,
+      "max_bytes_to_client": 13500416,
+      "max_bytes_to_peer": 11609076,
+      "max_rate_to_client": 6291456,
+      "max_rate_to_peer": 4984688,
+      "peer_id_b64": "LVRSNDE0MC1leHV0Z2pland1dmw=",
+      "samples": 168
+     },
+     "192.168.155.6": {
+      "client": "Transmission 4.1.4",
+      "client_names": [
+       "Transmission 4.1.4"
+      ],
+      "is_encrypted": true,
+      "is_utp": false,
+      "max_bytes_to_client": 51300930,
+      "max_bytes_to_peer": 0,
+      "max_rate_to_client": 1998848,
+      "max_rate_to_peer": 0,
+      "peer_id_b64": "LVRSNDE0MC14ZnBkeXhzb3ZjcGY=",
+      "samples": 168
+     }
+    }
+   },
+   "piece_kib": null,
+   "samples": 174,
+   "seeder_uploaded_ever": {
+    "ref1": 104585344
+   },
+   "seeders": [
+    "ref1"
+   ],
+   "to_leechers": {
+    "ref1": {
+     "rs1": 53243698,
+     "rs2": 51341646
+    }
+   },
+   "total_bytes": 64801346,
+   "tracker": {
+    "completed": 2,
+    "events": {
+     "completed": 2,
+     "none": 3,
+     "started": 3
+    },
+    "seeders": 3
+   }
+  }
+ ],
+ "scenario": "limit-ref-seed"
+}
