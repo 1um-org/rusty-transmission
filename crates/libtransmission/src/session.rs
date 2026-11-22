@@ -669,12 +669,21 @@ struct tr_session__WebMediatorSend(tr_session__WebMediator);
 // thread calls only now (no session access), clamp (takes the session lock through the registry, then reads only the torrents_
 // table by field place; the table's writers hold the same lock) and run (posts through SessionLoops by address, no session memory).
 // cookieFile and userAgent run in tr_web::create on the constructing thread; proxyUrl and bind_address_* run in tr_web::fetch on the
-// fetching thread (the session thread, by tr_sessionFetch's contract; web.611). This holds only while no whole-session `&mut
-// tr_session` exists on another thread without the session lock while the curl thread runs: that condition is NOT established
-// today (session `&mut tr_session` API functions, and tests, run without the lock); the overlap is older than S4 (the MediatorRef this
-// replaces carried the same condition) and is OPEN as RW-19d.
+// fetching thread (the session thread, by tr_sessionFetch's contract; web.611). The curl thread reads no session byte outside the
+// lock (this owned mediator holds only the address). While the curl thread can call clamp, no thread holds a `&mut tr_session`
+// over the whole session without the session lock (RW-19d): the session thread's unlocked paths borrow the session shared or by
+// field place only (tr_netAccept and tr_net_open_peer_socket, restart_timer, update_bandwidth, verify_remove, on_queue_timer,
+// on_save_timer, closeImplPart2); getBandwidthGroup uses field places only (bandwidth_groups_, top_bandwidth_), under the lock. A
+// whole-session `&mut` is formed only under the session lock (the RPC handlers, setSettings, initImpl, tr_torrent::init,
+// tr_sessionSetIncompleteDirEnabled and tr_blocklistSetEnabled); during init (initImpl_head, bandwidthGroupRead), before any
+// torrent or fetch exists, so the curl thread is idle; or by a caller of a C-API function that takes `&mut tr_session`, which makes
+// the exclusivity claim itself (in this repository's production code every such caller holds the lock). So clamp's locked
+// field-place read of torrents_ overlaps only shared or disjoint borrows. Construction and destruction are separate windows and
+// remain open as BUG-101 (the constructor's whole-object read and `Box::from_raw` after the timers were started) and BUG-100
+// (`Box::from_raw` in tr_sessionClose before the web_ join).
 unsafe impl Send for tr_session__WebMediatorSend {}
-// SAFETY: as for Send above: the curl thread reaches only now, clamp and run through `&self`.
+// SAFETY: as above: `now` and `run` touch no session memory, and `clamp` reads under the session lock only what no unlocked
+// borrow covers exclusively (RW-19d).
 unsafe impl Sync for tr_session__WebMediatorSend {}
 impl tr_web__Mediator for tr_session__WebMediatorSend {
     fn cookieFile(&self) -> Option<Vec<u8>> {
@@ -3602,8 +3611,9 @@ pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
         };
 //|
 //|         auto& group = session->getBandwidthGroup(tr_interned_string{ key });
-        // SAFETY: session is the live session passed by the caller; nothing else borrows it during this call (as upstream)
-        let group = unsafe { (*session).getBandwidthGroup(tr_interned_string::new__2(*key).sv()) };
+        // SAFETY: session is the live session passed by the caller, during init (the only user of the session); getBandwidthGroup
+        // borrows only its two fields (RW-19d)
+        let group = unsafe { tr_session::getBandwidthGroup(session, tr_interned_string::new__2(*key).sv()) };
 //|         auto limits = tr_bandwidth_limits{};
         let mut limits = tr_bandwidth_limits::new();
 //|
@@ -3709,7 +3719,8 @@ pub fn bandwidthGroupWrite(session: *const tr_session, config_dir: &[u8]) {
 //| void tr_session::update_bandwidth(tr_direction const dir)
 //| {
 impl tr_session {
-    pub fn update_bandwidth(&mut self, dir: tr_direction) {
+    // [deviation: session.624] RW-19d: `&self`; the body writes only top_bandwidth_'s band, which is behind its mutex (bandwidth.011)
+    pub fn update_bandwidth(&self, dir: tr_direction) {
 //|     if (auto const limit = active_speed_limit(dir); limit)
         if let Some(limit) = self.active_speed_limit(dir) {
 //|     {
@@ -4178,8 +4189,9 @@ impl tr_session {
 //|     if (auto const incoming_info = tr_netAccept(session, fd); incoming_info)
 //|     {
         {
-            // SAFETY: the session is the listener's user data and outlives the accept call, as upstream.
-            let incoming_info = unsafe { tr_netAccept(&mut *session, fd) };
+            // SAFETY: a shared borrow for the accept; the session is the listener's user data and outlives the call (as upstream); no
+            // `&mut tr_session` is formed (RW-19d)
+            let incoming_info = unsafe { tr_netAccept(&*session, fd) };
             if incoming_info.is_some() {
 //|         auto const& [socket_address, sock] = *incoming_info;
                 let (socket_address, sock) = incoming_info.unwrap();
@@ -4702,7 +4714,8 @@ mod queue_helpers {
     use super::*;
 //| std::vector<tr_torrent*> get_next_queued_torrents(tr_torrents& torrents, tr_direction dir, size_t num_wanted)
 //| {
-    pub fn get_next_queued_torrents(torrents: &mut tr_torrents, dir: tr_direction, mut num_wanted: usize) -> Vec<*mut tr_torrent> {
+    // [deviation: session.623] RW-19d: `&tr_torrents`; the body only reads (get_matching is const)
+    pub fn get_next_queued_torrents(torrents: &tr_torrents, dir: tr_direction, mut num_wanted: usize) -> Vec<*mut tr_torrent> {
 //|     TR_ASSERT(tr_isDirection(dir));
         TR_ASSERT!(tr_isDirection(dir));
 //|
@@ -4845,9 +4858,10 @@ impl tr_session {
 //|         {
             // [deviation: session.614] BUG-92: the candidates are kept as ids; each is looked up in the table before its start and
             // again after it (a start may free the torrent), and a torrent that is gone gets no start and no callback
-            // SAFETY: as above; the `&mut tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends when the
-            // candidate vector is built; each candidate is a live table pointer, read for its id only
-            let ids = unsafe { queue_helpers::get_next_queued_torrents(&mut (*this).torrents_, dir, n_wanted).iter().map(|&t| (*t).id()).collect::<Vec<_>>() };
+            // [deviation: session.623] a shared place borrow of the torrents_ field instead of the non-const torrents() accessor
+            // SAFETY: as above; the `&tr_torrents` is a temporary shared place borrow of the field (RW-19b C6s, RW-19d) that ends
+            // when the candidate vector is built; each candidate is a live table pointer, read for its id only
+            let ids = unsafe { queue_helpers::get_next_queued_torrents(&(*this).torrents_, dir, n_wanted).iter().map(|&t| (*t).id()).collect::<Vec<_>>() };
             for id in ids {
 //|             tr_torrentStartNow(tor);
                 // SAFETY: as above; the table pointer is live (looked up on the session thread) and unreferenced; the start
@@ -4911,8 +4925,9 @@ impl tr_session {
         }
 //|
 //|     stats().save_if_dirty();
-        // SAFETY: as above
-        unsafe { (*this).stats().save_if_dirty() };
+        // [deviation: session.623] the session_stats_ field by place instead of the non-const stats() accessor (RW-19d)
+        // SAFETY: as above; only the session_stats_ field is borrowed (`&mut`, for its dirty flag)
+        unsafe { (*this).session_stats_.save_if_dirty() };
 //|     torrent_queue().to_file();
         // SAFETY: as above
         unsafe { (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_)) };
@@ -5630,10 +5645,15 @@ pub unsafe fn tr_sessionSetIncompleteDirEnabled(session: *mut tr_session, enable
     TR_ASSERT!(!session.is_null());
 //|
 //|     session->useIncompleteDir(enabled);
-    #[cfg(test)]
-    rw19d_hook("incomplete_dir", session);
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    unsafe { (*session).useIncompleteDir__2(enabled) };
+    // SAFETY: session is the live session passed by the caller (as upstream); the session lock is taken before the `&mut` is formed
+    // (RW-19d), so no other thread uses the session while it lives; useIncompleteDir__2 re-enters the recursive lock (session.605)
+    unsafe {
+        // [deviation: session.605] RW-19d: the lock useIncompleteDir__2 takes is taken here first, before the `&mut tr_session`
+        let _lock = tr_session::unique_lock(session);
+        #[cfg(test)]
+        rw19d_hook("incomplete_dir", session);
+        (*session).useIncompleteDir__2(enabled)
+    };
 //| }
 }
 // RW-19d H1 (test only, tests/rw19d_regress.rs): called just before tr_sessionSetIncompleteDirEnabled and tr_blocklistSetEnabled
@@ -5930,7 +5950,8 @@ impl tr_session__AltSpeedMediator {
         let session_p = SessionPtr::new(session);
         let in_session_thread = move || {
             let session = session_p.get();
-            // SAFETY: session is live while the session thread runs this task (as upstream)
+            // SAFETY: session is live while the session thread runs this task (as upstream); shared borrows only, update_bandwidth
+            // takes `&self` (RW-19d)
             unsafe {
 //|         session->update_bandwidth(TR_UP);
 //|         session->update_bandwidth(TR_DOWN);
@@ -6553,13 +6574,15 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
     unsafe { (*this).announcer_udp_ = None };
 
-    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
-    unsafe { (*this).stats().save() };
+    // [deviation: session.623] the const overload stats() const instead of the non-const accessor (RW-19d)
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); a shared temporary (save is `&self`)
+    unsafe { (*this).stats__2().save() };
     // peer_mgr_ reset: the Drop of tr_session__peer_mgr_unique_ptr frees the old manager
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
     unsafe { (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: std::ptr::null_mut() } };
-    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
-    unsafe { (*this).openFiles().close_all() };
+    // [deviation: session.623] the open_files_ field by place instead of the non-const openFiles() accessor (RW-19d)
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); only the open_files_ field is borrowed
+    unsafe { (*this).open_files_.close_all() };
     // SAFETY: `this` is the live session (`# Safety` contract of closeImplPart2); tr_utp_close requires a live session, which holds here (as upstream)
     unsafe { tr_utp_close(this) };
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
@@ -6836,11 +6859,12 @@ pub unsafe fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_cto
 /// use libtransmission::torrent::tr_torrent;
 /// let p: *mut tr_session = std::ptr::null_mut();
 /// // SAFETY: doctest only, never run
-/// let _v: Vec<*mut tr_torrent> = tr_sessionGetAllTorrents(unsafe { &mut *p });
+/// let _v: Vec<*mut tr_torrent> = tr_sessionGetAllTorrents(unsafe { &*p });
 /// ```
-pub fn tr_sessionGetAllTorrents(session: &mut tr_session) -> Vec<*mut tr_torrent> {
+// [deviation: session.624] RW-19d: `&tr_session`; the body only reads the table
+pub fn tr_sessionGetAllTorrents(session: &tr_session) -> Vec<*mut tr_torrent> {
     // [deviation: session.356] BUG-55a: returns the torrents as a Vec instead of filling a `tr_torrent**` buffer (the buflen/size_t return form is gone; no caller used it)
-    session.torrents().get_all()
+    session.torrents__2().get_all()
 }
 //| // ---
 //|
@@ -7153,9 +7177,15 @@ pub unsafe fn tr_sessionSetDefaultTrackers(session: *mut tr_session, trackers: *
 //| tr_bandwidth& tr_session::getBandwidthGroup(std::string_view name)
 //| {
 impl tr_session {
-    pub fn getBandwidthGroup(&mut self, name: &[u8]) -> &mut tr_bandwidth {
+    // [deviation: session.625] RW-19d: a raw receiver (D-19050 form B); the body borrows only bandwidth_groups_ and top_bandwidth_ by
+    // field place, because the function is reached on the daemon thread (tr_torrent::init) while the session thread uses the session
+    // SAFETY: `this` is the live session and the caller holds the session lock (tr_torrent::init, the RPC handlers) or is the only user
+    // of the session (bandwidthGroupRead during init); the returned group lives as long as the session and is not removed while used.
+    pub unsafe fn getBandwidthGroup<'a>(this: *mut tr_session, name: &[u8]) -> &'a mut tr_bandwidth {
 //|     auto& groups = this->bandwidth_groups_;
-        // [deviation: session.405] no `groups` alias is bound: `self.bandwidth_groups_` is used directly so the borrow ends before the push below.
+        // [deviation: session.405] the `groups` alias is bound by field place; top_bandwidth_ is borrowed shared next to it.
+        // SAFETY: `this` is live (function note); two disjoint field places, bandwidth_groups_ exclusive and top_bandwidth_ shared.
+        let (groups, top_bandwidth) = unsafe { (&mut (*this).bandwidth_groups_, &(*this).top_bandwidth_) };
 //|
 //|     for (auto const& [group_name, group] : groups)
 //|     {
@@ -7165,15 +7195,15 @@ impl tr_session {
 //|         }
 //|     }
         // [deviation: session.405] index search, then return; the Option<Box> is unwrapped (always Some for stored groups).
-        if let Some(i) = self.bandwidth_groups_.iter().position(|(group_name, _)| group_name.sv() == name) {
-            return self.bandwidth_groups_[i].1.as_deref_mut().unwrap();
+        if let Some(i) = groups.iter().position(|(group_name, _)| group_name.sv() == name) {
+            return groups[i].1.as_deref_mut().unwrap();
         }
 //|
 //|     auto& [group_name, group] = groups.emplace_back(name, std::make_unique<tr_bandwidth>(&top_bandwidth_, true));
-        let group = tr_bandwidth::new_shared(Some(&self.top_bandwidth_), true);
-        self.bandwidth_groups_.push((tr_interned_string::new__3(name), Some(group)));
+        let group = tr_bandwidth::new_shared(Some(top_bandwidth), true);
+        groups.push((tr_interned_string::new__3(name), Some(group)));
 //|     return *group;
-        self.bandwidth_groups_.last_mut().unwrap().1.as_deref_mut().unwrap()
+        groups.last_mut().unwrap().1.as_deref_mut().unwrap()
 //| }
     }
 }
@@ -7272,9 +7302,13 @@ pub unsafe fn tr_blocklistSetEnabled(session: *mut tr_session, enabled: bool) {
 //|
 //|     session->set_blocklist_enabled(enabled);
     // [deviation: session.609] quiet part, then the emit with only `&Blocklists` live (observers read the session).
-    // SAFETY: session is live (asserted above, as upstream); the quiet call's `&mut tr_session` ends with its
-    // statement, and the emit borrows only the blocklists_ field (shared) across the observers' re-entry
+    // SAFETY: session is live (asserted above, as upstream); the session lock is held over both calls (RW-19d), so no other thread
+    // uses the session while the quiet call's `&mut tr_session` lives (it ends with its statement), and the emit borrows only the
+    // blocklists_ field (shared) across the observers' re-entry, which re-enters the recursive lock
     unsafe {
+        // [deviation: session.609] RW-19d: the session lock first, over the quiet call and the emit, as the RPC row and setSettings hold
+        // it for the same sequence; upstream takes no lock here
+        let _lock = tr_session::unique_lock(session);
         #[cfg(test)]
         rw19d_hook("blocklist", session);
         (*session).set_blocklist_enabled_quiet(enabled);
@@ -7781,10 +7815,12 @@ pub fn tr_sessionGetAntiBruteForceEnabled(session: &tr_session) -> bool {
 //| }
 //|
 impl tr_session {
+// [deviation: session.624] RW-19d: `&self`; the body only reads verifier_
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller holds the session thread, as upstream requires (BUG-55a, SESSION-B2).
+/// The session is live (shared borrow); `tor` points at a live torrent of this session; the caller is on the session thread, as
+/// upstream requires (BUG-55a, SESSION-B2, RW-19d).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
-pub unsafe fn verify_remove(&mut self, tor: *const tr_torrent) {
+pub unsafe fn verify_remove(&self, tor: *const tr_torrent) {
     if let Some(verifier) = self.verifier_.as_deref() {
         // SAFETY: tor is a live torrent of this session (as upstream)
         verifier.remove(unsafe { (*tor).info_hash() });

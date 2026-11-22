@@ -1681,7 +1681,8 @@ fn groupSet(session: &mut tr_session, args_in: &tr_variant__Map) -> RpcResult {
     if name.is_empty() {
         return Err(RpcError::new(Error::INVALID_PARAMS, b"No group name given".to_vec()));
     }
-    let group = session.getBandwidthGroup(name);
+    // SAFETY: the RPC session under the lock (tr_rpc_request_exec); getBandwidthGroup borrows only its two fields (RW-19d)
+    let group = unsafe { tr_session::getBandwidthGroup(session, name) };
     let mut limits = group.get_limits();
     if let Some(val) = args_in.value_if::<bool>(TR_KEY_speed_limit_down_enabled) {
         limits.down_limited = val;

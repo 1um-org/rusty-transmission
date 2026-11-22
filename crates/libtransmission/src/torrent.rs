@@ -6990,8 +6990,9 @@ impl tr_torrent {
 //|         this->bandwidth_group_ = group_name;
             self.bandwidth_group_ = tr_interned_string::new__3(group_name);
 //|         this->bandwidth().set_parent(&this->session->getBandwidthGroup(group_name));
-            // SAFETY: session is live for the torrent's lifetime (upstream contract).
-            let group = unsafe { (*session).getBandwidthGroup(group_name) };
+            // SAFETY: session is live for the torrent's lifetime (upstream contract) and `lock` above is held; getBandwidthGroup borrows
+            // only its two fields (RW-19d)
+            let group = unsafe { tr_session::getBandwidthGroup(session, group_name) };
             self.bandwidth__2().set_parent_shared(Some(&*group));
 //|     }
         }
