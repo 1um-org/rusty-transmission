@@ -44,15 +44,13 @@ ATTRS = """\
 )]
 #![allow(unreachable_code, unreachable_patterns, irrefutable_let_patterns)]
 #![allow(
-    static_mut_refs,
     private_interfaces,
     private_bounds,
     mismatched_lifetime_syntaxes
 )]
 #![allow(clippy::all, clippy::pedantic, clippy::nursery)]
-#![allow(unsafe_op_in_unsafe_fn)]
+#![warn(unsafe_op_in_unsafe_fn)]
 #![allow(non_local_definitions)]
-#![allow(unused_must_use)]
 #![recursion_limit = "1024"]
 """
 

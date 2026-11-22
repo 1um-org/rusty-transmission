@@ -1,0 +1,20 @@
+RS-01 pass 2, worker 106-L4 proofs (base 15212a09)
+
+1. tokdiff daemon.rs (old = git show 15212a09:crates/daemon/src/daemon.rs):
+PASS added_unsafe_blocks=1 tokens_old=10782 new=10785
+   daemon.rs unsafe/SAFETY before 19/19, after 20/20; scripts/count-unsafe.sh rc 0 both (TOTAL 2142/2202 -> 2143/2203)
+
+2. clippy fixes (a3262d3e):
+   daemon.rs:333 from_parts(&[&dirname, b"/", &basename]) -> from_parts(&[dirname, b"/", basename]) (dirname, basename already &[u8]; auto-deref made the extra & a no-op)
+   daemon.rs:477-478 tr_variant__Vector::new(); reserve(2) -> tr_variant__Vector::with_capacity(2) (Vec alias; same capacity)
+   no //| original line was above any of these lines
+
+3. deprecated_cfg_attr (3fa341ae): #[cfg_attr(rustfmt, rustfmt::skip)] -> #[rustfmt::skip], utils 4, daemon 2. No macro_export in utils/daemon src (grep empty), so the macro-path caveat in gen_mods.py does not apply.
+
+4. gen_mods.py --check on the patched tree: rc 1 'out of date' for lib.rs and tests/mod.rs. Same on base: the committed lib.rs module list/order has drifted from the generator output (pre-existing, module order and ev_loop/rpc_conn/sys_net placement; not touched here).
+   Attribute header (lines 1-29, through first #[macro_use]) of the generator output and of the patched lib.rs: diff empty -> HEADER_SAME
+   tests/mod.rs not regenerated or changed.
+
+5. no tr-*-sys crate root touched; no cargo build run.
+
+diffstat of commit 4:
