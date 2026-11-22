@@ -427,6 +427,7 @@ pub mod rw10_webseed_golden;
 pub mod rw15a_regress;
 pub mod rw15b_regress;
 pub mod rw18_regress;
+pub mod rw19c_regress;
 pub mod rw20b_regress;
 pub mod rw20c_regress;
 pub mod rw22_regress;
