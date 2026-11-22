@@ -30,6 +30,7 @@ Unsafe now (`unsafe` tokens, code only): `tr_strbuf.rs` **0** (BUG-50a removed t
 | watchdir_inotify.rs:193 | 1 | no: `inotify_add_watch` FFI | 1 |
 | session.rs:4335 (W3) | 1 | no: `(*self.session_).configDir()` | 1 |
 | tests/blocklist_test.rs:93, :174, :233; tests/file_test.rs:100; tests/session_test.rs:753, :755 | 1 each | no: session raw deref | unchanged |
+| tests/file_test.rs:1689 (`cstr_to_sv(native_separators(buf.data() ..))`) | 1 | no: `data()` (kept) | unchanged (review SF-4) |
 
 Every other call site passes the raw pointer to a safe `fn(*const c_char)` (`tr_sys_file_open`, `tr_sys_path_copy`, `tr_ctorSetMetainfoFromFile`, `createSymlink`, ...) and carries no `unsafe` of its own.
 
@@ -47,8 +48,15 @@ impl<const N: usize> tr_strbuf<N> {
     pub fn sv(&self) -> &[u8]                              // &buf[..size()]
     pub fn c_str(&self) -> &CStr                           // CStr::from_bytes_until_nul(&buf).unwrap_or_default()
     pub fn data(&mut self) -> *mut u8                      // buf.as_mut_ptr(): in-place C writers (mkstemp template, native_separators)
-    pub fn at(&self, pos: usize) -> u8                     // buf[pos]: pos == size() reads the NUL, > size() panics (D-034)
-    pub fn at_mut(&mut self, pos: usize) -> &mut u8        // &mut buf[pos], same bound
+    // test-only, kept with today's signatures (COORD ruling MF-2), re-implemented over `buf`; bound pos <= size() (D-034):
+    pub fn at(&mut self, pos: usize) -> &mut u8            // &mut buf[pos]: pos == size() is the NUL slot
+    pub fn at__2(&self, pos: usize) -> u8                  // buf[pos]
+    pub fn operator_index(&mut self, pos: usize) -> &mut u8 / operator_index__2(&self, pos) -> u8   // same as at / at__2
+    pub fn begin(&mut self) / end(&mut self) / begin__2(&self) / end__2(&self) -> usize             // 0 and size()
+    pub fn starts_with(&self, &u8) / starts_with__2<R: AsRef<[u8]>>(&self, &R) / starts_with__3(&self, &CStr) -> bool
+    pub fn ends_with(&self, &u8) / ends_with__2<R: AsRef<[u8]>>(&self, &R) / ends_with__3(&self, &CStr) -> bool
+    pub fn new_move(other: &mut Self) -> Self              // std::mem::take(other)
+    pub fn operator_move_assign(&mut self, other: &mut Self) // *self = std::mem::take(other) (review MF-2 recommendation)
     pub fn clear(&mut self)                                // buf.clear(); buf.push(0)
     pub fn resize(&mut self, n: usize)                     // grow_to(n + 1); pop; resize(n, 0); push(0)
     pub fn append<A: AsRef<[u8]>>(&mut self, a: A)         // grow_to(size + len + 1); pop; extend; push(0)
@@ -64,13 +72,13 @@ pub type tr_urlbuf = tr_strbuf<2000>;  pub type tr_pathbuf = tr_strbuf<4096>;
 
 Move is `std::mem::take(&mut x)` at the call site (`Default` = `new()`, so the source is empty and terminated): this is the plan's `mem::replace(other, Self::new())` without a named wrapper.
 
-Removed: the `Char` generic and its two aliases; `#[repr(C)]`; `new__2`, `append__2/__3/__4`, `operator_assign`, `operator_add_assign`, `operator_move_assign`, `new_move`, `operator_string_view`, `operator_auto`, `operator_eq`, `operator_index`, `operator_index__2`, `at__2`, `begin`, `end`, `begin__2`, `end__2`, `data__2`, `push_back`, `starts_with*`, `ends_with*` (the slice methods through `Deref` replace them), traits `tr_strbuf__Arg`/`tr_strbuf__Args` and the tuple macro (which also closes the missing 7-tuple), the dead self-check in `Clone`, `ensure_sz` (the invariant is kept by each mutator).
+Removed: the `Char` generic and its two aliases; `#[repr(C)]`; `new__2`, `append__2/__3/__4`, `operator_assign`, `operator_add_assign`, `operator_string_view`, `operator_auto`, `operator_eq`, `data__2`, `push_back`, traits `tr_strbuf__Arg`/`tr_strbuf__Args` and the tuple macro (which also closes the missing 7-tuple), the dead self-check in `Clone`, `ensure_sz` (the invariant is kept by each mutator).
 
 **How `c_str() -> &CStr` is sound, and with which unsafe: none.** The plan text says "NUL always in spare capacity". That form needs one `unsafe { slice::from_raw_parts(buf.as_ptr(), len + 1) }` in `c_str()` plus a fragile invariant (every path that touches the Vec must re-write the spare byte; a miss is UB, and `phase6_moved_from_nul_slot_no_panic` shows such a miss happened once, UB-tr_strbuf-001). This design stores the NUL inside the Vec instead, so `c_str()` is `CStr::from_bytes_until_nul(&self.buf)` over initialised, owned bytes: safe std code, no `unsafe` anywhere in the module, and a broken invariant is a logic error, never UB. `from_bytes_until_nul` stops at the first NUL, which is exactly what a C callee saw through today's raw pointer (interior NULs, e.g. `utils.rs:1669` getenv key, `resize` growth). The `unwrap_or_default()` (empty `&CStr`) is reached only if a caller overwrote the terminator through `at_mut(size())` (§3, B1); no assert, no unwrap. Pointer provenance: `c_str().as_ptr()` derives from `&self.buf` (content + NUL) and `data()` from `Vec::as_mut_ptr` (whole allocation), so a C callee may read the terminator; `Deref` (`&buf[..size]`) must not be used to hand a pointer to C (`as_ptr()` of the slice does not cover the NUL; documented on `Deref`).
 
 **Unsafe delta (scripts/count-unsafe.sh):** `tr_strbuf.rs` 0 -> 0; production call sites 0 (the three FFI/raw-session lines above keep their `unsafe`); tests -3 (strbuf_test.rs:263, :388, :396). Golden adapter (§4): +1 in commit C1 (to read the old raw `c_str()`), -1 in C2. **Net: production 0, tests -3, total -3.** Nothing is moved into a helper or macro (D-685): the module gains no `unsafe`, and no call site's `unsafe` is replaced by a call to a new unsafe helper. Raw-pointer proxy (D-608): the 89 raw-pointer conversions (78 `operator_auto()`, 11 `c_str() as *const c_char`/`.cast()`) become `.c_str().as_ptr()` (no cast); raw-pointer methods of the type 4 -> 1 (`data()`).
 
-Plan items not built, with reason (KISS, no user): `From<&[u8]>` (`from_parts(&[x])` covers the single-argument constructor; one constructor, not two), `Extend<u8>` and `fmt::Write` (no call site needs them: byte sinks use `append([b])`, `bformat!` output goes through `append`), `append_all!` macro (every argument converts to `&[u8]` by deref/unsize coercion inside `&[..]`, so a plain `fn append_all(&[&[u8]])` does the job without a macro). Kept beyond the plan: `size`, `empty`, `at`/`at_mut`, `data` (upstream names used across the tree and by the NUL-slot tests; keeping them leaves their callers untouched and keeps no emulation layer).
+Plan items not built, with reason (KISS, no user): `From<&[u8]>` (`from_parts(&[x])` covers the single-argument constructor; one constructor, not two), `Extend<u8>` and `fmt::Write` (no call site needs them: byte sinks use `append([b])`, `bformat!` output goes through `append`), `append_all!` macro (every argument converts to `&[u8]` by deref/unsize coercion inside `&[..]`, so a plain `fn append_all(&[&[u8]])` does the job without a macro). Kept beyond the plan: `size`, `empty`, `data` (upstream names used across the tree; keeping them leaves their callers untouched), and the test-only methods listed in the sketch above (COORD ruling MF-2: test-only functions stay, with today's signatures, so the existing strbuf_test lines and their DEV anchors stay; their removal is a later DC unit). The inherent `starts_with(&u8)`/`ends_with(&u8)` shadow `[u8]::starts_with/ends_with` reached through `Deref`: a future `buf.starts_with(b"x")` does not compile (call `buf.sv().starts_with(..)`); a compile error, not a silent change (stated on the `Deref` impl).
 
 Module form: the rewritten module keeps every `//|` line in its place (D-695 in this cell's context): the Rust under each upstream member is rewritten; a member without its own Rust gets `// [rewritten: RW-01] <where it went>`; LEDGER notes get `last-1to1:d88ae31f` (PLAN §4). Call-site files keep their `//|` lines; only the Rust line under them changes.
 
@@ -97,6 +105,7 @@ Excluded after inspection (same method name, other type, or kept API): torrent.r
 | `crates/libtransmission/src/open_files.rs` |  | 4 | cstr 2, ctor 2 | 447 454 498 504 |
 | `crates/libtransmission/src/platform.rs` |  | 2 | ctor 2 | 273 537 |
 | `crates/libtransmission/src/rpc_server.rs` |  | 2 | ctor 2 | 1526 1743 |
+| `crates/libtransmission/src/resume.rs` | W3 | 1 | sv 1 | 513 |
 | `crates/libtransmission/src/rpcimpl.rs` | W3 | 2 | ctor 2 | 1380 1624 |
 | `crates/libtransmission/src/session.rs` | W3 | 5 | ctor 5 | 3888 4026 4335U 4770 4792 |
 | `crates/libtransmission/src/session_id.rs` |  | 3 | append 1, cstr 2 | 175 198 347 |
@@ -107,7 +116,9 @@ Excluded after inspection (same method name, other type, or kept API): torrent.r
 | `crates/libtransmission/src/tests/announce_list_test.rs` |  | 1 | ctor 1 | 680 |
 | `crates/libtransmission/src/tests/blocklist_test.rs` |  | 4 | ctor 4 | 93U 174U 233U 249 |
 | `crates/libtransmission/src/tests/bug36_regress.rs` |  | 1 | ctor 1 | 178 |
+| `crates/libtransmission/src/tests/a44_ub_regress.rs` |  | 2 | sv 2 | 63 68 |
 | `crates/libtransmission/src/tests/copy_test.rs` |  | 3 | cstr 1, ctor 2 | 50 63 69 |
+| `crates/libtransmission/src/tests/crypto_test.rs` |  | 5 | sv 5 | 212 218 224 334 379 |
 | `crates/libtransmission/src/tests/dht_test.rs` |  | 2 | ctor 2 | 1163 1342 |
 | `crates/libtransmission/src/tests/file_test.rs` |  | 77 | assign 4, cstr 43, ctor 30 | 100U 403 405 471 528 571 582 624 626 660 684 774 776 778 857 860 864 880 895 918 944 958 962 977 1016 1023 1032 1057 1085 1122 1124 1131 1147 1392 1411 1413 1415 1502 1506 1543 1590 1592 1594 1686 1703 1705 1713 1726 1736 1746 1760 1766 1774 1794 1805 1815 1821 1829 1852 1890 1892 1953 1974 2006 2008 2055 2108 2110 2122 2166 2168 2196 2200 2208 2224 2226 2275 |
 | `crates/libtransmission/src/tests/makemeta_test.rs` |  | 1 | ctor 1 | 95 |
@@ -118,7 +129,7 @@ Excluded after inspection (same method name, other type, or kept API): torrent.r
 | `crates/libtransmission/src/tests/rename_test.rs` |  | 9 | assign 5, ctor 4 | 99 111 116 121 126 345 363 390 888 |
 | `crates/libtransmission/src/tests/resume_test.rs` |  | 1 | ctor 1 | 382 |
 | `crates/libtransmission/src/tests/session_test.rs` |  | 2 | cstr+ctor 2 | 753U 755U |
-| `crates/libtransmission/src/tests/strbuf_test.rs` |  | 79 | acc 51, append 4, assign 1, cstr 2, ctor 14, ctor+move 3, move 3, type 1 | 38 43 58 72 81 95 128 133 138 151 153 157 180 182 193 195 212 214 216 218 229 231 233 235 253 272 274 276 278 280 282 284 286 289 291 293 295 297 299 301 303 305 313 315 317 319 321 323 325 327 330 332 334 336 338 340 342 344 346 354 356 357 358 359 361 362 363 370 371 374 375 376 377 383 384 388U 390 392 396U |
+| `crates/libtransmission/src/tests/strbuf_test.rs` |  | 79 counted (MF-2: real edit 30 lines, §4.3, plus the golden adapter) | append 4, assign 1, cstr 3, ctor 14, ctor+move 3, type 1, anchor 1, comment 3 | 38 43 58 72 81 95 128 133 138 151 153 157 180 193 212 229 253 261 263U 272 313 351 352 354 367 368 370 383 388U 390 396U |
 | `crates/libtransmission/src/tests/test_fixtures.rs` |  | 10 | cstr 1, cstr+ctor 1, ctor 7, sv 1 | 446 570 670 682 688 854 857 864 945 947 |
 | `crates/libtransmission/src/tests/torrent_files_test.rs` |  | 11 | ctor 10, sv 1 | 157 167 169 196 236 246 248 267 271 364 367 |
 | `crates/libtransmission/src/tests/torrent_magnet_test.rs` |  | 2 | ctor 2 | 207 224 |
@@ -141,18 +152,20 @@ Excluded after inspection (same method name, other type, or kept API): torrent.r
 
 Records (not code, same unit): `DEVIATIONS.md`, `UPSTREAM_BUGS.md` (UB-tr_strbuf-001/-002 notes), `LEDGER.csv` (tr-strbuf.h and strbuf-test.cc rows: `last-1to1:d88ae31f`), `DECISIONS.md`, `docs/audit/PLAN-units-rewrites.md` (RW-01 status line), `docs/audit/batches/B99/*`. Not touched: `tests/mod.rs` (the goldens go into strbuf_test.rs), `lib.rs`, Cargo files, tools/.
 
-**Totals: 56 code files (tr_strbuf.rs + 55 call-site files: 32 production, 23 test), 403 call-site lines. W3: 6 files, 32 lines** (torrent.rs 18, session.rs 5, tests/move_test.rs 5, rpcimpl.rs 2, inout.rs 1, webseed.rs 1). No W3 line is a multi-line statement; each W3 edit is one line. C97-owned files (rpc_server.rs, rpc_conn.rs, rpc_http.rs): rpc_server.rs:1526, :1743 (ctor) only; C97 is in the base, so no conflict. Stale comment lines left as they are (W3 rule): torrent.rs:6036 and :7996 cite `tr_strbuf.rs:627`; a CORRECTION row in DEVIATIONS.md points them to the new module.
+**Totals (MF-1 applied): 59 code files (tr_strbuf.rs + 58 call-site files: 33 production, 25 test), 411 call-site lines (the strbuf_test.rs row keeps its original count of 79; MF-2 shrinks its real edit to the §4.3 lines). W3: 7 files, 33 lines** (torrent.rs 18, session.rs 5, tests/move_test.rs 5, rpcimpl.rs 2, inout.rs 1, webseed.rs 1, resume.rs 1). Grep method (review MF-1): the type names `tr_strbuf`/`tr_pathbuf`/`tr_urlbuf`, the aliases `tr_sha1_string`/`tr_sha256_string`, the strbuf-returning functions (`info_hash_string()`, `info_hash2_string()`, `tr_sha1_to_string`, `tr_sha256_to_string`) and fields (`FoundFile::filename()` torrent_files.rs:249, `file_subpath` torrent_metainfo.rs:713, `tr_lock_file::filename_` lock_file.rs:123, `info_hash*_str_` magnet_metainfo.rs:153-154), then each removed method name; re-checked by the first `cargo check --workspace --all-targets`. No W3 line is a multi-line statement; each W3 edit is one line. C97-owned files (rpc_server.rs, rpc_conn.rs, rpc_http.rs): rpc_server.rs:1526, :1743 (ctor) only; C97 is in the base, so no conflict. Stale comment lines left as they are (W3 rule): torrent.rs:6036 and :7996 cite `tr_strbuf.rs:627`; a CORRECTION row in DEVIATIONS.md points them to the new module.
 
 ## 3. Behaviour differences
 
 | # | Difference (vs today; vs upstream) | Row |
 |---|---|---|
-| B1 | `c_str()` after the terminator was overwritten through `at_mut(size())` returns `""`. Today: a raw pointer to unterminated bytes, the reader runs past the buffer; upstream: same (unchecked fmt buffer, UB-tr_strbuf-002 family). Reachable only by writing a non-zero byte at `size()`; no call site does (grep: `at(`/`operator_index(` on a strbuf only in strbuf_test, and only reads at `size()`). | new **DEV tr_strbuf.023** (p6-fix): NUL stored inside the Vec, `c_str()` is `CStr::from_bytes_until_nul` with an empty fallback; plus a line under UB-tr_strbuf-002 |
-| B2 | API shape only: variadic/overloaded `append`, `assign`, constructor, `operator=`, `operator+=`, `push_back` become `from_parts`/`append`/`append_all`/`assign` over `&[&[u8]]`; `operator auto()` and `operator std::string_view()` become explicit `c_str().as_ptr()` and `sv()`; `operator==` becomes `sv() ==`; `begin()/end()/starts_with/ends_with` come from `Deref<[u8]>`; the `Char` parameter is gone (`tr_strbuf<char, N>` is the only upstream instantiation). No runtime change. | new **DEV tr_strbuf.024** (compile); WITHDRAWN .001-.004 (begin/end), .007/.008 (operator[]), .011 (`data() const`), .020 (`operator=`/`+=`); CORRECTION .005/.006 (now `at`/`at_mut`), .010, .012-.015, .017 (ensure_sz -> invariant), .021/.022 (move = `mem::take`, same observable state); strbuf_test.001/.002 (`&CStr` parts -> `.to_bytes()`), WITHDRAWN strbuf_test.003 (no raw `c_str`) |
+| B1 | `c_str()` after the terminator was overwritten through `at(size())`/`operator_index(size())` or a raw write through `data()` returns `""` (today's `data()` writers, native_separators and the mkstemp templates, never write the NUL slot). Today: a raw pointer to unterminated bytes, the reader runs past the buffer; upstream: same (unchecked fmt buffer, UB-tr_strbuf-002 family). Reachable only by writing a non-zero byte at `size()`; no call site does (grep: `at(`/`operator_index(` on a strbuf only in strbuf_test, and only reads at `size()`). | new **DEV tr_strbuf.023** (p6-fix): NUL stored inside the Vec, `c_str()` is `CStr::from_bytes_until_nul` with an empty fallback; plus a line under UB-tr_strbuf-002 |
+| B2 | API shape only: variadic/overloaded `append`, `assign`, constructor, `operator=`, `operator+=`, `push_back` become `from_parts`/`append`/`append_all`/`assign` over `&[&[u8]]`; `operator auto()` and `operator std::string_view()` become explicit `c_str().as_ptr()` and `sv()`; `operator==` becomes `sv() ==`; `begin()/end()/starts_with/ends_with` come from `Deref<[u8]>`; the `Char` parameter is gone (`tr_strbuf<char, N>` is the only upstream instantiation). No runtime change. | new **DEV tr_strbuf.024** (compile); WITHDRAWN .011 (`data() const`), .020 (`operator=`/`+=`); CORRECTION .001-.008 (kept test-only methods, now over the NUL-in-Vec buffer; MF-2), .010, .012-.015, .017 (ensure_sz -> invariant), .021/.022 (move = `mem::take`, same observable state); strbuf_test.001/.002 (`&CStr` parts -> `.to_bytes()`), WITHDRAWN strbuf_test.003 (no raw `c_str`) |
 | - | Moved-from object: empty, `c_str() == ""`, `at(0) == 0` (today: same, via `ensure_sz` on the source, BUG-50a). | none |
 | - | Interior NUL: `c_str()` ends at the first NUL; today the C view of the raw pointer ends there too. | none |
 | - | Inline-capacity emulation: the heap switch happens when `size() + 1 > N`, as today and as upstream's `reserve(n + 1)` (pinned by `heap` and G4). `Clone` keeps today's path (`from_parts(&[self])`). | none |
-| - | `Debug` output shows field `buf` with the trailing 0 (was `buffer_` without it); only seen in failed test messages. | none |
+| - | `Debug` output shows field `buf` with the trailing 0 (was `buffer_` without it); only seen in failed test messages; also in the derived `Debug` of `tr_magnet_metainfo` (magnet_metainfo.rs:147), `tr_torrent_files__FoundFile` (torrent_files.rs:288), `tr_lock_file` (lock_file.rs:121), none printed with `{:?}` by a test (grep). | none |
+| - | `c_str()` cost O(1) -> O(n) `memchr` (n <= 4096) per call; negligible next to the syscall at the callers (open_files.rs:447-504, URL builders). | none |
+| - | `clone_from` no longer reuses the destination buffer (derived default); no `.clone_from(` in `crates/`. | none |
 
 **Behaviour differences: 1 (B1), with 1 new p6-fix row; plus 1 compile-only row (B2).**
 
@@ -169,7 +182,9 @@ The goldens go into `crates/libtransmission/src/tests/strbuf_test.rs`, after the
 | `byte(b, c)` | `append(&c)` | `append([c])` |
 | `asg2(b, p, q)` | `assign((&p, &q))` | `assign(&[p, q])` |
 | `cz(b) -> Vec<u8>` (bytes up to and incl. the first NUL, as C reads them) | `unsafe { CStr::from_ptr(b.c_str().cast()) }.to_bytes_with_nul().to_vec()` (1 unsafe, `// SAFETY:` above) | `b.c_str().to_bytes_with_nul().to_vec()` |
-| `nul_at(b, i) -> u8` | `b.at__2(i)` | `b.at(i)` |
+| `nul_at(b, i) -> u8` | `b.at__2(i)` | `b.at__2(i)` (kept, MF-2) |
+| `mk_sb(other, tail) -> Sb<N>` / `app_sb(b, other)` (G6b) | `Sb::new__2((other, &tail))` / `b.append__2(other)` | `Sb::from_parts(&[other, tail])` / `b.append(other)` |
+| `len(b) -> usize` (G9) | `b.sv().len()` | `b.len()` (through `Deref`) |
 | `take(b) -> Sb<N>` / `mv(dst, src)` | `Sb::new_move(b)` / `dst.operator_move_assign(src)` | `std::mem::take(b)` / `*dst = std::mem::take(src)` |
 | `ptr(b) -> *const u8` | `b.data()` | `b.data()` |
 
@@ -185,11 +200,14 @@ The goldens go into `crates/libtransmission/src/tests/strbuf_test.rs`, after the
 | G6 `rw01_ctor_and_append_all_order` | `mk3("/dir","/","name")`, then `app_all(".part","")`: sv `"/dir/name.part"`; a 5000-byte part into `tr_pathbuf` (> N): bytes and `cz` exact; `mk3("","","")` is empty with cz `"\0"` |
 | G7 `rw01_interior_nul_cstr_is_prefix` | `mk3("ab","\0","cd")`: size 5, sv `"ab\0cd"`, `cz == "ab\0"` |
 | G8 `rw01_clone_eq_display` | clone: equal `sv` and `cz`; appending to the original leaves the clone unchanged; `==` true for equal content, false after the append; `format!("{}", b) == "a/b"` |
+| G6b `rw01_strbuf_part_and_append_strbuf` (review SF-1) | a strbuf as a part (`mk_sb(&other, b".added")`, daemon.rs:360 pattern) and `app_sb(b, &other)`: bytes exact, `cz == sv ++ [0]`; the `Deref`/`AsRef` coercion path that the new `Clone` also uses |
+| G9 `rw01_hascstr_matches_sv` (review SF-1) | `shim::HasCStr::c_str(&b).to_bytes() == b.sv()`, `AsRef::<[u8]>::as_ref(&b) == b.sv()`, `len(b) == b.size()` for empty, short, interior-NUL and > N content |
+| `rw01_overwritten_terminator_cstr_empty` (review SF-1; new code only, added in C2: on the old code it reads past the buffer) | `*b.at(b.size()) = b'x'`: `c_str() == c""`, `sv()` unchanged; pins B1 / DEV tr_strbuf.023 |
 
-Existing tests: every `StrbufTest`/`StrBuf` test stays with its name and its assertions (`append`, `assign`, `cStr`, `clear`, `constructorDefault`, `constructorAssign`, `heap`, `indexOperator`, `iterators`, `move`, `startsWith`, `endsWith`, `phase6_nul_slot_at_size`, `phase6_moved_from_nul_slot_no_panic`, `movedFromStaysNulTerminated`); their changed lines are call-shape adaptations only (GT), listed in §4.3. Also unchanged in content and expected to pass: `shim::iter` `copy_into_tr_strbuf_grows_past_inline_capacity`, the web_utils/webseed UNS-03 seams, announcer_http `scrape_url_new_table`, and all file/remove/rename/move/open_files tests (GL per schedule).
+Existing tests: every `StrbufTest`/`StrBuf` test stays with its name and its assertions (`append`, `assign`, `cStr`, `clear`, `constructorDefault`, `constructorAssign`, `heap`, `indexOperator`, `iterators`, `move`, `startsWith`, `endsWith`, `phase6_nul_slot_at_size`, `phase6_moved_from_nul_slot_no_panic`, `movedFromStaysNulTerminated`); their changed lines are call-shape adaptations of removed non-test-only APIs only (GT), listed in §4.3. The lines that call the kept test-only methods stay byte-identical (MF-2). Also unchanged in content and expected to pass: `shim::iter` `copy_into_tr_strbuf_grows_past_inline_capacity`, the web_utils/webseed UNS-03 seams, announcer_http `scrape_url_new_table`, and all file/remove/rename/move/open_files tests (GL per schedule).
 
-### 4.3 strbuf_test.rs existing-line adaptations (C2; each line listed with reason in the unit record)
-`append__2(&&V[..])` -> `append(&V[..])` (38, 43, 153, 157); `operator_assign(&V)` -> `assign(&[V])` (58); `new__2((x,))` -> `from_parts(&[x])` and `c"..."` parts -> `.to_bytes()` (72, 95, 128, 180, 193, 212, 229, 253, 272, 313, 354, 370, 383, 390); `operator_move_assign(&mut X)` -> `buf = X` / `b = std::mem::take(&mut a)` (81, 133, 138, 392); `new_move(&mut src)` -> `std::mem::take(&mut src)` (371, 384); `tr_strbuf::<u8, 10>` -> `tr_strbuf::<10>` (151); `*buf.at(i)` (mutable) -> `*buf.at_mut(i)`, `at__2`/`operator_index__2` -> `at`, `operator_index` -> `at_mut` (182, 195, 218, 235, 356-359, 374-377); `begin()/end()` index pair -> `buf.iter()` first element and `buf.iter().len()` (214, 216, 218, 231, 233, 235); `starts_with(&b'c')` -> `starts_with(b"c")`, `starts_with__2(&sv!(x))` -> `starts_with(sv!(x))`, `starts_with__3(c"x")` -> `starts_with(c"x".to_bytes())`, same for `ends_with` (274-305, 315-346, 361-363); `cstr_to_sv(path.c_str() ..)` -> `path.c_str().to_bytes()` (263, -1 unsafe); `unsafe { *x.c_str() }` -> `x.c_str().to_bytes_with_nul()[0]` (388, 396, -2 unsafe). The `heap` test's `data()` lines (155, 159) stay.
+### 4.3 strbuf_test.rs existing-line adaptations (C2; each line listed with reason in the unit record; shrunk by MF-2)
+Only removed non-test-only APIs change: `append__2(&&V[..])` -> `append(&V[..])` (38, 43, 153, 157); `operator_assign(&V)` -> `assign(&[V])` (58); `new__2((x,))` -> `from_parts(&[x])` and `c"..."` parts -> `.to_bytes()` (72, 81, 95, 128, 133, 138, 180, 193, 212, 229, 253, 272, 313, 354, 370, 383, 390; on 81, 133, 138 only the `new__2` argument changes, `operator_move_assign` is kept); `tr_strbuf::<u8, 10>` -> `tr_strbuf::<10>` (151); `cstr_to_sv(path.c_str() ..)` -> `path.c_str().to_bytes()` (263, -1 unsafe) and its `[deviation: strbuf_test.003]` anchor (261, row WITHDRAWN); `unsafe { *x.c_str() }` -> `x.c_str().to_bytes_with_nul()[0]` (388, 396, -2 unsafe; their `// SAFETY:` comments 387, 395 go with them). Comment lines 351-352 and 367-368 ("spare capacity", "empty Vec with no capacity") become false: rewritten to the NUL-in-Vec wording (review SF-3; listed as changed lines). Unchanged (MF-2): 182, 195, 214-237, 274-346, 356-363, 371, 374-377, 384, 392, and the `heap` test's `data()` lines (155, 159).
 
 ### 4.4 Mutations of the NEW code (each must make at least one named test fail; run in the Linux container, plain build, not ASan: G4's M11 kill depends on glibc realloc growing an 8-byte block in place, which ASan never does)
 
@@ -209,9 +227,12 @@ Existing tests: every `StrbufTest`/`StrBuf` test stays with its name and its ass
 | M12 | `grow_to` takes the heap branch on every growth | G4 (pointer changes before size 8) |
 | M13 | `from_parts`/`append_all` iterate parts in reverse or skip the first | G6, `constructorAssign` |
 | M14 | `assign` does not clear first | G2 (`asg2`), `assign` |
-| M15 | `at`/`at_mut` bound `pos < size()` (NUL slot unreachable) | `phase6_nul_slot_at_size` |
+| M15 | kept accessors `at`/`at__2`/`operator_index`/`operator_index__2` bound `pos < size()` (NUL slot unreachable) | `phase6_nul_slot_at_size` |
 | M16 | `Clone` as `Self { buf: self.sv().to_vec() }` (no NUL) | G8 (`cz` of the clone) |
 | M17 | `Display` over `buf` (prints the NUL) | G8 |
+| M18 | `Deref` over `&buf` (NUL included) | G6b, G8 |
+| M19 | `AsRef` over `&buf` (NUL included) | G9, G6b |
+| M20 | `c_str` as `from_bytes_until_nul(..).unwrap()` (panics on an overwritten terminator) | `rw01_overwritten_terminator_cstr_empty` |
 
 Mutation runs: one mutant at a time in a scratch copy, `cargo test -p libtransmission --lib strbuf` (plus `file_test` for M5), revert; results table in the unit record.
 
@@ -223,8 +244,8 @@ Commits on `B99-RW01` (base d88ae31f), no co-author line:
 |---|---|---|---|
 | C1 | RW-01 golden: G1-G8 + adapter on the old API (+1 test unsafe) | tests/strbuf_test.rs (append only) | yes; goldens pass on old code (log `ci-logs/gr-B99-RW01-before.log`) |
 | C2 | RW-01 core: tr_strbuf.rs rewrite; strbuf_test.rs adapter swap + §4.3 lines (-4 test unsafe); type spellings in shim/iter.rs, shim/fmt.rs, shim/strings.rs, crypto_utils.rs, web_utils.rs; records (DEVIATIONS .023/.024 + WITHDRAWN/CORRECTION rows, UPSTREAM_BUGS notes, LEDGER `last-1to1:d88ae31f`, PLAN status, DECISIONS line) | tr_strbuf.rs, tests/strbuf_test.rs, shim/{iter,fmt,strings}.rs, crypto_utils.rs, web_utils.rs, records | no (callers still on the old API) |
-| C3 | RW-01 call sites, non-W3 | the other 43 non-W3 call-site files of §2 | no (W3 callers still old) |
-| C4 | RW-01 call sites, W3: one line each, 32 lines | torrent.rs, session.rs, webseed.rs, inout.rs, rpcimpl.rs, tests/move_test.rs | yes: first building head; unit tests + mutation runs + gates run here |
+| C3 | RW-01 call sites, non-W3 | the other non-W3 call-site files of §2 (45 after MF-1) | no (W3 callers still old) |
+| C4 | RW-01 call sites, W3: one line each, 33 lines | torrent.rs, session.rs, webseed.rs, inout.rs, rpcimpl.rs, resume.rs, tests/move_test.rs | yes: first building head; unit tests + mutation runs + gates run here |
 
 C2-C4 are one API change split only so that the rebase onto track A's wave-3 head touches W3 files in one small commit; if the COORD needs every commit to build, squash C2-C4 after the rebase (the rebase list does not change). C1 and C2 can be reviewed separately (goldens before code, D-697 style).
 
@@ -256,6 +277,7 @@ crates/libtransmission/src/session.rs | 4770 | ctor   | let filename = tr_pathbu
 crates/libtransmission/src/session.rs | 4792 | ctor   | let bad = tr_pathbuf::new__2((config_dir_sv, sv!("/settings.json.bad")));
 crates/libtransmission/src/webseed.rs | 618 | append | out.append__2(&base_url);
 crates/libtransmission/src/inout.rs | 260 | ctor   | let filename = tr_pathbuf::new__2((&base.sv(), &b'/', &tor.file_subpath(file_index).as_slice(), &suffix));
+crates/libtransmission/src/resume.rs | 513 | sv     | t.info_hash_string().operator_string_view()
 crates/libtransmission/src/rpcimpl.rs | 1380 | ctor   | let filename = tr_pathbuf::new__2((config_dir, &BlocklistTmpSuffix));
 crates/libtransmission/src/rpcimpl.rs | 1624 | ctor   | else if tr_sys_path_exists__2(&tr_pathbuf::new__2((&filename,)), None) {
 crates/libtransmission/src/tests/move_test.rs | 141 | assign | path.assign((cs(incomplete_dir), &b'/', cs(tr_torrentFile(torr(tor), 0).name), tr_torrent_files::PartialFileSuffix));
@@ -268,7 +290,7 @@ crates/libtransmission/src/tests/move_test.rs | 399 | ctor   | let expected = tr
 A new strbuf call line that track A's wave 3 adds in a W3 file breaks the C4 build after the rebase; it is fixed in a follow-up one-line commit on `B99-RW01` and added to the rebase list.
 
 ## 6. Gates (RW rules)
-G0 on the C4 head (rebased), GU (count-unsafe: total -3, production 0, tr_strbuf.rs 0 -> 0), GT (test names a superset: 15 existing strbuf tests + 8 goldens; only the §4.3 lines and the adapter block change, every one listed), GL per schedule-4, full `scripts/asan.sh test` (D-692), opus review of the unit before the gate.
+G0 on the C4 head (rebased), GU (count-unsafe: total -3, production 0, tr_strbuf.rs 0 -> 0), GT (test names a superset: 15 existing strbuf tests + 10 goldens + 1 new-code test; only the §4.3 lines and the adapter block change, every one listed), GL per schedule-4, full `scripts/asan.sh test` (D-692), opus review of the unit before the gate.
 
 ## 7. Open questions for the COORD
 1. Worker rule "test-only functions stay" vs removing the test-only emulation methods (`begin/end*`, `at__2`, `operator_index*`, `starts_with__2/3`, `ends_with__2/3`): this design removes them (slice methods through `Deref` replace them; the tests' assertions are kept and only their call shapes change, GT). Confirm, or name the methods to keep as one-line wrappers.
@@ -276,3 +298,10 @@ G0 on the C4 head (rebased), GU (count-unsafe: total -3, production 0, tr_strbuf
 3. Plan items dropped for lack of a user: `From`, `Extend`, `fmt::Write`, the `append_all!` macro (a fn over `&[&[u8]]` instead). Confirm.
 4. C2 and C3 do not build alone (C4 is the first building head). Accept, or squash C2-C4 after the rebase.
 5. Schedule-4 lists UNS-03 and the UNS-07/19 rests as dependencies of RW-01. UNS-03 S4 (retire `OutputIt`, shim/iter.rs) is still open at d88ae31f; RW-01 touches shim/iter.rs only at :60, :62, :141 (type spelling, one `append`). Confirm RW-01 may go first (whoever lands second rebases those three lines).
+
+## 8. COORD rulings applied (2026-11-21, worker 99-6)
+- Review accepted. MF-1: resume.rs:513 (W3), tests/crypto_test.rs (5 lines), tests/a44_ub_regress.rs (2 lines) added; totals 59 files / 411 lines, W3 7 files / 33 lines; rebase-list row added.
+- MF-2: the test-only methods stay with today's signatures (`begin/end/begin__2/end__2`, `at(&mut self) -> &mut u8`, `at__2`, `operator_index`, `operator_index__2`, `starts_with{,__2,__3}`, `ends_with{,__2,__3}`, `new_move`), re-implemented over the new `buf`; the new `at`/`at_mut` pair is dropped. `operator_move_assign` is kept too (review recommendation; keeps strbuf_test 81/133/138/392 unchanged; becomes test-only after C3). Their DEV rows (.001-.008) and anchors stay (CORRECTION, not WITHDRAWN); removal is a later DC unit.
+- SHOULD-FIX: SF-1 (G6b, G9, `rw01_overwritten_terminator_cstr_empty`, M18-M20), SF-2 (rows in §3), SF-3 (anchors: `[deviation: tr_strbuf.NNN]` kept for every active row, .016 in `popdir`, .018 on `Display`, .019 in `grow_to`, .001-.008 on the kept methods, new .023 on `c_str`, .024 on the struct; `[upstream-bug: UB-tr_strbuf-001]` on `new_move`/`operator_move_assign`, `[upstream-bug: UB-tr_strbuf-002]` on `at`; strbuf_test.rs:261 anchor and the 351-352/367-368 comments listed in §4.3), SF-4 (file_test.rs:1689 row) all taken. None skipped.
+- NUL inside the Vec, no unsafe in the module; no `From`/`Extend`/`fmt::Write`/`append_all!` (no user).
+- Goldens live in strbuf_test.rs (no tests/mod.rs edit), as §4.1 says.
