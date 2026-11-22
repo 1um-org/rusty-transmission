@@ -20,4 +20,4 @@ Gated head: **c8a872f2** on branch A98-RW (= B99 5639d2ab + RW-19b wave 3). Runn
 - F1: line-check (ci-inner.sh step [e]) fails on rpc_http.rs libevent sections at base C97g too; rpc_http.rs and tools/line-check unchanged since C97g. Needs a home (RW-31d tag format: sections not starting at upstream line 1).
 - Runner slip: one no-op `for` shell loop in a scratch command (no effect on the tree).
 - Runner 98-G2 slip: one no-op `for` loop in a scratch cp command (no effect). Load lines: ci-logs/A98g2-load.txt.
-- bug91_regress LEAK(harness): 3 sites, all shim/gtest.rs:640-642 gtest::begin, 3x bug88_regress's (3 tests vs 1); no frame of the test's own code (asan-A98g-bug91.leaks, asan-A98g-bug88.leaks)
+- bug91_regress LEAK(harness): the .leaks file lists 3 sites, all `shim::gtest::begin` at shim/gtest.rs:642, :640, :641 (3 obj each: 169 B, 96 B, 30 B); bug88_regress, an accepted group, lists the same 3 sites (1 obj each: 48 B, 32 B, 10 B). Every site is in the test harness; no site is in the test body (bug91_regress.rs) or in the code it calls. Class: harness, accepted (asan-A98g-bug91.leaks, asan-A98g-bug88.leaks).
