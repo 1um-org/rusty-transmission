@@ -187,8 +187,7 @@ use crate::tr_assert::*;
 // [no-equivalent: header of this module is in the same file]
 //| #include "libtransmission/utils.h" // for tr_net_init()
 use crate::utils::*;
-use crate::shim::sys::evutil_socket_t;
-use std::ffi::{c_short, c_void};
+use std::ffi::c_void;
 //| #include "libtransmission/utils-ev.h" // for tr_net_init()
 use crate::utils_ev::*;
 use crate::sys_net::*;
@@ -897,9 +896,10 @@ impl tr_lpd_impl {
 //|         event_add(events_[ip_protocol].get(), nullptr);
         // [deviation: tr_lpd.017]
         // RW-31b: the socket is watched through the mio bridge of event_base (FdWatch) instead of a libevent event; the callback receives this object as user data, which outlives the watch (the watch is dropped first in Drop). A failed registration leaves the socket unwatched, as an ignored event_add failure did.
+        // RW-31f S4b (RS-12): the closure calls onCanRead(ip_protocol) on this object directly; event_callback<ip_protocol> (an extern "C" trampoline taking void* user data and the event type) is gone, see below.
         let this_addr = self.self_ as usize;
-        // SAFETY: this_addr is this object, which outlives the watch (it is dropped first in Drop); event_callback only calls onCanRead on it.
-        self.events_[ip_protocol as usize] = FdWatch::new(event_base, self.mcast_sockets_[ip_protocol as usize], Box::new(move |fd| unsafe { Self::event_callback::<ip_protocol>(fd, EV_READ as c_short, this_addr as *mut c_void) }));
+        // SAFETY: this_addr is this object (self_), which outlives the watch: events_ is cleared first in Drop, which waits for a running callback. The closure runs on the loop thread of event_base and takes the same &mut access to this object as upstream's event_callback did (static_cast of vself, then onCanRead).
+        self.events_[ip_protocol as usize] = FdWatch::new(event_base, self.mcast_sockets_[ip_protocol as usize], Box::new(move |_fd| unsafe { (*(this_addr as *mut tr_lpd_impl)).onCanRead(tr_address_type(ip_protocol)) }));
 //|
 //|         tr_logAddDebug(fmt::format("{} Local Peer Discovery initialised", tr_ip_protocol_to_sv(ip_protocol)));
         // [deviation: tr_lpd.007]
@@ -959,19 +959,15 @@ fn join_ipv6_group(sock: tr_socket_t, this: &mut tr_lpd_impl, opt_on: i32, mcast
 //|     template<tr_address_type ip_protocol>
 //|     static void event_callback(evutil_socket_t /*s*/, short type, void* vself)
 //|     {
-impl tr_lpd_impl {
-    // SAFETY: called only by libevent with the vself pointer that initImpl() registered, which is this object.
-    pub unsafe extern "C" fn event_callback<const ip_protocol: u8>(_s: evutil_socket_t, r#type: c_short, vself: *mut c_void) {
 //|         if ((type & EV_READ) != 0)
 //|         {
-        if ((r#type as i32) & (EV_READ as i32)) != 0 {
 //|             static_cast<tr_lpd_impl*>(vself)->onCanRead(ip_protocol);
-            // SAFETY: vself is the tr_lpd_impl registered with the event in initImpl(), which outlives the event.
-            unsafe { (*(vself as *mut tr_lpd_impl)).onCanRead(tr_address_type(ip_protocol)) };
 //|         }
-        }
 //|     }
-    } }
+// [deviation: tr_lpd.017]
+// RW-31f S4b (RS-12): no trampoline. The FdWatch closure registered in initImpl calls onCanRead(ip_protocol) on this
+// object itself: the FdWatch only reports reads, so the `type & EV_READ` test is always true and has no counterpart,
+// and the object comes typed from the closure instead of a void* user-data cast.
 //|
 //|     void onCanRead(tr_address_type ip_protocol)
 //|     {

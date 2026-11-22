@@ -27,7 +27,7 @@ use std::ffi::{c_short, c_void};
 // [no-equivalent: preprocessor directive]
 //|
 //| #include <event2/event.h>
-use crate::ev_loop::evcompat::{event_base, EV_READ};
+// [no-equivalent: RW-31f S4b: no name of event2/event.h is used any more; the socket watch is timer_ev::FdWatch]
 use crate::timer_ev::FdWatch;
 //|
 //| #include <fmt/format.h>
@@ -60,11 +60,12 @@ fn sys_sendto(sock: tr_socket_t, buf: &[u8], to: *const libc::sockaddr, tolen: l
     // SAFETY: buf is a live slice and sendto only reads buf.len() bytes from it; to is never dereferenced by Rust, the kernel reads at most tolen bytes from it and fails with EFAULT or EINVAL for an address it cannot use.
     unsafe { libc::sendto(sock, buf.as_ptr() as *const c_void, buf.len(), 0, to, tolen) }
 }
-// RW-31b: the watch of a UDP socket on the session's event base; event_callback gets the session pointer, as upstream passes &session_
+// RW-31b: the watch of a UDP socket on the session's event base; on_readable gets the session pointer, as upstream's event_callback gets &session_
+// RW-31f S4b (RS-12): the closure calls on_readable(session, fd) directly; no extern "C" callback, no void* user data, no event type.
 fn watch_udp_socket(session: *mut tr_session, sock: tr_socket_t) -> Option<FdWatch> {
     let session_addr = session as usize;
-    // SAFETY: the session, its event base and the callback's user data (the session itself) outlive the watch: it is dropped before the socket is closed, in Drop and in event_add_or_close, and before the session is freed.
-    unsafe { FdWatch::new((*session).event_base(), sock, Box::new(move |fd| event_callback(fd, EV_READ as c_short, session_addr as *mut c_void))) }
+    // SAFETY: the session and its event base outlive the watch: it is dropped before the socket is closed, in Drop and in event_add_or_close, and before the session is freed. The closure runs on the loop thread of that base while the watch exists, so on_readable gets the live session its contract requires.
+    unsafe { FdWatch::new((*session).event_base(), sock, Box::new(move |fd| on_readable(session_addr as *mut tr_session, fd))) }
 }
 // [deviation: tr_udp.116] BUG-43b (DHT-UDP-B9): event_add failure (or a null event_new result) closes the socket so callers see "no socket" instead of a socket nobody polls
 fn event_add_or_close(ev: &mut Option<FdWatch>, sock: &mut tr_socket_t, protocol: &str) {
@@ -202,14 +203,132 @@ fn set_socket_buffers(fd: tr_socket_t, large: bool) {
 //| }
 }
 //|
+// RW-31f S4b (RS-12): the protocol test on the first bytes of a datagram (upstream: the if / else if chain of
+// event_callback below) as one slice match, so on_readable can `match` on the kind. Dht: the first byte is 'd'.
+// Tracker: at least 8 bytes and a 32-bit big-endian "action" between 0 and 3. Anything else: Other (the uTP branch).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum UdpPacketKind {
+    Dht,
+    Tracker,
+    Other,
+}
+fn udp_packet_kind(packet: &[u8]) -> UdpPacketKind {
+    match packet {
+        [b'd', ..] => UdpPacketKind::Dht,
+        [0, 0, 0, 0..=3, _, _, _, _, ..] => UdpPacketKind::Tracker,
+        _ => UdpPacketKind::Other,
+    }
+}
+// RW-31f S4b: the packet kinds of upstream's if / else if chain (tr-udp.cc:116-139), boundary by boundary.
+#[cfg(test)]
+mod rw31f_s4b_tests {
+    use super::*;
+
+    #[test]
+    fn rw31f_s4b_udp_packet_kind_matches_upstreams_if_chain() {
+        use UdpPacketKind::*;
+        // 'd' first: DHT, whatever the length
+        assert_eq!(udp_packet_kind(b"d"), Dht);
+        assert_eq!(udp_packet_kind(b"d1:ad2:id20:"), Dht);
+        // tracker: n_read >= 8 and a 32-bit action 0..=3
+        for action in 0u8..=3 {
+            assert_eq!(udp_packet_kind(&[0, 0, 0, action, 9, 9, 9, 9]), Tracker, "action {}", action);
+            assert_eq!(udp_packet_kind(&[0, 0, 0, action, 9, 9, 9, 9, 1, 2, 3]), Tracker, "action {} long", action);
+        }
+        // action 4, a high action byte, or fewer than 8 bytes: not a tracker packet
+        assert_eq!(udp_packet_kind(&[0, 0, 0, 4, 9, 9, 9, 9]), Other);
+        assert_eq!(udp_packet_kind(&[0, 0, 1, 0, 9, 9, 9, 9]), Other);
+        assert_eq!(udp_packet_kind(&[0, 1, 0, 0, 9, 9, 9, 9]), Other);
+        assert_eq!(udp_packet_kind(&[1, 0, 0, 0, 9, 9, 9, 9]), Other);
+        assert_eq!(udp_packet_kind(&[0, 0, 0, 0, 9, 9, 9]), Other);
+        // uTP headers (type 0..4 in the high nibble, version 1) and an empty read
+        assert_eq!(udp_packet_kind(&[0x41, 0, 0, 0, 0, 0, 0, 0]), Other);
+        assert_eq!(udp_packet_kind(&[0x01, 0, 0, 0, 0, 0, 0, 0]), Other);
+        assert_eq!(udp_packet_kind(b""), Other);
+    }
+
+    // The watch of watch_udp_socket reaches on_readable: a datagram queued on the session's IPv4 UDP socket while the
+    // session thread is held is read (drained) once the thread runs its loop again. Mutation M3 (a closure that does not
+    // call on_readable) leaves it queued and fails the last assert.
+    #[test]
+    fn rw31f_s4b_session_udp_watch_drains_the_socket() {
+        use crate::quark::*;
+        use crate::transmission::*;
+        use crate::variant::*;
+        use std::time::{Duration, Instant};
+        crate::utils::tr_lib_init();
+        let dir = std::env::temp_dir().join(format!("rw31f-s4b-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.to_str().unwrap().to_string();
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut settings = tr_sessionGetDefaultSettings();
+        {
+            let map = settings.get_if::<tr_variant__Map>().unwrap();
+            map.insert_or_assign(TR_KEY_port_forwarding_enabled, false);
+            map.insert_or_assign(TR_KEY_dht_enabled, false);
+            map.insert_or_assign(TR_KEY_lpd_enabled, false);
+            map.insert_or_assign(TR_KEY_rpc_enabled, false);
+            map.insert_or_assign(TR_KEY_message_level, TR_LOG_ERROR.0 as i64);
+            map.insert_or_assign(TR_KEY_peer_port_random_on_start, false);
+            map.insert_or_assign(TR_KEY_peer_port, port as i64);
+            map.insert_or_assign(TR_KEY_download_dir, dir.as_bytes());
+            map.insert_or_assign(TR_KEY_incomplete_dir, dir.as_bytes());
+        }
+        let session = tr_sessionInit(dir.as_bytes(), false, &settings);
+        // SAFETY: session is live until tr_sessionClose below; udp_core_ and its socket are set by init and not changed later.
+        let sock = unsafe { (*session).udp_core_.as_ref().unwrap().udp4_socket_ };
+        assert!(is_valid_socket(sock));
+        let queued = move || {
+            let mut b = [0u8; 1];
+            // SAFETY: b is a live one-byte buffer; MSG_PEEK leaves the datagram queued and MSG_DONTWAIT never blocks.
+            unsafe { libc::recv(sock, b.as_mut_ptr() as *mut c_void, 1, libc::MSG_PEEK | libc::MSG_DONTWAIT) >= 0 }
+        };
+        let (held_tx, held_rx) = std::sync::mpsc::channel::<()>();
+        let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+        // SAFETY: session is live; the closure only uses its own channels.
+        unsafe {
+            tr_session::run_in_session_thread(
+                session,
+                move || {
+                    held_tx.send(()).unwrap();
+                    go_rx.recv().unwrap();
+                },
+                (),
+            )
+        };
+        held_rx.recv().unwrap();
+        // DHT is off, so on_readable reads this 'd' datagram and drops it.
+        let tx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        tx.send_to(b"d1:ad2:id20:abcdefghij0123456789e1:q4:ping1:t2:aa1:y1:qe", ("127.0.0.1", port)).unwrap();
+        let until = |want: bool| {
+            let end = Instant::now() + Duration::from_secs(5);
+            while queued() != want && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            queued() == want
+        };
+        assert!(until(true), "the datagram never reached the session's UDP socket");
+        go_tx.send(()).unwrap();
+        let drained = until(false);
+        // SAFETY: session came from tr_sessionInit above and is closed once.
+        unsafe { tr_sessionClose(session, 5) };
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(drained, "the session loop never read the UDP socket (watch_udp_socket -> on_readable)");
+    }
+}
 //| void event_callback(evutil_socket_t s, [[maybe_unused]] short type, void* vsession)
 //| {
-// SAFETY: libevent calls this with the session pointer that tr_udp_core passed to event_new(); the pointer is live while the event is.
-unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsession: *mut c_void) {
+// RW-31f S4b (RS-12): upstream's libevent callback is a plain Rust fn called by the FdWatch closure of
+// watch_udp_socket: the session comes typed as the first parameter (no void* user data) and there is no event type
+// argument (the watch only reports reads). The two upstream asserts follow the parameters.
+// SAFETY: (contract) session is the live session that owns the watched socket s, and the call is on the session's loop
+// thread; watch_udp_socket's closure is the only caller and its watch is dropped before the session is freed.
+unsafe fn on_readable(session: *mut tr_session, s: tr_socket_t) {
 //|     TR_ASSERT(vsession != nullptr);
-    TR_ASSERT!(!vsession.is_null());
+    TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(type == EV_READ);
-    TR_ASSERT!((r#type as i32 as u32) == EV_READ);
+    // [no-equivalent: on_readable has no event type parameter; the FdWatch only reports reads]
 //|
 //|     auto buf = std::array<unsigned char, 8192>{};
     let mut buf: [u8; 8192] = [0; 8192];
@@ -222,7 +341,7 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
     // from_sa is derived from the storage on each use (a pointer kept across the &mut borrows recvfrom takes would be invalidated).
     let from_sa = |from: &mut libc::sockaddr_storage| -> *mut libc::sockaddr { from as *mut libc::sockaddr_storage as *mut libc::sockaddr };
 //|     auto* const session = static_cast<tr_session*>(vsession);
-    let session: *mut tr_session = vsession as *mut tr_session;
+    // [no-equivalent: session is on_readable's typed parameter]
 //|     auto got_utp_packet = false;
     let mut got_utp_packet = false;
 //|
@@ -266,60 +385,68 @@ unsafe extern "C" fn event_callback(s: evutil_socket_t, r#type: c_short, vsessio
 //|         //   is between 0 and 3
 //|         // - the above cannot be µTP packets, since these start with a 4-bit
 //|         //   "type" between 0 and 4, followed by a 4-bit version number (1)
+        // RW-31f S4b (RS-12): the if / else if chain is a match on udp_packet_kind (same tests, same order); the uTP
+        // branch is the Other arm with upstream's condition kept as its inner if.
+        match udp_packet_kind(&buf[..n_read as usize]) {
 //|         if (buf[0] == 'd')
 //|         {
-        if (buf[0] as i32) == (b'd' as i32) {
+            UdpPacketKind::Dht => {
 //|             if (session->dht_)
 //|             {
-            // SAFETY: session is the live session this callback serves.
-            if unsafe { (*session).dht_.is_some() } {
+                // SAFETY: session is the live session this callback serves (on_readable's contract). The outer &mut dyn to dht_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)).
+                if let Some(dht) = unsafe { (*session).dht_.as_mut() } {
 //|                 buf[n_read] = '\0'; // libdht requires zero-terminated messages
-                buf[n_read as usize] = 0;
+                    buf[n_read as usize] = 0;
 //|                 session->dht_->handle_message(std::data(buf), n_read, from_sa, fromlen);
-                // SAFETY: the outer &mut dyn to dht_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)); dht_ is set (checked above) and buf holds n_read bytes followed by its NUL terminator.
-                unsafe { (*session).dht_.as_mut().unwrap().handle_message(&buf[..=(n_read as usize)], &from, fromlen) };
+                    // buf holds n_read bytes followed by its NUL terminator.
+                    dht.handle_message(&buf[..=(n_read as usize)], &from, fromlen);
 //|             }
-            }
+                }
 //|         }
+            }
 //|         else if (n_read >= 8 && buf[0] == 0 && buf[1] == 0 && buf[2] == 0 && buf[3] <= 3)
 //|         {
-        } else if n_read >= 8 && (buf[0] as i32) == 0 && (buf[1] as i32) == 0 && (buf[2] as i32) == 0 && (buf[3] as i32) <= 3 {
+            UdpPacketKind::Tracker => {
 //|             if (!session->announcer_udp_->handle_message(std::data(buf), n_read, from_sa, fromlen))
 //|             {
-            // SAFETY: the outer &mut dyn to announcer_udp_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)); announcer_udp_ is set for the life of the session.
-            if !unsafe { (*session).announcer_udp_.as_mut().unwrap().handle_message(&buf[..(n_read as usize)], &from, fromlen) } {
+                // SAFETY: the outer &mut dyn to announcer_udp_ is live across handle_message, which may re-enter this session through a callback (Phase 4 Miri list, D-106(a)); announcer_udp_ is set for the life of the session.
+                if !unsafe { (*session).announcer_udp_.as_mut().unwrap().handle_message(&buf[..(n_read as usize)], &from, fromlen) } {
 //|                 tr_logAddTrace(fmt::format("{} Couldn't parse UDP tracker packet.", from_str()));
-                // [deviation: tr_udp.106]
-                tr_logAddTrace!(bformat!("{} Couldn't parse UDP tracker packet.", B(&from_str(&from))));
+                    // [deviation: tr_udp.106]
+                    tr_logAddTrace!(bformat!("{} Couldn't parse UDP tracker packet.", B(&from_str(&from))));
 //|             }
-            }
+                }
 //|         }
+            }
 //|         else if (session->allowsUTP() && session->utp_context != nullptr)
 //|         {
-        // SAFETY: session is the live session this callback serves.
-        } else if unsafe { (*session).allowsUTP() && !(*session).utp_context.is_null() } {
+            UdpPacketKind::Other => {
+                // SAFETY: session is the live session this callback serves.
+                if unsafe { (*session).allowsUTP() && !(*session).utp_context.is_null() } {
 //|             if (tr_utp_packet(std::data(buf), n_read, from_sa, fromlen, session))
 //|             {
-            // SAFETY: session is live, and buf holds n_read bytes that recvfrom has just written.
-            if unsafe { tr_utp_packet(buf.as_ptr(), n_read as usize, from_sa(&mut from) as *const libc::sockaddr, fromlen, session) } {
+                    // SAFETY: session is live, and buf holds n_read bytes that recvfrom has just written.
+                    if unsafe { tr_utp_packet(buf.as_ptr(), n_read as usize, from_sa(&mut from) as *const libc::sockaddr, fromlen, session) } {
 //|                 got_utp_packet = true;
-                got_utp_packet = true;
+                        got_utp_packet = true;
 //|             }
 //|             else
 //|             {
-            } else {
+                    } else {
 //|                 tr_logAddTrace(
 //|                     fmt::format(
 //|                         "{} Unexpected UDP packet... len {} [{}]",
 //|                         from_str(),
 //|                         n_read,
 //|                         tr_base64_encode({ reinterpret_cast<char const*>(std::data(buf)), static_cast<size_t>(n_read) })));
-                let unexpected = &buf[..n_read as usize];
-                // [deviation: tr_udp.107]
-                tr_logAddTrace!(bformat!("{} Unexpected UDP packet... len {} [{}]", B(&from_str(&from)), n_read, B(&tr_base64_encode(unexpected))));
+                        let unexpected = &buf[..n_read as usize];
+                        // [deviation: tr_udp.107]
+                        tr_logAddTrace!(bformat!("{} Unexpected UDP packet... len {} [{}]", B(&from_str(&from)), n_read, B(&tr_base64_encode(unexpected))));
 //|             }
-            }
+                    }
 //|         }
+                }
+            }
         }
 //|     }
     }
@@ -425,7 +552,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 //|             udp4_socket_ = sock;
                 this.udp4_socket_ = sock;
 //|             udp4_event_.reset(event_new(session_.event_base(), udp4_socket_, EV_READ | EV_PERSIST, event_callback, &session_));
-                // RW-31b: the socket is watched through the mio bridge of the session's event base (FdWatch), not a libevent event of its own; the callback receives the session pointer, as upstream passes &session_.
+                // RW-31b: the socket is watched through the mio bridge of the session's event base (FdWatch), not a libevent event of its own; its closure calls on_readable with the session pointer, as upstream passes &session_ to event_callback (RW-31f S4b).
                 this.udp4_event_ = watch_udp_socket(this.session_, this.udp4_socket_);
 //|             event_add(udp4_event_.get(), nullptr);
                 event_add_or_close(&mut this.udp4_event_, &mut this.udp4_socket_, "IPv4");
@@ -504,7 +631,7 @@ pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
 //|             udp6_socket_ = sock;
                 this.udp6_socket_ = sock;
 //|             udp6_event_.reset(event_new(session_.event_base(), udp6_socket_, EV_READ | EV_PERSIST, event_callback, &session_));
-                // RW-31b: the socket is watched through the mio bridge of the session's event base (FdWatch), not a libevent event of its own; the callback receives the session pointer, as upstream passes &session_.
+                // RW-31b: the socket is watched through the mio bridge of the session's event base (FdWatch), not a libevent event of its own; its closure calls on_readable with the session pointer, as upstream passes &session_ to event_callback (RW-31f S4b).
                 this.udp6_event_ = watch_udp_socket(this.session_, this.udp6_socket_);
 //|             event_add(udp6_event_.get(), nullptr);
                 event_add_or_close(&mut this.udp6_event_, &mut this.udp6_socket_, "IPv6");
