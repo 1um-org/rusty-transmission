@@ -16,31 +16,47 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
-/// A loopback port no other rw31d test was given, that nothing listens on, and that the kernel will not hand out as an
-/// ephemeral port. [HK-35] The old probe (bind 127.0.0.1:0, drop, return) left a window in which the kernel could give
-/// the same port to an outgoing connection or to another process before the RPC server bound it, and the test then
-/// talked to a foreign socket. Ports are now taken from 20000..30000, below the Linux (32768..60999) and macOS
-/// (49152..65535) ephemeral ranges, so no outgoing connection can be assigned one; the start is derived from the pid so
-/// that concurrent test processes begin at different places; the candidate is verified by binding 0.0.0.0 (any
-/// listener on any address makes the bind fail) and is never handed out twice in this process.
+/// Ports handed out by `free_port` and `held_port` in this process.
+static HANDED_OUT: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+
+/// A loopback port no other rw31d test was given (the OS may hand out a just-dropped port again; see rpc_test.rs RW-23).
 pub(crate) fn free_port() -> u16 {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    const BASE: u32 = 20000;
-    const SPAN: u32 = 10000;
-    static NEXT: AtomicU32 = AtomicU32::new(u32::MAX);
     loop {
-        let mut n = NEXT.load(Ordering::Relaxed);
-        if n == u32::MAX {
-            let start = std::process::id().wrapping_mul(2654435761) % SPAN;
-            n = match NEXT.compare_exchange(u32::MAX, start, Ordering::Relaxed, Ordering::Relaxed) {
-                Ok(_) => start,
-                Err(cur) => cur,
-            };
-        }
-        let n = NEXT.fetch_add(1, Ordering::Relaxed) % SPAN;
-        let port = (BASE + n) as u16;
-        if std::net::TcpListener::bind(("0.0.0.0", port)).is_ok() {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let mut seen = HANDED_OUT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !seen.contains(&port) {
+            seen.push(port);
             return port;
+        }
+    }
+}
+
+/// [HK-35] A port plus, on Linux, a socket that keeps it reserved. The RPC server and the peer listener bind with
+/// SO_REUSEADDR (rpc_http.rs sys_make_listen_socket_reuseable, net.rs), so on Linux they may bind and listen on a
+/// port held by a bound, non-listening SO_REUSEADDR socket, while bind(0) and the outgoing connects of other
+/// processes never get that port, and a connect to it with no listener is refused. On macOS BSD semantics refuse
+/// the server's bind, so nothing is held there (the socket is dropped at once, as `free_port` does).
+pub(crate) fn held_port() -> (u16, Option<socket2::Socket>) {
+    loop {
+        let s = socket2::Socket::new(
+            socket2::Domain::IPV4,
+            socket2::Type::STREAM,
+            Some(socket2::Protocol::TCP),
+        )
+        .unwrap();
+        s.set_reuse_address(true).unwrap();
+        s.bind(&std::net::SocketAddr::from(([0, 0, 0, 0], 0)).into())
+            .unwrap();
+        let port = s.local_addr().unwrap().as_socket().unwrap().port();
+        let mut seen = HANDED_OUT
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !seen.contains(&port) {
+            seen.push(port);
+            return (port, if cfg!(target_os = "linux") { Some(s) } else { None });
         }
     }
 }
@@ -198,18 +214,21 @@ pub(crate) struct RpcSession {
     pub session: *mut tr_session,
     pub port: u16,
     pub sandbox: Sandbox,
+    /// [HK-35] held probes for the rpc and peer ports (Linux); dropped after `Drop::drop` has closed the session.
+    _hold: [Option<socket2::Socket>; 2],
 }
 
 impl RpcSession {
     pub fn start(configure: impl FnOnce(&mut tr_variant__Map)) -> Self {
         let sandbox = Sandbox::new();
-        let port = free_port();
+        let (port, hold_rpc) = held_port();
+        let (peer_port, hold_peer) = held_port();
         let mut settings = tr_sessionGetDefaultSettings();
         {
             let m = settings.get_if::<tr_variant__Map>().unwrap();
             m.insert_or_assign(TR_KEY_rpc_enabled, true);
             m.insert_or_assign(TR_KEY_rpc_port, port as i64);
-            m.insert_or_assign(TR_KEY_peer_port, free_port() as i64);
+            m.insert_or_assign(TR_KEY_peer_port, peer_port as i64);
             m.insert_or_assign(TR_KEY_port_forwarding_enabled, false);
             m.insert_or_assign(TR_KEY_dht_enabled, false);
             m.insert_or_assign(TR_KEY_lpd_enabled, false);
@@ -226,6 +245,7 @@ impl RpcSession {
             session,
             port,
             sandbox,
+            _hold: [hold_rpc, hold_peer],
         }
     }
 
