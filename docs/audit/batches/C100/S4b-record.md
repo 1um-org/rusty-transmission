@@ -109,3 +109,32 @@ announcer_udp 25/0/0; utp 4/0/0; rw31c_ 27/0/0; rs12_regress 5/0/0; rw18 45/0/0;
 `--ignored lpd_test::LpdTest_DISABLED` 3/0/0. New tests 3 runs: 2/0/0 each (ci-logs/C104-S4b-rw31f_s4b.log). Build rc 0
 with 0 warnings (C104-S4b-build.log), `cargo fmt --all --check` rc 0, `cargo clippy --workspace --all-targets -- -D
 warnings` rc 0, devcheck rc 0 (0 findings).
+
+## Review fix (104-RV6): lpd watch test
+
+Review verdicts: RV6 (code review) ACCEPT; RV7 (cross-thread drop review) ACCEPT; no findings. The one test gap named by
+the review (nothing in G0 pinned the lpd FdWatch closure -> onCanRead; mutation M1 was killed only by the three
+`#[ignore]` LpdTest_DISABLED_* tests) is closed by worker 104-S4bt.
+
+Added, at the end of tr_lpd.rs, a new `#[cfg(test)] mod rw31f_s4b_lpd_tests` with
+`rw31f_s4b_lpd_watch_reads_a_bt_search_datagram`: a real session (DHT, LPD, RPC, port forwarding off); an lpd object
+(`tr_lpd_impl::new_raw` in a `tr_lpd_handle`) with a mediator that has no torrents and records onPeerFound hashes in
+`found_` (Arc<Mutex<BTreeSet>>), created while the session thread is held. Each attempt holds the session thread, sends
+one BT-SEARCH datagram (`makeAnnounceMsg`, foreign cookie) unicast to 127.0.0.1:6771 from a fresh source port, checks
+with MSG_PEEK that it heads this object's IPv4 socket queue, releases the thread, and waits (bounded, 2 s) for `found_`
+to hold the hash. Chosen check: the found_ assertion (primary goal), not the MSG_PEEK-drain fallback; MSG_PEEK only
+confirms delivery before the release. Port 6771 is shared (SO_REUSEADDR + SO_REUSEPORT) by every lpd object of the test
+binary and no existing lock serializes them, so a datagram the kernel hands to another object (or one queued behind a
+foreign announce) is retried with a new source port (at most 5 deliveries, 20 s overall); the test passes only when
+`found_` holds the hash, and fails with a named message if no datagram ever reached the socket.
+
+Unchanged: every existing line of tr_lpd.rs (the diff is 140 appended lines after line 1508), the RW-19c reserved lines,
+`p6_u13_tests`, lpd_test.rs. Unsafe (scripts/count-unsafe.sh): tr_lpd.rs 10 -> 16, all +6 in the new test module
+(session deref for timerMaker, run_in_session_thread, event_base, the root's socket read while the thread is held,
+libc::recv peek, tr_sessionClose); production unchanged.
+
+Logs (ci-logs/C104-S4bt-*.log, .rc next to them): new test 3 runs 1/0/0 each, rc 0 (run1-3); `--lib lpd` 13/0/3
+(12 + the new test); `--lib lpd_test` 2/0/3; mutation M1 (the closure body `{ let _ = (this_addr, ip_protocol); }`,
+diff in the log) fails the new test, rc 101: "the session loop never passed a queued BT-SEARCH to onCanRead (5
+deliveries; FdWatch closure -> onCanRead)" (mutation-M1.log), reverted after; `cargo fmt --all --check` rc 0;
+`cargo clippy --workspace --all-targets -- -D warnings` rc 0; devcheck rc 0 (0 findings); count-unsafe rc 0.

@@ -1506,3 +1506,143 @@ mod p6_u13_tests {
         tr_net_close_socket(sock);
     }
 }
+
+// RW-31f S4b review fix (104-RV6): a G0 (non-ignored) test of the FdWatch closure -> onCanRead path. The upstream
+// LpdTest_DISABLED_* tests were the only ones that failed under mutation M1 (the closure does not call onCanRead).
+#[cfg(test)]
+mod rw31f_s4b_lpd_tests {
+    use super::*;
+    use crate::quark::*;
+    use crate::session::*;
+    use crate::variant::*;
+    use std::collections::BTreeSet;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    // a mediator with no torrents (so this object never announces) that records every onPeerFound hash
+    struct FoundMediator {
+        session: *mut tr_session,
+        found_: Arc<Mutex<BTreeSet<Vec<u8>>>>,
+    }
+    impl tr_lpd__Mediator for FoundMediator {
+        fn bind_address(&self, r#type: tr_address_type) -> tr_address {
+            let mut ret = tr_address::new();
+            ret.r#type = r#type;
+            ret
+        }
+        fn port(&self) -> tr_port {
+            tr_port::from_host(51413)
+        }
+        fn allowsLPD(&self) -> bool {
+            true
+        }
+        fn torrents(&self) -> Vec<tr_lpd__Mediator__TorrentInfo> {
+            Vec::new()
+        }
+        fn timerMaker(&self) -> &dyn TimerMaker {
+            // SAFETY: session is the test's session, which is closed only after this mediator's lpd object is dropped.
+            unsafe { (*self.session).timerMaker() }
+        }
+        fn setNextAnnounceTime(&mut self, _info_hash_str: &[u8], _announce_at: i64) {}
+        fn onPeerFound(&mut self, info_hash_str: &[u8], _address: tr_address, _port: tr_port) -> bool {
+            self.found_.lock().unwrap_or_else(|e| e.into_inner()).insert(info_hash_str.to_vec());
+            true
+        }
+    }
+
+    // Each attempt holds the session thread, sends one BT-SEARCH datagram unicast to 127.0.0.1:6771 from a fresh source
+    // port, checks with MSG_PEEK that it is queued on this object's IPv4 socket, releases the thread and waits for the
+    // mediator's found_ to get the hash. Port 6771 is bound with SO_REUSEADDR/SO_REUSEPORT by every lpd object of the
+    // test binary, so the kernel may hand a datagram to another one (or a foreign announce may sit at the queue head): a
+    // missed delivery is retried with a new source port, and the test passes only when found_ holds the hash.
+    #[test]
+    fn rw31f_s4b_lpd_watch_reads_a_bt_search_datagram() {
+        crate::utils::tr_lib_init();
+        let dir = std::env::temp_dir().join(format!("rw31f-s4b-lpd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir = dir.to_str().unwrap().to_string();
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut settings = tr_sessionGetDefaultSettings();
+        {
+            let map = settings.get_if::<tr_variant__Map>().unwrap();
+            map.insert_or_assign(TR_KEY_port_forwarding_enabled, false);
+            map.insert_or_assign(TR_KEY_dht_enabled, false);
+            map.insert_or_assign(TR_KEY_lpd_enabled, false);
+            map.insert_or_assign(TR_KEY_rpc_enabled, false);
+            map.insert_or_assign(TR_KEY_message_level, TR_LOG_ERROR.0 as i64);
+            map.insert_or_assign(TR_KEY_peer_port_random_on_start, false);
+            map.insert_or_assign(TR_KEY_peer_port, port as i64);
+            map.insert_or_assign(TR_KEY_download_dir, dir.as_bytes());
+            map.insert_or_assign(TR_KEY_incomplete_dir, dir.as_bytes());
+        }
+        let session = tr_sessionInit(dir.as_bytes(), false, &settings);
+        let hold = || {
+            let (held_tx, held_rx) = std::sync::mpsc::channel::<()>();
+            let (go_tx, go_rx) = std::sync::mpsc::channel::<()>();
+            // SAFETY: session is live until tr_sessionClose below; the closure only uses its own channels.
+            unsafe {
+                tr_session::run_in_session_thread(
+                    session,
+                    move || {
+                        held_tx.send(()).unwrap();
+                        go_rx.recv().unwrap();
+                    },
+                    (),
+                )
+            };
+            held_rx.recv().unwrap();
+            go_tx
+        };
+
+        // created while the session thread is held, so no timer or watch of this object runs during its init
+        let found = Arc::new(Mutex::new(BTreeSet::new()));
+        let go = hold();
+        // SAFETY: session is live until tr_sessionClose below.
+        let base = unsafe { (*session).event_base() };
+        let lpd = tr_lpd_handle { root: tr_lpd_impl::new_raw(Box::new(FoundMediator { session, found_: found.clone() }), base) };
+        // SAFETY: root is live until lpd is dropped below; the session thread (the only other user) is held, and the
+        // socket is set by init and not changed later.
+        let sock = unsafe { (*lpd.root).mcast_sockets_[TR_AF_INET.0 as usize] };
+        go.send(()).unwrap();
+
+        const HASH: &[u8] = b"0123456789ABCDEF0123456789ABCDEF01234567";
+        let msg = makeAnnounceMsg(TR_AF_INET, b"rw31fs4bcook", tr_port::from_host(51413), &[HASH]);
+        let head_is_msg = || {
+            let mut b = [0u8; 1500];
+            // SAFETY: b is a live buffer of b.len() bytes; MSG_PEEK leaves the datagram queued and MSG_DONTWAIT never blocks.
+            let n = unsafe { libc::recv(sock, b.as_mut_ptr() as *mut c_void, b.len(), libc::MSG_PEEK | libc::MSG_DONTWAIT) };
+            n > 0 && b[..n as usize] == msg[..]
+        };
+        let wait_for = |pred: &dyn Fn() -> bool, limit: Duration| {
+            let end = Instant::now() + limit;
+            while !pred() && Instant::now() < end {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            pred()
+        };
+        let has_hash = || found.lock().unwrap_or_else(|e| e.into_inner()).contains(HASH);
+
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let (mut delivered, mut read) = (0, false);
+        while is_valid_socket(sock) && !read && delivered < 5 && Instant::now() < deadline {
+            let go = hold();
+            let tx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+            tx.send_to(&msg, ("127.0.0.1", 6771)).unwrap();
+            let queued = wait_for(&head_is_msg, Duration::from_millis(200));
+            go.send(()).unwrap();
+            if queued {
+                delivered += 1;
+                read = wait_for(&has_hash, Duration::from_secs(2));
+            }
+        }
+
+        drop(lpd);
+        // SAFETY: session came from tr_sessionInit above and is closed once, after the lpd object that uses it.
+        unsafe { tr_sessionClose(session, 5) };
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(is_valid_socket(sock), "the lpd object has no IPv4 multicast socket");
+        assert!(delivered > 0, "no BT-SEARCH datagram reached this lpd object's socket");
+        assert!(read, "the session loop never passed a queued BT-SEARCH to onCanRead ({} deliveries; FdWatch closure -> onCanRead)", delivered);
+    }
+}
