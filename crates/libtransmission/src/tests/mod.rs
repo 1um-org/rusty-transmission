@@ -403,6 +403,7 @@ pub mod bug88_regress;
 pub mod bug90_regress;
 pub mod bug91_regress;
 pub mod bug97_regress;
+pub mod bug99_regress;
 pub mod c30_ses_regress;
 pub mod c30_tor_regress;
 pub mod c37_regress;
