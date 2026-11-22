@@ -1,0 +1,24 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 18.48s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 1 test
+test tests::rw18_regress::rw19_set_location_on_session_thread_is_inline ... FAILED
+
+failures:
+
+---- tests::rw18_regress::rw19_set_location_on_session_thread_is_inline stdout ----
+
+thread 'tests::rw18_regress::rw19_set_location_on_session_thread_is_inline' (287) panicked at crates/libtransmission/src/tests/rw18_regress.rs:993:5:
+assertion `left == right` failed: moved on return
+  left: Some(0)
+ right: Some(1)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw18_regress::rw19_set_location_on_session_thread_is_inline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2153 filtered out; finished in 0.04s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

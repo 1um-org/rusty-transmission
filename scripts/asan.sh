@@ -21,7 +21,8 @@ asan_allowed() { # group key: exit 0 when a row names this group and its site is
 }
 # asan_verdict FILE GROUP RC: verdict for one test process. Fails on a sanitizer error, a timeout, a
 # non-zero exit that LeakSanitizer does not explain alone, and on any leak class other than the accepted
-# harness / harness-test / c-library / intentional-static (rust-project, other) unless the site is in ASAN_ALLOW.
+# c-library / intentional-static (harness, harness-test, rust-project, other) unless the site is in ASAN_ALLOW (HK-45: harness and
+# harness-test leaks are no longer accepted; a test owns and frees what it allocates).
 # Prints the summary line plus one line per leak site it does not accept. Exit 0 pass, 1 fail.
 asan_verdict() {
   local f="$1" n="$2" rc="$3" kind=clean ok=1 bad=0 asan=0 leak=0 nres_fail nres_ok classes detail summ cls key
@@ -40,10 +41,10 @@ asan_verdict() {
   fi
   if [ "$leak" -eq 1 ]; then
     python3 -I "$root/scripts/asan-leaks.py" "$f" >"$f.leaks" 2>&1
-    # class list; harness-test carries its leaked object count (LEAK(harness-test:N)), it is accepted but never hidden (HK-19)
+    # class list; harness-test carries its leaked object count (LEAK(harness-test:N)), it is listed and, since HK-45, fails unless allowed (HK-19)
     classes=$(awk '/^== /{c=$2; sub(/:$/,"",c); if (!(c in seen)) {seen[c]=1; order[++k]=c} next} /^ *[0-9][0-9]* obj/{n[c]+=$1} END{for(i=1;i<=k;i++){c=order[i]; printf "%s%s%s", (i>1?",":""), c, (c=="harness-test" ? ":" n[c] : "")}}' "$f.leaks")
     [ -n "$classes" ] || { ok=0; kind="$kind+LEAK-UNCLASSIFIED"; }
-    detail=$(awk '/^== /{c=$2; sub(/:$/,"",c); next} /^ *[0-9][0-9]* obj/{ if (c!="harness" && c!="harness-test" && c!="c-library" && c!="intentional-static") { k=$0; sub(/^.*file\(s\) +/,"",k); print c "\t" k } }' "$f.leaks")
+    detail=$(awk '/^== /{c=$2; sub(/:$/,"",c); next} /^ *[0-9][0-9]* obj/{ if (c!="c-library" && c!="intentional-static") { k=$0; sub(/^.*file\(s\) +/,"",k); print c "\t" k } }' "$f.leaks")
     while IFS="$(printf '\t')" read -r cls key; do
       [ -n "$cls" ] || continue
       if asan_allowed "$n" "$key"; then echo "  allowed $cls (asan-allow.txt): $key"
@@ -158,7 +159,9 @@ test)
     cg test --target $tgt -p libtransmission --lib -- --list 2>/dev/null | sed -n 's/: test$//p' \
       | sed -E 's/^(tests::[a-z_0-9]+|[a-z_0-9]+)::.*/\1/' | sort -u \
       | while read -r g; do
-          if [ "$groups" = ALL ] || grep -qw -- "$g" <<<"$groups"; then printf '%s\0%s\0' "$g" "-p libtransmission --lib -- $g::"; fi
+          # HK-45: libtest filters are substrings: a top-level module group (peer_io) must not also run tests::<x>_peer_io::..., so skip names where the module is not the path root
+          xs=""; case "$g" in tests::*) ;; *) xs=" --skip ::$g:: --skip _$g::";; esac
+          if [ "$groups" = ALL ] || grep -qw -- "$g" <<<"$groups"; then printf '%s\0%s\0' "$g" "-p libtransmission --lib -- $g::$xs"; fi
         done
     if [ "$groups" = ALL ] || grep -qw others <<<"$groups"; then
       for p in $(cargo metadata --no-deps --format-version 1 | python3 -I -c 'import sys,json;print(" ".join(p["name"] for p in json.load(sys.stdin)["packages"] if p["name"]!="libtransmission"))'); do

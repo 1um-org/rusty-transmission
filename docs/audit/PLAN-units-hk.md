@@ -295,3 +295,9 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - For the user's final report: on a network that allows the lookup, test sessions contact ip6.transmissionbt.com and ip4.transmissionbt.com; with IPv6 resolving but unreachable, test runs are slower by about 9.7 s per session close. No change now.
 - Link: HK-35.
 - Status: done (record only; D-10906).
+
+### HK-45 goldens leak their records on purpose; ASan accepts harness / harness-test leaks (OWNER ruling option B, COORD 111)
+- What: the RW-19/RW-19b goldens (`Box::leak` records, `rw19_state()`) and the 10 RW-31c goldens (`Rec::new()`) leaked by design (D-10032, D-697); `scripts/asan.sh` accepted the `harness` and `harness-test` classes, and the `peer_io` group filter also ran `tests::rw31c_peer_io`.
+- Fix: D-647 grant for those lines only: the tests own the objects (Box/Arc, `Rec::owned`) and drop them after the callback is unset / the io is gone; no assertion changed; asan.sh / asan-leaks.py / asan-allow.txt stop accepting harness and harness-test; `peer_io` filter exact (15 -> 3 tests); new self-test `scripts/tests/asan-harness-leak-selftest.sh`; `scripts/hk45-mutations.sh`.
+- Evidence: native and ASan rc 0 clean for `tests::rw18_regress`, `tests::rw31c_peer_io`, `peer_io`; 15 of 16 named mutations killed (M5b equivalent, survives the HEAD tests too). Notes docs/audit/batches/B103/HK-45-note.md, HK-45-mutations.md.
+- Status: fixed in cell B103, gate pending (D-11700).

@@ -1,0 +1,8 @@
+548c548
+<         let d = (*this).update_scheduler();
+---
+>         Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true); let d = (*this).update_scheduler();
+553c553
+<         Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true);
+---
+>         

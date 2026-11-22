@@ -1,0 +1,6 @@
+548a549,550
+>         Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true);
+> //|     set_active(settings_.is_active, ChangeReason::LoadSettings, true);
+552,553d553
+< //|     set_active(settings_.is_active, ChangeReason::LoadSettings, true);
+<         Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true);

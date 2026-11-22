@@ -610,6 +610,7 @@ fn rw18_each_setting_force_false() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// 2026-11-22 HK-45 (D-647 grant): the G2, G5, G5b and G7 tests below own their record or move state (Box/Arc, freed after the callback is unset) instead of Box::leak; no assertion line changed.
 // RW-19 goldens (A88, RW-19-design.md r3 sec. 3; appended, D-697: no line above changed). Not translated from upstream;
 // no line format, no ledger row. Each passes on the base (b04c6882) and is killed by its named mutation (logs in
 // docs/audit/batches/A88/S0-mutations.md). Review r3 L2: nothing that can panic runs on the session thread or inside a
@@ -820,7 +821,7 @@ type Rw19AltRecords = Mutex<Vec<(usize, u16, bool)>>;
 
 fn rw19_alt_cb(session: *mut tr_session, is_active: bool, _by_user: bool, user_data: *mut c_void) {
     // L2: records only.
-    // SAFETY: session is the live session calling back; user_data is the test's leaked record.
+    // SAFETY: session is the live session calling back; user_data is the test's record, alive until the callback is unset.
     let (rec, got) = unsafe {
         (
             &*(user_data as *const Rw19AltRecords),
@@ -844,7 +845,9 @@ fn rw19_session_set_alt_callback_sees_new_limit_old_rpc() {
     let old_active = tr_sessionUsesAltSpeed(sess(&fx));
     let new_limit = old_limit + 11;
     let new_rpc = if old_rpc == 51413 { 51414 } else { 51413 };
-    let rec: &'static Rw19AltRecords = Box::leak(Box::default());
+    // HK-45 (D-647 grant): owned by the test, freed after the callback is unset below
+    let rec_box: Box<Rw19AltRecords> = Box::default();
+    let rec: &Rw19AltRecords = &rec_box;
     // SAFETY: the session is live; registering stores the function and its data.
     unsafe {
         tr_sessionSetAltSpeedFunc(
@@ -871,6 +874,7 @@ fn rw19_session_set_alt_callback_sees_new_limit_old_rpc() {
     );
     // SAFETY: as above
     unsafe { tr_sessionSetAltSpeedFunc(&mut *fx.session, None, std::ptr::null_mut()) };
+    drop(rec_box);
     rw19_stop(fx, saved);
 }
 
@@ -954,8 +958,19 @@ fn rw19_stop_on_session_thread_is_inline() {
     rw19_stop(fx, saved);
 }
 
-fn rw19_state() -> &'static AtomicI32 {
-    Box::leak(Box::new(AtomicI32::new(-1)))
+// HK-45 (D-647 grant): the move state is owned by the test (an Arc); `rw19_state_ref` lends it as the `&'static` that
+// tr_torrent__LocationState requires. The test drops its Arc only after rw19_stop (the session thread, the only other
+// user, is closed by then).
+fn rw19_state() -> Arc<AtomicI32> {
+    Arc::new(AtomicI32::new(-1))
+}
+
+/// # Safety
+/// The Arc outlives every use of the returned reference (the test drops it after the session is closed).
+// SAFETY: the caller upholds the `# Safety` contract above
+unsafe fn rw19_state_ref(a: &Arc<AtomicI32>) -> &'static AtomicI32 {
+    // SAFETY: the Arc's allocation is stable and lives as long as the caller's Arc (contract above)
+    unsafe { &*Arc::as_ptr(a) }
 }
 
 // G5: tr_torrentSetLocation on the session thread moves inline: TR_LOC_DONE on return.
@@ -965,7 +980,9 @@ fn rw19_set_location_on_session_thread_is_inline() {
     let (fx, _g, saved) = rw19_start("rw19-g5");
     let tor = rw19_torrent(&fx, b"rw19-g5");
     let t = tor as usize;
-    let state = rw19_state();
+    let state_own = rw19_state();
+    // SAFETY: state_own is dropped only after rw19_stop below, when no thread can use the reference
+    let state = unsafe { rw19_state_ref(&state_own) };
     let loc = std::ffi::CString::new(format!("{}/moved", fx.dir)).unwrap();
     // SAFETY: t is the live torrent; the call and the read run on the session thread
     let got = rw19_on_session(fx.session, move || unsafe {
@@ -976,6 +993,7 @@ fn rw19_set_location_on_session_thread_is_inline() {
     assert_eq!(got, Some(TR_LOC_DONE as i32), "moved on return");
     assert!(done);
     rw19_stop(fx, saved);
+    drop(state_own);
 }
 
 // G5b: off the session thread, TR_LOC_MOVING is stored on the caller's thread before the move is scheduled. The
@@ -985,7 +1003,9 @@ fn rw19_set_location_on_session_thread_is_inline() {
 fn rw19_set_location_off_thread_stores_moving() {
     let (fx, _g, saved) = rw19_start("rw19-g5b");
     let tor = rw19_torrent(&fx, b"rw19-g5b");
-    let state = rw19_state();
+    let state_own = rw19_state();
+    // SAFETY: state_own is dropped only after rw19_stop below, when no thread can use the reference
+    let state = unsafe { rw19_state_ref(&state_own) };
     let loc = std::ffi::CString::new(format!("{}/moved", fx.dir)).unwrap();
     // the verify a new torrent gets on add finishes first (review S01 LOW-1), so the call exercises only the store
     let (t, session) = (tor as usize, fx.session as usize);
@@ -1022,6 +1042,7 @@ fn rw19_set_location_off_thread_stores_moving() {
     );
     assert!(done, "the move did not finish");
     rw19_stop(fx, saved);
+    drop(state_own);
 }
 
 // G6: tr_torrentVerify on the session thread queues the verify inline: TR_STATUS_CHECK_WAIT on return (the worker's
@@ -1071,7 +1092,7 @@ fn rw19_rpc_cb(
 ) -> tr_rpc_callback_status {
     if kind == TR_RPC_SESSION_CHANGED {
         // L2: records only.
-        // SAFETY: session is the live session calling back; user_data is the test's leaked record.
+        // SAFETY: session is the live session calling back; user_data is the test's record, alive until the callback is unset.
         let (rec, enabled) = unsafe {
             (
                 &*(user_data as *const Rw19RpcRecords),
@@ -1088,7 +1109,9 @@ fn rw19_rpc_cb(
 #[test]
 fn rw19_rpc_session_set_notifies_after_setters() {
     let (fx, _g, saved) = rw19_start("rw19-g7");
-    let rec: &'static Rw19RpcRecords = Box::leak(Box::default());
+    // HK-45 (D-647 grant): owned by the test, freed after the callback is unset below
+    let rec_box: Box<Rw19RpcRecords> = Box::default();
+    let rec: &Rw19RpcRecords = &rec_box;
     // SAFETY: the session is live; registering stores the function and its data.
     unsafe {
         tr_sessionSetRPCCallback(
@@ -1101,6 +1124,7 @@ fn rw19_rpc_session_set_notifies_after_setters() {
     let got = rw19_records(rec);
     // SAFETY: as above
     unsafe { tr_sessionSetRPCCallback(fx.session, None, std::ptr::null_mut()) };
+    drop(rec_box);
     assert_eq!(resp, RW19_RPC_SUCCESS);
     assert_eq!(
         got,
@@ -1188,6 +1212,7 @@ fn rw19_miri_alt_load_mediator_reads_owner() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// 2026-11-22 HK-45 (D-647 grant): the G32a-G32d tests below own their record (an Arc, freed after rw19b_alt_remove) instead of Box::leak; rw19b_alt_install takes &Rw19bAltRecords; no assertion line changed.
 // RW-19b goldens (A92, RW-19b-design.md r3 sec. 4; appended, D-697: no line above changed). Not translated from
 // upstream; no line format, no ledger row. Each builds its whole state itself and runs all its steps in ONE
 // session-thread closure, which ends by taking a snapshot of the records and returns it with any values read; asserts
@@ -1201,7 +1226,7 @@ type Rw19bAltRecords = Mutex<Vec<(bool, bool, bool)>>;
 
 fn rw19b_alt_cb(session: *mut tr_session, is_active: bool, by_user: bool, user_data: *mut c_void) {
     // L2: records only.
-    // SAFETY: session is the live session calling back; user_data is the test's leaked record.
+    // SAFETY: session is the live session calling back; user_data is the test's record, alive until the callback is unset.
     let (rec, got) = unsafe {
         (
             &*(user_data as *const Rw19bAltRecords),
@@ -1225,7 +1250,7 @@ fn rw19b_snapshot<T: Clone>(rec: &Mutex<Vec<T>>) -> Vec<T> {
 /// # Safety
 /// `s` is the live session and the caller runs on its thread.
 // SAFETY: the caller upholds the `# Safety` contract above
-unsafe fn rw19b_alt_install(s: *mut tr_session, rec: &'static Rw19bAltRecords) {
+unsafe fn rw19b_alt_install(s: *mut tr_session, rec: &Rw19bAltRecords) {
     // SAFETY: s is the live session (caller's contract); the `&mut` ends with the statement
     unsafe {
         tr_sessionSetAltSpeedFunc(
@@ -1266,14 +1291,16 @@ unsafe fn rw19b_alt_schedule_all(s: *mut tr_session) {
 #[test]
 fn rw19b_alt_setter_applies_schedule_inline() {
     let (fx, _g, saved) = rw19_start("rw19b-g32a");
-    let rec: &'static Rw19bAltRecords = Box::leak(Box::default());
+    // HK-45 (D-647 grant): owned by the test (an Arc; the closure holds a clone), freed after rw19b_alt_remove
+    let rec_own: Arc<Rw19bAltRecords> = Arc::default();
+    let rec = rec_own.clone();
     let sp = fx.session as usize;
     // SAFETY: the live session, on its thread (the entries' contract)
     let got = rw19_on_session(fx.session, move || unsafe {
         let s = sp as *mut tr_session;
-        rw19b_alt_install(s, rec);
+        rw19b_alt_install(s, &rec);
         rw19b_alt_schedule_all(s);
-        let snap = rw19b_snapshot(rec);
+        let snap = rw19b_snapshot(&rec);
         rw19b_alt_remove(s);
         snap
     });
@@ -1283,6 +1310,7 @@ fn rw19b_alt_setter_applies_schedule_inline() {
         "the empty schedule changes nothing; Day(ALL) turns alt speeds on, by the scheduler"
     );
     rw19_stop(fx, saved);
+    drop(rec_own);
 }
 
 // G32b: G32a, then UseAltSpeed(false) emits inline, by the user.
@@ -1291,15 +1319,17 @@ fn rw19b_alt_setter_applies_schedule_inline() {
 #[test]
 fn rw19b_alt_use_alt_speed_user_inline() {
     let (fx, _g, saved) = rw19_start("rw19b-g32b");
-    let rec: &'static Rw19bAltRecords = Box::leak(Box::default());
+    // HK-45 (D-647 grant): owned by the test (an Arc; the closure holds a clone), freed after rw19b_alt_remove
+    let rec_own: Arc<Rw19bAltRecords> = Arc::default();
+    let rec = rec_own.clone();
     let sp = fx.session as usize;
     // SAFETY: the live session, on its thread (the entries' contract)
     let got = rw19_on_session(fx.session, move || unsafe {
         let s = sp as *mut tr_session;
-        rw19b_alt_install(s, rec);
+        rw19b_alt_install(s, &rec);
         rw19b_alt_schedule_all(s);
         tr_sessionUseAltSpeed(s, false);
-        let snap = rw19b_snapshot(rec);
+        let snap = rw19b_snapshot(&rec);
         rw19b_alt_remove(s);
         snap
     });
@@ -1309,6 +1339,7 @@ fn rw19b_alt_use_alt_speed_user_inline() {
         "the user's UseAltSpeed(false) emits inline with by_user true"
     );
     rw19_stop(fx, saved);
+    drop(rec_own);
 }
 
 // G32c: the now timer applies a scheduler change, and records it (F3).
@@ -1319,20 +1350,22 @@ fn rw19b_alt_use_alt_speed_user_inline() {
 #[test]
 fn rw19b_now_timer_applies_scheduler_change() {
     let (fx, _g, saved) = rw19_start("rw19b-g32c");
-    let rec: &'static Rw19bAltRecords = Box::leak(Box::default());
+    // HK-45 (D-647 grant): owned by the test (an Arc; the closure holds a clone), freed after rw19b_alt_remove
+    let rec_own: Arc<Rw19bAltRecords> = Arc::default();
+    let rec = rec_own.clone();
     let sp = fx.session as usize;
     // SAFETY: the live session, on its thread (the entries' contract); the hook's `&mut` of the alt_speeds_ field ends
     // with its statement
     let got = rw19_on_session(fx.session, move || unsafe {
         let s = sp as *mut tr_session;
-        rw19b_alt_install(s, rec);
+        rw19b_alt_install(s, &rec);
         rw19b_alt_schedule_all(s);
         tr_sessionUseAltSpeed(s, false);
         (*s).alt_speeds_.rw19b_forget_scheduler_record();
         tr_session::on_now_timer(s);
         tr_sessionUseAltSpeed(s, false);
         tr_session::on_now_timer(s);
-        let snap = rw19b_snapshot(rec);
+        let snap = rw19b_snapshot(&rec);
         rw19b_alt_remove(s);
         snap
     });
@@ -1347,6 +1380,7 @@ fn rw19b_now_timer_applies_scheduler_change() {
         "R1 scheduler, R2 user, R3 timer (scheduler), R4 user; the last timer keeps the user's choice"
     );
     rw19_stop(fx, saved);
+    drop(rec_own);
 }
 
 // G32d: tr_session::setSettings (tr_sessionSet's step, force false) loads the alt speeds: the scheduler apply flips
@@ -1356,7 +1390,9 @@ fn rw19b_now_timer_applies_scheduler_change() {
 #[test]
 fn rw19b_session_set_alt_schedule_order() {
     let (fx, _g, saved) = rw19_start("rw19b-g32d");
-    let rec: &'static Rw19bAltRecords = Box::leak(Box::default());
+    // HK-45 (D-647 grant): owned by the test (an Arc; the closure holds a clone), freed after rw19b_alt_remove
+    let rec_own: Arc<Rw19bAltRecords> = Arc::default();
+    let rec = rec_own.clone();
     let next = edited(&fx, &|m| {
         m.insert_or_assign(TR_KEY_alt_speed_time_enabled, true);
         m.insert_or_assign(TR_KEY_alt_speed_time_day, TR_SCHED_ALL.0 as i64);
@@ -1370,10 +1406,10 @@ fn rw19b_session_set_alt_schedule_order() {
     // after setSettings (which borrows it), so it outlives the call even if the wait below times out
     let got = rw19_on_session(fx.session, move || unsafe {
         let s = sp as *mut tr_session;
-        rw19b_alt_install(s, rec);
+        rw19b_alt_install(s, &rec);
         tr_session::setSettings(s, &*(np as *const tr_variant), false);
         drop(Box::from_raw(np as *mut tr_variant));
-        let snap = rw19b_snapshot(rec);
+        let snap = rw19b_snapshot(&rec);
         rw19b_alt_remove(s);
         snap
     });
@@ -1383,6 +1419,7 @@ fn rw19b_session_set_alt_schedule_order() {
         "scheduler apply first (false -> true), then the forced LoadSettings emit of the new flag"
     );
     rw19_stop(fx, saved);
+    drop(rec_own);
 }
 
 // --- blocklist fixture without A (G35a, G35b): level1 holds one rule that does not contain A ---

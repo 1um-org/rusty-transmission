@@ -1,6 +1,7 @@
 // RW-31c W3 (B94, COORD 94) tests for tr_peerIo read/write readiness. Not translated from upstream; no line format, no ledger row.
 // The tests marked G were committed first and green on the libevent events (D-697); they pass unmodified on the mio-bridge
 // io source (except rw31c_peer_io_cross_thread_drop_read_armed_peer_closes, whose arming HK-32b moved to the loop thread). See docs/audit/batches/B94/RW-31c-design.md sec. 3.3.6 and 3.4.
+// 2026-11-22 HK-45 (D-647 grant): the 10 goldens' Rec::new() call sites are Rec::owned() (lent as &'static by the unsafe Rec::lend, dropped after the io is gone); both_ready returns the Box; no assertion line changed.
 // Every io here has no parent bandwidth, so the session's bandwidth pulse never re-arms it: each arming is the test's own.
 use super::test_fixtures::*;
 use crate::error::tr_error;
@@ -298,7 +299,9 @@ TEST_F!(
     rw31c_peer_io_read_is_one_shot_until_reenabled,
     |this| {
         let sp = SessionPtr::new(this.session_);
-        let rec = Rec::new();
+        let rec_own = Rec::owned();
+        // SAFETY: rec_own is dropped below, after the io that calls back into it is gone
+        let rec = unsafe { Rec::lend(&rec_own) };
         rec.consume.store(false, Ordering::SeqCst);
         rec.log_reads.store(false, Ordering::SeqCst);
         let (ours, mut peer) = pair();
@@ -354,6 +357,7 @@ TEST_F!(
         ));
         drop_on_session(sp, held.lock().unwrap().take().unwrap());
         drop(peer);
+        drop(rec_own);
     }
 );
 
@@ -364,7 +368,9 @@ TEST_F!(
     rw31c_peer_io_write_is_one_shot_until_reenabled,
     |this| {
         let sp = SessionPtr::new(this.session_);
-        let rec = Rec::new();
+        let rec_own = Rec::owned();
+        // SAFETY: rec_own is dropped below, after the io that calls back into it is gone
+        let rec = unsafe { Rec::lend(&rec_own) };
         let (ours, mut peer) = pair();
         let fd = ours.into_raw_fd();
         let held = Arc::new(Mutex::new(Some(on_session(sp, move || {
@@ -418,6 +424,7 @@ TEST_F!(
         let got = peer_read(&mut peer, 20);
         EXPECT_EQ!([[b'1'; 10], [b'2'; 10]].concat(), got);
         drop_on_session(sp, held.lock().unwrap().take().unwrap());
+        drop(rec_own);
     }
 );
 
@@ -426,8 +433,11 @@ fn both_ready(
     sp: SessionPtr,
     first: tr_direction,
     action: Action,
-) -> (Vec<String>, &'static Rec, UnixStream) {
-    let rec = Rec::new();
+) -> (Vec<String>, Box<Rec>, UnixStream) {
+    let rec_own = Rec::owned();
+    // SAFETY: rec_own is dropped below, after the io that calls back into it is gone
+    let rec = unsafe { Rec::lend(&rec_own) };
+
     rec.set_action(action);
     let (ours, mut peer) = pair();
     peer.write_all(b"x").unwrap();
@@ -444,7 +454,7 @@ fn both_ready(
     let expect = if action == Action::Nothing { 2 } else { 1 };
     EXPECT_TRUE!(wait_until(|| rec.log().len() >= expect));
     std::thread::sleep(QUIET);
-    (rec.log(), rec, peer)
+    (rec.log(), rec_own, peer)
 }
 
 // G: with both directions ready in one round, the direction armed later runs first (libevent evmap: a newly added event
@@ -458,10 +468,12 @@ TEST_F!(
         EXPECT_EQ!(vec!["w:10".to_string(), "r:x".to_string()], log);
         let held = rec.holder.lock().unwrap().take().unwrap();
         drop_on_session(sp, held);
+        drop(rec);
         let (log, rec, _peer) = both_ready(sp, TR_UP, Action::Nothing);
         EXPECT_EQ!(vec!["r:x".to_string(), "w:10".to_string()], log);
         let held = rec.holder.lock().unwrap().take().unwrap();
         drop_on_session(sp, held);
+        drop(rec);
     }
 );
 
@@ -477,6 +489,7 @@ TEST_F!(
         EXPECT_TRUE!(rec.holder.lock().unwrap().is_none());
         // the io closed its socket in its destructor
         EXPECT_TRUE!(peer_sees_eof(&mut peer));
+        drop(rec);
     }
 );
 
@@ -500,6 +513,7 @@ TEST_F!(
             }
         });
         drop_on_session(sp, h.lock().unwrap().take().unwrap());
+        drop(rec);
     }
 );
 
@@ -522,7 +536,9 @@ TEST_F!(
     rw31c_peer_io_reconnect_inside_read_cb,
     |this| {
         let sp = SessionPtr::new(this.session_);
-        let rec = Rec::new();
+        let rec_own = Rec::owned();
+        // SAFETY: rec_own is dropped below, after the io that calls back into it is gone
+        let rec = unsafe { Rec::lend(&rec_own) };
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let held = on_session(sp, move || {
@@ -569,6 +585,7 @@ TEST_F!(
         let mut buf = [0u8; 16];
         EXPECT_EQ!(0, conn1.read(&mut buf).unwrap_or(usize::MAX));
         drop_on_session(sp, held.lock().unwrap().take().unwrap());
+        drop(rec_own);
     }
 );
 
@@ -578,7 +595,9 @@ TEST_F!(
     rw31c_peer_io_fd_number_reused_after_close,
     |this| {
         let sp = SessionPtr::new(this.session_);
-        let (rec_a, rec_b) = (Rec::new(), Rec::new());
+        let (rec_a_own, rec_b_own) = (Rec::owned(), Rec::owned());
+        // SAFETY: both are dropped below, after the ios that call back into them are gone
+        let (rec_a, rec_b) = unsafe { (Rec::lend(&rec_a_own), Rec::lend(&rec_b_own)) };
         let (ours_a, mut peer_a) = pair();
         peer_a.write_all(b"a").unwrap();
         let fd_a = ours_a.into_raw_fd();
@@ -602,6 +621,7 @@ TEST_F!(
         EXPECT_TRUE!(peer_sees_eof(&mut peer_a));
         drop_on_session(sp, held_b);
         drop(peer_b);
+        drop((rec_a_own, rec_b_own));
     }
 );
 
@@ -612,7 +632,9 @@ TEST_F!(
     |this| {
         let sp = SessionPtr::new(this.session_);
         const N: usize = 100;
-        let rec = Rec::new();
+        let rec_own = Rec::owned();
+        // SAFETY: rec_own is dropped below, after the io that calls back into it is gone
+        let rec = unsafe { Rec::lend(&rec_own) };
         let mut peers = Vec::new();
         let mut fds = Vec::new();
         for _ in 0..N {
@@ -636,6 +658,7 @@ TEST_F!(
         EXPECT_EQ!(vec!["r:x".to_string(); N], rec.log());
         on_session(sp, move || drop(helds));
         drop(peers);
+        drop(rec_own);
     }
 );
 
@@ -683,7 +706,9 @@ TEST_F!(
         set_linger_zero(client.as_raw_fd());
         drop(client);
         std::thread::sleep(Duration::from_millis(100));
-        let rec_a = Rec::new();
+        let rec_a_own = Rec::owned();
+        // SAFETY: rec_a_own is dropped below, after the io that calls back into it is gone
+        let rec_a = unsafe { Rec::lend(&rec_a_own) };
         let held_a = write_only_io(sp, server.into_raw_fd(), rec_a);
         EXPECT_TRUE!(wait_until(|| rec_a
             .log()
@@ -698,6 +723,7 @@ TEST_F!(
                     || s == &format!("e:{}", libc::EPIPE))
         );
         drop_on_session(sp, held_a);
+        drop(rec_a_own);
         // (b) refused: a non-blocking connect to a closed local port, still in progress when WRITE is armed
         let closed_port = std::net::TcpListener::bind("127.0.0.1:0")
             .unwrap()
@@ -728,7 +754,9 @@ TEST_F!(
             );
             fd
         };
-        let rec_b = Rec::new();
+        let rec_b_own = Rec::owned();
+        // SAFETY: rec_b_own is dropped below, after the io that calls back into it is gone
+        let rec_b = unsafe { Rec::lend(&rec_b_own) };
         let held_b = write_only_io(sp, fd, rec_b);
         EXPECT_TRUE!(wait_until(|| rec_b
             .log()
@@ -738,6 +766,7 @@ TEST_F!(
         EXPECT_TRUE!(log_b.iter().all(|s| s.starts_with("e:")));
         EXPECT_TRUE!(log_b.contains(&format!("e:{}", libc::ECONNREFUSED)));
         drop_on_session(sp, held_b);
+        drop(rec_b_own);
     }
 );
 
@@ -821,7 +850,7 @@ TEST_F!(
 
 // ---- new code only (W3) ----
 
-// a Rec the test owns (the goldens' Rec::new leaks by design, D-697): freed by the test once no callback can reach it
+// a Rec the test owns (the goldens used the leaking Rec::new until HK-45): freed by the test once no callback can reach it
 impl Rec {
     fn owned() -> Box<Rec> {
         Box::new(Rec {
@@ -833,6 +862,13 @@ impl Rec {
             holder: Mutex::new(None),
             log_reads: AtomicBool::new(true),
         })
+    }
+    /// # Safety
+    /// The Box outlives every use of the returned reference (the test drops it after the io that calls back into it).
+    // SAFETY: the caller upholds the `# Safety` contract above
+    unsafe fn lend(this: &Rec) -> &'static Rec {
+        // SAFETY: the Box's allocation is stable and lives as long as the caller's Box (contract above)
+        unsafe { &*(this as *const Rec) }
     }
     fn ud_owned(&self) -> *mut c_void {
         self as *const Rec as *mut c_void

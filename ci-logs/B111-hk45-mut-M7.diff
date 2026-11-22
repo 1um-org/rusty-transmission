@@ -1,0 +1,8 @@
+2157c2157
+<     let mut res = Ok(tr_variant__Map::new());
+---
+>     let mut res = Ok(tr_variant__Map::new()); unsafe { tr_session::rpcNotify(session, TR_RPC_SESSION_CHANGED, std::ptr::null_mut()) };
+2168c2168
+<     unsafe { tr_session::rpcNotify(session, TR_RPC_SESSION_CHANGED, std::ptr::null_mut()) };
+---
+>     

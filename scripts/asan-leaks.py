@@ -2,9 +2,9 @@
 """Classify LeakSanitizer records in ASan output files (Phase 4 U2).
 Usage: python3 -I scripts/asan-leaks.py FILE...
 Prints, per classification, the distinct allocation sites (first project frame) with counts and bytes.
-Classes: harness (gtest shim/test fixture allocation), c-library (malloc inside libevent/OpenSSL/curl/
+Classes: harness (gtest shim/test fixture allocation; not accepted by scripts/asan.sh since HK-45), c-library (malloc inside libevent/OpenSSL/curl/
 other C code), harness-test (the allocating, i.e. first, project frame is test code: a test body file or a function
-in a test module; never hidden, listed by test name and frame), intentional-static (process-lifetime Rust statics /
+in a test module; never hidden, listed by test name and frame; not accepted by scripts/asan.sh since HK-45), intentional-static (process-lifetime Rust statics /
 thread locals), rust-project (first non-std frame in crates/libtransmission or crates/daemon outside the harness:
 candidate real leak). The class is decided by the FIRST project frame only (HK-19) and by its FILE:LINE only (HK-19e):
 fixture file -> harness; a file under a tests dir (or one declared by `#[cfg(test)] mod x;`) or a line inside a

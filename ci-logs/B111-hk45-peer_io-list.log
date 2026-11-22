@@ -1,0 +1,20 @@
+# before: filter 'peer_io::'
+peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained: test
+peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained: test
+peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_both_ready_later_armed_runs_first: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_cross_thread_drop_read_armed_peer_closes: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_cross_thread_drop_with_callbacks_set_no_deadlock: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_drop_in_closure_on_loop_thread: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_fd_number_reused_after_close: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_freed_in_read_cb_skips_write_cb: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_more_ready_than_initial_nevent: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_read_is_one_shot_until_reenabled: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_reconnect_inside_read_cb: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_disabled_in_read_cb_does_not_fire: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_is_one_shot_until_reenabled: test
+tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_only_armed_sees_reset_and_refused_connect: test
+# after: filter 'peer_io:: --skip ::peer_io:: --skip _peer_io::'
+peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained: test
+peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained: test
+peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read: test

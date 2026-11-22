@@ -1,0 +1,20 @@
+--- harness-test-planted (group tests::foo_test): rc=1
+  UNALLOWED harness-test: libtransmission::tests::foo_test::leaky_body @ tests/foo_test.rs:42
+tests::foo_test	rc=1	LEAK-EXIT+LEAK(harness-test:1)	1 passed; 0 failed; 0 ignored (1 result lines)
+ok: harness-test-planted fails as required
+--- harness-planted (group tests::foo_test): rc=1
+  UNALLOWED harness: libtransmission::shim::gtest::begin @ shim/gtest.rs:605
+tests::foo_test	rc=1	LEAK-EXIT+LEAK(harness)	1 passed; 0 failed; 0 ignored (1 result lines)
+ok: harness-planted fails as required
+--- c-library (group tests::foo_test): rc=0
+tests::foo_test	rc=1	LEAK-EXIT+LEAK(c-library)	1 passed; 0 failed; 0 ignored (1 result lines)
+ok: c-library passes as required
+--- harness-test-with-row (group tests::foo_test): rc=0
+  allowed harness-test (asan-allow.txt): libtransmission::tests::foo_test::leaky_body @ tests/foo_test.rs:42
+tests::foo_test	rc=1	LEAK-EXIT+LEAK(harness-test:1)	1 passed; 0 failed; 0 ignored (1 result lines)
+ok: harness-test-with-row passes as required
+--- harness-test-row-other-group (group tests::bar_test): rc=1
+  UNALLOWED harness-test: libtransmission::tests::foo_test::leaky_body @ tests/foo_test.rs:42
+tests::bar_test	rc=1	LEAK-EXIT+LEAK(harness-test:1)	1 passed; 0 failed; 0 ignored (1 result lines)
+ok: harness-test-row-other-group fails as required
+asan-harness-leak selftest ok (harness and harness-test fail, c-library passes, an allow row still allows)

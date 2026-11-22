@@ -1,0 +1,4 @@
+6117c6117
+<     unsafe { tr_session_alt_speeds::set_active__2(std::ptr::addr_of_mut!((*session).alt_speeds_), enabled, tr_session_alt_speeds__ChangeReason::User, false) };
+---
+>     unsafe { let sp = session as usize; tr_session::queue_session_thread(session, move || { let session = sp as *mut tr_session; tr_session_alt_speeds::set_active__2(std::ptr::addr_of_mut!((*session).alt_speeds_), enabled, tr_session_alt_speeds__ChangeReason::User, false); }); };
