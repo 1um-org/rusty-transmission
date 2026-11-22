@@ -999,6 +999,30 @@ fn once(base: *mut event_base, fd: i32, what: u32, cb: event_callback_fn, arg: *
     unsafe { event_base_once(base, fd, what as c_short, cb, arg, std::ptr::null()) }
 }
 
+/// Review S1-r2 P1 (the L7 class "once(NULL) is an activation, not a timer", event.c:2076-2081, 2096): a once(NULL) made
+/// inside a callback runs in the same pass (the final drain of the activations made in the pass); as a 0 ms timer it
+/// would wait for the next pass, which one `EVLOOP_ONCE | EVLOOP_NONBLOCK` run never reaches. Mutation: N-L7.
+#[test]
+fn ev_loop_once_null_from_callback_runs_in_same_pass() {
+    watchdog("p1-once-null", deadline_ms(10_000), || {
+        let base = event_base_new();
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let b = ctx("b", &log, || {});
+        let (kb, ab) = (Key(base as usize), arg_of(&b) as usize);
+        let a = ctx("a", &log, move || {
+            assert_eq!(
+                0,
+                once(kb.base(), -1, EV_TIMEOUT, Some(on_ctx), ab as *mut c_void)
+            );
+        });
+        assert_eq!(0, once(base, -1, EV_TIMEOUT, Some(on_ctx), arg_of(&a)));
+        run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK);
+        assert_eq!(vec!["a", "b"], *log.lock().unwrap());
+        event_base_free(base);
+        drop((a, b));
+    });
+}
+
 /// A callback that signals `entered`, then waits on a gate nobody opens for `hold`, then sets `returned`.
 struct Block {
     entered: AtomicBool,
@@ -1207,7 +1231,12 @@ mod bridge {
     fn ev_loop_for_base_on_dead_native_key_panics() {
         let base = event_base_new();
         event_base_free(base);
-        let _ = EvTimerMaker::new(lt(base)).create();
+        // RW-31f S2 (F12, D-10601 Q-C): EvTimer::new_raw and the watches use Bridge::find, so a dead key gives a timer
+        // that never starts and no watch; Bridge::for_base (the G9 guard) still panics on it
+        let mut t = EvTimerMaker::new(lt(base)).create().expect("create");
+        t.start_single_shot(milliseconds(1));
+        assert!(FdWatch::new(lt(base), 0, Box::new(|_| {})).is_none());
+        let _ = crate::timer_ev::Bridge::for_base(lt(base));
     }
 
     /// Review M6: a dead native key panics also while a bridge of it is still registered (an EvTimer made before the
@@ -1217,9 +1246,17 @@ mod bridge {
     fn ev_loop_for_base_on_dead_native_key_with_live_bridge_panics() {
         let base = event_base_new();
         let mut t = EvTimerMaker::new(lt(base)).create().expect("create");
+        let core = crate::ev_loop::loop_of(base as usize).expect("live core");
         event_base_free(base);
         t.start_single_shot(milliseconds(10));
-        let _second = EvTimerMaker::new(lt(base)).create();
+        // review S1-r2 P5: the start on the freed core is a no-op, and the bridge-facing API refuses
+        assert_eq!(0, core.heap_len());
+        assert!(core.watch_fd(0, Box::new(|_| {})).is_err());
+        assert!(core
+            .add_io_watch(0, Box::new(|_| {}), Box::new(|_| {}))
+            .is_none());
+        // RW-31f S2: EvTimerMaker uses Bridge::find (no panic, F12); the G9 guard is Bridge::for_base
+        let _second = crate::timer_ev::Bridge::for_base(lt(base));
     }
 
     /// K4: an EvTimer and an evcompat timer with the same delay on one native base fire in arming order, both orders
