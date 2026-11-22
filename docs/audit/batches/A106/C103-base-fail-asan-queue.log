@@ -1,0 +1,19 @@
+==6==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc2fa0c47458 at pc 0xaaaadea01b88 bp 0xfbff9e0cbdf0 sp 0xfbff9e0cbde8
+    #2 0xaaaae0e960b8 in <core::iter::adapters::inspect::Inspect<core::iter::adapters::copied::Copied<core::slice::iter::Iter<*mut libtransmission::torrent::tr_torrent>>, <libtransmission::session::tr
+    #3 0xaaaadef736b4 in <alloc::vec::Vec<*mut libtransmission::torrent::tr_torrent>>::extend_desugared::<core::iter::adapters::inspect::Inspect<core::iter::adapters::copied::Copied<core::slice::iter:
+    #4 0xaaaadefeec9c in <alloc::vec::Vec<*mut libtransmission::torrent::tr_torrent> as alloc::vec::spec_extend::SpecExtend<*mut libtransmission::torrent::tr_torrent, core::iter::adapters::inspect::In
+    #5 0xaaaadeff7730 in <alloc::vec::Vec<*mut libtransmission::torrent::tr_torrent> as alloc::vec::spec_from_iter_nested::SpecFromIterNested<*mut libtransmission::torrent::tr_torrent, core::iter::ada
+    #6 0xaaaadefef804 in <alloc::vec::Vec<*mut libtransmission::torrent::tr_torrent> as alloc::vec::spec_from_iter::SpecFromIter<*mut libtransmission::torrent::tr_torrent, core::iter::adapters::inspec
+done-SessionTest_bug103_save_timer_snapshot_holds_lock
+==6==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc2f98847458 at pc 0xaaaab7e91b88 bp 0xfbff95ccc010 sp 0xfbff95ccc008
+    #2 0xaaaaba326080 in <core::iter::adapters::inspect::Inspect<core::iter::adapters::copied::Copied<core::slice::iter::Iter<*mut libtransmission::torrent::tr_torrent>>, <libtransmission::session::tr
+    #3 0xaaaaba869a40 in <libtransmission::session::tr_session>::count_queue_free_slots /w/crates/libtransmission/src/session.rs:4792:20
+    #4 0xaaaaba869f70 in <libtransmission::session::tr_session>::on_queue_timer /w/crates/libtransmission/src/session.rs:4866:45
+done-SessionTest_bug103_queue_timer_count_holds_lock
+==6==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc2f7fe48b40 at pc 0xaaaabf87fce4 bp 0xfbff7d2cbbb0 sp 0xfbff7d2cbba8
+    #0 0xaaaabf87fce0 in <libtransmission::torrents::tr_torrents>::get_matching::{closure#1} /w/crates/libtransmission/src/torrents.rs:197:77
+    #1 0xaaaabf887278 in <&mut <libtransmission::torrents::tr_torrents>::get_matching::{closure#1} as core::ops::function::FnMut<(&&*mut libtransmission::torrent::tr_torrent,)>>::call_mut /usr/local/r
+    #2 0xaaaabf98d0c4 in <core::slice::iter::Iter<*mut libtransmission::torrent::tr_torrent> as core::iter::traits::iterator::Iterator>::find::<&mut <libtransmission::torrents::tr_torrents>::get_match
+    #3 0xaaaac1278200 in <core::iter::adapters::filter::Filter<core::slice::iter::Iter<*mut libtransmission::torrent::tr_torrent>, <libtransmission::torrents::tr_torrents>::get_matching::{closure#1}> 
+    #4 0xaaaabfb895bc in <core::iter::adapters::cloned::Cloned<core::iter::adapters::filter::Filter<core::slice::iter::Iter<*mut libtransmission::torrent::tr_torrent>, <libtransmission::torrents::tr_t
+done-SessionTest_bug103_queue_timer_candidates_hold_lock

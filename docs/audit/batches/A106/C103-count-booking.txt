@@ -1,0 +1,4 @@
+BUG-103 (107-C103) unsafe booking per D-685 (scripts/count-unsafe.sh; base 18a879c2 = 2341, docs/audit/batches/A106/C19d-count-unsafe.log)
+production: session.rs 290 -> 290 (0 new blocks: the guard lines sit inside blocks that already exist, count_queue_free_slots is safe code; the one `unsafe { (*tor).is_queued(dir) }` of get_next_queued_torrents keeps its block, its SAFETY line moved directly above it); torrent.rs, rpcimpl.rs unchanged
+tests: bug103_regress.rs +4 (run_in_session_thread call, addr_of, two timer wrappers); session.rs cfg(test) hook lines add no unsafe
+TOTAL 2341 -> 2345 (C103-count-unsafe.log; +0 production, +4 tests), SAFETY lines complete (rc 0)
