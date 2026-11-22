@@ -1,0 +1,13 @@
+10:32:56 # commit=ea48bcebaabf4c9a228fd6ead224869fa931755e dirty=dirty source-hash=969a1210f8caba3afee9419d5e25e3236c057e77a0a656b7cd6d7f2efadb9506
+10:32:56 # docker-ci platforms=linux/arm64 repo=swb-gdc git=ea48bceb host=arm64
+10:32:56 == linux/arm64: build (commit=ea48bcebaabf4c9a228fd6ead224869fa931755e source-hash=969a1210f8caba3afee9419d5e25e3236c057e77a0a656b7cd6d7f2efadb9506)
+== building linux/arm64 -> rusty-transmission/transmission:arm64 (log: ci-logs/docker-build-p5-arm64.log)
+docker-build: commit=ea48bcebaabf4c9a228fd6ead224869fa931755e dirty=dirty
+rusty-transmission/transmission:arm64 id=sha256:d560810d7af51c5eced99a522559156e4e6d9ed0d6ec329d60fdab7d25551af6 size=133995221 bytes (134.0 MB) build=24s
+latest -> rusty-transmission/transmission:arm64 (host-native arm64)
+10:33:22 image swb-gdc:arm64 label-commit= head=ea48bcebaabf4c9a228fd6ead224869fa931755e image-source-hash= host-source-hash=969a1210f8caba3afee9419d5e25e3236c057e77a0a656b7cd6d7f2efadb9506
+10:33:22 FAIL: stale image linux/arm64
+10:33:22 == summary
+10:33:22 PLATFORM       BUILD          SMOKE
+10:33:22 linux/arm64    ok (25s)       stale
+DOCKER-CI FAIL: stale image linux/arm64
