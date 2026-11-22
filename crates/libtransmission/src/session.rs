@@ -4685,6 +4685,9 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
     unsafe {
         tr_session::run_in_session_thread(session, move || {
             let session = session_p.get();
+            // BUG-109 test hook H2 (test builds only): a test's closure runs first (the I1 case panics here)
+            #[cfg(test)]
+            init_hooks::run(&data.config_dir);
             // [deviation: session.610] initImpl = head, then the blocklist load, the version log, setSettings and
             // tr_utp_init on this root, under the head's guard.
             // SAFETY: session is the live Box::into_raw root and, on the session thread, no other reference to it is live
@@ -6888,6 +6891,32 @@ pub(crate) mod close_hooks {
         let hook = {
             let mut hooks = CLOSE_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
             hooks.iter().position(|(k, _)| *k == session).map(|i| hooks.swap_remove(i).1)
+        };
+        if let Some(f) = hook {
+            f();
+        }
+    }
+}
+/// BUG-109 test hook H2 (Rust-only; compiled into test builds only, absent from a non-test build): a closure that a test
+/// registers for one config dir runs as the first statement of initImpl's closure in tr_sessionInitWithRPCCallback (on
+/// the session thread). Keyed by the config dir because tests run in parallel (a sandbox dir is unique); the entry is
+/// removed when it is taken. Same shape as close_hooks.
+#[cfg(test)]
+pub(crate) mod init_hooks {
+    use std::sync::{Mutex, PoisonError};
+    type Hook = Box<dyn FnOnce() + Send>;
+    static INIT_HOOKS: Mutex<Vec<(Vec<u8>, Hook)>> = Mutex::new(Vec::new());
+    /// Registers `f` for the session initialised in `config_dir` (replacing an earlier entry for that dir).
+    pub(crate) fn set(config_dir: &[u8], f: impl FnOnce() + Send + 'static) {
+        let mut hooks = INIT_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+        hooks.retain(|(k, _)| k.as_slice() != config_dir);
+        hooks.push((config_dir.to_vec(), Box::new(f)));
+    }
+    /// Takes the entry for `config_dir`, if any, and runs it with the lock released.
+    pub(crate) fn run(config_dir: &[u8]) {
+        let hook = {
+            let mut hooks = INIT_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+            hooks.iter().position(|(k, _)| k.as_slice() == config_dir).map(|i| hooks.swap_remove(i).1)
         };
         if let Some(f) = hook {
             f();

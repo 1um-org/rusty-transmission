@@ -425,6 +425,60 @@ linux_only! {
             assert!(o.has("bug109-S1: second close returned"), "{}", o.dump());
         }
     }
+
+    // T1: tr_sessionSet whose post is refused (called from H1, after the first close's guard) does not return as if
+    // the settings had been applied: debug builds abort, release builds return
+    #[test]
+    fn t1_session_set_refused_post() {
+        let Some(o) = child_case("t1_session_set_refused_post") else {
+            let (_dir, session) = init_session("t1");
+            let sp = session as usize;
+            close_hooks::set(sp, move || {
+                let settings = tr_variant::make_map(0);
+                // SAFETY: refused by the loop (the first close has closed it): the closure never runs; the session
+                // memory is still live at H1 (before the first member drop)
+                unsafe { tr_sessionSet(sp as *mut tr_session, &settings) };
+                eprintln!("bug109-T1: returned");
+            });
+            // SAFETY: the session is live, this is not the session thread, and the session is closed once
+            unsafe { tr_sessionClose(session, 5) };
+            return;
+        };
+        if cfg!(debug_assertions) {
+            o.aborted();
+            assert!(o.has("assertion failed: tr_sessionSet: the settings closure was dropped without running"), "{}", o.dump());
+            assert!(!o.has("bug109-T1: returned"), "{}", o.dump());
+        } else {
+            o.passed();
+            assert!(o.has("bug109-T1: returned"), "{}", o.dump());
+        }
+    }
+
+    // I1: tr_sessionInit whose initImpl closure unwinds (flag OFF: the session thread unwinds instead of aborting in the
+    // hook; test hook H2 panics at the start of initImpl): the dropped done Sender is noticed. Debug builds abort
+    // (assertion, no BUG-109 line: the hook is not installed), release builds return the session as before
+    #[test]
+    fn i1_session_init_dropped_closure() {
+        let Some(o) = child_case("i1_session_init_dropped_closure") else {
+            let dir = fresh_dir("i1");
+            let settings = settings_for(&dir);
+            init_hooks::set(dir.as_bytes(), || panic!("bug109-I1"));
+            let _session = tr_sessionInit(dir.as_bytes(), false, &settings);
+            eprintln!("bug109-I1: returned");
+            // the session thread is dead: no close
+            std::process::exit(0);
+        };
+        if cfg!(debug_assertions) {
+            o.aborted();
+            let msg = "assertion failed: tr_sessionInit: initImpl's closure was dropped without running to its end";
+            assert!(o.pos("bug109-I1") < o.pos(msg), "{}", o.dump());
+            assert!(!o.has(BUG109_LINE), "the flag is off: the hook must not be installed\n{}", o.dump());
+        } else {
+            o.ran_one();
+            assert!(o.status.success(), "{}", o.dump());
+            assert!(o.has("bug109-I1: returned"), "{}", o.dump());
+        }
+    }
 }
 
 // G0: default mode (flag off), in process, all platforms, Miri: the guard still sets the promise when dropped during an
