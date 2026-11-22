@@ -551,9 +551,10 @@ impl tr_port_forwarding__Mediator for tr_session__PortForwardingMediator {
 //|         explicit QueueMediator(tr_session& session) noexcept
 //|             : session_{ session }
 //|         {
-impl tr_session__QueueMediator {
-    pub fn new(session: *mut tr_session) -> Self {
-        let mut this = Self { session_: session };
+// [DEV session.615] RW-19c S2: upstream builds one QueueMediator holding `tr_session&` (session.h:1415); here the mediator is built per call from the two session fields it reads (`config_dir_`, `torrents_`, both disjoint from `torrent_queue_`), so there is no stored session pointer and no session field
+impl<'a> tr_session__QueueMediator<'a> {
+    pub fn new(config_dir: &'a [u8], torrents: &'a tr_torrents) -> Self {
+        let this = Self { config_dir_: config_dir, torrents_: torrents };
 //|         }
         this
     }
@@ -561,11 +562,10 @@ impl tr_session__QueueMediator {
 //|
 //|         [[nodiscard]] std::string config_dir() const override
 //|         {
-impl tr_session__QueueMediator {
+impl tr_session__QueueMediator<'_> {
     pub fn config_dir(&self) -> Vec<u8> {
 //|             return session_.configDir();
-        // SAFETY: session_ is live (as upstream)
-        unsafe { (*self.session_).configDir().clone() }
+        self.config_dir_.to_vec()
 //|         }
     }
 }
@@ -579,10 +579,11 @@ impl tr_session__QueueMediator {
 // [no-equivalent: field; see struct tr_session__QueueMediator below]
 //|     };
 #[repr(C)]
-pub struct tr_session__QueueMediator {
-    pub session_: *mut tr_session,
+pub struct tr_session__QueueMediator<'a> {
+    pub config_dir_: &'a [u8],
+    pub torrents_: &'a tr_torrents,
 }
-impl tr_torrent_queue__Mediator for tr_session__QueueMediator {
+impl tr_torrent_queue__Mediator for tr_session__QueueMediator<'_> {
     fn config_dir(&self) -> Vec<u8> {
         tr_session__QueueMediator::config_dir(self)
     }
@@ -3327,7 +3328,6 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub torrents_: tr_torrents,
     pub utp_context: *mut tr_libutp_sys::utp_context,
     pub alt_speeds_: tr_session_alt_speeds,
-    pub alt_speed_mediator_: tr_session__AltSpeedMediator,
     pub port_forwarding_: Option<Box<dyn tr_port_forwarding>>,
     // [deviation: session.600] BUG-43b (DHT-UDP-B3): the port_forwarding_mediator_ field is gone; the port-forwarding object owns its mediator
     pub bandwidth_groups_: Vec<(tr_interned_string, Option<Box<tr_bandwidth>>)>,
@@ -3336,7 +3336,6 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub bound_ipv6_: Option<Box<tr_session__BoundSocket>>,
     pub bound_ipv4_: Option<Box<tr_session__BoundSocket>>,
     pub torrent_queue_: tr_torrent_queue,
-    pub torrent_queue_mediator_: tr_session__QueueMediator,
     pub blocklists_: Blocklists,
     pub open_files_: tr_open_files,
     pub session_id_: tr_session_id,
@@ -3828,11 +3827,10 @@ impl tr_session__DhtMediator {
 //|
 //| std::string tr_session::QueueMediator::store_filename(tr_torrent_id_t id) const
 //| {
-impl tr_session__QueueMediator {
+impl tr_session__QueueMediator<'_> {
     pub fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
 //|     auto const* const tor = session_.torrents().get(id);
-        // SAFETY: session_ outlives this mediator (as upstream). RW-19b C6s: a shared place access to the `torrents_` field, so no `&mut tr_session` is formed through session_ while the mediator's owner field (or the caller's borrow) is live; the mediator is invoked from a session-owned object (here a trait-object callback).
-        let tor = unsafe { (*self.session_).torrents_.get(id) };
+        let tor = self.torrents_.get(id);
 //|     return tor != nullptr ? tor->store_filename() : std::string{};
         // SAFETY: tor is a live torrent of this session (as upstream)
         if !tor.is_null() { unsafe { (*tor).store_filename() } } else { Vec::new() }
@@ -4862,7 +4860,7 @@ impl tr_session {
         unsafe { (*this).stats().save_if_dirty() };
 //|     torrent_queue().to_file();
         // SAFETY: as above
-        unsafe { (*this).torrent_queue_.to_file(&(*this).torrent_queue_mediator_) };
+        unsafe { (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_)) };
 //| }
     }
 }
@@ -6344,7 +6342,7 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
     (*this).bound_ipv4_ = None;
 
     if (*this).mayWriteConfigDir() {
-        (*this).torrent_queue_.to_file(&(*this).torrent_queue_mediator_);
+        (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_));
     }
 
     // Close the torrents in order of most active to least active
@@ -6633,7 +6631,7 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
     };
 
     // SAFETY: session is the live session passed by the caller (as upstream)
-    let mut queue_order: Vec<Vec<u8>> = unsafe { { let q = &mut (*session).torrent_queue_; q.from_file(&(*session).torrent_queue_mediator_) } };
+    let mut queue_order: Vec<Vec<u8>> = unsafe { { let q = &mut (*session).torrent_queue_; q.from_file(&tr_session__QueueMediator::new(&(*session).config_dir_, &(*session).torrents_)) } };
     for filename in queue_order.iter() {
         load_func(filename.as_slice());
     }
@@ -8003,12 +8001,10 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
     let session_id = tr_session_id::new(Some(tr_time as fn() -> i64));
     let may_write_config_dir = config_dir_lock.status() != tr_config_dir_lock__Status::Contended;
     let session_stats = tr_stats::new(config_dir, tr_time(), may_write_config_dir);
-    // The mediator-holding members are built with a placeholder session address and
-    // re-created in place once the Box exists (see below): [deviation: session.457] stale
-    // mediator address in the placeholder, overwritten before any use.
-    let queue_mediator = tr_session__QueueMediator::new(std::ptr::null_mut());
+    // The mediator-holding members (all but the queue mediator, built per call: DEV session.615) are built with a
+    // placeholder session address and re-created in place once the Box exists (see below): [deviation: session.457]
+    // stale mediator address in the placeholder, overwritten before any use.
     let torrent_queue = tr_torrent_queue::new();
-    let mut alt_speed_mediator = tr_session__AltSpeedMediator::new(std::ptr::null_mut());
     // [deviation: session.590] SESSION-B11: the alt-speeds object owns its own mediator (a placeholder here, re-created below)
     let alt_speeds = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(std::ptr::null_mut())));
 
@@ -8045,7 +8041,6 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         session_id_: session_id,
         open_files_: Default::default(),
         blocklists_: Default::default(),
-        torrent_queue_mediator_: queue_mediator,
         torrent_queue_: torrent_queue,
         bound_ipv4_: None,
         bound_ipv6_: None,
@@ -8053,7 +8048,6 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         top_bandwidth_: *tr_bandwidth::new__2(true),
         bandwidth_groups_: Vec::new(),
         port_forwarding_: None,
-        alt_speed_mediator_: alt_speed_mediator,
         alt_speeds_: alt_speeds,
         utp_context: std::ptr::null_mut(),
         torrents_: Default::default(),
@@ -8077,9 +8071,7 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
     // SAFETY: this_ptr is the live Box just created; no other reference to the session exists yet.
     unsafe {
         let this = this_ptr;
-        (*this).torrent_queue_mediator_ = tr_session__QueueMediator::new(this);
         (*this).torrent_queue_ = tr_torrent_queue::new();
-        (*this).alt_speed_mediator_ = tr_session__AltSpeedMediator::new(this);
         // [deviation: session.590] SESSION-B11: owned mediator
         (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));
         // [deviation: session.600] BUG-43b (DHT-UDP-B3): owned mediator
