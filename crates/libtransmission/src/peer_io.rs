@@ -602,9 +602,12 @@ impl tr_peerIo {
     unsafe fn call_error_callback(this: *mut tr_peerIo, error: &tr_error) {
 //|         if (got_error_ != nullptr)
 //|         {
-        if (*this).got_error_.is_some() {
+        // SAFETY: `(*this).got_error_.is_some()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        if unsafe { (*this).got_error_.is_some() } {
 //|             got_error_(this, error, user_data_);
-            ((*this).got_error_.unwrap())(this, error, (*this).user_data_);
+            // SAFETY: [1/2] `(*this).got_error_.unwrap()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            // SAFETY: [2/2] `(*this).user_data_`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            (unsafe { (*this).got_error_.unwrap() })(this, error, unsafe { (*this).user_data_ });
 //|         }
         }
 //|     }
@@ -1332,7 +1335,8 @@ impl tr_peerIo {
     unsafe fn did_write_wrapper(this: *mut tr_peerIo, mut bytes_transferred: usize) {
 //|     auto const keep_alive = shared_from_this();
         // [deviation: peer_io.127] on the TCP write callback path the bridge io closure already holds the outer reference
-        let keep_alive = (*this).weak_this.lock();
+        // SAFETY: `(*this).weak_this.lock()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        let keep_alive = unsafe { (*this).weak_this.lock() };
 //|     auto const now = tr_time_msec();
         let now = tr_time_msec();
 //|
@@ -1340,43 +1344,55 @@ impl tr_peerIo {
 //|     {
         if bytes_transferred > 0 {
 //|         bandwidth().notify_bandwidth_consumed(TR_UP, bytes_transferred, false, now);
-            (*this).bandwidth__2().notify_bandwidth_consumed(TR_UP, bytes_transferred, false, now);
+            // SAFETY: `(*this).bandwidth__2().notify_bandwidth_consumed(TR_UP, bytes_trans...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { (*this).bandwidth__2().notify_bandwidth_consumed(TR_UP, bytes_transferred, false, now) };
 //|     }
         }
 //|
 //|     while (bytes_transferred > 0U && !std::empty(outbuf_info_))
 //|     {
-        while bytes_transferred > 0 && !(*this).outbuf_info_.is_empty() {
+        // SAFETY: `(*this).outbuf_info_.is_empty()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        while bytes_transferred > 0 && !unsafe { (*this).outbuf_info_.is_empty() } {
 //|         auto& [n_bytes_left, is_piece_data] = outbuf_info_.front();
 // [no-equivalent: alias of outbuf_info_.front(); each use reads (*this).outbuf_info_.front()]
 //|         auto const payload = std::min(n_bytes_left, bytes_transferred);
-            let payload = std::cmp::min((*this).outbuf_info_.front().unwrap().0, bytes_transferred);
+            // SAFETY: `(*this).outbuf_info_.front().unwrap().0`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            let payload = std::cmp::min(unsafe { (*this).outbuf_info_.front().unwrap().0 }, bytes_transferred);
 //|
 //|         if (is_piece_data)
 //|         {
-            if (*this).outbuf_info_.front().unwrap().1 {
+            // SAFETY: `(*this).outbuf_info_.front().unwrap().1`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            if unsafe { (*this).outbuf_info_.front().unwrap().1 } {
 //|             bandwidth().notify_bandwidth_consumed(TR_UP, payload, true, now);
-                (*this).bandwidth__2().notify_bandwidth_consumed(TR_UP, payload, true, now);
+                // SAFETY: `(*this).bandwidth__2().notify_bandwidth_consumed(TR_UP, payload, tr...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                unsafe { (*this).bandwidth__2().notify_bandwidth_consumed(TR_UP, payload, true, now) };
 //|         }
             }
 //|
 //|         if (did_write_ != nullptr)
 //|         {
-            if (*this).did_write_.is_some() {
+            // SAFETY: `(*this).did_write_.is_some()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            if unsafe { (*this).did_write_.is_some() } {
 //|             did_write_(this, payload, is_piece_data, user_data_);
-                ((*this).did_write_.unwrap())(this, payload, (*this).outbuf_info_.front().unwrap().1, (*this).user_data_);
+                // SAFETY: [1/3] `(*this).did_write_.unwrap()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                // SAFETY: [2/3] `(*this).outbuf_info_.front().unwrap().1`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                // SAFETY: [3/3] `(*this).user_data_`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                (unsafe { (*this).did_write_.unwrap() })(this, payload, unsafe { (*this).outbuf_info_.front().unwrap().1 }, unsafe { (*this).user_data_ });
 //|         }
             }
 //|
 //|         bytes_transferred -= payload;
             bytes_transferred = bytes_transferred.wrapping_sub(payload);
 //|         n_bytes_left -= payload;
-            (*this).outbuf_info_.front_mut().unwrap().0 = (*this).outbuf_info_.front().unwrap().0.wrapping_sub(payload);
+            // SAFETY: `(*this).outbuf_info_.front_mut().unwrap().0 = (*this).outbuf_info_....`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { (*this).outbuf_info_.front_mut().unwrap().0 = (*this).outbuf_info_.front().unwrap().0.wrapping_sub(payload) };
 //|         if (n_bytes_left == 0U)
 //|         {
-            if (*this).outbuf_info_.front().unwrap().0 == 0 {
+            // SAFETY: `(*this).outbuf_info_.front().unwrap().0`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            if unsafe { (*this).outbuf_info_.front().unwrap().0 } == 0 {
 //|             outbuf_info_.pop_front();
-                (*this).outbuf_info_.pop_front();
+                // SAFETY: `(*this).outbuf_info_.pop_front()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                unsafe { (*this).outbuf_info_.pop_front() };
 //|         }
             }
 //|     }
@@ -1405,14 +1421,17 @@ impl tr_peerIo {
 //|     auto& buf = outbuf_;
 // [no-equivalent: alias of outbuf_; each use reads (*this).outbuf_]
 //|     max = std::min(max, std::size(buf));
-        max = std::cmp::min(max, (*this).outbuf_.size());
+        // SAFETY: `(*this).outbuf_.size()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        max = std::cmp::min(max, unsafe { (*this).outbuf_.size() });
 //|     max = bandwidth().clamp(Dir, max);
-        max = (*this).bandwidth__2().clamp(Dir, max);
+        // SAFETY: `(*this).bandwidth__2().clamp(Dir, max)`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        max = unsafe { (*this).bandwidth__2().clamp(Dir, max) };
 //|     if (max == 0U)
 //|     {
         if max == 0 {
 //|         set_enabled(Dir, false);
-            (*this).set_enabled(Dir, false);
+            // SAFETY: `(*this).set_enabled(Dir, false)`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { (*this).set_enabled(Dir, false) };
 //|         return {};
             return 0usize;
 //|     }
@@ -1422,10 +1441,12 @@ impl tr_peerIo {
         let mut error = tr_error::new();
 //|     auto const n_written = socket_.try_write(buf, max, &error);
         // UNS-09a: try_write returns Result (see peer_socket.rs); Err carries the error and a count of 0.
-        let n_written = match (*this).socket_.try_write(&mut (*this).outbuf_, max) { Ok(n) => n, Err(e) => { error = e; 0 } };
+        // SAFETY: `(*this).socket_.try_write(&mut (*this).outbuf_, max)`: try_write needs a live tr_peerIo and no `&mut` to the whole object held; ``this`` is live; this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        let n_written = match unsafe { (*this).socket_.try_write(&mut (*this).outbuf_, max) } { Ok(n) => n, Err(e) => { error = e; 0 } };
 //|     // enable further writes if there's more data to write
 //|     set_enabled(Dir, !std::empty(buf) && (!error || can_retry_from_error(error.code())));
-        (*this).set_enabled(Dir, !(*this).outbuf_.empty() && (!error.operator_bool() || can_retry_from_error(error.code())));
+        // SAFETY: `(*this).set_enabled(Dir, !(*this).outbuf_.empty() && (!error.operat...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        unsafe { (*this).set_enabled(Dir, !(*this).outbuf_.empty() && (!error.operator_bool() || can_retry_from_error(error.code()))) };
 //|
 //|     if (error)
 //|     {
@@ -1437,9 +1458,11 @@ impl tr_peerIo {
 //|                 this,
 //|                 fmt::format("try_write err: wrote:{}, errno:{} ({})", n_written, error.code(), error.message()));
                 // [deviation: peer_io.105]
-                tr_logAddTraceIo!((*this), bformat!("try_write err: wrote:{}, errno:{} ({})", n_written, error.code(), shim::B(error.message())));
+                // SAFETY: `tr_logAddTraceIo!((*this), bformat!("try_write err: wrote:{}, errno...`: try_write needs a live tr_peerIo and no `&mut` to the whole object held; ``this`` is live; this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                unsafe { tr_logAddTraceIo!((*this), bformat!("try_write err: wrote:{}, errno:{} ({})", n_written, error.code(), shim::B(error.message()))) };
 //|             call_error_callback(error);
-                Self::call_error_callback(this, &error);
+                // SAFETY: `Self::call_error_callback(this, &error)`: call_error_callback needs a live tr_peerIo and no `&mut` to the whole object across the owner callback; ``this`` is live (fn contract) and only field places of it are used.
+                unsafe { Self::call_error_callback(this, &error) };
 //|         }
             }
 //|     }
@@ -1447,7 +1470,8 @@ impl tr_peerIo {
 //|     {
         } else if n_written > 0 {
 //|         did_write_wrapper(n_written);
-            Self::did_write_wrapper(this, n_written);
+            // SAFETY: `Self::did_write_wrapper(this, n_written)`: did_write_wrapper needs a live tr_peerIo and no `&mut` to the whole object held across did_write_; ``this`` is live (fn contract) and only field places of it are used.
+            unsafe { Self::did_write_wrapper(this, n_written) };
 //|     }
         }
 //|
@@ -1468,20 +1492,25 @@ impl tr_peerIo {
         let io = vio;
 //|     tr_logAddTraceIo(io, "libevent says this peer socket is ready for writing");
         // [deviation: peer_io.113]
-        tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for writing".to_vec());
+        // SAFETY: `tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready ...`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        unsafe { tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for writing".to_vec()) };
 //|
 //|     TR_ASSERT(io->socket_.is_tcp());
-        TR_ASSERT!((*io).socket_.is_tcp());
+        // SAFETY: `(*io).socket_.is_tcp()`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        TR_ASSERT!(unsafe { (*io).socket_.is_tcp() });
 //|     TR_ASSERT(io->socket_.handle.tcp == fd);
-        TR_ASSERT!((*io).socket_.handle.tcp() == Some(fd));
+        // SAFETY: `(*io).socket_.handle.tcp()`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        TR_ASSERT!(unsafe { (*io).socket_.handle.tcp() } == Some(fd));
 //|
 //|     io->pending_events_ &= ~EV_WRITE;
-        (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_WRITE as i32)) as i16;
+        // SAFETY: `(*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_WRIT...`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        unsafe { (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_WRITE as i32)) as i16 };
 //|
 //|     // Write as much as possible. Since the socket is non-blocking,
 //|     // write() will return if it can't write any more without blocking
 //|     io->try_write(SIZE_MAX);
-        tr_peerIo::try_write(io, usize::MAX);
+        // SAFETY: `tr_peerIo::try_write(io, usize::MAX)`: try_write needs a live tr_peerIo and no `&mut` to the whole object held; ``this`` is live.
+        unsafe { tr_peerIo::try_write(io, usize::MAX) };
 //| }
     }
 }
@@ -1498,7 +1527,8 @@ impl tr_peerIo {
 //|
 //|     if (can_read_ == nullptr)
 //|     {
-        if (*this).can_read_.is_none() {
+        // SAFETY: `(*this).can_read_.is_none()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        if unsafe { (*this).can_read_.is_none() } {
 //|         return;
             return;
 //|     }
@@ -1509,7 +1539,8 @@ impl tr_peerIo {
         // SAFETY: session_ is the live session raw pointer and outlives the guard; the mutex pointer is derived from it (not from a reference), so the can_read_ callbacks below may reach the session through `&mut` receivers derived from the same raw pointer while it lives (D-080, D-081).
         let lock = unsafe { tr_session::unique_lock((*this).session_) };
 //|     auto const keep_alive = shared_from_this();
-        let keep_alive = (*this).weak_this.lock();
+        // SAFETY: `(*this).weak_this.lock()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        let keep_alive = unsafe { (*this).weak_this.lock() };
 //|
 //|     auto const now = tr_time_msec();
         let now = tr_time_msec();
@@ -1520,9 +1551,11 @@ impl tr_peerIo {
 //|
 //|     if (socket_.is_tcp() && bytes_transferred > 0U)
 //|     {
-        if (*this).socket_.is_tcp() && bytes_transferred > 0 {
+        // SAFETY: `(*this).socket_.is_tcp()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        if unsafe { (*this).socket_.is_tcp() } && bytes_transferred > 0 {
 //|         bandwidth().notify_bandwidth_consumed(TR_DOWN, bytes_transferred, false, now);
-            (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, bytes_transferred, false, now);
+            // SAFETY: `(*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, bytes_tra...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, bytes_transferred, false, now) };
 //|     }
         }
 //|
@@ -1536,29 +1569,40 @@ impl tr_peerIo {
 //|            (socket_.is_tcp() || read_buffer_size() > RcvBuf * 2U || bandwidth().clamp(TR_DOWN, read_buffer_size()) != 0U))
 //|     {
         // [deviation: peer_io.106]
-        while !done && !err && ((*this).socket_.is_tcp() || (*this).read_buffer_size() > tr_peerIo::RcvBuf.wrapping_mul(2) || (*this).bandwidth().clamp(TR_DOWN, (*this).read_buffer_size()) != 0) {
+        // SAFETY: [1/3] `(*this).socket_.is_tcp()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        // SAFETY: [2/3] `(*this).read_buffer_size()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        // SAFETY: [3/3] `(*this).bandwidth().clamp(TR_DOWN, (*this).read_buffer_size())`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        while !done && !err && (unsafe { (*this).socket_.is_tcp() } || unsafe { (*this).read_buffer_size() } > tr_peerIo::RcvBuf.wrapping_mul(2) || unsafe { (*this).bandwidth().clamp(TR_DOWN, (*this).read_buffer_size()) } != 0) {
 //|         auto piece = size_t{};
             let mut piece: usize = 0;
 //|         auto const old_size = read_buffer_size();
-            let old_size = (*this).read_buffer_size();
+            // SAFETY: `(*this).read_buffer_size()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            let old_size = unsafe { (*this).read_buffer_size() };
 //|         auto const read_state = can_read_ != nullptr ? can_read_(this, user_data_, &piece) : ReadState::Err;
-            let read_state = if (*this).can_read_.is_some() { ((*this).can_read_.unwrap())(this, (*this).user_data_, &mut piece) } else { ReadState::Err };
+            // SAFETY: [1/3] `(*this).can_read_.is_some()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            // SAFETY: [2/3] `(*this).can_read_.unwrap()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            // SAFETY: [3/3] `(*this).user_data_`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            let read_state = if unsafe { (*this).can_read_.is_some() } { (unsafe { (*this).can_read_.unwrap() })(this, unsafe { (*this).user_data_ }, &mut piece) } else { ReadState::Err };
 //|         auto const used = old_size - read_buffer_size();
-            let used = old_size.wrapping_sub((*this).read_buffer_size());
+            // SAFETY: `(*this).read_buffer_size()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            let used = old_size.wrapping_sub(unsafe { (*this).read_buffer_size() });
 //|
 //|         if (piece > 0U)
 //|         {
             if piece > 0 {
 //|             bandwidth().notify_bandwidth_consumed(TR_DOWN, piece, true, now);
-                (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, piece, true, now);
+                // SAFETY: `(*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, piece, tr...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                unsafe { (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, piece, true, now) };
 //|         }
             }
 //|
 //|         if (socket_.is_utp() && used > 0U)
 //|         {
-            if (*this).socket_.is_utp() && used > 0 {
+            // SAFETY: `(*this).socket_.is_utp()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            if unsafe { (*this).socket_.is_utp() } && used > 0 {
 //|             bandwidth().notify_bandwidth_consumed(TR_DOWN, used, false, now);
-                (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, used, false, now);
+                // SAFETY: `(*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, used, fal...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                unsafe { (*this).bandwidth__2().notify_bandwidth_consumed(TR_DOWN, used, false, now) };
 //|         }
             }
 //|
@@ -1570,7 +1614,8 @@ impl tr_peerIo {
                 ReadState::Now | ReadState::Break => {
 //|             if (std::empty(inbuf_))
 //|             {
-                    if (*this).inbuf_.empty() {
+                    // SAFETY: `(*this).inbuf_.empty()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                    if unsafe { (*this).inbuf_.empty() } {
 //|                 done = true;
                         done = true;
 //|             }
@@ -1622,12 +1667,14 @@ impl tr_peerIo {
 //|     // Do not write more than the bandwidth allows.
 //|     // If there is no bandwidth left available, disable writes.
 //|     max = bandwidth().clamp(Dir, max);
-        max = (*this).bandwidth__2().clamp(Dir, max);
+        // SAFETY: `(*this).bandwidth__2().clamp(Dir, max)`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        max = unsafe { (*this).bandwidth__2().clamp(Dir, max) };
 //|     if (max == 0U)
 //|     {
         if max == 0 {
 //|         set_enabled(Dir, false);
-            (*this).set_enabled(Dir, false);
+            // SAFETY: `(*this).set_enabled(Dir, false)`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { (*this).set_enabled(Dir, false) };
 //|         return {};
             return 0usize;
 //|     }
@@ -1639,11 +1686,14 @@ impl tr_peerIo {
         let mut error = tr_error::new();
 //|     auto const n_read = socket_.try_read(buf, max, std::empty(buf), &error);
         // [deviation: peer_io.108]
-        let buf_is_empty = (*this).inbuf_.empty();
+        // SAFETY: `(*this).inbuf_.empty()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        let buf_is_empty = unsafe { (*this).inbuf_.empty() };
         // UNS-09a: try_read returns Result (see peer_socket.rs); Err carries the error and a count of 0.
-        let n_read = match (*this).socket_.try_read(&mut (*this).inbuf_, max, buf_is_empty) { Ok(n) => n, Err(e) => { error = e; 0 } };
+        // SAFETY: `(*this).socket_.try_read(&mut (*this).inbuf_, max, buf_is_empty)`: try_read needs a live tr_peerIo and no `&mut` to the whole object held; ``this`` is live; this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        let n_read = match unsafe { (*this).socket_.try_read(&mut (*this).inbuf_, max, buf_is_empty) } { Ok(n) => n, Err(e) => { error = e; 0 } };
 //|     set_enabled(Dir, !error || can_retry_from_error(error.code()));
-        (*this).set_enabled(Dir, !error.operator_bool() || can_retry_from_error(error.code()));
+        // SAFETY: `(*this).set_enabled(Dir, !error.operator_bool() || can_retry_from_e...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        unsafe { (*this).set_enabled(Dir, !error.operator_bool() || can_retry_from_error(error.code())) };
 //|
 //|     if (error)
 //|     {
@@ -1653,27 +1703,35 @@ impl tr_peerIo {
             if !can_retry_from_error(error.code()) {
 //|             tr_logAddTraceIo(this, fmt::format("try_read err: n_read:{} errno:{} ({})", n_read, error.code(), error.message()));
                 // [deviation: peer_io.107]
-                tr_logAddTraceIo!((*this), bformat!("try_read err: n_read:{} errno:{} ({})", n_read, error.code(), shim::B(error.message())));
+                // SAFETY: `tr_logAddTraceIo!((*this), bformat!("try_read err: n_read:{} errno:...`: try_read needs a live tr_peerIo and no `&mut` to the whole object held; ``this`` is live; this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+                unsafe { tr_logAddTraceIo!((*this), bformat!("try_read err: n_read:{} errno:{} ({})", n_read, error.code(), shim::B(error.message()))) };
 //|             call_error_callback(error);
-                Self::call_error_callback(this, &error);
+                // SAFETY: `Self::call_error_callback(this, &error)`: call_error_callback needs a live tr_peerIo and no `&mut` to the whole object across the owner callback; ``this`` is live (fn contract) and only field places of it are used.
+                unsafe { Self::call_error_callback(this, &error) };
 //|         }
             }
 //|     }
 //|     else if (!std::empty(buf))
 //|     {
-        } else if !(*this).inbuf_.empty() {
+        // SAFETY: `(*this).inbuf_.empty()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        } else if !unsafe { (*this).inbuf_.empty() } {
 //|         can_read_wrapper(n_read);
             // [deviation: peer_io.121]
             // [p6-fix: UB-peer_io-001] decide before the call: for a TCP io (event_read_cb holds no ref, and upstream never touches `this` after can_read_wrapper because the io can destruct inside it) `this` is not read afterwards
             // [deviation: peer_io.127] since RW-31c W3 the bridge io closure around event_read_cb holds a strong reference, so a TCP io stays alive here too; the code is kept unchanged
-            let utp_io = (*this).socket_.is_utp();
+            // SAFETY: `(*this).socket_.is_utp()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            let utp_io = unsafe { (*this).socket_.is_utp() };
             // [p6-fix: UB-peer_io-001] a uTP io is reached from the bandwidth pulse only; take a ref as utp_on_read does so that `this` stays valid for the call below
-            let keep_alive = if utp_io { (*this).weak_this.lock() } else { shim::SharedPtr::null() };
-            Self::can_read_wrapper(this, n_read);
+            // SAFETY: `(*this).weak_this.lock()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            let keep_alive = if utp_io { unsafe { (*this).weak_this.lock() } } else { shim::SharedPtr::null() };
+            // SAFETY: `Self::can_read_wrapper(this, n_read)`: can_read_wrapper needs a live tr_peerIo and no `&mut` to the whole object held across can_read_; ``this`` is live.
+            unsafe { Self::can_read_wrapper(this, n_read) };
             // [p6-fix: UB-peer_io-001] a bandwidth-pulse read of a uTP io consumed inbuf_; tell libutp, as utp_on_read does (otherwise the sender waits out its 15 s zero-window timer); is_utp() is re-checked because can_read_ may have closed the socket
             // SAFETY: utp_io holds, so keep_alive keeps the io alive; is_utp() holds, so handle.utp is the live UTP socket.
             // [p6-fix: BUG-74] test `utp_io` BEFORE reading `*this`: on the TCP path the io may already be freed by can_read_ (the old `.utp().filter(|_| utp_io)` read the handle first: heap-use-after-free)
-            if utp_io { if let Some(utp) = (*this).socket_.handle.utp() { Self::utp_read_drained_after_pulse(utp.as_ptr()); } }
+            // SAFETY: [1/2] `(*this).socket_.handle.utp()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            // SAFETY: [2/2] `Self::utp_read_drained_after_pulse(utp.as_ptr())`: utp is the live UTP socket just taken from this io's socket handle (`utp.as_ptr()`), as the callee requires.
+            if utp_io { if let Some(utp) = unsafe { (*this).socket_.handle.utp() } { unsafe { Self::utp_read_drained_after_pulse(utp.as_ptr()) }; } }
             // [p6-fix: UB-peer_io-001]
             drop(keep_alive);
 //|     }
@@ -1693,7 +1751,8 @@ impl tr_peerIo {
         #[cfg(test)]
         P6_UTP_READ_DRAINED_AFTER_PULSE.with(|v| v.borrow_mut().push(utp));
         #[cfg(not(test))]
-        utp_read_drained(utp);
+        // SAFETY: `utp_read_drained(utp)`: `utp` is the live UTP socket (given by libutp for this callback, or the fn contract).
+        unsafe { utp_read_drained(utp) };
     }
 }
 // [p6-fix: UB-peer_io-001]
@@ -1716,23 +1775,29 @@ impl tr_peerIo {
         let io = vio;
 //|     tr_logAddTraceIo(io, "libevent says this peer socket is ready for reading");
         // [deviation: peer_io.113]
-        tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for reading".to_vec());
+        // SAFETY: `tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready ...`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        unsafe { tr_logAddTraceIo!((*io), b"libevent says this peer socket is ready for reading".to_vec()) };
 //|
 //|     TR_ASSERT(io->socket_.is_tcp());
-        TR_ASSERT!((*io).socket_.is_tcp());
+        // SAFETY: `(*io).socket_.is_tcp()`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        TR_ASSERT!(unsafe { (*io).socket_.is_tcp() });
 //|     TR_ASSERT(io->socket_.handle.tcp == fd);
-        TR_ASSERT!((*io).socket_.handle.tcp() == Some(fd));
+        // SAFETY: `(*io).socket_.handle.tcp()`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        TR_ASSERT!(unsafe { (*io).socket_.handle.tcp() } == Some(fd));
 //|
 //|     io->pending_events_ &= ~EV_READ;
-        (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_READ as i32)) as i16;
+        // SAFETY: `(*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_READ...`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        unsafe { (*io).pending_events_ = (((*io).pending_events_ as i32) & !(EV_READ as i32)) as i16 };
 //|
 //|     // if we don't have any bandwidth left, stop reading
 //|     auto const n_used = std::size(io->inbuf_);
-        let n_used = (*io).inbuf_.size();
+        // SAFETY: `(*io).inbuf_.size()`: io is the live tr_peerIo the bridge closure holds a strong reference to (fn contract above), only a field place of it is used.
+        let n_used = unsafe { (*io).inbuf_.size() };
 //|     auto const n_left = n_used >= MaxLen ? 0U : MaxLen - n_used;
         let n_left = if n_used >= MaxLen { 0 } else { MaxLen.wrapping_sub(n_used) };
 //|     io->try_read(n_left);
-        tr_peerIo::try_read(io, n_left);
+        // SAFETY: `tr_peerIo::try_read(io, n_left)`: try_read needs a live tr_peerIo and no `&mut` to the whole object held; ``this`` is live.
+        unsafe { tr_peerIo::try_read(io, n_left) };
 //| }
     }
 }
@@ -2118,20 +2183,24 @@ impl tr_peerIo {
         if state == UTP_STATE_CONNECT as i32 {
 //|         tr_logAddTraceIo(this, "utp_on_state_change -- changed to connected");
             // [deviation: peer_io.113]
-            tr_logAddTraceIo!((*this), b"utp_on_state_change -- changed to connected".to_vec());
+            // SAFETY: `tr_logAddTraceIo!((*this), b"utp_on_state_change -- changed to conn...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { tr_logAddTraceIo!((*this), b"utp_on_state_change -- changed to connected".to_vec()) };
 //|     }
 //|     else if (state == UTP_STATE_WRITABLE)
 //|     {
         } else if state == UTP_STATE_WRITABLE as i32 {
 //|         tr_logAddTraceIo(this, "utp_on_state_change -- changed to writable");
             // [deviation: peer_io.113]
-            tr_logAddTraceIo!((*this), b"utp_on_state_change -- changed to writable".to_vec());
+            // SAFETY: `tr_logAddTraceIo!((*this), b"utp_on_state_change -- changed to writ...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { tr_logAddTraceIo!((*this), b"utp_on_state_change -- changed to writable".to_vec()) };
 //|
 //|         if ((pending_events_ & EV_WRITE) != 0)
 //|         {
-            if (((*this).pending_events_ as i32) & (EV_WRITE as i32)) != 0 {
+            // SAFETY: `(*this).pending_events_`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            if ((unsafe { (*this).pending_events_ } as i32) & (EV_WRITE as i32)) != 0 {
 //|             try_write(SIZE_MAX);
-                Self::try_write(this, usize::MAX);
+                // SAFETY: `Self::try_write(this, usize::MAX)`: try_write needs a live tr_peerIo and no `&mut` to the whole object held; ``this`` is live.
+                unsafe { Self::try_write(this, usize::MAX) };
 //|         }
             }
 //|     }
@@ -2143,21 +2212,24 @@ impl tr_peerIo {
 //|         error.set_from_errno(ENOTCONN);
             error.set_from_errno(libc::ENOTCONN);
 //|         call_error_callback(error);
-            Self::call_error_callback(this, &error);
+            // SAFETY: `Self::call_error_callback(this, &error)`: call_error_callback needs a live tr_peerIo and no `&mut` to the whole object across the owner callback; ``this`` is live (fn contract) and only field places of it are used.
+            unsafe { Self::call_error_callback(this, &error) };
 //|     }
 //|     else if (state == UTP_STATE_DESTROYING)
 //|     {
         } else if state == UTP_STATE_DESTROYING as i32 {
 //|         tr_logAddErrorIo(this, "Impossible state UTP_STATE_DESTROYING");
             // [deviation: peer_io.113]
-            tr_logAddErrorIo!((*this), b"Impossible state UTP_STATE_DESTROYING".to_vec());
+            // SAFETY: `tr_logAddErrorIo!((*this), b"Impossible state UTP_STATE_DESTROYING"...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { tr_logAddErrorIo!((*this), b"Impossible state UTP_STATE_DESTROYING".to_vec()) };
 //|     }
 //|     else
 //|     {
         } else {
 //|         tr_logAddErrorIo(this, fmt::format(fmt::runtime(_("Unknown state: {state}")), fmt::arg("state", state)));
             // [deviation: peer_io.109]
-            tr_logAddErrorIo!((*this), shim::fmt_runtime(__!(b"Unknown state: {state}"), &[("state", &state)]));
+            // SAFETY: `tr_logAddErrorIo!((*this), shim::fmt_runtime(__!(b"Unknown state: {...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+            unsafe { tr_logAddErrorIo!((*this), shim::fmt_runtime(__!(b"Unknown state: {state}"), &[("state", &state)])) };
 //|     }
         }
 //| }
@@ -2184,11 +2256,13 @@ impl tr_peerIo {
         // [deviation: peer_io.111]
         let error_name = utp_error_name(errcode);
         // [deviation: peer_io.110]
-        tr_logAddTraceIo!((*this), bformat!("utp_on_error -- {}", shim::B(error_name)));
+        // SAFETY: `tr_logAddTraceIo!((*this), bformat!("utp_on_error -- {}", shim::B(e...`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        unsafe { tr_logAddTraceIo!((*this), bformat!("utp_on_error -- {}", shim::B(error_name))) };
 //|
 //|     if (got_error_ == nullptr)
 //|     {
-        if (*this).got_error_.is_none() {
+        // SAFETY: `(*this).got_error_.is_none()`: this is the live tr_peerIo the caller passed (fn contract above), only a field place of it is used and no `&mut` to the whole object is held.
+        if unsafe { (*this).got_error_.is_none() } {
 //|         return;
             return;
 //|     }
@@ -2233,7 +2307,8 @@ impl tr_peerIo {
         }
 //|
 //|     call_error_callback(error);
-        Self::call_error_callback(this, &error);
+        // SAFETY: `Self::call_error_callback(this, &error)`: call_error_callback needs a live tr_peerIo and no `&mut` to the whole object across the owner callback; ``this`` is live (fn contract) and only field places of it are used.
+        unsafe { Self::call_error_callback(this, &error) };
 //| }
     }
 }
@@ -2250,7 +2325,7 @@ impl tr_peerIo {
 // [no-equivalent: preprocessor directive]
 //|     utp_context_set_option(ctx, UTP_RCVBUF, RcvBuf);
         // SAFETY: ctx is the live libutp context passed by tr_utpInit().
-        utp_context_set_option(ctx, UTP_RCVBUF as i32, tr_peerIo::RcvBuf as i32);
+        unsafe { utp_context_set_option(ctx, UTP_RCVBUF as i32, tr_peerIo::RcvBuf as i32) };
 //|
 //|     // note: all the callback handlers here need to check `userdata` for nullptr
 //|     // because libutp can fire callbacks on a socket after utp_close() is called
@@ -2264,25 +2339,31 @@ impl tr_peerIo {
         unsafe extern "C" fn utp_on_read(args: *mut utp_callback_arguments) -> u64 {
 //|             if (auto* const io = static_cast<tr_peerIo*>(utp_get_userdata(args->socket)); io != nullptr)
 //|             {
-            { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+            // SAFETY: `utp_get_userdata((*args).socket)`: libutp returns the userdata registered for the live socket args->socket, either null or the tr_peerIo from set_socket() (null is checked next); args is the live callback argument block libutp passes (fn contract above).
+            { let io = unsafe { utp_get_userdata((*args).socket) } as *mut tr_peerIo; if !io.is_null() {
 //|                 // The peer io object can destruct inside can_read_wrapper(), so keep
 //|                 // it alive for the duration of this code block. This can happen when
 //|                 // a BT handshake did not complete successfully for example.
 //|                 auto const keep_alive = io->shared_from_this();
-                let keep_alive = (*io).weak_this.lock();
+                // SAFETY: `(*io).weak_this.lock()`: io is non-null (checked just above) and is the live tr_peerIo registered as userdata (fn contract above).
+                let keep_alive = unsafe { (*io).weak_this.lock() };
 //|
 //|                 io->inbuf_.add(args->buf, args->len);
-                (*io).inbuf_.add_slice(shim::slice_from_raw_parts((*args).buf as *const u8, (*args).len));
+                // SAFETY: `(*io).inbuf_.add_slice(shim::slice_from_raw_parts((*args).buf as *c...`: for UTP_ON_READ libutp gives a readable buf of len bytes that outlives this call; args is the live callback argument block libutp passes (fn contract above); io is non-null (checked just above) and is the live tr_peerIo registered as userdata (fn contract above).
+                unsafe { (*io).inbuf_.add_slice(shim::slice_from_raw_parts((*args).buf as *const u8, (*args).len)) };
 //|                 io->set_enabled(TR_DOWN, true);
-                (*io).set_enabled(TR_DOWN, true);
+                // SAFETY: `(*io).set_enabled(TR_DOWN, true)`: io is non-null (checked just above) and is the live tr_peerIo registered as userdata (fn contract above).
+                unsafe { (*io).set_enabled(TR_DOWN, true) };
 //|                 io->can_read_wrapper(args->len);
-                tr_peerIo::can_read_wrapper(io, (*args).len);
+                // SAFETY: `tr_peerIo::can_read_wrapper(io, (*args).len)`: can_read_wrapper needs a live tr_peerIo and no `&mut` to the whole object held across can_read_; ``args`` is live; args is the live callback argument block libutp passes (fn contract above).
+                unsafe { tr_peerIo::can_read_wrapper(io, (*args).len) };
 //|
 //|                 // utp_read_drained() notifies libutp that we read a packet from them.
 //|                 // It opens up the congestion window by sending an ACK (soonish) if
 //|                 // one was not going to be sent.
 //|                 utp_read_drained(args->socket);
-                utp_read_drained((*args).socket);
+                // SAFETY: `utp_read_drained((*args).socket)`: `args->socket` is the live UTP socket (given by libutp for this callback, or the fn contract); args is the live callback argument block libutp passes (fn contract above).
+                unsafe { utp_read_drained((*args).socket) };
 //|             }
             } }
 //|             return {};
@@ -2290,7 +2371,7 @@ impl tr_peerIo {
 //|         });
         }
         // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
-        utp_set_callback(ctx, UTP_ON_READ as i32, Some(utp_on_read));
+        unsafe { utp_set_callback(ctx, UTP_ON_READ as i32, Some(utp_on_read)) };
 //|
 //|     utp_set_callback(
 //|         ctx,
@@ -2301,9 +2382,11 @@ impl tr_peerIo {
         unsafe extern "C" fn utp_get_read_buffer_size(args: *mut utp_callback_arguments) -> u64 {
 //|             if (auto const* const io = static_cast<tr_peerIo*>(utp_get_userdata(args->socket)); io != nullptr)
 //|             {
-            { let io = utp_get_userdata((*args).socket) as *const tr_peerIo; if !io.is_null() {
+            // SAFETY: `utp_get_userdata((*args).socket)`: libutp returns the userdata registered for the live socket args->socket, either null or the tr_peerIo from set_socket() (null is checked next); args is the live callback argument block libutp passes (fn contract above).
+            { let io = unsafe { utp_get_userdata((*args).socket) } as *const tr_peerIo; if !io.is_null() {
 //|                 return io->read_buffer_size();
-                return (*io).read_buffer_size() as u64;
+                // SAFETY: `(*io).read_buffer_size()`: io is non-null (checked just above) and is the live tr_peerIo registered as userdata (fn contract above).
+                return unsafe { (*io).read_buffer_size() } as u64;
 //|             }
             } }
 //|             return {};
@@ -2311,7 +2394,7 @@ impl tr_peerIo {
 //|         });
         }
         // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
-        utp_set_callback(ctx, UTP_GET_READ_BUFFER_SIZE as i32, Some(utp_get_read_buffer_size));
+        unsafe { utp_set_callback(ctx, UTP_GET_READ_BUFFER_SIZE as i32, Some(utp_get_read_buffer_size)) };
 //|
 //|     utp_set_callback(
 //|         ctx,
@@ -2322,9 +2405,11 @@ impl tr_peerIo {
         unsafe extern "C" fn utp_on_error(args: *mut utp_callback_arguments) -> u64 {
 //|             if (auto* const io = static_cast<tr_peerIo*>(utp_get_userdata(args->socket)); io != nullptr)
 //|             {
-            { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+            // SAFETY: `utp_get_userdata((*args).socket)`: libutp returns the userdata registered for the live socket args->socket, either null or the tr_peerIo from set_socket() (null is checked next); args is the live callback argument block libutp passes (fn contract above).
+            { let io = unsafe { utp_get_userdata((*args).socket) } as *mut tr_peerIo; if !io.is_null() {
 //|                 io->on_utp_error(args->error_code);
-                tr_peerIo::on_utp_error(io, (*args).__bindgen_anon_1.error_code);
+                // SAFETY: `tr_peerIo::on_utp_error(io, (*args).__bindgen_anon_1.error_code)`: on_utp_error needs a live tr_peerIo; `io` is non-null (checked just above) and is the tr_peerIo registered as the socket userdata; args is the live callback argument block libutp passes (fn contract above); the union field read is the one valid for this callback type.
+                unsafe { tr_peerIo::on_utp_error(io, (*args).__bindgen_anon_1.error_code) };
 //|             }
             } }
 //|             return {};
@@ -2332,7 +2417,7 @@ impl tr_peerIo {
 //|         });
         }
         // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
-        utp_set_callback(ctx, UTP_ON_ERROR as i32, Some(utp_on_error));
+        unsafe { utp_set_callback(ctx, UTP_ON_ERROR as i32, Some(utp_on_error)) };
 //|
 //|     utp_set_callback(
 //|         ctx,
@@ -2343,9 +2428,11 @@ impl tr_peerIo {
         unsafe extern "C" fn utp_on_state_change(args: *mut utp_callback_arguments) -> u64 {
 //|             if (auto* const io = static_cast<tr_peerIo*>(utp_get_userdata(args->socket)); io != nullptr)
 //|             {
-            { let io = utp_get_userdata((*args).socket) as *mut tr_peerIo; if !io.is_null() {
+            // SAFETY: `utp_get_userdata((*args).socket)`: libutp returns the userdata registered for the live socket args->socket, either null or the tr_peerIo from set_socket() (null is checked next); args is the live callback argument block libutp passes (fn contract above).
+            { let io = unsafe { utp_get_userdata((*args).socket) } as *mut tr_peerIo; if !io.is_null() {
 //|                 io->on_utp_state_change(args->state);
-                tr_peerIo::on_utp_state_change(io, (*args).__bindgen_anon_1.state);
+                // SAFETY: `tr_peerIo::on_utp_state_change(io, (*args).__bindgen_anon_1.state)`: on_utp_state_change needs a live tr_peerIo; `io` is non-null (checked just above) and is the tr_peerIo registered as the socket userdata; args is the live callback argument block libutp passes (fn contract above); the union field read is the one valid for this callback type.
+                unsafe { tr_peerIo::on_utp_state_change(io, (*args).__bindgen_anon_1.state) };
 //|             }
             } }
 //|             return {};
@@ -2353,7 +2440,7 @@ impl tr_peerIo {
 //|         });
         }
         // SAFETY: ctx is the live libutp context and the callback has the signature libutp expects.
-        utp_set_callback(ctx, UTP_ON_STATE_CHANGE as i32, Some(utp_on_state_change));
+        unsafe { utp_set_callback(ctx, UTP_ON_STATE_CHANGE as i32, Some(utp_on_state_change)) };
 //| #endif
 // [no-equivalent: preprocessor directive]
 //| }

@@ -1,0 +1,14 @@
+== tokdiff
+PASS added_unsafe_blocks=92 tokens_old=8538 new=8814
+== note: 112 hits -> 92 blocks: 20 hits are nested inside another hit's expression (same block, no nested unsafe); assignment statements (peer_io.rs lines 1374, 1479, 1727 pre-edit numbering) wrapped whole; logging macros tr_logAdd*Io! wrapped whole (macro takes the deref as a place expression); repo not rustfmt-clean (rustfmt --check of the untouched file already differs in 103 places), so rustfmt was used for a parse check only (--emit stdout)
+== count-unsafe BEFORE (15212a09 peer_io.rs)
+    40 unsafe     46 SAFETY  crates/libtransmission/src/peer_io.rs
+    19 unsafe     19 SAFETY  crates/libtransmission/src/tests/rw31c_peer_io.rs
+TOTAL unsafe=2142 SAFETY=2202
+rc=
+== count-unsafe AFTER
+   132 unsafe    133 SAFETY  crates/libtransmission/src/peer_io.rs
+    19 unsafe     19 SAFETY  crates/libtransmission/src/tests/rw31c_peer_io.rs
+TOTAL unsafe=2234 SAFETY=2289
+rc=
+count-unsafe after rc=0 (before rc was also 0: no MISSING listed)
