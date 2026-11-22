@@ -20,8 +20,8 @@ BASE (unmutated, new test file): `tests::rw18_regress::` 45 passed, rc 0 (`ci-lo
 | M2b | rpc-server load moved above the alt-speeds load | G2 | KILLED rc 101 | ci-logs/B111-hk45-mut-M2b.log |
 | M2c | `settings_ = settings` moved below the forced set_active__2 in alt-speeds load | G2 | KILLED rc 101 | ci-logs/B111-hk45-mut-M2c.log |
 | M5 | set_location move closure queued (queue_session_thread) instead of inline | rw19_set_location_on_session_thread_is_inline (G5) | KILLED rc 101 | ci-logs/B111-hk45-mut-M5.log |
-| M5b | TR_LOC_MOVING store removed in set_location_in_session_thread (torrent.rs, first store) | rw19_set_location_off_thread_stores_moving (G5b) | NOT killed, rc 0 (equivalent: see below) | ci-logs/B111-hk45-mut-M5b.log |
-| M5c | TR_LOC_MOVING store removed in set_location_by_id (the caller's thread store) | G5b | KILLED rc 101 | ci-logs/B111-hk45-mut-M5c.log |
+| M5c (= M5b) | TR_LOC_MOVING store removed in set_location_by_id (the caller's thread store; this is the site of the recorded M5b since RW-19 S4, see below) | rw19_set_location_off_thread_stores_moving (G5b) | KILLED rc 101 | ci-logs/B111-hk45-mut-M5c.log |
+| X1 (extra) | TR_LOC_MOVING store removed in set_location_in_session_thread (torrent.rs:5412, the move_from_old_path=true store): extra, unreached, no golden passes true | G5b | not killed, rc 0 (expected: no golden reaches it) | ci-logs/B111-hk45-mut-M5b.log (old id M5b); X1 re-run ci-logs/B111-hk45r-mut-X1.log |
 | M7 | rpcNotify (SESSION_CHANGED) moved above the setter loop in sessionSet | rw19_rpc_session_set_notifies_after_setters (G7) | KILLED rc 101 | ci-logs/B111-hk45-mut-M7.log |
 | M32a | set_weekdays: field write below update_scheduler | rw19b_ (G32a, G32b, G32c + a Miri-shape test) | KILLED rc 101 | ci-logs/B111-hk45-mut-M32a.log |
 | M32b | tr_sessionSetAltSpeedDay: scheduler apply removed | rw19b_ | KILLED rc 101 (G32a, G32b, G32c) | ci-logs/B111-hk45-mut-M32b.log |
@@ -33,7 +33,9 @@ BASE (unmutated, new test file): `tests::rw18_regress::` 45 passed, rc 0 (`ci-lo
 | M32h | load's forced set_active__2 above update_scheduler | rw19b_ | KILLED rc 101 (G32d) | ci-logs/B111-hk45-mut-M32h.log |
 | M32i | scheduler apply moved below the forced call in load | rw19b_ | KILLED rc 101 (G32d) | ci-logs/B111-hk45-mut-M32i.log |
 
-**Killed 15 of 16.** M5b is an equivalent mutant on the current code, and it survives the unchanged HEAD test file too (run with `git show HEAD:...rw18_regress.rs` in place, rc 0,
-`ci-logs/B111-hk45-mut-M5b-HEADtests.log`): since RW-19 S4 `set_location_by_id` stores TR_LOC_MOVING on the caller's thread before scheduling, so the second store (on the session
-thread, before the move) writes the same value; G5b reads the state before the session thread runs, so only M5c is observable (A88-S4-mutations.log: "M5c killed, only by its golden"). Not a
-regression of this unit. Summary-log note: the file `ci-logs/B111-hk45-mutations.log` has three M5b lines (new tests, HEAD tests, new tests again; all rc 0; `B111-hk45-mut-M5b.log` is the last, new-tests run).
+**All recorded mutations killed.** The recorded M5b (docs/audit/batches/A88/S0-mutations.md:29: "the TR_LOC_MOVING store removed from set_location", base torrent.rs:5391, the caller-thread store in
+set_location) moved with RW-19 S4 into `set_location_by_id`, which is the site of M5c (ci-logs/A88-S4-mutations.log:6-7: "M5c ... TR_LOC_MOVING store removed from set_location_by_id", killed, only by its golden G5b).
+So M5b = M5c since S4, and M5c is killed. The other store, torrent.rs:5412 in `set_location_in_session_thread` (the `move_from_old_path=true` branch), is an extra mutant X1 that no golden reaches (no
+golden passes `true`); it survives the new tests and the unchanged HEAD tests alike (rc 0: `ci-logs/B111-hk45-mut-M5b-HEADtests.log`), not a regression of this unit. History: the first run of this table
+(F1) labelled that :5412 mutant "M5b" and counted it as "equivalent"; `ci-logs/B111-hk45-mutations.log` therefore has three M5b lines (new tests, HEAD tests, new tests again; all rc 0), and `ci-logs/B111-hk45-mut-M5b.log`
+is the :5412 mutant on the new tests. The script id is now X1 (`ci-logs/B111-hk45r-mut-X1.log`).

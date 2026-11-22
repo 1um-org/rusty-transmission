@@ -1,0 +1,4 @@
+4619c4619
+<             if let Some(a) = d {
+---
+>             if let Some(a) = d.filter(|_| false) {

@@ -1,0 +1,4 @@
+5536c5536
+<         state.store(TR_LOC_MOVING as i32, std::sync::atomic::Ordering::SeqCst);
+---
+>         let _ = state;

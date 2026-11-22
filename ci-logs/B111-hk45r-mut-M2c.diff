@@ -1,0 +1,8 @@
+545c545
+<         (*this).settings_ = settings;
+---
+>         
+553c553
+<         Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true);
+---
+>         Self::set_active__2(this, (*this).settings_.is_active, tr_session_alt_speeds__ChangeReason::LoadSettings, true); (*this).settings_ = settings;

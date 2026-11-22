@@ -1,0 +1,4 @@
+4618c4618
+<             let d = (*this).alt_speeds_.check_scheduler_decide_();
+---
+>             let d: Option<bool> = None;

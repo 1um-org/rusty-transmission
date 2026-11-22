@@ -9,7 +9,8 @@
 # current code (the base text of several moved in RW-19 S3/S4/S6 and RW-19b S1/S7a); the killing test is the golden named there.
 set -u
 cd /w || exit 2
-SUM=/w/ci-logs/B111-hk45-mutations.log
+P=${HK45_LOGP:-B111-hk45}  # log name prefix (the review re-run uses B111-hk45r)
+SUM=/w/ci-logs/${P}-mutations.log
 BK=/tmp/hk45-mut-backup; mkdir -p "$BK"
 SRC=crates/libtransmission/src
 
@@ -42,11 +43,12 @@ elif mid == 'M2c': # `settings_ = settings` below the forced set_active__2 in lo
 elif mid == 'M5':  # the set_location move closure queued instead of run inline
     sub1('            tr_torrent::set_location_in_session_thread(session_p.get(), id, &loc, move_from_old_path, state_p);\n        }, move || {',
          '            unsafe { tr_session::queue_session_thread(session_p.get(), move || { tr_torrent::set_location_in_session_thread(session_p.get(), id, &loc, move_from_old_path, state_p); }); }\n        }, move || {')
-elif mid in ('M5b', 'M5c'):  # the TR_LOC_MOVING store removed (one store site now: set_location_by_id)
-    # two identical stores: M5b = the one in set_location_in_session_thread (first), M5c = the one in set_location_by_id (second, the caller's thread)
+elif mid in ('X1', 'M5c'):  # the TR_LOC_MOVING store removed
+    # two identical stores: M5c = the one in set_location_by_id (second, the caller's thread; the old M5b site moved here at RW-19 S4, A88-S4-mutations.log:6-7);
+    # X1 extra, unreached: the move_from_old_path=true store in set_location_in_session_thread (first, torrent.rs:5412), no golden passes true
     S = 'state.store(TR_LOC_MOVING as i32, std::sync::atomic::Ordering::SeqCst);'
     assert t.count(S) == 2, (mid, t.count(S))
-    i = t.index(S) if mid == 'M5b' else t.index(S, t.index(S) + 1)
+    i = t.index(S) if mid == 'X1' else t.index(S, t.index(S) + 1)
     t = t[:i] + 'let _ = state;' + t[i + len(S):]
 elif mid == 'M7':  # rpcNotify above the setter loop in sessionSet
     N = r'unsafe \{ tr_session::rpcNotify\(session, TR_RPC_SESSION_CHANGED, std::ptr::null_mut\(\)\) \};'
@@ -83,18 +85,18 @@ open(path, 'w').write(t)
 PY
 }
 
-declare -A FILE=( [M2]=session.rs [M2b]=session.rs [M2c]=session_alt_speeds.rs [M5]=torrent.rs [M5b]=torrent.rs [M5c]=torrent.rs
+declare -A FILE=( [M2]=session.rs [M2b]=session.rs [M2c]=session_alt_speeds.rs [M5]=torrent.rs [X1]=torrent.rs [M5c]=torrent.rs
   [M7]=rpcimpl.rs [M32a]=session_alt_speeds.rs [M32b]=session.rs [M32c]=session.rs [M32d]=session.rs [M32e]=session_alt_speeds.rs
   [M32f]=session.rs [M32g]=session.rs [M32h]=session_alt_speeds.rs [M32i]=session_alt_speeds.rs )
 declare -A FILT=( [M2]=rw19_session_set_alt_callback_sees_new_limit_old_rpc [M2b]=rw19_session_set_alt_callback_sees_new_limit_old_rpc
   [M2c]=rw19_session_set_alt_callback_sees_new_limit_old_rpc [M5]=rw19_set_location_on_session_thread_is_inline
-  [M5b]=rw19_set_location_off_thread_stores_moving [M5c]=rw19_set_location_off_thread_stores_moving
+  [X1]=rw19_set_location_off_thread_stores_moving [M5c]=rw19_set_location_off_thread_stores_moving
   [M7]=rw19_rpc_session_set_notifies_after_setters [M32a]=rw19b_ [M32b]=rw19b_ [M32c]=rw19b_ [M32d]=rw19b_ [M32e]=rw19b_
   [M32f]=rw19b_ [M32g]=rw19b_ [M32h]=rw19b_ [M32i]=rw19b_ )
-ALL="M2 M2b M2c M5 M5b M5c M7 M32a M32b M32c M32d M32e M32f M32g M32h M32i"
+ALL="M2 M2b M2c M5 X1 M5c M7 M32a M32b M32c M32d M32e M32f M32g M32h M32i"
 
 run_one() { # id filter  -> sets rc, failed list
-  local id=$1 filt=$2 log=/w/ci-logs/B111-hk45-mut-$1.log
+  local id=$1 filt=$2 log=/w/ci-logs/${P}-mut-$1.log
   cargo test -p libtransmission --lib -- "tests::rw18_regress::$filt" >"$log" 2>&1; rc=$?
   echo "$rc" >"$log.rc"
 }
@@ -105,20 +107,20 @@ for id in "$@"; do
   if [ "$id" = BASE ]; then
     run_one BASE ""
     res=$([ "$rc" -eq 0 ] && echo PASS || echo "FAIL(unexpected)")
-    printf '%s\trc=%s\t%s\tcargo test -p libtransmission --lib -- tests::rw18_regress::\t%s\n' BASE "$rc" "$res" "$(grep -m1 '^test result' /w/ci-logs/B111-hk45-mut-BASE.log)" | tee -a "$SUM"
+    printf '%s\trc=%s\t%s\tcargo test -p libtransmission --lib -- tests::rw18_regress::\t%s\n' BASE "$rc" "$res" "$(grep -m1 '^test result' /w/ci-logs/${P}-mut-BASE.log)" | tee -a "$SUM"
     [ "$rc" -eq 0 ] || status=1
     continue
   fi
   f=$SRC/${FILE[$id]:-}; filt=${FILT[$id]:-}
   [ -n "${FILE[$id]:-}" ] || { echo "unknown id $id"; status=1; continue; }
   cp "$f" "$BK/$id.orig" || { status=1; continue; }
-  if ! mutate "$id" "$f" 2>"/w/ci-logs/B111-hk45-mut-$id.apply.log"; then
-    cp "$BK/$id.orig" "$f"; printf '%s\tAPPLY-FAILED (see ci-logs/B111-hk45-mut-%s.apply.log)\n' "$id" "$id" | tee -a "$SUM"; status=1; continue
+  if ! mutate "$id" "$f" 2>"/w/ci-logs/${P}-mut-$id.apply.log"; then
+    cp "$BK/$id.orig" "$f"; printf '%s\tAPPLY-FAILED (see ci-logs/%s-mut-%s.apply.log)\n' "$id" "$P" "$id" | tee -a "$SUM"; status=1; continue
   fi
-  diff "$BK/$id.orig" "$f" >"/w/ci-logs/B111-hk45-mut-$id.diff"
+  diff "$BK/$id.orig" "$f" >"/w/ci-logs/${P}-mut-$id.diff"
   run_one "$id" "$filt"
   cp "$BK/$id.orig" "$f"; cmp -s "$BK/$id.orig" "$f" || { echo "RESTORE FAILED for $f"; status=1; }
-  log=/w/ci-logs/B111-hk45-mut-$id.log
+  log=/w/ci-logs/${P}-mut-$id.log
   failed=$(grep -E '^test .* FAILED$' "$log" | sed -E 's/^test tests::rw18_regress::([^ ]+).*/\1/' | tr '\n' ' ')
   if [ "$rc" -ne 0 ] && grep -q '^test result: FAILED' "$log" && ! grep -q '^error\(\[\|:\) could not compile\|^error\[' "$log"; then res=KILLED; else res="NOT-KILLED"; status=1; fi
   printf '%s\trc=%s\t%s\tcargo test -p libtransmission --lib -- tests::rw18_regress::%s\tfailed: %s\n' "$id" "$rc" "$res" "$filt" "$failed" | tee -a "$SUM"
