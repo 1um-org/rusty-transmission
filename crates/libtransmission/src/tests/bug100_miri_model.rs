@@ -9,6 +9,15 @@
 //   MIRI_ONLY=bug100_miri_model scripts/miri.sh tests::bug100_miri_model                (Stacked Borrows)
 //   MIRI_TREE=1 MIRI_ONLY=bug100_miri_model scripts/miri.sh tests::bug100_miri_model    (Tree Borrows)
 // An expected FAIL is a Miri "Undefined Behavior" row of that run; logs docs/audit/batches/A106/C100e-miri-*.log.
+// Old forms (the pattern the code had before the fix; UB expected where listed above, else clean): close_old
+// (drop(Box::from_raw)), close_new (drop_in_place of the whole object), close_drop_impl (drop_in_place on a type with a
+// Drop impl), ctor_roundtrip (constructor Box round trip, BUG-101), fa_transmute (F-100a, transmuted `&mut` of the
+// mediator field), late_old (BUG-102, late done closure races the field drop). Fixed forms (clean under SB and TB):
+// close_fields (BUG-100, the shipped per-field drop), ctor_raw (BUG-101), fa_owned (RW-19c S4, the shipped form) and
+// fa_raw (fallback form), late_drained (BUG-102). Per flavour: SB 6 UB (close_old, close_new, close_drop_impl,
+// ctor_roundtrip, fa_transmute, late_old) and 5 clean (the fixed forms); TB 3 UB (close_old, ctor_roundtrip,
+// late_old) and 8 clean (the five fixed forms plus close_new, close_drop_impl, fa_transmute, which are only SB UB).
+// C100e-miri-tb.tsv is a copy of C100e-miri-sb.tsv (its rows are the SB rows); the TB result is the log C100e-miri-tb.log.
 #![allow(dead_code, clippy::all)]
 use std::alloc::{dealloc, Layout};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
