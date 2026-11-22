@@ -5152,9 +5152,11 @@ impl tr_session {
 //|     }
         if force || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
             // SAFETY: `this` is the live session (raw receiver); the cache is a shared handle with no &mut held across the fetch, so the fetch may re-enter.
-            let ip_cache = unsafe { &(*this).ip_cache_ }.clone().expect("ip_cache_");
-            rw18_trace!(rw18_tag, "ip_cache4");
-            ip_cache.update_addr(TR_AF_INET);
+            // [deviation: session.617] BUG-99: an API call racing tr_sessionClose finds the cache already dropped (Part2); no panic, nothing to update
+            if let Some(ip_cache) = unsafe { &(*this).ip_cache_ }.clone() {
+                rw18_trace!(rw18_tag, "ip_cache4");
+                ip_cache.update_addr(TR_AF_INET);
+            }
         }
 //|     if (auto const& val = new_settings.bind_address_ipv6; force || val != old_settings.bind_address_ipv6)
 //|     {
@@ -5162,9 +5164,11 @@ impl tr_session {
 //|     }
         if force || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
             // SAFETY: `this` is the live session (raw receiver); the cache is a shared handle with no &mut held across the fetch, so the fetch may re-enter.
-            let ip_cache = unsafe { &(*this).ip_cache_ }.clone().expect("ip_cache_");
-            rw18_trace!(rw18_tag, "ip_cache6");
-            ip_cache.update_addr(TR_AF_INET6);
+            // [deviation: session.617] BUG-99: an API call racing tr_sessionClose finds the cache already dropped (Part2); no panic, nothing to update
+            if let Some(ip_cache) = unsafe { &(*this).ip_cache_ }.clone() {
+                rw18_trace!(rw18_tag, "ip_cache6");
+                ip_cache.update_addr(TR_AF_INET6);
+            }
         }
 //|
 //|     if (auto const& val = new_settings.default_trackers_str; force || val != old_settings.default_trackers_str)
