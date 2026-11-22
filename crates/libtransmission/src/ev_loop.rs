@@ -1365,6 +1365,8 @@ pub(crate) mod test_hooks {
 /// The libevent subset on native bases, with the bindgen signatures of crates/tr-libevent-sys (so `as i16`, `as c_short`
 /// and `as i32` casts in the callers compile unchanged). Keys only: `event_base` and `event` are zero-sized opaque types,
 /// a pointer to one is a registry key that is never dereferenced.
+// [deviation: ev_loop.001]
+// [deviation: ev_loop.002]
 pub mod evcompat {
     use super::{event_of, lk, loop_of, new_key, Activation, EvCb, LoopCore, EV_KEYS, LOOPS, PERSIST, READ, WRITE};
     use std::ffi::{c_int, c_short, c_void};
@@ -1463,6 +1465,7 @@ pub mod evcompat {
     /// `tv` is null, or aligned and valid for reads of one `timeval` for the duration of the call.
     // SAFETY: unsafe fn (D-10603): it reads the caller's `*const timeval`, whose validity only the caller can vouch for
     // (# Safety); the one read below carries its own note.
+    // [deviation: ev_loop.005]
     pub unsafe fn event_base_loopexit(base: *mut event_base, tv: *const timeval) -> c_int {
         let Some(core) = loop_of(base as usize) else { return -1 };
         // SAFETY: the caller's contract: tv is null, or aligned and valid for reads of one timeval during this call.
@@ -1486,6 +1489,7 @@ pub mod evcompat {
         loop_of(base as usize).map_or(0, |core| c_int::from(lk(&core.state).sched.got_term))
     }
     /// Always 0: `event_base_loopbreak` is not provided.
+    // [deviation: ev_loop.004]
     pub fn event_base_got_break(_base: *mut event_base) -> c_int {
         0
     }
@@ -1498,6 +1502,7 @@ pub mod evcompat {
     /// valid for that and may be used on that thread.
     // SAFETY: unsafe fn (D-10603): it stores a C callback and its raw `arg`, which the loop thread later calls; their
     // validity and thread use only the caller can vouch for (# Safety); the one call carries its own note.
+    // [deviation: ev_loop.003]
     pub unsafe fn event_new(base: *mut event_base, fd: c_int, what: c_short, cb: event_callback_fn, arg: *mut c_void) -> *mut event {
         let Some(core) = loop_of(base as usize) else { return std::ptr::null_mut() };
         let unsupported = (EV_SIGNAL | EV_ET | EV_CLOSED) as c_short;
@@ -1529,6 +1534,7 @@ pub mod evcompat {
     /// and may be used on that thread; `tv` is null, or aligned and valid for reads of one `timeval` for the duration of the call.
     // SAFETY: unsafe fn (D-10603): it stores a C callback and its raw `arg`, which the loop thread later calls; their
     // validity and thread use only the caller can vouch for (# Safety); the one call carries its own note.
+    // [deviation: ev_loop.006]
     pub unsafe fn event_base_once(base: *mut event_base, fd: c_int, what: c_short, cb: event_callback_fn, arg: *mut c_void, tv: *const timeval) -> c_int {
         let Some(core) = loop_of(base as usize) else { return -1 };
         let Some(cb) = cb else { return -1 };

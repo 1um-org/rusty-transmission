@@ -1421,11 +1421,13 @@ impl tr_dht_impl {
         // Miri seam (D-10608): Miri cannot call getaddrinfo (a foreign function). Under Miri a numeric host gives its one
         // address (tr_address::from_string, std-based) and any other name succeeds with no address, so a test that reaches
         // this function (tr_dht_impl::create: "dht.transmissionbt.com", the dht.bootstrap file) runs without FFI.
+        // [deviation: tr_dht.036]
         #[cfg(miri)]
         let found: Result<Vec<Option<libc::sockaddr_storage>>, i32> = {
             let _ = (&port_str, ai_family, ai_socktype, ai_protocol, ai_flags);
             Ok(tr_address::from_string(name).map(|a| Some(tr_socket_address::to_sockaddr(&a, port_in).0)).into_iter().collect())
         };
+        // [deviation: tr_dht.035]
         #[cfg(not(miri))]
         let found = crate::sys_net::sys_getaddrinfo_bytes(name, &port_str, ai_family, ai_socktype, ai_protocol, ai_flags);
         let info = match found {

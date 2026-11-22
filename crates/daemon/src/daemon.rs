@@ -818,7 +818,7 @@ impl DaemonRt {
             return Err(StartError::Unreachable);
         };
         // setup event state
-        // [deviation: daemon.258] RW-31e: libevent threading is initialised before the base (RW-31f: tr_evthread_init is a no-op now; the row is withdrawn in S5)
+        // RW-31e: libevent threading is initialised before the base (RW-31f: tr_evthread_init is a no-op now; the row is withdrawn in S5)
         <dyn libtransmission::session_thread::tr_session_thread>::tr_evthread_init();
         live.base = EventBase::new();
         // errno is captured where the failure happens, before any guard drop can touch it

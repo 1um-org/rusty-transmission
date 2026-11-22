@@ -62,7 +62,7 @@ pub type event_unique_ptr = EvOwned<event>;
 // [no-equivalent: no evhttp since RW-31d (rpc_conn.rs HttpServer); RW-31f S2 removed the libevent binding it named]
 //|
 //| using evhttp_unique_ptr = std::unique_ptr<struct evhttp, EvhttpDeleter>;
-// [deviation: utils_ev.003] RW-31f S2: no evhttp since RW-31d (rpc_conn.rs HttpServer); no Rust item; the row is withdrawn in S5
+// RW-31f S2: no evhttp since RW-31d (rpc_conn.rs HttpServer); no Rust item; the row is withdrawn in S5
 //|
 //| } // namespace libtransmission::evhelpers
 

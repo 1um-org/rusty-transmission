@@ -1587,6 +1587,7 @@ impl<T> SessionPtr<T> {
 impl tr_session {
     // [deviation: session.053]
     // SAFETY: kept an `unsafe fn` (its callers are not made safe, RW-31f design r4 sec. 2.11); RW-31f S4c (R1): `this` is only the session loop registry key, never dereferenced, so a caller on another thread (the curl thread) forms no reference into the session; a miss drops `func` unrun on the caller (design r4 sec. 2.7)
+    // [deviation: session.615]
     pub unsafe fn queue_session_thread<F: FnOnce() + Send + 'static>(this: *mut tr_session, func: F) {
 //|         session_thread_->queue(std::forward<Func>(func), std::forward<Args>(args)...);
         crate::session_thread::SessionLoops::post(this as usize, Box::new(move || func()));

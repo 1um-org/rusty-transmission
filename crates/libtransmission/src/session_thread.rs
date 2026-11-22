@@ -208,7 +208,7 @@ use crate::utils_ev::*;
 //| {
 // [no-equivalent: libevent threading; the Rust loop needs no lock callbacks (RW-31f S2, design r4 sec. 1.1); the lock,
 // condition and id callbacks below and their table have no Rust items]
-// [deviation: session_thread.003] RW-31f S2: cond_wait went with the evthread callbacks; the row is withdrawn in S5
+// RW-31f S2: cond_wait went with the evthread callbacks; the row is withdrawn in S5
 //| void* lock_alloc(unsigned /*locktype*/)
 //| {
 //|     return new std::recursive_mutex{};
@@ -312,6 +312,7 @@ use crate::utils_ev::*;
 //|
 //| auto make_event_base()
 //| {
+// [deviation: session_thread.015]
 fn make_event_base() -> EvLoop {
 //|     tr_session_thread::tr_evthread_init();
     <dyn tr_session_thread>::tr_evthread_init();
@@ -380,6 +381,7 @@ impl tr_session_thread_impl {
         // so `Arc::get_mut` in the destructor holds once the event is freed. RW-31f S4c: in an Arc, so that the session
         // loop registry can activate it; the registry's clone is dropped before the field (destructor)
         let weak = std::sync::Arc::downgrade(&shared);
+        // [deviation: session_thread.014]
         this.work_queue_event_ = ActiveEvent::new(
             &this.evbase_,
             Box::new(move || {
@@ -790,6 +792,7 @@ impl SessionPoster {
     }
 }
 
+// [deviation: session_thread.016]
 static SESSION_LOOPS: std::sync::Mutex<Vec<(usize, SessionPoster)>> = std::sync::Mutex::new(Vec::new());
 
 fn session_loops() -> std::sync::MutexGuard<'static, Vec<(usize, SessionPoster)>> {

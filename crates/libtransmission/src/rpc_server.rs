@@ -2137,6 +2137,7 @@ let session = self.session;
 // RW-31f S4c (design r4 sec. 2.7, F12): a fresh EvTimerMaker on the session's base, found by the session loop registry, not
 // session->timerMaker() (the session's maker is an EvTimerMaker on the same base); on a miss (null base) the timer never
 // starts. The closure holds only a Weak, so it never reaches a stopped or dropped server
+// [deviation: rpc_server.271]
 let timer = crate::timer_ev::EvTimerMaker::new(crate::session_thread::SessionLoops::event_base(session as usize)).create__2(Box::new(move || { debug_assert_session_thread(session); if let Some(server) = weak.upgrade() { server.start_server(); } }));
 self.ev.borrow_mut().start_retry_timer = timer;
 //|     }

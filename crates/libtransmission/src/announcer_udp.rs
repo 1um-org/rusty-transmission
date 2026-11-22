@@ -1791,6 +1791,7 @@ pub fn tr_announcer_udp__Mediator__dns_lookup(ip_protocol: tr_address_type, name
     // [deviation: announcer_udp.210]
     let szservice = bformat!("{}", service);
 //|     if (int const rc = getaddrinfo(szname.c_str(), std::data(szservice), &hints, &info); rc != 0)
+    // [deviation: announcer_udp.604]
     let info = match crate::sys_net::sys_getaddrinfo_bytes(name, &szservice, ai_family, ai_socktype, ai_protocol, 0) {
         Ok(info) => info,
 //|     {

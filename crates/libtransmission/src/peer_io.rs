@@ -1109,6 +1109,7 @@ impl Drop for tr_peerIo {
 //|     auto const lock = session_->unique_lock();
         // [deviation: peer_io.119]
         // SAFETY: session_ is the live session raw pointer that outlives this object, as upstream; the mutex pointer is derived from it, not from a reference (D-081).
+        // [deviation: peer_io.129]
         let lock = unsafe { tr_session::unique_lock(self.session_) };
 //|
 //|     clear_callbacks();

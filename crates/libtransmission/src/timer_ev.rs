@@ -510,6 +510,7 @@ pub(crate) struct Bridge {
 impl Bridge {
     // RW-31f S2 (design r4 sec. 1.1, F12): the bridge of a live native base, or None for a null, unknown or freed key (a
     // registry lookup; the key is never dereferenced). No detached bridge is created.
+    // [deviation: timer_ev.009]
     pub(crate) fn find(base: *mut event_base) -> Option<Arc<Bridge>> {
         let core = crate::ev_loop::loop_of(base as usize)?;
         Some(Arc::new(Bridge { core }))
