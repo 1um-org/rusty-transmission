@@ -1,0 +1,10 @@
+# R101 step 5 count-unsafe: head 3acd1eec vs session.rs at fdbc0fde
+# uptime start: 19:25  up 82 days,  6:11, 3 users, load averages: 19.52 25.91 23.03
+## head
+   291 unsafe    297 SAFETY  crates/libtransmission/src/session.rs
+TOTAL unsafe=2396 SAFETY=2442
+# rc=0
+## session.rs at fdbc0fde
+   292 unsafe    298 SAFETY  crates/libtransmission/src/session.rs
+TOTAL unsafe=2397 SAFETY=2443
+# uptime end: 19:25  up 82 days,  6:11, 3 users, load averages: 19.56 25.81 23.02

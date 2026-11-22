@@ -1,0 +1,26 @@
+# R101 step 4: scripts/asan.sh test, groups: tests::bug101_h1_regress tests::bug102_regress tests::bug102b_regress tests::bug103_regress tests::rw19d_model tests::rw19d_regress tests::session_test tests::rpc_test session session_thread; head 3acd1eec
+# uncommitted patches: BUG-95, S4, RW-19d, HK-46 locked-lines patches
+# uptime start: 19:24  up 82 days,  6:09, 3 users, load averages: 18.91 28.16 23.38
+=== asan build 2026-11-22T22:24:03Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+warning: `libtransmission` (lib) generated 10 warnings (4 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 21.39s
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 52.11s
+test binaries: 51
+=== asan test 2026-11-22T22:25:17Z: 10 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::bug101_h1_regress	rc=1	LEAK-EXIT+LEAK(harness)	1 passed; 0 failed; 0 ignored (1 result lines)
+session	rc=0	clean	4 passed; 0 failed; 0 ignored (1 result lines)
+tests::bug102b_regress	rc=1	LEAK-EXIT+LEAK(harness)	3 passed; 0 failed; 0 ignored (1 result lines)
+session_thread	rc=1	LEAK-EXIT+LEAK(harness)	7 passed; 0 failed; 0 ignored (1 result lines)
+tests::rw19d_model	rc=0	clean	3 passed; 0 failed; 2 ignored (1 result lines)
+tests::rw19d_regress	rc=1	LEAK-EXIT+LEAK(harness)	2 passed; 0 failed; 0 ignored (1 result lines)
+tests::bug102_regress	rc=1	LEAK-EXIT+LEAK(harness)	5 passed; 0 failed; 0 ignored (1 result lines)
+tests::bug103_regress	rc=1	LEAK-EXIT+LEAK(harness)	3 passed; 0 failed; 0 ignored (1 result lines)
+tests::rpc_test	rc=1	LEAK-EXIT+LEAK(harness)	36 passed; 0 failed; 2 ignored (1 result lines)
+tests::session_test	rc=1	LEAK-EXIT+LEAK(harness)	20 passed; 0 failed; 0 ignored (1 result lines)
+# rc=0
+# uptime end: 19:25  up 82 days,  6:11, 3 users, load averages: 19.22 25.96 23.03
