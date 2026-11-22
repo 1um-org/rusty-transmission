@@ -705,6 +705,27 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Where: `crates/libtransmission/src/session.rs` bandwidthGroupRead/Write (~3601, ~3708), call 4641; session_load_torrents ~6842, call in tr_sessionLoadTorrents ~6925. DEV session.628 (unsafe session.rs 287 -> 290 = +3: removed 1, moved 0, new 4). Record: `docs/audit/batches/A106/BUG-104-note.md`; class scan `BUG-104-class-scan.md`.
 - Fix: Write takes `&tr_session`; Read and load are `unsafe fn` with `# Safety`, their callers get `unsafe` blocks with `// SAFETY:` (no whole-session `&mut`, RW-19d/BUG-106).
 - Status: fixed on A106 (branch A106-B104), unbuilt, not landed. Rest of the class: RS-18, RS-19.
+### BUG-110 a panic on the curl, verify or tr-signals thread is discarded or leaves waiters polling (A106 D109, OWNER ruling; design sec. 4, rows 2, 3, 7)
+- What: three non-session threads are not caught. A panic on the curl thread is discarded at close and leaves every later fetch queued and every post-and-wait caller hung. A panic on the verify thread leaves `verify_thread_id_` set, so `tr_verify_worker::destructor` polls forever and tr_sessionClose hangs with it. A panic in the daemon's `tr-signals` thread leaves SIGTERM/SIGINT/SIGHUP blocked in every other thread, so the daemon stops only on SIGKILL. Upstream, an exception leaving a `std::thread` function calls std::terminate in all three cases.
+- Where (lines at c637cc2f):
+  - curl thread: `crates/libtransmission/src/web.rs:729` (`Worker::new(..).run()`, run at 606); the join result is discarded at `web.rs:803-808` (`let _ = thread.join()`).
+  - verify thread: `crates/libtransmission/src/verify.rs:624` (detached; `verify_thread_func` at 548); the polling loop is `verify.rs:702-706`.
+  - tr-signals thread: `crates/daemon/src/daemon_posix.rs:62`; only the `debug_assert!` at line 68 can panic (the thread body is 62-75).
+- Upstream: curl thread (web.cc), verify thread (detached `std::thread`) and the session thread are all `std::thread`: terminate. The daemon has no counterpart thread (it uses a libevent signal event on its loop).
+- Proposed form: the same abort form as BUG-109 (catch at the closure boundary of the thread, one line naming the thread, then `std::process::abort`).
+  - curl: catch at the closure boundary of `web.rs:729`. `web.rs:803-808` stays as is (its Err becomes unreachable).
+  - verify: the same form at the spawn closure of `verify.rs:624`.
+  - tr-signals: abort on that panic, or make the check at 68 non-panicking (its rc is documented as unable to fail). Either is the unit's choice; the note does not pick one.
+- Test scan (to be listed by the unit; the design note does not scan these three threads): tests that panic on the curl, verify or tr-signals thread on purpose, or that rely on today's discard, hang or blocked-signal behaviour. Any such test must become a CHILD test (SIGABRT, Linux only, never on the macOS host: RULEBOOK-OPS "No deliberate crash") or be moved to the container.
+- Optional (design sec. 4, row 6): UPnP discovery, `crates/libtransmission/src/port_forwarding_upnp.rs:519`. The promise is dropped unset (Broken), so `finish_discover`'s `get()` on the session thread aborts with "broken promise" instead of the root message. No hang (`close_discover`, 806-813, does not wait). Low priority: the session-thread abort already ends the process. Same form at 519 if taken.
+- No change (design sec. 4):
+  - DNS lookups for UDP trackers, `shim::async_launch` (`crates/libtransmission/src/shim/conc.rs:533`) started at `announcer_udp.rs:917`: the exception is stored and re-raised by `get()` (conc.rs:545-550) at `announcer_udp.rs:874` on the session thread, so BUG-109 covers it. Dropped unread: discarded (conc.rs:555-559). Matches `std::async`.
+  - makemeta checksum worker, `shim::async_launch` at `makemeta.rs:83`: re-raised by `get()` on the caller; matches `std::async`.
+  - shim `packaged_task` (`shim/conc.rs:507`): breaks the promise; `get()` panics as in C++; no production caller found.
+  - child reaper `subprocess_posix.rs:46`: `child.wait()` only; a panic is not expected. A panic would leave a zombie child, and nothing waits on it. No upstream thread counterpart.
+- Status: open; next cell (with RS-18, RS-19, BUG-105), not this gate.
+- Home: next cell (with RS-18, RS-19, BUG-105).
+- Source: docs/audit/batches/A106/BUG-109-design.md section 4 (table rows 2, 3, 6, 7, 4, 5, 9, 8).
 
 ### BUG-102 late done functions ran on the session thread while tr_sessionClose dropped the members (A106 C102/C102c, D-19062; closed flag D102b/RA102)
 - What: on the close deadline exit (and for a done function posted just before web went idle) the curl thread's last turn, inside web_'s drop on the closer, posted done functions that the session thread ran while tr_sessionClose dropped the session's members. A **real byte race** on three paths (lines at d0e7acab, at the C102c head in brackets): (1) rpcimpl.rs:1403 -> tr_blocklistSetContent session.rs 7251/7257/7261 [7321/7327/7331] (reads settings_, writes and emits through blocklists_) vs the member drop session.rs:6569 [6610]; (2) rpcimpl.rs:1421 -> tr_torrentNew (writes torrents_) and torrent.rs:5173 (unwraps the reset announcer_) vs the same drop (F-102a, DEV session.622); (3) session.rs:2757 [2757]: a nested fetch read web_ during or after tr_web's drop (heap-use-after-free, T4).
