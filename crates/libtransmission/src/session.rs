@@ -3891,6 +3891,8 @@ impl tr_session__DhtMediator {
 impl tr_session__QueueMediator<'_> {
     pub fn store_filename(&self, id: tr_torrent_id_t) -> Vec<u8> {
 //|     auto const* const tor = session_.torrents().get(id);
+        #[cfg(test)]
+        bug103_hook("queue_file", self.torrents_ as *const tr_torrents as usize);
         let tor = self.torrents_.get(id);
 //|     return tor != nullptr ? tor->store_filename() : std::string{};
         // SAFETY: tor is a live torrent of this session (as upstream)
@@ -4722,7 +4724,13 @@ mod queue_helpers {
 //|
 //|     auto candidates = torrents.get_matching([dir](auto const* const tor) { return tor->is_queued(dir); });
         // SAFETY: tor is a live torrent of the container being filtered, as upstream.
-        let mut candidates = torrents.get_matching(Box::new(move |tor: *const tr_torrent| unsafe { (*tor).is_queued(dir) }));
+        #[cfg(test)]
+        let table = torrents as *const tr_torrents as usize;
+        let mut candidates = torrents.get_matching(Box::new(move |tor: *const tr_torrent| {
+            #[cfg(test)]
+            bug103_hook("queue_candidates", table);
+            unsafe { (*tor).is_queued(dir) }
+        }));
 //|
 //|     // find the best n candidates
 //|     num_wanted = std::min(num_wanted, std::size(candidates));
@@ -4782,7 +4790,10 @@ impl tr_session {
         let now = tr_time();
 //|     for (auto const* const tor : torrents())
 //|     {
-        for tor in self.torrents__2().iter().copied() {
+        for tor in self.torrents__2().iter().copied().inspect(|_| {
+            #[cfg(test)]
+            bug103_hook("queue_count", &self.torrents_ as *const tr_torrents as usize);
+        }) {
 //|         // is it the right activity?
 //|         if (activity != tor->activity())
 //|         {
@@ -4917,7 +4928,12 @@ impl tr_session {
 //|     {
         // [deviation: session.554] the range-for runs over a snapshot of the torrent pointers (as session.551), so the loop body does not borrow the container while save_resume_file re-enters the session.
         // SAFETY: as above; the `&tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends with the snapshot
-        let torrents: Vec<*mut tr_torrent> = unsafe { (*this).torrents_.iter().copied().collect() };
+        let torrents: Vec<*mut tr_torrent> = unsafe {
+            (*this).torrents_.iter().copied().inspect(|_| {
+                #[cfg(test)]
+                bug103_hook("save_walk", &(*this).torrents_ as *const tr_torrents as usize);
+            }).collect()
+        };
         for tor in torrents {
 //|         tor->save_resume_file();
             // SAFETY: tor is a live torrent of the session's container, as upstream.
@@ -5667,6 +5683,19 @@ pub(crate) fn rw19d_hook(site: &'static str, session: *mut tr_session) {
     let hook = *RW19D_HOOK.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(h) = hook {
         h(site, session);
+    }
+}
+// BUG-103 test hook (test only, tests/bug103_regress.rs): called inside the reads of `torrents_` that the save and queue
+// timers make (once per walked element, or before the lookup), so the test can park the timer thread mid-walk and add
+// torrents from another thread; the hook also records whether the calling thread holds the session lock. `table` is the address of the
+// walked `tr_torrents`, so a test acts only on its own session's table.
+#[cfg(test)]
+pub(crate) static BUG103_HOOK: std::sync::Mutex<Option<fn(&'static str, usize)>> = std::sync::Mutex::new(None);
+#[cfg(test)]
+pub(crate) fn bug103_hook(site: &'static str, table: usize) {
+    let hook = *BUG103_HOOK.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(h) = hook {
+        h(site, table);
     }
 }
 //|

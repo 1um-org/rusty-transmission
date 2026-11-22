@@ -389,6 +389,7 @@ pub mod a44_char_regress;
 pub mod a91_r3_bandwidth_share;
 pub mod b67_sh_golden;
 pub mod b67_ut_golden;
+pub mod bug103_regress;
 pub mod bug15a_regress;
 pub mod bug40_regress;
 pub mod bug54_regress;
