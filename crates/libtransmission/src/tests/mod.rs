@@ -438,6 +438,7 @@ pub mod rw15b_regress;
 pub mod rw18_regress;
 pub mod rw19c_regress;
 pub mod rw19c_wave2_regress;
+pub mod rw19d_model;
 pub mod rw19d_regress;
 pub mod rw20b_regress;
 pub mod rw20c_regress;
