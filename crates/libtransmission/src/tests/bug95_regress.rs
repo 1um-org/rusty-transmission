@@ -89,7 +89,7 @@ impl TimerMaker for PinMaker {
 
 #[test]
 fn bug95_r95a_send_bound_is_in_the_signatures() {
-    let _: fn(&mut EvTimer, Box<dyn FnMut() + Send>) = EvTimer::set_callback;
+    let _: fn(&EvTimer, Box<dyn FnMut() + Send>) = EvTimer::set_callback;
     let mut t = PinMaker.create__2(Box::new(|| {})).unwrap();
     t.set_callback(Box::new(|| {}));
 }
