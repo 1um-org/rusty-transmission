@@ -62,7 +62,7 @@ impl BlocklistTest {
 //|         auto const addr = tr_address::from_string(address_str);
         let addr = tr_address::from_string(address_str);
 //|         return !addr || session_->blocklist().contains(*addr);
-        return addr.is_none() || self.base.session().blocklist().contains(addr.as_ref().unwrap());
+        return addr.is_none() || self.base.session_mut().blocklist().contains(addr.as_ref().unwrap());
 //|     }
     }
 //| };
