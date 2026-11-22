@@ -307,6 +307,11 @@ impl EvTimer {
 //|     {
 impl EvTimer {
     fn applyChanges(&self) {
+        // BUG-98 S4 test hook: holds the setter between its store of the flag and the read of is_running_
+        #[cfg(test)]
+        if let Some(bridge) = &self.bridge_ {
+            bridge.hold_at_test_hook("apply", self.id_);
+        }
 //|         auto const old_events = event_get_events(evtimer_.get());
 //|         auto const new_events = events(is_repeating());
 //|         auto const was_running = isRunning();
@@ -464,6 +469,8 @@ impl Drop for EvTimerHandle {
             let t = &*self.root;
             if let Some(bridge) = &t.bridge_ {
                 bridge.disarm(t.id_);
+                #[cfg(test)]
+                bridge.hold_at_test_hook("drop", t.id_);
             }
             drop(Box::from_raw(self.root))
         }
@@ -480,6 +487,11 @@ impl EvTimerHandle {
     #[cfg(test)]
     pub(crate) fn id_for_test(&self) -> u64 {
         self.with(|t| t.id_)
+    }
+    // the root pointer as an address, for tests that call the inherent API from the loop thread or another thread
+    #[cfg(test)]
+    pub(crate) fn ptr_for_test(&self) -> usize {
+        self.root as usize
     }
     #[cfg(test)]
     pub(crate) fn is_running_for_test(&self) -> bool {
@@ -627,6 +639,15 @@ impl Bridge {
     #[cfg(test)]
     pub(crate) fn start_test_hook(&self, id: u64) {
         self.core.start_test_hook(id)
+    }
+    // test hooks (BUG-98 S3/S4): see `LoopCore::set_hold_at`
+    #[cfg(test)]
+    pub(crate) fn set_hold_at_for_test(&self, point: &'static str, hold: Option<(u64, std::sync::mpsc::Sender<()>, IoGate)>) {
+        self.core.set_hold_at(point, hold)
+    }
+    #[cfg(test)]
+    pub(crate) fn hold_at_test_hook(&self, point: &'static str, id: u64) {
+        self.core.hold_at_hook(point, id)
     }
     // test hook: entries in the deadline queue (live and stale)
     #[cfg(test)]

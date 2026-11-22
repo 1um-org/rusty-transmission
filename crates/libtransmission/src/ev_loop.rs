@@ -315,6 +315,9 @@ pub(crate) struct LoopCore {
     // `EvTimer::start` runs it right after its arm
     #[cfg(test)]
     start_hold: Mutex<Option<(u64, std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>>,
+    // BUG-98 S3/S4 test holds, per core, point name and timer id: `EvTimerHandle::drop` ("drop", after its disarm) and `EvTimer::applyChanges` ("apply", before it reads is_running_)
+    #[cfg(test)]
+    hold_at: Mutex<Vec<(&'static str, u64, std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>>,
 }
 
 // One turn (r4, H6): what the loop calls, made in the one critical section that checked the event (or popped the once).
@@ -377,6 +380,8 @@ impl LoopCore {
             io_hold: Mutex::new(None),
             #[cfg(test)]
             start_hold: Mutex::new(None),
+            #[cfg(test)]
+            hold_at: Mutex::new(Vec::new()),
         }))
     }
     fn wake(&self) {
@@ -1238,6 +1243,25 @@ impl LoopCore {
     #[cfg(test)]
     pub(crate) fn set_start_hold(&self, hold: Option<(u64, std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>) {
         *lk(&self.start_hold) = hold;
+    }
+    /// test hook (BUG-98 S3/S4): with Some((id, tx, gate)), the code at the named point ("drop", "apply") of timer `id`
+    /// sends on tx and holds until the gate is open (30 s safety bound); None clears the point
+    #[cfg(test)]
+    pub(crate) fn set_hold_at(&self, point: &'static str, hold: Option<(u64, std::sync::mpsc::Sender<()>, crate::timer_ev::IoGate)>) {
+        let mut v = lk(&self.hold_at);
+        v.retain(|h| h.0 != point);
+        if let Some((id, tx, gate)) = hold {
+            v.push((point, id, tx, gate));
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn hold_at_hook(&self, point: &'static str, id: u64) {
+        let hold = lk(&self.hold_at).iter().find(|h| h.0 == point && h.1 == id).map(|h| (h.2.clone(), Arc::clone(&h.3)));
+        if let Some((tx, gate)) = hold {
+            let _ = tx.send(());
+            let (m, cv) = &*gate;
+            let (_open, _) = cv.wait_timeout_while(lk(m), Duration::from_secs(30), |open| !*open).unwrap_or_else(|e| e.into_inner());
+        }
     }
     /// the hold of `set_start_hold` (called by `EvTimer::start` after the arm)
     #[cfg(test)]
