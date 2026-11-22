@@ -262,13 +262,14 @@ mod rw31f_s4b_tests {
         // body (BUG-78 pattern) and restore the level at the end, so a log-state test never sees this init. The restore is
         // a scope guard (HK-43, 2026-11-22): it runs also on a panic, and before `_g` drops (declared after it).
         let _g = crate::shim::gtest::global_state_lock();
-        struct RestoreLevel(crate::log::tr_log_level);
-        impl Drop for RestoreLevel {
+        struct OnDrop<F: FnMut()>(F);
+        impl<F: FnMut()> Drop for OnDrop<F> {
             fn drop(&mut self) {
-                crate::log::tr_logSetLevel(self.0);
+                (self.0)();
             }
         }
-        let _restore = RestoreLevel(crate::log::tr_logGetLevel());
+        let saved = crate::log::tr_logGetLevel();
+        let _restore = OnDrop(move || crate::log::tr_logSetLevel(saved));
         crate::utils::tr_lib_init();
         let dir = std::env::temp_dir().join(format!("rw31f-s4b-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
