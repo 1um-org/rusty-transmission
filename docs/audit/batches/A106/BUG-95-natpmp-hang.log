@@ -1,0 +1,67 @@
+BUG-95 natpmp hang check, worker 106-G1. Container scripts/dev.sh (project swa), outer timeout 300 per run.
+Run 0 (A106-C95 215ee549 + BUG-95-locked-lines.patch applied, cold, timeout 300 incl. compile): rc=124 at 307 s, still compiling (no 'Running' line, no test started): a build timeout, not a test hang.
+Then separate 'cargo test -p libtransmission --lib --no-run' (rc 0, 125 s).
+
+== (a) A106-C95 with patch: cargo test -p libtransmission --lib natpmp: rc=0, 29 s wall
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test tests::p02b_natpmp_regress::natpmp_bad_version_opcode_and_unexpected_type ... ok
+test tests::p02b_natpmp_regress::natpmp_invalid_protocol_is_refused ... ok
+test tests::p02b_natpmp_regress::natpmp_mapping_reply_for_another_private_port_is_ignored ... ok
+test tests::p02b_natpmp_regress::natpmpc_add_mapping_flow ... ok
+test tests::p02b_natpmp_regress::natpmpc_public_address_flow ... ok
+test tests::p02b_natpmp_regress::natpmpc_server_result_codes_and_messages ... ok
+test tests::port_forwarding_natpmp_test::natpmp_client_matches_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 2148 filtered out; finished in 22.94s
+
+== (a) A106-C95 with patch: port_forwarding: rc=0, 35 s wall
+test port_forwarding::tests_bug43b::bug43b_object_owns_its_mediator ... ok
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test port_forwarding_upnp::tests_rw28_seam::close_with_second_discovery_in_flight_does_not_deadlock ... ok
+test port_forwarding_upnp::tests_rw28_seam::transcript_all_states ... ok
+test tests::port_forwarding_natpmp_test::natpmp_client_matches_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 2145 filtered out; finished in 27.77s
+
+== (b) base 15212a09: natpmp rc=0, 30 s wall
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test tests::p02b_natpmp_regress::natpmp_bad_version_opcode_and_unexpected_type ... ok
+test tests::p02b_natpmp_regress::natpmp_invalid_protocol_is_refused ... ok
+test tests::p02b_natpmp_regress::natpmp_mapping_reply_for_another_private_port_is_ignored ... ok
+test tests::p02b_natpmp_regress::natpmpc_add_mapping_flow ... ok
+test tests::p02b_natpmp_regress::natpmpc_public_address_flow ... ok
+test tests::p02b_natpmp_regress::natpmpc_server_result_codes_and_messages ... ok
+test tests::port_forwarding_natpmp_test::natpmp_client_matches_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 2142 filtered out; finished in 27.10s
+
+== (b) base 15212a09: port_forwarding rc=0, 31 s wall
+test port_forwarding::tests_bug43b::bug43b_object_owns_its_mediator ... ok
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_other_port_resends_unmap ... ok
+test port_forwarding_natpmp::tests_bug43d::unmap_reply_for_our_port_finishes_unmap ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test port_forwarding_upnp::tests_rw28_seam::close_with_second_discovery_in_flight_does_not_deadlock ... ok
+test port_forwarding_upnp::tests_rw28_seam::transcript_all_states ... ok
+test tests::port_forwarding_natpmp_test::natpmp_client_matches_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_error_strings_match_libnatpmp ... ok
+test tests::port_forwarding_natpmp_test::natpmp_mock_gateway_transcript ... ok
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 2139 filtered out; finished in 28.93s
+
+Verdict: no hang with or without the patch; natpmp tests take ~23-27 s (mock gateway timers), the earlier hang was the first-build compile exceeding the outer timeout. Not a regression. Patch reverted per file; git status clean.
