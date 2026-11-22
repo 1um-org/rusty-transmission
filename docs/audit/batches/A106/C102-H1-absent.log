@@ -1,0 +1,27 @@
+== cfg grep: every H1 line in production code (session.rs), with the cfg line above
+6592-    #[cfg(test)]
+6593:    close_hooks::run(session as usize);
+--
+6607-#[cfg(test)]
+6608:pub(crate) mod close_hooks {
+== non-test build of libtransmission (dev profile, no cfg(test))
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.06s
+-rw-r--r-- 2 501 dialout 151368684 Nov 22 15:57 /w/target/linux/debug/liblibtransmission.rlib
+rlib: /w/target/linux/debug/liblibtransmission.rlib
+nm symbols matching close_hooks|CLOSE_HOOKS in the non-test rlib: 0
+positive control: tr_sessionClose present in the non-test rlib: 11
+== non-test daemon binary (links libtransmission)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.37s
+-rwxr-xr-x 2 501 dialout 66885664 Nov 22 15:57 /w/target/linux/debug/transmission-daemon
+nm symbols matching close_hooks|CLOSE_HOOKS in transmission-daemon: 0
+positive control: tr_sessionClose in transmission-daemon: 6
+== test build (cfg(test)) for comparison
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+test exe: /w/target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568
+nm symbols matching close_hooks|CLOSE_HOOKS in the test executable: 21
+00000000015c60ec t <core::option::Option<usize>>::map::<alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send>, libtransmission::session::close_hooks::run::{closure#1}>
+00000000007c75d0 t <alloc::vec::Vec<(usize, alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send>)>>::retain_mut::<<alloc::vec::Vec<(usize, alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send>)>>::retain<libtransmission::session::close_hooks::set<libtransmission::tests::bug102_regress::SessionTest_bug102_late_done_runs_before_member_drops::{closure#0}::{closure#0}>::{closure#0}>::{closure#0}>
+00000000007c7908 t <alloc::vec::Vec<(usize, alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send>)>>::retain_mut::<<alloc::vec::Vec<(usize, alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send>)>>::retain<libtransmission::session::close_hooks::set<libtransmission::tests::bug102_regress::SessionTest_bug102_late_refetch_after_web_drop_is_a_no_op::{closure#0}::{closure#0}>::{closure#0}>::{closure#0}>
+00000000007c7c40 t <alloc::vec::Vec<(usize, alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send>)>>::retain_mut::<<alloc::vec::Vec<(usize, alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send>)>>::retain<libtransmission::session::close_hooks::set<libtransmission::tests::bug102_regress::SessionTest_f102a_torrent_add_fetched_after_close_began_adds_nothing::{closure#0}::{closure#2}>::{closure#0}>::{closure#0}>
+00000000007c7f78 t <alloc::vec::Vec<(usize, alloc::boxed::Box<dyn core::ops::function::FnOnce<(), Output = ()> + core::marker::Send>)>>::retain::<libtransmission::session::close_hooks::set<libtransmission::tests::bug102_regress::SessionTest_bug102_late_done_runs_before_member_drops::{closure#0}::{closure#0}>::{closure#0}>

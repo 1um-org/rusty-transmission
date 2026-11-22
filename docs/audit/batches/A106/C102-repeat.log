@@ -1,0 +1,22 @@
+run 1 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.74s wall=15s
+run 2 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.60s wall=16s
+run 3 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.70s wall=16s
+run 4 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.72s wall=16s
+run 5 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.70s wall=16s
+run 6 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.70s wall=15s
+run 7 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.82s wall=16s
+run 8 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.92s wall=16s
+run 9 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.83s wall=16s
+run 10 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.73s wall=16s
+run 11 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.89s wall=16s
+run 12 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.79s wall=16s
+run 13 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.70s wall=16s
+run 14 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.61s wall=16s
+run 15 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.88s wall=16s
+run 16 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.72s wall=16s
+run 17 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.82s wall=16s
+run 18 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.94s wall=16s
+run 19 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.56s wall=15s
+run 20 rc=0 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 2171 filtered out; finished in 15.93s wall=16s
+failures: 0 of 20
+repeat rc=0
