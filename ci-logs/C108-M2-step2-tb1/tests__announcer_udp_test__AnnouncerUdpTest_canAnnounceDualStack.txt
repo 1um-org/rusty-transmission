@@ -1,0 +1,8 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
+
+running 1 test
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ignored, one family's DNS lookup thread is not finished at the first 200 ms upkeep under Miri, so its connect comes after the other family's announce; the test assumes both connects first (upstream order); HK-44
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 2151 filtered out; finished in 0.33s
+
