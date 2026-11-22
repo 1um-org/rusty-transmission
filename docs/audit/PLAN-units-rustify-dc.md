@@ -26,6 +26,7 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ### RS-04 torrent (review `torrent.md`)
 - Enums for verify state, ctor mode, priority, idle/ratio limits, completeness; `Option` sentinels; `Result` out-params; slices; queue move helper with direction (S6); one log macro (S7); setters helper (S4); merge duplicate pairs (S5); `mem::take`; tests fixture helpers (S11). Hot spots `stats`, `start`, `activity`, `renameTorrentFileString`, `on_tracker_response`, `recheck_completeness`, `set_location_in_session_thread`, `set_download_dir`.
 - Low-medium · GRPC, GS (u8-move/rename), torrent tests · RW-27 · y · sonnet · M
+- Must-fix first step (A98, D-10411): R3 of BUG-94: `WebMediator::clamp` (web.rs ~337 -> session.rs ~4404) forms a whole-torrent `&mut` via `bandwidth(&mut self)` (torrent.rs ~514) on the curl thread; no shared-receiver read is sound against the session thread's `&mut` (docs/audit/batches/A98/BUG-94-S10-note.md, code review A).
 
 ### RS-05 session (review `session.md`)
 - `Field__MemberPtr` macro (session, alt_speeds, stats), non-`Option` subsystems after RW-19, `TrScript` enum + `[ScriptSlot; 3]`, `CString` shadows, closures instead of `(fn, void*)`, `tr_direction` match, `select_nth_unstable_by` queue, `retain`+`binary_search`, 20-byte digest copy, `make_subdir` helper, user agent from version macro, stats `Default`, session_test helpers. Hot spots `session_load_torrents`, `bandwidthGroupRead`, `on_queue_timer`.

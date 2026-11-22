@@ -611,3 +611,11 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Tests: `bug93_upload_read_flush_error_no_uaf` and G26g `cacheS8PendingStopHoldsBackIo` in `cache_session_thread_test.rs`; container ASan fails on the base (`heap-use-after-free` in `io_ref` <- `add_next_block`) and passes after (rc 0, 0 ASan reports). Mutation MG (guard off) fails G26g and BUG-93.
 - High · RW-19b S8 cell tests (G26g, BUG-93) · n · opus · S
 - Status: done A98 (D-10409, RW-19b S8a; review fixes D-10406).
+
+### BUG-94 webseed piece-data event and got_data ran on the curl thread: race on torrent and session counters (A98 S10, D-10410)
+- What: a webseed's data callback runs on the curl thread and published ClientGotPieceData there; the swarm's handler writes torrent and session counters (`bytes_downloaded_`, date_active/date_changed/is_dirty, session stats) that the session thread uses without the session mutex; `got_data` (connection limiter) raced the same way.
+- Where: `crates/libtransmission/src/webseed.rs` (`on_data_received`, `Core::run_in_session_thread`, `run_steps`); tests `tests/bug72_regress.rs` (R94a), `tests/rw10_webseed_golden.rs` (G94b, G94c).
+- Upstream: same race (webseed.cc:250-257, :415-416; peer-mgr.cc:869-873, :922-927). UPSTREAM_BUGS UB-peer_mgr-001; DEV webseed.015.
+- Fix: form Q1h (0 production unsafe): the event and `got_data` go to the session thread as one queued item in upstream's order, ahead of the task's done function; one safe helper `Core::run_in_session_thread` also used by `Step::Block`. R3 (`WebMediator::clamp` whole-torrent `&mut` on the curl thread) goes to A91 RS-04; R1 to RW-31f.
+- High · GR, G0, GS, RW-19b cell tests · n · opus · M
+- Status: done A98 (D-10410): R94a fails on base; mutations M94a-f killed; unsafe production 1160 -> 1160, tests 786 -> 789; design and code reviews applied.

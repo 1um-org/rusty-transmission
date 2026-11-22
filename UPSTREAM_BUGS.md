@@ -1085,7 +1085,7 @@ Append-only notes for the U-F fixes (the status line of the entry above is not e
 ## Fixed in audit (BUG-43b)
 - UB-announcer_udp-002: fixed in audit (BUG-43b, D-5220). Upstream handle_message ignored fromlen and read the sender from the buffer regardless of its size; the Rust port takes the sender's address only when fromlen covers the sockaddr of its family. Test bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short. DEV: none yet (clamp anchor missing, see D-5220).
 - BUG-15a rest (SESSION-B4 settings getters): fixed in audit (B54, D-6011). allowsUTP, useIncompleteDir and shouldPauseAddedTorrents, and the useIncompleteDir setter, read or write settings_ without the session lock in upstream as well (libtransmission/session.cc), so an unlocked read raced setSettings on the session thread; they now take the session lock. Test bug15aRestGettersTakeSessionLock. DEV session.605.
-- BUG-72 (B64, D-7020): upstream `~tr_webseed_impl` (libtransmission/webseed.cc) runs `stop()` and frees the webseed without `tr_session::session_mutex_`, while `on_data_received` holds that lock and calls `publish(this)` from the curl thread; a free during that publish is a use-after-free window. Fixed in audit (BUG-72, D-7020): the port's Drop takes the session lock. DEV webseed.013. Test `bug72WebseedDropWaitsForACallbackThatIsPublishing`.
+- BUG-72 (B64, D-7020): upstream `~tr_webseed_impl` (libtransmission/webseed.cc) runs `stop()` and frees the webseed without `tr_session::session_mutex_`, while `on_data_received` holds that lock and calls `publish(this)` from the curl thread; a free during that publish is a use-after-free window. Fixed in audit (BUG-72, D-7020): the port's Drop takes the session lock. DEV webseed.013. Test `bug72WebseedDropWaitsForACallbackThatIsPublishing`. (port: no longer, since BUG-94 S10; the publish runs on the session thread.)
 - daemon.cc ~1059-1062 and :839/:395: ev_base_ is freed before tr_sessionClose, but the RPC session-close callback (session thread) still calls event_base_loopexit(ev_base_) on it: use-after-free if a client sends session-close during shutdown. Fixed in the port (daemon.257, RW-25, D-6730); a cross-thread loopexit racing the free is not narrowed further.
 
 ## Fixed in audit (BUG-73)
@@ -1199,3 +1199,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - translated-as: not affected: liveness is checked under the session lock, the lock `stop` and `Drop` clear `live` under (test `ub_webseed_001_data_received_checks_liveness_under_the_session_lock`, F3). Differs from upstream only in the race case.
 - status: open
 - see also: BUG-72
+
+## UB-peer_mgr-001
+- upstream: libtransmission/peer-mgr.cc:924
+- rust: crates/libtransmission/src/webseed.rs   (anchor: `// [upstream-bug: UB-peer_mgr-001]`)
+- kind: race
+- what: a webseed's data callback runs on the curl thread (webseed.cc:408-416) and publishes ClientGotPieceData; peer_callback_webseed (peer-mgr.cc:869-873) then writes tor->bytes_downloaded_, tor->date_active_/date_changed_/is_dirty_ and the session stats (peer-mgr.cc:922-927) under the session mutex. Also connection_limiter.got_data() runs there, against slots_available() in on_idle on the session thread (plain fields).
+- why-bug: the session thread reads and writes the same fields without that mutex (tr_session::on_save_timer session.cc:738-751 -> save_resume_file torrent.cc:1730-1740, stats().save_if_dirty(); count_queue_free_slots session.cc:691 -> idle_seconds), so the accesses race; a dirty mark set by the curl thread can be lost by set_dirty(false).
+- translated-as: not faithful: the event and got_data run on the session thread (DEV webseed.015)
+- status: fixed in port (BUG-94, S10)
