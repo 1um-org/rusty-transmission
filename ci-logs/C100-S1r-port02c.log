@@ -1,0 +1,33 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 26 tests
+test tests::port02c_net_regress::ipv4_parse ... ok
+test tests::port02c_net_regress::ipv6_parse ... ok
+test tests::port02c_net_regress::ipv6_parse_scope ... ok
+test tests::port02c_net_regress::sockaddr_port_format ... ok
+test tests::port02c_net_regress::sockaddr_port_parse ... ok
+test tests::port02c_net_regress::sys_make_socket_nonblocking_on_socketpair ... ok
+test tests::port02c_net_regress::sys_reuseable_and_close ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... ok
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+
+test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 2115 filtered out; finished in 2.91s
+
