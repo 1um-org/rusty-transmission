@@ -451,7 +451,9 @@ impl Drop for tr_session_thread_impl {
 //|         event_base_loopexit(event_base(), nullptr);
         self.evbase_.loopexit();
 //|         thread_.join();
-        self.thread_.take().unwrap().join().unwrap();
+        // RW-31f S4c review fix (104-RV9): the join result is kept, not unwrapped here, so that a panicked session thread
+        // still has its registry entry removed (below) before its panic is propagated
+        let joined = self.thread_.take().unwrap().join();
 //|     }
         #[cfg(test)]
         if let Some(hook) = self.after_join_hook_.take() {
@@ -462,6 +464,12 @@ impl Drop for tr_session_thread_impl {
         // the session's address misses and drops its closure on the posting thread). The removed entry is dropped after
         // the registry lock is released; its clones of the work event and of the shared state go with it.
         drop(SessionLoops::remove(&self.shared_));
+        // the session thread panicked (104-RV9): the entry is gone, so a later session at the same address registers
+        // anew and its posts are not lost; propagate the panic as the former `join().unwrap()` did. The work event, the
+        // queue leftovers and the shared state are then freed with the fields (the drain below needs a clean loop end)
+        if let Err(payload) = joined {
+            std::panic::resume_unwind(payload);
+        }
         // RW-31f S2 (design r4 sec. 2.7, PD-7 drop point 3): after the join and the registry removal, free the work event
         // (its closure holds a Weak of the shared state), then drain. Leftovers are dropped here, never run, as libevent
         // never runs an event of a loop that has ended.
@@ -555,6 +563,9 @@ impl tr_session_thread_impl {
 // [no-equivalent: preprocessor directive]
 //|         /* Don't exit when writing on a broken socket */
 //|         (void)signal(SIGPIPE, SIG_IGN);
+        // Miri seam (104-M1): Miri cannot call the foreign function `signal`; under Miri the session thread keeps the
+        // default SIGPIPE disposition (no Miri test writes to a broken socket). Native builds are unchanged.
+        #[cfg(not(miri))]
         // SAFETY: signal is called with the POSIX constants; the handler is SIG_IGN, which has no preconditions.
         let _ = unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
 //| #endif
@@ -1071,6 +1082,55 @@ mod rw31f_s4c_registry_tests {
         let (landed_b, poster_b_id) = poster_b.join().unwrap();
         assert!(!landed_b);
         assert_eq!(rx.recv_timeout(WAIT).unwrap(), (false, poster_b_id));
+        drop(fake);
+    }
+
+    // Review fix 104-RV9: a session thread whose loop panics (a queued closure panics on it). Dropping the object
+    // propagates the panic (caught here: an unwind, no crash signal) and still removes the registry entry, so the address
+    // misses afterwards and a later session thread registers at the same address and its posts run. Mutation RV9:
+    // `join().unwrap()` before the removal (the S4c form).
+    #[test]
+    fn rw31f_s4c_rv9_panicked_session_thread_is_removed_from_the_registry() {
+        struct Unwound(mpsc::Sender<()>);
+        impl Drop for Unwound {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+        let fake = Box::new(0u64);
+        let addr = &*fake as *const u64 as usize;
+        let (tx, rx) = mpsc::channel();
+        let st = tr_session_thread_impl::new();
+        st.register_session_loop(addr, Arc::new(crate::shim::RecursiveMutex::new()));
+        let (utx, urx) = mpsc::channel();
+        assert!(SessionLoops::post(
+            addr,
+            Box::new(move || {
+                let _u = Unwound(utx);
+                panic!("rw31f_s4c_rv9: the session thread's loop panics");
+            })
+        ));
+        // the closure is unwinding on the session thread
+        urx.recv_timeout(WAIT).unwrap();
+        let dropped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || drop(st)));
+        let payload = dropped.expect_err("RV9: the session thread's panic is propagated by the destructor");
+        // the entry is gone: every lookup misses
+        assert_eq!(SessionLoops::am_in_session_thread(addr), None, "RV9: the panicked loop is still registered");
+        assert!(SessionLoops::session_mutex(addr).is_none());
+        assert!(SessionLoops::event_base(addr).is_null());
+        assert!(!SessionLoops::post(addr, probe_closure(&tx)));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), (false, std::thread::current().id()));
+        // the propagated panic is the session thread's own
+        assert_eq!(payload.downcast_ref::<&str>().copied(), Some("rw31f_s4c_rv9: the session thread's loop panics"));
+        // a later session thread at the same address: registers (no stale entry) and its posts run on its loop
+        let st2 = tr_session_thread_impl::new();
+        st2.register_session_loop(addr, Arc::new(crate::shim::RecursiveMutex::new()));
+        assert!(SessionLoops::post(addr, probe_closure(&tx)));
+        let (ran, id) = rx.recv_timeout(WAIT).unwrap();
+        assert!(ran, "RV9: a post to the later session thread at the same address was lost");
+        assert_ne!(id, std::thread::current().id());
+        drop(st2);
+        assert_eq!(SessionLoops::am_in_session_thread(addr), None);
         drop(fake);
     }
 
