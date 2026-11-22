@@ -141,6 +141,11 @@ pub mod error;
 #[allow(clippy::deprecated_cfg_attr)]
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
+pub mod ev_loop;
+
+#[allow(clippy::deprecated_cfg_attr)]
+#[cfg_attr(rustfmt, rustfmt::skip)]
+#[macro_use]
 pub mod file_capacity;
 
 #[allow(clippy::deprecated_cfg_attr)]

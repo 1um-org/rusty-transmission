@@ -1,0 +1,32 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.73s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 18 tests
+test tests::rw31f_ev_loop_unit::ev_loop_concurrent_run_returns_minus_one ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_event_base_free_drops_pending_outside_the_lock ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_event_del_of_collected_sibling_skips_it ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_event_del_removes_queued_activation ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_event_free_races_fan_out_turn ... rw31f H6 race (fan-out): 3153 callback runs in 10000 rounds, 0 after event_free
+ok
+test tests::rw31f_ev_loop_unit::ev_loop_event_free_races_queued_activation ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_event_pending_leaves_tv_untouched ... rw31f H6 race (queued): 3243 callback runs in 10000 rounds, 0 after event_free
+ok
+test tests::rw31f_ev_loop_unit::ev_loop_keys_never_reused ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_level_rearm_skips_entry_with_new_token ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_poll_restored_after_panicking_callback ... 
+thread 'rw31f-unit-poll-restored' (303) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:132:25:
+callback panics (expected by the test)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+ok
+test tests::rw31f_ev_loop_unit::ev_loop_ready_fd_without_callback_is_rearmed ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_reentrant_run_returns_minus_one ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_registry_removal_on_event_base_free ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_timeouts_once_and_loopexit_tv ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_unsupported_arguments ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations ... ok
+test tests::rw31f_ev_loop_unit::ev_loop_waker_coalescing_rule ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 2001 filtered out; finished in 0.80s
+

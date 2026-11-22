@@ -1,0 +1,938 @@
+// RW-31f S1 (D-697, D-10605; design docs/audit/batches/C100/RW-31f-design.md r4 sec. 3.5): unit tests of the Rust loop
+// and evcompat in crates/libtransmission/src/ev_loop.rs. They call the evcompat `unsafe fn`s, so they live here and not
+// in ev_loop.rs (D-10603 per-file counting: ev_loop.rs counts its production `unsafe` only). Not a 1:1 module.
+// Every case that can hang runs under `watchdog`, so a hang fails its test instead of the run. Deadlines scale with
+// TR_TEST_DEADLINE_SCALE (k).
+use crate::ev_loop::evcompat::*;
+use crate::ev_loop::test_hooks;
+use crate::ev_loop::{ActiveEvent, EvLoop, LoopSched, KEY_BASE};
+use crate::tests::test_fixtures::test_deadline_scale;
+use std::ffi::{c_int, c_short, c_void};
+use std::io::{Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
+
+// ---- harness ----
+
+fn deadline_ms(msec: u64) -> Duration {
+    Duration::from_millis(msec * u64::from(test_deadline_scale()))
+}
+/// Runs `case` on its own thread: a case that has not ended after `limit` fails the test (its thread is left behind).
+fn watchdog(name: &str, limit: Duration, case: impl FnOnce() + Send + 'static) {
+    let (tx, rx) = mpsc::channel::<()>();
+    let t = std::thread::Builder::new()
+        .name(format!("rw31f-unit-{name}"))
+        .spawn(move || {
+            case();
+            let _ = tx.send(());
+        })
+        .expect("spawn the case thread");
+    match rx.recv_timeout(limit) {
+        Err(mpsc::RecvTimeoutError::Timeout) => panic!("{name} did not end within {limit:?}"),
+        Ok(()) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+            if let Err(p) = t.join() {
+                std::panic::resume_unwind(p);
+            }
+        }
+    }
+}
+fn wait_until(limit: Duration, mut test: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + limit;
+    while !test() {
+        if Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    true
+}
+// a connected non-blocking socket pair; one byte written to the second makes the first readable
+fn readable_pair() -> (UnixStream, UnixStream) {
+    let (a, b) = UnixStream::pair().expect("socketpair");
+    a.set_nonblocking(true).unwrap();
+    b.set_nonblocking(true).unwrap();
+    (&b).write_all(b"x").unwrap();
+    (a, b)
+}
+fn tv_of(d: Duration) -> timeval {
+    timeval {
+        tv_sec: d.as_secs() as _,
+        tv_usec: d.subsec_micros() as _,
+    }
+}
+
+type Log = Arc<Mutex<Vec<&'static str>>>;
+/// The argument of `on_ctx`: the callback appends `name` to `log`, then runs `then`.
+struct Ctx {
+    name: &'static str,
+    log: Log,
+    then: Box<dyn Fn() + Send + Sync>,
+}
+fn ctx(name: &'static str, log: &Log, then: impl Fn() + Send + Sync + 'static) -> Box<Ctx> {
+    Box::new(Ctx {
+        name,
+        log: Arc::clone(log),
+        then: Box::new(then),
+    })
+}
+fn arg_of(c: &Ctx) -> *mut c_void {
+    c as *const Ctx as *mut c_void
+}
+// SAFETY: arg is a Ctx made by `ctx` that the calling test keeps alive until its event is freed (or the base freed);
+// it is only read here.
+unsafe extern "C" fn on_ctx(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    let c = &*(arg as *const Ctx);
+    c.log.lock().unwrap().push(c.name);
+    // a failed assertion in `then` must not unwind out of an extern "C" fn (that aborts): it is logged instead, so the
+    // test's log assertion fails
+    if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (c.then)())).is_err() {
+        c.log.lock().unwrap().push("panic in callback");
+    }
+}
+// an event key that can be sent to another thread or captured by a Sync closure
+#[derive(Clone, Copy)]
+struct Key(usize);
+impl Key {
+    fn ev(self) -> *mut event {
+        std::ptr::without_provenance_mut(self.0)
+    }
+    fn base(self) -> *mut event_base {
+        std::ptr::without_provenance_mut(self.0)
+    }
+}
+fn new_event(base: *mut event_base, fd: i32, what: u32, c: &Ctx) -> *mut event {
+    // SAFETY: base is the test's live base, run only by the test (or the one looper it names); c outlives the event.
+    let ev = unsafe { event_new(base, fd, what as c_short, Some(on_ctx), arg_of(c)) };
+    assert!(!ev.is_null(), "event_new");
+    ev
+}
+fn add(ev: *mut event) -> i32 {
+    // SAFETY: a null tv.
+    unsafe { event_add(ev, std::ptr::null()) }
+}
+fn run(base: *mut event_base, flags: u32) -> i32 {
+    // SAFETY: loop-thread contract: every callback on the test's base is registered by the test and may run on the
+    // calling thread; no other thread runs the base at the same time (the tests that use a looper name it).
+    unsafe { event_base_loop(base, flags as c_int) }
+}
+
+// ---- loop: Poll take-out, re-entrant and concurrent run ----
+
+/// The Poll is taken out for the run and put back by the guard when a callback panics; the loop runs again after it.
+#[test]
+fn ev_loop_poll_restored_after_panicking_callback() {
+    watchdog("poll-restored", deadline_ms(10_000), || {
+        let lp = EvLoop::new().expect("EvLoop::new");
+        let base = lp.base();
+        let boom = ActiveEvent::new(
+            &lp,
+            Box::new(|| panic!("callback panics (expected by the test)")),
+        )
+        .unwrap();
+        boom.activate();
+        // SAFETY: loop-thread contract: the callbacks of lp are made by this test and may run here; no other thread runs it.
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
+            lp.run(EVLOOP_NONBLOCK as i32)
+        }));
+        assert!(r.is_err(), "the panic reaches the caller of run");
+        assert!(
+            test_hooks::poll_present(base),
+            "the Poll is back in the base"
+        );
+        assert!(!test_hooks::running_loop(base), "the run ended");
+        let ran = Arc::new(AtomicUsize::new(0));
+        let ran2 = ran.clone();
+        let ok = ActiveEvent::new(
+            &lp,
+            Box::new(move || {
+                ran2.fetch_add(1, Ordering::SeqCst);
+            }),
+        )
+        .unwrap();
+        ok.activate();
+        // SAFETY: as above.
+        // the pass runs the callback; the next one finds nothing left (event.c:1981-1986): 1
+        assert_eq!(unsafe { lp.run(EVLOOP_NONBLOCK as i32) }, 1);
+        assert_eq!(ran.load(Ordering::SeqCst), 1);
+        assert!(test_hooks::poll_present(base));
+    });
+}
+
+/// event.c:1934-1939: a re-entrant event_base_loop returns -1; the outer one goes on (regress.c:1812 test_bad_reentrant).
+#[test]
+fn ev_loop_reentrant_run_returns_minus_one() {
+    watchdog("reentrant", deadline_ms(10_000), || {
+        let lp = EvLoop::new().expect("EvLoop::new");
+        let key = Key(lp.base() as usize);
+        let inner = Arc::new(Mutex::new(None));
+        let inner2 = inner.clone();
+        let ev = ActiveEvent::new(
+            &lp,
+            Box::new(move || {
+                *inner2.lock().unwrap() = Some(run(key.base(), EVLOOP_NONBLOCK));
+            }),
+        )
+        .unwrap();
+        ev.activate();
+        // SAFETY: loop-thread contract: lp's callbacks are this test's and may run here; no other thread runs it.
+        let outer = unsafe { lp.run(0) };
+        assert_eq!(
+            *inner.lock().unwrap(),
+            Some(-1),
+            "the re-entrant run returns -1"
+        );
+        assert_eq!(outer, 1, "the outer run ends because nothing is left");
+    });
+}
+
+/// A run on a second thread while the loop thread runs the base returns -1 and runs no callback.
+#[test]
+fn ev_loop_concurrent_run_returns_minus_one() {
+    watchdog("concurrent", deadline_ms(10_000), || {
+        let lp = Arc::new(EvLoop::new().expect("EvLoop::new"));
+        let key = Key(lp.base() as usize);
+        let ran_on = Arc::new(Mutex::new(Vec::new()));
+        let ran_on2 = ran_on.clone();
+        let ev = ActiveEvent::new(
+            &lp,
+            Box::new(move || ran_on2.lock().unwrap().push(std::thread::current().id())),
+        )
+        .unwrap();
+        let lp2 = lp.clone();
+        let looper = std::thread::spawn(move || {
+            let me = std::thread::current().id();
+            // SAFETY: loop-thread contract: this looper is the one thread that runs lp; its callbacks (the test's
+            // closure) may run here.
+            let r = unsafe { lp2.run(EVLOOP_NO_EXIT_ON_EMPTY as i32) };
+            (me, r)
+        });
+        assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(
+            key.base()
+        )));
+        ev.activate();
+        let second = std::thread::spawn(move || run(key.base(), EVLOOP_NONBLOCK))
+            .join()
+            .unwrap();
+        assert_eq!(second, -1, "a concurrent run returns -1");
+        assert!(wait_until(deadline_ms(5_000), || !ran_on
+            .lock()
+            .unwrap()
+            .is_empty()));
+        assert_eq!(lp.loopexit(), 0);
+        let (looper_id, r) = looper.join().unwrap();
+        assert_eq!(r, 0);
+        assert_eq!(
+            *ran_on.lock().unwrap(),
+            vec![looper_id],
+            "the callback ran once, on the loop thread only"
+        );
+    });
+}
+
+// ---- wake protocol (design sec. 2.3) ----
+
+/// Invariant W producer step: only a polling loop is woken, once until it returned from the poll, and for a deadline
+/// only when it is earlier than the one the poll sleeps to.
+#[test]
+fn ev_loop_waker_coalescing_rule() {
+    let t = Instant::now();
+    let mut s = LoopSched::default();
+    assert!(
+        !s.wake_needed(true, None),
+        "a loop that is not polling is never woken"
+    );
+    s.polling = true;
+    assert!(s.wake_needed(true, None), "the first activation wakes");
+    assert!(!s.wake_needed(true, None), "a second activation coalesces");
+    assert!(
+        !s.wake_needed(false, Some(t)),
+        "so does an earlier deadline while a wake is pending"
+    );
+    s.wake_pending = false;
+    s.sleep_until = Some(t + Duration::from_secs(10));
+    assert!(
+        !s.wake_needed(false, Some(t + Duration::from_secs(20))),
+        "a later deadline does not wake"
+    );
+    assert!(
+        s.wake_needed(false, Some(t + Duration::from_secs(5))),
+        "an earlier deadline wakes"
+    );
+    assert_eq!(
+        s.sleep_until,
+        Some(t + Duration::from_secs(5)),
+        "and becomes the sleep deadline"
+    );
+    s.wake_pending = false;
+    s.sleep_until = None;
+    assert!(
+        s.wake_needed(false, Some(t + Duration::from_secs(60))),
+        "any deadline wakes an infinite sleep"
+    );
+}
+
+/// 100 cross-thread activations of a blocked loop all run; the wakes they cause coalesce (fewer than one per activation).
+#[test]
+fn ev_loop_waker_coalesces_cross_thread_activations() {
+    watchdog("coalesce", deadline_ms(10_000), || {
+        let lp = Arc::new(EvLoop::new().expect("EvLoop::new"));
+        let key = Key(lp.base() as usize);
+        let ran = Arc::new(AtomicUsize::new(0));
+        let events: Vec<ActiveEvent> = (0..100)
+            .map(|_| {
+                let ran = ran.clone();
+                ActiveEvent::new(
+                    &lp,
+                    Box::new(move || {
+                        ran.fetch_add(1, Ordering::SeqCst);
+                    }),
+                )
+                .unwrap()
+            })
+            .collect();
+        let lp2 = lp.clone();
+        // SAFETY: loop-thread contract: this looper is the one thread that runs lp; the test's closures may run there.
+        let looper = std::thread::spawn(move || unsafe { lp2.run(EVLOOP_NO_EXIT_ON_EMPTY as i32) });
+        assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(
+            key.base()
+        )));
+        let w0 = test_hooks::wakes(key.base());
+        for e in &events {
+            e.activate();
+        }
+        assert!(
+            wait_until(deadline_ms(5_000), || ran.load(Ordering::SeqCst) == 100),
+            "every activation ran"
+        );
+        let wakes = test_hooks::wakes(key.base()) - w0;
+        assert!(
+            (1..100).contains(&wakes),
+            "wakes coalesce: {wakes} for 100 activations"
+        );
+        lp.loopexit();
+        assert_eq!(looper.join().unwrap(), 0);
+        drop(events);
+    });
+}
+
+// ---- registry ----
+
+/// After event_base_free every key-only function misses (-1, null, 0 or nothing), for the base and for its events;
+/// a key never issued misses the same way.
+#[test]
+fn ev_loop_registry_removal_on_event_base_free() {
+    let log: Log = Arc::new(Mutex::new(Vec::new()));
+    let c = ctx("t", &log, || {});
+    let base = event_base_new();
+    assert!(!base.is_null());
+    assert_eq!(base as usize & KEY_BASE, KEY_BASE);
+    let ev = new_event(base, -1, EV_TIMEOUT, &c);
+    let tv = tv_of(Duration::from_secs(60));
+    // SAFETY: tv is a live timeval for the call.
+    assert_eq!(unsafe { event_add(ev, &tv) }, 0);
+    event_base_free(base);
+    let never_base = Key(KEY_BASE | 0x0fff_ffff_ffff).base();
+    let never_ev = Key(KEY_BASE | 0x0fff_ffff_fffe).ev();
+    for b in [base, never_base] {
+        assert_eq!(run(b, EVLOOP_NONBLOCK), -1);
+        // SAFETY: loop-thread contract (nothing can run: the key misses).
+        assert_eq!(unsafe { event_base_dispatch(b) }, -1);
+        // SAFETY: a null tv / a live timeval.
+        assert_eq!(unsafe { event_base_loopexit(b, std::ptr::null()) }, -1);
+        // SAFETY: as above.
+        assert_eq!(unsafe { event_base_loopexit(b, &tv) }, -1);
+        // SAFETY: on_ctx with a live Ctx; a null tv (the key misses, nothing is stored).
+        let r = unsafe {
+            event_base_once(
+                b,
+                -1,
+                EV_TIMEOUT as c_short,
+                Some(on_ctx),
+                arg_of(&c),
+                std::ptr::null(),
+            )
+        };
+        assert_eq!(r, -1);
+        // SAFETY: as above.
+        assert!(unsafe { event_new(b, -1, 0, Some(on_ctx), arg_of(&c)) }.is_null());
+        assert_eq!(event_base_got_exit(b), 0);
+        assert_eq!(event_base_got_break(b), 0);
+        event_base_free(b);
+    }
+    for e in [ev, never_ev] {
+        // SAFETY: a null tv / a live timeval.
+        assert_eq!(unsafe { event_add(e, std::ptr::null()) }, -1);
+        // SAFETY: as above.
+        assert_eq!(unsafe { event_add(e, &tv) }, -1);
+        assert_eq!(event_del(e), -1);
+        event_active(e, EV_READ as c_int, 0);
+        assert_eq!(
+            event_pending(
+                e,
+                (EV_TIMEOUT | EV_READ | EV_WRITE) as c_short,
+                std::ptr::null_mut()
+            ),
+            0
+        );
+        event_free(e);
+    }
+    assert!(log.lock().unwrap().is_empty(), "nothing ran");
+}
+
+/// The key counter never reuses a key, across bases and events, freed or not.
+#[test]
+fn ev_loop_keys_never_reused() {
+    let log: Log = Arc::new(Mutex::new(Vec::new()));
+    let c = ctx("k", &log, || {});
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..50 {
+        let base = event_base_new();
+        assert!(seen.insert(base as usize), "base key reused");
+        for _ in 0..4 {
+            let ev = new_event(base, -1, EV_TIMEOUT, &c);
+            assert!(seen.insert(ev as usize), "event key reused");
+            assert_eq!(ev as usize & KEY_BASE, KEY_BASE);
+            event_free(ev);
+        }
+        event_base_free(base);
+    }
+    let lp = EvLoop::new().unwrap();
+    assert!(seen.insert(lp.base() as usize), "EvLoop key reused");
+}
+
+/// event_base_free (EvLoop drop) takes the queue, the once events, the events and the timeouts out under the lock and
+/// drops them after it: a closure whose drop uses the same loop does not deadlock; nothing pending runs.
+#[test]
+fn ev_loop_event_base_free_drops_pending_outside_the_lock() {
+    watchdog("free-outside-lock", deadline_ms(10_000), || {
+        struct Probe(Option<Arc<ActiveEvent>>, Arc<AtomicUsize>);
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                // takes the loop's state lock: a drop under that lock would deadlock here
+                if let Some(e) = &self.0 {
+                    e.activate();
+                }
+                self.1.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let c = ctx("once", &log, || {});
+        let (a, _b) = readable_pair();
+        let lp = EvLoop::new().unwrap();
+        let base = lp.base();
+        let dropped = Arc::new(AtomicUsize::new(0));
+        let user = Arc::new(ActiveEvent::new(&lp, Box::new(|| {})).unwrap());
+        // a pending once_now closure and an ActiveEvent closure, each holding a probe
+        let p1 = Probe(Some(user.clone()), dropped.clone());
+        assert_eq!(lp.once_now(Box::new(move || drop(p1))), 0);
+        let p2 = Probe(Some(user.clone()), dropped.clone());
+        let holder = ActiveEvent::new(
+            &lp,
+            Box::new(move || {
+                let _ = &p2;
+            }),
+        )
+        .unwrap();
+        holder.activate();
+        // a pending fd once and a 60 s timeout once
+        let tv = tv_of(Duration::from_secs(60));
+        // SAFETY: on_ctx with c, which outlives the base; a null tv / a live timeval.
+        let r = unsafe {
+            event_base_once(
+                base,
+                a.as_raw_fd(),
+                EV_READ as c_short,
+                Some(on_ctx),
+                arg_of(&c),
+                std::ptr::null(),
+            )
+        };
+        assert_eq!(r, 0);
+        // SAFETY: as above.
+        let r = unsafe {
+            event_base_once(
+                base,
+                -1,
+                EV_TIMEOUT as c_short,
+                Some(on_ctx),
+                arg_of(&c),
+                &tv,
+            )
+        };
+        assert_eq!(r, 0);
+        let (events, fds, armed, queued) = test_hooks::counts(base);
+        assert_eq!(
+            (events, fds, armed, queued),
+            (4, 1, 1, 2),
+            "two ActiveEvents, two once events; one fd; one timeout; two activations"
+        );
+        drop(lp);
+        assert_eq!(
+            dropped.load(Ordering::SeqCst),
+            2,
+            "both probes dropped by the free"
+        );
+        assert!(log.lock().unwrap().is_empty(), "no once callback ran");
+        drop(holder);
+        drop(user);
+    });
+}
+
+// ---- evcompat argument rules ----
+
+/// event_new with EV_SIGNAL, EV_ET or EV_CLOSED, or a None callback, returns null (G10); event_base_once with
+/// EV_SIGNAL|EV_PERSIST or no event bits returns -1 (event.c:2066-2067, 2091-2094).
+#[test]
+fn ev_loop_unsupported_arguments() {
+    let log: Log = Arc::new(Mutex::new(Vec::new()));
+    let c = ctx("u", &log, || {});
+    let base = event_base_new();
+    for what in [EV_SIGNAL, EV_ET | EV_READ, EV_CLOSED | EV_READ] {
+        // SAFETY: on_ctx with a live Ctx (nothing is stored: null is expected).
+        let ev = unsafe { event_new(base, 0, what as c_short, Some(on_ctx), arg_of(&c)) };
+        assert!(ev.is_null(), "what {what}");
+    }
+    // SAFETY: as above.
+    assert!(unsafe { event_new(base, -1, EV_TIMEOUT as c_short, None, arg_of(&c)) }.is_null());
+    for what in [EV_SIGNAL, EV_PERSIST | EV_TIMEOUT, 0] {
+        // SAFETY: as above; a null tv.
+        let r = unsafe {
+            event_base_once(
+                base,
+                -1,
+                what as c_short,
+                Some(on_ctx),
+                arg_of(&c),
+                std::ptr::null(),
+            )
+        };
+        assert_eq!(r, -1, "once what {what}");
+    }
+    event_base_free(base);
+}
+
+/// event_pending never writes a non-null tv (G2).
+#[test]
+fn ev_loop_event_pending_leaves_tv_untouched() {
+    let log: Log = Arc::new(Mutex::new(Vec::new()));
+    let c = ctx("p", &log, || {});
+    let base = event_base_new();
+    let ev = new_event(base, -1, EV_TIMEOUT, &c);
+    let tv = tv_of(Duration::from_secs(30));
+    // SAFETY: tv is a live timeval for the call.
+    assert_eq!(unsafe { event_add(ev, &tv) }, 0);
+    let mut out = timeval {
+        tv_sec: 123,
+        tv_usec: 456,
+    };
+    assert_eq!(
+        event_pending(ev, EV_TIMEOUT as c_short, &mut out),
+        EV_TIMEOUT as c_int
+    );
+    assert_eq!((out.tv_sec, out.tv_usec), (123, 456));
+    event_free(ev);
+    event_base_free(base);
+}
+
+// ---- deletion during dispatch (G5) ----
+
+/// Two READ events on one readable fd: the newer A runs first and event_del's the older B, which then does not run.
+#[test]
+fn ev_loop_event_del_of_collected_sibling_skips_it() {
+    watchdog("del-sibling", deadline_ms(10_000), || {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let (a, _b) = readable_pair();
+        let base = event_base_new();
+        let b_key = Arc::new(AtomicUsize::new(0));
+        let cb = ctx("B", &log, || {});
+        let b_key2 = b_key.clone();
+        let ca = ctx("A", &log, move || {
+            assert_eq!(event_del(Key(b_key2.load(Ordering::SeqCst)).ev()), 0);
+        });
+        let evb = new_event(base, a.as_raw_fd(), EV_READ | EV_PERSIST, &cb);
+        b_key.store(evb as usize, Ordering::SeqCst);
+        let eva = new_event(base, a.as_raw_fd(), EV_READ | EV_PERSIST, &ca);
+        assert_eq!(add(evb), 0);
+        assert_eq!(add(eva), 0);
+        assert_eq!(run(base, EVLOOP_ONCE), 0);
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec!["A"],
+            "B was deleted before its turn"
+        );
+        assert_eq!(
+            event_pending(evb, EV_READ as c_short, std::ptr::null_mut()),
+            0
+        );
+        event_free(eva);
+        event_free(evb);
+        event_base_free(base);
+    });
+}
+
+/// event_del of an event whose activation is queued removes it: C (queued first) deletes X (queued after it).
+#[test]
+fn ev_loop_event_del_removes_queued_activation() {
+    watchdog("del-queued", deadline_ms(10_000), || {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let base = event_base_new();
+        let x_key = Arc::new(AtomicUsize::new(0));
+        let x_key2 = x_key.clone();
+        let cc = ctx("C", &log, move || {
+            assert_eq!(event_del(Key(x_key2.load(Ordering::SeqCst)).ev()), 0);
+        });
+        let cx = ctx("X", &log, || {});
+        let evc = new_event(base, -1, 0, &cc);
+        let evx = new_event(base, -1, 0, &cx);
+        x_key.store(evx as usize, Ordering::SeqCst);
+        event_active(evc, 0, 0);
+        event_active(evx, 0, 0);
+        assert_eq!(test_hooks::counts(base).3, 2);
+        // nothing left after the pass (event.c:1981-1986): 1
+        assert_eq!(run(base, EVLOOP_NONBLOCK), 1);
+        assert_eq!(*log.lock().unwrap(), vec!["C"], "X was taken off the queue");
+        assert_eq!(test_hooks::counts(base).3, 0);
+        event_free(evc);
+        event_free(evx);
+        event_base_free(base);
+    });
+}
+
+// ---- level re-arm (G3; r4 H2) ----
+
+/// r4 H2 (golden F1h's case with a MOD count): a ready fd whose two persistent READ events are deleted and re-added by a
+/// pre-poll activation runs no callback in pass 1, still gets the level re-arm MOD, and is reported again in pass 2
+/// (A2, re-added last, first).
+#[test]
+fn ev_loop_ready_fd_without_callback_is_rearmed() {
+    watchdog("h2-rearm", deadline_ms(10_000), || {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let (x, _peer) = readable_pair();
+        let base = event_base_new();
+        let keys = Arc::new(Mutex::new((0usize, 0usize)));
+        let ca = ctx("A", &log, || {});
+        let ca2 = ctx("A2", &log, || {});
+        let keys2 = keys.clone();
+        let cc = ctx("C", &log, move || {
+            let (a, a2) = *keys2.lock().unwrap();
+            assert_eq!(event_del(Key(a).ev()), 0);
+            assert_eq!(add(Key(a).ev()), 0);
+            assert_eq!(event_del(Key(a2).ev()), 0);
+            assert_eq!(add(Key(a2).ev()), 0);
+        });
+        let eva = new_event(base, x.as_raw_fd(), EV_READ | EV_PERSIST, &ca);
+        let eva2 = new_event(base, x.as_raw_fd(), EV_READ | EV_PERSIST, &ca2);
+        let evc = new_event(base, -1, 0, &cc);
+        *keys.lock().unwrap() = (eva as usize, eva2 as usize);
+        assert_eq!(add(eva), 0);
+        assert_eq!(add(eva2), 0);
+        event_active(evc, 0, 0);
+        let mods0 = test_hooks::rearm_mods(base);
+        assert_eq!(run(base, EVLOOP_ONCE), 0);
+        assert_eq!(*log.lock().unwrap(), vec!["C"], "pass 1 runs C only");
+        assert_eq!(
+            test_hooks::rearm_mods(base),
+            mods0 + 1,
+            "the ready fd got its re-arm MOD although no callback of it ran"
+        );
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec!["C", "A2", "A"],
+            "pass 2 serves the fd again"
+        );
+        for e in [eva, eva2, evc] {
+            event_free(e);
+        }
+        event_base_free(base);
+    });
+}
+
+/// G3: the level re-arm looks the entry up by fd AND its token: a fd whose entry was removed (its event freed in its
+/// own callback) and registered again under a new token (a new event on the same fd) gets no re-arm MOD; the new
+/// registration's ADD reports the fd in the next pass.
+#[test]
+fn ev_loop_level_rearm_skips_entry_with_new_token() {
+    watchdog("g3-token", deadline_ms(10_000), || {
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let (x, _peer) = readable_pair();
+        let fd = x.as_raw_fd();
+        let base = event_base_new();
+        let bkey = Key(base as usize);
+        let a_key = Arc::new(AtomicUsize::new(0));
+        let b_key = Arc::new(AtomicUsize::new(0));
+        let cb = ctx("B", &log, || {});
+        let cb_arg = arg_of(&cb) as usize;
+        let (a_key2, b_key2) = (a_key.clone(), b_key.clone());
+        let ca = ctx("A", &log, move || {
+            event_free(Key(a_key2.load(Ordering::SeqCst)).ev());
+            // SAFETY: the test's base, run on this thread; cb (on_ctx's Ctx) outlives the event.
+            let b = unsafe {
+                event_new(
+                    bkey.base(),
+                    fd,
+                    (EV_READ | EV_PERSIST) as c_short,
+                    Some(on_ctx),
+                    cb_arg as *mut c_void,
+                )
+            };
+            assert_eq!(add(b), 0);
+            b_key2.store(b as usize, Ordering::SeqCst);
+        });
+        let eva = new_event(base, fd, EV_READ | EV_PERSIST, &ca);
+        a_key.store(eva as usize, Ordering::SeqCst);
+        assert_eq!(add(eva), 0);
+        let t0 = test_hooks::fd_token(base, fd).expect("entry");
+        let mods0 = test_hooks::rearm_mods(base);
+        assert_eq!(run(base, EVLOOP_ONCE), 0);
+        assert_eq!(*log.lock().unwrap(), vec!["A"]);
+        let t1 = test_hooks::fd_token(base, fd).expect("new entry");
+        assert_ne!(t0, t1, "the fd was registered again under a new token");
+        assert_eq!(
+            test_hooks::rearm_mods(base),
+            mods0,
+            "no re-arm MOD on the new entry"
+        );
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(
+            *log.lock().unwrap(),
+            vec!["A", "B"],
+            "the ADD of the new entry reports the fd"
+        );
+        event_free(Key(b_key.load(Ordering::SeqCst)).ev());
+        event_base_free(base);
+    });
+}
+
+// ---- one critical section per turn (r4 H6) ----
+
+struct Race {
+    freed: AtomicBool,
+    runs: AtomicU64,
+    violations: AtomicU64,
+}
+// SAFETY: arg is the test's Arc<Race>, alive for the whole test (longer than every event and the base).
+unsafe extern "C" fn on_race(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    let r = &*(arg as *const Race);
+    if r.freed.load(Ordering::SeqCst) {
+        r.violations.fetch_add(1, Ordering::SeqCst);
+    }
+    r.runs.fetch_add(1, Ordering::SeqCst);
+}
+// 10 000 rounds: the loop thread runs one pass while the test thread frees the round's event at a varying moment and
+// then marks it freed; a callback that runs after event_free returned sees the mark
+fn race_rounds(fd: Option<i32>) -> (u64, u64) {
+    let race = Arc::new(Race {
+        freed: AtomicBool::new(false),
+        runs: AtomicU64::new(0),
+        violations: AtomicU64::new(0),
+    });
+    let base = event_base_new();
+    let bkey = Key(base as usize);
+    let (go_tx, go_rx) = mpsc::channel::<bool>();
+    let (done_tx, done_rx) = mpsc::channel::<()>();
+    let looper = std::thread::spawn(move || {
+        while go_rx.recv().unwrap() {
+            run(bkey.base(), EVLOOP_ONCE | EVLOOP_NONBLOCK);
+            done_tx.send(()).unwrap();
+        }
+    });
+    let arg = Arc::as_ptr(&race) as *mut c_void;
+    for round in 0..10_000u32 {
+        race.freed.store(false, Ordering::SeqCst);
+        let ev = match fd {
+            // SAFETY: on_race on the looper (the one thread that runs the base); race outlives the event.
+            Some(fd) => unsafe {
+                event_new(
+                    base,
+                    fd,
+                    (EV_READ | EV_PERSIST) as c_short,
+                    Some(on_race),
+                    arg,
+                )
+            },
+            // SAFETY: as above.
+            None => unsafe { event_new(base, -1, 0, Some(on_race), arg) },
+        };
+        assert!(!ev.is_null());
+        match fd {
+            Some(_) => assert_eq!(add(ev), 0),
+            None => event_active(ev, 0, 0),
+        }
+        go_tx.send(true).unwrap();
+        for _ in 0..(round % 97) * 8 {
+            std::hint::spin_loop();
+        }
+        event_free(ev);
+        race.freed.store(true, Ordering::SeqCst);
+        done_rx.recv().unwrap();
+    }
+    go_tx.send(false).unwrap();
+    looper.join().unwrap();
+    event_base_free(base);
+    let (runs, violations) = (
+        race.runs.load(Ordering::SeqCst),
+        race.violations.load(Ordering::SeqCst),
+    );
+    eprintln!(
+        "rw31f H6 race ({}): {runs} callback runs in 10000 rounds, {violations} after event_free",
+        if fd.is_some() { "fan-out" } else { "queued" }
+    );
+    (runs, violations)
+}
+
+/// r4 H6: a cross-thread event_free racing the turn of a collected fd event never lets the callback run after
+/// event_free returned (the check, the take, the marker and the clone are one critical section; event_free waits).
+#[test]
+fn ev_loop_event_free_races_fan_out_turn() {
+    watchdog("h6-fan-out", deadline_ms(120_000), || {
+        let (x, _peer) = readable_pair();
+        let (runs, violations) = race_rounds(Some(x.as_raw_fd()));
+        assert_eq!(
+            violations, 0,
+            "a callback ran after event_free returned ({runs} runs)"
+        );
+    });
+}
+
+/// r4 H6: the same for a queued Activation::Event.
+#[test]
+fn ev_loop_event_free_races_queued_activation() {
+    watchdog("h6-queued", deadline_ms(120_000), || {
+        let (runs, violations) = race_rounds(None);
+        assert_eq!(
+            violations, 0,
+            "a callback ran after event_free returned ({runs} runs)"
+        );
+    });
+}
+
+// ---- timers: fire gate, persistent timeout, loopexit with a tv ----
+
+/// The fire gate (F6): a socket made readable at 25 ms wakes the loop, but a 50 ms timeout does not run before its
+/// deadline (1 ms slack of `fire`).
+#[test]
+fn ev_loop_socket_wake_does_not_fire_timer_early() {
+    watchdog("fire-gate", deadline_ms(10_000), || {
+        let (a, b) = UnixStream::pair().unwrap();
+        a.set_nonblocking(true).unwrap();
+        let base = event_base_new();
+        let bkey = Key(base as usize);
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let fired_at = Arc::new(Mutex::new(None::<Instant>));
+        let read_at = Arc::new(Mutex::new(None::<Instant>));
+        let ra = read_at.clone();
+        let reader = Arc::new(a);
+        let reader2 = reader.clone();
+        let cr = ctx("read", &log, move || {
+            let mut buf = [0u8; 8];
+            let _ = (&*reader2).read(&mut buf);
+            ra.lock().unwrap().get_or_insert(Instant::now());
+        });
+        let fa = fired_at.clone();
+        let ct = ctx("timer", &log, move || {
+            *fa.lock().unwrap() = Some(Instant::now());
+            // SAFETY: a null tv.
+            unsafe { event_base_loopexit(bkey.base(), std::ptr::null()) };
+        });
+        let evr = new_event(base, reader.as_raw_fd(), EV_READ | EV_PERSIST, &cr);
+        let evt = new_event(base, -1, EV_TIMEOUT, &ct);
+        assert_eq!(add(evr), 0);
+        let tv = tv_of(Duration::from_millis(50));
+        let armed = Instant::now();
+        // SAFETY: tv is a live timeval for the call.
+        assert_eq!(unsafe { event_add(evt, &tv) }, 0);
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(25));
+            (&b).write_all(b"x").unwrap();
+            b
+        });
+        // SAFETY: loop-thread contract: the test's callbacks may run here; no other thread runs the base.
+        assert_eq!(unsafe { event_base_dispatch(base) }, 0);
+        let _b = writer.join().unwrap();
+        let read = read_at.lock().unwrap().expect("the socket callback ran");
+        let fired = fired_at.lock().unwrap().expect("the timer ran");
+        assert!(read < fired, "the socket wake came first");
+        assert!(
+            fired >= armed + Duration::from_millis(49),
+            "timer ran {:?} after arming",
+            fired - armed
+        );
+        event_free(evr);
+        event_free(evt);
+        event_base_free(base);
+    });
+}
+
+/// A persistent timeout fires on every interval until a loopexit with a tv (a one-shot timeout appending the exit)
+/// ends the loop; got_exit is set; once(NULL) and once(zero tv) run in the first pass with EV_TIMEOUT.
+#[test]
+fn ev_loop_timeouts_once_and_loopexit_tv() {
+    watchdog("timeouts", deadline_ms(10_000), || {
+        static WHAT: AtomicUsize = AtomicUsize::new(0);
+        // SAFETY: arg is unused.
+        unsafe extern "C" fn on_once(_fd: c_int, what: c_short, _arg: *mut c_void) {
+            WHAT.fetch_or(1 << what, Ordering::SeqCst);
+        }
+        let log: Log = Arc::new(Mutex::new(Vec::new()));
+        let base = event_base_new();
+        let ct = ctx("tick", &log, || {});
+        let evt = new_event(base, -1, EV_TIMEOUT | EV_PERSIST, &ct);
+        let every = tv_of(Duration::from_millis(20));
+        // SAFETY: every is a live timeval for the call.
+        assert_eq!(unsafe { event_add(evt, &every) }, 0);
+        let zero = tv_of(Duration::ZERO);
+        // SAFETY: on_once ignores its arg; a null tv / a live timeval.
+        let r = unsafe {
+            event_base_once(
+                base,
+                -1,
+                EV_TIMEOUT as c_short,
+                Some(on_once),
+                std::ptr::null_mut(),
+                std::ptr::null(),
+            )
+        };
+        assert_eq!(r, 0);
+        // SAFETY: as above.
+        let r = unsafe {
+            event_base_once(
+                base,
+                -1,
+                EV_TIMEOUT as c_short,
+                Some(on_once),
+                std::ptr::null_mut(),
+                &zero,
+            )
+        };
+        assert_eq!(r, 0);
+        let exit = tv_of(Duration::from_millis(110));
+        // SAFETY: exit is a live timeval for the call.
+        assert_eq!(unsafe { event_base_loopexit(base, &exit) }, 0);
+        assert_eq!(event_base_got_exit(base), 0);
+        // SAFETY: loop-thread contract: the test's callbacks may run here; no other thread runs the base.
+        assert_eq!(unsafe { event_base_dispatch(base) }, 0);
+        assert_eq!(event_base_got_exit(base), 1);
+        let ticks = log.lock().unwrap().len();
+        assert!(
+            (1..=6).contains(&ticks),
+            "{ticks} ticks of a 20 ms timer in 110 ms"
+        );
+        assert_eq!(
+            WHAT.load(Ordering::SeqCst),
+            1 << EV_TIMEOUT,
+            "both once callbacks ran with EV_TIMEOUT"
+        );
+        assert_eq!(
+            event_pending(evt, EV_TIMEOUT as c_short, std::ptr::null_mut()),
+            EV_TIMEOUT as c_int,
+            "still pending"
+        );
+        event_free(evt);
+        assert_eq!(run(base, EVLOOP_NONBLOCK), 1, "nothing left");
+        event_base_free(base);
+    });
+}
