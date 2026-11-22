@@ -171,9 +171,10 @@ fn bug95_r95b_timer_made_on_one_thread_runs_on_the_loop_thread_and_drops_on_the_
         let rc = std::rc::Rc::new_cyclic(|w| {
             let guard = DropGuard(dropper.clone(), drops.clone());
             let (f, a, s) = (fires.clone(), after_stop.clone(), stopped.clone());
-            // SAFETY: the weak count is changed only on this (maker) thread: the clone here, and the drop of the Rc after the
-            // timer was stopped on the loop thread and that was acknowledged; the closure only upgrades on the loop thread
-            // while this thread changes no count.
+            // SAFETY: the weak and strong counts are changed only on this (maker) thread: the clone here, the strong count
+            // written by new_cyclic, and the drop of the Rc after the timer was stopped on the loop thread and that was
+            // acknowledged; the timer is started only after new_cyclic returns, and the closure only upgrades on the loop
+            // thread while this thread changes no count.
             let weak = unsafe { crate::shim::AssertSend::new(w.clone()) };
             let mut t = EvTimerMaker::new(base.get()).create().unwrap();
             t.set_callback(Box::new(move || {
@@ -185,11 +186,16 @@ fn bug95_r95b_timer_made_on_one_thread_runs_on_the_loop_thread_and_drops_on_the_
                     }
                 }
             }));
-            t.start_repeating(milliseconds(1));
             Obj {
                 timer: Mutex::new(Some(t)),
             }
         });
+        rc.timer
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .start_repeating(milliseconds(1));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while fires.load(Ordering::SeqCst) < 3 {
             assert!(

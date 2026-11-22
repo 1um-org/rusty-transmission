@@ -398,7 +398,6 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
     // SAFETY: session is live, per this fn's SAFETY contract above.
     unsafe { (*session).utp_context = ctx };
 //|     session->utp_timer = session->timerMaker().create(timer_callback, session);
-    // SAFETY: session is live, per this fn's SAFETY contract above.
     // [deviation: timer.002] BUG-95: the timer closure must be Send; the session pointer travels as a SessionPtr (a bare address)
     let session_sp = crate::session::SessionPtr::new(session);
     // SAFETY: session is live, per this fn's SAFETY contract above.
