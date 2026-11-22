@@ -1,0 +1,13 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 6 tests
+test sys_net::rw31f_s4d_tests::rw31f_s4d_announcer_dns_failure_logs_the_raw_name_and_the_gai_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_announcer_dns_lookup_numeric_hosts ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_gai_strerror_is_the_platform_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_name_and_service_end_at_the_first_nul_as_c_str ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_non_utf8_name_byte_is_passed_through_and_fails_with_the_gai_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_numeric_hosts_resolve_with_the_callers_hints ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 2128 filtered out; finished in 0.00s
+
