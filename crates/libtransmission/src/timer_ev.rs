@@ -338,27 +338,35 @@ impl EvTimer {
     // SAFETY: `this` is the live timer whose event fired; it stays valid for the call except that the callback itself may drop it (BUG-83: Drop clears `alive`, and then `this` is not touched after the call).
     unsafe fn handleTimer(this: *mut Self) {
 //|         is_running_ = is_repeating_;
-        (*this).is_running_ = (*this).is_repeating_;
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet (or `alive` is still set), so it is valid for this access; both derefs are of the same live timer.
+        unsafe { (*this).is_running_ = (*this).is_repeating_ };
         // re-entrant fire while this timer's callback runs: skipped (BUG-83)
-        if !(*this).running_alive_.is_null() {
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet (or `alive` is still set), so it is valid for this access.
+        if !unsafe { (*this).running_alive_ }.is_null() {
             return;
         }
 //|
 //|         TR_ASSERT(callback_);
-        TR_ASSERT!((*this).callback_.is_some());
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet (or `alive` is still set), so it is valid for this access.
+        TR_ASSERT!(unsafe { (*this).callback_.is_some() });
 //|         callback_();
         // [deviation: timer_ev.006] BUG-83 (Rust-only): the callback is taken out of the timer for the call and put back (or freed) after it returns, so a callback that drops its own timer (the handshake timeout) is not freed while it runs
-        let Some(mut callback) = (*this).callback_.take() else {
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet (or `alive` is still set), so it is valid for this access; the callback has not been called yet, so the timer cannot have been dropped.
+        let Some(mut callback) = (unsafe { (*this).callback_.take() }) else {
             return;
         };
         let alive = std::cell::Cell::new(true);
-        (*this).running_alive_ = &alive;
+        // SAFETY: `this` is still live (the callback has not run yet); `alive` outlives the call and is cleared through this pointer only by Drop while the callback runs.
+        unsafe { (*this).running_alive_ = &alive };
         callback();
         if alive.get() {
-            (*this).running_alive_ = std::ptr::null();
+            // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live.
+            unsafe { (*this).running_alive_ = std::ptr::null() };
             // a callback that set a new callback keeps the new one; the old one is freed here
-            if (*this).callback_.is_none() {
-                (*this).callback_ = Some(callback);
+            // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live.
+            if unsafe { (*this).callback_.is_none() } {
+                // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live.
+                unsafe { (*this).callback_ = Some(callback) };
             }
         }
         // otherwise the timer was dropped by its own callback: `this` is gone and only the callback Box is left to free, here
