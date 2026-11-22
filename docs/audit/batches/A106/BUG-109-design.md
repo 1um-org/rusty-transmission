@@ -149,7 +149,7 @@ r3's code.
 | P5 | `shim/conc.rs:558` `resume_unwind` in `AsyncFuture::get` (550 at c637cc2f) | The caller of `get()`: **the session thread at `announcer_udp.rs:874`** (DNS of UDP trackers); the main thread of `transmission-create` (`utils/src/create.rs:638`, makemeta); test threads (`makemeta_test.rs`, `p6_ue_regress.rs:45`, `daemon/tests/rw31e_daemon.rs:506`, conc.rs tests) | **Fixed in this unit (r3.2):** `resume_unwind_or_abort`. On the marked session thread in abort mode: forget + `session_thread_panicked()` (abort, no unwind). Every other thread: `resume_unwind` as before. Child test D1. |
 | P6 | `tools/difftest/src/main.rs:226` `catch_unwind` per input file | Main thread of `difftest`; no session | Unchanged. |
 | P7 | `tools/difftest/src/bin/difftest-lib.rs:397` `catch_unwind` per input line | Main thread of `difftest-lib`; no session (mode `dht` only calls `tr_evthread_init`) | Unchanged. |
-| P8 | `tools/difftest/src/bin/difftest-peer.rs:489` `catch_unwind` per input file | Main thread of `difftest-peer`. In session mode the work is posted to the session thread by `on_session` (`difftest_peer/session_modes.rs:85-108`), which waits with a timeout and then `harness_abort`s | The main thread's catch is unchanged. A panic inside a posted closure (session thread) now aborts at once with the BUG-109 line instead of timing out into `harness_abort`: same end (process abort), sooner; the C++ driver (`driver_peer_session.inc:19`) terminates there too. No `STATUS PANIC` record is produced for it, before or after. No fix. |
+| P8 | `tools/difftest/src/bin/difftest-peer.rs:489` `catch_unwind` per input file | Main thread of `difftest-peer`. In session mode the work is posted to the session thread by `on_session` (`difftest_peer/session_modes.rs:85-108`), which waits with a timeout and then `harness_abort`s | The main thread's catch is unchanged. A panic inside a posted closure (session thread) now aborts at once with the BUG-109 line (after the difftest hook, common.rs:37-42, recorded it) instead of timing out into `harness_abort`: same end (process abort), sooner; the C++ driver (`driver_peer_session.inc:19`) terminates there too. No `STATUS PANIC` record is produced for it, before or after. No fix. |
 
 By thread (production): session thread 2 (P1, P5 via 874), closer 3 (P2, P3, P4), main thread of a tool 4 (P5 via
 create.rs, P6, P7, P8; P8 also posts to a session thread), curl thread 0, verify thread 0, daemon threads 0.
@@ -208,7 +208,7 @@ Count check: 11 production lines + 52 test lines = 63.
 
 Searched: every `catch_unwind` / `resume_unwind` / `should_panic` / `panic!(` / `set_hook` / `take_hook` in
 `crates/*/src`, `crates/*/tests`, `*_test.rs`, the rw31f/rw31d goldens and the daemon tests, plus the BUG-98 branch.
-No code sets or takes a panic hook (shim/gtest.rs included). No `panic =` profile exists in any Cargo.toml.
+No code under `crates/` sets or takes a panic hook (shim/gtest.rs included); `tools/difftest/src/common.rs:37-42` (`install_panic_hook`) does, without chaining (r4 M2: it records the message for `STATUS PANIC` records; called first in `main` at `difftest-peer.rs:460`, `difftest-lib.rs:371`, `main.rs:209`, so it is the hook in place before any session thread exists and ours chains after it). No `panic =` profile exists in any Cargo.toml.
 
 **r2: no existing test changes form.** In a test build the flag is off by default: the hook is not installed, the
 boundary catch re-raises (`resume_unwind`), the thread ends with `Err` as today, and ClosePromiseGuard sets the
@@ -344,7 +344,7 @@ fn session_thread_panicked() -> ! {
   only, and `session_thread_panic_aborts()` is the constant `true` (the install's early return folds away). No env read
   in production code.
 - Install race (recorded only): `take_hook` + `set_hook` is not one atomic step; a hook set by another thread between
-  the two is overwritten. No code in the crates sets a hook (section 1), so no such thread exists today.
+  the two is overwritten. No code in `crates/` sets a hook (section 1); `tools/difftest` replaces the hook (without chaining) once, first in `main`, before any session thread exists, so ours chains after it (r4 M2). If `install_panic_hook` were called after a session exists, the backstop path applies (B1).
 - Option (SHOULD NOT, recorded only): name the thread (`thread::Builder::new().name("tr-session")`). Builder's spawn
   returns `io::Result`, which changes the constructor's failure form. The `ThreadId` in the line is enough.
 
@@ -460,7 +460,7 @@ M6 (the second close) survives as section 3.1.
 - **A user hook installed later:** `set_hook` replaces ours; a session-thread panic then unwinds to the backstop, which
   aborts with the same line (2.2 residual; B1). A user hook that chains the previous one (`take_hook` first) keeps ours
   in the chain and the abort happens before the unwind.
-- **A user hook installed earlier:** it is the "previous" hook; it runs first for every panic, as before.
+- **A user hook installed earlier:** it is the "previous" hook; it runs first for every panic, as before. `tools/difftest`'s `install_panic_hook` (common.rs:37-42, non-chaining `set_hook`) is such a hook: a main-thread panic (unmarked) still reaches its recorder, so the `STATUS PANIC`/`PANICMSG` records are kept because ours chains after it; a session-thread panic records, then prints our line, then aborts. The difftest-peer differential gate checks the chain (a non-chaining install of ours would break its `PANICMSG` records).
 
 ## 3. Wait results of session-thread posts
 
@@ -618,7 +618,7 @@ end of `src/tests/mod.rs` (after 470). Not translated from upstream: no `//|` li
 | A3 socket callback | child, F | In a queued closure (on the session thread): `crate::ev_loop::loop_of(base as usize).unwrap().watch_fd(a.as_raw_fd(), Box::new(\|_\| { let _u = Unwound("bug109-A3"); panic!("bug109-A3") }))` on a readable socketpair (copy `readable_pair` of `rw31f_ev_loop_unit.rs:53-59`; it is private there; the pair is kept alive by the child's main thread). Main waits 10 s, prints `bug109-A3-main-proceeded`. | As A1 with A3's tags (the hook pre-empts K7, ev_loop.rs:791). |
 | A4 close during the unwind's place | child, F | bug102 T5's scenario (`bug102_regress.rs:222-268`, `Late::Panic`): a late done function panics on the session thread during the close. | SIGABRT within 60 s (no hang); `bug102-T5`-like tag then `BUG109_LINE`; no `-unwound`. |
 | B1 backstop | child, F | `create()` (installs the hook); then `std::panic::set_hook(Box::new(\|i\| eprintln!("bug109-user-hook: {i}")))`; queue `{ let _u = Unwound("bug109-B1"); panic!("bug109-B1") }`; main waits 10 s, prints `bug109-B1-main-proceeded`. | SIGABRT; stderr has `bug109-user-hook`, `bug109-B1-unwound` (the unwind reached the backstop) and `BUG109_LINE`. |
-| N1 non-session threads | child, F | `create()` (hook installed); `assert!(std::thread::spawn(\|\| panic!("bug109-N1-thread")).join().is_err())`; `assert!(std::panic::catch_unwind(\|\| panic!("bug109-N1-caught")).is_err())` on the test thread; an `EvLoop::new()` run once by a plain thread whose timer panics (`rw31f_ev_loop_unit.rs:125-145` pattern), that thread's `catch_unwind` returns Err; `eprintln!("bug109-N1: 3 caught")`; then queue `panic!("bug109-N1-session")`; main waits 10 s. | SIGABRT; stderr has both N1 panic messages (the previous hook still prints for other threads), then `bug109-N1: 3 caught`, then `bug109-N1-session` and `BUG109_LINE` (in that order); no `BUG109_LINE` before `3 caught`. **r3:** before the `eprintln!`, a 4th case: `catch_unwind(\|\| shim::async_launch(\|\| -> i32 { panic!("bug109-N1-task") }).get())` on the test thread returns `Err` whose payload downcasts to `"bug109-N1-task"` (off the session thread `get()` still re-raises); the line becomes `bug109-N1: 4 caught` and the parent checks `4 caught`. |
+| N1 non-session threads | child, F | `create()` (hook installed); `assert!(std::thread::spawn(\|\| panic!("bug109-N1-thread")).join().is_err())`; `assert!(std::panic::catch_unwind(\|\| panic!("bug109-N1-caught")).is_err())` on the test thread; an `EvLoop::new()` run once by a plain thread whose timer panics (`rw31f_ev_loop_unit.rs:125-145` pattern), that thread's `catch_unwind` returns Err; `eprintln!("bug109-N1: 4 caught")`; then queue `panic!("bug109-N1-session")`; main waits 10 s. | SIGABRT; stderr has both N1 panic messages (the previous hook still prints for other threads), then `bug109-N1: 4 caught`, then `bug109-N1-session` and `BUG109_LINE` (in that order); no `BUG109_LINE` before `4 caught`. **r3:** before the `eprintln!`, a 4th case: `catch_unwind(\|\| shim::async_launch(\|\| -> i32 { panic!("bug109-N1-task") }).get())` on the test thread returns `Err` whose payload downcasts to `"bug109-N1-task"` (off the session thread `get()` still re-raises); the line becomes `bug109-N1: 4 caught` and the parent checks `4 caught`. |
 | D1 DNS future re-raise (r3, Q2) | child, F | `create()`; queue on the session thread `{ let _u = Unwound("bug109-D1"); let v = shim::async_launch(\|\| -> i32 { panic!("bug109-D1-task") }).get(); eprintln!("bug109-D1-returned {v}") }` (the call form of `announcer_udp.rs:874`: `AsyncFuture::get` on the session thread); main waits 10 s, prints `bug109-D1-main-proceeded`. | SIGABRT; stderr has `bug109-D1-task` (the task's panic, printed by the previous hook on the unmarked worker thread) before `BUG109_LINE`; stderr has none of `bug109-D1-unwound` (no unwind on the session thread: the abort is in `get()`, not at the backstop), `bug109-D1-returned`, `bug109-D1-main-proceeded`. On the base: exit 101 (the re-raise unwinds, the child's `drop(st)` re-raises). |
 | G0 guard, default mode | in process, all platforms, Miri | flag off (default). `shim::Promise<()>`, `ClosePromiseGuard::new_for_test(&mut p)`; `catch_unwind(\|\| { let _g = guard; panic!("g0") })`; the future is ready (`wait_for(0)` true). | (in process) today's set during an unwind is kept for default test builds. Passes before and after the fix. |
 | G1 guard, abort mode | child, F | On a plain thread (not marked: unwinds normally): as G0, the future is NOT ready; a second guard on a second promise dropped normally sets it. | Success, `1 passed` (no abort: the panicking thread is not the session thread). |
@@ -637,7 +637,7 @@ installed) in the container. The cell gate's G0 and full `scripts/asan.sh test` 
 - **M1** `install_session_thread_panic_hook` returns at once (backstop only): A1-A3 fail (`-unwound` and
   `-main-proceeded` appear; still SIGABRT).
 - **M2** the backstop returns instead of aborting: B1 fails (no SIGABRT; the child's `drop(st)` hangs or returns).
-- **M3** the hook without the mark check (aborts on every thread): N1 fails (abort before `3 caught`).
+- **M3** the hook without the mark check (aborts on every thread): N1 fails (abort before `4 caught`).
 - **M4** the guard without the `panicking() && aborts()` check: G1 fails. **M4b** the guard with `panicking()` only:
   G0 fails (and bug102 T5 hangs).
 - **M5** tr_sessionClose without the early return: S1 release form fails (double drop / crash or hang).
@@ -762,3 +762,52 @@ ids at commit time if that changed.)
 - **F7.** (from the review) Other waits that ignore a dropped Sender: the daemon's raw-speed read (`daemon.rs:462-474`,
   returns 0.0) and D-19064's form-B add waiter. With the hook they are unreachable from a panic in production; a refusal
   needs a contract breach. Not in this unit.
+
+## Revision r4 (review 5f0cfc5a, 109-RD109b: 3 MUST, 8 SHOULD; coder C109)
+
+Applied by the coder (A106-C109). The in-place text fixes (M2, SHOULD 5) are made above; the rest is here. Written, not
+run: the run plan is `docs/audit/batches/A106/BUG-109-run-plan.md`.
+
+- **M1 (0 unsafe).** `run_in_session_thread_r` is a SAFE `pub(crate) fn` (`SessionLoops::run` is safe; `this as usize`
+  is safe). The `unsafe` block around the post in `tr_sessionClose` and its SAFETY line go; the closure's own
+  `unsafe { closeImplPart1 }` keeps a SAFETY line. Production unsafe for BUG-109: -1. The code form in section 3.1
+  (`pub(crate) unsafe fn`) is replaced by `pub(crate) fn`; commit 2's "production unsafe unchanged" reads "-1".
+- **M2 (hook text).** `tools/difftest/src/common.rs:37-42` replaces the hook without chaining; it runs first in `main`,
+  so it is the previous hook and ours chains after it. Text corrected in sections 1, 2.1, 2.8 and r3.3 P8 above. The
+  difftest-peer gate (run by the COORD, not this unit) checks the chain.
+- **M3 (release).** The run plan runs `cargo test -p libtransmission --release --lib tests::bug109_regress` in the
+  container (S1, T1, I1 have a release form: `cfg!(debug_assertions)` in the parent), and names the profile of every
+  mutation: M5 in release (no debug killer: `TR_ASSERT_MSG` aborts first in debug), M6/M7 in debug, the others debug.
+- **SHOULD 1.** r3.3, vendor re-raise sites: `vendor/curl/src/panic.rs:32` (`propagate`), `vendor/openssl/src/ssl/mod.rs:4008`
+  and `vendor/openssl/src/util.rs:33` also call `resume_unwind`; none runs on the session thread (curl's is reached only
+  from `Multi::perform`/`messages` on the curl thread, `web.rs:639-654`; the crates use no openssl `SslStream` or PEM
+  password callback).
+- **SHOULD 2.** Mutation **M10**: the hook does not call `previous(info)`, or calls it after `session_thread_panicked()`:
+  A1 fails (the panic message must come before `BUG109_LINE`). Mutation **M11**: `SESSION_THREAD_MARK` is not set: A1-A3
+  fail (`-unwound` appears, from the backstop path; the process still aborts).
+- **SHOULD 3 (A4, as implemented).** A4 does not copy bug102's web scenario (its helpers are private in a locked file and
+  need a curl round trip). Body: abort mode on; `tr_sessionInit` on a fresh dir; `run_in_session_thread` of a closure
+  that holds an `Unwound("bug109-A4")` and panics; then `tr_sessionClose(session, 5)` on the child's main thread; then
+  `eprintln!("bug109-A4-main-proceeded")`. Assertions: SIGABRT within 60 s (no hang), `bug109-A4` before `BUG109_LINE`,
+  no `bug109-A4-unwound`, no `bug109-A4-main-proceeded`. On the base (flag exists, no hook): the session thread dies, the
+  close waits forever, the parent kills the child at 60 s ("hung"). No mutation is unique to A4; the guard's no-set
+  (M4) is killed only by G1, because the hook aborts before the guard could be dropped.
+- **SHOULD 4 (nm).** The nm step has a positive control: `grep -c "session_thread_panicked\|install_session_thread_panic_hook"`
+  must print at least 1 on the same binary and rlib where `SESSION_THREAD_PANIC_ABORTS\|init_hooks\|new_for_test`
+  prints 0. The compile is the real proof: a non-test `cargo build`/clippy fails on any reference to a `#[cfg(test)]`
+  item.
+- **SHOULD 5.** N1 text is `4 caught` throughout (done above).
+- **SHOULD 6 (hook edge cases, recorded in the code comments).** (a) `take_hook` puts the default hook in place until
+  `set_hook`: a panic on another thread in that window prints through the default hook, not the previous one. (b) If
+  `previous(info)` panics, std aborts ("panicked while processing panic"): no unwind, no BUG-109 line. (c)
+  `std::thread::current()` in `session_thread_panicked` can panic during the thread's TLS teardown: a nested abort,
+  accepted (the `const` `Cell<bool>` mark has no destructor and stays readable).
+- **SHOULD 7.** Optional B2 (a chaining user hook keeps ours) and a child through an `extern "C"` callback are NOT built;
+  the claims in 2.8 and 2.2 rest on reading.
+- **SHOULD 8 (G0 under Miri).** `scripts/miri.sh` is locked. The run plan gives a direct command
+  (`cargo miri test -p libtransmission --lib tests::bug109_regress::g0_`; Stacked Borrows and `MIRIFLAGS=-Zmiri-tree-borrows`).
+  G0 takes the future before forming the raw pointer for `new_for_test` and does not touch `p` while the guard lives.
+- **Coder notes.** UPSTREAM_BUGS: the spec names no row, none written. `init_hooks` is keyed by the config dir bytes. The
+  child cases are `#[cfg(all(target_os = "linux", not(miri)))]` per item through a local macro (test paths stay
+  `tests::bug109_regress::<fn>`); G0 is all platforms. The test file has its own `unsafe` blocks (tr_sessionClose,
+  tr_sessionSet, `run_in_session_thread`, `EvLoop::run`), each with a SAFETY line.
