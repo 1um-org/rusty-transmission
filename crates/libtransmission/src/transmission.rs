@@ -999,18 +999,25 @@ pub use crate::session::tr_sessionGetAllTorrents;
 //| enum TrScript : uint8_t
 //| {
 //|     TR_SCRIPT_ON_TORRENT_ADDED,
-pub const TR_SCRIPT_ON_TORRENT_ADDED: TrScript = TrScript(0);
 //|     TR_SCRIPT_ON_TORRENT_DONE,
-pub const TR_SCRIPT_ON_TORRENT_DONE: TrScript = TrScript(TR_SCRIPT_ON_TORRENT_ADDED.0 + 1);
 //|     TR_SCRIPT_ON_TORRENT_DONE_SEEDING,
-pub const TR_SCRIPT_ON_TORRENT_DONE_SEEDING: TrScript = TrScript(TR_SCRIPT_ON_TORRENT_DONE.0 + 1);
 //|
 //|     TR_SCRIPT_N_TYPES
-pub const TR_SCRIPT_N_TYPES: TrScript = TrScript(TR_SCRIPT_ON_TORRENT_DONE_SEEDING.0 + 1);
 //| };
-#[repr(transparent)]
+// [deviation: transmission.rs RS-05] a real enum (was a u8 newtype); the C enumerator names stay as consts that resolve to the variants.
+#[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
-pub struct TrScript(pub u8);
+pub enum TrScript {
+    #[default]
+    OnTorrentAdded = 0,
+    OnTorrentDone = 1,
+    OnTorrentDoneSeeding = 2,
+}
+pub const TR_SCRIPT_ON_TORRENT_ADDED: TrScript = TrScript::OnTorrentAdded;
+pub const TR_SCRIPT_ON_TORRENT_DONE: TrScript = TrScript::OnTorrentDone;
+pub const TR_SCRIPT_ON_TORRENT_DONE_SEEDING: TrScript = TrScript::OnTorrentDoneSeeding;
+/// The number of `TrScript` variants (the C `TR_SCRIPT_N_TYPES`).
+pub const TR_SCRIPT_N_TYPES: usize = 3;
 //|
 //| char const* tr_sessionGetScript(tr_session const* session, TrScript type);
 pub use crate::session::tr_sessionGetScript;

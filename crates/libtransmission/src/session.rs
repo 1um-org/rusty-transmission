@@ -1869,12 +1869,10 @@ impl tr_session {
     pub fn useScript__2(&self, i: TrScript) -> bool {
 //|         return const_cast<tr_session*>(this)->scriptEnabledFlag(i);
         // [deviation: session.552] the flag is read through `&self` (no `*mut` or `&mut` from a shared borrow); the selection is scriptEnabledFlag's.
-        if i == TR_SCRIPT_ON_TORRENT_ADDED {
-            self.settings_.script_torrent_added_enabled
-        } else if i == TR_SCRIPT_ON_TORRENT_DONE {
-            self.settings_.script_torrent_done_enabled
-        } else {
-            self.settings_.script_torrent_done_seeding_enabled
+        match i {
+            TR_SCRIPT_ON_TORRENT_ADDED => self.settings_.script_torrent_added_enabled,
+            TR_SCRIPT_ON_TORRENT_DONE => self.settings_.script_torrent_done_enabled,
+            TR_SCRIPT_ON_TORRENT_DONE_SEEDING => self.settings_.script_torrent_done_seeding_enabled,
         }
 //|     }
     }
@@ -1887,7 +1885,7 @@ impl tr_session {
 //|         scriptFilename(i) = path;
         *self.scriptFilename(i) = path.to_vec();
         // [deviation: session.401]
-        self.script_c_[i.0 as usize] = shim::c_str(path);
+        self.script_c_[i as usize] = ScriptSlot(shim::c_str(path));
 //|     }
     }
 }
@@ -1898,12 +1896,10 @@ impl tr_session {
     pub fn script(&self, i: TrScript) -> &Vec<u8> {
 //|         return const_cast<tr_session*>(this)->scriptFilename(i);
         // [deviation: session.552] the filename is read through `&self` (see useScript__2); the selection is scriptFilename's.
-        if i == TR_SCRIPT_ON_TORRENT_ADDED {
-            &self.settings_.script_torrent_added_filename
-        } else if i == TR_SCRIPT_ON_TORRENT_DONE {
-            &self.settings_.script_torrent_done_filename
-        } else {
-            &self.settings_.script_torrent_done_seeding_filename
+        match i {
+            TR_SCRIPT_ON_TORRENT_ADDED => &self.settings_.script_torrent_added_filename,
+            TR_SCRIPT_ON_TORRENT_DONE => &self.settings_.script_torrent_done_filename,
+            TR_SCRIPT_ON_TORRENT_DONE_SEEDING => &self.settings_.script_torrent_done_seeding_filename,
         }
 //|     }
     }
@@ -2825,15 +2821,11 @@ self.dht_.as_mut().unwrap().maybe_add_node(addr, port);
 //|     }
 impl tr_session {
     fn scriptEnabledFlag(&mut self, i: TrScript) -> &mut bool {
-        if i == TR_SCRIPT_ON_TORRENT_ADDED {
-            return &mut self.settings_.script_torrent_added_enabled;
+        match i {
+            TR_SCRIPT_ON_TORRENT_ADDED => &mut self.settings_.script_torrent_added_enabled,
+            TR_SCRIPT_ON_TORRENT_DONE => &mut self.settings_.script_torrent_done_enabled,
+            TR_SCRIPT_ON_TORRENT_DONE_SEEDING => &mut self.settings_.script_torrent_done_seeding_enabled,
         }
-
-        if i == TR_SCRIPT_ON_TORRENT_DONE {
-            return &mut self.settings_.script_torrent_done_enabled;
-        }
-
-        &mut self.settings_.script_torrent_done_seeding_enabled
     }
 }
 //|
@@ -2853,15 +2845,11 @@ impl tr_session {
 //|     }
 impl tr_session {
     fn scriptFilename(&mut self, i: TrScript) -> &mut Vec<u8> {
-        if i == TR_SCRIPT_ON_TORRENT_ADDED {
-            return &mut self.settings_.script_torrent_added_filename;
+        match i {
+            TR_SCRIPT_ON_TORRENT_ADDED => &mut self.settings_.script_torrent_added_filename,
+            TR_SCRIPT_ON_TORRENT_DONE => &mut self.settings_.script_torrent_done_filename,
+            TR_SCRIPT_ON_TORRENT_DONE_SEEDING => &mut self.settings_.script_torrent_done_seeding_filename,
         }
-
-        if i == TR_SCRIPT_ON_TORRENT_DONE {
-            return &mut self.settings_.script_torrent_done_filename;
-        }
-
-        &mut self.settings_.script_torrent_done_seeding_filename
     }
 }
 //|
@@ -3323,6 +3311,20 @@ impl Drop for tr_session__peer_mgr_unique_ptr {
         }
     }
 }
+/// One script's NUL-terminated filename for `tr_sessionGetScript`; `tr_session::script_c_` holds one per `TrScript`, indexed by it.
+pub struct ScriptSlot(pub CStrTemp);
+
+impl ScriptSlot {
+    /// The three slots, in `TrScript` order, built from the script filenames of `settings`.
+    fn from_settings(settings: &tr_session__Settings) -> [ScriptSlot; 3] {
+        [
+            ScriptSlot(shim::c_str(&settings.script_torrent_added_filename)),
+            ScriptSlot(shim::c_str(&settings.script_torrent_done_filename)),
+            ScriptSlot(shim::c_str(&settings.script_torrent_done_seeding_filename)),
+        ]
+    }
+}
+
 pub struct tr_session { // [gap: drop order] the fields are declared in reverse of the C++ order (R4.7): tr_session has no destructor body, but the member destructors (timers, ip_cache_, web_, announcer_, ...) use the event base owned by session_thread_ (the depends-on notes), so C++'s reverse-declaration destruction order is kept
     pub utp_timer: Option<Box<dyn Timer>>,
     pub verifier_: Option<Box<tr_verify_worker>>,
@@ -3383,7 +3385,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     // [deviation: session.302] NUL-terminated copies of config_dir_, download_dir and incomplete_dir for the C API getters (D-111(b)).
     pub config_dir_c_: CStrTemp,
     // [deviation: session.401] NUL-terminated copies of the three script filenames for tr_sessionGetScript (D-106(b)).
-    pub script_c_: [CStrTemp; 3],
+    pub script_c_: [ScriptSlot; 3],
     // [deviation: session.400] NUL-terminated copy of settings_.blocklist_url for tr_blocklistGetURL (D-106(b)).
     pub blocklist_url_c_: CStrTemp,
     pub settings_: tr_session__Settings,
@@ -5018,11 +5020,7 @@ impl tr_session {
         self.download_dir_c_ = shim::c_str(&self.settings_.download_dir);
         self.incomplete_dir_c_ = shim::c_str(&self.settings_.incomplete_dir);
         self.blocklist_url_c_ = shim::c_str(&self.settings_.blocklist_url);
-        self.script_c_ = [
-            shim::c_str(&self.settings_.script_torrent_added_filename),
-            shim::c_str(&self.settings_.script_torrent_done_filename),
-            shim::c_str(&self.settings_.script_torrent_done_seeding_filename),
-        ];
+        self.script_c_ = ScriptSlot::from_settings(&self.settings_);
     }
     // RW-18 (A75, D-8130): the steps of setSettings__2 that touch only the session's own fields run as `&mut self`
     // methods; setSettings__2 calls them between the re-entrant calls, in upstream order, and no `&mut tr_session` from
@@ -7491,7 +7489,7 @@ pub fn tr_sessionIsRPCPasswordEnabled(session: &tr_session) -> bool {
 pub fn tr_sessionSetScriptEnabled(session: &mut tr_session, type_: TrScript, enabled: bool) {
 //|     TR_ASSERT(session != nullptr);
 //|     TR_ASSERT(type < TR_SCRIPT_N_TYPES);
-    TR_ASSERT!(type_ < TR_SCRIPT_N_TYPES);
+    TR_ASSERT!((type_ as usize) < TR_SCRIPT_N_TYPES);
 //|
 //|     session->useScript(type, enabled);
     session.useScript(type_, enabled);
@@ -7503,7 +7501,7 @@ pub fn tr_sessionSetScriptEnabled(session: &mut tr_session, type_: TrScript, ena
 pub fn tr_sessionIsScriptEnabled(session: &tr_session, type_: TrScript) -> bool {
 //|     TR_ASSERT(session != nullptr);
 //|     TR_ASSERT(type < TR_SCRIPT_N_TYPES);
-    TR_ASSERT!(type_ < TR_SCRIPT_N_TYPES);
+    TR_ASSERT!((type_ as usize) < TR_SCRIPT_N_TYPES);
 //|
 //|     return session->useScript(type);
     session.useScript__2(type_)
@@ -7515,12 +7513,11 @@ pub fn tr_sessionIsScriptEnabled(session: &tr_session, type_: TrScript) -> bool 
 pub fn tr_sessionSetScript(session: &mut tr_session, type_: TrScript, script: Option<&[u8]>) {
 //|     TR_ASSERT(session != nullptr);
 //|     TR_ASSERT(type < TR_SCRIPT_N_TYPES);
-    TR_ASSERT!(type_ < TR_SCRIPT_N_TYPES);
+    TR_ASSERT!((type_ as usize) < TR_SCRIPT_N_TYPES);
 //|
 //|     session->setScript(type, script != nullptr ? script : "");
     session.setScript(type_, script.unwrap_or(b""));
-    // [deviation: session.401] refresh the NUL-terminated copy returned by tr_sessionGetScript (D-111(b)).
-    session.script_c_[type_.0 as usize] = crate::shim::c_str(session.script(type_));
+    // [deviation: session.401] setScript refreshed the NUL-terminated copy returned by tr_sessionGetScript (D-111(b)).
 //| }
 }
 //|
@@ -7529,11 +7526,11 @@ pub fn tr_sessionSetScript(session: &mut tr_session, type_: TrScript, script: Op
 pub fn tr_sessionGetScript(session: &tr_session, type_: TrScript) -> *const c_char {
 //|     TR_ASSERT(session != nullptr);
 //|     TR_ASSERT(type < TR_SCRIPT_N_TYPES);
-    TR_ASSERT!(type_ < TR_SCRIPT_N_TYPES);
+    TR_ASSERT!((type_ as usize) < TR_SCRIPT_N_TYPES);
 //|
 //|     return session->script(type).c_str();
     // [deviation: session.401] returns the stored NUL-terminated copy (D-106(b)), not a temporary.
-    session.script_c_[type_.0 as usize].as_ptr()
+    session.script_c_[type_ as usize].0.as_ptr()
 //| }
 }
 //|
@@ -8083,7 +8080,7 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         download_dir_c_: shim::c_str(&settings.download_dir),
         incomplete_dir_c_: shim::c_str(&settings.incomplete_dir),
         blocklist_url_c_: shim::c_str(&settings.blocklist_url),
-        script_c_: [shim::c_str(&settings.script_torrent_added_filename), shim::c_str(&settings.script_torrent_done_filename), shim::c_str(&settings.script_torrent_done_seeding_filename)],
+        script_c_: ScriptSlot::from_settings(&settings),
         settings_: settings,
         queue_start_callback_: None,
         queue_start_user_data_: std::ptr::null_mut(),
