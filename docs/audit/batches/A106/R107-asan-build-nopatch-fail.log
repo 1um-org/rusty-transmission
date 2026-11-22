@@ -1,0 +1,14 @@
+# patches: none
+# head = branch A106-J2 (1e961287)
+# load at start: 1-minute load 5 at 19:01 (uptime), below 20
+# cmd: scripts/asan.sh build   (nightly, -Zsanitizer=address, target dir target/linux-asan; asan.sh test filters by module only, so the stress test is run directly from the prebuilt executable, see R107-asan-stress.log)
+=== asan build 2026-11-22T22:02:16Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+warning: `libtransmission` (lib) generated 10 warnings (4 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.51s
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+error: could not compile `libtransmission` (lib test) due to 37 previous errors; 32 warnings emitted
+=== asan build FAILED (cargo test --no-run)

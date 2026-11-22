@@ -1,0 +1,128 @@
+# patches: same four uncommitted patches as R107-asan-build.log (lib tests only; the daemon test is unaffected)
+# head = branch A106-J2 (1e961287); ASan build of R107-asan-build.log
+# load at start: 1-minute load 10.5 at 19:04 (uptime), below 20
+# cmd: scripts/dev.sh env ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1 ASAN_SYMBOLIZER_PATH=/usr/local/bin/llvm-symbolizer TR_TEST_DEADLINE_SCALE=5 CARGO_MANIFEST_DIR=/w/crates/daemon /w/target/linux-asan/aarch64-unknown-linux-gnu/debug/build/daemon/072e890ffed876b6/out/bug107_session_thread-072e890ffed876b6 bug107_g1_reload_stress_vs_reader --exact
+# (same options as scripts/asan.sh test; the executable is the prebuilt one from asan.sh build, run with cwd /w; it is not cwd-sensitive)
+
+running 1 test
+[2026-11-22T22:04:20.039+0000] web.rs:712: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-22T22:04:20.040+0000] web.rs:713: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-22T22:04:20.040+0000] web.rs:714: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-22T22:04:20.041+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T22:04:20.041+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T22:04:20.043+0000] session.rs:4694: Transmission version 4.1.4 (0) starting
+[2026-11-22T22:04:20.044+0000] ip_cache.rs:950: Cached IPv4 source address 192.168.215.3
+[2026-11-22T22:04:20.107+0000] session.rs:4296: Listening to incoming peer connections on 0.0.0.0:58800
+[2026-11-22T22:04:20.107+0000] session.rs:4296: Listening to incoming peer connections on [::]:58800
+[2026-11-22T22:04:20.107+0000] tr_udp.rs:549: Bound UDP IPv4 address 0.0.0.0:58800
+[2026-11-22T22:04:20.107+0000] tr_udp.rs:628: Bound UDP IPv6 address [::]:58800
+[2026-11-22T22:04:20.107+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T22:04:20.107+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T22:04:20.110+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.111+0000] blocklist.rs:1057: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.131+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.132+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.134+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.135+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.136+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.137+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.138+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.139+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.140+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.141+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.142+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.143+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.144+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.146+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.147+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.148+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.149+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.150+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.151+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.152+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.153+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.154+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.155+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.157+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.158+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.159+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.160+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.161+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.162+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.164+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.165+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.166+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.167+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.168+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.169+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.170+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.171+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.172+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.173+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.174+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.175+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.176+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.177+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.178+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.179+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.180+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.182+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.183+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.184+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.185+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.186+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.187+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.188+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.189+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.190+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.191+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.192+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.193+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.194+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.195+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.196+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.197+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.199+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.200+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.201+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.202+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.203+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.204+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.205+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.206+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.207+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.208+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.209+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.210+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.211+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.21test bug107_g1_reload_stress_vs_reader ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 1.03s
+
+2+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.214+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.215+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.216+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.217+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.218+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.219+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.220+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.221+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.222+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.223+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.224+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.225+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.226+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.227+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.228+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.229+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.230+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.231+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.232+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.233+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.235+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.236+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.237+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.238+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T22:04:20.238+0000] session.rs:6766: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T22:04:21.033+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234

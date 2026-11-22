@@ -1,0 +1,324 @@
+# patches: none
+# head = branch A106-J2 commit 2ca5ad0d
+# load at start: 1-minute load 8.2 at 18:59 (uptime), below 20
+# cmd: scripts/dev.sh cargo test -p daemon --test bug107_session_thread
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut *mut tr_libutp_sys::struct_utp_context`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6808 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: `#[warn(dropping_copy_types)]` on by default
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut bool`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6808 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut net::tr_port`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6808 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut session::tr_session, bool, bool, *mut libc::c_void), *mut libc::c_void)>`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6808 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_torrent, tr_completeness, bool, _), _)>`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6808 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/6ec8083995e9536b/out/libtransmission-6ec8083995e9536b.long-type-2268105577004131795.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+warning: calls to `std::ptr::drop_in_place` with a pointer to a value that implements `Copy` does nothing
+    --> crates/libtransmission/src/session.rs:3467:82
+     |
+3465 | / macro_rules! tr_session_drop_fields {
+3466 | |     (($s:ident, $first:ident) $($f:ident)*) => {$(
+3467 | |         if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+     | |                                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^--------------------------------^
+     | |                                                                                                          |
+     | |                                                                                                          argument has type `*mut Option<(fn(*mut tr_session, *mut tr_torrent, *mut c_void), _)>`
+3468 | |             if $first.is_none() {
+...    |
+3474 | |     )*};
+3475 | | }
+     | |_- this warning originates in the macro `tr_session_drop_fields` which comes from the expansion of the macro `with_tr_session_fields`
+...
+6808 |           with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+     |           ---------------------------------------------------------------------- in this macro invocation
+     |
+     = note: use `let _ = ...` to ignore the expression or result
+     = note: the full name for the type has been written to '/w/target/linux/debug/build/libtransmission/6ec8083995e9536b/out/libtransmission-6ec8083995e9536b.long-type-3286653686908706970.txt'
+     = note: consider using `--verbose` to print the full type name to the console
+
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+warning: `libtransmission` (lib) generated 10 warnings (4 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4.52s
+     Running tests/bug107_session_thread.rs (target/linux/debug/build/daemon/272359872cab2bd5/out/bug107_session_thread-272359872cab2bd5)
+
+running 6 tests
+test bug107_g1_reload_stress_vs_reader ... [2026-11-22T21:59:58.304+0000] web.rs:712: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-22T21:59:58.304+0000] web.rs:713: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-22T21:59:58.304+0000] web.rs:714: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-22T21:59:58.304+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T21:59:58.304+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T21:59:58.305+0000] session.rs:4694: Transmission version 4.1.4 (0) starting
+[2026-11-22T21:59:58.305+0000] ip_cache.rs:950: Cached IPv4 source address 192.168.215.3
+[2026-11-22T21:59:58.329+0000] session.rs:4296: Listening to incoming peer connections on 0.0.0.0:55423
+[2026-11-22T21:59:58.329+0000] session.rs:4296: Listening to incoming peer connections on [::]:55423
+[2026-11-22T21:59:58.330+0000] tr_udp.rs:549: Bound UDP IPv4 address 0.0.0.0:55423
+[2026-11-22T21:59:58.330+0000] tr_udp.rs:628: Bound UDP IPv6 address [::]:55423
+[2026-11-22T21:59:58.330+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T21:59:58.330+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T21:59:58.330+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.331+0000] blocklist.rs:1057: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.336+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.338+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.339+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.339+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.340+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.340+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.346+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.347+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.347+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.348+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.349+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.350+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.352+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.352+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.353+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.359+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.360+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.361+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.361+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.363+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.364+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.365+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.367+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.369+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.370+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.371+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.373+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.373+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.374+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.375+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.375+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.376+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.376+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.377+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.378+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.379+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.379+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.381+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.381+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.382+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.385+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.385+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.386+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.387+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.387+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.388+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.389+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.390+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.390+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.392+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.392+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.393+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.396+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.396+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.397+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.399+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.399+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.400+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.401+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.402+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.403+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.403+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.404+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.405+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.405+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.406+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.406+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.407+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.408+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.408+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.409+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.409+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.410+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.410+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.411+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.41ok
+test bug107_g1_reload_waits_for_session_thread ... ok
+test bug107_g2_save_waits_for_session_thread_and_saves ... 1+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.412+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.412+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.413+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.413+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.414+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.414+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.415+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.415+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.416+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.416+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.416+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.417+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.418+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.418+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.418+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.419+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.420+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.420+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.421+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.421+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.422+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.423+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.423+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.424+0000] blocklist.rs:430: Blocklist 'list.txt.bin' has 200 entries
+[2026-11-22T21:59:58.424+0000] session.rs:6766: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T21:59:59.132+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T21:59:59.178+0000] web.rs:712: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-22T21:59:59.178+0000] web.rs:713: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-22T21:59:59.178+0000] web.rs:714: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-22T21:59:59.178+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T21:59:59.178+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T21:59:59.178+0000] session.rs:4694: Transmission version 4.1.4 (0) starting
+[2026-11-22T21:59:59.178+0000] ip_cache.rs:950: Cached IPv4 source address 192.168.215.3
+[2026-11-22T21:59:59.179+0000] session.rs:4296: Listening to incoming peer connections on 0.0.0.0:58064
+[2026-11-22T21:59:59.179+0000] session.rs:4296: Listening to incoming peer connections on [::]:58064
+[2026-11-22T21:59:59.179+0000] tr_udp.rs:549: Bound UDP IPv4 address 0.0.0.0:58064
+[2026-11-22T21:59:59.179+0000] tr_udp.rs:628: Bound UDP IPv6 address [::]:58064
+[2026-11-22T21:59:59.179+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T21:59:59.179+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T21:59:59.883+0000] session.rs:6766: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T21:59:59.976+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T21:59:59.985+0000] web.rs:712: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-22T21:59:59.985+0000] web.rs:713: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-22T21:59:59.985+0000] web.rok
+test bug107_g3_watch_dir_add_runs_through_the_posted_closure ... ok
+test bug107_refused_post_returns_the_error_at_once ... ok
+test bug107_s1_contended_check_waits_for_session_thread ... s:714: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-22T21:59:59.986+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T21:59:59.986+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T21:59:59.986+0000] session.rs:4694: Transmission version 4.1.4 (0) starting
+[2026-11-22T21:59:59.986+0000] ip_cache.rs:950: Cached IPv4 source address 192.168.215.3
+[2026-11-22T21:59:59.986+0000] session.rs:4296: Listening to incoming peer connections on 0.0.0.0:62967
+[2026-11-22T21:59:59.986+0000] session.rs:4296: Listening to incoming peer connections on [::]:62967
+[2026-11-22T21:59:59.986+0000] tr_udp.rs:549: Bound UDP IPv4 address 0.0.0.0:62967
+[2026-11-22T21:59:59.986+0000] tr_udp.rs:628: Bound UDP IPv6 address [::]:62967
+[2026-11-22T21:59:59.986+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T21:59:59.986+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T22:00:00.687+0000] utils.rs:680: Couldn't read '/tmp/bug107-g2-461/settings.json': No such file or directory (2)
+[2026-11-22T22:00:00.688+0000] session.rs:6766: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T22:00:00.790+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T22:00:00.843+0000] web.rs:712: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-22T22:00:00.843+0000] web.rs:713: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-22T22:00:00.843+0000] web.rs:714: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-22T22:00:00.843+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T22:00:00.843+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T22:00:00.843+0000] session.rs:4694: Transmission version 4.1.4 (0) starting
+[2026-11-22T22:00:00.843+0000] ip_cache.rs:950: Cached IPv4 source address 192.168.215.3
+[2026-11-22T22:00:00.845+0000] session.rs:4296: Listening to incoming peer connections on 0.0.0.0:64144
+[2026-11-22T22:00:00.845+0000] session.rs:4296: Listening to incoming peer connections on [::]:64144
+[2026-11-22T22:00:00.845+0000] tr_udp.rs:549: Bound UDP IPv4 address 0.0.0.0:64144
+[2026-11-22T22:00:00.845+0000] tr_udp.rs:628: Bound UDP IPv6 address [::]:64144
+[2026-11-22T22:00:00.845+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T22:00:00.845+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T22:00:01.550+0000] session.rs:6766: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T22:00:01.652+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
+[2026-11-22T22:00:01.703+0000] daemon.rs:439: Couldn't add torrent file 'a.torrent'
+[2026-11-22T22:00:01.704+0000] web.rs:712: Will verify tracker certs using envvar CURL_CA_BUNDLE: none
+[2026-11-22T22:00:01.704+0000] web.rs:713: NB: this only works if you built against libcurl with openssl or gnutls, NOT nss
+[2026-11-22T22:00:01.704+0000] web.rs:714: NB: Invalid certs will appear as 'Could not connect to tracker' like many other errors
+[2026-11-22T22:00:01.704+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T22:00:01.704+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T22:00:01.704+0000] session.rs:4694: Transmission version 4.1.4 (0) starting
+[2026-11-22T22:00:01.704+0000] ip_cache.rs:950: Cached IPv4 source address 192.168.215.3
+[2026-11-22T22:00:01.704+0000] session.rs:4296: Listening to incoming peer connections on 0.0.0.0:61479
+[2026-11-22T22:00:01.704+0000] session.rs:4296: Listening to incoming peer connections on [::]:61479
+[2026-11-22T22:00:01.704+0000] tr_udp.rs:549: Bound UDP IPv4 address 0.0.0.0:61479
+[2026-11-22T22:00:01.704+0000] tr_udp.rs:628: Bound UDP IPv6 address [::]:61479
+[2026-11-22T22:00:01.705+0000] rpc_server.rs:2445: Added '127.0.0.1' to host whitelist
+[2026-11-22T22:00:01.705+0000] rpc_server.rs:2445: Added '::1' to host whitelist
+[2026-11-22T22:00:02.406+0000] session.rs:6766: Transmission versionok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.21s
+
+ 4.1.4 (0) shutting down
+[2026-11-22T22:00:02.504+0000] ip_cache.rs:648: Cached IPv4 global address 179.100.104.234
