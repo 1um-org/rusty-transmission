@@ -108,6 +108,19 @@ Part 2 (after the rebase over B101; not done here):
 - docs/phase4/miri-list.md (row M-01 says `dht_test` x12 not runnable, libevent era): its status text is stale since S2;
   part 2 or S5 rewords it with the new results (the two BUG-96 tests, usesBootstrapFile and initsWithCorrectSockets now `1 passed`).
 
+Part 2 result (worker 104-R1, COORD 104, 2026-11-22; C100-R rebased on A105 3a2f1ce3):
+- No `cfg!(miri)` early return in tr_dht.rs or dht_test.rs after the rebase (grep: none), so nothing removed.
+- Command `MIRI_ONLY=BUG96 scripts/miri.sh dht_test` (Stacked Borrows, default flags), log ci-logs/C104-R-miri-bug96.log,
+  rc 0 (ci-logs/C104-R-miri-bug96.log.rc), `=== miri run: failing rows=0 known=0 xargs_rc=0`, summary `2 clean`; load
+  4.10 at start, 10.33 at end.
+- `tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic`: `test result: ok. 1 passed`, no UB, no unsupported op, no leak.
+- `tests::dht_test::DhtTest_BUG96_callbackInsideSearch`: `test result: ok. 1 passed`, no UB, no unsupported op, no leak.
+- The only diagnostic in each is Miri's one-time warning "sharing memory with a native function called via FFI" at
+  vendor/openssl/src/rand.rs:36 (`RAND_bytes` from `tr_dht_impl::init_state`, tr_dht.rs:1179), the native-lib note, not
+  a finding. No `shim::gtest::begin` leak lines (HK-37) in these two tests (they do not use the gtest fixture).
+- Tree Borrows (`MIRI_TREE=1`) not run (not asked in this task).
+- ci-logs/miri-p4.log restored with `git checkout` after the run.
+
 ## 7. Load and disk
 Load before cargo runs 14.5-19.5 (one start at 20.58 waited out by the devcheck run; next check 19.46). Disk 67 GiB free
 at start, 61 GiB after the Miri sysroot build.

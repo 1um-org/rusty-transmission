@@ -1,0 +1,254 @@
+ 8:13  up 81 days, 18:59, 3 users, load averages: 4.10 7.67 11.58
+Preparing a sysroot for Miri (target: aarch64-unknown-linux-gnu)...
+   Compiling compiler_builtins v0.1.160 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling libc v0.2.191
+   Compiling object v0.39.1
+   Compiling std v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std)
+   Compiling test v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/test)
+   Compiling rustc-std-workspace-core v1.99.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-core)
+   Compiling alloc v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling adler2 v2.0.1
+   Compiling memchr v2.8.3
+   Compiling cfg-if v1.0.4
+   Compiling rustc-demangle v0.1.28
+   Compiling rustc-literal-escaper v0.0.8
+   Compiling unwind v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/unwind)
+   Compiling rustc-std-workspace-alloc v1.99.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-alloc)
+   Compiling panic_abort v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/panic_abort)
+   Compiling panic_unwind v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/panic_unwind)
+   Compiling gimli v0.34.0
+   Compiling std_detect v0.1.5 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/std_detect)
+   Compiling miniz_oxide v0.9.1
+   Compiling hashbrown v0.17.1
+   Compiling addr2line v0.27.1
+   Compiling rustc-std-workspace-std v1.99.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-std)
+   Compiling proc_macro v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/proc_macro)
+   Compiling getopts v0.2.24
+   Compiling sysroot v0.0.0 (/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/lib/rustlib/src/rust/library/sysroot)
+   Compiling custom-local-sysroot v0.0.0 (/tmp/rustc-build-sysroot-qGCx5s)
+    Finished `custom_sysroot` profile [optimized] target(s) in 12.38s
+A sysroot for Miri is now available in `/w/target/linux-nightly/miri-sysroot`.
+/w/scripts/miri-native/shims.c:90:9: warning: conflicting types for built-in function 'isdigit'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   90 | SHIM(0, isdigit)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:15:1: note: 'isdigit' is declared in header '<ctype.h>'
+   14 | #include <stdint.h>
+  +++ |+#include <ctype.h>
+   15 | 
+/w/scripts/miri-native/shims.c:91:9: warning: conflicting types for built-in function 'isalpha'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   91 | SHIM(0, isalpha)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:91:9: note: 'isalpha' is declared in header '<ctype.h>'
+   91 | SHIM(0, isalpha)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:92:9: warning: conflicting types for built-in function 'isalnum'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   92 | SHIM(0, isalnum)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:92:9: note: 'isalnum' is declared in header '<ctype.h>'
+   92 | SHIM(0, isalnum)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:93:9: warning: conflicting types for built-in function 'isspace'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   93 | SHIM(0, isspace)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:93:9: note: 'isspace' is declared in header '<ctype.h>'
+   93 | SHIM(0, isspace)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:94:9: warning: conflicting types for built-in function 'isxdigit'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   94 | SHIM(0, isxdigit)
+      |         ^~~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:94:9: note: 'isxdigit' is declared in header '<ctype.h>'
+   94 | SHIM(0, isxdigit)
+      |         ^~~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:95:9: warning: conflicting types for built-in function 'isupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   95 | SHIM(0, isupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:95:9: note: 'isupper' is declared in header '<ctype.h>'
+   95 | SHIM(0, isupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:96:9: warning: conflicting types for built-in function 'islower'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   96 | SHIM(0, islower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:96:9: note: 'islower' is declared in header '<ctype.h>'
+   96 | SHIM(0, islower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:97:9: warning: conflicting types for built-in function 'isprint'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   97 | SHIM(0, isprint)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:97:9: note: 'isprint' is declared in header '<ctype.h>'
+   97 | SHIM(0, isprint)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:98:9: warning: conflicting types for built-in function 'tolower'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   98 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:98:9: note: 'tolower' is declared in header '<ctype.h>'
+   98 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: warning: conflicting types for built-in function 'toupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: note: 'toupper' is declared in header '<ctype.h>'
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+=== miri.sh 2026-11-22T11:14:26Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+2152
+=== summary
+      2 clean
+=== miri run: failing rows=0 known=0 xargs_rc=0
+ 8:16  up 81 days, 19:02, 3 users, load averages: 10.33 7.88 10.77
+=== per-test output: target/linux-nightly/miri-out/tests__dht_test__DhtTest_BUG96_callbackInsidePeriodic.txt
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
+
+running 1 test
+test tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic ... warning: sharing memory with a native function called via FFI
+  --> /w/vendor/openssl/src/rand.rs:36:13
+   |
+36 |         cvt(ffi::RAND_bytes(buf.as_mut_ptr(), buf.len() as LenType)).map(|_| ())
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ sharing memory with a native function
+   |
+   = help: when memory is shared with a native function call, Miri stops tracking initialization and provenance for that memory
+   = help: in particular, Miri assumes that the native call initializes all memory it has access to
+   = help: Miri also assumes that any part of this memory may be a pointer that is permitted to point to arbitrary exposed memory
+   = help: what this means is that Miri will easily miss Undefined Behavior related to incorrect usage of this shared memory, so you should not take a clean Miri run as a signal that your FFI code is UB-free
+   = note: this warning is only shown once per program execution
+   = note: this is on thread `tests::dht_test`
+   = note: stack backtrace:
+           0: openssl::rand::rand_bytes
+               at /w/vendor/openssl/src/rand.rs:36:13: 36:68
+           1: crypto_utils_openssl::tr_rand_buffer_crypto_slice
+               at crates/libtransmission/src/crypto_utils_openssl.rs:398:29: 398:61
+           2: crypto_utils::tr_rand_buffer_slice
+               at crates/libtransmission/src/crypto_utils.rs:1088:9: 1088:44
+           3: crypto_utils::tr_rand_obj::<[u8; 20]>
+               at crates/libtransmission/src/crypto_utils.rs:332:5: 332:37
+           4: tr_dht::tr_dht_impl::init_state
+               at crates/libtransmission/src/tr_dht.rs:1179:20: 1179:52
+           5: tr_dht::tr_dht_impl::new_raw
+               at crates/libtransmission/src/tr_dht.rs:563:9: 563:48
+           6: <(dyn tr_dht::tr_dht + 'static)>::create
+               at crates/libtransmission/src/tr_dht.rs:1633:52: 1633:119
+           7: tests::dht_test::dht_test__bug96_make
+               at crates/libtransmission/src/tests/dht_test.rs:1677:15: 1677:145
+           8: tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic
+               at crates/libtransmission/src/tests/dht_test.rs:1683:41: 1683:63
+           9: tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic::{closure#0}
+               at crates/libtransmission/src/tests/dht_test.rs:1682:42: 1682:42
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 3.50s
+
+warning: 1 warning emitted
+
+=== per-test output: target/linux-nightly/miri-out/tests__dht_test__DhtTest_BUG96_callbackInsideSearch.txt
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.17s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/abdd219bbdcfa08f/out/libtransmission-abdd219bbdcfa08f)
+
+running 1 test
+test tests::dht_test::DhtTest_BUG96_callbackInsideSearch ... warning: sharing memory with a native function called via FFI
+  --> /w/vendor/openssl/src/rand.rs:36:13
+   |
+36 |         cvt(ffi::RAND_bytes(buf.as_mut_ptr(), buf.len() as LenType)).map(|_| ())
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ sharing memory with a native function
+   |
+   = help: when memory is shared with a native function call, Miri stops tracking initialization and provenance for that memory
+   = help: in particular, Miri assumes that the native call initializes all memory it has access to
+   = help: Miri also assumes that any part of this memory may be a pointer that is permitted to point to arbitrary exposed memory
+   = help: what this means is that Miri will easily miss Undefined Behavior related to incorrect usage of this shared memory, so you should not take a clean Miri run as a signal that your FFI code is UB-free
+   = note: this warning is only shown once per program execution
+   = note: this is on thread `tests::dht_test`
+   = note: stack backtrace:
+           0: openssl::rand::rand_bytes
+               at /w/vendor/openssl/src/rand.rs:36:13: 36:68
+           1: crypto_utils_openssl::tr_rand_buffer_crypto_slice
+               at crates/libtransmission/src/crypto_utils_openssl.rs:398:29: 398:61
+           2: crypto_utils::tr_rand_buffer_slice
+               at crates/libtransmission/src/crypto_utils.rs:1088:9: 1088:44
+           3: crypto_utils::tr_rand_obj::<[u8; 20]>
+               at crates/libtransmission/src/crypto_utils.rs:332:5: 332:37
+           4: tr_dht::tr_dht_impl::init_state
+               at crates/libtransmission/src/tr_dht.rs:1179:20: 1179:52
+           5: tr_dht::tr_dht_impl::new_raw
+               at crates/libtransmission/src/tr_dht.rs:563:9: 563:48
+           6: <(dyn tr_dht::tr_dht + 'static)>::create
+               at crates/libtransmission/src/tr_dht.rs:1633:52: 1633:119
+           7: tests::dht_test::dht_test__bug96_make
+               at crates/libtransmission/src/tests/dht_test.rs:1677:15: 1677:145
+           8: tests::dht_test::DhtTest_BUG96_callbackInsideSearch
+               at crates/libtransmission/src/tests/dht_test.rs:1698:37: 1698:59
+           9: tests::dht_test::DhtTest_BUG96_callbackInsideSearch::{closure#0}
+               at crates/libtransmission/src/tests/dht_test.rs:1697:40: 1697:40
+
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2151 filtered out; finished in 3.58s
+
+warning: 1 warning emitted
+

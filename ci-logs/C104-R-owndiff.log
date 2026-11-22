@@ -1,0 +1,63 @@
+2409c2409
+< index d39a68b3..45641a4d 100644
+---
+> index d5ba7717..f233e7cb 100644
+2412c2412
+< @@ -1940,11 +1940,11 @@ impl<T> SessionPtr<T> {
+---
+> @@ -1586,11 +1586,11 @@ impl<T> SessionPtr<T> {
+2418c2418
+< +    // [deviation: session.615]
+---
+> +    // [deviation: session.616]
+2427c2427
+< @@ -1954,11 +1954,10 @@ impl tr_session {
+---
+> @@ -1600,11 +1600,10 @@ impl tr_session {
+2441c2441
+< @@ -1966,7 +1965,7 @@ impl tr_session {
+---
+> @@ -1612,7 +1611,7 @@ impl tr_session {
+2450c2450
+< @@ -2020,6 +2019,11 @@ impl tr_session {
+---
+> @@ -1666,6 +1665,11 @@ impl tr_session {
+2462c2462
+< @@ -3797,7 +3801,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse
+---
+> @@ -3417,7 +3421,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse
+2471c2471
+< @@ -4537,7 +4541,7 @@ impl tr_session__BoundSocket {
+---
+> @@ -4161,7 +4165,7 @@ impl tr_session__BoundSocket {
+2480c2480
+< @@ -6866,8 +6870,8 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
+---
+> @@ -6471,8 +6475,8 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
+2491c2491
+< @@ -8496,6 +8500,8 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
+---
+> @@ -8072,6 +8076,8 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
+2497d2496
+<          (*this).torrent_queue_mediator_ = tr_session__QueueMediator::new(this);
+2499c2498,2499
+<          (*this).alt_speed_mediator_ = tr_session__AltSpeedMediator::new(this);
+---
+>          // [deviation: session.590] SESSION-B11: owned mediator
+>          (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));
+3617c3617
+< index 668d8537..d0684a41 100644
+---
+> index 9986c589..62eb0878 100644
+3656c3656
+< index 4aaf82a7..d45732be 100644
+---
+> index 6e6aaedd..6e7bc9c4 100644
+3659c3659
+< @@ -447,6 +447,8 @@ pub mod rw31d_evhttp_conn;
+---
+> @@ -451,6 +451,8 @@ pub mod rw31d_evhttp_conn;
+9347c9347
+< index ac62e6e9..5f4daa76 100644
+---
+> index e9d400c0..bf3bf37e 100644

@@ -1,0 +1,103 @@
+ 1:  6dec95f7 =  1:  309e9ffa C100 RW-31f design r1 (worker 100-D1): inventory, loop design, test-first plan, stages S0-S5, PD-7, open questions
+ 2:  aec7307a <  -:  -------- C100: D-10600 RW-31f design r1 and OWNER rulings Q1-Q6
+ -:  -------- >  2:  c1796961 C100: D-10600 RW-31f design r1 and OWNER rulings Q1-Q6
+ 3:  20f425c6 =  3:  f141b4ca C100 RW-31f design review 1 (worker 100-RV1): REJECT, 1 blocker, 8 major, 5 minor
+ 4:  aa512b40 =  4:  1b3a2d53 C100 RW-31f design r2 (worker 100-D2): answers review 1 F1-F14 and D-10600 Q1-Q6; per-fd registration, activation-based loopexit/once, wake invariant, ev_loop.rs, 15 migrated regress.c tests, S0 golden delta
+ 5:  0579be2a <  -:  -------- C100: D-10601 OWNER rulings Q-A..Q-D on design r2
+ 6:  da82f1fb <  -:  -------- C100: D-10602 S0 goldens and evbuffer_round_trip ruling
+ -:  -------- >  5:  6e4d6b07 C100: D-10601 OWNER rulings Q-A..Q-D on design r2
+ -:  -------- >  6:  30416888 C100: D-10602 S0 goldens and evbuffer_round_trip ruling
+ 7:  96ab8595 =  7:  7d3ee130 C100 RW-31f design review 2 (worker 100-RV2): ACCEPT WITH CHANGES, 0 blocker, 6 major, 5 minor
+ 8:  90a6d9cd =  8:  18d12410 C100 RW-31f design r3 (worker 100-D3): answers review 2 G1-G11 and D-10601/D-10602; unsafe loop entry, timeval fns unsafe, level re-arm, pass snapshot + fan_seq, lazy one-shot deletion, FdWatch pub, non-member tr-libevent-sys
+ 9:  18abf9a9 =  9:  15802441 C100: D-10603 Q-E and r3 acceptance
+10:  713b1b12 = 10:  ad1fda3d C100 RW-31f design review 3 (worker 100-RV3): ACCEPT WITH CHANGES, H1-H7 (0 blocker, 2 major, 5 minor)
+11:  8e7874ec = 11:  cfe37b9a C100: D-10604 BUG-95 ruling
+12:  6aeccf6c = 12:  cedb350c C100 RW-31f design r4 (worker 100-D4): answers review 3 H1-H7 and D-10603; contract reworded, RES-1 residual, level re-arm per ready fd (F1h), F1e-R/F1g mutations, safe loop wrappers, one-section turn, -39 per-file table
+13:  9d3e1bac = 13:  003a3b89 C100: D-10605 design r4 accepted
+14:  acb9e2d7 = 14:  9c3e6c99 C100: D-10606 Q-G
+15:  164088c4 = 15:  bf1862d3 C100 RW-31f S1 part 1: code review (worker 100-RV4): FIX, K1 blocker, 4 major, 6 minor, 1 nit
+16:  7d135d92 = 16:  858edf0d C100 RW-31f design addendum S1/S2 (worker 100-D5): answers S1 code review K1-K12; K4 LoopCore in ev_loop.rs owns lock/heap/running slot, bridge forwards (S1 p2) and loses its libevent path (S2); Q6 holds
+17:  bbf6bdb4 = 17:  8d567781 C100 RW-31f addendum S1/S2: design review (worker 100-RV5): ACCEPT WITH CHANGES, 4 major, 5 minor, 3 nit
+18:  e8f19486 = 18:  9df4aa8d C100: D-10607 addendum accepted with review changes
+19:  cc5dfc9c = 19:  3e623678 C100: D-10608 S4d Miri addition
+20:  6230e014 = 20:  a3cbdb83 C100 RW-31f S0: golden tests L1-L10, T1-T9 on the libevent driver; link.rs evbuffer/evhttp tests migrated (D-10600 Q3)
+21:  cde5ffa6 = 21:  04590b3f C100 RW-31f S0b: goldens to design r2 and review 2 (L5b, L11, L12, L13, F1a-F1d, F1f, T11, L7 zero tv; R1-R15 and the link tests in rw31f_migrated.rs); 46 tests, 3/3 base runs, 29/29 goldens killed by distinct mutations; record and logs
+22:  fb84fd42 = 22:  2379b27d C100 RW-31f S0c: goldens to design r4 (F1e-W, F1e-R, F1g = G5 same-fd re-add, F1h; run SAFETY to the r4 loop-thread contract; L5 r3 mutation run; N column 'to run at S1'); 50 tests, 3/3 final runs, 33/33 goldens killed by distinct mutations; record and logs
+23:  02ea2512 = 23:  f20a151c C100 RW-31f S1 part 1: Rust loop and evcompat beside libevent (ev_loop.rs)
+24:  62050cf7 = 24:  f9ae7728 C100 RW-31f S1 fix: ev_loop.rs to the design addendum S1/S2 (K1-K12) and its review (M1, M2, M4, M5, M6, M8-M10, M12)
+25:  bb7959c4 = 25:  aac1f249 C100 RW-31f S1 part 2: bridge native branches, native L/F golden instance, bridge-level unit tests
+26:  6df60e4f = 26:  f53fd9b3 C100 S1r: rebased build log (fails: upstream/ missing in worktree)
+27:  b32daba9 = 27:  fb9e179a C100-S1r: rebased S1 head build and test logs
+28:  65c004b6 = 28:  85807506 C100 RW-31f S1 code review round 2 (100-RV6): ACCEPT; P1-P3 minor, P4-P7 nit
+29:  713eb94c = 29:  691fce2d C100 RW-31f S2: the flip (session thread, daemon, difftest, all users on the Rust loop; libevent path of the bridge, evthread callbacks, RecursiveMutex raw lock deleted; test import lines)
+30:  c776ca25 = 30:  a673c393 C100 RW-31f S2: K3/M6 tests to the F12 rule (Bridge::find; G9 guard on for_base), P1 once(NULL) test, P5 freed-core refusals
+31:  daf0d8d5 = 31:  a6857d48 C100 RW-31f S2: record, hand-off note, logs
+32:  c750f16a = 32:  a6a50da7 C100 RW-31f S2m: new-loop mutations of T1-T9/T11, R1-R15 and K10 on the S2 head (D-10610 (d)): record and logs
+33:  f1f41515 = 33:  2fc645d0 S2 review fixes (104-S2f): Q1-Q5, X1, X3-X5 (text and asserts only)
+34:  72608df6 = 34:  051c9384 C104 S2f: build, fmt, clippy and unit-test logs on f1f41515
+35:  1f31964c = 35:  0446fd0d C100 RW-31f S3: tr-libevent-sys leaves the workspace (non-member crate, own [workspace] and Cargo.lock; deps of libtransmission, daemon, difftest and workspace cmake removed; root lock regenerated; u10d lock: cmake and tr-libevent-sys only; vendor recipe comment; miri/asan-leaks entries; README)
+36:  2492e52f = 36:  15f1ddff C100 RW-31f S3: record, hand-off note, logs
+37:  fcb928d9 = 37:  a3439323 C100 RW-31f S3: rebase note (1f31964c on 72608df6), link.rs test counterparts, asan-leaks comment
+38:  08b62a2e = 38:  a4354f18 C100 RW-31f S4b: RS-12 driver spots (tr_udp on_readable with the packet-kind match, tr_lpd closure calls onCanRead, event_callback trampolines gone; open_udp_socket twin not done, RS-12 skip D-10601 Q-B); tests rw31f_s4b (packet kinds, session UDP watch drains the socket)
+39:  40fb96c2 = 39:  2dd50ad7 C100 RW-31f S4b: record, hand-off note, logs (tests, mutations M1-M3, fmt, clippy, devcheck, unsafe counts)
+40:  56e35fb0 = 40:  a674e12c C100 RW-31f S4b review fix (104-RV6): G0 test rw31f_s4b_lpd_watch_reads_a_bt_search_datagram (lpd FdWatch closure -> onCanRead; kills M1), record section, logs
+41:  6ed2837b = 41:  d784e981 C100 S4a: daemon main loop native (status tick on a repeating EvTimerMaker timer, signal watch as an AssertSend FdWatch, SigGuard::new key check)
+42:  d3236763 = 42:  e23b2900 C100 S4a: record, handoff and logs (fmt, clippy, devcheck, daemon/rw31f/timer tests, key-check mutation, unsafe counts) on c144b52e
+43:  bfb57f65 = 43:  842577c7 C100 S4a: review fixes (104-RV4): SendPtr cross-thread drop note, EIO on errno 0, daemon.208 dead, start() SAFETY
+44:  dce32b87 = 44:  daf3396a C104-B2: S4a chain head build and unit-test check logs
+45:  afb5d286 ! 45:  371e200c C100 S4c: session loop registry (R1, RW-19 item 3 run/queue/lock part); queue/run/unique_lock and the rpc_server/peer_io/tr_udp base lookups by session address; Drop: registry removal after the join; T10, R1 and registry tests
+    @@ crates/libtransmission/src/session.rs: pub fn new_with_rpc_func(config_dir: &[u8
+              let this = this_ptr;
+     +        // RW-31f S4c (design r4 sec. 2.7): the session loop registry entry, before anything can queue (web, rpc server)
+     +        (*this).session_thread_.as_deref().unwrap().register_session_loop(this as usize, std::sync::Arc::clone(&(*this).session_mutex_));
+    -         (*this).torrent_queue_mediator_ = tr_session__QueueMediator::new(this);
+              (*this).torrent_queue_ = tr_torrent_queue::new();
+    -         (*this).alt_speed_mediator_ = tr_session__AltSpeedMediator::new(this);
+    +         // [deviation: session.590] SESSION-B11: owned mediator
+    +         (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));
+     
+      ## crates/libtransmission/src/session_thread.rs ##
+     @@ crates/libtransmission/src/session_thread.rs: pub trait tr_session_thread {
+46:  7622f1c4 = 46:  9e3dde77 C100 S4c: record, handoff and logs (build, session_thread, rw31f, rw31c/rw31d, touched modules, fmt, clippy, devcheck, unsafe before/after, mutations M-R1 and N, unique_lock miss count)
+47:  01427766 = 47:  036a9f3b C104: S4c registry test Miri run (unsupported: libc::signal at session_thread.rs:559)
+48:  ed259640 = 48:  1be9553d C100 S4c review fixes: registry entry removed even when the session thread panicked (104-RV9; test rw31f_s4c_rv9, mutation RV9 killed); cfg(not(miri)) seam on SIGPIPE signal() for the session-less registry test under Miri (104-M1)
+49:  ff162a2f = 49:  3d0c9311 C100 S4c review fixes: record (D6, mutation N note, webseed stale comments for S5, sec. 9 review fixes 104-RV8/RV9/M1) and logs (session_thread, rw31f, rw31c/rw31d, fmt, clippy, devcheck, unsafe, Miri, mutation RV9)
+50:  42ab8c01 = 50:  0a0a3241 C100 S4d: getaddrinfo users on sys_getaddrinfo_bytes / sys_gai_strerror (announcer_udp dns_lookup, tr_dht get_nodes_from_name); cfg(miri) resolver seam in get_nodes_from_name (D-10608); 8 tests; production unsafe -7 (announcer_udp -4, tr_dht -5, sys_net +2)
+51:  6537e912 = 51:  0a593a69 C100 S4d: Miri seam resolves a numeric host (std-based tr_address::from_string) so DhtTest_usesBootstrapFile keeps its bootstrap node under Miri; seam test checks both branches
+52:  54269df7 = 52:  3ac17593 C100 S4d: record and hand-off (unsafe 13/44/28 -> 9/39/30, -7; Miri seam and part-2 instructions) and logs (own tests, fmt, clippy, devcheck, unsafe before/after, mutations M1/M2, Miri)
+53:  e68d4d60 ! 53:  f324d047 C100 S5: DEVIATIONS corrections for RW-31f (rewords of session_thread, timer_ev, utils_ev, daemon, daemon_posix, tr_udp, tr_lpd, announcer_udp, tr_dht rows; withdrawals pending anchor removal)
+    @@ Commit message
+         C100 S5: DEVIATIONS corrections for RW-31f (rewords of session_thread, timer_ev, utils_ev, daemon, daemon_posix, tr_udp, tr_lpd, announcer_udp, tr_dht rows; withdrawals pending anchor removal)
+     
+      ## DEVIATIONS.md ##
+    -@@ DEVIATIONS.md: CORRECTION peer_mgr.667 | RW-19b S8c (D1): wishlist_notify builds the mediator o
+    - DEV webseed.015 | crates/libtransmission/src/webseed.rs | 672 | p6-fix | libtransmission/webseed.cc:250 | deliberate deviation (BUG-94): the ClientGotPieceData event and `connection_limiter.got_data()` run on the session thread (`Core::run_in_session_thread` from the curl thread's data callback), in upstream's order; upstream runs them on the curl thread under the session mutex, where the swarm's handler writes torrent and session counters that the session thread accesses without that mutex (UB-peer_mgr-001). The bandwidth booking stays on the curl thread. The effects reach the session thread in the same order, ahead of the task's done function (one FIFO queue). The counters move at the session thread's next queue turn, so they can land after a session-thread step that followed the arrival (for example a stop's resume save); the dirty mark set then keeps them for the next save. A chunk whose queue item runs after the webseed was freed is not counted.
+    - CORRECTION webseed.010 | the lock in `on_data_received` covers the liveness check, the bandwidth booking and the hand-off; the publish no longer runs under it on the curl thread (BUG-94).
+    - CORRECTION webseed.013 | the curl thread no longer publishes (BUG-94); `Drop`'s lock still orders it against the liveness check, the bandwidth booking and the hand-off. The bug72 test is kept unchanged.
+    +@@ DEVIATIONS.md: CORRECTION peer_mgr.351 | the gap in the withdrawn row is now closed in enforceS
+    + CORRECTION peer_mgr.401 | the gap in the withdrawn row is now closed in peer_info_pulse: the code selects the n smallest with `select_nth_unstable_by` and sorts only the head (`partial_sort_by`, RS-02); the tag `[gap: stl partial_sort]` stays because the R4.15 table has no mapping, but it no longer sorts the whole vector.
+    + CORRECTION peer_mgr.403 | the gap in the withdrawn row is now closed in get_peer_candidates: the code selects the n smallest with `select_nth_unstable_by` and sorts only the head (`partial_sort_by`, RS-02); the tag `[gap: stl partial_sort]` stays because the R4.15 table has no mapping, but it no longer sorts the whole vector.
+    + DEV torrents.003 | crates/libtransmission/src/torrents.rs | 241-242, 250, 445-446, 455-469 | p6-fix | libtransmission/torrents.h:139, libtransmission/session.cc:346-350, libtransmission/session.cc:2315-2317 | A91 R3 (BUG-94, D-647): tr_torrents gets a Rust-only field `bandwidth_shares_` (per id, a `tr_bandwidth_share`: a second Arc owner of that torrent's bandwidth node, new type in bandwidth.rs:539-571 whose only method is `clamp`, so `peer_` and `allocate` stay unreachable) with `set_bandwidth_share` and `bandwidth_share`; session.rs addTorrent (8596, a line upstream does not have) registers the share right after `add` in the same unsafe block, and `remove` clears it right after `by_id_[id] = nullptr`, both under the session lock, so the share exists exactly while `get(id)` is non-null; WebMediator::clamp (session.rs:4411-4415) clones the share under the session lock and clamps it (None gives 0 as the null torrent did) instead of forming `&mut tr_torrent` through `get(id)` on the curl thread while the session thread holds its own `&mut tr_torrent` (Stacked/Tree Borrows UB; no data race: the band state was already mutex-protected); same node, same result, same lock order, and the torrent's own field stays the last owner, so the node is unlinked from its parent when the torrent is freed, as before. Production unsafe -1. Tests tests::a91_r3_bandwidth_share.
+     +CORRECTION session_thread.003 | RW-31f S2: the row now records that the libevent threading helpers (the evthread lock/condition/id callbacks, `cond_wait` on a recursive mutex, the libevent timeval type) have no equivalent: the session thread runs the Rust loop (ev_loop.rs) and needs no lock callbacks; `tr_evthread_init` stays as a no-op entry. The design asks to withdraw the row; its anchor comment is the no-equivalent marker at session_thread.rs:211, so the row is kept, reworded, until a code commit removes that tag (devcheck refuses a withdrawn row with an anchor), then withdrawn.
+     +CORRECTION session_thread.005 | RW-31f S2: the destructor's `event_base_loopexit(event_base(), nullptr)` (both calls) is `self.evbase_.loopexit()`, a safe method of the loop's owner that queues an immediate Exit activation (design r4 sec. 2.2); there is no event base pointer to fetch before the lock guard, so the borrow the old text names does not arise.
+     +CORRECTION session_thread.012 | RW-31f S2/S4c: the drain follows the registry removal: after the join the destructor removes the session's entry from the session loop registry (S4c; also when the thread panicked, before the panic is resumed), then frees the work event (a `ActiveEvent` holding a Weak of the shared state, S2), then drains work_queue_ from the shared state; leftovers are dropped on the dropping thread, never run (libevent never runs an event of a loop that has ended). Upstream order: the member destructors run in reverse declaration order after the thread's join (work_queue_ first, then the event, then the base).
+54:  94f8b788 = 54:  134dd522 C100 S5: RW-31f unit record (stages, unsafe per file, test lines, pending DEV rows with anchors) and LEDGER rows
+55:  fcd89906 = 55:  606a15a7 C100 S5: LEDGER keeps the original key of the ev_loop.rs row
+56:  7f3c4c42 ! 56:  de163698 C100 S5: PLAN records (RW-31f what and status, RW-19 status, UNS-19, RS-12, BUG-95)
+    @@ Commit message
+     
+      ## docs/audit/PLAN-units-bugs.md ##
+     @@ docs/audit/PLAN-units-bugs.md: Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
+    - - Fix: form Q1h (0 production unsafe): the event and `got_data` go to the session thread as one queued item in upstream's order, ahead of the task's done function; one safe helper `Core::run_in_session_thread` also used by `Step::Block`. R3 (`WebMediator::clamp` whole-torrent `&mut` on the curl thread) goes to A91 RS-04; R1 to RW-31f.
+    - - High · GR, G0, GS, RW-19b cell tests · n · opus · M
+    - - Status: done A98 (D-10410): R94a fails on base; mutations M94a-f killed; unsafe production 1160 -> 1160, tests 786 -> 789; design and code reviews applied.
+    + - Fix: the closure argument is `self as *mut Self as *mut c_void` at 892 and 996 (closure is `self`, as upstream's `this`); 0 unsafe change; `tr_dht_impl::self_` is now write-only (DC candidate).
+    + - Tests: `DhtTest_BUG96_callbackInsidePeriodic`, `DhtTest_BUG96_callbackInsideSearch` in `crates/libtransmission/src/tests/dht_test.rs`; both fail under Miri Stacked Borrows on the base and pass after (Tree Borrows does not flag the base).
+    + - Status: done B101 (D-10704, D-10705).
+     +
+     +### BUG-95 the safe timer API accepts non-Send closures from any thread; the loop thread runs them (RW-31f review 3 H1, D-10604)
+     +- What: `EvTimerMaker::new`, `create` and `EvTimer::set_callback` (timer.h mirror, `Timer::set_callback(Box<dyn FnMut()>)`) take closures that are not `Send` and are callable from any thread; since RW-31f the timer fires on the loop thread (the session thread, or the daemon's main thread), so a closure that captures thread-bound state (an `Rc`, a `Weak<Rc..>`, a `WeakPtr` of a `!Send` object) and is registered on another thread is a data race in safe code. RW-31f does not widen it (the old libevent bridge had the same shape, timer_ev.rs `Bridge::arm`, D-685 M7) and only rewords the loop-thread contract and the session SAFETY text (the loop block in session_thread.rs), which names these captures instead of claiming "no thread-bound state".
+57:  29c5a2bc = 57:  be64dcf0 C100 S5b: deviation anchors for the RW-31f rows (comments only); drop the tags of three withdrawn rows
+58:  d7ebf444 = 58:  372eacd1 C100 S5b: 16 DEV rows, 3 WITHDRAWN lines, Miri leak and S4d acceptance in the unit record
+59:  8e55e9fe = 59:  e5f44d33 C100 S5b: devcheck log (0 findings)
+ -:  -------- > 60:  2dab28b7 C100-R rebase on A105 3a2f1ce3: DEV id collision session.615 (B101 took it) -> ours renumbered session.616 (anchor, row, record; row lines re-located); C100 add-line under RW-19c (unit record sec. 8)
