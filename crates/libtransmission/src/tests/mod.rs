@@ -384,6 +384,7 @@ pub mod bug08_regress;
 #[cfg_attr(rustfmt, rustfmt::skip)]
 #[macro_use]
 pub mod bug09_regress;
+pub mod a105_user_agent_test;
 pub mod a44_char_regress;
 pub mod a91_r3_bandwidth_share;
 pub mod b67_sh_golden;
@@ -419,6 +420,7 @@ pub mod port01b_regress;
 pub mod port01c_regress;
 pub mod port02c_net_regress;
 pub mod rs03_peer_wire_golden;
+pub mod rs05_direction_enum;
 pub mod rs06_rpcimpl_golden;
 pub mod rs06_server_api_compat;
 pub mod rs07b_sitename_golden;
@@ -455,5 +457,3 @@ pub mod uns07b_regress;
 pub mod uns07r_regress;
 pub mod uns17a_regress;
 pub mod uns18_regress;
-pub mod a105_user_agent_test;
-pub mod rs05_direction_enum;

@@ -5,7 +5,9 @@ use crate::version::*;
 
 #[test]
 fn a105_user_agent_is_name_slash_short_version() {
-    let mediator = tr_session__WebMediator { session_: std::ptr::null_mut() };
+    let mediator = tr_session__WebMediator {
+        session_: std::ptr::null_mut(),
+    };
     let ua = mediator.userAgent().unwrap();
     let mut expected = TR_NAME.to_vec();
     expected.push(b'/');
