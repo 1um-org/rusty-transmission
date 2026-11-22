@@ -1843,26 +1843,15 @@ let base_idx: u32 = MaskStartBaseOffset[r#type.0 as usize];
 //|     auto const mismatch_idx = std::mismatch(first, second, second).first - first;
 // [gap: std::mismatch]
 // first is buf[0..], second is buf[second_minus_first..]
-let mismatch_idx: usize = {
-let mut k: usize = 0;
-while k < second_minus_first {
-if buf[k] != buf[second_minus_first + k] {
-break;
-}
-k += 1;
-}
-k
-};
+let mismatch_idx: usize = (0..second_minus_first).find(|&k| buf[k] != buf[second_minus_first + k]).unwrap_or(second_minus_first);
 //|     for (auto i = mismatch_idx >= base_idx ? mismatch_idx + 1 : base_idx; i < address_size; ++i)
 //|     {
-{ let mut i: usize = if mismatch_idx >= base_idx as usize { mismatch_idx + 1 } else { base_idx as usize };
-while i < address_size as usize {
+{ for i in (if mismatch_idx >= base_idx as usize { mismatch_idx + 1 } else { base_idx as usize })..address_size as usize {
 //|         first[i] &= std::byte{ 0x55 };
 buf[i] &= 0x55;
 //|         second[i] &= std::byte{ 0x55 };
 buf[second_minus_first + i] &= 0x55;
 //|     }
-i += 1;
 } }
 //|
 //|     canonical_priority_ = tr_crc32c(reinterpret_cast<uint8_t*>(std::data(buf)), address_size * 2U);
@@ -2690,8 +2679,7 @@ self.webseeds.reserve(n);
 //|         for (size_t i = 0; i < n; ++i)
 //|         {
 {
-let mut i: usize = 0;
-while i < n {
+for i in 0..n {
 //|             webseeds.emplace_back(tr_webseed::create(*tor, tor->webseed(i), &tr_swarm::peer_callback_webseed, this));
     // SAFETY: self.tor is the torrent that owns this swarm and outlives it, as upstream.
     let url: &[u8] = unsafe { (*self.tor).webseed(i) };
@@ -2702,7 +2690,6 @@ while i < n {
     let webseed = tr_webseed::create_for_swarm(self.tor, url, self.self_root);
     self.webseeds.push(webseed);
 //|         }
-i += 1;
 } }
 //|         webseeds.shrink_to_fit();
 self.webseeds.shrink_to_fit();
@@ -4518,16 +4505,15 @@ impl tr_pex {
         pex_vec.reserve(n_var);
 //|     for (size_t i = 0; i < n_var; ++i)
 //|     {
-        let mut i: usize = 0;
-        while i < n_var {
-            'cont: {
+        for i in 0..n_var {
+            {
 //|         auto* const map = var[i].get_if<tr_variant::Map>();
                 let map = var[i].get_if__2::<tr_variant__Map>();
 //|         if (map == nullptr)
 //|         {
                 if map.is_none() {
 //|             continue;
-                    break 'cont;
+                    continue;
 //|         }
                 }
 //|
@@ -4537,7 +4523,7 @@ impl tr_pex {
 //|         {
                 if sockaddr.is_none() {
 //|             continue;
-                    break 'cont;
+                    continue;
 //|         }
                 }
 //|
@@ -4573,7 +4559,7 @@ impl tr_pex {
 //|             TR_ASSERT(false);
                         TR_ASSERT!(false);
 //|             continue;
-                        break 'cont;
+                        continue;
                     }
 //|         }
                 }
@@ -4585,7 +4571,6 @@ impl tr_pex {
                 pex_vec.push(pex);
             }
 //|     }
-            i = i.wrapping_add(1);
         }
 //|
 //|     return pex_vec;
@@ -4887,13 +4872,13 @@ tab.fill(0);
 let interval = (*tor).piece_count() as f32 / n_tabs as f32;
 //|     for (tr_piece_index_t i = 0; i < n_tabs; ++i)
 //|     {
-{ let mut i: tr_piece_index_t = 0; while i < n_tabs {
+{ for i in 0..n_tabs {
 //|         auto const piece = static_cast<tr_piece_index_t>(i * interval);
 let piece = (i as f32 * interval) as tr_piece_index_t;
 //|         tab[i] = tr_peerMgrPieceAvailability(tor, piece);
 tab[i as usize] = tr_peerMgrPieceAvailability(&*tor, piece);
 //|     }
-i = i.wrapping_add(1); } }
+} }
 //| }
 }
 }
@@ -4988,7 +4973,7 @@ let mut desired_available: u64 = 0;
 //|
 //|     for (tr_piece_index_t i = 0, n = tor->piece_count(); i < n; ++i)
 //|     {
-{ let mut i: tr_piece_index_t = 0; let n = (*tor).piece_count(); while i < n {
+{ let n = (*tor).piece_count(); for i in 0..n {
 //|         if (tor->piece_is_wanted(i) && available.test(i))
 //|         {
 if (*tor).piece_is_wanted(i) && available.test(i as usize) {
@@ -4997,7 +4982,7 @@ desired_available = desired_available.wrapping_add((*tor).count_missing_bytes_in
 //|         }
 }
 //|     }
-i = i.wrapping_add(1); } }
+} }
 //|
 //|     TR_ASSERT(desired_available <= tor->total_size());
 TR_ASSERT!(desired_available <= (*tor).total_size());
@@ -5308,7 +5293,7 @@ return true;
 //|
 //|     for (tr_piece_index_t i = 0; i < tor->piece_count(); ++i)
 //|     {
-{ let mut i: tr_piece_index_t = 0; while i < (*tor).piece_count() {
+{ for i in 0..(*tor).piece_count() {
 //|         if (piece_is_interesting[i] && peer->has_piece(i))
 //|         {
 if piece_is_interesting[i as usize] && (*(peer as *const dyn tr_peer__virtual)).has_piece(i) {
@@ -5317,7 +5302,7 @@ return true;
 //|         }
 }
 //|     }
-i = i.wrapping_add(1); } }
+} }
 //|
 //|     return false;
 return false;
@@ -5356,11 +5341,11 @@ let n = tor.piece_count();
 let mut piece_is_interesting: Vec<bool> = vec![false; n as usize];
 //|         for (tr_piece_index_t i = 0U; i < n; ++i)
 //|         {
-{ let mut i: tr_piece_index_t = 0; while i < n {
+{ for i in 0..n {
 //|             piece_is_interesting[i] = tor->piece_is_wanted(i) && !tor->has_piece(i);
 piece_is_interesting[i as usize] = tor.piece_is_wanted(i) && !tor.has_piece(i);
 //|         }
-i = i.wrapping_add(1); } }
+} }
 //|
 //|         for (auto const& peer : peers)
 //|         {
@@ -5665,33 +5650,32 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
     /* optimistic unchoke */
     if s.optimistic.is_null() && !is_maxed_out && checked_choke_count < choked.len() {
 //|         auto rand_pool = std::vector<ChokeData*>{};
-        let mut rand_pool: Vec<*mut ChokeData> = Vec::new();
+        let mut rand_pool: Vec<usize> = Vec::new();
 //|
 //|         for (auto i = checked_choke_count, n = std::size(choked); i < n; ++i)
 //|         {
-{ let mut i = checked_choke_count; let n = choked.len(); while i < n {
+{ let n = choked.len(); for i in checked_choke_count..n {
 //|             if (choked[i].is_interested_)
 //|             {
             if choked[i].is_interested_ {
 //|                 rand_pool.push_back(&choked[i]);
-                rand_pool.push(&mut choked[i] as *mut ChokeData);
+                rand_pool.push(i);
 //|             }
             }
 //|         }
-            i = i.wrapping_add(1); } }
+        } }
 //|
 //|         if (auto const n = std::size(rand_pool); n != 0)
 //|         {
 { let n = rand_pool.len(); if n != 0 {
 //|             auto* c = rand_pool[tr_rand_int(n)];
-            let c: *mut ChokeData = rand_pool[tr_rand_int(n)];
+            // rand_pool holds indices into `choked`, which is not resized after it was built
+            let c: usize = rand_pool[tr_rand_int(n)];
 //|             c->is_choked_ = false;
-            // SAFETY: c points into the local `choked` Vec, which is not resized after rand_pool was built and lives to the end of this fn; its `msgs_` is a peer of this swarm's pool, live (no callback can free it here).
-            unsafe { (*c).is_choked_ = false };
+            choked[c].is_choked_ = false;
 //|             s->optimistic = c->msgs_;
 //|             s->optimistic_unchoke_time_scaler = OptimisticUnchokeMultiplier;
-            // SAFETY: c points into the local `choked` Vec, which is not resized after rand_pool was built and lives to the end of this fn; its `msgs_` is a peer of this swarm's pool, live (no callback can free it here).
-            s.optimistic = unsafe { (*c).msgs_ };
+            s.optimistic = choked[c].msgs_;
             s.optimistic_unchoke_time_scaler = OptimisticUnchokeMultiplier;
 //|         }
 } }
