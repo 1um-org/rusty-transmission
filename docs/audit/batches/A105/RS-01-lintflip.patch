@@ -1,0 +1,94 @@
+diff --git a/crates/daemon/src/lib.rs b/crates/daemon/src/lib.rs
+index 954b2b55..27d43ff7 100644
+--- a/crates/daemon/src/lib.rs
++++ b/crates/daemon/src/lib.rs
+@@ -10,19 +10,17 @@
+ #![allow(
+     unused_parens,
+     unused_braces,
+-    unused_unsafe,
+     unused_macros,
+     unused_comparisons
+ )]
+ #![allow(unreachable_code, unreachable_patterns, irrefutable_let_patterns)]
+ #![allow(
+-    static_mut_refs,
+     private_interfaces,
+     private_bounds,
+     mismatched_lifetime_syntaxes
+ )]
+-#![allow(clippy::all, clippy::pedantic, clippy::nursery)]
+-#![allow(unsafe_op_in_unsafe_fn)]
++#![allow(clippy::pedantic, clippy::nursery)]
++#![warn(unsafe_op_in_unsafe_fn)]
+ #![recursion_limit = "1024"]
+ 
+ #[macro_use]
+diff --git a/crates/libtransmission/src/lib.rs b/crates/libtransmission/src/lib.rs
+index f0cfd8df..a789eca3 100644
+--- a/crates/libtransmission/src/lib.rs
++++ b/crates/libtransmission/src/lib.rs
+@@ -17,15 +17,13 @@
+ )]
+ #![allow(unreachable_code, unreachable_patterns, irrefutable_let_patterns)]
+ #![allow(
+-    static_mut_refs,
+     private_interfaces,
+     private_bounds,
+     mismatched_lifetime_syntaxes
+ )]
+ #![allow(clippy::all, clippy::pedantic, clippy::nursery)]
+-#![allow(unsafe_op_in_unsafe_fn)]
++#![warn(unsafe_op_in_unsafe_fn)]
+ #![allow(non_local_definitions)]
+-#![allow(unused_must_use)]
+ #![recursion_limit = "1024"]
+ 
+ #[macro_use]
+diff --git a/crates/utils/src/lib.rs b/crates/utils/src/lib.rs
+index 2b590cff..6fe186f5 100644
+--- a/crates/utils/src/lib.rs
++++ b/crates/utils/src/lib.rs
+@@ -10,19 +10,17 @@
+ #![allow(
+     unused_parens,
+     unused_braces,
+-    unused_unsafe,
+     unused_macros,
+     unused_comparisons
+ )]
+ #![allow(unreachable_code, unreachable_patterns, irrefutable_let_patterns)]
+ #![allow(
+-    static_mut_refs,
+     private_interfaces,
+     private_bounds,
+     mismatched_lifetime_syntaxes
+ )]
+-#![allow(clippy::all, clippy::pedantic, clippy::nursery)]
+-#![allow(unsafe_op_in_unsafe_fn)]
++#![allow(clippy::pedantic, clippy::nursery)]
++#![warn(unsafe_op_in_unsafe_fn)]
+ #![recursion_limit = "1024"]
+ 
+ #[macro_use]
+diff --git a/tools/gen-mods/gen_mods.py b/tools/gen-mods/gen_mods.py
+index 7ecc5d25..9fdef6ae 100644
+--- a/tools/gen-mods/gen_mods.py
++++ b/tools/gen-mods/gen_mods.py
+@@ -44,15 +44,13 @@ ATTRS = """\
+ )]
+ #![allow(unreachable_code, unreachable_patterns, irrefutable_let_patterns)]
+ #![allow(
+-    static_mut_refs,
+     private_interfaces,
+     private_bounds,
+     mismatched_lifetime_syntaxes
+ )]
+ #![allow(clippy::all, clippy::pedantic, clippy::nursery)]
+-#![allow(unsafe_op_in_unsafe_fn)]
++#![warn(unsafe_op_in_unsafe_fn)]
+ #![allow(non_local_definitions)]
+-#![allow(unused_must_use)]
+ #![recursion_limit = "1024"]
+ """
+ 
