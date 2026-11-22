@@ -45,7 +45,7 @@ elif mid == 'M5':  # the set_location move closure queued instead of run inline
          '            unsafe { tr_session::queue_session_thread(session_p.get(), move || { tr_torrent::set_location_in_session_thread(session_p.get(), id, &loc, move_from_old_path, state_p); }); }\n        }, move || {')
 elif mid in ('X1', 'M5c'):  # the TR_LOC_MOVING store removed
     # two identical stores: M5c = the one in set_location_by_id (second, the caller's thread; the old M5b site moved here at RW-19 S4, A88-S4-mutations.log:6-7);
-    # X1 extra, unreached: the move_from_old_path=true store in set_location_in_session_thread (first, torrent.rs:5412), no golden passes true
+    # X1: the move_from_old_path=true store (torrent.rs:5412), killed by G5c (rw19_g5c_set_location_move_from_old_path_true)
     S = 'state.store(TR_LOC_MOVING as i32, std::sync::atomic::Ordering::SeqCst);'
     assert t.count(S) == 2, (mid, t.count(S))
     i = t.index(S) if mid == 'X1' else t.index(S, t.index(S) + 1)

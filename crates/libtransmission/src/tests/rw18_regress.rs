@@ -610,7 +610,7 @@ fn rw18_each_setting_force_false() {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 2026-11-22 HK-45 (D-647 grant): the G2, G5, G5b and G7 tests below own their record or move state (Box/Arc, freed after the callback is unset) instead of Box::leak; no assertion line changed.
+// 2026-11-22 HK-45 (D-647 grant): the G2, G5, G5b and G7 tests below own their record or move state (a Box lent via Box::into_raw, freed via Box::from_raw after the callback is unset or after rw19_stop) instead of Box::leak; no assertion line changed.
 // RW-19 goldens (A88, RW-19-design.md r3 sec. 3; appended, D-697: no line above changed). Not translated from upstream;
 // no line format, no ledger row. Each passes on the base (b04c6882) and is killed by its named mutation (logs in
 // docs/audit/batches/A88/S0-mutations.md). Review r3 L2: nothing that can panic runs on the session thread or inside a
