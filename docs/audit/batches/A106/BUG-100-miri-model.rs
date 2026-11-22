@@ -2,7 +2,8 @@
 // only, no deps. It reduces the pointer pattern of tr_sessionClose (session.rs:6565 at e5712829), of the constructor
 // round trip (session.rs:8078 -> 8205 -> 4553), of the web mediator tag (F-100a, web.rs:733 / session.rs:8150) and of
 // the late done closure on the session thread (BUG-102) to a few fields.
-// STATUS: written, not run (107-D102 had no heavy slot and no build). It is run by scripts/miri.sh SB and MIRI_TREE=1.
+// STATUS: run (A106, C100e-miri-sb.log / C100e-miri-tb.log, nightly-2026-11-10): the results below are the observed ones.
+// The first design expectations differed in three cases (close_drop_impl, close_new, close_old); they are corrected here.
 //
 // Run: scripts/miri.sh runs crate tests only. The fix worker copies the cases into src/tests/bug100_miri_model.rs as
 // `#[test] fn <case>()` (each calls `run_case("<case>")`; the FAIL cases as separate tests whose Miri failure is the
@@ -10,24 +11,23 @@
 //   MIRI_ONLY=bug100_miri_model scripts/miri.sh tests::bug100_miri_model                (Stacked Borrows)
 //   MIRI_TREE=1 MIRI_ONLY=bug100_miri_model scripts/miri.sh tests::bug100_miri_model    (Tree Borrows)
 // Under plain cargo test every case passes (no checker), so the file is harmless there.
-// Cases and the expected result under SB (TB in brackets where it differs):
-//   close_old        drop(Box::from_raw(s))                      FAIL: the curl thread's read after the Box retag [PASS]
-//   close_new        ptr::drop_in_place(s) + dealloc             toolchain-dependent (Raw-retagged drop shim: pass);
+// Observed results under SB (TB in brackets where it differs):
+//   close_old        drop(Box::from_raw(s))                      UB (SB); UB (TB: deallocation through the old tag forbidden)
+//   close_new        ptr::drop_in_place(s) + dealloc             UB (SB: strongly protected Unique); clean (TB)
 //                                                                 the std contract forbids it either way (BUG-100 sec. 1)
-//   close_fields     per-field drop_in_place in declaration order + dealloc     PASS
-//   close_drop_impl  drop_in_place on a type with a Drop impl    PASS (review M4): S2::drop has an empty body, its
-//                    protected &mut ends before the field glue runs Web::drop, and the curl read goes through T0 itself
-//                    (the granting item below the &mut), so nothing pops it
-//   ctor_roundtrip   Box::into_raw -> Box::from_raw -> Box::into_raw, timer writes through the first pointer   FAIL
-//   ctor_raw         the constructor returns the first raw pointer (no round trip)                          PASS
+//   close_fields     per-field drop_in_place in declaration order + dealloc     clean (SB and TB)
+//   close_drop_impl  drop_in_place on a type with a Drop impl    UB (SB: strongly protected Unique at the drop of a type
+//                    with a Drop impl; the first expectation, clean, did not hold); clean (TB)
+//   ctor_roundtrip   Box::into_raw -> Box::from_raw -> Box::into_raw, timer writes through the first pointer   UB (SB and TB)
+//   ctor_raw         the constructor returns the first raw pointer (no round trip)                          clean
 //   fa_transmute     F-100a today: the mediator address is a transmuted `&mut` of the field (Unique tag), then one
-//                    whole-object `&S` read (timerMaker() at session.rs:8162), then the curl read   FAIL [PASS]
-//   fa_owned         F-100a after RW-19c S4: the curl thread reads its own boxed mediator holding the raw `this`  PASS
-//   fa_raw           F-100a fallback: the mediator address is addr_of_mut!((*s).med) (raw, T0)           PASS
+//                    whole-object `&S` read (timerMaker() at session.rs:8162), then the curl read   UB (SB); clean (TB)
+//   fa_owned         F-100a after RW-19c S4: the curl thread reads its own boxed mediator holding the raw `this`  clean
+//   fa_raw           F-100a fallback: the mediator address is addr_of_mut!((*s).med) (raw, T0)           clean
 //   late_old         BUG-102 today: a late done closure on the "session thread" writes `blocklists` while the closer
-//                    drops that field (no happens-before between them)       FAIL: data race (SB and TB)
+//                    drops that field (no happens-before between them)       UB: data race (SB and TB)
 //   late_drained     BUG-102 fix: the web is dropped on the session thread, the promise is set by a closure queued
-//                    behind the late done closures, the closer drops fields after the promise    PASS
+//                    behind the late done closures, the closer drops fields after the promise    clean
 use std::alloc::{dealloc, Layout};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};

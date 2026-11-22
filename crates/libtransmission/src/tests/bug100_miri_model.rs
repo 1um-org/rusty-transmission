@@ -3,11 +3,12 @@
 // gives each case's expected result under Stacked Borrows and Tree Borrows. The cases below are that file's code
 // unchanged except: `main` is dropped, each case is a `#[test]` calling `run_case` (review RD100 (5)), and each
 // `unsafe fn` has a SAFETY line stating its caller contract (scripts/count-unsafe.sh).
-// They run only under Miri (`#[cfg_attr(not(miri), ignore)]`): some cases are the unsound pattern under test (close_old,
-// ctor_roundtrip, fa_transmute, late_old) and must not run in a plain or ASan build. Run (dev container):
+// They run only under Miri (`#[cfg_attr(not(miri), ignore)]`): some cases are the unsound pattern under test (UB under Miri
+// SB: close_old, close_new, close_drop_impl, ctor_roundtrip, fa_transmute, late_old; under TB: close_old, ctor_roundtrip,
+// late_old) and must not run in a plain or ASan build. Run (dev container):
 //   MIRI_ONLY=bug100_miri_model scripts/miri.sh tests::bug100_miri_model                (Stacked Borrows)
 //   MIRI_TREE=1 MIRI_ONLY=bug100_miri_model scripts/miri.sh tests::bug100_miri_model    (Tree Borrows)
-// An expected FAIL is a Miri "Undefined Behavior" row of that run; logs docs/audit/batches/A106/C100-miri-*.log.
+// An expected FAIL is a Miri "Undefined Behavior" row of that run; logs docs/audit/batches/A106/C100e-miri-*.log.
 #![allow(dead_code, clippy::all)]
 use std::alloc::{dealloc, Layout};
 use std::ptr::{addr_of, addr_of_mut, null_mut};
