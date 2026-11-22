@@ -29,3 +29,18 @@ pex flag `(flag,getter,setter)` table; on_handshake_done `admit()`; rechokeUploa
   - enforceSessionPeerLimit: the order of the `peer_disconnect` emits and trace logs inside `remove_peer` (peer_mgr.rs ~2268-2296).
   - peer_info_pulse: the order in which the truncated tail of `infos` is freed (`Drop for tr_peer_info`, an atomic decrement only).
   - The set of peers closed or dropped is identical. The old order was already an unstable sort, so it was never a guaranteed order. Upstream does not fix these orders (`std::partial_sort` leaves the tail unspecified).
+
+## Skips under D-695 (OWNER ruling)
+
+Items skipped because the change would move or merge `//|` lines. Reason per D-695: the 1:1 line form outranks the rustification.
+
+| item | lines | reason |
+|------|-------|--------|
+| 5b one `(flag, getter, setter)` table for pex flags | 703-840 | the 1:1 line form outranks the rustification (D-695) |
+| 10 `rechokeUploads` split of the optimistic pick | 5534-5740 | the 1:1 line form outranks the rustification (D-695) |
+| 11 `get_peer_stats` predicate table (the `push_flag` form is done) | 5160-5250 | the 1:1 line form outranks the rustification (D-695) |
+| 12 `on_handshake_done` `admit()` split | 4144-4300 | the 1:1 line form outranks the rustification (D-695) |
+| 13 `get_peer_candidates` hoist of guards | 6727-6870 | the 1:1 line form outranks the rustification (D-695) |
+| 16 `mark_all_upload_only_flag_dirty` once after the match | 2430-2530, 3073-3085 | the 1:1 line form outranks the rustification (D-695) |
+| 17 dead code `operator_lt`, `operator_call__2`, `CompareAtomsByUsefulness__Deref` | 1196, 1959, 1968 | the 1:1 line form outranks the rustification (D-695) |
+| merging single-method impl blocks | not numbered (RS-02-note.md, Skipped) | the 1:1 line form outranks the rustification (D-695) |

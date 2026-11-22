@@ -19,3 +19,21 @@ All three files are 1:1 ports: every Rust line sits directly under its upstream 
 - `TorFilenames` / `Filenames` lists: each copy is the Rust line of its own `//|` array text; sharing deletes one.
 - `expected_log_size += 1` x51: each is the Rust line of `//|     ++expected_log_size;`; replacing it with a macro would only change the line for no gain.
 Changed lines of existing tests: none. Baseline/after test runs not needed (no code change); unsafe count unchanged by construction.
+
+## Skips under D-695 (OWNER ruling)
+
+Items skipped because the change would move or merge `//|` lines. Reason per D-695: the 1:1 line form outranks the rustification.
+
+| item | lines | reason |
+|------|-------|--------|
+| `delete_func` (the `//\| if (delete_func == nullptr)` block) | 4629-4639 | the 1:1 line form outranks the rustification (D-695) |
+| S4 setters helper (`set_dirty` setters) | not numbered (RS-04-map.md) | the 1:1 line form outranks the rustification (D-695) |
+| S5 duplicate pairs (`StartNow`, `set_tracker_*`, `set_local_error`/`clear`, `load_*_dir`) | 3345-3390, 6212-6260, 8402-8430 | the 1:1 line form outranks the rustification (D-695) |
+| S6 queue move helper (move-up/down block) | not numbered (RS-04-map.md) | the 1:1 line form outranks the rustification (D-695) |
+| S7 one log macro | 3153-3193 | the 1:1 line form outranks the rustification (D-695) |
+| hot-spot splits (stats, start, activity, renameTorrentFileString, on_tracker_response, recheck_completeness, set_location_in_session_thread, set_download_dir) | various (RS-04-map.md) | the 1:1 line form outranks the rustification (D-695) |
+| download-dir fallback (upstream's own if / else-if, `//\|` interleaved) | 4980-4991 | the 1:1 line form outranks the rustification (D-695) |
+| S11 test copies: fixture loops and `TorFilenames` in torrent_test.rs | torrent_test.rs 37 and the 4 fixture loops | the 1:1 line form outranks the rustification (D-695) |
+| S11 test copies: fixture loops and `TorFilenames` in torrent_queue_test.rs | torrent_queue_test.rs 97, 141, 213, 292 | the 1:1 line form outranks the rustification (D-695) |
+| S11 test copies: fixture loops and `Filenames` lists in torrents_test.rs | torrents_test.rs ~347-506, ~405, ~469 | the 1:1 line form outranks the rustification (D-695) |
+| S11 test copies: `expected_log_size += 1` | 51 sites (torrents_test.rs) | the 1:1 line form outranks the rustification (D-695) |
