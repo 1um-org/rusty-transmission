@@ -222,15 +222,19 @@ TEST_F!(
             // SAFETY: s is the live session, on its thread
             let s = unsafe { &mut *s };
             let saved = std::mem::take(&mut s.settings_.bind_address_ipv4);
-            let any4 = s.bind_address(TR_AF_INET);
-            s.settings_.bind_address_ipv4 = b"127.0.0.1".to_vec();
-            let set4 = s.bind_address(TR_AF_INET);
-            s.settings_.bind_address_ipv4 = b"::1".to_vec(); // wrong family: any
-            let wrong4 = s.bind_address(TR_AF_INET);
-            s.settings_.bind_address_ipv4 = Vec::new();
-            let v6 = s.bind_address(TR_AF_INET6); // reaches source_address (None) too
+            // the setting is restored on every exit, including a panic in bind_address (re-raised after the restore)
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let any4 = s.bind_address(TR_AF_INET);
+                s.settings_.bind_address_ipv4 = b"127.0.0.1".to_vec();
+                let set4 = s.bind_address(TR_AF_INET);
+                s.settings_.bind_address_ipv4 = b"::1".to_vec(); // wrong family: any
+                let wrong4 = s.bind_address(TR_AF_INET);
+                s.settings_.bind_address_ipv4 = Vec::new();
+                let v6 = s.bind_address(TR_AF_INET6); // reaches source_address (None) too
+                (any4, set4, wrong4, v6)
+            }));
             s.settings_.bind_address_ipv4 = saved;
-            (any4, set4, wrong4, v6)
+            r.unwrap_or_else(|e| std::panic::resume_unwind(e))
         });
         let (any4, set4, wrong4, v6) = r.expect("bind_address panicked");
         assert!(any4 == tr_address::any(TR_AF_INET));
