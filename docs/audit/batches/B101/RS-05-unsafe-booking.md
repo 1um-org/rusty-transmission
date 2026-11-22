@@ -50,3 +50,7 @@ of a Copy slot `Option<(fn, *mut c_void)>` (DEV session.556) in one `unsafe`. Pe
 - REMOVAL: 0.
 - MERGE: 5 keyword sites (15 -> 5), plus 1 in-block merge (AltSpeedMediator, keyword unchanged).
 - WIDENED: 0 among the merges; 1 at an unchanged keyword: session.rs 6620 (`path()` call now inside the block; old 7026).
+
+## Fix
+
+Fixed in this commit (session.rs 6620): `let p = path();` before the block, `&p` inside; `path()` is outside `unsafe` again.

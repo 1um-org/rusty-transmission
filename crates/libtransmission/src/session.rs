@@ -6611,8 +6611,9 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
         // [deviation: session.355] tr_pathbuf (tr_strbuf) replaced by a Vec<u8> join
         let path = || -> Vec<u8> { [&folder[..], &b"/"[..], name].concat() };
         let loaded = if tr_strv_ends_with(name, b".torrent") {
+            let p = path();
             // SAFETY: the pointer is live for the duration of this access (as upstream)
-            (unsafe { (*ctor).set_metainfo_from_file(&path(), None) })
+            (unsafe { (*ctor).set_metainfo_from_file(&p, None) })
                 // SAFETY: the pointer is live for the duration of this access (as upstream)
                 && !unsafe { tr_torrentNew(Some(&mut *ctor), None) }.is_null()
         } else if tr_strv_ends_with(name, b".magnet") {
