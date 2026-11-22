@@ -161,15 +161,16 @@ TEST_P!(IncompleteDirTest, incompleteDir, |this| {
 //|     {
         let zeroes_completeness_func = |_torrent: *mut tr_torrent, c: tr_completeness, _was_running: bool, vc: *mut c_void| {
 //|         *static_cast<tr_completeness*>(vc) = c;
-            // [upstream-bug: UB-move_test-202] fixed: vc is an Arc<AtomicI32> clone, kept alive by ManuallyDrop (a late callback never dangles)
-            // SAFETY: vc is Arc::into_raw of a clone of completeness, registered below and unregistered before the test body returns.
+            // [upstream-bug: UB-move_test-202] fixed: vc is an Arc<AtomicI32> clone, kept alive by ManuallyDrop; the clone is reclaimed only on the session thread, after the callback is unregistered there, so no callback can still hold it
+            // SAFETY: vc is Arc::into_raw of a clone of completeness, registered below and reclaimed (after unregistering) in a session-thread round trip before the test body returns.
             let s = std::mem::ManuallyDrop::new(unsafe { Arc::from_raw(vc as *const AtomicI32) });
             s.store(c.0 as i32, Ordering::SeqCst);
 //|     };
         };
 //|     tr_sessionSetCompletenessCallback(session_, zeroes_completeness_func, &completeness);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    unsafe { tr_sessionSetCompletenessCallback(&mut *this.base.session_, Some(zeroes_completeness_func), Arc::into_raw(Arc::clone(&completeness)) as *mut c_void) };
+    let completeness_raw: *const AtomicI32 = Arc::into_raw(Arc::clone(&completeness));
+    unsafe { tr_sessionSetCompletenessCallback(&mut *this.base.session_, Some(zeroes_completeness_func), completeness_raw as *mut c_void) };
 //|
 //|     struct TestIncompleteDirData
 //|     {
@@ -218,14 +219,14 @@ struct TestIncompleteDirData {
 //|     {
     {
 //|         auto data = TestIncompleteDirData{};
-        // [upstream-bug: UB-move_test-201] fixed: data is leaked (never freed) and done is an Arc<AtomicBool>, so a late session-thread write after a timed-out wait never dangles
-        let data: &'static mut TestIncompleteDirData = Box::leak(Box::new(TestIncompleteDirData { session: std::ptr::null_mut(), tor: std::ptr::null_mut(), block: 0, pieceIndex: 0, buf: None, done: Arc::new(AtomicBool::new(false)) }));
+        // [upstream-bug: UB-move_test-201] fixed: data is handed out as a raw pointer and freed only after every wait below returned true (on a failed wait the body returns early and data stays unfreed, so a late session-thread write never dangles); done is an Arc<AtomicBool>
+        let mut data: Box<TestIncompleteDirData> = Box::new(TestIncompleteDirData { session: std::ptr::null_mut(), tor: std::ptr::null_mut(), block: 0, pieceIndex: 0, buf: None, done: Arc::new(AtomicBool::new(false)) });
 //|         data.session = session_;
         data.session = this.base.session_;
 //|         data.tor = tor;
         data.tor = tor;
-        let data_p: *mut TestIncompleteDirData = data;
         let done_flag = Arc::clone(&data.done);
+        let data_p: *mut TestIncompleteDirData = Box::into_raw(data);
 //|
 //|         auto const [begin, end] = tor->block_span_for_piece(data.pieceIndex);
         // SAFETY: tor is the live torrent returned by zeroTorrentInit above; data_p is the live local data.
@@ -262,6 +263,8 @@ struct TestIncompleteDirData {
             ASSERT_TRUE!(waitFor__2(&mut test, IncompleteDirTest::MaxWaitMsec));
 //|         }
             block_index = block_index.wrapping_add(1); } }
+        // SAFETY: data_p came from Box::into_raw above and is freed once, here; every wait returned true, so each callback had stored done as its last access to data and no session-thread closure still uses it.
+        drop(unsafe { Box::from_raw(data_p) });
 //|     }
     }
 //|
@@ -285,8 +288,21 @@ struct TestIncompleteDirData {
     let completeness_now = completeness.load(Ordering::SeqCst);
     EXPECT_EQ!(TR_SEED.0 as i32, completeness_now);
     // unregister so no callback can run after this body returns
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    unsafe { tr_sessionSetCompletenessCallback(&mut *this.base.session_, None, std::ptr::null_mut()) };
+    // The unregister and the reclaim of the callback's Arc run on the session thread, which is the only thread that runs the callback; the test thread waits for the round trip, so no callback can still hold the pointer afterwards (UB-move_test-202).
+    {
+        let session_s = crate::session::SessionPtr::new(this.base.session_);
+        let raw_s = crate::session::SessionPtr::new(completeness_raw as *mut AtomicI32);
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        // SAFETY: session_ is live for the whole test; the closure runs on the session thread, unregisters the callback there (no callback can run after that), and reclaims the one Arc::into_raw made above exactly once.
+        unsafe {
+            tr_session::run_in_session_thread(this.base.session_, move || {
+                tr_sessionSetCompletenessCallback(&mut *session_s.get(), None, std::ptr::null_mut());
+                drop(Arc::from_raw(raw_s.get() as *const AtomicI32));
+                let _ = tx.send(());
+            }, ())
+        };
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(30)).is_ok(), "completeness callback unregister round trip timed out");
+    }
 //|
 //|     auto const n = tr_torrentFileCount(tor);
     let n = tr_torrentFileCount(torr(tor));
@@ -358,8 +374,9 @@ TEST_F!(MoveTest, setLocation, |this| {
 //|
 //|     // now move it
 //|     auto state = -1;
-    // leaked on purpose: a late write from the session thread after a timed-out wait must not hit freed memory
-    let state_p: &'static std::sync::atomic::AtomicI32 = Box::leak(Box::new(std::sync::atomic::AtomicI32::new(-1)));
+    // a function-local static, not freed: a late write from the session thread after a timed-out wait must not hit freed memory, and no heap object is left
+    static STATE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+    let state_p: &'static std::sync::atomic::AtomicI32 = &STATE;
 //|     tr_torrentSetLocation(tor, target_dir, true, &state);
     // SAFETY: tor is the fixture's live torrent; no reference to it is live across the call
     unsafe { tr_torrentSetLocation(tor, Some(std::ffi::CString::new(target_dir.sv()).unwrap().as_c_str()), true, Some(state_p)) };

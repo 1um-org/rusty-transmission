@@ -893,7 +893,8 @@ TEST_F!(ResumeTest, oversizedBlocksBlobNeedsVerify, |this| {
     let file_sizes: Vec<u64> = vec![PieceSize as u64];
     let _mtimes: Vec<i64> = this.createFiles(&file_sizes);
     // 2 blocks need 1 byte; send 2 bytes of 0xFF
-    let blob: &'static [u8] = Box::leak(vec![0xFFu8; 2].into_boxed_slice());
+    const BLOB: [u8; 2] = [0xFF; 2];
+    let blob: &'static [u8] = &BLOB;
     let mut progress = tr_variant__Map::new__2(1);
     progress.try_emplace(TR_KEY_bitfield, tr_variant::unmanaged_string(blob));
     let mut map = savedFilenames(&canonicalSubpaths(file_sizes.len()));

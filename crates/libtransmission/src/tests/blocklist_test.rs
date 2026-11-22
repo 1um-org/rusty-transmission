@@ -62,8 +62,7 @@ impl BlocklistTest {
 //|         auto const addr = tr_address::from_string(address_str);
         let addr = tr_address::from_string(address_str);
 //|         return !addr || session_->blocklist().contains(*addr);
-        // SAFETY: session_ is the live session created in SetUp(); blocklist() is used through a place and not held past this expression
-        return addr.is_none() || unsafe { (*self.base.session_).blocklist().contains(addr.as_ref().unwrap()) };
+        return addr.is_none() || self.base.session().blocklist().contains(addr.as_ref().unwrap());
 //|     }
     }
 //| };
@@ -84,35 +83,29 @@ impl Fixture for BlocklistTest {
 //| {
 TEST_F!(BlocklistTest, parsing, |this| {
 //|     EXPECT_EQ(0U, tr_blocklistGetRuleCount(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_EQ!(0, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));
+    EXPECT_EQ!(0, tr_blocklistGetRuleCount(this.base.session()));
 //|
 //|     // init the blocklist
 //|     auto const path = tr_pathbuf{ session_->configDir(), "/blocklists/level1"sv };
-    // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
-    let path = tr_pathbuf::from_parts(&[unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")]);
+    let path = tr_pathbuf::from_parts(&[this.base.session().configDir(), sv!("/blocklists/level1")]);
 //|     createFileWithContents(path, Contents1);
     SandboxedTest::createFileWithContents__3(path.sv(), BlocklistTest::Contents1.as_ptr() as *const c_void);
 //|     tr_sessionReloadBlocklists(session_);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_TRUE(tr_blocklistExists(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_TRUE!(unsafe { tr_blocklistExists(&*this.base.session_) });
+    EXPECT_TRUE!(tr_blocklistExists(this.base.session()));
 //|     EXPECT_EQ(size_t{ 6 }, tr_blocklistGetRuleCount(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_EQ!(6, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));
+    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session()));
 //|
 //|     // enable the blocklist
 //|     EXPECT_FALSE(tr_blocklistIsEnabled(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_FALSE!(unsafe { tr_blocklistIsEnabled(&*this.base.session_) });
+    EXPECT_FALSE!(tr_blocklistIsEnabled(this.base.session()));
 //|     tr_blocklistSetEnabled(session_, true);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_blocklistSetEnabled(this.base.session_, true) };
 //|     EXPECT_TRUE(tr_blocklistIsEnabled(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_TRUE!(unsafe { tr_blocklistIsEnabled(&*this.base.session_) });
+    EXPECT_TRUE!(tr_blocklistIsEnabled(this.base.session()));
 //|
 //|     // test blocked addresses
 //|     EXPECT_FALSE(addressIsBlocked("0.0.0.1"));
@@ -170,13 +163,11 @@ TEST_F!(BlocklistTest, parsing, |this| {
 TEST_F!(BlocklistTest, updating, |this| {
 //|     // init the session
 //|     auto const path = tr_pathbuf{ session_->configDir(), "/blocklists/level1"sv };
-    // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
-    let path = tr_pathbuf::from_parts(&[unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")]);
+    let path = tr_pathbuf::from_parts(&[this.base.session().configDir(), sv!("/blocklists/level1")]);
 //|
 //|     // no blocklist to start with...
 //|     EXPECT_EQ(0U, tr_blocklistGetRuleCount(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_EQ!(0, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));
+    EXPECT_EQ!(0, tr_blocklistGetRuleCount(this.base.session()));
 //|
 //|     // test that updated source files will get loaded
 //|     createFileWithContents(path, Contents1);
@@ -185,8 +176,7 @@ TEST_F!(BlocklistTest, updating, |this| {
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_EQ!(6, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));
+    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session()));
 //|
 //|     // test that updated source files will get loaded
 //|     createFileWithContents(path, Contents2);
@@ -195,8 +185,7 @@ TEST_F!(BlocklistTest, updating, |this| {
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_EQ(7U, tr_blocklistGetRuleCount(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_EQ!(7, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));
+    EXPECT_EQ!(7, tr_blocklistGetRuleCount(this.base.session()));
 //|
 //|     // test that updated source files will get loaded
 //|     createFileWithContents(path, Contents1);
@@ -205,8 +194,7 @@ TEST_F!(BlocklistTest, updating, |this| {
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_EQ!(6, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));
+    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session()));
 //|
 //|     // ensure that new files, if bad, get skipped
 //|     createFileWithContents(path, "# nothing useful\n");
@@ -215,8 +203,7 @@ TEST_F!(BlocklistTest, updating, |this| {
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_sessionReloadBlocklists(this.base.session_) };
 //|     EXPECT_EQ(6U, tr_blocklistGetRuleCount(session_));
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_EQ!(6, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));
+    EXPECT_EQ!(6, tr_blocklistGetRuleCount(this.base.session()));
 //|
 //|     // cleanup
 //| }
@@ -229,13 +216,11 @@ TEST_F!(BlocklistTest, updating, |this| {
 // is a valid single-address range; before the fix parseCidrLine() asserted pflen < 32 and panicked the importer.
 // A prefix above 32 is not a valid CIDR mask and the line is ignored.
 TEST_F!(BlocklistTest, p6CidrPrefix32IsASingleAddress, |this| {
-    // SAFETY: session_ is the live session created in SetUp(); configDir() returns a reference into it that is used only in this statement
-    let path = tr_pathbuf::from_parts(&[unsafe { (*this.base.session_).configDir() }, sv!("/blocklists/level1")]);
+    let path = tr_pathbuf::from_parts(&[this.base.session().configDir(), sv!("/blocklists/level1")]);
     SandboxedTest::createFileWithContents__3(path.sv(), c"1.2.3.4/32\n5.6.7.8/33\n".as_ptr() as *const c_void);
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_sessionReloadBlocklists(this.base.session_) };
-    // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
-    EXPECT_EQ!(1, tr_blocklistGetRuleCount(unsafe { &*this.base.session_ }));
+    EXPECT_EQ!(1, tr_blocklistGetRuleCount(this.base.session()));
     // SAFETY: the session and other pointer arguments are live for the call (BUG-55a, SESSION-B2)
     unsafe { tr_blocklistSetEnabled(this.base.session_, true) };
     EXPECT_TRUE!(this.addressIsBlocked(b"1.2.3.4"));

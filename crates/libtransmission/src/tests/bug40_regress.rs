@@ -169,17 +169,19 @@ fn uns06_unrun_announce_state_is_leaked_and_run_state_dropped_once() {
 fn uns06_leak_unrun_never_drops_unrun_state() {
     use crate::web::LeakUnrun;
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
-    struct Guard(Arc<AtomicUsize>);
+    // A function-local static: the forgotten (never dropped) state holds no heap object, so nothing is left for LeakSanitizer.
+    static DROPS: AtomicUsize = AtomicUsize::new(0);
+    struct Guard(&'static AtomicUsize);
     impl Drop for Guard {
         fn drop(&mut self) {
             self.0.fetch_add(1, SeqCst);
         }
     }
-    let drops = Arc::new(AtomicUsize::new(0));
-    let unrun = LeakUnrun::new(Guard(drops.clone()));
+    let drops: &'static AtomicUsize = &DROPS;
+    let unrun = LeakUnrun::new(Guard(drops));
     std::thread::spawn(move || drop(unrun)).join().unwrap();
     assert_eq!(drops.load(SeqCst), 0);
-    let mut run = LeakUnrun::new(Guard(drops.clone()));
+    let mut run = LeakUnrun::new(Guard(drops));
     drop(run.take());
     drop(run);
     assert_eq!(drops.load(SeqCst), 1);
