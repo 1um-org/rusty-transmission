@@ -1,7 +1,7 @@
 # RW-19b S9 note (A98, coder 98-10 opus): webseed root cell, form W2
 
 Base: 91609e5c (worktree head 3630c62f, which adds the design docs). Design: `RW-19b-S9-design.md` r1 plus its "r2 (review applied)" section.
-Rulings: D-10402.
+Rulings: D-19045, D-19050 (the earlier citation of D-10402 is replaced, F8).
 
 ## Commits (branch A98-S9)
 | commit | content |
@@ -35,7 +35,7 @@ None in tests that existed before this unit. The only edit to a committed test l
 `ws_snapshot` (commit 541ce27e). b49c3b13 lets rustfmt wrap the line `(tor.has_all(), ...is_downloading)` over 4
 lines. The wrap is formatting only, with the same expression. No test was removed or weakened.
 
-## Mutations (each one killed; logs in `ci-logs/A98-S9-mutations.log`, run in the Linux dev container, every mutation reverted with cmp/diff checked)
+## Mutations (each one killed; logs in `ci-logs/A98-S9-mutations.log`, run in the Linux dev container; each reverted; the S9 section shows each diff and the revert check, while the base section (M9a, M9c, M9d) has labels and results only, because `git` was not available in the container; its diffs were regenerated on the host at the end of the log, F4)
 | mutation | where | golden | evidence (assert left vs expected right) |
 |---|---|---|---|
 | M9a (base) | `on_idle`: `with_peer(request_spans)` -> `None::<Steps>` | G9a | `(false, false, true)` vs `(true, true, true)`, rc 101 |
@@ -111,11 +111,15 @@ count-unsafe rc 0 (every unsafe has its SAFETY line).
 
   "The swarm's `unique_ptr<tr_webseed>` is a Box of a `RootCell` handle. The object lives in its own `Rc<UnsafeCell>`
   allocation, whose address `Core` keeps (RW-19b S9, UNS-06b (d)). The peer address in the webseed's events is the
-  object's address, while the swarm's `&**webseed` is the handle's. Nothing compares the two: the address comparisons
-  in peer_mgr.rs involve BitTorrent peers only. `tr_webseed::new` takes `&tr_torrent`, and `tr_webseed_impl::new`
+  object's address, while the swarm's `&**webseed` is the handle's. Nothing compares the two: the only comparison that
+  sees the webseed's address is the cancel walk in peer_mgr.rs (`maybe_send_cancel_request`, `addr_eq` with `muted`),
+  which compares it with BitTorrent peers and never matched before either. `tr_webseed__virtual` is implemented on the
+  handle, and a new `tr_peer__virtual` impl on the handle forwards the eight required methods to the object
+  (statement-scoped). `tr_webseed::new` takes `&tr_torrent`, and `tr_webseed_impl::new`
   returns the value (the upstream ctor). `make_unique` is `create` + `make_handle`."
-- **DEVIATIONS, CORRECTION for webseed.013.** "`Drop` is unchanged and still at `impl Drop for tr_webseed_impl`. `Rc`
-  runs it when the swarm drops the handle, as the Box did."
+- **DEVIATIONS, CORRECTION for webseed.013.** "webseed.rs:608 (`impl Drop for tr_webseed_impl` :606; second tag :625).
+  `Drop` is unchanged. Since RW-19b S9, `Rc` runs it when the swarm drops the webseed's `RootCell` handle, as the Box
+  did."
 - **UPSTREAM_BUGS, UB-webseed-001.**
   - upstream: `libtransmission/webseed.cc:410`;
   - kind: race;
@@ -124,11 +128,28 @@ count-unsafe rc 0 (every unsafe has its SAFETY line).
   - why-bug: this is a data race on `dead`. It also leaves a check-then-lock window: `~tr_webseed_impl` can run `stop()`
     and free the webseed between :410 and :415, and :416 `webseed_->got_piece_data` then uses freed memory. A locking
     destructor (BUG-72) does not close the window, because the check is not repeated under the lock;
-  - translated-as: "not affected (liveness checked under the lock)";
-  - rust anchor: webseed.rs:641 `// [upstream-bug: UB-webseed-001]`;
+  - translated-as: "not affected: liveness is checked under the session lock, the lock `stop` and `Drop` clear `live`
+    under (test `ub_webseed_001_data_received_checks_liveness_under_the_session_lock`, F3). Differs from upstream only
+    in the race case.";
+  - rust: `crates/libtransmission/src/webseed.rs` (anchor: `// [upstream-bug: UB-webseed-001]`, in `on_data_received`);
+  - status: open;
   - see also BUG-72.
 - **PLAN RW-19b.** The D-9702 add closes. UNS-06b (d) closes for the webseed object, subject to P8.
 - **Residual.** A UNS-06b follow-up for T9.
+
+## Review fixes (RW-19b-code-review-S9.md, worker 98-15)
+| finding | status |
+|---|---|
+| F1 | `RootCell::get` / `get_mut` SAFETY texts replaced with the review's texts (webseed.rs). 0 unsafe change. |
+| F2 | `with_peer` SAFETY clause replaced (names `f`'s window and P8 for `on_block`'s cache write). 0 unsafe change. |
+| F3 | test `ub_webseed_001_data_received_checks_liveness_under_the_session_lock` added in `mod rw10_slab_tests` (0 unsafe). M9g (check before lock, the upstream order) kills it: `left: 0, right: i64::MAX`, diff and output in `ci-logs/A98-S9-mutations.log`, reverted with cmp. |
+| F4 | note text above changed as specified; the base diffs M9a/M9c/M9d were regenerated with host `git diff` at the end of the mutation log. |
+| F5 | webseed.014 row text replaced (above). |
+| F6 | webseed.013 CORRECTION text replaced (above). |
+| F7 | UB-webseed-001 entry has `rust:`, `status: open` and the extended translated-as (above). |
+| F8 | ruling citation changed to D-19045 / D-19050 (the paperwork worker writes the DECISIONS/DEVIATIONS/UPSTREAM_BUGS rows); the next Miri log should name the clean row, no change now. |
+
+No existing test line changed. The new test is session-free; it is also a Miri candidate.
 
 ## Process notes
 - **Build dir kept for the reviewer.** `target/wt/A98-S9/target` is 2.9 GB: `linux/` holds the test build and

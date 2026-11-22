@@ -263,7 +263,7 @@ impl Core {
         if p.is_null() {
             return None;
         }
-        // SAFETY: p is `as_ptr()` of the webseed's `RootCell` (stored in `make_handle`, cleared in `Drop` under the session lock), so its tag comes from the `Rc` allocation through `&UnsafeCell`, which no retag of the swarm's Box reaches (the Box covers the handle only); on the session thread (the inline test mediator would call it on the curl thread, and no webseed test uses one); no reference from `RootCell::get`/`get_mut` and none formed from the published address (GotBlock arm, `has_piece`) is live while a step runs: those are statement-scoped and none reaches `Core` (`request_blocks` queues its steps), and the closures return their `Steps` before anything is published or fetched.
+        // SAFETY: p is `as_ptr()` of the webseed's `RootCell` (stored in `make_handle`, cleared in `Drop` under the session lock), so its tag comes from the `Rc` allocation through `&UnsafeCell`, which no retag of the swarm's Box reaches (the Box covers the handle only); on the session thread (the inline test mediator would call it on the curl thread, and no webseed test uses one); no reference from `RootCell::get`/`get_mut` and none formed from the published address (GotBlock arm, `has_piece`) is live while `f` runs: those are statement-scoped and none reaches `Core` (`request_blocks` queues its steps); `f` returns its `Steps` before anything is published or fetched, and reaches nothing that touches this webseed or drops its swarm, except `on_block`'s cache write, which relies on P8 (RW-19b S9 note; open until S8 lands its step form or proof)
         Some(f(unsafe { &mut *p }))
     }
 
@@ -341,11 +341,11 @@ impl<T> RootCell<T> {
         self.0.get()
     }
     pub(crate) fn get(&self) -> &T {
-        // SAFETY: a `&mut T` of this cell exists only through `get_mut(&mut self)` (excluded by this `&self` borrow) or through the address `Core` keeps (`as_ptr`): `Core::with_peer`, the swarm's GotBlock arm reached from `Core::publish` (peer_mgr.rs blocks_sent_to_client/blame writes) and the `has_piece` read in `tr_peerMgrGetNextRequests_raw` (from `on_idle`); each is statement-scoped on the session thread and none overlaps a borrow from `get`/`get_mut`, which are statement-scoped in the trait forwards below; the curl thread's GotPieceData publish never dereferences the address
+        // SAFETY: references to the object come only from: `get`/`get_mut` (borrowck keeps them apart); the address `Core` keeps (`as_ptr`), turned into a `&mut` by `Core::with_peer` and by the swarm's GotBlock arm reached from `Core::publish` (peer_mgr.rs blocks_sent_to_client/blame writes), and into a `&` by the `has_piece` closure of `tr_peerMgrGetNextRequests_raw` (from `on_idle`), each statement-scoped on the session thread and none while a `get`/`get_mut` borrow is live; and `Drop`, which `Rc` runs only when the one handle is dropped, so no borrow from it is live. The forwards below hand `get`'s borrow to their callers (`base`, `has`), which use it within one expression (peer_mgr.rs add_strike, maybe_add_strike, the mediator's has_piece fold, count_active_webseeds, tr_peerMgrWebseed); the curl thread's GotPieceData publish never dereferences the address
         unsafe { &*self.0.get() }
     }
     pub(crate) fn get_mut(&mut self) -> &mut T {
-        // SAFETY: as `get`, with `&mut self`: no `get` borrow is live, and none of the address paths (`Core::with_peer`, the GotBlock arm via `Core::publish`, the `has_piece` read from `on_idle`, all statement-scoped on the session thread) overlaps it; the curl thread's GotPieceData publish never dereferences the address
+        // SAFETY: as `get`, with `&mut self`: no `get` borrow is live; the address paths (`Core::with_peer`, the GotBlock arm via `Core::publish`, the `has_piece` read from `on_idle`) are statement-scoped on the session thread and none runs while this borrow (handed to the caller by `base_mut`, used within one expression in peer_mgr.rs add_strike/maybe_add_strike) is live; the curl thread's GotPieceData publish never dereferences the address
         unsafe { &mut *self.0.get() }
     }
 }
@@ -882,6 +882,35 @@ mod rw10_slab_tests {
         core.shared.lock().unwrap().live.insert(stable.id);
         on_data_received(&core, stable, 1);
         assert_eq!(core.limiter(|l| l.paused_until_), 0);
+    }
+
+    /// UB-webseed-001: the curl thread checks the task's liveness only once it holds the session lock (upstream checks
+    /// `dead` first, webseed.cc:410, then locks, :415). A task stopped under the lock while the callback waits for it
+    /// must find nothing: no bandwidth booked, no limiter reset.
+    #[test]
+    fn ub_webseed_001_data_received_checks_liveness_under_the_session_lock() {
+        let core = test_core();
+        core.limiter(|l| l.task_started());
+        let key = TaskKey { slot: 0, id: 1 };
+        core.shared.lock().unwrap().live.insert(key.id);
+        core.limiter(|l| l.paused_until_ = i64::MAX);
+        let lock = RecursiveRawGuard::new(core.session_mutex.clone());
+        let (tx, rx) = std::sync::mpsc::channel::<()>();
+        let curl = {
+            let core = core.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(());
+                on_data_received(&core, key, 100);
+            })
+        };
+        rx.recv().unwrap();
+        // the curl thread now waits for the lock (port order) or is already past the check (upstream order)
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        core.shared.lock().unwrap().live.remove(&key.id);
+        drop(lock);
+        curl.join().unwrap();
+        assert_eq!(core.limiter(|l| l.paused_until_), i64::MAX, "a task stopped under the lock reset the limiter");
+        assert_eq!(core.bandwidth(|b| b.get_piece_speed(tr_time_msec(), TR_DOWN).base_quantity()), Some(0));
     }
 }
 
