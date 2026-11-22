@@ -2119,17 +2119,17 @@ impl tr_session {
 //|
 //|     using queue_start_callback_t = void (*)(tr_session*, tr_torrent*, void* user_data);
 pub type tr_session__queue_start_callback_t = Option<fn(*mut tr_session, *mut tr_torrent, *mut c_void)>;
-// [deviation: RS-05 G4] the callback slots hold a closure (fn + user_data captured by the C-style setters)
-pub type SessionTorrentCallback = std::rc::Rc<dyn Fn(*mut tr_session, *mut tr_torrent)>;
-pub type SessionCompletenessCallback = std::rc::Rc<dyn Fn(*mut tr_torrent, tr_completeness, bool)>;
-pub type SessionAltSpeedCallback = std::rc::Rc<dyn Fn(*mut tr_session, bool, bool)>;
+// [DEV session.556] each callback slot holds its (fn, user_data) pair in one Copy field, read once at the invoke site
+pub type SessionTorrentCallback = (fn(*mut tr_session, *mut tr_torrent, *mut c_void), *mut c_void);
+pub type SessionCompletenessCallback = (fn(*mut tr_torrent, tr_completeness, bool, *mut c_void), *mut c_void);
+pub type SessionAltSpeedCallback = (fn(*mut tr_session, bool, bool, *mut c_void), *mut c_void);
 //|
 //|     constexpr void setQueueStartCallback(queue_start_callback_t cb, void* user_data)
 //|     {
 impl tr_session {
     pub fn setQueueStartCallback(&mut self, cb: tr_session__queue_start_callback_t, user_data: *mut c_void) {
 //|         queue_start_callback_ = cb;
-        self.queue_start_callback_ = cb.map(|f| std::rc::Rc::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
+        self.queue_start_callback_ = cb.map(|f| (f, user_data));
 //|         queue_start_user_data_ = user_data;
 //|     }
     }
@@ -2140,7 +2140,7 @@ impl tr_session {
 impl tr_session {
     pub fn setIdleLimitHitCallback(&mut self, cb: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
 //|         idle_limit_hit_callback_ = cb;
-        self.idle_limit_hit_callback_ = cb.map(|f| std::rc::Rc::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
+        self.idle_limit_hit_callback_ = cb.map(|f| (f, user_data));
 //|         idle_limit_hit_user_data_ = user_data;
 //|     }
     }
@@ -2154,10 +2154,10 @@ impl tr_session {
     pub unsafe fn onIdleLimitHit(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (idle_limit_hit_callback_ != nullptr)
 //|         {
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the Rc is cloned out, so no borrow of the field is held during the call
-        if let Some(cb) = unsafe { (*this).idle_limit_hit_callback_.clone() } {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the slot is copied out in one read, so no borrow of the field is held during the call
+        if let Some((cb, ud)) = unsafe { (*this).idle_limit_hit_callback_ } {
 //|             idle_limit_hit_callback_(this, tor, idle_limit_hit_user_data_);
-        cb(this, tor);
+        cb(this, tor, ud);
 //|         }
         }
 //|     }
@@ -2169,7 +2169,7 @@ impl tr_session {
 impl tr_session {
     pub fn setRatioLimitHitCallback(&mut self, cb: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
 //|         ratio_limit_hit_cb_ = cb;
-        self.ratio_limit_hit_cb_ = cb.map(|f| std::rc::Rc::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
+        self.ratio_limit_hit_cb_ = cb.map(|f| (f, user_data));
 //|         ratio_limit_hit_user_data_ = user_data;
 //|     }
     }
@@ -2183,10 +2183,10 @@ impl tr_session {
     pub unsafe fn onRatioLimitHit(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (ratio_limit_hit_cb_ != nullptr)
 //|         {
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the Rc is cloned out, so no borrow of the field is held during the call
-        if let Some(cb) = unsafe { (*this).ratio_limit_hit_cb_.clone() } {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the slot is copied out in one read, so no borrow of the field is held during the call
+        if let Some((cb, ud)) = unsafe { (*this).ratio_limit_hit_cb_ } {
 //|             ratio_limit_hit_cb_(this, tor, ratio_limit_hit_user_data_);
-        cb(this, tor);
+        cb(this, tor, ud);
 //|         }
         }
 //|     }
@@ -2198,7 +2198,7 @@ impl tr_session {
 impl tr_session {
     pub fn setMetadataCallback(&mut self, cb: tr_session_metadata_func, user_data: *mut c_void) {
 //|         got_metadata_cb_ = cb;
-        self.got_metadata_cb_ = cb.map(|f| std::rc::Rc::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
+        self.got_metadata_cb_ = cb.map(|f| (f, user_data));
 //|         got_metadata_user_data_ = user_data;
 //|     }
     }
@@ -2212,10 +2212,10 @@ impl tr_session {
     pub unsafe fn onMetadataCompleted(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (got_metadata_cb_ != nullptr)
 //|         {
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the Rc is cloned out, so no borrow of the field is held during the call
-        if let Some(cb) = unsafe { (*this).got_metadata_cb_.clone() } {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the slot is copied out in one read, so no borrow of the field is held during the call
+        if let Some((cb, ud)) = unsafe { (*this).got_metadata_cb_ } {
 //|             got_metadata_cb_(this, tor, got_metadata_user_data_);
-        cb(this, tor);
+        cb(this, tor, ud);
 //|         }
         }
 //|     }
@@ -2227,7 +2227,7 @@ impl tr_session {
 impl tr_session {
     pub fn setTorrentCompletenessCallback(&mut self, cb: tr_torrent_completeness_func, user_data: *mut c_void) {
 //|         completeness_func_ = cb;
-        self.completeness_func_ = cb.map(|f| std::rc::Rc::new(move |t, c, w| f(t, c, w, user_data)) as SessionCompletenessCallback);
+        self.completeness_func_ = cb.map(|f| (f, user_data));
 //|         completeness_func_user_data_ = user_data;
 //|     }
     }
@@ -2241,10 +2241,10 @@ impl tr_session {
     pub unsafe fn onTorrentCompletenessChanged(this: *mut tr_session, tor: *mut tr_torrent, completeness: tr_completeness, was_running: bool) {
 //|         if (completeness_func_ != nullptr)
 //|         {
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the Rc is cloned out, so no borrow of the field is held during the call
-        if let Some(cb) = unsafe { (*this).completeness_func_.clone() } {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the slot is copied out in one read, so no borrow of the field is held during the call
+        if let Some((cb, ud)) = unsafe { (*this).completeness_func_ } {
 //|             completeness_func_(tor, completeness, was_running, completeness_func_user_data_);
-        cb(tor, completeness, was_running);
+        cb(tor, completeness, was_running, ud);
 //|         }
         }
 //|     }
@@ -3506,7 +3506,7 @@ mod bandwidth_group_helpers {
 //| auto constexpr BandwidthGroupsFilename = "bandwidth-groups.json"sv;
 pub const BandwidthGroupsFilename: &[u8] = b"bandwidth-groups.json";
 //|
-// [deviation: RS-05 G3] local helper for the two limit reads below: the limit is saved as a double (Speed::count), so a real is accepted too
+// [DEV session.557] local helper for the two limit reads below: the limit is saved as a double (Speed::count), so a real is accepted too
 fn read_limit(group_map: &tr_variant__Map, key: tr_quark) -> Option<i64> {
     group_map.value_if::<i64>(key).or_else(|| group_map.value_if::<f64>(key).map(|d| d as i64))
 }
@@ -4672,7 +4672,7 @@ mod queue_helpers {
 //|             tr_torrent::CompareQueuePosition);
             // [deviation: session.550] std::partial_sort becomes a full sort_unstable_by: the selected prefix is the same; the tie order is unspecified in both.
             // [gap: stl partial_sort]
-            // [deviation: RS-05 G3] queue positions can tie, so the full sort stays (select_nth would change the tie order); one Ordering from the two comparator calls: (b<a).cmp(a<b) is Less/Greater/Equal exactly as the old chain
+            // [DEV session.558] queue positions can tie, so the full sort stays (select_nth would change the tie order); one Ordering from the two comparator calls: (b<a).cmp(a<b) is Less/Greater/Equal exactly as the old chain
             candidates.sort_unstable_by(|a, b| {
                 tr_torrent::CompareQueuePosition.operator_call(*b, *a).cmp(&tr_torrent::CompareQueuePosition.operator_call(*a, *b))
             });
@@ -4816,9 +4816,9 @@ impl tr_session {
 //|             if (queue_start_callback_ != nullptr)
 //|             {
                 // SAFETY: as above
-                if let Some(cb) = unsafe { (*this).queue_start_callback_.clone() } {
+                if let Some((cb, ud)) = unsafe { (*this).queue_start_callback_ } {
 //|                 queue_start_callback_(this, tor, queue_start_user_data_);
-                    cb(this, tor);
+                    cb(this, tor, ud);
 //|             }
                 }
 //|         }
@@ -5874,9 +5874,9 @@ impl tr_session__AltSpeedMediator {
 //|                 reason == tr_session_alt_speeds::ChangeReason::User,
 //|                 session->alt_speed_active_changed_func_user_data_);
 //|         }
-                // re-entry: the Rc is cloned out of the slot and no borrow of the field is held during the call, so a setter or a nested event inside the callback behaves as with a fn pointer
-                if let Some(func) = (*session).alt_speed_active_changed_func_.clone() {
-                    func(session, is_active, reason == tr_session_alt_speeds__Mediator__ChangeReason::User);
+                // re-entry: the slot is copied out in one read and no borrow of the field is held during the call, so a setter or a nested event inside the callback behaves as with a fn pointer
+                if let Some((func, ud)) = (*session).alt_speed_active_changed_func_ {
+                    func(session, is_active, reason == tr_session_alt_speeds__Mediator__ChangeReason::User, ud);
                 }
             }
 //|     };
@@ -6137,7 +6137,7 @@ pub fn tr_sessionUsesAltSpeed(session: &tr_session) -> bool {
 //| // ---
 //|
 pub fn tr_sessionSetAltSpeedFunc(session: &mut tr_session, func: tr_altSpeedFunc, user_data: *mut c_void) {
-    session.alt_speed_active_changed_func_ = func.map(|f| std::rc::Rc::new(move |s, a, u| f(s, a, u, user_data)) as SessionAltSpeedCallback);
+    session.alt_speed_active_changed_func_ = func.map(|f| (f, user_data));
 }
 //| void tr_sessionSetPeerLimit(tr_session* session, uint16_t max_global_peers)
 //| {
@@ -7909,7 +7909,7 @@ fn makeDirLogged(dir: &[u8]) {
         tr_logAddWarn!(bformat!("Couldn't create '{}': {} ({})", shim::B(dir), shim::B(error.message()), error.code()));
     }
 }
-// The four make*Dir functions differ only by the sub-directory: join it as bytes, create it (logged), return it.
+// The three make*Dir functions differ only by the sub-directory: join it as bytes, create it (logged), return it.
 fn make_subdir(config_dir: &[u8], sub: &[u8]) -> Vec<u8> {
     let dir = [config_dir, b"/".as_slice(), sub].concat();
     makeDirLogged(&dir);
