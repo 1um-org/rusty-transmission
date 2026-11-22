@@ -1863,10 +1863,11 @@ impl tr_peerMsgsImpl {
 //|         if (callback_ != nullptr)
 //|         {
         // [deviation: peer_msgs.477] RW-15f item 6: the sink decides the handler (the swarm's, or the raw callback)
-        let (callback, callback_data): (tr_peer_callback_bt, *mut c_void) = match (*this).sink_ {
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        let (callback, callback_data): (tr_peer_callback_bt, *mut c_void) = unsafe { match (*this).sink_ {
             PeerSink::Swarm(swarm) => (Some(crate::peer_mgr::tr_swarm::peer_callback_bt), swarm.as_ptr().cast::<c_void>()),
             PeerSink::Raw(callback, callback_data) => (callback, callback_data),
-        };
+        } };
         if let Some(callback) = callback {
 //|             (*callback_)(this, peer_event, callback_data_);
             // [deviation: peer_msgs.421]
@@ -2370,32 +2371,45 @@ impl tr_peerMsgsImpl {
     unsafe fn run_steps(this: *mut Self, steps: Steps) {
         for step in steps {
             match step {
-                Step::Event(event) => Self::publish(this, &event),
+                // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                Step::Event(event) => unsafe { Self::publish(this, &event) },
                 Step::GotBitfield => {
                     // [deviation: peer_msgs.414]
-                    let have = std::ptr::addr_of_mut!((*this).have_);
-                    Self::publish(this, &tr_peer_event::GotBitfield(have));
+                    // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                    let have = unsafe { std::ptr::addr_of_mut!((*this).have_) };
+                    // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                    unsafe { Self::publish(this, &tr_peer_event::GotBitfield(have)); }
                 }
-                Step::ChokeTail => (*this).finish_choke(),
+                // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                Step::ChokeTail => unsafe { (*this).finish_choke() },
                 Step::LtepTail(tail) => {
                     if let Some(compact) = tail.ipv4 {
-                        let pex = (*this).ltep_pex(&compact, false);
-                        tr_peerMgrAddPex(&*(*this).tor_, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
+                        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                        let pex = unsafe { (*this).ltep_pex(&compact, false) };
+                        // SAFETY: `this` is live per the caller's contract of this `unsafe fn` (SAFETY note on the fn); tor_ is the torrent that owns this peer and outlives it.
+                        tr_peerMgrAddPex(unsafe { &*(*this).tor_ }, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
                     }
                     if let Some(compact) = tail.ipv6 {
-                        let pex = (*this).ltep_pex(&compact, true);
-                        tr_peerMgrAddPex(&*(*this).tor_, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
+                        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                        let pex = unsafe { (*this).ltep_pex(&compact, true) };
+                        // SAFETY: `this` is live per the caller's contract of this `unsafe fn` (SAFETY note on the fn); tor_ is the torrent that owns this peer and outlives it.
+                        tr_peerMgrAddPex(unsafe { &*(*this).tor_ }, TR_PEER_FROM_LTEP, std::slice::from_ref(&pex));
                     }
                     if let Some(reqq) = tail.reqq {
-                        (*this).peer_reqq_ = Some(reqq);
+                        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                        unsafe { (*this).peer_reqq_ = Some(reqq); }
                     }
                 }
-                Step::LtepReply => Self::reply_to_ltep_handshake(this),
+                // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                Step::LtepReply => unsafe { Self::reply_to_ltep_handshake(this) },
                 Step::AddPex(pex) => {
-                    tr_peerMgrAddPex(&*(*this).tor_, TR_PEER_FROM_PEX, &pex);
+                    // SAFETY: `this` is live per the caller's contract of this `unsafe fn` (SAFETY note on the fn); tor_ is the torrent that owns this peer and outlives it.
+                    tr_peerMgrAddPex(unsafe { &*(*this).tor_ }, TR_PEER_FROM_PEX, &pex);
                 }
-                Step::StartMetadata(size) => (*(*this).tor_).maybe_start_metadata_transfer(size),
-                Step::MetadataPiece { piece, data } => (*(*this).tor_).set_metadata_piece(piece, data.as_ptr().cast(), data.len()),
+                // SAFETY: `this` is live per the caller's contract of this `unsafe fn` (SAFETY note on the fn); tor_ is the torrent that owns this peer and outlives it.
+                Step::StartMetadata(size) => unsafe { (*(*this).tor_).maybe_start_metadata_transfer(size) },
+                // SAFETY: `this` is live per the caller's contract of this `unsafe fn` (SAFETY note on the fn); tor_ is the torrent that owns this peer and outlives it.
+                Step::MetadataPiece { piece, data } => unsafe { (*(*this).tor_).set_metadata_piece(piece, data.as_ptr().cast(), data.len()) },
             }
         }
     }
@@ -2639,13 +2653,17 @@ impl tr_peerMsgsImpl {
     // SAFETY: `this` is the live tr_peerMsgsImpl and the caller keeps it alive; it is raw because send_ut_pex walks the swarm
     // (this peer included) and no `&mut self` may be live then (D-088/D-089).
     unsafe fn reply_to_ltep_handshake(this: *mut Self) {
-        (*this).send_ltep_handshake();
-        if (*this).can_send_ut_pex() {
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        unsafe { (*this).send_ltep_handshake(); }
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        if unsafe { (*this).can_send_ut_pex() } {
             // UNS-09b: the timer holds a weak handle (no raw pointer outlives the peer); the call stays unsafe because
             // send_ut_pex is a raw receiver.
             // [deviation: peer_msgs.478] UNS-09b r2: the pex timer captures a weak_this clone and locks it per tick, not the raw peer pointer
-            let weak_this = (*this).weak_this.clone();
-            let session = &*(*this).base.base.session;
+            // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+            let weak_this = unsafe { (*this).weak_this.clone() };
+            // SAFETY: `this` is live per the caller's contract of this `unsafe fn`; the session outlives every peer it owns.
+            let session = unsafe { &*(*this).base.base.session };
             let timer = session
                 .timerMaker()
                 .create__2(Box::new(move || {
@@ -2655,9 +2673,13 @@ impl tr_peerMsgsImpl {
                         unsafe { Self::send_ut_pex(strong.get_unsized() as *mut tr_peerMsgsImpl) }
                     }
                 }));
-            (*this).pex_timer_ = timer;
+            // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+            unsafe {
+                (*this).pex_timer_ = timer;
             (*this).pex_timer_.as_mut().unwrap().start_repeating(Self::SendPexInterval.into());
-            Self::send_ut_pex(this);
+            }
+            // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+            unsafe { Self::send_ut_pex(this); }
         }
     }
 }
@@ -2747,15 +2769,18 @@ impl tr_peerMsgsImpl {
     // here before any `&mut self` exists; `send_ut_pex_with` then runs the C++ body on them (same order, same result).
     // SAFETY: `this` is the live tr_peerMsgsImpl and the caller keeps it alive; it stays raw while the swarm is walked (D-088/D-089).
     pub unsafe fn send_ut_pex(this: *mut Self) {
-        if !(*this).can_send_ut_pex() {
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        if !unsafe { (*this).can_send_ut_pex() } {
             return;
         }
-        let tor = (*this).tor_detached();
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        let tor = unsafe { (*this).tor_detached() };
         let mut new_pex: [Vec<tr_pex>; 2] = Default::default();
         for i in 0..NUM_TR_AF_INET_TYPES.0 {
             new_pex[i as usize] = tr_peerMgrGetPeers(tor, tr_address_type(i).0, TR_PEERS_CONNECTED, MaxPexPeerCount);
         }
-        (*this).send_ut_pex_with(new_pex);
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        unsafe { (*this).send_ut_pex_with(new_pex); }
     }
 
     // The body of send_ut_pex; `new_pex_all[i]` is what tr_peerMgrGetPeers returned for address type i.
@@ -3849,12 +3874,15 @@ impl tr_peerMsgsImpl {
     // live across a call that can re-enter this object (D-084 C1, D-088, D-089). `payload` is not a field of the object.
     pub unsafe fn process_peer_message(this: *mut Self, id: u8, payload: &mut MessageReader) -> ReadResult {
         let mut q = Steps::new();
-        let handled = (*this).handle_peer_message(id, payload, &mut q);
-        Self::run_steps(this, q);
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        let handled = unsafe { (*this).handle_peer_message(id, payload, &mut q) };
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        unsafe { Self::run_steps(this, q); }
         match handled {
             Handled::Done(result) => result,
             Handled::Block { buf, block, len } => {
-                let ok = Self::client_got_block(this, buf, block) == 0;
+                // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+                let ok = unsafe { Self::client_got_block(this, buf, block) } == 0;
                 (if ok { ReadState::Now } else { ReadState::Err }, len)
             }
         }
@@ -4190,17 +4218,22 @@ impl tr_peerMsgsImpl {
 //|         return EMSGSIZE;
 //|     }
         // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
-        let tor: *const tr_torrent = (*this).tor_;
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        let tor: *const tr_torrent = unsafe { (*this).tor_ };
         let n_bytes = block_data.as_ref().map_or(0, |d| d.len());
-        if n_bytes != (*tor).block_size(block) as usize {
-            let n_expected = (*tor).block_size(block);
-            logdbg!((*this), bformat!("wrong block size: expected {}, got {}", n_expected, n_bytes));
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+        if n_bytes != unsafe { (*tor).block_size(block) } as usize {
+            // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+            let n_expected = unsafe { (*tor).block_size(block) };
+            // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+            logdbg!(unsafe { &*this }, bformat!("wrong block size: expected {}, got {}", n_expected, n_bytes));
             return libc::EMSGSIZE;
         }
 
 //|
 //|     logtrace(this, fmt::format("got block {:d}", block));
-        logtrace!((*this), bformat!("got block {}", block));
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        logtrace!(unsafe { &*this }, bformat!("got block {}", block));
 
 //|
 //|     // NB: if writeBlock() fails the torrent may be paused.
@@ -4212,7 +4245,8 @@ impl tr_peerMsgsImpl {
 //|
         // SAFETY: the session outlives every peer it owns; only its pointer is read (no `&mut tr_session`, RW-19b S8a, item 26d).
         let session = unsafe { (*this).base.base.session };
-        let err = tr_session::cache_write_block(session, (*tor).id(), block, block_data);
+        // SAFETY: tor_ is the torrent that owns this peer and outlives it, as upstream assumes.
+        let err = tr_session::cache_write_block(session, unsafe { (*tor).id() }, block, block_data);
         if err != 0 {
             return err;
         }
@@ -4222,8 +4256,11 @@ impl tr_peerMsgsImpl {
 //|
 //|     return 0;
 //| }
-        (*this).base.base.active_requests.unset(block as usize);
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn); tor_ outlives this peer.
+        unsafe {
+            (*this).base.base.active_requests.unset(block as usize);
         Self::publish(this, &tr_peer_event::GotBlock((*tor).block_info(), block));
+        }
 
         0
     }
@@ -4439,17 +4476,24 @@ impl tr_peerMsgsImpl {
 //|     check_request_timeout(now_sec);
         // the SentCancel events are published here, before the next requests are picked, as before
         let mut q = Steps::new();
-        (*this).queue_check_request_timeout(now_sec, &mut q);
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        unsafe {
+            (*this).queue_check_request_timeout(now_sec, &mut q);
         Self::run_steps(this, q);
+        }
 //|     update_desired_request_count();
-        (*this).update_desired_request_count();
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        unsafe { (*this).update_desired_request_count(); }
 //|     maybe_send_block_requests();
         // [deviation: peer_msgs.460]
-        Self::maybe_send_block_requests(this);
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        unsafe { Self::maybe_send_block_requests(this); }
 //|     maybe_send_metadata_requests(now_sec);
-        (*this).maybe_send_metadata_requests(now_sec);
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        unsafe { (*this).maybe_send_metadata_requests(now_sec); }
 //|     fill_output_buffer(now_sec, now_msec);
-        (*this).fill_output_buffer(now_sec, now_msec);
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        unsafe { (*this).fill_output_buffer(now_sec, now_msec); }
 //| }
     }
 }
@@ -4504,9 +4548,11 @@ impl tr_peerMsgsImpl {
         }
 //|
 //|     auto const n_active = active_req_count(TR_CLIENT_TO_PEER);
-        let n_active = (*this).active_req_count(TR_CLIENT_TO_PEER);
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        let n_active = unsafe { (*this).active_req_count(TR_CLIENT_TO_PEER) };
 //|     if (n_active >= desired_request_count_)
-        if n_active >= (*this).desired_request_count_ {
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        if n_active >= unsafe { (*this).desired_request_count_ } {
 //|     {
 //|         return;
             return;
@@ -4514,12 +4560,15 @@ impl tr_peerMsgsImpl {
         }
 //|
 //|     TR_ASSERT(client_is_interested());
-        TR_ASSERT!((*this).base.client_is_interested());
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        TR_ASSERT!(unsafe { (*this).base.client_is_interested() });
 //|     TR_ASSERT(!client_is_choked());
-        TR_ASSERT!(!(*this).base.client_is_choked());
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        TR_ASSERT!(!unsafe { (*this).base.client_is_choked() });
 //|
 //|     auto const n_wanted = desired_request_count_ - n_active;
-        let n_wanted = (*this).desired_request_count_ - n_active;
+        // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+        let n_wanted = unsafe { (*this).desired_request_count_ } - n_active;
 //|     if (auto const requests = tr_peerMgrGetNextRequests(&tor_, this, n_wanted); !std::empty(requests))
         {
         // [deviation: peer_msgs.461]
@@ -4530,8 +4579,11 @@ impl tr_peerMsgsImpl {
 //|         request_blocks(std::data(requests), std::size(requests));
             // RW-13b: the Requests are written under a short `&mut` borrow, then the SentRequest events are published
             let mut q = Steps::new();
-            (*this).queue_request_blocks(&requests, &mut q);
+            // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
+            unsafe {
+                (*this).queue_request_blocks(&requests, &mut q);
             Self::run_steps(this, q);
+            }
 //|     }
         }
         }
