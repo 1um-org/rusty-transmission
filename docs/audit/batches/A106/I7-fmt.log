@@ -1,0 +1,4 @@
+19:39  up 82 days,  6:25, 3 users, load averages: 8.51 13.61 17.17
+patches applied (uncommitted): BUG-95 S4 RW-19d HK-46 locked-lines
+head: 73f44ed3d (after the bug112_regress mod line order fix)
+rc 0
