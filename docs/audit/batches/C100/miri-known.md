@@ -21,7 +21,7 @@ Script `scripts/c108-m3-item4.sh` (in the container, two tests at a time, MIRI_J
 | tests::makemeta_test::MakemetaTest_announceMultiTracker | does not finish as a pass: ffi `SHA1_Init` (not run under Miri; clean at base) | stops after about 46 min with the other one of its pair |
 | tests::makemeta_test::MakemetaTest_announceSingleTracker | ffi `SHA1_Init` (same) | same pair |
 | tests::makemeta_test::MakemetaTest_privateAndSourceHasDifferentInfoHash | ffi `SHA1_Init` (same) | about 41 min with its pair |
-| tests::makemeta_test::MakemetaTest_singleFile | see ci-logs/C108-M3-single/ and the handover (pair run: `other (rc=101)`, no Miri error in the file) | |
+| tests::makemeta_test::MakemetaTest_singleFile | ffi `SHA1_Init` (same). In the pair run it ended `other (rc=101)` with no Miri error in the file; alone (`scripts/c108-m3-single.sh`, ci-logs/C108-M3-single/, 40 min, host load 52 at start) it ends in the same `SHA1_Init` stop | about 40 min |
 
 Notes.
 - The two api_compat tests print three "memory leaked" lines each (C heap blocks allocated from shim::gtest::begin, shim/gtest.rs:640-643, the known HK-37 class); the test result line is ok and scripts/miri.sh classifies them clean.
