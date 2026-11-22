@@ -61,3 +61,203 @@ TEST_F!(SessionTest, cacheTrimErrorOnSessionThreadIsDeterministic, |this| {
     // SAFETY: tor is live; the session thread is idle again.
     assert_eq!(TR_STAT_LOCAL_ERROR, unsafe { &mut *tor }.error().error_type());
 });
+
+// ---- RW-19b S8 goldens (A98; docs/audit/batches/A98/RW-19b-S8-design.md sec. 5, review F4/F9) ----
+// Each scenario runs on the session thread (where a failed write's stop runs inline, as in production); the closures
+// hold raw pointers only, never assert or unwrap, and send a snapshot that the test thread asserts. The torrent's top
+// directory is replaced by a regular file, so every open fails (ENOTDIR, also as root).
+
+use crate::log::*;
+use crate::session::SessionPtr;
+
+type S8Ptrs = (SessionPtr, SessionPtr<tr_torrent>);
+
+/// What a scenario shows: return code, local error set, cached blocks, and this torrent's log lines ("open" = the
+/// failed open, "Pausing" = the stop, other lines with the torrent id written as "A").
+#[derive(Debug, PartialEq)]
+struct S8Snap {
+    rc: i32,
+    local: bool,
+    len: usize,
+    logs: Vec<String>,
+}
+
+fn s8_logs(expected: &[&str]) -> Vec<String> {
+    expected.iter().map(|s| s.to_string()).collect()
+}
+
+const S8_OWN: [&str; 5] = ["open", "Pausing", "open", "Failed to flush torrent A; its unwritten data is lost", "Discarding unflushed cached blocks of torrent A"];
+
+/// Runs `f` once on the session thread and returns its value (the test thread waits).
+fn s8_on<R: Send + 'static>(p: S8Ptrs, f: impl FnOnce(*mut tr_session, *mut tr_torrent) -> R + Send + 'static) -> R {
+    let (tx, rx) = std::sync::mpsc::channel();
+    // SAFETY: the session is live for the whole test; the test thread waits on rx, so the closure is the only user of the session and the torrent meanwhile
+    unsafe { tr_session::run_in_session_thread(p.0.get(), move || { let _ = tx.send(f(p.0.get(), p.1.get())); }, ()) };
+    rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap()
+}
+
+/// A complete zero torrent; `body` runs on the test thread with the log queue on at level info (restored after).
+fn s8_case<R>(this: &mut SessionTest, body: impl FnOnce(S8Ptrs) -> R) -> R {
+    let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::Complete);
+    assert!(!tor.is_null());
+    let p = (SessionPtr::new(this.session_), SessionPtr::new(tor));
+    let g = crate::shim::gtest::global_state_lock();
+    let saved = tr_logGetLevel();
+    tr_logSetLevel(TR_LOG_INFO);
+    tr_logSetQueueEnabled(true);
+    let r = body(p);
+    tr_logSetQueueEnabled(false);
+    let _ = tr_logGetQueue_vec();
+    tr_logSetLevel(saved);
+    drop(g);
+    r
+}
+
+/// Session thread: caches `blocks` of the torrent (zeroes, its own bytes) with the limit `limit_kb` if given, then,
+/// if `broken`, closes its fds and replaces its top directory by a regular file; clears the log queue. Returns the dir.
+fn s8_setup(s: *mut tr_session, tor: *mut tr_torrent, blocks: &[tr_block_index_t], limit_kb: Option<u64>, broken: bool) -> String {
+    let bs = tr_block_info::BlockSize as usize;
+    // SAFETY: the live session and torrent, on the session thread; each borrow ends with its statement
+    unsafe {
+        let id = (*tor).id();
+        if let Some(kb) = limit_kb {
+            let _ = (*s).cache.as_deref_mut().map(|c| c.set_limit(&(*s).torrents_, crate::values::Memory::new__2(kb, crate::values::MemoryUnits::KBytes)));
+        }
+        for &b in blocks {
+            let _ = (*s).cache.as_deref_mut().map(|c| c.write_block_in(&(*s).torrents_, id, b, Some(Box::new(vec![0u8; bs]))));
+        }
+        let dir = String::from_utf8_lossy((*tor).current_dir().sv()).into_owned();
+        if broken {
+            (*s).open_files_.close_torrent(id);
+            let top = std::path::Path::new(&dir).join("files-filled-with-zeroes");
+            let _ = std::fs::remove_dir_all(&top);
+            let _ = std::fs::write(&top, b"x");
+        }
+        let _ = tr_logGetQueue_vec();
+        dir
+    }
+}
+
+/// Session thread: a cache write of a zero block, through the entry that runs the error step.
+fn s8_write(s: *mut tr_session, id: tr_torrent_id_t, block: tr_block_index_t) -> i32 {
+    let bs = tr_block_info::BlockSize as usize;
+    // SAFETY: the live session, on the session thread; the Cache and registry borrows end with the statement
+    unsafe { (*s).cache.as_deref_mut().map_or(-1, |c| c.write_block_in(&(*s).torrents_, id, block, Some(Box::new(vec![0u8; bs])))) }
+}
+
+/// Session thread: the snapshot (drains the log queue).
+fn s8_snap(s: *mut tr_session, tor: *mut tr_torrent, dir: &str, rc: i32) -> S8Snap {
+    // SAFETY: the live session and torrent, on the session thread; each borrow ends with its statement
+    let (id, local, len) = unsafe {
+        let id = (*tor).id();
+        let local = (*tor).error().error_type() == TR_STAT_LOCAL_ERROR;
+        (id, local, (*s).cache.as_deref().map_or(usize::MAX, |c| c.len()))
+    };
+    let own = format!("torrent {id}");
+    let logs = tr_logGetQueue_vec()
+        .into_iter()
+        .filter_map(|m| {
+            let msg = String::from_utf8_lossy(&m.message).into_owned();
+            if msg.contains(dir) {
+                Some("open".to_string())
+            } else if msg == "Pausing torrent" {
+                Some("Pausing".to_string())
+            } else if msg.ends_with(&own) || msg.contains(&format!("{own};")) || msg.contains(&format!("{own} ")) {
+                Some(msg.replace(&own, "torrent A"))
+            } else {
+                None
+            }
+        })
+        .collect();
+    S8Snap { rc, local, len, logs }
+}
+
+/// Session thread: restores the torrent's top directory (the fixture's teardown removes the sandbox either way).
+fn s8_restore(dir: &str) {
+    let top = std::path::Path::new(dir).join("files-filled-with-zeroes");
+    let _ = std::fs::remove_file(&top);
+}
+
+// G27a: a trim that flushes the writer's own span fails: error step (local error, stop: nested close-flush fails,
+// "Failed to flush", discard), the errno goes to the writer.
+TEST_F!(SessionTest, cacheS8OwnTrimErrorStopsOwner, |this| {
+    let got = s8_case(this, |p| s8_on(p, |s, tor| {
+        let dir = s8_setup(s, tor, &[0, 1], Some(32), true);
+        // SAFETY: the live torrent, on the session thread
+        let id = unsafe { (*tor).id() };
+        let rc = s8_write(s, id, 2);
+        let snap = s8_snap(s, tor, &dir, rc);
+        s8_restore(&dir);
+        snap
+    }));
+    assert_eq!(got, S8Snap { rc: libc::ENOTDIR, local: true, len: 0, logs: s8_logs(&S8_OWN) });
+});
+
+// G27b: the write of another torrent (9999) trims A's span, which fails: A's error step first (as upstream), then the
+// cache.009 steps (log, discard, the trim goes on); the writer gets 0.
+TEST_F!(SessionTest, cacheS8OtherTorrentTrimErrorOrder, |this| {
+    let got = s8_case(this, |p| s8_on(p, |s, tor| {
+        let dir = s8_setup(s, tor, &[0, 1], Some(32), true);
+        let rc = s8_write(s, 9999, 0);
+        let snap = s8_snap(s, tor, &dir, rc);
+        // hygiene (review F9): the orphan's block goes now, not at session close
+        // SAFETY: the live session, on the session thread; the Cache borrow ends with the statement
+        unsafe { if let Some(c) = (*s).cache.as_deref_mut() { c.discard_torrent(9999) } };
+        s8_restore(&dir);
+        snap
+    }));
+    let mut logs = S8_OWN.to_vec();
+    logs.extend(["Cache write error 20 for torrent A", "Discarding unflushed cached blocks of torrent A"]);
+    assert_eq!(got, S8Snap { rc: 0, local: true, len: 1, logs: s8_logs(&logs) });
+});
+
+// G28: tr_ioWrite on the session thread: a failed write sets the local error and stops the torrent inline.
+TEST_F!(SessionTest, cacheS8IoWriteErrorStopsInline, |this| {
+    let got = s8_case(this, |p| s8_on(p, |s, tor| {
+        let dir = s8_setup(s, tor, &[], None, true);
+        let bs = tr_block_info::BlockSize as usize;
+        // SAFETY: the live torrent, on the session thread; nothing else references it during the call
+        let rc = unsafe {
+            let loc = (*tor).block_loc(0);
+            tr_ioWrite(&mut *tor, &loc, &vec![0u8; bs])
+        };
+        let snap = s8_snap(s, tor, &dir, rc);
+        s8_restore(&dir);
+        snap
+    }));
+    assert_eq!(got, S8Snap { rc: libc::ENOTDIR, local: true, len: 0, logs: s8_logs(&["open", "Pausing"]) });
+});
+
+// GCL: lowering the cache limit (RPC cache-size-mb) trims; the failed flush runs the owner's error step.
+TEST_F!(SessionTest, cacheS8SetCacheLimitErrorStopsOwner, |this| {
+    let got = s8_case(this, |p| s8_on(p, |s, tor| {
+        let dir = s8_setup(s, tor, &[0, 1], None, true);
+        // SAFETY: the live session, on the session thread
+        let old = unsafe { crate::session::tr_sessionGetCacheLimit_MB(&*s) };
+        // SAFETY: the live session, on the session thread; no reference to it is live across the call
+        unsafe { crate::session::tr_sessionSetCacheLimit_MB(s, 0) };
+        let snap = s8_snap(s, tor, &dir, 0);
+        // hygiene (review F9): the old limit back
+        // SAFETY: as above
+        unsafe { crate::session::tr_sessionSetCacheLimit_MB(s, old) };
+        s8_restore(&dir);
+        snap
+    }));
+    assert_eq!(got, S8Snap { rc: 0, local: true, len: 0, logs: s8_logs(&S8_OWN) });
+});
+
+// G25v: a verify read of a piece never flushes: block 1 stays cached and nothing is written (S2-e closed by trace).
+TEST_F!(SessionTest, cacheS8VerifyReadNeverFlushes, |this| {
+    let got = s8_case(this, |p| s8_on(p, |s, tor| {
+        let _ = s8_setup(s, tor, &[1], None, false);
+        // SAFETY: the live session and torrent, on the session thread; each borrow ends with its statement
+        unsafe {
+            let w0 = (*s).cache.as_deref().map_or(usize::MAX, |c| c.stats().disk_writes);
+            let ok = tr_ioTestPiece(&*tor, 0);
+            let w1 = (*s).cache.as_deref().map_or(usize::MAX, |c| c.stats().disk_writes);
+            let len = (*s).cache.as_deref().map_or(usize::MAX, |c| c.len());
+            (ok, len, w1.wrapping_sub(w0))
+        }
+    }));
+    assert_eq!(got, (true, 1, 0), "verify ok, block 1 still cached, no disk write");
+});
