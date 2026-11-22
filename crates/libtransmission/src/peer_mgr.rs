@@ -1874,7 +1874,7 @@ macro_rules! tr_logAddTraceSwarm {
     };
 }
 //|
-// RS-02: `std::partial_sort` as a select of the `n` smallest plus a sort of that prefix (DEV peer_mgr.300/350/351/401/403): the
+// RS-02: `std::partial_sort` as a select of the `n` smallest plus a sort of that prefix (`[gap: stl partial_sort]`, D-097(e)): the
 // first `n` entries are the `n` smallest in order; the rest are in unspecified order, as in C++.
 fn partial_sort_by<T>(v: &mut [T], n: usize, mut cmp: impl FnMut(&T, &T) -> std::cmp::Ordering) {
     if n == 0 {
@@ -1887,7 +1887,6 @@ fn partial_sort_by<T>(v: &mut [T], n: usize, mut cmp: impl FnMut(&T, &T) -> std:
         v.sort_unstable_by(cmp);
     }
 }
-//|
 //| namespace
 //| {
 // [no-equivalent: anonymous namespace; items are private]
