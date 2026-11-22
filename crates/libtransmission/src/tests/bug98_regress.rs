@@ -103,7 +103,10 @@ fn r98a_flag_writes_from_the_owner_thread_while_the_loop_fires() {
         );
         // stop has taken effect when it returns: not running, and no fire afterwards
         t.stop();
-        assert!(!t.is_running_for_test(), "isRunning() after the final stop()");
+        assert!(
+            !t.is_running_for_test(),
+            "isRunning() after the final stop()"
+        );
         let at_stop = fires.load(SeqCst);
         std::thread::sleep(Duration::from_millis(50) * SLOW as u32);
         assert_eq!(fires.load(SeqCst), at_stop, "a fire after stop() returned");
@@ -274,9 +277,15 @@ fn s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_
             }));
         }
         let bridge = Bridge::for_base(base);
-        bridge.set_hold_at_for_test("drop", Some((t.id_for_test(), hold_tx, Arc::clone(&hold_gate))));
+        bridge.set_hold_at_for_test(
+            "drop",
+            Some((t.id_for_test(), hold_tx, Arc::clone(&hold_gate))),
+        );
         t.start_single_shot(milliseconds(0));
-        assert!(in_rx.recv_timeout(limit(5_000)).is_ok(), "the callback did not start");
+        assert!(
+            in_rx.recv_timeout(limit(5_000)).is_ok(),
+            "the callback did not start"
+        );
         let helper = {
             let (cb_gate, hold_gate) = (Arc::clone(&cb_gate), Arc::clone(&hold_gate));
             let (fires, seen) = (Arc::clone(&fires), Arc::clone(&seen_at_hold));
@@ -287,14 +296,25 @@ fn s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_
                 let reached = hold_rx.recv_timeout(limit(5_000)).is_ok();
                 // L has had its chance to run a restarted entry while M is between its disarm and the Box
                 std::thread::sleep(Duration::from_millis(150) * SLOW as u32);
-                seen.store(if reached { fires.load(SeqCst) } else { usize::MAX - 1 }, SeqCst);
+                seen.store(
+                    if reached {
+                        fires.load(SeqCst)
+                    } else {
+                        usize::MAX - 1
+                    },
+                    SeqCst,
+                );
                 open_gate(&hold_gate);
             })
         };
         drop(t);
         helper.join().unwrap();
         bridge.set_hold_at_for_test("drop", None);
-        assert_ne!(seen_at_hold.load(SeqCst), usize::MAX - 1, "the hold was not reached");
+        assert_ne!(
+            seen_at_hold.load(SeqCst),
+            usize::MAX - 1,
+            "the hold was not reached"
+        );
         assert_eq!(
             seen_at_hold.load(SeqCst),
             1,
@@ -321,7 +341,10 @@ fn s4_set_repeating_false_racing_a_fire_leaves_a_timer_that_stop_stops() {
             f.fetch_add(1, SeqCst);
         }));
         t.start_repeating(milliseconds(1));
-        assert!(wait_for(5_000, || fires.load(SeqCst) > 0), "the timer never fired");
+        assert!(
+            wait_for(5_000, || fires.load(SeqCst) > 0),
+            "the timer never fired"
+        );
         let bridge = Bridge::for_base(base);
         bridge.set_hold_at_for_test("apply", Some((t.id_for_test(), tx, Arc::clone(&gate))));
         let p = t.ptr_for_test();
@@ -329,7 +352,10 @@ fn s4_set_repeating_false_racing_a_fire_leaves_a_timer_that_stop_stops() {
             // SAFETY: the handle outlives the join below, and the timer's state is atomic.
             unsafe { (*(p as *const EvTimer)).set_repeating(false) };
         });
-        assert!(rx.recv_timeout(limit(5_000)).is_ok(), "the hold was not reached");
+        assert!(
+            rx.recv_timeout(limit(5_000)).is_ok(),
+            "the hold was not reached"
+        );
         let seen = fires.load(SeqCst);
         // a fire after the flag store: handleTimer sets is_running_ to the new is_repeating_ (false)
         let fired = wait_for(5_000, || fires.load(SeqCst) > seen);
@@ -340,7 +366,11 @@ fn s4_set_repeating_false_racing_a_fire_leaves_a_timer_that_stop_stops() {
         t.stop();
         let at_stop = fires.load(SeqCst);
         std::thread::sleep(Duration::from_millis(50) * SLOW as u32);
-        assert_eq!(fires.load(SeqCst), at_stop, "the timer fires on after stop() returned");
+        assert_eq!(
+            fires.load(SeqCst),
+            at_stop,
+            "the timer fires on after stop() returned"
+        );
         drop(t);
         drop(st);
     });
