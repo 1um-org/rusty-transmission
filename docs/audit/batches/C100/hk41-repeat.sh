@@ -8,6 +8,7 @@
 # "HK-41: wakes never coalesced" panic line to hk41-nocoalesce.txt; the summary ends with ok/FAILED/no-coalesce counts.
 # Part c (C108-H41c): hk41c_pair = ev_loop_wakes_at_most_one_per_poll_return and T8 together (parallel threads, --nocapture,
 # env unset); result lines to hk41c-lines.txt, the "T8:" and "wakes-per-poll:" lines to hk41c-values.txt.
+# Part d (C108-H41d): hk41d_alone = the rewritten coalesce test (held loop, exact bound 0 wakes) alone, --exact, 300 runs.
 # RW-31f hang loops, reduced stack form (D-10302 under D-19029 (4), D-19052 (c); design RW-31f sec. 5).
 # Runs INSIDE the Linux dev container. No ptrace, no SYS_PTRACE, no gdb. A run that exceeds its timeout is a hang:
 # per thread of the test process group the script saves /proc/<pid>/task/<tid>/{comm,status,wchan,syscall,stack}
@@ -50,6 +51,7 @@ SPECS=(
   "hk41b_set|libtransmission|l6_loopexit_from_another t6_timer_started t7_watch_added t8_repeating t9_queue_from_another|--lib|300|"
   "hk41b_all|libtransmission|rw31f|--lib|40|"
   "hk41c_pair|libtransmission|ev_loop_wakes_at_most_one_per_poll_return t8_repeating --nocapture|--lib|300|"
+  "hk41d_alone|libtransmission|tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations --exact|--lib|300|"
 )
 
 resolve_bin() { # crate selector -> path of the test executable of the NAMED target (cargo reuses the existing build)

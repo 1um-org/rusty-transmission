@@ -1558,9 +1558,16 @@ mod rw31f_s4b_lpd_tests {
     #[test]
     fn rw31f_s4b_lpd_watch_reads_a_bt_search_datagram() {
         // HK-43: tr_sessionInit writes the process-global log level and queue flag; hold the BUG-69 lock for the whole
-        // body (BUG-78 pattern) and restore the level at the end, so a log-state test never sees this init.
+        // body (BUG-78 pattern) and restore the level at the end, so a log-state test never sees this init. The restore is
+        // a scope guard (HK-43, 2026-11-22): it runs also on a panic, and before `_g` drops (declared after it).
         let _g = crate::shim::gtest::global_state_lock();
-        let saved = crate::log::tr_logGetLevel();
+        struct RestoreLevel(crate::log::tr_log_level);
+        impl Drop for RestoreLevel {
+            fn drop(&mut self) {
+                crate::log::tr_logSetLevel(self.0);
+            }
+        }
+        let _restore = RestoreLevel(crate::log::tr_logGetLevel());
         crate::utils::tr_lib_init();
         let dir = std::env::temp_dir().join(format!("rw31f-s4b-lpd-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1645,7 +1652,6 @@ mod rw31f_s4b_lpd_tests {
         // SAFETY: session came from tr_sessionInit above and is closed once, after the lpd object that uses it.
         unsafe { tr_sessionClose(session, 5) };
         let _ = std::fs::remove_dir_all(&dir);
-        crate::log::tr_logSetLevel(saved);
         assert!(is_valid_socket(sock), "the lpd object has no IPv4 multicast socket");
         assert!(delivered > 0, "no BT-SEARCH datagram reached this lpd object's socket");
         assert!(read, "the session loop never passed a queued BT-SEARCH to onCanRead ({} deliveries; FdWatch closure -> onCanRead)", delivered);

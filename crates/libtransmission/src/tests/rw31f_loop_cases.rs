@@ -616,8 +616,9 @@ fn l12_socket_wake_does_not_fire_a_timer_early() {
     watchdog("L12", deadline_ms(10_000), || {
         // HK-42 (2026-11-22, docs/audit/batches/C100/HK-42-note.md): under load the writer's 25 ms write can land after
         // the 50 ms deadline; the timer's loopexit then ends the run before the socket is readable (served by the next
-        // run). The fire gate is checked in every attempt; the ordering only in an attempt whose socket was served
-        // before the deadline. Up to 5 attempts, each on a fresh base; none conclusive is a failure.
+        // run). The fire gate is checked in every attempt; the ordering only in an attempt whose write completed before
+        // start + 49 ms (then the socket must have been served, and before the timer fired). Up to 5 attempts, each on
+        // a fresh base; none conclusive is a failure.
         let mut landed = Vec::new();
         for _attempt in 1..=5 {
             let base = new_base();
@@ -661,14 +662,17 @@ fn l12_socket_wake_does_not_fire_a_timer_early() {
                 f >= Duration::from_millis(49),
                 "the timer fired early, after {f:?} (socket served after {s:?})"
             );
-            landed.push(written_at.duration_since(start));
-            if let Some(s) = s.filter(|s| *s < Duration::from_millis(49)) {
+            let w = written_at.duration_since(start);
+            landed.push(w);
+            if w < Duration::from_millis(49) {
+                let s = s.expect("the socket was not served");
                 assert!(s < f, "socket served after {s:?}, timer fired after {f:?}");
                 return;
             }
         }
         panic!(
-            "HK-42: inconclusive: writer never landed before the deadline in 5 attempts (written after {landed:?})"
+            "HK-42: inconclusive: in each of 5 attempts the writer's write completed only at or after start + 49 ms \
+             (written after {landed:?})"
         );
     });
 }

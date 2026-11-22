@@ -2,8 +2,8 @@
 // thread (session_thread.rs: queue, run, the two loops of session_thread_func, Drop's loopexit / Deadline / second
 // loopexit / join) and the timer_ev bridge on its base (EvTimerMaker timers and FdWatch watches started from other
 // threads). Written and passing on the old driver first; the Rust loop must pass them unmodified. This file never
-// changes (no libevent name is used here). 2026-11-22: T6-T9 and T11 changed once by OWNER ruling HK-41 part b (test
-// tolerance, not loop behaviour), and T8 once more by HK-41 part c (2026-11-22: 40 ms busy callback, median of 39
+// changes (no libevent name is used here). 2026-11-22: T6-T9 changed once by OWNER ruling HK-41 part b (test
+// tolerance, not loop behaviour; T11 got only a comment there), and T8 once more by HK-41 part c (2026-11-22: 40 ms busy callback, median of 39
 // intervals as the discriminator, 40th fire only a cap of 4 s x k), see docs/audit/batches/C100/HK-41-note.md. Each case runs on its own thread under `watchdog`; deadlines are scaled by
 // TR_TEST_DEADLINE_SCALE (k). Mutation that kills each case: docs/audit/batches/C100/S0-goldens.md.
 use super::loop_cases::{deadline_ms, drain, k, pair, wait_until, watchdog};

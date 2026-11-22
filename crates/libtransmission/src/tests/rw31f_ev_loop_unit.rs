@@ -322,7 +322,14 @@ fn ev_loop_waker_coalescing_rule() {
     );
 }
 
-/// 100 cross-thread activations of a blocked loop all run; the wakes they cause coalesce (fewer than one per activation).
+/// 100 cross-thread activations made while the loop thread is held inside a callback all run afterwards, and cause no
+/// wake at all (the wakes coalesce into none).
+/// HK-41 part d (OWNER ruling, docs/audit/batches/C100/HK-41-note.md): exact bound 0. While the loop thread runs a
+/// callback it is past the post-poll section, which cleared `polling` (ev_loop.rs, post-poll section), and `polling` is
+/// set again only in the pre-poll section of its next blocking poll, which the held thread cannot reach. Both producers
+/// (`activate`, `push_activation`) wake only through `LoopSched::wake_needed`, which requires `polling`; so none of the
+/// 100 activations wakes. When the callback returns the queue is not empty, so the loop runs them without a blocking
+/// poll (a busy pass never sets `polling`). No other producer runs in this test: wakes stay at w0 until all 100 ran.
 #[test]
 fn ev_loop_waker_coalesces_cross_thread_activations() {
     watchdog("coalesce", deadline_ms(10_000), || {
@@ -341,44 +348,52 @@ fn ev_loop_waker_coalesces_cross_thread_activations() {
                 .unwrap()
             })
             .collect();
+        // the hold: the loop thread reports that it is inside this callback, then blocks until the burst is done (or
+        // until the test dropped `release_tx`, on a failed assertion)
+        let (entered_tx, entered_rx) = mpsc::channel::<()>();
+        let (release_tx, release_rx) = mpsc::channel::<()>();
+        let held = ActiveEvent::new(
+            &lp,
+            Box::new(move || {
+                let _ = entered_tx.send(());
+                let _ = release_rx.recv();
+            }),
+        )
+        .unwrap();
         let lp2 = lp.clone();
         // SAFETY: loop-thread contract: this looper is the one thread that runs lp; the test's closures may run there.
         let looper = std::thread::spawn(move || unsafe { lp2.run(EVLOOP_NO_EXIT_ON_EMPTY as i32) });
-        // HK-41 (OWNER ruling, docs/audit/batches/C100/HK-41-note.md): the promise is at most one wake per poll return
-        // (design sec. 2.3, ev_loop.rs:113), not fewer wakes than activations: a loaded host can let the loop finish a
-        // pass between any two producer activations, and then 100 wakes are correct. So up to 5 rounds; every round
-        // checks that each activation ran and that wakes are 1..=100; the test passes on the first round with fewer
-        // than 100 (coalescing seen) and fails if no round shows it.
-        let mut seen = Vec::new();
-        for round in 1..=5usize {
-            assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(
-                key.base()
-            )));
-            let w0 = test_hooks::wakes(key.base());
-            for e in &events {
-                e.activate();
-            }
-            assert!(
-                wait_until(deadline_ms(5_000), || ran.load(Ordering::SeqCst)
-                    == 100 * round),
-                "every activation ran (round {round})"
-            );
-            let wakes = test_hooks::wakes(key.base()) - w0;
-            assert!(
-                (1..=100).contains(&wakes),
-                "wakes: {wakes} for 100 activations (round {round})"
-            );
-            seen.push(wakes);
-            if wakes < 100 {
-                break;
-            }
-        }
+        assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(
+            key.base()
+        )));
+        held.activate();
+        entered_rx
+            .recv_timeout(deadline_ms(5_000))
+            .expect("the loop thread entered the holding callback");
         assert!(
-            seen.last().is_some_and(|&w| w < 100),
-            "HK-41: wakes never coalesced: {seen:?} for 100 activations in each of 5 rounds"
+            !test_hooks::polling(key.base()),
+            "the held loop thread is not polling"
+        );
+        let w0 = test_hooks::wakes(key.base());
+        for e in &events {
+            e.activate();
+        }
+        let burst = test_hooks::wakes(key.base()) - w0;
+        release_tx.send(()).expect("the holding callback waits");
+        assert!(
+            wait_until(deadline_ms(5_000), || ran.load(Ordering::SeqCst) == 100),
+            "every activation ran: {} of 100",
+            ran.load(Ordering::SeqCst)
+        );
+        let wakes = test_hooks::wakes(key.base()) - w0;
+        assert_eq!(
+            (burst, wakes),
+            (0, 0),
+            "HK-41: (wakes during the burst, wakes until all ran) for 100 activations of a loop held in a callback"
         );
         lp.loopexit();
         assert_eq!(looper.join().unwrap(), 0);
+        drop(held);
         drop(events);
     });
 }
@@ -961,8 +976,9 @@ fn ev_loop_socket_wake_does_not_fire_timer_early() {
     watchdog("fire-gate", deadline_ms(10_000), || {
         // HK-42 (2026-11-22, docs/audit/batches/C100/HK-42-note.md): under load the writer's 25 ms write can land after
         // the 50 ms deadline; the timer's loopexit then ends the dispatch before the socket is readable (served by the
-        // next dispatch). The fire gate is checked in every attempt; the ordering only in an attempt whose socket was
-        // read before the deadline. Up to 5 attempts, each on a fresh base; none conclusive is a failure.
+        // next dispatch). The fire gate is checked in every attempt; the ordering only in an attempt whose write
+        // completed before armed + 49 ms (then the socket must have been read, and before the timer ran). Up to 5
+        // attempts, each on a fresh base; none conclusive is a failure.
         let mut landed = Vec::new();
         for _attempt in 1..=5 {
             let (a, b) = UnixStream::pair().unwrap();
@@ -1012,13 +1028,15 @@ fn ev_loop_socket_wake_does_not_fire_timer_early() {
             event_free(evt);
             event_base_free(base);
             landed.push(written_at - armed);
-            if let Some(read) = read.filter(|r| *r < armed + Duration::from_millis(49)) {
+            if written_at < armed + Duration::from_millis(49) {
+                let read = read.expect("the socket callback ran");
                 assert!(read < fired, "the socket wake came first");
                 return;
             }
         }
         panic!(
-            "HK-42: inconclusive: writer never landed before the deadline in 5 attempts (written after {landed:?})"
+            "HK-42: inconclusive: in each of 5 attempts the writer's write completed only at or after armed + 49 ms \
+             (written after {landed:?})"
         );
     });
 }
