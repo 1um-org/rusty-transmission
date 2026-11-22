@@ -1070,8 +1070,8 @@ impl tr_peerIo {
         let get_socket__1: Box<dyn FnMut() -> tr_peer_socket + '_> = Box::new(|| -> tr_peer_socket {
 //|             if (auto sock = tr_net_open_peer_socket(session, socket_address, client_is_seed); is_valid_socket(sock))
 //|             {
-            // SAFETY: session is a live tr_session, as upstream; this one reference serves both calls.
-            let session = unsafe { &mut *session };
+            // SAFETY: session is a live tr_session, as upstream; this one shared reference serves both calls (both only read the session; RW-19d).
+            let session = unsafe { &*session };
             { let sock = tr_net_open_peer_socket(session, socket_address, client_is_seed); if is_valid_socket(sock) {
 //|                 return { session, socket_address, sock };
                 return tr_peer_socket::new__2(session, socket_address, sock);
@@ -1303,8 +1303,8 @@ impl tr_peerIo {
         self.close();
 //|
 //|     auto const s = tr_net_open_peer_socket(session_, socket_address(), client_is_seed());
-        // SAFETY: session_ is the live session; this one reference serves the open and the new socket below (nothing re-enters the session between them).
-        let session = unsafe { &mut *self.session_ };
+        // SAFETY: session_ is the live session; this one shared reference serves the open and the new socket below (both only read the session; RW-19d).
+        let session = unsafe { &*self.session_ };
         let s = tr_net_open_peer_socket(session, self.socket_address(), self.client_is_seed());
 //|     if (!is_valid_socket(s))
 //|     {

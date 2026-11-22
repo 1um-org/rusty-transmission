@@ -282,7 +282,10 @@ unsafe extern "C" fn utp_callback(args: *mut utp_callback_arguments) -> u64 {
 //|
 //| void restart_timer(tr_session* session)
 //| {
-fn restart_timer(session: &mut tr_session) {
+// [deviation: tr_utp.013] RW-19d: an `unsafe fn` over the raw session (upstream's `tr_session*`); allowsUTP is a shared temporary and the
+// timer is reached by a field place, so no whole-session `&mut` is formed while allowsUTP waits for the session lock
+// SAFETY: `session` is the live session and the caller is on the session thread (the uTP timer and tr_utp_init), as upstream.
+unsafe fn restart_timer(session: *mut tr_session) {
 //|     auto interval = std::chrono::milliseconds{};
     let mut interval: milliseconds = milliseconds(0);
 //|     auto const random_percent = tr_rand_int(1000U) / 1000.0;
@@ -290,7 +293,8 @@ fn restart_timer(session: &mut tr_session) {
 //|
 //|     if (session->allowsUTP())
 //|     {
-    if session.allowsUTP() {
+    // SAFETY: session is live (function note); a shared temporary for the read, which takes the session lock inside (session.605).
+    if unsafe { (*session).allowsUTP() } {
 //|         static auto constexpr MinInterval = UtpInterval * 0.5;
         // [gap: chrono duration<double>; the scaled intervals are held as f64 milliseconds]
         const MinInterval: f64 = UtpInterval.0 as f64 * 0.5;
@@ -323,7 +327,8 @@ fn restart_timer(session: &mut tr_session) {
     }
 //|
 //|     session->utp_timer->start_single_shot(interval);
-    session.utp_timer.as_mut().unwrap().start_single_shot(interval);
+    // SAFETY: session is live and the caller is on the session thread (function note); only the utp_timer field is borrowed.
+    unsafe { (*session).utp_timer.as_mut().unwrap().start_single_shot(interval) };
 //| }
 }
 //|
@@ -338,8 +343,8 @@ unsafe fn timer_callback(session: *mut tr_session) {
     // SAFETY: its utp_context is live until tr_utp_close.
     unsafe { utp_check_timeouts((*session).utp_context) };
 //|     restart_timer(session);
-    // SAFETY: session is the live session, per this fn's SAFETY contract above, and no other reference to it is held here.
-    restart_timer(unsafe { &mut *session });
+    // SAFETY: session is the live session, per this fn's SAFETY contract above, on the session thread; no `&mut tr_session` is formed (RW-19d).
+    unsafe { restart_timer(session) };
 //| }
 }
 //| } // namespace
@@ -408,8 +413,8 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
     // SAFETY: session is live, per this fn's SAFETY contract above.
     unsafe { (*session).utp_timer = timer };
 //|     restart_timer(session);
-    // SAFETY: session is live, per this fn's SAFETY contract above, and no other reference to it is held here.
-    restart_timer(unsafe { &mut *session });
+    // SAFETY: session is live, per this fn's SAFETY contract above, on the session thread; no `&mut tr_session` is formed (RW-19d).
+    unsafe { restart_timer(session) };
 //| }
 }
 //|

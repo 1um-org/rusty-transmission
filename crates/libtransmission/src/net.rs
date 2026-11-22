@@ -1773,7 +1773,8 @@ return sockfd;
 //|
 //| tr_socket_t tr_net_open_peer_socket(tr_session* session, tr_socket_address const& socket_address, bool client_is_seed)
 //| {
-pub fn tr_net_open_peer_socket(session: &mut tr_session, socket_address: &tr_socket_address, client_is_seed: bool) -> tr_socket_t {
+// [deviation: net.032] RW-19d: `&tr_session` (upstream `tr_session*`); the body only reads the session, so no whole-session `&mut` is formed
+pub fn tr_net_open_peer_socket(session: &tr_session, socket_address: &tr_socket_address, client_is_seed: bool) -> tr_socket_t {
 //|     auto const& [addr, port] = socket_address;
 let (addr, port) = (&socket_address.address_, &socket_address.port_);
 //|
@@ -2042,7 +2043,8 @@ return tr_netBindTCPImpl(addr, port, suppress_msgs, &mut unused);
 //|
 //| std::optional<std::pair<tr_socket_address, tr_socket_t>> tr_netAccept(tr_session* session, tr_socket_t listening_sockfd)
 //| {
-pub fn tr_netAccept(session: &mut tr_session, listening_sockfd: tr_socket_t) -> Option<(tr_socket_address, tr_socket_t)> {
+// [deviation: net.032] RW-19d: `&tr_session` (upstream `tr_session*`); the body only reads the session (limit_reached)
+pub fn tr_netAccept(session: &tr_session, listening_sockfd: tr_socket_t) -> Option<(tr_socket_address, tr_socket_t)> {
 //|     TR_ASSERT(session != nullptr);
 TR_ASSERT!((session as *const tr_session) != std::ptr::null());
 //|

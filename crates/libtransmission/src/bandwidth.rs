@@ -258,7 +258,8 @@ impl tr_bandwidth {
 //|     constexpr bool set_desired_speed(tr_direction dir, Speed desired_speed)
 //|     {
 impl tr_bandwidth {
-    pub fn set_desired_speed(&mut self, dir: tr_direction, desired_speed: tr_bandwidth__Speed) -> bool {
+    // [deviation: bandwidth.011] RW-19d: `&self`; the band is behind its mutex (bandwidth.002)
+    pub fn set_desired_speed(&self, dir: tr_direction, desired_speed: tr_bandwidth__Speed) -> bool {
 //|         auto& value = band_[dir].desired_speed_;
         // [deviation: bandwidth.002]
         let mut band_guard = self.node.band_.lock().unwrap();
@@ -315,7 +316,8 @@ impl tr_bandwidth {
 //|     constexpr bool set_limited(tr_direction dir, bool is_limited)
 //|     {
 impl tr_bandwidth {
-    pub fn set_limited(&mut self, dir: tr_direction, is_limited: bool) -> bool {
+    // [deviation: bandwidth.011] RW-19d: `&self`; the band is behind its mutex (bandwidth.002)
+    pub fn set_limited(&self, dir: tr_direction, is_limited: bool) -> bool {
 //|         auto& value = band_[dir].is_limited_;
         // [deviation: bandwidth.002]
         let mut band_guard = self.node.band_.lock().unwrap();
