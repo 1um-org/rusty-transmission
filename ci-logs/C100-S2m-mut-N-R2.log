@@ -1,0 +1,73 @@
+# RW-31f S2m mutation N-R2 on daf0d8d5, applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..ece9356a 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -519,7 +519,7 @@ impl LoopCore {
+             }
+             EvCb::Exit => {
+                 st.events.remove(&id);
+-                st.sched.push_back(Activation::Exit);
++                // MUT N-R2: the timed loopexit's turn does not append the Exit
+                 return None;
+             }
+         };
+# command: scripts/dev.sh cargo test -p libtransmission --lib tests::rw31f_migrated::regress
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.63s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 15 tests
+test tests::rw31f_migrated::regress::test_bad_reentrant ... ok
+test tests::rw31f_migrated::regress::test_event_base_new ... ok
+test tests::rw31f_migrated::regress::test_event_once ... ok
+test tests::rw31f_migrated::regress::test_event_once_never ... FAILED
+test tests::rw31f_migrated::regress::test_loopexit ... FAILED
+test tests::rw31f_migrated::regress::test_loopexit_multiple ... FAILED
+test tests::rw31f_migrated::regress::test_manipulate_active_events ... ok
+test tests::rw31f_migrated::regress::test_multiple ... ok
+test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... ok
+test tests::rw31f_migrated::regress::test_nonpersist_readd ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... FAILED
+test tests::rw31f_migrated::regress::test_simpleread_multiple ... ok
+test tests::rw31f_migrated::regress::test_simpletimeout ... ok
+test tests::rw31f_migrated::regress::test_want_only_once ... ok
+
+failures:
+
+---- tests::rw31f_migrated::regress::test_event_once_never stdout ----
+
+thread 'tests::rw31f_migrated::regress::test_event_once_never' (288) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:45:13:
+RW-31f watchdog: R5 did not end within 10s (its thread is left behind)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw31f_migrated::regress::test_loopexit stdout ----
+
+thread 'tests::rw31f_migrated::regress::test_loopexit' (290) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:45:13:
+RW-31f watchdog: R2 did not end within 10s (its thread is left behind)
+
+---- tests::rw31f_migrated::regress::test_loopexit_multiple stdout ----
+
+thread 'rw31f-R3' (293) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:387:17:
+assertion failed: event_base_got_exit(base) != 0
+
+---- tests::rw31f_migrated::regress::test_persistent_timeout_jump stdout ----
+
+thread 'rw31f-R14' (305) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:1413:17:
+assertion `left == right` failed
+  left: 6
+ right: 1
+
+
+failures:
+    tests::rw31f_migrated::regress::test_event_once_never
+    tests::rw31f_migrated::regress::test_loopexit
+    tests::rw31f_migrated::regress::test_loopexit_multiple
+    tests::rw31f_migrated::regress::test_persistent_timeout_jump
+
+test result: FAILED. 11 passed; 4 failed; 0 ignored; 0 measured; 2104 filtered out; finished in 24.46s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+reverted: clean vs index

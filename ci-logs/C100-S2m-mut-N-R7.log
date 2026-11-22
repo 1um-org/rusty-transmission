@@ -1,0 +1,53 @@
+# RW-31f S2m mutation N-R7 on daf0d8d5, applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..6b35a4a6 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -392,7 +392,7 @@ impl LoopCore {
+     // MOD failed.
+     fn sync_fd(&self, st: &mut CoreState, fd: i32, force: bool) -> std::io::Result<()> {
+         let Some(entry) = st.fds.get(&fd) else { return Ok(()) };
+-        let want = entry.sources.iter().filter_map(|id| st.events.get(id).and_then(EvEvent::interest)).reduce(|a, b| a | b);
++        let want = entry.sources.iter().filter_map(|id| st.events.get(id).and_then(EvEvent::interest)).next(); // MUT N-R7: the fd's interest is its first inserted event's, not the union
+         // Io rule 4: an fd that holds an inserted Io entry is re-registered at every sync (today's `sync_io` MODs
+         // whenever registered and something stays armed, timer_ev.rs:866)
+         let force = force || entry.sources.iter().any(|id| st.events.get(id).is_some_and(|ev| ev.kind == Kind::Io));
+# command: scripts/dev.sh cargo test -p libtransmission --lib tests::rw31f_migrated::regress
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 15 tests
+test tests::rw31f_migrated::regress::test_bad_reentrant ... ok
+test tests::rw31f_migrated::regress::test_event_base_new ... ok
+test tests::rw31f_migrated::regress::test_event_once ... ok
+test tests::rw31f_migrated::regress::test_event_once_never ... ok
+test tests::rw31f_migrated::regress::test_loopexit ... ok
+test tests::rw31f_migrated::regress::test_loopexit_multiple ... ok
+test tests::rw31f_migrated::regress::test_manipulate_active_events ... ok
+test tests::rw31f_migrated::regress::test_multiple ... ok
+test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... FAILED
+test tests::rw31f_migrated::regress::test_nonpersist_readd ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... ok
+test tests::rw31f_migrated::regress::test_simpleread_multiple ... ok
+test tests::rw31f_migrated::regress::test_simpletimeout ... ok
+test tests::rw31f_migrated::regress::test_want_only_once ... ok
+
+failures:
+
+---- tests::rw31f_migrated::regress::test_multiple_events_for_same_fd stdout ----
+
+thread 'tests::rw31f_migrated::regress::test_multiple_events_for_same_fd' (298) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:45:13:
+RW-31f watchdog: R7 did not end within 10s (its thread is left behind)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_migrated::regress::test_multiple_events_for_same_fd
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 2104 filtered out; finished in 11.60s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+reverted: clean vs index

@@ -1,0 +1,64 @@
+# RW-31f S2m mutation N-T3 on daf0d8d5, applied alone; diff:
+diff --git a/crates/libtransmission/src/session_thread.rs b/crates/libtransmission/src/session_thread.rs
+index 320bddb7..128c88d3 100644
+--- a/crates/libtransmission/src/session_thread.rs
++++ b/crates/libtransmission/src/session_thread.rs
+@@ -612,7 +612,7 @@ impl tr_session_thread_impl {
+ //|         std::swap(work_queue, work_queue_);
+ //|         work_queue_lock.unlock();
+         // [deviation: session_thread.012] the queue owns its mutex; `mem::take` swaps it out under the lock, which is released at the end of the statement
+-        let work_queue = std::mem::take(&mut *this.work_queue_.lock().unwrap_or_else(|e| e.into_inner()));
++        let work_queue: Vec<_> = this.work_queue_.lock().unwrap_or_else(|e| e.into_inner()).pop_front().into_iter().collect(); // MUT N-T3: drain takes one entry
+ //|
+ //|         // process the work queue
+ //|         for (auto const& func : work_queue)
+# command: scripts/dev.sh cargo test -p libtransmission --lib tests::rw31f_golden::thread_cases
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.14s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 10 tests
+test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread ... FAILED
+test tests::rw31f_golden::thread_cases::t2_closure_queued_from_the_loop_runs_before_a_zero_timer ... ok
+test tests::rw31f_golden::thread_cases::t3_drop_runs_closures_queued_just_before_it ... FAILED
+test tests::rw31f_golden::thread_cases::t4_drop_returns_after_a_timer_armed_by_the_last_closure ... FAILED
+test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... ok
+test tests::rw31f_golden::thread_cases::t6_timer_started_from_another_thread_wakes_a_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t7_watch_added_from_another_thread_serves_a_readable_fd ... ok
+test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... ok
+test tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop ... ok
+
+failures:
+
+---- tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread stdout ----
+
+thread 'rw31f-T1' (286) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:90:9:
+not all 400 closures ran
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::rw31f_golden::thread_cases::t3_drop_runs_closures_queued_just_before_it stdout ----
+
+thread 'rw31f-T3' (296) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:160:9:
+assertion `left == right` failed
+  left: []
+ right: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+
+---- tests::rw31f_golden::thread_cases::t4_drop_returns_after_a_timer_armed_by_the_last_closure stdout ----
+
+thread 'rw31f-T4' (299) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:188:9:
+assertion `left == right` failed
+  left: ["work"]
+ right: ["work", "work", "work", "arm", "timer"]
+
+
+failures:
+    tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread
+    tests::rw31f_golden::thread_cases::t3_drop_runs_closures_queued_just_before_it
+    tests::rw31f_golden::thread_cases::t4_drop_returns_after_a_timer_armed_by_the_last_closure
+
+test result: FAILED. 7 passed; 3 failed; 0 ignored; 0 measured; 2109 filtered out; finished in 32.03s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+reverted: clean vs index

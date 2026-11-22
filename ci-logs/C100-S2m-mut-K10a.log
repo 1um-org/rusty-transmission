@@ -1,0 +1,51 @@
+# RW-31f S2m mutation K10a on daf0d8d5, applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..145ec205 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -618,6 +618,10 @@ impl LoopCore {
+                 // invariant W: the queue and the heap top were read, and `polling` / `sleep_until` are written, in this
+                 // one section right before the poll
+                 let sleeps = timeout != Some(Duration::ZERO);
++                // MUT K10a: polling / sleep_until written in a second critical section, after the one that read the heap top
++                drop(st);
++                std::thread::yield_now();
++                let mut st = lk(&self.state);
+                 st.sched.polling = sleeps;
+                 st.sched.sleep_until = if sleeps { next } else { None };
+                 timeout
+# command: scripts/dev.sh cargo test -p libtransmission --lib tests::rw31f_golden::thread_cases
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.28s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 10 tests
+test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... FAILED
+test tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread ... ok
+test tests::rw31f_golden::thread_cases::t2_closure_queued_from_the_loop_runs_before_a_zero_timer ... ok
+test tests::rw31f_golden::thread_cases::t3_drop_runs_closures_queued_just_before_it ... ok
+test tests::rw31f_golden::thread_cases::t4_drop_returns_after_a_timer_armed_by_the_last_closure ... ok
+test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... ok
+test tests::rw31f_golden::thread_cases::t6_timer_started_from_another_thread_wakes_a_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t7_watch_added_from_another_thread_serves_a_readable_fd ... ok
+test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... ok
+test tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop ... ok
+
+failures:
+
+---- tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop stdout ----
+T11: worst lateness 3.809296ms, 0 rounds over 50 ms x k (k=1)
+
+thread 'rw31f-T11' (283) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:413:9:
+round 39: the 0ns timer did not fire within 1 s x k
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop
+
+test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 2109 filtered out; finished in 13.25s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+reverted: clean vs index

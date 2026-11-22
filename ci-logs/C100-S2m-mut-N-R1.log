@@ -1,0 +1,56 @@
+# RW-31f S2m mutation N-R1 on daf0d8d5, applied alone; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..97ba7feb 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -506,6 +506,9 @@ impl LoopCore {
+         if !persistent && kind == Kind::Ev {
+             self.remove_fd(st, id);
+             st.armed.remove(&id);
++        } else if kind == Kind::Ev {
++            // MUT N-R1: a persistent fd event is deleted at its turn (EV_PERSIST ignored for the fd part)
++            self.remove_fd(st, id);
+         }
+         let ev = st.events.get_mut(&id)?;
+         ev.active = None;
+# command: scripts/dev.sh cargo test -p libtransmission --lib tests::rw31f_migrated::regress
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.82s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 15 tests
+test tests::rw31f_migrated::regress::test_bad_reentrant ... ok
+test tests::rw31f_migrated::regress::test_event_base_new ... FAILED
+test tests::rw31f_migrated::regress::test_event_once ... ok
+test tests::rw31f_migrated::regress::test_event_once_never ... ok
+test tests::rw31f_migrated::regress::test_loopexit ... ok
+test tests::rw31f_migrated::regress::test_loopexit_multiple ... ok
+test tests::rw31f_migrated::regress::test_manipulate_active_events ... ok
+test tests::rw31f_migrated::regress::test_multiple ... ok
+test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... ok
+test tests::rw31f_migrated::regress::test_nonpersist_readd ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... ok
+test tests::rw31f_migrated::regress::test_simpleread_multiple ... ok
+test tests::rw31f_migrated::regress::test_simpletimeout ... ok
+test tests::rw31f_migrated::regress::test_want_only_once ... ok
+
+failures:
+
+---- tests::rw31f_migrated::regress::test_event_base_new stdout ----
+
+thread 'rw31f-R1' (285) panicked at crates/libtransmission/src/tests/rw31f_migrated.rs:244:17:
+assertion `left == right` failed: unsuccessful exit from event loop
+  left: 1
+ right: 0
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_migrated::regress::test_event_base_new
+
+test result: FAILED. 14 passed; 1 failed; 0 ignored; 0 measured; 2104 filtered out; finished in 1.59s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+reverted: clean vs index
