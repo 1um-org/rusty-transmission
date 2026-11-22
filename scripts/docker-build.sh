@@ -8,6 +8,9 @@
 # Env:
 #   IMAGE       repository name (default rusty-transmission/transmission)
 #   TAG_PREFIX  prepended to the repository name (default empty)
+#   ALLOW_PRODUCT_TAG=1  required to tag the product image rusty-transmission/transmission:* (HK-36); without it the
+#               script refuses, so a gate or cell build never retags the product image by accident
+#   DRY_RUN=1   print the resolved repository, tags and :latest decision, build nothing, tag nothing
 #
 # One `docker buildx build --platform <p> --load` per architecture (the local image store cannot hold
 # a multi-platform manifest list). Images are tagged <repo>:<arch>; :latest is tagged to the
@@ -19,6 +22,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 REPO="${TAG_PREFIX:-}${IMAGE:-rusty-transmission/transmission}"
+PRODUCT_REPO=rusty-transmission/transmission
+if [ "$REPO" = "$PRODUCT_REPO" ] && [ "${ALLOW_PRODUCT_TAG:-}" != 1 ]; then
+  echo "docker-build: refusing to tag the product image $PRODUCT_REPO:* (set ALLOW_PRODUCT_TAG=1 to build it on purpose, or IMAGE=<other-repo>)" >&2
+  exit 2
+fi
 DOCKERFILE=docker/daemon/Dockerfile
 LOGDIR=ci-logs
 
@@ -41,6 +49,14 @@ for p in ${requested//,/ }; do
 done
 ARCHES="${ARCHES# }"
 [ -n "$ARCHES" ] || { echo "docker-build: no platform given" >&2; exit 2; }
+
+if [ "${DRY_RUN:-}" = 1 ]; then
+  HOSTA=""; case "$(uname -m)" in x86_64|amd64) HOSTA=amd64 ;; arm64|aarch64) HOSTA=arm64 ;; esac
+  echo "docker-build: DRY_RUN repo=$REPO allow_product_tag=${ALLOW_PRODUCT_TAG:-0}"
+  for arch in $ARCHES; do echo "docker-build: DRY_RUN would build linux/$arch -> $REPO:$arch"; done
+  echo "docker-build: DRY_RUN would tag $REPO:latest from $REPO:${HOSTA:-?} (if that image exists)"
+  exit 0
+fi
 
 mkdir -p "$LOGDIR"
 

@@ -140,7 +140,7 @@ Files, disjointness, gates (step order; re-check every list with `cargo check` b
 
 Without PD-7: C87 does UNS-19 rest + RS-15 daemon part only; C90, C93 and RS-12 wait; RW-01, RS-01, RS-17 and DC still run (RS-12, RW-31f stay open at DC).
 Checkpoint docker-ci (D-649) + `scripts/amd64-tests.sh` whenever a track idles and three cells landed since the last.
-Final steps: full verification of `port` (V66 form: G0 twice, full ASan, GP, GL, GPe, GRPC, GK, GS, GW, GA, Miri SB/TB); `NO_CACHE=1 scripts/docker-ci.sh` on arm64 and amd64, then `scripts/amd64-tests.sh`; image rebuild `rusty-transmission/transmission:latest`; clean-up (worktrees, branches, per-cell images, stale locks by the OWNER/user); user runs real-torrent acceptance and the 72 h soak.
+Final steps: full verification of `port` (V66 form: G0 twice, full ASan, GP, GL, GPe, GRPC, GK, GS, GW, GA, Miri SB/TB); `ALLOW_PRODUCT_TAG=1 NO_CACHE=1 scripts/docker-ci.sh` (product image; HK-36) on arm64 and amd64, then `scripts/amd64-tests.sh`; image rebuild `rusty-transmission/transmission:latest`; clean-up (worktrees, branches, per-cell images, stale locks by the OWNER/user); user runs real-torrent acceptance and the 72 h soak.
 
 ## 5. Open questions for the OWNER
 1. PD-7 GO for RW-31c..f once C61 is on `port` (blocks C87's RW-31e, C90, C93, RS-12).

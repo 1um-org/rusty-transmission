@@ -263,3 +263,18 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 - Where: the two tests only. The 1:1 ported test bodies stay unchanged.
 - Fix: none to the logic. Under Miri only both tests are skipped (`#[cfg_attr(miri, ignore = ...)]`, DEVIATIONS announcer_udp_test.005, .006); native code token-identical (scripts/c108-m2-native-identity.py).
 - Status: closed (cell C100), record only; landed, D-11800.
+- Status: closed (cell C100), record only.
+
+### HK-35 rw31d free_port race and a48 silent skip without IPv6 (OWNER ruling, cell B103)
+- What: (1) the rw31d test helper `free_port()` releases the port before the server binds it, so another process or test can take it (same class as HK-31); (2) the a48 test skips silently on a host without IPv6, so a missing IPv6 path looks like a pass.
+- Where: the rw31d `free_port` helper (`crates/libtransmission/src/tests/`); the a48 test and its IPv6 skip.
+- Fix, two parts. Part 1: the helper keeps the probe socket held until the server has bound (held-probe), no release-before-bind window. Part 2: run the IPv6 case against the old and the new server on an IPv6-capable host (container) and show the skip is reported (not silent) and the case passes on both.
+- Test: part 1 the rw31d tests repeated in parallel without a bind failure; part 2 old-vs-new IPv6 run logs under docs/audit/batches/B103/.
+- Link: HK-31.
+- Status: open, OWNER ruling, cell B103.
+
+### HK-36 docker-ci.sh does not hand IMAGE_REPO to docker-build.sh; product image retagged (OWNER, COORD 103)
+- What: `scripts/docker-ci.sh` passed no image name to `scripts/docker-build.sh`, which builds `${IMAGE:-rusty-transmission/transmission}`. A gate run with only `IMAGE_REPO=swb-gdc` built and retagged the product image `:arm64` and `:latest` (`git show bb8efb0b:ci-logs/gdc-B101g-try1.stdout`; `git show 32648f94:docs/audit/batches/B101/GATE2.md` F1).
+- Where: `scripts/docker-ci.sh`, `scripts/docker-build.sh`, callers in `docs/docker.md`, `handover/owner-handover.md`, `handover/schedule-4.md`.
+- Fix: one image name (`IMAGE_REPO` or `IMAGE`, refused when both set and different) to build, stale check and smoke; tagging `rusty-transmission/transmission:*` refused unless `ALLOW_PRODUCT_TAG=1`; `DRY_RUN=1` shows the resolved names and tags. Evidence: docs/audit/batches/B103/HK-36-note.md.
+- Status: done on B103-hk36 (dry-run checked; real build evidence by the COORD).

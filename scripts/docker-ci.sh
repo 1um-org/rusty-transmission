@@ -10,15 +10,29 @@
 # A failed build skips that platform's smoke test (reported as "build"). The platforms run one after the other, all of
 # them even after a failure. Per-step logs: ci-logs/docker-build-p5-<arch>.log, ci-logs/docker-smoke-p5-<arch>.log.
 # Also asserts image label commit == HEAD and image source hash == host hash (else FAIL: stale image). NO_CACHE=1 passes --no-cache.
+# One image name (HK-36): REPO = IMAGE_REPO or IMAGE (default rusty-transmission/transmission); both set and different is refused.
+# The same REPO goes to docker-build.sh (as IMAGE, TAG_PREFIX cleared), the stale check and the smoke. Tagging the product
+# image rusty-transmission/transmission:* needs ALLOW_PRODUCT_TAG=1 (else refused, exit 2). DRY_RUN=1 prints the resolved
+# names and tags, builds nothing, does not touch the log.
 # Env: IMAGE_REPO (default rusty-transmission/transmission), BUILD_TIMEOUT (secs, default 3000), SMOKE_TIMEOUT (default 2400).
 set -uo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 PLATFORMS="${PLATFORMS:-linux/arm64 linux/amd64}"
-REPO="${IMAGE_REPO:-rusty-transmission/transmission}"
+PRODUCT_REPO=rusty-transmission/transmission
+if [ -n "${IMAGE_REPO:-}" ] && [ -n "${IMAGE:-}" ] && [ "$IMAGE_REPO" != "$IMAGE" ]; then
+  echo "docker-ci: IMAGE_REPO=$IMAGE_REPO and IMAGE=$IMAGE differ; set one of them (one image name for build, check and smoke)" >&2
+  echo "DOCKER-CI FAIL: IMAGE and IMAGE_REPO differ"; exit 2
+fi
+REPO="${IMAGE_REPO:-${IMAGE:-$PRODUCT_REPO}}"
+if [ "$REPO" = "$PRODUCT_REPO" ] && [ "${ALLOW_PRODUCT_TAG:-}" != 1 ] && [ "${DOCKER_CI_CHECK_ONLY:-}" != 1 ]; then
+  echo "docker-ci: refusing to tag the product image $PRODUCT_REPO:* (set ALLOW_PRODUCT_TAG=1 to do it on purpose, or IMAGE_REPO=<other-repo>)" >&2
+  echo "DOCKER-CI FAIL: product tag not allowed"; exit 2
+fi
 BUILD_TIMEOUT="${BUILD_TIMEOUT:-3000}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-2400}"
 LOG="${DOCKER_CI_LOG:-$root/ci-logs/docker-ci-p5.log}"
+[ "${DRY_RUN:-}" = 1 ] && [ -z "${DOCKER_CI_LOG:-}" ] && LOG=/dev/null
 mkdir -p "$root/ci-logs"; : >"$LOG"
 exec > >(tee -a "$LOG") 2>&1
 
@@ -65,6 +79,15 @@ if [ "${DOCKER_CI_CHECK_ONLY:-}" = 1 ]; then   # negative-check hook: only asser
   echo "DOCKER-CI PASS"; exit 0
 fi
 
+if [ "${DRY_RUN:-}" = 1 ]; then
+  say "# DRY_RUN repo=$REPO allow_product_tag=${ALLOW_PRODUCT_TAG:-0} platforms=${PLATS[*]}"
+  for plat in "${PLATS[@]}"; do
+    say "DRY_RUN $plat: docker-build IMAGE=$REPO TAG_PREFIX= -> $REPO:${plat#linux/}; stale check and smoke on $REPO:${plat#linux/}"
+  done
+  say "DRY_RUN docker-build would tag $REPO:latest to the host-native arch image"
+  verdict
+fi
+
 say "# docker-ci platforms=${PLATS[*]} repo=$REPO git=$(git rev-parse --short HEAD 2>/dev/null) host=$(uname -m)"
 FAILED=(); ROWS=()
 for plat in "${PLATS[@]}"; do
@@ -72,7 +95,7 @@ for plat in "${PLATS[@]}"; do
   HEAD_COMMIT=$(git rev-parse HEAD); HOST_HASH=$(host_hash)   # per platform: other work may commit between builds
   say "== $plat: build (commit=$HEAD_COMMIT source-hash=$HOST_HASH)"
   t0=$(date +%s)
-  bounded "$BUILD_TIMEOUT" "$root/scripts/docker-build.sh" "$arch"; brc=$?
+  IMAGE="$REPO" TAG_PREFIX= bounded "$BUILD_TIMEOUT" "$root/scripts/docker-build.sh" "$arch"; brc=$?
   bsecs=$(( $(date +%s) - t0 ))
   if [ $brc != 0 ]; then
     say "FAIL: build of $plat (exit $brc, see ci-logs/docker-build-p5-$arch.log)"

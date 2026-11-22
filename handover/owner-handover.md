@@ -37,7 +37,7 @@ You are the OWNER (RULEBOOK-OPS "Roles"): you only delegate and decide. You neve
 - B24 verification passed; final `NO_CACHE=1 scripts/docker-ci.sh` PASS on arm64 and amd64; `rusty-transmission/transmission:latest` rebuilt from the final commit.
 
 ## 5. Final report to the user, and the user's steps
-Before the report: the final `NO_CACHE=1 scripts/docker-ci.sh` is followed by `scripts/amd64-tests.sh` (D-677).
+Before the report: the final `ALLOW_PRODUCT_TAG=1 NO_CACHE=1 scripts/docker-ci.sh` (product image; HK-36) is followed by `scripts/amd64-tests.sh` (D-677).
 Report (≤100 words): batches done; bug, unsafe and test numbers; image tag; the "tell user" rows of schedule-3 §3 (permission-denied actions not worked around, stale locks, runs left to the user, anything deferred); the acceptance command.
 User steps, in order (repo root; the Mac stays on power):
 1. `scripts/real-torrent.sh rusty-transmission/transmission:latest` (acceptance; the work counts only if it passes; a failure is a bug to fix with a regression test).
