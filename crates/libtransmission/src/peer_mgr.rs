@@ -1037,7 +1037,6 @@ static N_KNOWN_CONNECTABLE: AtomicUsize = AtomicUsize::new(0);
 //|     std::function<tr_port()> const get_client_advertised_port_;
 // [no-equivalent: field; see struct tr_peer_info below]
 //| };
-#[repr(C)]
 pub struct tr_peer_info {
     listen_socket_address_: tr_socket_address,
     client_external_address_: tr_address,
@@ -1234,7 +1233,6 @@ impl tr_pex {
 //|     uint8_t flags = 0;
 // [no-equivalent: field; see struct tr_pex below]
 //| };
-#[repr(C)]
 #[derive(Clone, Copy)]
 pub struct tr_pex {
     pub socket_address: tr_socket_address,
@@ -1566,7 +1564,6 @@ return len;
 //|     tr_torrents& torrents_;
 // [no-equivalent: field; see struct HandshakeMediator below]
 //| };
-#[repr(C)]
 struct HandshakeMediator {
 session_: std::ptr::NonNull<tr_session>,
 // RW-19b L2: a `*const` pointer (read only, made from `&dyn TimerMaker` in tr_peerMgrNew), not a `NonNull` built by `cast_mut`
@@ -3887,7 +3884,6 @@ impl tr_peerMgr {
 // [gap: drop order]
 // RW-15f item 1: the handshake mediator is the last field, so it is freed after `incoming_handshakes` and after every swarm (whose peer infos own the outgoing handshakes); upstream destroys it before `incoming_handshakes`.
 // Not observable: a handshake's Drop does not use the mediator.
-#[repr(C)]
 pub struct tr_peerMgr {
     blocklists_tag_: ObserverTag,
     rechoke_timer_: Option<Box<dyn Timer>>,
@@ -5494,7 +5490,6 @@ impl ChokeData {
     }
 }
 //| };
-#[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ChokeData {
     pub msgs_: *mut dyn tr_peerMsgs__virtual,
@@ -6292,7 +6287,6 @@ return self.compare(&a.borrow(), &b.borrow()) < 0;
 // [no-equivalent: field; see struct ComparePeerInfo below]
 // [gap: default member initialiser]
 //| };
-#[repr(C)]
 #[derive(Clone, Copy)]
 pub struct ComparePeerInfo {
     pub now_: i64,
@@ -6729,7 +6723,6 @@ impl peer_candidate {
 //|         tr_peer_info const* peer_info;
 // [no-equivalent: field; see struct peer_candidate below]
 //|     };
-#[repr(C)]
 #[derive(Clone)]
 struct peer_candidate {
     score: u64,
