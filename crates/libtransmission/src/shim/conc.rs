@@ -66,25 +66,42 @@ where
 }
 
 /// `std::mutex`. The state is a flag under a std mutex, so the lock can also be taken and
-/// released without a guard (`lock_raw`/`unlock_raw`, for C callbacks).
+/// released without a guard (`lock_raw`/`unlock_raw`, for C callbacks). BUG-108 part 3 [deviation: shim.conc.004]:
+/// both fields are in one `UnsafeCell` (as `Condvar`, part 2), so the `&Mutex` of a releasing thread has no frozen
+/// bytes and no protector over them, and `release` finishes under the internal guard, so a thread that takes the
+/// lock after it may free the Mutex (C++ allows destruction right after `unlock`).
 #[derive(Debug, Default)]
-pub struct Mutex {
+pub struct Mutex(std::cell::UnsafeCell<MutexState>);
+
+#[derive(Debug, Default)]
+struct MutexState {
     locked: sync::Mutex<bool>,
     cv: sync::Condvar,
 }
+
+// SAFETY: the state is reached only through `inner()` as a shared reference, and no `&mut` to it is ever made; its
+// fields are a std Mutex and a std Condvar, both Sync
+unsafe impl Sync for Mutex {}
+// keeps the auto trait the Mutex had before BUG-108 (the UnsafeCell would remove it); poisoning is ignored throughout
+impl std::panic::RefUnwindSafe for Mutex {}
 
 /// The guard (`std::unique_lock<std::mutex>` / `lock_guard`).
 pub type MutexGuard<'a> = Guard<&'a Mutex>;
 
 impl Mutex {
     pub const fn new() -> Self {
-        Mutex {
+        Mutex(std::cell::UnsafeCell::new(MutexState {
             locked: sync::Mutex::new(false),
             cv: sync::Condvar::new(),
-        }
+        }))
+    }
+    fn inner(&self) -> &MutexState {
+        // SAFETY: the cell is never accessed mutably (no `get_mut`, no `&mut` from `get()`), so a shared reference
+        // for the life of `&self` aliases nothing mutable
+        unsafe { &*self.0.get() }
     }
     fn state(&self) -> sync::MutexGuard<'_, bool> {
-        unpoison(self.locked.lock())
+        unpoison(self.inner().locked.lock())
     }
     fn try_acquire(&self) -> bool {
         let mut l = self.state();
@@ -131,17 +148,17 @@ impl RawLock for Mutex {
     fn acquire(&self) {
         let mut l = self.state();
         while *l {
-            l = unpoison(self.cv.wait(l));
+            l = unpoison(self.inner().cv.wait(l));
         }
         *l = true;
     }
-    // BUG-108 part 3 [deviation: shim.conc.004]: notify while the internal guard is held, so its unlock is the last
-    // access to this Mutex; a thread that takes the lock after it may free the Mutex (C++ allows destruction right
-    // after `unlock`)
     fn release(&self) {
-        let mut l = self.state();
+        let st = self.inner();
+        let mut l = unpoison(st.locked.lock());
         *l = false;
-        self.cv.notify_one();
+        st.cv.notify_one();
+        // `l` drops here: its unlock is the last access to this Mutex; a thread that takes the lock sees it only
+        // after that, and may then free the Mutex (BUG-108 part 3)
     }
 }
 
