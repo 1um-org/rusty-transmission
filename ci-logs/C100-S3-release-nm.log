@@ -1,0 +1,15 @@
+$ scripts/dev.sh cargo build --release -p daemon
+    Finished `release` profile [optimized] target(s) in 18.24s
+rc=0
+$ scripts/dev.sh bash -c 'nm target/linux/release/transmission-daemon | grep -cE " [A-Za-z] (event_|evthread_|evutil_|evbuffer_|evhttp_|bufferevent_|evconnlistener_)"'
+0
+rc=1 (grep -c exit 1 = no match)
+$ scripts/dev.sh bash -c 'nm target/linux/release/transmission-daemon | grep -cE "event_base_new|evthread|evbuffer"'
+2
+$ scripts/dev.sh bash -c 'nm target/linux/release/transmission-daemon | wc -l'
+9196
+000000000018fb08 t _RNvNtCslvAT1urdTpY_15libtransmission8rpc_http20evbuffer_readln_crlf
+00000000001564c0 T _RNvNtNtCslvAT1urdTpY_15libtransmission7ev_loop8evcompat14event_base_new
+Both hits are Rust v0-mangled symbols (_RNv...) of libtransmission (rpc_http::evbuffer_readln_crlf, ev_loop::evcompat::event_base_new), not C libevent symbols.
+$ scripts/dev.sh bash -c 'nm target/linux/release/transmission-daemon | grep -vE " _R| _ZN" | grep -cE "event_base_new|evthread|evbuffer"'  (unmangled only)
+0

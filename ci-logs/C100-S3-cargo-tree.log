@@ -1,0 +1,11 @@
+$ scripts/dev.sh cargo tree --workspace -e all -i tr-libevent-sys
+error: package ID specification `tr-libevent-sys` did not match any packages
+rc=101
+$ scripts/dev.sh cargo tree -p daemon -i tr-libevent-sys
+error: package ID specification `tr-libevent-sys` did not match any packages
+rc=101
+$ scripts/dev.sh cargo tree --workspace -e all -i cmake
+error: package ID specification `cmake` did not match any packages
+rc=101
+$ scripts/dev.sh cargo tree --workspace -e all --prefix none | grep -ciE "libevent|cmake"
+0

@@ -1,0 +1,20 @@
+$ scripts/dev.sh cargo build --workspace -vv  (full log 497476 bytes, not committed; rc=0)
+Finished line:
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.77s
+Compiling lines: 65
+$ grep -cE "Compiling (tr-libevent-sys|cmake) "
+0
+$ grep -ciE "tr-libevent-sys|tr_libevent_sys|libevent|event_core|cmake" (any mention)
+4
+$ grep -cE "Compiling tr-" (sys crates built)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+The 4 mentions: libz-sys rerun-if-changed=zng/cmake.rs (file name in vendored libz-sys, not the cmake crate; appears in 2 Running lines and 1 cargo: line) and miniupnpc's miniupnpcstrings.h.cmake template; no libevent/tr-libevent-sys/cmake-crate build.
