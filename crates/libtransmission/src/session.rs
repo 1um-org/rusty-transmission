@@ -6466,7 +6466,7 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
 //| }
 //|
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2).
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2). The call frees the session (`Box::from_raw` below), so the pointer is invalid afterwards.
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     TR_ASSERT!(!session.is_null());
@@ -8000,9 +8000,9 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
     let session_id = tr_session_id::new(Some(tr_time as fn() -> i64));
     let may_write_config_dir = config_dir_lock.status() != tr_config_dir_lock__Status::Contended;
     let session_stats = tr_stats::new(config_dir, tr_time(), may_write_config_dir);
-    // The mediator-holding members (all but the queue mediator, built per call: DEV session.615) are built with a
-    // placeholder session address and re-created in place once the Box exists (see below): [deviation: session.457]
-    // stale mediator address in the placeholder, overwritten before any use.
+    // The mediator-holding members are built with a placeholder session address and
+    // re-created in place once the Box exists (see below): [deviation: session.457] stale
+    // mediator address in the placeholder, overwritten before any use.
     let torrent_queue = tr_torrent_queue::new();
     // [deviation: session.590] SESSION-B11: the alt-speeds object owns its own mediator (a placeholder here, re-created below)
     let alt_speeds = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(std::ptr::null_mut())));

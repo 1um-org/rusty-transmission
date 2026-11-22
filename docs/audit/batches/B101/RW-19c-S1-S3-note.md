@@ -23,3 +23,11 @@ Tests after each stage, `cargo test -p libtransmission -- tests::rw19c_regress a
 
 ## `# Safety` of tr_sessionClose
 Comment only (daa6855e): now says the caller is not on the session thread (body asserts `!am_in_session_thread()`).
+
+## Records owed
+DEVIATIONS.md is not edited here; the OWNER/COORD applies these rows.
+- NEW DEV web.612 (web.rs:740): upstream's `void fetch(FetchOptions&&)` is non-const (web.h:96); the Rust `tr_web::fetch(&self)` takes `&self` because the task queue is behind the shared state's lock, so a nested fetch from a done function forms only a shared borrow (RW-19c S3).
+- WITHDRAW DEV session.101 (row 1131): the tag is gone from the code; set_global_address is now `&self`, see session.559.
+- REWORD DEV session.100 (row 1130), new text: "raw receiver kept (RW-19c S3): the synchronous BUG-40 done re-entry writes session memory, so no `&tr_session` may be held across the call; only `web_` is read, shared".
+- NEW DEV session.559: upstream's member is non-const; the Rust form takes `&self` because `ip_cache_` locks inside (set_global_addr is `&self`), so the announcer forms only a shared borrow of the session for the call (RW-19c S1).
+- NEW DEV session.615: upstream builds one QueueMediator holding `tr_session&` (session.h:1415); here the mediator is built per call from the two session fields it reads (`config_dir_`, `torrents_`, both disjoint from `torrent_queue_`), so there is no stored session pointer and no session field (RW-19c S2).
