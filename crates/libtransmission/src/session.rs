@@ -680,9 +680,10 @@ struct tr_session__WebMediatorSend(tr_session__WebMediator);
 // shared retags); during init (initImpl_head, bandwidthGroupRead), before any
 // torrent or fetch exists, so the curl thread is idle; or by a caller of a C-API function that takes `&mut tr_session`, which makes
 // the exclusivity claim itself (in this repository's production code every such caller holds the lock). So clamp's locked
-// field-place read of torrents_ overlaps only shared or disjoint borrows. Construction and destruction are separate windows and
-// remain open as BUG-101 (the constructor's whole-object read and `Box::from_raw` after the timers were started) and BUG-100
-// (`Box::from_raw` in tr_sessionClose before the web_ join).
+// field-place read of torrents_ overlaps only shared or disjoint borrows. Construction and destruction are separate windows: the
+// constructor returns its `Box::into_raw` pointer with no Box round trip (BUG-101, session.619); on the close path the curl
+// thread is joined in closeImplPart2's `web_.take()` drop before the close promise (BUG-102, session.621), and tr_sessionClose
+// then drops the members field by field with no whole-session Box or `&mut` (BUG-100, session.618).
 unsafe impl Send for tr_session__WebMediatorSend {}
 // SAFETY: as above: `now` and `run` touch no session memory, and `clamp` reads under the session lock only what no unlocked
 // borrow covers exclusively (RW-19d).
