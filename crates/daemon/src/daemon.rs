@@ -657,7 +657,8 @@ fn status_tick(rt: &DaemonRt) {
 // SAFETY: the loop calls this with the arg the test registered: a leaked ('static) DaemonRt, which outlives the event.
 #[cfg(test)]
 unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
-    status_tick(&*(arg as *const DaemonRt));
+    // SAFETY: arg is the leaked ('static) DaemonRt the test registered with this callback, so it is non-null, aligned and live for the whole shared borrow.
+    status_tick(unsafe { &*(arg as *const DaemonRt) });
 }
 
 fn on_rpc_callback(_session: *mut tr_session, r#type: tr_rpc_callback_type, _tor: *mut tr_torrent, arg: *mut c_void) -> tr_rpc_callback_status {
