@@ -185,7 +185,7 @@ No assertion or expected value changed.
 - b4fb5111 goldens G27s (base form `(*tor).set_sequential_download(true)`, passes on base) and G27d (fails on base:
   abort in the container), `#[cfg(test)]` seam `tr_swarm::test_swap_tor` (peer_mgr.rs file end, S8a seam block, 0 unsafe).
 - 45005da7 S8c code + call lines + G27s stage form; logs (tests, fmt, unsafe, M27s on base).
-- (this commit) stage mutation logs, goldens-stage log, note, handover.
+- 2cb8fd19 stage mutation logs (M27f, M27s, MD1), goldens-stage log, this note.
 
 ### Changes (production)
 - torrent.rs: `set_sequential_download_queued` -> `pub(crate) unsafe fn(this: *mut tr_torrent, is_sequential)`
