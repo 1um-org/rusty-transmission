@@ -3368,7 +3368,7 @@ impl ScriptSlot {
     }
 }
 
-pub struct tr_session { // [gap: drop order] the fields are declared in reverse of the C++ order (R4.7): tr_session has no destructor body, but the member destructors (timers, ip_cache_, web_, announcer_, ...) use the event base owned by session_thread_ (the depends-on notes), so C++'s reverse-declaration destruction order is kept
+pub struct tr_session { // [gap: drop order] the fields are declared in reverse of the C++ order (R4.7): tr_session has no destructor body, but the member destructors (timers, ip_cache_, web_, announcer_, ...) use the event base owned by session_thread_ (the depends-on notes), so C++'s reverse-declaration destruction order is kept; tr_sessionClose drops them in this order by hand, field by field (BUG-100, with_tr_session_fields! below)
     pub utp_timer: Option<Box<dyn Timer>>,
     pub verifier_: Option<Box<tr_verify_worker>>,
     pub save_timer_: Option<Box<dyn Timer>>,
@@ -3431,6 +3431,44 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     pub resume_dir_: Vec<u8>,
     pub config_dir_lock_: tr_config_dir_lock,
     pub config_dir_: Vec<u8>,
+}
+// [deviation: session.618] BUG-100: the one list of tr_session's fields, in declaration order (= ~tr_session's member
+// destruction order: session.h's declaration order reversed). It feeds the per-field drops in tr_sessionClose and the
+// exhaustive guard below; tests::bug100_regress checks the order against the struct's source text.
+macro_rules! with_tr_session_fields {
+    ($m:ident!($($a:tt)*)) => {
+        $m!(($($a)*)
+            utp_timer verifier_ save_timer_ queue_timer_ now_timer_ rpc_server_ dht_ announcer_ announcer_udp_ lpd_
+            peer_mgr_ cache web_ web_mediator_ ip_cache_ torrents_ utp_context alt_speeds_ port_forwarding_
+            bandwidth_groups_ top_bandwidth_ udp_core_ bound_ipv6_ bound_ipv4_ torrent_queue_ blocklists_
+            open_files_ session_id_ default_trackers_ session_stats_ session_mutex_ is_closing_
+            advertised_peer_port_ local_peer_port_ alt_speed_active_changed_func_ rpc_func_ completeness_func_
+            got_metadata_cb_ ratio_limit_hit_cb_ idle_limit_hit_callback_ queue_start_callback_ incomplete_dir_c_
+            download_dir_c_ config_dir_c_ script_c_ blocklist_url_c_ settings_ timer_maker_ session_thread_
+            blocklist_dir_ torrent_dir_ resume_dir_ config_dir_lock_ config_dir_)
+    };
+}
+// The guard: a field added to or removed from tr_session without an edit of the list above fails to build (E0027), and a
+// field listed twice fails too (E0025). It forces the edit; the order is checked by the test, not by the compiler.
+macro_rules! tr_session_field_guard {
+    (() $($f:ident)*) => {
+        #[allow(dead_code)]
+        fn _tr_session_field_guard(s: tr_session) {
+            let tr_session { $($f: _),* } = s;
+        }
+    };
+}
+with_tr_session_fields!(tr_session_field_guard!());
+// tr_sessionClose's drops: each field through its own place (no whole-object Box or `&mut`), each under catch_unwind; the
+// first panic payload is kept in `$first`, later ones are discarded. The caller's unsafe block covers the expansion.
+macro_rules! tr_session_drop_fields {
+    (($s:ident, $first:ident) $($f:ident)*) => {$(
+        if let Err(p) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| std::ptr::drop_in_place(std::ptr::addr_of_mut!((*$s).$f)))) {
+            if $first.is_none() {
+                $first = Some(p);
+            }
+        }
+    )*};
 }
 //@ upstream: libtransmission/session.cc
 //| // This file Copyright © Mnemosyne LLC.
@@ -6703,7 +6741,7 @@ impl Drop for ClosePromiseGuard {
 //| }
 //|
 /// # Safety
-/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2). The call frees the session (`Box::from_raw` below), so the pointer is invalid afterwards.
+/// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2). The call frees the session (field by field, then dealloc; BUG-100), so the pointer is invalid afterwards.
 /// The caller must not hold the session lock (`tr_sessionLock`) across the call: the curl thread waits on that lock (clamp, webseed on_data_received), the session thread waits on the curl thread's join (closeImplPart2), and the caller waits on the close promise, a deadlock (BUG-102 R-5; the same before the fix and upstream). A second, concurrent tr_sessionClose is excluded: its post is refused after the first close's guard and it would wait forever.
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
@@ -6734,12 +6772,26 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     #[cfg(test)]
     close_hooks::run(session as usize);
 
-    // [deviation: session.357] `delete session` (upstream) is Box::from_raw of the boxed session
-    // SAFETY: session is the live session of tr_sessionInit (the constructor's Box::into_raw, BUG-101), freed once here.
-    // After BUG-102 the curl thread is joined and every done function it posted has run (closeImplPart2), and the session
-    // thread idles in its loop until session_thread_'s drop joins it; the session loop accepts no post after the close
-    // guard (session_thread.017), so no closure runs on the session thread while the members drop (DEV session.621)
-    drop(unsafe { Box::from_raw(session) });
+    // [deviation: session.357] `delete session` (upstream) frees the boxed session field by field (session.618)
+    // [deviation: session.618] BUG-100: the members are dropped one by one through their field places, in declaration
+    // order (~tr_session's order), each under catch_unwind; after the last one the allocation is freed and the first
+    // panic, if any, is re-raised (the drop glue's behaviour; a second panicking member is caught and discarded, where
+    // the glue aborted). No whole-session Box or `&mut` is formed, so no retag of the whole object while the session
+    // thread still runs (it is joined by session_thread_'s drop, field 49)
+    let mut first_panic: Option<Box<dyn std::any::Any + Send>> = None;
+    // SAFETY: session is the live session of tr_sessionInit (the constructor's Box::into_raw of a Box::new, BUG-101);
+    // every field is dropped exactly once through its own place (the list is exhaustive: the guard after the struct), and
+    // the allocation is freed once afterwards with the layout Box::new used. After BUG-102 the curl thread is joined and
+    // every done function it posted has run (closeImplPart2), and the session thread idles in its loop until
+    // session_thread_'s drop joins it; the session loop accepts no post after the close guard (session_thread.017), so no
+    // closure runs on the session thread while the members drop (DEV session.621)
+    unsafe {
+        with_tr_session_fields!(tr_session_drop_fields!(session, first_panic));
+        std::alloc::dealloc(session.cast::<u8>(), std::alloc::Layout::new::<tr_session>());
+    }
+    if let Some(p) = first_panic {
+        std::panic::resume_unwind(p);
+    }
 }
 /// BUG-102 test hook H1 (Rust-only; compiled into test builds only, absent from a non-test build): a closure that a test
 /// registers for one session address runs in tr_sessionClose after the close promise is set and before the first member
