@@ -2120,16 +2120,16 @@ impl tr_session {
 //|     using queue_start_callback_t = void (*)(tr_session*, tr_torrent*, void* user_data);
 pub type tr_session__queue_start_callback_t = Option<fn(*mut tr_session, *mut tr_torrent, *mut c_void)>;
 // [deviation: RS-05 G4] the callback slots hold a closure (fn + user_data captured by the C-style setters)
-pub type SessionTorrentCallback = Box<dyn FnMut(*mut tr_session, *mut tr_torrent)>;
-pub type SessionCompletenessCallback = Box<dyn FnMut(*mut tr_torrent, tr_completeness, bool)>;
-pub type SessionAltSpeedCallback = Box<dyn FnMut(*mut tr_session, bool, bool)>;
+pub type SessionTorrentCallback = std::rc::Rc<dyn Fn(*mut tr_session, *mut tr_torrent)>;
+pub type SessionCompletenessCallback = std::rc::Rc<dyn Fn(*mut tr_torrent, tr_completeness, bool)>;
+pub type SessionAltSpeedCallback = std::rc::Rc<dyn Fn(*mut tr_session, bool, bool)>;
 //|
 //|     constexpr void setQueueStartCallback(queue_start_callback_t cb, void* user_data)
 //|     {
 impl tr_session {
     pub fn setQueueStartCallback(&mut self, cb: tr_session__queue_start_callback_t, user_data: *mut c_void) {
 //|         queue_start_callback_ = cb;
-        self.queue_start_callback_ = cb.map(|f| Box::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
+        self.queue_start_callback_ = cb.map(|f| std::rc::Rc::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
 //|         queue_start_user_data_ = user_data;
 //|     }
     }
@@ -2140,7 +2140,7 @@ impl tr_session {
 impl tr_session {
     pub fn setIdleLimitHitCallback(&mut self, cb: tr_session_idle_limit_hit_func, user_data: *mut c_void) {
 //|         idle_limit_hit_callback_ = cb;
-        self.idle_limit_hit_callback_ = cb.map(|f| Box::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
+        self.idle_limit_hit_callback_ = cb.map(|f| std::rc::Rc::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
 //|         idle_limit_hit_user_data_ = user_data;
 //|     }
     }
@@ -2154,16 +2154,10 @@ impl tr_session {
     pub unsafe fn onIdleLimitHit(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (idle_limit_hit_callback_ != nullptr)
 //|         {
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
-        if let Some(mut cb) = unsafe { (*this).idle_limit_hit_callback_.take() } {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the Rc is cloned out, so no borrow of the field is held during the call
+        if let Some(cb) = unsafe { (*this).idle_limit_hit_callback_.clone() } {
 //|             idle_limit_hit_callback_(this, tor, idle_limit_hit_user_data_);
         cb(this, tor);
-        // SAFETY: as above; re-entry: the slot is taken for the call (a running closure is never dropped by a setter it calls); a new closure set meanwhile wins, else the old one is put back
-        unsafe {
-            if (*this).idle_limit_hit_callback_.is_none() {
-                (*this).idle_limit_hit_callback_ = Some(cb);
-            }
-        }
 //|         }
         }
 //|     }
@@ -2175,7 +2169,7 @@ impl tr_session {
 impl tr_session {
     pub fn setRatioLimitHitCallback(&mut self, cb: tr_session_ratio_limit_hit_func, user_data: *mut c_void) {
 //|         ratio_limit_hit_cb_ = cb;
-        self.ratio_limit_hit_cb_ = cb.map(|f| Box::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
+        self.ratio_limit_hit_cb_ = cb.map(|f| std::rc::Rc::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
 //|         ratio_limit_hit_user_data_ = user_data;
 //|     }
     }
@@ -2189,16 +2183,10 @@ impl tr_session {
     pub unsafe fn onRatioLimitHit(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (ratio_limit_hit_cb_ != nullptr)
 //|         {
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
-        if let Some(mut cb) = unsafe { (*this).ratio_limit_hit_cb_.take() } {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the Rc is cloned out, so no borrow of the field is held during the call
+        if let Some(cb) = unsafe { (*this).ratio_limit_hit_cb_.clone() } {
 //|             ratio_limit_hit_cb_(this, tor, ratio_limit_hit_user_data_);
         cb(this, tor);
-        // SAFETY: as above; re-entry: the slot is taken for the call (a running closure is never dropped by a setter it calls); a new closure set meanwhile wins, else the old one is put back
-        unsafe {
-            if (*this).ratio_limit_hit_cb_.is_none() {
-                (*this).ratio_limit_hit_cb_ = Some(cb);
-            }
-        }
 //|         }
         }
 //|     }
@@ -2210,7 +2198,7 @@ impl tr_session {
 impl tr_session {
     pub fn setMetadataCallback(&mut self, cb: tr_session_metadata_func, user_data: *mut c_void) {
 //|         got_metadata_cb_ = cb;
-        self.got_metadata_cb_ = cb.map(|f| Box::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
+        self.got_metadata_cb_ = cb.map(|f| std::rc::Rc::new(move |s, t| f(s, t, user_data)) as SessionTorrentCallback);
 //|         got_metadata_user_data_ = user_data;
 //|     }
     }
@@ -2224,16 +2212,10 @@ impl tr_session {
     pub unsafe fn onMetadataCompleted(this: *mut tr_session, tor: *mut tr_torrent) {
 //|         if (got_metadata_cb_ != nullptr)
 //|         {
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
-        if let Some(mut cb) = unsafe { (*this).got_metadata_cb_.take() } {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the Rc is cloned out, so no borrow of the field is held during the call
+        if let Some(cb) = unsafe { (*this).got_metadata_cb_.clone() } {
 //|             got_metadata_cb_(this, tor, got_metadata_user_data_);
         cb(this, tor);
-        // SAFETY: as above; re-entry: the slot is taken for the call (a running closure is never dropped by a setter it calls); a new closure set meanwhile wins, else the old one is put back
-        unsafe {
-            if (*this).got_metadata_cb_.is_none() {
-                (*this).got_metadata_cb_ = Some(cb);
-            }
-        }
 //|         }
         }
 //|     }
@@ -2245,7 +2227,7 @@ impl tr_session {
 impl tr_session {
     pub fn setTorrentCompletenessCallback(&mut self, cb: tr_torrent_completeness_func, user_data: *mut c_void) {
 //|         completeness_func_ = cb;
-        self.completeness_func_ = cb.map(|f| Box::new(move |t, c, w| f(t, c, w, user_data)) as SessionCompletenessCallback);
+        self.completeness_func_ = cb.map(|f| std::rc::Rc::new(move |t, c, w| f(t, c, w, user_data)) as SessionCompletenessCallback);
 //|         completeness_func_user_data_ = user_data;
 //|     }
     }
@@ -2259,16 +2241,10 @@ impl tr_session {
     pub unsafe fn onTorrentCompletenessChanged(this: *mut tr_session, tor: *mut tr_torrent, completeness: tr_completeness, was_running: bool) {
 //|         if (completeness_func_ != nullptr)
 //|         {
-        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session
-        if let Some(mut cb) = unsafe { (*this).completeness_func_.take() } {
+        // SAFETY: `this` is the live session (raw receiver, D-081/D-115(a1)); no `&mut tr_session` is live across the callback, which may re-enter the session; the Rc is cloned out, so no borrow of the field is held during the call
+        if let Some(cb) = unsafe { (*this).completeness_func_.clone() } {
 //|             completeness_func_(tor, completeness, was_running, completeness_func_user_data_);
         cb(tor, completeness, was_running);
-        // SAFETY: as above; re-entry: the slot is taken for the call (a running closure is never dropped by a setter it calls); a new closure set meanwhile wins, else the old one is put back
-        unsafe {
-            if (*this).completeness_func_.is_none() {
-                (*this).completeness_func_ = Some(cb);
-            }
-        }
 //|         }
         }
 //|     }
@@ -4840,15 +4816,9 @@ impl tr_session {
 //|             if (queue_start_callback_ != nullptr)
 //|             {
                 // SAFETY: as above
-                if let Some(mut cb) = unsafe { (*this).queue_start_callback_.take() } {
+                if let Some(cb) = unsafe { (*this).queue_start_callback_.clone() } {
 //|                 queue_start_callback_(this, tor, queue_start_user_data_);
                     cb(this, tor);
-                    // SAFETY: as above; re-entry: the slot is taken for the call (a running closure is never dropped by a setter it calls); a new closure set meanwhile wins, else the old one is put back
-                    unsafe {
-                        if (*this).queue_start_callback_.is_none() {
-                            (*this).queue_start_callback_ = Some(cb);
-                        }
-                    }
 //|             }
                 }
 //|         }
@@ -5904,12 +5874,9 @@ impl tr_session__AltSpeedMediator {
 //|                 reason == tr_session_alt_speeds::ChangeReason::User,
 //|                 session->alt_speed_active_changed_func_user_data_);
 //|         }
-                if let Some(mut func) = (*session).alt_speed_active_changed_func_.take() {
+                // re-entry: the Rc is cloned out of the slot and no borrow of the field is held during the call, so a setter or a nested event inside the callback behaves as with a fn pointer
+                if let Some(func) = (*session).alt_speed_active_changed_func_.clone() {
                     func(session, is_active, reason == tr_session_alt_speeds__Mediator__ChangeReason::User);
-                    // re-entry: the slot is taken for the call (a running closure is never dropped by a setter it calls); a new closure set meanwhile wins, else the old one is put back
-                    if (*session).alt_speed_active_changed_func_.is_none() {
-                        (*session).alt_speed_active_changed_func_ = Some(func);
-                    }
                 }
             }
 //|     };
@@ -6170,7 +6137,7 @@ pub fn tr_sessionUsesAltSpeed(session: &tr_session) -> bool {
 //| // ---
 //|
 pub fn tr_sessionSetAltSpeedFunc(session: &mut tr_session, func: tr_altSpeedFunc, user_data: *mut c_void) {
-    session.alt_speed_active_changed_func_ = func.map(|f| Box::new(move |s, a, u| f(s, a, u, user_data)) as SessionAltSpeedCallback);
+    session.alt_speed_active_changed_func_ = func.map(|f| std::rc::Rc::new(move |s, a, u| f(s, a, u, user_data)) as SessionAltSpeedCallback);
 }
 //| void tr_sessionSetPeerLimit(tr_session* session, uint16_t max_global_peers)
 //| {
