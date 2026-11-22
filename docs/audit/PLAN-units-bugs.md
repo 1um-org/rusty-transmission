@@ -619,6 +619,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Fix: form Q1h (0 production unsafe): the event and `got_data` go to the session thread as one queued item in upstream's order, ahead of the task's done function; one safe helper `Core::run_in_session_thread` also used by `Step::Block`. R3 (`WebMediator::clamp` whole-torrent `&mut` on the curl thread) goes to A91 RS-04; R1 to RW-31f.
 - High · GR, G0, GS, RW-19b cell tests · n · opus · M
 - Status: done A98 (D-10410): R94a fails on base; mutations M94a-f killed; unsafe production 1160 -> 1160, tests 786 -> 789; design and code reviews applied.
+- Status (A91, D-10800): R3 closed by A91: per-torrent `tr_bandwidth_share` registered and cleared under the session lock; `WebMediator::clamp` reads only the share; unsafe production -1, tests +2; Miri SB and TB clean.
 
 ### BUG-96 tr_dht_impl passed the Box root as libdht's closure while `&mut self` was protected (B101 RW-19c Q5, D-10704)
 - What: `announce_torrent(&mut self)` and `periodic(&mut self)` gave libdht the `self_` root pointer as the callback closure; libdht calls the closure synchronously during the call, and the callback reads `mediator_` through the root while `&mut self` is strongly protected: Stacked Borrows UB.
