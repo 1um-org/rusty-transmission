@@ -962,16 +962,17 @@ impl tr_peerIo {
             b.bandwidth__2().set_peer(weak_this.clone());
 //|     io->flush_outbuf_trigger_->set_callback(
 //|         [weak = io->weak_from_this()]
-            let weak = weak_this.clone();
+            // SAFETY: AssertSend of a weak handle, the argument of the IoWatch pair in `open_socket` (AssertSend of self.weak_this): a WeakPtr's operations are the atomic counts of Arc/Weak, the flush closure runs on the loop thread only and every deref of the io goes through a successful lock() there, and a drop on any thread is an atomic decrement that frees only the Arc block. WeakPtr<tr_peerIo> is not Send by itself (tr_peerIo is not Send + Sync), hence the wrapper. [deviation: timer.002] BUG-95
+            let weak = unsafe { shim::AssertSend::new(weak_this.clone()) };
 //|         {
-            let flush_cb: Box<dyn FnMut()> = Box::new(move || {
+            let flush_cb: Box<dyn FnMut() + Send> = Box::new(move || {
 //|             // https://github.com/transmission/transmission/issues/7307
 //|             static auto constexpr MinPayloadSize = 128U;
                 const MinPayloadSize: u32 = 128;
 //|
 //|             if (auto const ptr = weak.lock())
 //|             {
-                { let ptr = weak.lock(); if ptr.is_some() {
+                { let ptr = (*weak).lock(); if ptr.is_some() {
 //|                 if (ptr->outbuf_.size() >= MinPayloadSize)
 //|                 {
                     // SAFETY: ptr keeps the object alive for the duration of the call, as upstream.

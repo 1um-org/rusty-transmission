@@ -3660,20 +3660,23 @@ impl tr_peerMgr {
         unsafe {
             // RW-15f item 2: a copy of the Box::into_raw root, captured by the handshakes' on_done closures (never `self as *mut`)
             (*this_ptr).root_ = std::ptr::NonNull::new(this_ptr).expect("Box::into_raw is non-null");
+            // [deviation: timer.002] BUG-95: the timer callbacks must be Send; the root pointer travels as a SendPtr (a bare address)
+            let this_sp = shim::SendPtr::new(this_ptr);
             (*this_ptr).bandwidth_timer_ = (*timer_maker).create__2(Box::new(move || {
-                // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires
-                unsafe { tr_peerMgr::bandwidth_pulse(this_ptr); }
+                // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires. The manager is built on the tr_sessionInit caller thread and the timers fire on the session thread: the writes before start_repeating happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn). The construction window after the arm is not ordered by anything but the interval (open race, BUG-98/F-1).
+                unsafe { tr_peerMgr::bandwidth_pulse(this_sp.get()); }
             }));
             (*this_ptr).peer_info_timer_ = (*timer_maker).create__2(Box::new(move || {
                 // RW-15d: the pulse takes the manager by `&mut` and the session's torrent list through `Ctx` (re-entrancy table in
                 // docs/audit/batches/A78/RW-15d-fixer-note.md: nothing it calls reaches the manager, a torrent callback or a timer).
                 // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires; no other reference to the
-                // manager is live in a timer callback (the event loop calls it from its own frame); torrents_ is the session's live list
-                unsafe { (*this_ptr).pulse_peer_info(); }
+                // manager is live in a timer callback (the event loop calls it from its own frame); torrents_ is the session's live list.
+                // The timer is armed on the tr_sessionInit caller thread and fires on the session thread (see the bandwidth timer above).
+                unsafe { (*this_sp.get()).pulse_peer_info(); }
             }));
             (*this_ptr).rechoke_timer_ = (*timer_maker).create__2(Box::new(move || {
-                // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires
-                unsafe { tr_peerMgr::rechoke_pulse_marshall(this_ptr); }
+                // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires. Armed on the tr_sessionInit caller thread, fires on the session thread (see the bandwidth timer above).
+                unsafe { tr_peerMgr::rechoke_pulse_marshall(this_sp.get()); }
             }));
             (*this_ptr).blocklists_tag_ = (*blocklist).observe_changes(move |_: ()| {
                 // SAFETY: the observer tag is owned by the manager, so the manager is alive whenever it fires

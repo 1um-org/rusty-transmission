@@ -82,7 +82,7 @@ impl Timer for MockTimer {
     fn stop(&mut self) {
         self.0.stop();
     }
-    fn set_callback(&mut self, cb: Box<dyn FnMut()>) {
+    fn set_callback(&mut self, cb: Box<dyn FnMut() + Send>) {
         self.0.set_callback(cb);
     }
     fn set_repeating(&mut self, r: bool) {

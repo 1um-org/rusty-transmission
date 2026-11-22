@@ -292,11 +292,12 @@ impl tr_port_forwarding_impl {
     fn startTimer(&mut self) {
 //|         timer_ = mediator_.timer_maker().create([this]() { this->onTimer(); });
         // the closure captures the root pointer made once in new_raw, not a pointer derived from this transient &mut self
-        let this__p: *mut Self = self.self_;
+        // [deviation: timer.002] BUG-95: the timer closure must be Send; the root pointer travels as a SendPtr (a bare address)
+        let this__sp = crate::shim::SendPtr::new(self.self_);
         self.timer_ = self.mediator_.timer_maker().create__2(Box::new(move || {
             // [deviation: port_forwarding.007]
-            // SAFETY: this__p is the root pointer of the object that owns the timer calling this closure, so it outlives it; the owner handle never turns it back into a Box before Drop, and onTimer reaches the object only through it.
-            unsafe { Self::onTimer(this__p) }
+            // SAFETY: this__sp holds the root pointer of the object that owns the timer calling this closure, so it outlives it; the owner handle never turns it back into a Box before Drop, and onTimer reaches the object only through it. The timer is made and fires on the session thread.
+            unsafe { Self::onTimer(this__sp.get()) }
         }));
 //|         restartTimer();
         self.restartTimer();
@@ -636,7 +637,7 @@ mod tests_bug43b {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
-    type Slot = Rc<RefCell<Option<Box<dyn FnMut()>>>>;
+    type Slot = Rc<RefCell<Option<Box<dyn FnMut() + Send>>>>;
 
     struct MockTimer {
         slot: Slot,
@@ -645,7 +646,7 @@ mod tests_bug43b {
     }
     impl Timer for MockTimer {
         fn stop(&mut self) {}
-        fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+        fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) {
             *self.slot.borrow_mut() = Some(callback);
         }
         fn set_repeating(&mut self, _: bool) {}

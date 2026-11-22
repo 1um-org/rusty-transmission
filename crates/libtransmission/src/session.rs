@@ -6419,9 +6419,13 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
     // recycle the now-unused save_timer_ here to wait for UDP shutdown
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
     TR_ASSERT!(unsafe { (*this).save_timer_.is_none() });
+    // [deviation: timer.002] BUG-95: the timer closure must be Send; both pointers travel as SessionPtr (a bare address)
+    let this_sp = SessionPtr::new(this);
+    let promise_sp = SessionPtr::new(closed_promise);
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
-    let new_save_timer = unsafe { (*this).timerMaker() }.create__2(Box::new(move || unsafe {
-        tr_session::closeImplPart2(this, closed_promise, deadline)
+    let new_save_timer = unsafe { (*this).timerMaker() }.create__2(Box::new(move || {
+        // SAFETY: made on the session thread and fired there (closeImplPart1 runs on it); the session and the caller's promise outlive the timer, which closeImplPart2 stops before it sets the promise
+        unsafe { tr_session::closeImplPart2(this_sp.get(), promise_sp.get(), deadline) }
     }));
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
     unsafe { (*this).save_timer_ = new_save_timer };
@@ -8158,12 +8162,14 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         (*this).announcer_ = <dyn tr_announcer>::create(this, &mut *announcer_udp);
         (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: tr_peerMgrNew(this) };
         (*this).rpc_server_ = Some(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict)));
-        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
-        (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_now_timer(this) }));
-        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
-        (*this).queue_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_queue_timer(this) }));
-        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
-        (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_save_timer(this) }));
+        // [deviation: timer.002] BUG-95: the timer closures must be Send; the session pointer travels as a SessionPtr (a bare address)
+        let this_sp = SessionPtr::new(this);
+        // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream). The closure's deref: the timers are armed on this (tr_sessionInit caller) thread and fire on the session thread; the writes before the arm happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn); the construction window after the arm (this function reads and frees `this` below) is ordered only by the timers' interval (open race, BUG-98/F-1).
+        (*this).now_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_now_timer(this_sp.get()) }));
+        // SAFETY: as the now timer above.
+        (*this).queue_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_queue_timer(this_sp.get()) }));
+        // SAFETY: as the now timer above.
+        (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe { tr_session::on_save_timer(this_sp.get()) }));
     }
 
     // SAFETY: as above; the timers exist and are only started here.

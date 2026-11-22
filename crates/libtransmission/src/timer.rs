@@ -113,7 +113,7 @@ pub trait Timer {
     /// }
     /// ```
     // [deviation: timer.002] BUG-95: `Send` bound (upstream's std::function has none)
-    fn set_callback(&mut self, callback: Box<dyn FnMut()>);
+    fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>);
     fn set_repeating(&mut self, repeating: bool);
     fn set_interval(&mut self, _: milliseconds);
     fn start(&mut self);
@@ -131,9 +131,11 @@ pub trait Timer {
         self.set_repeating(false);
         self.start__2(msec);
     }
+    // [deviation: timer.002] BUG-95: `user_data` crosses to the loop thread as a `SendPtr`; the pointee is the business of the `fn` the caller passes (no caller in the tree)
     fn set_callback__2(&mut self, callback: Timer__CStyleCallback, user_data: *mut c_void) {
+        let user_data = crate::shim::SendPtr::new(user_data);
         self.set_callback(Box::new(move || {
-            (callback.unwrap())(user_data);
+            (callback.unwrap())(user_data.get());
         }));
     }
 }
@@ -170,7 +172,8 @@ pub trait Timer {
 pub trait TimerMaker {
     // [deviation: timer.001] RW-19 S5 (RW-17b): create takes `&self` (upstream non-const): no maker mutates state on create, so mediators hand out `&dyn TimerMaker`
     fn create(&self) -> Option<Box<dyn Timer>>;
-    fn create__2(&self, callback: Box<dyn FnMut()>) -> Option<Box<dyn Timer>> {
+    // [deviation: timer.002] BUG-95: `Send` bound on the callback
+    fn create__2(&self, callback: Box<dyn FnMut() + Send>) -> Option<Box<dyn Timer>> {
         let mut timer = self.create();
         timer.as_mut().unwrap().set_callback(callback);
         return timer;

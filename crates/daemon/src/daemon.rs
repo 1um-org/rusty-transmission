@@ -932,10 +932,11 @@ impl DaemonRt {
             tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't create event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]));
             return;
         };
-        let rt: *const DaemonRt = self;
+        // [deviation: timer.002] BUG-95: the timer callback must be Send; the pointer travels as a SendPtr (a bare address)
+        let rt = libtransmission::shim::SendPtr::new(self as *const DaemonRt as *mut DaemonRt);
         status.set_callback(Box::new(move || {
             // SAFETY: `live` is a local of start(&self) and outlives the timer; the timer is dropped before it returns, at `live.status = None;` (the explicit teardown block, which runs before `live` itself goes out of scope), so `self` is live whenever the closure can run. The closure runs only on main, the daemon loop thread, inside EventBase::dispatch (the timer's base is the daemon base); DaemonRt is used through shared references only (Cell/RefCell fields, main only).
-            status_tick(unsafe { &*rt });
+            status_tick(unsafe { &*rt.get() });
         }));
         // [deviation: daemon.209] RW-31f S4a: the 1:1 event_add failure ("Couldn't add event") has no path: arming the timer cannot fail (S5 rewords or withdraws the row)
         libtransmission::timer::Timer::start_repeating(&mut *status, libtransmission::shim::milliseconds(1000)); // 1 second

@@ -209,7 +209,8 @@ impl EvTimer {
             return;
         };
         let repeat = if self.is_repeating_ { Some(std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64)) } else { None };
-        bridge.arm(self.id_, self.self_ as usize, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64), repeat);
+        // [deviation: timer.002] BUG-95: arm reads the id and the root pointer from the timer itself
+        bridge.arm(self, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64), repeat);
 //|
 //|         is_running_ = true;
         // X3 (cross-thread-drop-S2): on a base freed after `new_raw` the arm above is refused (no entry, no closure) and this still sets is_running_, so isRunning() then reports a timer that never fires; no production path starts a timer after its base is freed (the session base is freed last), and the dead-core case is stated in the timer_ev deviation row (S2-record sec. 7)
@@ -220,7 +221,8 @@ impl EvTimer {
 //|     void set_callback(std::function<void()> callback) override
 //|     {
 impl EvTimer {
-    pub fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+    // [deviation: timer.002] BUG-95: `Send` bound on the callback
+    pub fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) {
 //|         callback_ = std::move(callback);
         self.callback_ = Some(callback);
 //|     }
@@ -402,7 +404,7 @@ pub struct EvTimer {
     interval_: milliseconds,
     is_repeating_: bool,
     is_running_: bool,
-    callback_: Option<Box<dyn FnMut()>>,
+    callback_: Option<Box<dyn FnMut() + Send>>,
     // BUG-83: while handleTimer runs the callback (taken out of callback_), points at its stack flag that Drop clears, so the callback is freed by handleTimer after it returns, never by the timer's own drop from inside it
     running_alive_: *const std::cell::Cell<bool>,
     base_: *mut event_base,
@@ -452,7 +454,8 @@ impl Timer for EvTimerHandle {
     fn start(&mut self) {
         self.with(|t| t.start())
     }
-    fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+    // [deviation: timer.002] BUG-95: `Send` bound on the callback
+    fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) {
         self.with(|t| t.set_callback(callback))
     }
     fn interval(&self) -> milliseconds {
@@ -535,14 +538,15 @@ impl Bridge {
     }
     // ---- timers ----
     // [deviation: timer_ev.005] armed from Instant::now(), not the cached loop-wake time; arm timer `id` to fire `delay` from now, then every `repeat` (None: once); replaces an earlier arming of the same id
-    // [D-685, pre-existing (review M7)] `timer` must be the root pointer of the EvTimer whose id is `id` (EvTimer::start
-    // passes its own `self_`); its Drop disarms `id`. Both callers are EvTimer's own start; the closure below relies on it.
-    pub(crate) fn arm(&self, id: u64, timer: usize, delay: std::time::Duration, repeat: Option<std::time::Duration>) {
+    // [deviation: timer.002] BUG-95 (review Q3): `arm` reads `timer.id_` and `timer.self_` itself, so no caller can pass a foreign address; the entry's closure derefs `timer.self_` in handleTimer; its Drop disarms `id_`.
+    pub(crate) fn arm(&self, timer: &EvTimer, delay: std::time::Duration, repeat: Option<std::time::Duration>) {
+        let id = timer.id_;
+        let timer = timer.self_ as usize;
         // the timer is an entry of the loop (fd -1, PERSIST, review M1) whose turn calls handleTimer
         self.core.arm_timer(id, delay, repeat, move || {
             Box::new(move |_fd: i32, _res: i16| {
                 // [deviation: timer_ev.002] BUG-16a (DHT-UDP-B1): handleTimer works on the raw root pointer, so no `&mut EvTimer` is held across the callback
-                // SAFETY: `timer` is the root pointer EvTimer::start passed for its own id (Bridge::arm, D-685 item above), so it points at the live EvTimer of entry `id` when the entry is made. LoopCore runs this closure only as a turn of entry `id`; EvTimer Drop calls disarm_timer(id), which removes the entry and waits while another thread runs the turn (ev_loop free_event), and a drop from inside the callback is BUG-83's case (handleTimer touches `this` no more), so `timer` is live for the whole call. No lock is held while it runs.
+                // SAFETY: `timer` is the root pointer `self_` of the EvTimer whose id is `id` (Bridge::arm reads both from the same timer), so it points at the live EvTimer of entry `id` when the entry is made. LoopCore runs this closure only as a turn of entry `id`; EvTimer Drop calls disarm_timer(id), which removes the entry and waits while another thread runs the turn (ev_loop free_event), and a drop from inside the callback is BUG-83's case (handleTimer touches `this` no more), so `timer` is live for the whole call. No lock is held while it runs.
                 unsafe { EvTimer::handleTimer(timer as *mut EvTimer) }
             }) as Box<dyn FnMut(i32, i16) + Send>
         })

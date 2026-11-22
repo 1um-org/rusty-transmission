@@ -2660,14 +2660,14 @@ impl tr_peerMsgsImpl {
             // UNS-09b: the timer holds a weak handle (no raw pointer outlives the peer); the call stays unsafe because
             // send_ut_pex is a raw receiver.
             // [deviation: peer_msgs.478] UNS-09b r2: the pex timer captures a weak_this clone and locks it per tick, not the raw peer pointer
-            // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn).
-            let weak_this = unsafe { (*this).weak_this.clone() };
+            // SAFETY: `this` is live and kept alive by the caller, per the caller's contract of this `unsafe fn` (SAFETY note on the fn). The AssertSend wraps a weak handle: a WeakPtr's operations are the atomic counts of Arc/Weak, the closure runs on the loop thread only and every deref of the peer goes through a successful lock() there, and a drop on any thread is an atomic decrement that frees only the Arc block (as the IoWatch pair of tr_peerIo::open_socket). The WeakPtr is not Send by itself (the peer is not Send + Sync), hence the wrapper. [deviation: timer.002] BUG-95
+            let weak_this = unsafe { shim::AssertSend::new((*this).weak_this.clone()) };
             // SAFETY: `this` is live per the caller's contract of this `unsafe fn`; the session outlives every peer it owns.
             let session = unsafe { &*(*this).base.base.session };
             let timer = session
                 .timerMaker()
                 .create__2(Box::new(move || {
-                    let strong = weak_this.lock();
+                    let strong = (*weak_this).lock();
                     if !strong.is_null() {
                         // SAFETY: strong keeps the peer alive for this call; send_ut_pex is a raw receiver (D-088/D-089).
                         unsafe { Self::send_ut_pex(strong.get_unsized() as *mut tr_peerMsgsImpl) }

@@ -29,7 +29,8 @@ struct LocalGuard(u64);
 impl Drop for LocalGuard {
     fn drop(&mut self) {
         // try_with: the slab may be gone during thread teardown; the entry was then freed with it
-        let removed = SLAB.try_with(|s| s.try_borrow_mut().ok().and_then(|mut m| m.remove(&self.0)));
+        let removed =
+            SLAB.try_with(|s| s.try_borrow_mut().ok().and_then(|mut m| m.remove(&self.0)));
         drop(removed);
     }
 }
@@ -42,6 +43,8 @@ pub(crate) fn local_callback(f: impl FnMut() + 'static) -> Box<dyn FnMut() + Sen
     SLAB.with(|s| s.borrow_mut().insert(id, Some(Box::new(f))));
     let guard = LocalGuard(id);
     Box::new(move || {
+        // the whole guard is captured (a field read of a Drop type could copy the id and drop the guard at once)
+        let guard = &guard;
         let id = guard.0;
         let taken = SLAB.try_with(|s| s.borrow_mut().get_mut(&id).map(|e| e.take()));
         let mut f = match taken {
@@ -109,16 +112,19 @@ fn bug95_local_callback_panics_on_a_foreign_thread_without_touching_the_capture(
     let mut cb = local_callback(move || {
         let _ = &rc2;
     });
-    let r = std::thread::spawn(move || {
+    // the call panics on the foreign thread, and the box is dropped there too (it is moved into the thread)
+    let panicked = std::thread::spawn(move || {
         let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cb()));
-        (res.is_err(), cb)
+        res.is_err()
     })
     .join()
     .unwrap();
-    assert!(r.0, "a call on a foreign thread must panic");
-    assert_eq!(std::rc::Rc::strong_count(&rc), 2);
-    drop(r);
-    assert_eq!(std::rc::Rc::strong_count(&rc), 2, "a foreign drop must not free the capture");
+    assert!(panicked, "a call on a foreign thread must panic");
+    assert_eq!(
+        std::rc::Rc::strong_count(&rc),
+        2,
+        "a foreign drop must not free the capture"
+    );
 }
 
 #[test]
@@ -180,11 +186,16 @@ fn bug95_r95b_timer_made_on_one_thread_runs_on_the_loop_thread_and_drops_on_the_
                 }
             }));
             t.start_repeating(milliseconds(1));
-            Obj { timer: Mutex::new(Some(t)) }
+            Obj {
+                timer: Mutex::new(Some(t)),
+            }
         });
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while fires.load(Ordering::SeqCst) < 3 {
-            assert!(std::time::Instant::now() < deadline, "the timer did not fire");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the timer did not fire"
+            );
             std::thread::yield_now();
         }
         let (tx, rx) = mpsc::channel::<()>();
@@ -202,9 +213,21 @@ fn bug95_r95b_timer_made_on_one_thread_runs_on_the_loop_thread_and_drops_on_the_
         );
         rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
         drop(rc);
-        assert_eq!(drops.load(Ordering::SeqCst), 1, "the closure is dropped once");
-        assert_eq!(*dropper.lock().unwrap(), Some(std::thread::current().id()), "and on the maker thread");
-        assert_eq!(after_stop.load(Ordering::SeqCst), 0, "no fire after the stop was acknowledged");
+        assert_eq!(
+            drops.load(Ordering::SeqCst),
+            1,
+            "the closure is dropped once"
+        );
+        assert_eq!(
+            *dropper.lock().unwrap(),
+            Some(std::thread::current().id()),
+            "and on the maker thread"
+        );
+        assert_eq!(
+            after_stop.load(Ordering::SeqCst),
+            0,
+            "no fire after the stop was acknowledged"
+        );
     }
     assert_eq!(lp.loopexit(), 0);
     assert!(lt.join().unwrap() >= 0);

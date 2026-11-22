@@ -520,10 +520,11 @@ let r#type: tr_address_type = tr_address_type(i as u8);
 //|         auto const cb = [this, type]()
 //|         {
 // [deviation: ip_cache.018] the timer holds a weak handle (upstream's raw `this`); it runs only while the cache is alive
-let weak = sp.weak_this.clone();
+// SAFETY: AssertSend of the cache's own `Weak` (non-atomic count): every count change happens on one thread at a time, ordered. (a) Creation: Rc::new_cyclic, this clone and the closure's move into the timer happen on the tr_sessionInit caller thread before start_timer arms the timer; arming takes the loop's state lock and the loop takes it before any turn, so these writes happen-before every run of the closure on the session thread. (b) Between creation and drop the caller thread changes no count: tr_session keeps the Rc in `ip_cache_` and only forms `&` to it; every clone and every upgrade (this closure) runs on the session thread. (c) Drop: sound once BUG-99 lands (close-path drop on the session thread): until then the deadline exit of closeImplPart2 can drop `ip_cache_` on the tr_sessionClose caller thread while a late upgrade runs on the session thread (BUG-99). (d) The closure is dropped with the cache's upkeep_timers_ (cache Drop), never while it runs (EvTimer Drop waits for a running turn, timer_ev.rs). [deviation: timer.002] BUG-95
+let weak = unsafe { crate::shim::AssertSend::new(sp.weak_this.clone()) };
 let cb = move || {
 //|             update_addr(type);
-if let Some(this) = weak.upgrade() { this.update_addr(r#type); }
+if let Some(this) = (*weak).upgrade() { this.update_addr(r#type); }
 //|         };
 };
 //|         upkeep_timers_[i]->set_callback(cb);

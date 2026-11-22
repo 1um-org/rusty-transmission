@@ -222,9 +222,11 @@ impl tr_handshake {
         unsafe {
             let this = &mut *this_ptr;
             let io = &mut *this.peer_io_.get();
+            // [deviation: timer.002] BUG-95: the timer callback must be Send; the pointer travels as a SendPtr (a bare address)
+            let this_sp = shim::SendPtr::new(this_ptr);
             let timer = this.mediator().timer_maker().create__2(Box::new(move || {
-                // SAFETY: the timer is owned by the handshake, so the handshake is alive whenever it fires, and no other borrow of it is live inside a timer callback; the borrow ends with this statement, before on_done runs (it may free the handshake).
-                let finish = unsafe { (*this_ptr).timeout_finish() };
+                // SAFETY: the timer is owned by the handshake, so the handshake is alive whenever it fires, and no other borrow of it is live inside a timer callback; the borrow ends with this statement, before on_done runs (it may free the handshake). The handshake is made on the session thread and the timer fires there (tests: the test thread).
+                let finish = unsafe { (*this_sp.get()).timeout_finish() };
                 finish.fire();
             }));
             this.timeout_timer_ = timer;

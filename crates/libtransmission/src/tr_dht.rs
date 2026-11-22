@@ -542,8 +542,10 @@ impl tr_dht_impl {
     unsafe {
         (*this_ptr).self_ = this_ptr;
         // [deviation: tr_dht.025] one timer-closure factory: every closure holds the same raw root pointer
-        // SAFETY: the closure is only called while this_ptr's object is alive (its timers are dropped with it), as upstream's [this] capture assumes
-        let tick = move |f: fn(&mut tr_dht_impl)| -> Box<dyn FnMut()> { Box::new(move || unsafe { f(&mut *this_ptr) }) };
+        // [deviation: timer.002] BUG-95: the closure must be Send; the root pointer travels as a SendPtr (a bare address)
+        let this_sp = crate::shim::SendPtr::new(this_ptr);
+        // SAFETY: the closure is only called while this_ptr's object is alive (its timers are dropped with it), as upstream's [this] capture assumes; the DHT object is made on the session thread (setSettings) and its timers fire there
+        let tick = move |f: fn(&mut tr_dht_impl)| -> Box<dyn FnMut() + Send> { Box::new(move || unsafe { f(&mut *this_sp.get()) }) };
         // [deviation: tr_dht.010]
         (*this_ptr).state_filename_ = tr_pathbuf::from_parts(&[&(*(*this_ptr).mediator_).config_dir(), b"/dht.dat"]).sv().to_vec();
         // SAFETY: the closure is only called while this_ptr's object is alive, as upstream's [this] capture assumes

@@ -1,0 +1,885 @@
+warning[E0133]: call to unsafe function is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1593:25
+     |
+1593 |             Some(cb) => cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len()),
+     |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1588:5
+     |
+1588 |     unsafe fn call_back(counts: &DhtTest__Bug96Counts, callback: dht_callback_t, closure: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+note: the lint level is defined here
+    --> crates/libtransmission/src/lib.rs:21:9
+     |
+  21 | #![warn(unsafe_op_in_unsafe_fn)]
+     |         ^^^^^^^^^^^^^^^^^^^^^^
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1610:9
+     |
+1610 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1608:5
+     |
+1608 |     unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1612:9
+     |
+1612 |         *tosleep = 1;
+     |         ^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/dht_test.rs:1621:9
+     |
+1621 |         Self::call_back(&self.counts_, callback, closure);
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/dht_test.rs:1619:5
+     |
+1619 |     unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:110:14
+    |
+110 |     let c = &*(arg as *const Ctx);
+    |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:109:1
+    |
+109 | unsafe extern "C" fn on_ctx(_fd: c_int, what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:430:5
+    |
+430 |     *(arg as *mut c_int) += 1;
+    |     ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_loop_cases.rs:429:1
+    |
+429 | unsafe extern "C" fn on_timer(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:87:14
+   |
+87 |     let c = &*(arg as *const Ctx);
+   |              ^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+   |
+   = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+  --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:86:1
+   |
+86 | unsafe extern "C" fn on_ctx(_fd: c_int, _what: c_short, arg: *mut c_void) {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:767:14
+    |
+767 |     let r = &*(arg as *const Race);
+    |              ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:766:1
+    |
+766 | unsafe extern "C" fn on_race(_fd: c_int, _what: c_short, arg: *mut c_void) {
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1043:14
+     |
+1043 |     let b = &*(arg as *const Block);
+     |              ^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1042:1
+     |
+1042 | unsafe extern "C" fn on_block(_fd: c_int, _what: c_short, arg: *mut c_void) {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:139:24
+    |
+139 |         let arg = &mut *(data as *mut BasicCbArgs);
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:137:5
+    |
+137 |     unsafe extern "C" fn basic_read_cb(fd: c_int, _event: c_short, data: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:167:9
+    |
+167 |         event_base_loopexit(arg.eb, null());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:266:9
+    |
+266 |         *(arg as *mut Option<Instant>) = Some(Instant::now());
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:265:5
+    |
+265 |     unsafe extern "C" fn timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:430:23
+    |
+430 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:429:5
+    |
+429 |     unsafe extern "C" fn read_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:439:23
+    |
+439 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:438:5
+    |
+438 |     unsafe extern "C" fn timeout_called_once_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:448:23
+    |
+448 |         let st = &mut *(arg as *mut Called);
+    |                       ^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:447:5
+    |
+447 |     unsafe extern "C" fn immediate_called_twice_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:679:23
+    |
+679 |         let st = &mut *(arg as *mut WantOnce);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:678:5
+    |
+678 |     unsafe extern "C" fn read_once_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:774:28
+    |
+774 |         let test_ok = &mut *(arg as *mut i32);
+    |                            ^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:773:5
+    |
+773 |     unsafe extern "C" fn test_multiple_cb(_fd: c_int, event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:861:23
+    |
+861 |         let st = &mut *(arg as *mut CalledOk);
+    |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:860:5
+    |
+860 |     unsafe extern "C" fn simpleread_multiple_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:984:18
+    |
+984 |         let a = &*(arg as *const ReaddArg);
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:982:5
+    |
+982 |     unsafe extern "C" fn re_add_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:985:23
+    |
+985 |         let st = &mut *a.st;
+    |                       ^^^^^ dereference of raw pointer
+    |
+    = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+   --> crates/libtransmission/src/tests/rw31f_migrated.rs:996:13
+    |
+996 |             event_add(ev_other, null());
+    |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+    |
+    = note: consult the function's documentation for information on how to avoid undefined behavior
+    = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1119:23
+     |
+1119 |         let st = &mut *(ptr as *mut Reentrant);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1118:5
+     |
+1118 |     unsafe extern "C" fn bad_reentrant_run_loop_cb(_fd: c_int, _what: c_short, ptr: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loop` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1122:17
+     |
+1122 |         let r = event_base_loop(st.base, 0);
+     |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1295:23
+     |
+1295 |         let st = &mut *(arg as *mut Periodic);
+     |                       ^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1294:5
+     |
+1294 |     unsafe extern "C" fn periodic_timeout_cb(_fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1301:13
+     |
+1301 |             event_base_loopexit(st.global_base, null());
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1529:18
+     |
+1529 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1528:5
+     |
+1528 |     unsafe extern "C" fn multiple_write_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1530:23
+     |
+1530 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `libc::shutdown` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1550:13
+     |
+1550 |             libc::shutdown(fd, libc::SHUT_WR);
+     |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1557:30
+     |
+1557 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1563:18
+     |
+1563 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1562:5
+     |
+1562 |     unsafe extern "C" fn multiple_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1564:23
+     |
+1564 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1580:30
+     |
+1580 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `libtransmission` (lib test) generated 32 warnings (run `cargo fix --lib -p libtransmission --tests` to apply 21 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.18s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 477 tests
+test announcer::uns03_golden::Uns03TrackerViewTest_host_and_port_sitename_log_name ... ok
+test announcer_common::rs07_golden::compare_failed_orders_by_reach ... ok
+test announcer_common::rs07_golden::defaults_are_zeroed ... ok
+test announcer_http::rs07_golden::scrape_response_rows_and_announce_response ... ok
+test announcer_http::rs07_golden::scrape_url_new_table ... ok
+test announcer_http::uns03_golden::Uns03AnnounceUrlTest_every_optional_part ... ok
+test announcer_udp::bug24_tests::bug24_dns_lookup_runs_on_the_resolver_not_the_mediator ... ok
+test announcer_udp::bug25_tests::bug25_connect_error_fails_only_the_requests_of_that_family ... ok
+test announcer_udp::bug25_tests::bug25_unspec_request_fails_only_when_no_other_family_is_up ... ok
+test announcer_udp::bug43b_tests::bug43b_tracker_sendto_takes_a_slice ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_connect_error_text_comes_from_the_tracker ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_connect_timeout_fails_that_family_with_the_connection_failed_text ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_expired_requests_fail_in_order_and_leave_the_queue ... ok
+test announcer_udp::rw21_golden_tests::rw21_golden_wire_bytes_of_connect_announce_and_scrape_requests ... ok
+test ip_cache::uns14_unrun_leak_tests::unrun_done_closure_dropped_off_thread_leaves_counts ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_calls_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_pulse_read_with_empty_inbuf_does_not_call_utp_read_drained ... ok
+test peer_io::p6_utp_drained_tests::SessionTest_p6_ub_peer_io_001_tcp_try_read_survives_io_freed_in_can_read ... ok
+test port_forwarding::tests_bug43b::bug43b_object_owns_its_mediator ... ok
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test port_forwarding_upnp::tests_bug43d::devlist_delivered_before_close_is_freed_by_close ... ok
+test port_forwarding_upnp::tests_bug43d::discover_failure_names_miniupnpc_code_not_errno ... ok
+test port_forwarding_upnp::tests_bug43d::late_devlist_after_close_is_freed ... ok
+test port_forwarding_upnp::tests_bug43d::unmap_failure_is_logged_with_upnp_error_text ... ok
+test port_forwarding_upnp::tests_bug43d::valid_igd_failure_names_status_not_errno ... ok
+test port_forwarding_upnp::tests_rw28_seam::close_with_second_discovery_in_flight_does_not_deadlock ... ok
+test port_forwarding_upnp::tests_rw28_seam::transcript_all_states ... ok
+test rpc_server::bug21_tests::bind_unix_socket_rejects_an_over_long_path ... ok
+test rpc_server::bug21_tests::set_password_does_not_log_the_salted_hash ... ok
+test rpc_server::bug21_tests::simple_response_body_escapes_the_text ... ok
+test rpc_server::bug21_tests::socket_mode_text_matches_alt_form_octal ... ok
+test rpc_server::rs06_tests::rs06_address_type_round_trip ... ok
+test rpc_server::rs06_tests::rs06_http_status_codes_and_phrases ... ok
+test rpc_server::rs06_tests::rs06_http_status_unauthorized_and_forbidden ... ok
+test rpc_server::rw23_tests::construction_starts_nothing ... ok
+test rpc_server::rw23_tests::ev_buf_owns_and_frees_its_buffer ... ok
+test rpc_server::rw23_tests::ev_request_rejects_a_null_request ... ok
+test rpc_server::rw23_tests::handle_drop_without_a_session_does_nothing ... ok
+test rpc_server::rw23_tests::reply_token_dies_when_the_server_is_stopped_or_restarted ... ok
+test rpc_server::rw23_tests::reply_token_dies_with_the_server ... ok
+test rpc_server::rw23_tests::reply_token_does_not_keep_the_server_alive ... ok
+test rpc_server::rw23_tests::the_trampoline_ignores_a_null_request ... ok
+test rpc_server::rw23_tests::with_retry_timer_is_a_no_op_without_a_timer ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_dropped_in_a_thread_local_destructor_leaks_its_weak ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_dropped_on_another_thread_leaks_its_weak ... ok
+test rpc_server::rw31d_s5_reply_token_tests::rw31d_reply_token_server_is_none_off_the_home_thread ... ok
+test rpcimpl::uns01_tests::handler_tables_keep_keys_and_side_effect_flags ... ok
+test rpcimpl::uns01_tests::tables_are_shared_across_threads ... ok
+test session_thread::rw31f_s4c_registry_tests::SessionTest_rw31fS4cR1CurlLikeThreadQueuesWhileTheSessionThreadHoldsTheSession ... ok
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_registry_hits_and_misses_without_a_session ... ok
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_rv9_panicked_session_thread_is_removed_from_the_registry ... ok
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_t10_post_after_exit_is_dropped_on_the_dropping_thread ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_announcer_dns_failure_logs_the_raw_name_and_the_gai_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_announcer_dns_lookup_numeric_hosts ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_gai_strerror_is_the_platform_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_name_and_service_end_at_the_first_nul_as_c_str ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_non_utf8_name_byte_is_passed_through_and_fails_with_the_gai_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_numeric_hosts_resolve_with_the_callers_hints ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseClampsIntervals ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseDropsBadPeerPort ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseFailureReason ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponseNoPeers ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexCompact ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpAnnounceResponsePexList ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMulti ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithMissing ... ok
+test tests::announcer_test::AnnouncerTest_parseHttpScrapeResponseMultiWithUnexpected ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_done_huge_interval_clamped ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_next_manual_announce_is_minimum ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_keeps_callback ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_reset_merges_tier_events ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_scrape_error_null_message ... ok
+test tests::announcer_test::SessionTest_phase6_announcer_tracker_view_saturates_counts ... ok
+test tests::announcer_test::SessionTest_rw20_announce_done_error_events_and_rotation ... ok
+test tests::announcer_test::SessionTest_rw20_announce_done_event_order ... ok
+test tests::announcer_test::SessionTest_rw20_event_order_with_reentrant_callback ... ok
+test tests::announcer_test::SessionTest_rw20_scrape_done_fields_and_events ... ok
+test tests::announcer_test::SessionTest_rw20_stop_flush_at_shutdown ... ok
+test tests::announcer_test::SessionTest_rw20_tracker_view_fields_for_rpc ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackNoneSuccessful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv4Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_announceDualStackOnlyIPv6Successful ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceDualStack ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv4 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canAnnounceIPv6 ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canDestructCleanlyEvenWhenBusy ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleConnectError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canHandleScrapeError ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canInstantiate ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canMultiScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_canScrape ... ok
+test tests::announcer_udp_test::AnnouncerUdpTest_handleMessageReturnsFalseOnInvalidMessage ... ok
+test tests::announcer_udp_test::bug43b_handle_message_drops_a_sender_whose_fromlen_is_too_short ... ok
+test tests::announcer_udp_test::bug69_announcer_udp_fixture_holds_the_global_state_lock ... ok
+test tests::announcer_udp_test::rw21_dns_failure_message_format_is_pinned ... ok
+test tests::announcer_udp_test::rw21_dns_lookup_failure_logs_the_cxx_text_shape ... ok
+test tests::bug83_regress::TimerTest_BUG83_callbackDroppingItsOwnTimerIsFreedAfterItReturns ... ok
+test tests::bug83_regress::TimerTest_BUG83_callbackReplacedFromInsideItself ... ok
+test tests::bug83_regress::TimerTest_BUG83_callbackStaysInstalledForALiveTimer ... ok
+test tests::bug83_regress::TimerTest_BUG83_dropFromAnotherThreadWhileCallbackRuns ... ok
+test tests::bug86_regress::Bug86Test_bug92_rpc_start_completeness_removes_no_started_notify ... ok
+test tests::bug95_regress::bug95_local_callback_drop_on_the_owner_thread_frees_the_capture ... ok
+test tests::bug95_regress::bug95_local_callback_panics_on_a_foreign_thread_without_touching_the_capture ... ok
+test tests::bug95_regress::bug95_local_callback_runs_on_the_owner_thread ... ok
+test tests::bug95_regress::bug95_r95a_send_bound_is_in_the_signatures ... ok
+test tests::bug95_regress::bug95_r95b_timer_made_on_one_thread_runs_on_the_loop_thread_and_drops_on_the_maker ... ok
+test tests::dht_test::DhtTest_BUG43a_objectOwnsItsMediator ... ok
+test tests::dht_test::DhtTest_BUG43a_timersFireAfterOwnerMutCall ... ok
+test tests::dht_test::DhtTest_BUG43b_handleMessageTakesASlice ... ok
+test tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic ... ok
+test tests::dht_test::DhtTest_BUG96_callbackInsideSearch ... ok
+test tests::dht_test::DhtTest_announcesTorrents ... ok
+test tests::dht_test::DhtTest_callsPeriodicPeriodically ... ok
+test tests::dht_test::DhtTest_callsUninitOnDestruct ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateIfSwarmIsBad ... ok
+test tests::dht_test::DhtTest_doesNotSaveStateToAConfigDirAnotherSessionHolds ... ok
+test tests::dht_test::DhtTest_initsWithCorrectSockets ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFile ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileExpiredId ... ok
+test tests::dht_test::DhtTest_loadsStateFromStateFileOverflowingIdTimestamp ... ok
+test tests::dht_test::DhtTest_pingsAddedNodes ... ok
+test tests::dht_test::DhtTest_savesStateIfSwarmIsGood ... ok
+test tests::dht_test::DhtTest_skipsBadBootstrapPorts ... ok
+test tests::dht_test::DhtTest_stopsBootstrappingWhenSwarmHealthIsGoodEnough ... ok
+test tests::dht_test::DhtTest_usesBootstrapFile ... ok
+test tests::handshake_test::HandshakeTest_incomingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_incomingEncryptedUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_incomingPlaintextUnknownInfoHash ... ok
+test tests::handshake_test::HandshakeTest_outgoingEncrypted ... ok
+test tests::handshake_test::HandshakeTest_outgoingPlaintext ... ok
+test tests::handshake_test::HandshakeTest_padLenFromBufferSizeNoWrap ... ok
+test tests::handshake_test::HandshakeTest_rw12_bad_protocol_prefix_fails_once ... ok
+test tests::handshake_test::HandshakeTest_rw12_connected_to_self_is_not_connected ... ok
+test tests::handshake_test::HandshakeTest_rw12_encryption_required_rejects_plaintext ... ok
+test tests::handshake_test::HandshakeTest_rw12_mse_incoming_wire_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_mse_outgoing_wire_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_peer_hangup_fires_on_error_once ... ok
+test tests::handshake_test::HandshakeTest_rw12_plaintext_incoming_reply_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_plaintext_outgoing_first_bytes ... ok
+test tests::handshake_test::HandshakeTest_rw12_timeout_fires_on_done_once_with_failure ... ok
+test tests::handshake_test::HandshakeTest_rw12_wrong_info_hash_outgoing_fails_once ... ok
+test tests::ip_cache_test::IPCacheTest_bindAddr ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv4 ... ok
+test tests::ip_cache_test::IPCacheTest_globalSourceIPv6 ... ok
+test tests::ip_cache_test::IPCacheTest_onResponseIPQuery ... ok
+test tests::ip_cache_test::IPCacheTest_setGlobalAddr ... ok
+test tests::ip_cache_test::uns14_done_handle::run_done_closure_releases_weak_handle ... ok
+test tests::lpd_test::LpdTest_DISABLED_CanAnnounceAndRead ... ignored
+test tests::lpd_test::LpdTest_DISABLED_DoesNotReannounceTooSoon ... ignored
+test tests::lpd_test::LpdTest_DISABLED_canMultiAnnounce ... ignored
+test tests::lpd_test::LpdTest_HelloWorld ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsBlockRangeInPiece ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsHaveIndexCapWithoutMetainfo ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsLtepPortAndExtId ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMessageLenCapped ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsMetadataPieceNoOverflow ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsPieceIndexInRange ... ok
+test tests::peer_msgs_test::PeerMsgs_boundsRequestEndNoWrap ... ok
+test tests::peer_msgs_test::PeerMsgs_placeholder ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_fext_reject_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_have_huge_without_metainfo ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ltep_port_and_ids_out_of_range ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_message_length_cap ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_piece_index_and_offset_outside_piece ... ok
+test tests::peer_msgs_test::SessionTest_bug04_entry_ut_metadata_piece_overflow ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_bitfield_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_bug38_entry_piece_payload_slice_path ... ok
+test tests::peer_msgs_test::SessionTest_phase4_ltep_handshake_v_is_static_text ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_parse_every_id ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_have_all_and_bitfield_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ltep_handshake_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_piece_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_plain_messages_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_metadata_data_and_reject_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_metadata_request_and_reject_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13a_send_ut_pex_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_cancel_block_request_event_and_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_cancel_fext_reject_path ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_choke_event_sees_outstanding_requests ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_fext_events_in_wire_order ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_have_bitfield_have_all_none_events ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_ltep_handshake_port_event_then_reply ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_metadata_messages_events_and_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_piece_data_and_block_events ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_request_blocks_and_timeout_events_and_bytes ... ok
+test tests::peer_msgs_test::SessionTest_rw13b_ut_pex_sent_on_receipt_of_handshake ... ok
+test tests::port02c_net_regress::ipv4_parse ... ok
+test tests::port02c_net_regress::ipv6_parse ... ok
+test tests::port02c_net_regress::ipv6_parse_scope ... ok
+test tests::port02c_net_regress::sockaddr_port_format ... ok
+test tests::port02c_net_regress::sockaddr_port_parse ... ok
+test tests::port02c_net_regress::sys_make_socket_nonblocking_on_socketpair ... ok
+test tests::port02c_net_regress::sys_reuseable_and_close ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... ok
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::rpc_test::RpcTest_BlocklistGzipBombRejected ... ok
+test tests::rpc_test::RpcTest_Bug19NoneCallbackDoesNotPanic ... ok
+test tests::rpc_test::RpcTest_Bug19SessionSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentAddNumericRange ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentIdIsNotNarrowed ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetKeepsFirstError ... ok
+test tests::rpc_test::RpcTest_Bug19TorrentSetNumericRangeTable ... ok
+test tests::rpc_test::RpcTest_Bug19TrackerAndFileIdsAreNotNarrowed ... ok
+test tests::rpc_test::RpcTest_EmptyRequest ... ok
+test tests::rpc_test::RpcTest_JsonRpcWrongVersion ... ok
+test tests::rpc_test::RpcTest_NotArrayOrObject ... ok
+test tests::rpc_test::RpcTest_NotificationAsync ... ok
+test tests::rpc_test::RpcTest_NotificationSync ... ok
+test tests::rpc_test::RpcTest_Rw23DisableStopsTheListenerAndEnableRestarts ... ok
+test tests::rpc_test::RpcTest_Rw23HttpHandshakeAndReply ... ok
+test tests::rpc_test::RpcTest_Rw23PortChangeRestartsTheListener ... ok
+test tests::rpc_test::RpcTest_Rw23SessionCloseWithRequestInFlight ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenBatch ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenSessionSetGet ... ok
+test tests::rpc_test::RpcTest_Uns18GoldenTorrentSetGet ... ok
+test tests::rpc_test::RpcTest_batch ... ok
+test tests::rpc_test::RpcTest_idAsync ... ok
+test tests::rpc_test::RpcTest_idSync ... ok
+test tests::rpc_test::RpcTest_idWrongType ... ok
+test tests::rpc_test::RpcTest_sessionGet ... ok
+test tests::rpc_test::RpcTest_tagAsyncLegacy ... ok
+test tests::rpc_test::RpcTest_tagNoHandler ... ok
+test tests::rpc_test::RpcTest_tagNoHandlerLegacy ... ok
+test tests::rpc_test::RpcTest_tagSyncLegacy ... ok
+test tests::rpc_test::RpcTest_torrentGet ... ok
+test tests::rpc_test::RpcTest_torrentGetLegacy ... ok
+test tests::rpc_test::blocklist_gzip_bomb_over_cap_is_rejected ... ok
+test tests::rpc_test::blocklist_gzip_under_cap_round_trips ... ok
+test tests::rpc_test::blocklist_plain_body_is_passed_through ... ok
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_DISABLED_wellFormedLegacyFreeSpace ... ignored
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceError ... ok
+test tests::rpc_test::free_space_test::RpcTest_relativeFreeSpaceErrorLegacy ... ok
+test tests::rs03_peer_wire_golden::SessionTest_rs03_peer_io_out_param_reads_on_a_short_buffer ... ok
+test tests::rs03_peer_wire_golden::SessionTest_rs03_peer_io_read_family_and_read_state_loop ... ok
+test tests::rs03_peer_wire_golden::SessionTest_rs03_peer_io_set_enabled_toggles_pending_events ... ok
+test tests::rs06_rpcimpl_golden::Rs06RpcimplTest_GoldenHandlers ... ok
+test tests::rs12_regress::rs12_lpd_sort_key_matches_the_c_comparator ... ok
+test tests::rw15b_regress::SessionTest_rw15b_handshake_done_ok_and_failures ... ok
+test tests::rw15b_regress::rw15c_regress::SessionTest_rw15c_incoming_handshake_destroyed_when_done ... ok
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_incoming_duplicate_address_keeps_first_handshake ... ok
+test tests::rw15b_regress::rw15f_regress::SessionTest_rw15f_outgoing_handshake_done_adds_peer ... ok
+test tests::rw18_regress::rw19_rpc_session_set_blocklist_observer ... ok
+test tests::rw18_regress::rw19_rpc_session_set_notifies_after_setters ... ok
+test tests::rw18_regress::rw19_session_set_alt_callback_sees_new_limit_old_rpc ... ok
+test tests::rw18_regress::rw19b_now_timer_applies_scheduler_change ... ok
+test tests::rw18_regress::rw19b_rpc_files_unwanted_rechecks_and_drains ... ok
+test tests::rw19c_regress::SessionTest_rw19c_lpd_drops_its_mediator_once ... ok
+test tests::rw19c_regress::SessionTest_rw19c_lpd_mediator_session_side ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_both_ready_later_armed_runs_first ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_cross_thread_drop_read_armed_peer_closes ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_cross_thread_drop_with_callbacks_set_no_deadlock ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_drop_in_closure_on_loop_thread ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_fd_number_reused_after_close ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_freed_in_read_cb_skips_write_cb ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_more_ready_than_initial_nevent ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_read_is_one_shot_until_reenabled ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_reconnect_inside_read_cb ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_disabled_in_read_cb_does_not_fire ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_is_one_shot_until_reenabled ... ok
+test tests::rw31c_peer_io::SessionTest_rw31c_peer_io_write_only_armed_sees_reset_and_refused_connect ... ok
+test tests::rw31c_watchdir::rw31c_watchdir_burst_of_files_all_reported ... ok
+test tests::rw31c_watchdir::rw31c_watchdir_dropped_with_queued_events_no_callback ... ok
+test tests::rw31c_watchdir::rw31c_watchdir_max_length_name_reported ... ok
+test tests::rw31c_watchdir::rw31c_watchdir_on_lock_enabled_base ... ok
+test tests::rw31c_watchdir::rw31c_watchdir_partial_header_waits_for_watermark ... ok
+test tests::rw31d_access::a22_ip_whitelist_refuses_rpc_without_sid ... ok
+test tests::rw31d_access::a23_ip_whitelist_refuses_rpc_with_sid ... ok
+test tests::rw31d_codec::rw31d_codec_uri_check_rpc_targets ... ok
+test tests::rw31d_rpc_http::h01_post_without_session_id_is_409 ... ok
+test tests::rw31d_rpc_http::h02_post_with_bad_session_id_is_409 ... ok
+test tests::rw31d_rpc_http::h03_post_with_good_session_id_is_200 ... ok
+test tests::rw31d_rpc_http::h04_get_rpc_without_session_id_is_409 ... ok
+test tests::rw31d_rpc_http::h05_get_rpc_with_session_id_is_405 ... ok
+test tests::rw31d_rpc_http::h06_head_rpc_is_501_without_body ... ok
+test tests::rw31d_rpc_http::h07_options_rpc_is_200_ok_page ... ok
+test tests::rw31d_rpc_http::h08_put_rpc_is_501 ... ok
+test tests::rw31d_rpc_http::h09_delete_rpc_is_501 ... ok
+test tests::rw31d_rpc_http::h10_post_rpc_trailing_slash_is_200 ... ok
+test tests::rw31d_rpc_http::h11_post_rpc_with_query_is_200 ... ok
+test tests::rw31d_rpc_http::h12_post_rpc_uppercase_is_404 ... ok
+test tests::rw31d_rpc_http::h13_post_transmission_root_redirects ... ok
+test tests::rw31d_rpc_http::h14_post_wrong_prefix_redirects ... ok
+test tests::rw31d_rpc_http::h15_get_root_redirects ... ok
+test tests::rw31d_rpc_http::h16_get_transmission_redirects ... ok
+test tests::rw31d_rpc_http::h17_get_transmission_slash_redirects ... ok
+test tests::rw31d_rpc_http::h18_get_web_redirects ... ok
+test tests::rw31d_rpc_http::h19_get_transmission_foo_is_404 ... ok
+test tests::rw31d_rpc_http::h20_get_nonexistent_redirects ... ok
+test tests::rw31d_rpc_http::h21_get_favicon_redirects ... ok
+test tests::rw31d_rpc_http::h22_get_upload_is_404 ... ok
+test tests::rw31d_rpc_http::h23_post_upload_is_404 ... ok
+test tests::rw31d_rpc_http::h24_post_gzip_accepted_is_compressed ... ok
+test tests::rw31d_rpc_http::h25_post_deflate_accepted_is_not_compressed ... ok
+test tests::rw31d_rpc_http::h26_post_identity_is_not_compressed ... ok
+test tests::rw31d_rpc_http::h27_post_gzip_session_get_is_compressed ... ok
+test tests::rw31d_rpc_http::h28_post_content_type_text_is_200 ... ok
+test tests::rw31d_rpc_http::h29_post_content_type_form_is_200 ... ok
+test tests::rw31d_rpc_http::h30_post_empty_body_is_parse_error ... ok
+test tests::rw31d_rpc_http::h31_post_origin_header_is_200 ... ok
+test tests::rw31d_rpc_http::h32_post_x_requested_with_is_200 ... ok
+test tests::rw31d_rpc_http::h33_post_host_ip_is_200 ... ok
+test tests::rw31d_rpc_http::h34_post_host_evil_is_200 ... ok
+test tests::rw31d_rpc_http::h35_post_host_localhost_is_200 ... ok
+test tests::rw31d_rpc_http::h36_post_host_ipv6_is_200 ... ok
+test tests::rw31d_rpc_http::h37_lowercase_session_id_header_with_wrong_id_is_409 ... ok
+test tests::rw31d_rpc_http::h38_post_expect_100_continue_ends_in_200 ... ok
+test tests::rw31d_rpc_http::h39_post_method_override_header_is_ignored ... ok
+test tests::rw31d_rpc_http::h40_get_rpc_with_query_is_405 ... ok
+test tests::rw31d_rpc_http::h41_get_rpc_slash_is_405 ... ok
+test tests::rw31d_rpc_http::h42_standard_headers_on_every_dispatcher_reply ... ok
+test tests::rw31d_rpc_http::h43_notification_gets_204_without_body ... ok
+test tests::rw31d_rpc_http::h44_rpc_prefix_match_is_handled_as_rpc ... ok
+test tests::rw31d_rpc_http::h45_404_body_escapes_the_uri ... ok
+test tests::rw31d_rpc_http::h46_409_body_and_rpc_version_header_are_exact ... ok
+test tests::rw31d_rpc_http::h47_accept_encoding_x_gzip_compresses ... ok
+test tests::rw31d_rpc_http::h48_reply_that_does_not_shrink_is_not_compressed ... ok
+test tests::rw31d_rpc_http::h49_custom_rpc_url_moves_the_dispatcher ... ok
+test tests::rw31d_rpc_http::h50_batch_request_gets_one_array_reply ... ok
+test tests::rw31d_web_listener::w20_disabling_rpc_closes_keep_alive_connections_and_the_port ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_start_from_another_thread_wakes ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_panics - should panic ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_with_live_bridge_panics - should panic ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_rearm_while_active_runs_and_stays_armed ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_with_nothing_armed_keeps_loop_0_alive ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_removal_of_last_io_watch_ends_loop_0 ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_watch_epoll_sequences_match_bridge ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_concurrent_run_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_cross_thread_free_of_last_fd_event_ends_loop_0 ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_drops_pending_outside_the_lock ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_wakes_a_polling_loop ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_del_of_collected_sibling_skips_it ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_del_removes_queued_activation ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_free_races_fan_out_turn ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_free_races_queued_activation ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_pending_leaves_tv_untouched ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_keys_never_reused ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_level_rearm_skips_entry_with_new_token ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_once_null_from_callback_runs_in_same_pass ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_poll_restored_after_panicking_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_ready_fd_without_callback_is_rearmed ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_reentrant_run_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_registry_removal_on_event_base_free ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_snapshot_is_a_boundary_not_a_count ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_timeouts_once_and_loopexit_tv ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_unsupported_arguments ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalescing_rule ... ok
+test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... ok
+test tests::rw31f_golden::loop_cases::f1b_two_read_events_on_one_fd_run_newest_first ... ok
+test tests::rw31f_golden::loop_cases::f1c_del_of_one_event_keeps_the_other_on_the_fd ... ok
+test tests::rw31f_golden::loop_cases::f1d_dropping_one_watcher_keeps_the_other_on_the_fd ... ok
+test tests::rw31f_golden::loop_cases::f1e_r_persistent_read_event_runs_in_every_pass_while_data_is_left ... ok
+test tests::rw31f_golden::loop_cases::f1e_w_persistent_write_event_runs_in_every_pass_while_writable ... ok
+test tests::rw31f_golden::loop_cases::f1f_event_added_during_a_pass_runs_in_the_next_pass ... ok
+test tests::rw31f_golden::loop_cases::f1g_one_shot_sibling_re_added_mid_dispatch_runs_once_and_is_not_pending ... ok
+test tests::rw31f_golden::loop_cases::f1h_ready_fd_with_all_events_re_added_in_the_pass_is_served_in_the_next_pass ... ok
+test tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback ... ok
+test tests::rw31f_golden::loop_cases::l11_loopexit_before_the_loop_is_honoured ... ok
+test tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early ... ok
+test tests::rw31f_golden::loop_cases::l13_activation_made_before_the_pass_runs_before_a_ready_fd ... ok
+test tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer ... ok
+test tests::rw31f_golden::loop_cases::l2_once_nonblock_runs_all_active_and_newly_activated_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l3_active_callbacks_run_in_activation_order ... ok
+test tests::rw31f_golden::loop_cases::l4_ready_fd_runs_before_expired_timer_in_one_pass ... ok
+test tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l5b_loopexit_in_timer_callback_completes_the_batch_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... ok
+test tests::rw31f_golden::loop_cases::l7_event_base_once_with_null_tv_runs_once_in_the_first_pass ... ok
+test tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer ... ok
+test tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once ... ok
+test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread ... ok
+test tests::rw31f_golden::thread_cases::t2_closure_queued_from_the_loop_runs_before_a_zero_timer ... ok
+test tests::rw31f_golden::thread_cases::t3_drop_runs_closures_queued_just_before_it ... ok
+test tests::rw31f_golden::thread_cases::t4_drop_returns_after_a_timer_armed_by_the_last_closure ... ok
+test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... ok
+test tests::rw31f_golden::thread_cases::t6_timer_started_from_another_thread_wakes_a_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t7_watch_added_from_another_thread_serves_a_readable_fd ... ok
+test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... ok
+test tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop ... ok
+test tests::rw31f_migrated::link::evbuffer_round_trip ... ok
+test tests::rw31f_migrated::link::evhttp_new_succeeds ... ok
+test tests::rw31f_migrated::regress::test_bad_reentrant ... ok
+test tests::rw31f_migrated::regress::test_event_base_new ... ok
+test tests::rw31f_migrated::regress::test_event_once ... ok
+test tests::rw31f_migrated::regress::test_event_once_never ... ok
+test tests::rw31f_migrated::regress::test_loopexit ... ok
+test tests::rw31f_migrated::regress::test_loopexit_multiple ... ok
+test tests::rw31f_migrated::regress::test_manipulate_active_events ... ok
+test tests::rw31f_migrated::regress::test_multiple ... ok
+test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... ok
+test tests::rw31f_migrated::regress::test_nonpersist_readd ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... ok
+test tests::rw31f_migrated::regress::test_simpleread_multiple ... ok
+test tests::rw31f_migrated::regress::test_simpletimeout ... ok
+test tests::rw31f_migrated::regress::test_want_only_once ... ok
+test tests::serializer_tests::rw06_golden::rw06_golden_rpc_and_alt_speed_settings_roundtrip ... ok
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_BUG43a_fireAfterOwnerMutCall ... ok
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_RW31_bridgeTiesFireInStartOrder ... ok
+test tests::timer_test::TimerTest_RW31_dropFromAnotherThreadWaitsForTheRunningCallback ... ok
+test tests::timer_test::TimerTest_RW31_dropLastArmedTimerWhileLoopRunsCallback ... ok
+test tests::timer_test::TimerTest_RW31_dropLastFdWatchWhileLoopRunsCallback ... ok
+test tests::timer_test::TimerTest_RW31_earlierDeadlineFiresFirst ... ok
+test tests::timer_test::TimerTest_RW31_fdWatchLevelTriggeredDispatchAndDrop ... ok
+test tests::timer_test::TimerTest_RW31_repeatingAndSingleShotInterleave ... ok
+test tests::timer_test::TimerTest_RW31_sameIntervalFiresInStartOrder ... ok
+test tests::timer_test::TimerTest_RW31_setIntervalWhileRunningRearms ... ok
+test tests::timer_test::TimerTest_RW31_staleQueueEntriesAreCompacted ... ok
+test tests::timer_test::TimerTest_RW31_stopAndRestartFromInsideOwnCallback ... ok
+test tests::timer_test::TimerTest_RW31_stopThenRestart ... ok
+test tests::timer_test::TimerTest_RW31_timerArmedInCallbackUsesCurrentTime ... ok
+test tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback ... ok
+test tests::timer_test::TimerTest_RW31_timerStartedOnAnotherThreadFiresOnTheLoopThread ... ok
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+test tests::uns23_gzip_parity::rpc_gzip_round_trips_through_libdeflate_and_back ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_DISABLED_retry_0 ... ignored
+test tests::watchdir_test::WatchDir_WatchDirTest_DISABLED_retry_1 ... ignored
+test tests::watchdir_test::WatchDir_WatchDirTest_construct_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_construct_1 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_initialScan_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_initialScan_1 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_watch_0 ... ok
+test tests::watchdir_test::WatchDir_WatchDirTest_watch_1 ... ok
+test tr_dht::rw31f_s4d_dht_tests::rw31f_s4d_get_nodes_from_name_failure_adds_nothing_and_warns ... ok
+test tr_dht::rw31f_s4d_dht_tests::rw31f_s4d_get_nodes_from_name_numeric_host ... ok
+test tr_lpd::p6_u13_tests::announce_message_round_trips_through_borrowed_parse ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_bind_clamps_an_oversized_sslen ... ok
+test tr_lpd::p6_u13_tests::bug43b_sys_recvfrom_clamps_an_oversized_fromlen ... ok
+test tr_lpd::p6_u13_tests::copy_sockaddr_copies_the_address_and_port ... ok
+test tr_lpd::p6_u13_tests::parse_rejects_truncated_and_accepts_empty_cookie ... ok
+test tr_lpd::p6_u13_tests::strerror_sv_names_the_errno ... ok
+test tr_lpd::p6_u13_tests::sys_event_add_ignores_a_null_event ... ok
+test tr_lpd::p6_u13_tests::sys_recvfrom_fills_the_buffer_and_the_source_address ... ok
+test tr_lpd::p6_u13_tests::sys_sendto_delivers_a_datagram_to_a_sockaddr_in ... ok
+test tr_lpd::p6_u13_tests::sys_setsockopt_and_bind_work_on_a_fresh_socket ... ok
+test tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram ... ok
+test tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket ... ok
+test tr_udp::rw31f_s4b_tests::rw31f_s4b_udp_packet_kind_matches_upstreams_if_chain ... ok
+
+test result: ok. 468 passed; 0 failed; 9 ignored; 0 measured; 1682 filtered out; finished in 278.86s
+
+[2026-11-22T14:00:17.875+0000] rpc_server.rs:932: Unix socket path must be fewer than 112 characters (including 'unix:' prefix)

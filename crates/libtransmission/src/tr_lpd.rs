@@ -559,13 +559,15 @@ impl tr_lpd_impl {
         // SAFETY: this_ptr is the box leaked above and stays live until it is returned; the statements below reach the object only through this_ptr, and the mediator outlives this object as in upstream.
         unsafe {
             (*this_ptr).self_ = this_ptr;
+            // [deviation: timer.002] BUG-95: the timer closures must be Send; the pointer travels as a SendPtr (a bare address)
+            let this_sp = crate::shim::SendPtr::new(this_ptr);
             (*this_ptr).announce_timer_ = (*this_ptr).mediator().timerMaker().create__2(Box::new(move || {
-                // SAFETY: this_ptr outlives the timer that calls this closure.
-                unsafe { (*this_ptr).announceUpkeep() }
+                // SAFETY: this_ptr outlives the timer that calls this closure; the object is made on the session thread (setSettings) and its timers fire there.
+                unsafe { (*this_sp.get()).announceUpkeep() }
             }));
             (*this_ptr).dos_timer_ = (*this_ptr).mediator().timerMaker().create__2(Box::new(move || {
-                // SAFETY: this_ptr outlives the timer that calls this closure.
-                unsafe { (*this_ptr).dosUpkeep() }
+                // SAFETY: this_ptr outlives the timer that calls this closure; made on the session thread, fires there.
+                unsafe { (*this_sp.get()).dosUpkeep() }
             }));
 //|         if (!init(event_base))
 //|         {

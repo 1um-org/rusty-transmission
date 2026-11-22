@@ -569,7 +569,7 @@ struct Inner {
 }
 
 /// A `Weak<Inner>` plus the session pointer, for the BUG-80b check before every count change. Holders and where each drops:
-/// (1) `Inner::weak_self` (`Arc<SessionWeak>`) and its `Arc` clones in the listener and connection watch closures and in the pump timer closure: created, run and dropped on the session thread (R2, R4).
+/// (1) `Inner::weak_self` (`Arc<SessionWeak>`) and its `Arc` clones in the listener and connection watch closures, in the pump timer closure and in the start-retry timer closure: created, run and dropped on the session thread (R2, R4).
 /// (2) `Arc` clones in `run_in_session` closures: any thread clones and drops only the `Arc`, whose count is atomic. The `Weak` inside drops with the last `Arc`: on the session thread when a queued closure or a watch or timer closure holds it, otherwise when the server is destroyed. A closure still queued when the session thread shuts down is dropped by `tr_session_thread_impl::drop` (session_thread.rs 500-533) on the closing thread after `thread_.join()`, so nothing runs concurrently.
 /// (3) Each `ReplyToken` owns a `SessionWeak` by value, made on the session thread by `reply_token()`. The token is `Send` and may move to another thread inside a reply closure. Its `server()` runs only on the session thread. Its `Drop` changes the weak count only on the thread whose mark it stored (the session thread); on any other thread, or when the thread-local mark is gone, it leaks the `Weak` instead (R1, active in release builds).
 /// The test hook `weak_count_for_test` (:317) reads the count off-thread only while the session thread is parked behind an mpsc handshake.
@@ -2132,13 +2132,14 @@ fn start_retry(&self) -> milliseconds {
 //|     {
 if self.ev.borrow().start_retry_timer.is_none() {
 //|         server->start_retry_timer = server->session->timerMaker().create([server]() { start_server(server); });
-let weak = self.weak();
+// [deviation: timer.002] BUG-95: the timer closure must be Send; it holds the Arc<SessionWeak> (Send + Sync, holder (1) of the SessionWeak note), whose upgrade() does the BUG-80b session-thread check
+let weak = Arc::clone(&self.weak_self);
 let session = self.session;
 // RW-31f S4c (design r4 sec. 2.7, F12): a fresh EvTimerMaker on the session's base, found by the session loop registry, not
 // session->timerMaker() (the session's maker is an EvTimerMaker on the same base); on a miss (null base) the timer never
 // starts. The closure holds only a Weak, so it never reaches a stopped or dropped server
 // [deviation: rpc_server.271]
-let timer = crate::timer_ev::EvTimerMaker::new(crate::session_thread::SessionLoops::event_base(session as usize)).create__2(Box::new(move || { debug_assert_session_thread(session); if let Some(server) = weak.upgrade() { server.start_server(); } }));
+let timer = crate::timer_ev::EvTimerMaker::new(crate::session_thread::SessionLoops::event_base(session as usize)).create__2(Box::new(move || { if let Some(server) = weak.upgrade() { server.start_server(); } }));
 self.ev.borrow_mut().start_retry_timer = timer;
 //|     }
 }

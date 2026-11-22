@@ -63,9 +63,11 @@ impl GenericWatchdir {
             rescan_timer_: timer_maker.create(),
         });
 //|         rescan_timer_->set_callback([this]() { scan(); });
+        // [deviation: timer.002] BUG-95: the timer callback must be Send; the pointer travels as a SendPtr (a bare address)
+        let base_sp = crate::shim::SendPtr::new(base_ptr);
         this.rescan_timer_.as_mut().unwrap().set_callback(Box::new(move || {
-            // SAFETY: the timer is owned by the object that owns the base allocation, so base_ptr outlives every call
-            unsafe { (*base_ptr).scan() }
+            // SAFETY: the timer is owned by the object that owns the base allocation, so base_ptr outlives every call; the callback runs on the loop thread of the base the watchdir was made with, the thread that made it (daemon main, the watchdir_test thread)
+            unsafe { (*base_sp.get()).scan() }
         }));
 //|         rescan_timer_->start_repeating(rescan_interval);
         this.rescan_timer_.as_mut().unwrap().start_repeating(rescan_interval);
