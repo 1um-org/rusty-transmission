@@ -10,9 +10,13 @@ Gated head: **3d05d338** on branch A91. Runner 102-G1 in target/wt/A91. Load lin
 | Full ASan `scripts/asan.sh test` | rc 0, 213 groups vs 211; all 211 existing groups same name/rc/class; new groups: tests::a91_r3_bandwidth_share (3 passed) `LEAK-EXIT+LEAK(harness)`, tests::rw19c_regress (12 passed) `LEAK-EXIT+LEAK(harness)`; no new leak class | ci-logs/asan-A91g-full.log, .rc, asan-A91g-a91r3.leaks, asan-A91g-rw19c.leaks | asan-A98g-full.log | 14.79 / 24.58 |
 | Miri R3 Stacked Borrows `MIRI_ONLY=a91_r3_miri scripts/miri.sh a91_r3_bandwidth_share` | rc 0, 2 clean, failing rows 0 | ci-logs/miri-A91g-sb.log, .rc | - | 25.15 / 19.44 |
 | Miri R3 Tree Borrows (`MIRI_TREE=1`, same command) | rc 0, 2 clean, failing rows 0 | ci-logs/miri-A91g-tb.log, .rc | - | 20.28 / 20.28 |
+| GRPC (runner 102-G2b) | rc 0 (grpc-A91g.rc), TOTAL 2944/2701/243, same classes and ids as A98g | ci-logs/grpc-A91g.log, grpc-A91g-results.json, .rc | A98g | 18.24 / 19.04 |
+| GS | rc 0 (gs-A91g.rc), 52/52 PASS, equal to A98g | ci-logs/gs-A91g-summary.log, gs-A91g.console.log, .rc, swarm-A91g-*.log | A98g | 18.41 / 3.04 |
+| GPe | rc 0 (gpe-A91g.rc), byte-identical to A98g | ci-logs/gpe-A91g.log, gpe-A91g.console.log, .rc | A98g | 3.75 / 6.38 |
 
 ## Findings
 - New ASan groups: both leaks are the accepted harness class. The a91_r3 .leaks file lists 3 sites, all `shim::gtest::begin` at shim/gtest.rs:642 (52 B), :640 (32 B), :641 (10 B), 1 obj each, the same 3 sites as bug88_regress; none in the test body or code it calls. rw19c_regress (arrived with the port base, not an A91 change) shows the same harness-only class (4-line .leaks file).
 - Step [e] line-check passed in this run (no F1 errors).
 - Runner slip: one no-op `for` loop in a scratch command (no effect on the tree).
 - Load: Miri TB started at 20.28 (just over 20); the run passed, no re-run needed.
+- Load slips: both Miri runs started above load 20 (25.15 and 20.28) without the 30-minute wait; runner 1 also slipped into one no-op `for` loop. Loads of runner 2b: ci-logs/A91g2-load.txt.
