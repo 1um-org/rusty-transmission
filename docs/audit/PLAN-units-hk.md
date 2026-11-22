@@ -275,6 +275,6 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 
 ### HK-36 docker-ci.sh does not hand IMAGE_REPO to docker-build.sh; product image retagged (OWNER, COORD 103)
 - What: `scripts/docker-ci.sh` passed no image name to `scripts/docker-build.sh`, which builds `${IMAGE:-rusty-transmission/transmission}`. A gate run with only `IMAGE_REPO=swb-gdc` built and retagged the product image `:arm64` and `:latest` (`git show bb8efb0b:ci-logs/gdc-B101g-try1.stdout`; `git show 32648f94:docs/audit/batches/B101/GATE2.md` F1).
-- Where: `scripts/docker-ci.sh`, `scripts/docker-build.sh`, callers in `docs/docker.md`, `handover/owner-handover.md`, `handover/schedule-4.md`.
-- Fix: one image name (`IMAGE_REPO` or `IMAGE`, refused when both set and different) to build, stale check and smoke; tagging `rusty-transmission/transmission:*` refused unless `ALLOW_PRODUCT_TAG=1`; `DRY_RUN=1` shows the resolved names and tags. Evidence: docs/audit/batches/B103/HK-36-note.md.
+- Where: `scripts/docker-ci.sh`, `scripts/docker-build.sh`, docs in `docs/docker.md` (handover files untouched).
+- Fix (OWNER ruling): default command lines unchanged (product tags as before, no new variable). One image name (TAG_PREFIX + `IMAGE_REPO` or `IMAGE`, default product) goes to build, stale check, smoke and `:latest`; `IMAGE_REPO` and `IMAGE` both set and different is refused, `ALLOW_PRODUCT_TAG=1` overrides only that case; `DRY_RUN=1` shows resolved names. Evidence: docs/audit/batches/B103/HK-36-note.md.
 - Status: done on B103-hk36 (dry-run checked; real build evidence by the COORD).

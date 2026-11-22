@@ -21,12 +21,12 @@ docker build -f docker/daemon/Dockerfile -t rusty-transmission/transmission:late
 Per architecture, local only, never pushed:
 
 ```sh
-ALLOW_PRODUCT_TAG=1 scripts/docker-build.sh arm64   # rusty-transmission/transmission:arm64
-ALLOW_PRODUCT_TAG=1 scripts/docker-build.sh amd64   # rusty-transmission/transmission:amd64
-IMAGE=swb-x scripts/docker-build.sh arm64           # a cell image swb-x:arm64, no flag needed
+scripts/docker-build.sh arm64          # rusty-transmission/transmission:arm64
+scripts/docker-build.sh amd64          # rusty-transmission/transmission:amd64
+IMAGE=swb-x scripts/docker-build.sh arm64   # a cell image swb-x:arm64 (IMAGE_REPO=swb-x does the same)
 ```
 
-Tagging `rusty-transmission/transmission:*` is refused unless `ALLOW_PRODUCT_TAG=1` (HK-36). `DRY_RUN=1` prints the resolved names and tags without building. `scripts/docker-ci.sh` takes one image name from `IMAGE_REPO` or `IMAGE` (both set and different is refused) and uses it for build, stale check and smoke; the product image needs `ALLOW_PRODUCT_TAG=1` there too.
+The default command lines are unchanged and build the product image. One image name (`IMAGE_REPO` or `IMAGE`, with `TAG_PREFIX` prepended as before) is used for build, stale check, smoke and `:latest` in both scripts; a private name in one variable with a different name in the other is refused (HK-36), `ALLOW_PRODUCT_TAG=1` overrides that case only. `DRY_RUN=1` prints the resolved names and tags without building.
 
 Each one is a buildx build that is loaded into the local Docker engine; `:latest` is tagged to the host architecture. Without arguments the script builds both. **Status: only `:arm64` builds today.** The `:amd64` build fails in the Rust code (it assumed `c_char` is unsigned, which is true on aarch64 only); the fix is unit P5-U4b and this paragraph stays until that build passes.
 

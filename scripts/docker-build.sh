@@ -7,9 +7,9 @@
 #
 # Env:
 #   IMAGE       repository name (default rusty-transmission/transmission)
+#   IMAGE_REPO  alias of IMAGE (the name docker-ci.sh reads); both set and different is refused (HK-36)
 #   TAG_PREFIX  prepended to the repository name (default empty)
-#   ALLOW_PRODUCT_TAG=1  required to tag the product image rusty-transmission/transmission:* (HK-36); without it the
-#               script refuses, so a gate or cell build never retags the product image by accident
+#   ALLOW_PRODUCT_TAG=1  override for that refused (inconsistent) case only; IMAGE_REPO then names the image
 #   DRY_RUN=1   print the resolved repository, tags and :latest decision, build nothing, tag nothing
 #
 # One `docker buildx build --platform <p> --load` per architecture (the local image store cannot hold
@@ -21,12 +21,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-REPO="${TAG_PREFIX:-}${IMAGE:-rusty-transmission/transmission}"
-PRODUCT_REPO=rusty-transmission/transmission
-if [ "$REPO" = "$PRODUCT_REPO" ] && [ "${ALLOW_PRODUCT_TAG:-}" != 1 ]; then
-  echo "docker-build: refusing to tag the product image $PRODUCT_REPO:* (set ALLOW_PRODUCT_TAG=1 to build it on purpose, or IMAGE=<other-repo>)" >&2
+if [ -n "${IMAGE_REPO:-}" ] && [ -n "${IMAGE:-}" ] && [ "$IMAGE_REPO" != "$IMAGE" ] && [ "${ALLOW_PRODUCT_TAG:-}" != 1 ]; then
+  echo "docker-build: IMAGE_REPO=$IMAGE_REPO and IMAGE=$IMAGE name different images; set one (ALLOW_PRODUCT_TAG=1 overrides, IMAGE_REPO wins)" >&2
   exit 2
 fi
+REPO="${TAG_PREFIX:-}${IMAGE_REPO:-${IMAGE:-rusty-transmission/transmission}}"
 DOCKERFILE=docker/daemon/Dockerfile
 LOGDIR=ci-logs
 
@@ -52,7 +51,7 @@ ARCHES="${ARCHES# }"
 
 if [ "${DRY_RUN:-}" = 1 ]; then
   HOSTA=""; case "$(uname -m)" in x86_64|amd64) HOSTA=amd64 ;; arm64|aarch64) HOSTA=arm64 ;; esac
-  echo "docker-build: DRY_RUN repo=$REPO allow_product_tag=${ALLOW_PRODUCT_TAG:-0}"
+  echo "docker-build: DRY_RUN repo=$REPO"
   for arch in $ARCHES; do echo "docker-build: DRY_RUN would build linux/$arch -> $REPO:$arch"; done
   echo "docker-build: DRY_RUN would tag $REPO:latest from $REPO:${HOSTA:-?} (if that image exists)"
   exit 0
