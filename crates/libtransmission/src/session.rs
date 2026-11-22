@@ -1253,433 +1253,78 @@ pub type tr_session__Settings__Field<MemberPtr> = Field<MemberPtr>;
 //|             Field<&Settings::upload_slots_per_torrent>{ TR_KEY_upload_slots_per_torrent },
 //|             Field<&Settings::utp_enabled>{ TR_KEY_utp_enabled },
 //|         };
-struct tr_session__Settings__announce_ip;
-impl Field__MemberPtr for tr_session__Settings__announce_ip {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.announce_ip }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.announce_ip }
+macro_rules! field_member_ptr {
+    ($marker:ident, $owner:ty, $field:ident, $t:ty) => {
+        struct $marker;
+        impl Field__MemberPtr for $marker {
+            type Owner = $owner;
+            type T = $t;
+            fn member(owner: &$owner) -> &$t { &owner.$field }
+            fn member_mut(owner: &mut $owner) -> &mut $t { &mut owner.$field }
+        }
+    };
 }
-struct tr_session__Settings__announce_ip_enabled;
-impl Field__MemberPtr for tr_session__Settings__announce_ip_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.announce_ip_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.announce_ip_enabled }
-}
-struct tr_session__Settings__bind_address_ipv4;
-impl Field__MemberPtr for tr_session__Settings__bind_address_ipv4 {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.bind_address_ipv4 }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.bind_address_ipv4 }
-}
-struct tr_session__Settings__bind_address_ipv6;
-impl Field__MemberPtr for tr_session__Settings__bind_address_ipv6 {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.bind_address_ipv6 }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.bind_address_ipv6 }
-}
-struct tr_session__Settings__blocklist_enabled;
-impl Field__MemberPtr for tr_session__Settings__blocklist_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.blocklist_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.blocklist_enabled }
-}
-struct tr_session__Settings__blocklist_url;
-impl Field__MemberPtr for tr_session__Settings__blocklist_url {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.blocklist_url }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.blocklist_url }
-}
-struct tr_session__Settings__cache_size_mbytes;
-impl Field__MemberPtr for tr_session__Settings__cache_size_mbytes {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.cache_size_mbytes }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.cache_size_mbytes }
-}
-struct tr_session__Settings__default_trackers_str;
-impl Field__MemberPtr for tr_session__Settings__default_trackers_str {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.default_trackers_str }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.default_trackers_str }
-}
-struct tr_session__Settings__dht_enabled;
-impl Field__MemberPtr for tr_session__Settings__dht_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.dht_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.dht_enabled }
-}
-struct tr_session__Settings__download_dir;
-impl Field__MemberPtr for tr_session__Settings__download_dir {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.download_dir }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.download_dir }
-}
-struct tr_session__Settings__download_queue_enabled;
-impl Field__MemberPtr for tr_session__Settings__download_queue_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.download_queue_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.download_queue_enabled }
-}
-struct tr_session__Settings__download_queue_size;
-impl Field__MemberPtr for tr_session__Settings__download_queue_size {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.download_queue_size }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.download_queue_size }
-}
-struct tr_session__Settings__encryption_mode;
-impl Field__MemberPtr for tr_session__Settings__encryption_mode {
-    type Owner = tr_session__Settings;
-    type T = tr_encryption_mode;
-    fn member(owner: &tr_session__Settings) -> &tr_encryption_mode { &owner.encryption_mode }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_encryption_mode { &mut owner.encryption_mode }
-}
-struct tr_session__Settings__idle_seeding_limit_minutes;
-impl Field__MemberPtr for tr_session__Settings__idle_seeding_limit_minutes {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.idle_seeding_limit_minutes }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.idle_seeding_limit_minutes }
-}
-struct tr_session__Settings__idle_seeding_limit_enabled;
-impl Field__MemberPtr for tr_session__Settings__idle_seeding_limit_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.idle_seeding_limit_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.idle_seeding_limit_enabled }
-}
-struct tr_session__Settings__incomplete_dir;
-impl Field__MemberPtr for tr_session__Settings__incomplete_dir {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.incomplete_dir }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.incomplete_dir }
-}
-struct tr_session__Settings__incomplete_dir_enabled;
-impl Field__MemberPtr for tr_session__Settings__incomplete_dir_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.incomplete_dir_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.incomplete_dir_enabled }
-}
-struct tr_session__Settings__lpd_enabled;
-impl Field__MemberPtr for tr_session__Settings__lpd_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.lpd_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.lpd_enabled }
-}
-struct tr_session__Settings__log_level;
-impl Field__MemberPtr for tr_session__Settings__log_level {
-    type Owner = tr_session__Settings;
-    type T = tr_log_level;
-    fn member(owner: &tr_session__Settings) -> &tr_log_level { &owner.log_level }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_log_level { &mut owner.log_level }
-}
-struct tr_session__Settings__peer_congestion_algorithm;
-impl Field__MemberPtr for tr_session__Settings__peer_congestion_algorithm {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.peer_congestion_algorithm }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.peer_congestion_algorithm }
-}
-struct tr_session__Settings__peer_limit_global;
-impl Field__MemberPtr for tr_session__Settings__peer_limit_global {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.peer_limit_global }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.peer_limit_global }
-}
-struct tr_session__Settings__peer_limit_per_torrent;
-impl Field__MemberPtr for tr_session__Settings__peer_limit_per_torrent {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.peer_limit_per_torrent }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.peer_limit_per_torrent }
-}
-struct tr_session__Settings__peer_port;
-impl Field__MemberPtr for tr_session__Settings__peer_port {
-    type Owner = tr_session__Settings;
-    type T = tr_port;
-    fn member(owner: &tr_session__Settings) -> &tr_port { &owner.peer_port }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_port { &mut owner.peer_port }
-}
-struct tr_session__Settings__peer_port_random_high;
-impl Field__MemberPtr for tr_session__Settings__peer_port_random_high {
-    type Owner = tr_session__Settings;
-    type T = tr_port;
-    fn member(owner: &tr_session__Settings) -> &tr_port { &owner.peer_port_random_high }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_port { &mut owner.peer_port_random_high }
-}
-struct tr_session__Settings__peer_port_random_low;
-impl Field__MemberPtr for tr_session__Settings__peer_port_random_low {
-    type Owner = tr_session__Settings;
-    type T = tr_port;
-    fn member(owner: &tr_session__Settings) -> &tr_port { &owner.peer_port_random_low }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_port { &mut owner.peer_port_random_low }
-}
-struct tr_session__Settings__peer_port_random_on_start;
-impl Field__MemberPtr for tr_session__Settings__peer_port_random_on_start {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.peer_port_random_on_start }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.peer_port_random_on_start }
-}
-struct tr_session__Settings__peer_socket_diffserv;
-impl Field__MemberPtr for tr_session__Settings__peer_socket_diffserv {
-    type Owner = tr_session__Settings;
-    type T = tr_diffserv_t;
-    fn member(owner: &tr_session__Settings) -> &tr_diffserv_t { &owner.peer_socket_diffserv }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_diffserv_t { &mut owner.peer_socket_diffserv }
-}
-struct tr_session__Settings__pex_enabled;
-impl Field__MemberPtr for tr_session__Settings__pex_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.pex_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.pex_enabled }
-}
-struct tr_session__Settings__port_forwarding_enabled;
-impl Field__MemberPtr for tr_session__Settings__port_forwarding_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.port_forwarding_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.port_forwarding_enabled }
-}
-struct tr_session__Settings__preallocation_mode;
-impl Field__MemberPtr for tr_session__Settings__preallocation_mode {
-    type Owner = tr_session__Settings;
-    type T = tr_open_files__Preallocation;
-    fn member(owner: &tr_session__Settings) -> &tr_open_files__Preallocation { &owner.preallocation_mode }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_open_files__Preallocation { &mut owner.preallocation_mode }
-}
-struct tr_session__Settings__preferred_transports;
-impl Field__MemberPtr for tr_session__Settings__preferred_transports {
-    type Owner = tr_session__Settings;
-    type T = Vec<tr_preferred_transport>;
-    fn member(owner: &tr_session__Settings) -> &Vec<tr_preferred_transport> { &owner.preferred_transports }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<tr_preferred_transport> { &mut owner.preferred_transports }
-}
-struct tr_session__Settings__proxy_url;
-impl Field__MemberPtr for tr_session__Settings__proxy_url {
-    type Owner = tr_session__Settings;
-    type T = Option<Vec<u8>>;
-    fn member(owner: &tr_session__Settings) -> &Option<Vec<u8>> { &owner.proxy_url }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Option<Vec<u8>> { &mut owner.proxy_url }
-}
-struct tr_session__Settings__queue_stalled_enabled;
-impl Field__MemberPtr for tr_session__Settings__queue_stalled_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.queue_stalled_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.queue_stalled_enabled }
-}
-struct tr_session__Settings__queue_stalled_minutes;
-impl Field__MemberPtr for tr_session__Settings__queue_stalled_minutes {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.queue_stalled_minutes }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.queue_stalled_minutes }
-}
-struct tr_session__Settings__ratio_limit;
-impl Field__MemberPtr for tr_session__Settings__ratio_limit {
-    type Owner = tr_session__Settings;
-    type T = f64;
-    fn member(owner: &tr_session__Settings) -> &f64 { &owner.ratio_limit }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut f64 { &mut owner.ratio_limit }
-}
-struct tr_session__Settings__ratio_limit_enabled;
-impl Field__MemberPtr for tr_session__Settings__ratio_limit_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.ratio_limit_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.ratio_limit_enabled }
-}
-struct tr_session__Settings__is_incomplete_file_naming_enabled;
-impl Field__MemberPtr for tr_session__Settings__is_incomplete_file_naming_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.is_incomplete_file_naming_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.is_incomplete_file_naming_enabled }
-}
-struct tr_session__Settings__reqq;
-impl Field__MemberPtr for tr_session__Settings__reqq {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.reqq }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.reqq }
-}
-struct tr_session__Settings__should_scrape_paused_torrents;
-impl Field__MemberPtr for tr_session__Settings__should_scrape_paused_torrents {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.should_scrape_paused_torrents }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.should_scrape_paused_torrents }
-}
-struct tr_session__Settings__script_torrent_added_enabled;
-impl Field__MemberPtr for tr_session__Settings__script_torrent_added_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.script_torrent_added_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.script_torrent_added_enabled }
-}
-struct tr_session__Settings__script_torrent_added_filename;
-impl Field__MemberPtr for tr_session__Settings__script_torrent_added_filename {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.script_torrent_added_filename }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.script_torrent_added_filename }
-}
-struct tr_session__Settings__script_torrent_done_enabled;
-impl Field__MemberPtr for tr_session__Settings__script_torrent_done_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.script_torrent_done_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.script_torrent_done_enabled }
-}
-struct tr_session__Settings__script_torrent_done_filename;
-impl Field__MemberPtr for tr_session__Settings__script_torrent_done_filename {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.script_torrent_done_filename }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.script_torrent_done_filename }
-}
-struct tr_session__Settings__script_torrent_done_seeding_enabled;
-impl Field__MemberPtr for tr_session__Settings__script_torrent_done_seeding_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.script_torrent_done_seeding_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.script_torrent_done_seeding_enabled }
-}
-struct tr_session__Settings__script_torrent_done_seeding_filename;
-impl Field__MemberPtr for tr_session__Settings__script_torrent_done_seeding_filename {
-    type Owner = tr_session__Settings;
-    type T = Vec<u8>;
-    fn member(owner: &tr_session__Settings) -> &Vec<u8> { &owner.script_torrent_done_seeding_filename }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut Vec<u8> { &mut owner.script_torrent_done_seeding_filename }
-}
-struct tr_session__Settings__seed_queue_enabled;
-impl Field__MemberPtr for tr_session__Settings__seed_queue_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.seed_queue_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.seed_queue_enabled }
-}
-struct tr_session__Settings__seed_queue_size;
-impl Field__MemberPtr for tr_session__Settings__seed_queue_size {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.seed_queue_size }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.seed_queue_size }
-}
-struct tr_session__Settings__sequential_download;
-impl Field__MemberPtr for tr_session__Settings__sequential_download {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.sequential_download }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.sequential_download }
-}
-struct tr_session__Settings__sleep_per_seconds_during_verify;
-impl Field__MemberPtr for tr_session__Settings__sleep_per_seconds_during_verify {
-    type Owner = tr_session__Settings;
-    type T = milliseconds;
-    fn member(owner: &tr_session__Settings) -> &milliseconds { &owner.sleep_per_seconds_during_verify }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut milliseconds { &mut owner.sleep_per_seconds_during_verify }
-}
-struct tr_session__Settings__speed_limit_down;
-impl Field__MemberPtr for tr_session__Settings__speed_limit_down {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.speed_limit_down }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.speed_limit_down }
-}
-struct tr_session__Settings__speed_limit_down_enabled;
-impl Field__MemberPtr for tr_session__Settings__speed_limit_down_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.speed_limit_down_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.speed_limit_down_enabled }
-}
-struct tr_session__Settings__speed_limit_up;
-impl Field__MemberPtr for tr_session__Settings__speed_limit_up {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.speed_limit_up }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.speed_limit_up }
-}
-struct tr_session__Settings__speed_limit_up_enabled;
-impl Field__MemberPtr for tr_session__Settings__speed_limit_up_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.speed_limit_up_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.speed_limit_up_enabled }
-}
-struct tr_session__Settings__should_start_added_torrents;
-impl Field__MemberPtr for tr_session__Settings__should_start_added_torrents {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.should_start_added_torrents }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.should_start_added_torrents }
-}
-struct tr_session__Settings__tcp_enabled;
-impl Field__MemberPtr for tr_session__Settings__tcp_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.tcp_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.tcp_enabled }
-}
-struct tr_session__Settings__torrent_added_verify_mode;
-impl Field__MemberPtr for tr_session__Settings__torrent_added_verify_mode {
-    type Owner = tr_session__Settings;
-    type T = tr_verify_added_mode;
-    fn member(owner: &tr_session__Settings) -> &tr_verify_added_mode { &owner.torrent_added_verify_mode }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_verify_added_mode { &mut owner.torrent_added_verify_mode }
-}
-struct tr_session__Settings__torrent_complete_verify_enabled;
-impl Field__MemberPtr for tr_session__Settings__torrent_complete_verify_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.torrent_complete_verify_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.torrent_complete_verify_enabled }
-}
-struct tr_session__Settings__should_delete_source_torrents;
-impl Field__MemberPtr for tr_session__Settings__should_delete_source_torrents {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.should_delete_source_torrents }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.should_delete_source_torrents }
-}
-struct tr_session__Settings__umask;
-impl Field__MemberPtr for tr_session__Settings__umask {
-    type Owner = tr_session__Settings;
-    type T = tr_mode_t;
-    fn member(owner: &tr_session__Settings) -> &tr_mode_t { &owner.umask }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut tr_mode_t { &mut owner.umask }
-}
-struct tr_session__Settings__upload_slots_per_torrent;
-impl Field__MemberPtr for tr_session__Settings__upload_slots_per_torrent {
-    type Owner = tr_session__Settings;
-    type T = usize;
-    fn member(owner: &tr_session__Settings) -> &usize { &owner.upload_slots_per_torrent }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut usize { &mut owner.upload_slots_per_torrent }
-}
-struct tr_session__Settings__utp_enabled;
-impl Field__MemberPtr for tr_session__Settings__utp_enabled {
-    type Owner = tr_session__Settings;
-    type T = bool;
-    fn member(owner: &tr_session__Settings) -> &bool { &owner.utp_enabled }
-    fn member_mut(owner: &mut tr_session__Settings) -> &mut bool { &mut owner.utp_enabled }
-}
+field_member_ptr!(tr_session__Settings__announce_ip, tr_session__Settings, announce_ip, Vec<u8>);
+field_member_ptr!(tr_session__Settings__announce_ip_enabled, tr_session__Settings, announce_ip_enabled, bool);
+field_member_ptr!(tr_session__Settings__bind_address_ipv4, tr_session__Settings, bind_address_ipv4, Vec<u8>);
+field_member_ptr!(tr_session__Settings__bind_address_ipv6, tr_session__Settings, bind_address_ipv6, Vec<u8>);
+field_member_ptr!(tr_session__Settings__blocklist_enabled, tr_session__Settings, blocklist_enabled, bool);
+field_member_ptr!(tr_session__Settings__blocklist_url, tr_session__Settings, blocklist_url, Vec<u8>);
+field_member_ptr!(tr_session__Settings__cache_size_mbytes, tr_session__Settings, cache_size_mbytes, usize);
+field_member_ptr!(tr_session__Settings__default_trackers_str, tr_session__Settings, default_trackers_str, Vec<u8>);
+field_member_ptr!(tr_session__Settings__dht_enabled, tr_session__Settings, dht_enabled, bool);
+field_member_ptr!(tr_session__Settings__download_dir, tr_session__Settings, download_dir, Vec<u8>);
+field_member_ptr!(tr_session__Settings__download_queue_enabled, tr_session__Settings, download_queue_enabled, bool);
+field_member_ptr!(tr_session__Settings__download_queue_size, tr_session__Settings, download_queue_size, usize);
+field_member_ptr!(tr_session__Settings__encryption_mode, tr_session__Settings, encryption_mode, tr_encryption_mode);
+field_member_ptr!(tr_session__Settings__idle_seeding_limit_minutes, tr_session__Settings, idle_seeding_limit_minutes, usize);
+field_member_ptr!(tr_session__Settings__idle_seeding_limit_enabled, tr_session__Settings, idle_seeding_limit_enabled, bool);
+field_member_ptr!(tr_session__Settings__incomplete_dir, tr_session__Settings, incomplete_dir, Vec<u8>);
+field_member_ptr!(tr_session__Settings__incomplete_dir_enabled, tr_session__Settings, incomplete_dir_enabled, bool);
+field_member_ptr!(tr_session__Settings__lpd_enabled, tr_session__Settings, lpd_enabled, bool);
+field_member_ptr!(tr_session__Settings__log_level, tr_session__Settings, log_level, tr_log_level);
+field_member_ptr!(tr_session__Settings__peer_congestion_algorithm, tr_session__Settings, peer_congestion_algorithm, Vec<u8>);
+field_member_ptr!(tr_session__Settings__peer_limit_global, tr_session__Settings, peer_limit_global, usize);
+field_member_ptr!(tr_session__Settings__peer_limit_per_torrent, tr_session__Settings, peer_limit_per_torrent, usize);
+field_member_ptr!(tr_session__Settings__peer_port, tr_session__Settings, peer_port, tr_port);
+field_member_ptr!(tr_session__Settings__peer_port_random_high, tr_session__Settings, peer_port_random_high, tr_port);
+field_member_ptr!(tr_session__Settings__peer_port_random_low, tr_session__Settings, peer_port_random_low, tr_port);
+field_member_ptr!(tr_session__Settings__peer_port_random_on_start, tr_session__Settings, peer_port_random_on_start, bool);
+field_member_ptr!(tr_session__Settings__peer_socket_diffserv, tr_session__Settings, peer_socket_diffserv, tr_diffserv_t);
+field_member_ptr!(tr_session__Settings__pex_enabled, tr_session__Settings, pex_enabled, bool);
+field_member_ptr!(tr_session__Settings__port_forwarding_enabled, tr_session__Settings, port_forwarding_enabled, bool);
+field_member_ptr!(tr_session__Settings__preallocation_mode, tr_session__Settings, preallocation_mode, tr_open_files__Preallocation);
+field_member_ptr!(tr_session__Settings__preferred_transports, tr_session__Settings, preferred_transports, Vec<tr_preferred_transport>);
+field_member_ptr!(tr_session__Settings__proxy_url, tr_session__Settings, proxy_url, Option<Vec<u8>>);
+field_member_ptr!(tr_session__Settings__queue_stalled_enabled, tr_session__Settings, queue_stalled_enabled, bool);
+field_member_ptr!(tr_session__Settings__queue_stalled_minutes, tr_session__Settings, queue_stalled_minutes, usize);
+field_member_ptr!(tr_session__Settings__ratio_limit, tr_session__Settings, ratio_limit, f64);
+field_member_ptr!(tr_session__Settings__ratio_limit_enabled, tr_session__Settings, ratio_limit_enabled, bool);
+field_member_ptr!(tr_session__Settings__is_incomplete_file_naming_enabled, tr_session__Settings, is_incomplete_file_naming_enabled, bool);
+field_member_ptr!(tr_session__Settings__reqq, tr_session__Settings, reqq, usize);
+field_member_ptr!(tr_session__Settings__should_scrape_paused_torrents, tr_session__Settings, should_scrape_paused_torrents, bool);
+field_member_ptr!(tr_session__Settings__script_torrent_added_enabled, tr_session__Settings, script_torrent_added_enabled, bool);
+field_member_ptr!(tr_session__Settings__script_torrent_added_filename, tr_session__Settings, script_torrent_added_filename, Vec<u8>);
+field_member_ptr!(tr_session__Settings__script_torrent_done_enabled, tr_session__Settings, script_torrent_done_enabled, bool);
+field_member_ptr!(tr_session__Settings__script_torrent_done_filename, tr_session__Settings, script_torrent_done_filename, Vec<u8>);
+field_member_ptr!(tr_session__Settings__script_torrent_done_seeding_enabled, tr_session__Settings, script_torrent_done_seeding_enabled, bool);
+field_member_ptr!(tr_session__Settings__script_torrent_done_seeding_filename, tr_session__Settings, script_torrent_done_seeding_filename, Vec<u8>);
+field_member_ptr!(tr_session__Settings__seed_queue_enabled, tr_session__Settings, seed_queue_enabled, bool);
+field_member_ptr!(tr_session__Settings__seed_queue_size, tr_session__Settings, seed_queue_size, usize);
+field_member_ptr!(tr_session__Settings__sequential_download, tr_session__Settings, sequential_download, bool);
+field_member_ptr!(tr_session__Settings__sleep_per_seconds_during_verify, tr_session__Settings, sleep_per_seconds_during_verify, milliseconds);
+field_member_ptr!(tr_session__Settings__speed_limit_down, tr_session__Settings, speed_limit_down, usize);
+field_member_ptr!(tr_session__Settings__speed_limit_down_enabled, tr_session__Settings, speed_limit_down_enabled, bool);
+field_member_ptr!(tr_session__Settings__speed_limit_up, tr_session__Settings, speed_limit_up, usize);
+field_member_ptr!(tr_session__Settings__speed_limit_up_enabled, tr_session__Settings, speed_limit_up_enabled, bool);
+field_member_ptr!(tr_session__Settings__should_start_added_torrents, tr_session__Settings, should_start_added_torrents, bool);
+field_member_ptr!(tr_session__Settings__tcp_enabled, tr_session__Settings, tcp_enabled, bool);
+field_member_ptr!(tr_session__Settings__torrent_added_verify_mode, tr_session__Settings, torrent_added_verify_mode, tr_verify_added_mode);
+field_member_ptr!(tr_session__Settings__torrent_complete_verify_enabled, tr_session__Settings, torrent_complete_verify_enabled, bool);
+field_member_ptr!(tr_session__Settings__should_delete_source_torrents, tr_session__Settings, should_delete_source_torrents, bool);
+field_member_ptr!(tr_session__Settings__umask, tr_session__Settings, umask, tr_mode_t);
+field_member_ptr!(tr_session__Settings__upload_slots_per_torrent, tr_session__Settings, upload_slots_per_torrent, usize);
+field_member_ptr!(tr_session__Settings__utp_enabled, tr_session__Settings, utp_enabled, bool);
 // [deviation: session.054]
 impl tr_session__Settings {
     const Fields: (

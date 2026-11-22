@@ -153,6 +153,12 @@ impl tr_stats {
 impl tr_stats {
     const Zero: tr_session_stats = tr_session_stats { ratio: TR_RATIO_NA as f32, uploadedBytes: 0, downloadedBytes: 0, filesAdded: 0, sessionCount: 0, secondsActive: 0 };
 }
+// [deviation: B101 RS-05] C++ `tr_session_stats{}` value-initialises every member to zero (ratio 0.0, unlike `Zero` whose ratio is TR_RATIO_NA); Rust spells it as `Default`.
+impl Default for tr_session_stats {
+    fn default() -> Self {
+        tr_session_stats { ratio: 0.0, uploadedBytes: 0, downloadedBytes: 0, filesAdded: 0, sessionCount: 0, secondsActive: 0 }
+    }
+}
 //|     tr_session_stats single_ = Zero;
 // [no-equivalent: field; see struct tr_stats below]
 //|     tr_session_stats old_ = Zero;
@@ -217,46 +223,27 @@ use crate::variant::*;
 //| template<auto MemberPtr>
 //| using Field = serializer::Field<MemberPtr>;
 type Field<MemberPtr> = serializer::Field<MemberPtr>;
+macro_rules! field_member_ptr {
+    ($marker:ident, $owner:ty, $field:ident, $t:ty) => {
+        struct $marker;
+        impl Field__MemberPtr for $marker {
+            type Owner = $owner;
+            type T = $t;
+            fn member(owner: &$owner) -> &$t { &owner.$field }
+            fn member_mut(owner: &mut $owner) -> &mut $t { &mut owner.$field }
+        }
+    };
+}
 // [gap: pointer-to-member template argument &tr_session_stats::downloadedBytes; a marker type stands for it (serializer.rs Field__MemberPtr)]
-struct tr_session_stats__downloadedBytes;
-impl Field__MemberPtr for tr_session_stats__downloadedBytes {
-    type Owner = tr_session_stats;
-    type T = u64;
-    fn member(owner: &tr_session_stats) -> &u64 { &owner.downloadedBytes }
-    fn member_mut(owner: &mut tr_session_stats) -> &mut u64 { &mut owner.downloadedBytes }
-}
+field_member_ptr!(tr_session_stats__downloadedBytes, tr_session_stats, downloadedBytes, u64);
 // [gap: pointer-to-member template argument &tr_session_stats::filesAdded; a marker type stands for it (serializer.rs Field__MemberPtr)]
-struct tr_session_stats__filesAdded;
-impl Field__MemberPtr for tr_session_stats__filesAdded {
-    type Owner = tr_session_stats;
-    type T = u64;
-    fn member(owner: &tr_session_stats) -> &u64 { &owner.filesAdded }
-    fn member_mut(owner: &mut tr_session_stats) -> &mut u64 { &mut owner.filesAdded }
-}
+field_member_ptr!(tr_session_stats__filesAdded, tr_session_stats, filesAdded, u64);
 // [gap: pointer-to-member template argument &tr_session_stats::secondsActive; a marker type stands for it (serializer.rs Field__MemberPtr)]
-struct tr_session_stats__secondsActive;
-impl Field__MemberPtr for tr_session_stats__secondsActive {
-    type Owner = tr_session_stats;
-    type T = u64;
-    fn member(owner: &tr_session_stats) -> &u64 { &owner.secondsActive }
-    fn member_mut(owner: &mut tr_session_stats) -> &mut u64 { &mut owner.secondsActive }
-}
+field_member_ptr!(tr_session_stats__secondsActive, tr_session_stats, secondsActive, u64);
 // [gap: pointer-to-member template argument &tr_session_stats::sessionCount; a marker type stands for it (serializer.rs Field__MemberPtr)]
-struct tr_session_stats__sessionCount;
-impl Field__MemberPtr for tr_session_stats__sessionCount {
-    type Owner = tr_session_stats;
-    type T = u64;
-    fn member(owner: &tr_session_stats) -> &u64 { &owner.sessionCount }
-    fn member_mut(owner: &mut tr_session_stats) -> &mut u64 { &mut owner.sessionCount }
-}
+field_member_ptr!(tr_session_stats__sessionCount, tr_session_stats, sessionCount, u64);
 // [gap: pointer-to-member template argument &tr_session_stats::uploadedBytes; a marker type stands for it (serializer.rs Field__MemberPtr)]
-struct tr_session_stats__uploadedBytes;
-impl Field__MemberPtr for tr_session_stats__uploadedBytes {
-    type Owner = tr_session_stats;
-    type T = u64;
-    fn member(owner: &tr_session_stats) -> &u64 { &owner.uploadedBytes }
-    fn member_mut(owner: &mut tr_session_stats) -> &mut u64 { &mut owner.uploadedBytes }
-}
+field_member_ptr!(tr_session_stats__uploadedBytes, tr_session_stats, uploadedBytes, u64);
 //|
 //| constexpr auto Fields = std::tuple{
 //|     Field<&tr_session_stats::downloadedBytes>{ TR_KEY_downloaded_bytes },
@@ -306,14 +293,14 @@ impl tr_stats {
 //|     {
         if var.is_none() {
 //|         return {};
-            return tr_session_stats { ratio: 0.0, uploadedBytes: 0, downloadedBytes: 0, filesAdded: 0, sessionCount: 0, secondsActive: 0 };
+            return tr_session_stats::default();
 //|     }
         }
 //|
 //|     api_compat::convert_incoming_data(*var);
         convert_incoming_data(var.as_mut().unwrap());
 //|     auto ret = tr_session_stats{};
-        let mut ret = tr_session_stats { ratio: 0.0, uploadedBytes: 0, downloadedBytes: 0, filesAdded: 0, sessionCount: 0, secondsActive: 0 };
+        let mut ret = tr_session_stats::default();
 //|     serializer::load(ret, Fields, *var);
         load(&mut ret, &Fields, var.as_ref().unwrap());
 //|     return ret;
@@ -402,7 +389,7 @@ impl tr_stats {
 impl tr_stats {
     fn add(a: &tr_session_stats, b: &tr_session_stats) -> tr_session_stats {
 //|     auto ret = tr_session_stats{};
-        let mut ret = tr_session_stats { ratio: 0.0, uploadedBytes: 0, downloadedBytes: 0, filesAdded: 0, sessionCount: 0, secondsActive: 0 };
+        let mut ret = tr_session_stats::default();
 //|     ret.uploadedBytes = a.uploadedBytes + b.uploadedBytes;
         ret.uploadedBytes = a.uploadedBytes.wrapping_add(b.uploadedBytes);
 //|     ret.downloadedBytes = a.downloadedBytes + b.downloadedBytes;

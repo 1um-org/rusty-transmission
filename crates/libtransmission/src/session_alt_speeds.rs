@@ -161,83 +161,24 @@ impl tr_session_alt_speeds__Settings {
         Field { key: TR_KEY_alt_speed_time_end, _phantom: std::marker::PhantomData },
     );
 }
-struct tr_session_alt_speeds__Settings__is_active;
-impl Field__MemberPtr for tr_session_alt_speeds__Settings__is_active {
-    type Owner = tr_session_alt_speeds__Settings;
-    type T = bool;
-    fn member(owner: &tr_session_alt_speeds__Settings) -> &bool {
-        &owner.is_active
-    }
-    fn member_mut(owner: &mut tr_session_alt_speeds__Settings) -> &mut bool {
-        &mut owner.is_active
-    }
+macro_rules! field_member_ptr {
+    ($marker:ident, $owner:ty, $field:ident, $t:ty) => {
+        struct $marker;
+        impl Field__MemberPtr for $marker {
+            type Owner = $owner;
+            type T = $t;
+            fn member(owner: &$owner) -> &$t { &owner.$field }
+            fn member_mut(owner: &mut $owner) -> &mut $t { &mut owner.$field }
+        }
+    };
 }
-struct tr_session_alt_speeds__Settings__speed_up_kbyps;
-impl Field__MemberPtr for tr_session_alt_speeds__Settings__speed_up_kbyps {
-    type Owner = tr_session_alt_speeds__Settings;
-    type T = usize;
-    fn member(owner: &tr_session_alt_speeds__Settings) -> &usize {
-        &owner.speed_up_kbyps
-    }
-    fn member_mut(owner: &mut tr_session_alt_speeds__Settings) -> &mut usize {
-        &mut owner.speed_up_kbyps
-    }
-}
-struct tr_session_alt_speeds__Settings__speed_down_kbyps;
-impl Field__MemberPtr for tr_session_alt_speeds__Settings__speed_down_kbyps {
-    type Owner = tr_session_alt_speeds__Settings;
-    type T = usize;
-    fn member(owner: &tr_session_alt_speeds__Settings) -> &usize {
-        &owner.speed_down_kbyps
-    }
-    fn member_mut(owner: &mut tr_session_alt_speeds__Settings) -> &mut usize {
-        &mut owner.speed_down_kbyps
-    }
-}
-struct tr_session_alt_speeds__Settings__scheduler_enabled;
-impl Field__MemberPtr for tr_session_alt_speeds__Settings__scheduler_enabled {
-    type Owner = tr_session_alt_speeds__Settings;
-    type T = bool;
-    fn member(owner: &tr_session_alt_speeds__Settings) -> &bool {
-        &owner.scheduler_enabled
-    }
-    fn member_mut(owner: &mut tr_session_alt_speeds__Settings) -> &mut bool {
-        &mut owner.scheduler_enabled
-    }
-}
-struct tr_session_alt_speeds__Settings__use_on_these_weekdays;
-impl Field__MemberPtr for tr_session_alt_speeds__Settings__use_on_these_weekdays {
-    type Owner = tr_session_alt_speeds__Settings;
-    type T = usize;
-    fn member(owner: &tr_session_alt_speeds__Settings) -> &usize {
-        &owner.use_on_these_weekdays
-    }
-    fn member_mut(owner: &mut tr_session_alt_speeds__Settings) -> &mut usize {
-        &mut owner.use_on_these_weekdays
-    }
-}
-struct tr_session_alt_speeds__Settings__minute_begin;
-impl Field__MemberPtr for tr_session_alt_speeds__Settings__minute_begin {
-    type Owner = tr_session_alt_speeds__Settings;
-    type T = usize;
-    fn member(owner: &tr_session_alt_speeds__Settings) -> &usize {
-        &owner.minute_begin
-    }
-    fn member_mut(owner: &mut tr_session_alt_speeds__Settings) -> &mut usize {
-        &mut owner.minute_begin
-    }
-}
-struct tr_session_alt_speeds__Settings__minute_end;
-impl Field__MemberPtr for tr_session_alt_speeds__Settings__minute_end {
-    type Owner = tr_session_alt_speeds__Settings;
-    type T = usize;
-    fn member(owner: &tr_session_alt_speeds__Settings) -> &usize {
-        &owner.minute_end
-    }
-    fn member_mut(owner: &mut tr_session_alt_speeds__Settings) -> &mut usize {
-        &mut owner.minute_end
-    }
-}
+field_member_ptr!(tr_session_alt_speeds__Settings__is_active, tr_session_alt_speeds__Settings, is_active, bool);
+field_member_ptr!(tr_session_alt_speeds__Settings__speed_up_kbyps, tr_session_alt_speeds__Settings, speed_up_kbyps, usize);
+field_member_ptr!(tr_session_alt_speeds__Settings__speed_down_kbyps, tr_session_alt_speeds__Settings, speed_down_kbyps, usize);
+field_member_ptr!(tr_session_alt_speeds__Settings__scheduler_enabled, tr_session_alt_speeds__Settings, scheduler_enabled, bool);
+field_member_ptr!(tr_session_alt_speeds__Settings__use_on_these_weekdays, tr_session_alt_speeds__Settings, use_on_these_weekdays, usize);
+field_member_ptr!(tr_session_alt_speeds__Settings__minute_begin, tr_session_alt_speeds__Settings, minute_begin, usize);
+field_member_ptr!(tr_session_alt_speeds__Settings__minute_end, tr_session_alt_speeds__Settings, minute_end, usize);
 //|     };
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
