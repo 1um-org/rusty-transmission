@@ -74,7 +74,8 @@ run_one() {
   else cls="other (rc=$rc)"; fi
   printf '%s\t%s\n' "$t" "$cls" >>"$res"
   printf '%s\t%s\n' "$t" "$cls" >>"$log"
-  case "$cls" in UB*|leak*|other*|test-failed|timeout) { echo "--- full output: $t"; head -80 "$f"; } >>"$log";; esac
+  # HK-37: the failing row keeps the whole per-test output ($f is also kept in $out); head -80 hid assertion lines after line 80.
+  case "$cls" in UB*|leak*|other*|test-failed|timeout) { echo "--- full output: $t (file: $f)"; cat "$f"; } >>"$log";; esac
 }
 export -f run_one; export out res log T NIGHTLY MIRIFLAGS
 start=$(wc -l <"$res")   # rows of this run start after this line (the results file is appended across runs)
