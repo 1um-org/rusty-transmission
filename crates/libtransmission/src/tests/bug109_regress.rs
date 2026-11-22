@@ -92,13 +92,14 @@ linux_only! {
         }
     }
 
-    fn is_child() -> bool {
-        std::env::var_os(CHILD_ENV).is_some()
+    // the marker holds the case name: a variable leaked into a parent run names no case of it, so it stays a parent
+    fn is_child(name: &str) -> bool {
+        std::env::var_os(CHILD_ENV).as_deref() == Some(std::ffi::OsStr::new(name))
     }
 
     // The parent half: runs this test's own child and returns its outcome; None in the child (it runs its body)
     fn child_case(name: &str) -> Option<Outcome> {
-        if is_child() {
+        if is_child(name) {
             return None;
         }
         let dir = std::env::temp_dir().join(format!("bug109-child-{name}-{}", std::process::id()));
@@ -113,6 +114,7 @@ linux_only! {
             .stderr(Stdio::from(std::fs::File::create(&err_path).unwrap()))
             .spawn()
             .expect("spawn the child");
+        let child_pid = child.id();
         let end = Instant::now() + Duration::from_secs(60 * u64::from(test_deadline_scale()));
         let status = loop {
             if let Some(status) = child.try_wait().unwrap() {
@@ -128,6 +130,10 @@ linux_only! {
         let read = |p: &std::path::Path| String::from_utf8_lossy(&std::fs::read(p).unwrap_or_default()).into_owned();
         let outcome = Outcome { status, stdout: read(&out_path), stderr: read(&err_path) };
         let _ = std::fs::remove_dir_all(&dir);
+        // the child's own session dir (fresh_dir: `bug109-<label>-<child pid>`): an abort path cannot clean it up
+        for label in ["a4", "s1", "t1", "i1"] {
+            let _ = std::fs::remove_dir_all(std::env::temp_dir().join(format!("bug109-{label}-{child_pid}")));
+        }
         Some(outcome)
     }
 
@@ -256,19 +262,28 @@ linux_only! {
         o.session_thread_abort("bug109-A3");
     }
 
-    // A4: a panic on the session thread while tr_sessionClose is called: the close does not hang and does not return.
-    // (The guard's no-set during an unwind is pinned by G1; the hook aborts before the guard could be dropped.)
+    // A4: a panic on the session thread while a tr_sessionClose is in flight (its closeImplPart1 is queued behind the
+    // panicking closure and the closer waits on the promise): the close does not hang and does not return. The closure
+    // waits for a helper thread that fires after ~300 ms (a sleep, not an ordering: the main thread is by then past the
+    // post, in the close's wait); the hook aborts at the panic, so the guard is never reached here: its no-set during
+    // an unwind is pinned by G1.
     #[test]
     fn a4_close_with_session_thread_panic_aborts() {
         let Some(o) = child_case("a4_close_with_session_thread_panic_aborts") else {
             flag_on();
             let (_dir, session) = init_session("a4");
             let sp = session as usize;
+            let (tx, rx) = mpsc::channel::<()>();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                let _ = tx.send(());
+            });
             // SAFETY: the session is live and only the registry key is used; the closure runs on the session thread
             unsafe {
                 tr_session::run_in_session_thread(
                     sp as *mut tr_session,
-                    || {
+                    move || {
+                        let _ = rx.recv();
                         let _u = Unwound("bug109-A4");
                         panic!("bug109-A4");
                     },

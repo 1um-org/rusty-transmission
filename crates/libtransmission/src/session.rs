@@ -6777,8 +6777,9 @@ impl ClosePromiseGuard {
 }
 impl Drop for ClosePromiseGuard {
     fn drop(&mut self) {
-        // [deviation: session.629] BUG-109: dropped during an unwind, the guard is on the session thread, which aborts
-        // next (the backstop of session_thread.018); the promise stays unset, so tr_sessionClose never starts the member
+        // [deviation: session.629] BUG-109: dropped during an unwind on any thread (today only the session thread: a
+        // refused post_final drops it synchronously, not while unwinding), in abort mode the process aborts next (the
+        // hook, or the backstop of session_thread.018); the promise stays unset, so tr_sessionClose never starts the member
         // drops beside the unwind. Test builds with the abort flag off keep the set (today's re-raise path).
         if std::thread::panicking() && crate::session_thread::session_thread_panic_aborts() {
             return;
@@ -6810,7 +6811,7 @@ impl Drop for ClosePromiseGuard {
 /// # Safety
 /// Every raw-pointer argument must be non-null, aligned and point at a live object of its type for the whole call, with no other reference to it live; the caller is NOT on the session thread (the body asserts `!am_in_session_thread()`: it posts the close to that thread and waits for it), as upstream requires (BUG-55a, SESSION-B2). The call frees the session (field by field, then dealloc; BUG-100), so the pointer is invalid afterwards. An event a client registered on the session's event base (`SessionLoops::event_base`, `tr_session::event_base`) is not gated by the close and must be removed before the call: the members drop while the session thread still runs its loop until session_thread_'s drop joins it, and such an event must read no session memory.
 /// The caller must not hold the session lock (`tr_sessionLock`) across the call: the curl thread waits on that lock (clamp, webseed on_data_received), the session thread waits on the curl thread's join (closeImplPart2), and the caller waits on the close promise, a deadlock (BUG-102 R-5; the same before the fix and upstream).
-/// The session is consumed: a second tr_sessionClose of the same session, concurrent with the first or after it, is a contract breach. If its post to the session loop is refused (the first close's guard has closed the loop, or the session is gone), a debug build aborts (assertion) and a release build returns at once without touching the session; a second close posted before the first close's guard is undefined, as upstream. A panic on the session thread aborts the process (BUG-109), so a close never meets a dead session thread.
+/// The session is consumed: a second tr_sessionClose of the same session, concurrent with the first or after it, is a contract breach. If its post to the session loop is refused (the first close's guard has closed the loop, or the session is gone; if the freed address was reused by a new session, the call closes that session instead of returning), a debug build aborts (assertion) and a release build returns at once without touching the session; a second close posted before the first close's guard is undefined, as upstream. A panic on the session thread aborts the process (BUG-109), so a close never meets a dead session thread.
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     TR_ASSERT!(!session.is_null());
