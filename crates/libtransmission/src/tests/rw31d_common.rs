@@ -56,7 +56,14 @@ pub(crate) fn held_port() -> (u16, Option<socket2::Socket>) {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if !seen.contains(&port) {
             seen.push(port);
-            return (port, if cfg!(target_os = "linux") { Some(s) } else { None });
+            return (
+                port,
+                if cfg!(target_os = "linux") {
+                    Some(s)
+                } else {
+                    None
+                },
+            );
         }
     }
 }
