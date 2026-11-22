@@ -2,11 +2,13 @@
 // docs/audit/batches/A106/BUG-100-101-102-drop-design.md, review BUG-100-101-102-drop-review.md.
 // - BUG-101: the constructor returns the raw pointer its timers hold (no Box round trip after the timers started).
 // - BUG-102: late done functions run on the session thread before tr_sessionClose drops the first member.
+// - F-102a: a torrent-add fetched after the close began adds nothing and does not panic.
 use super::test_fixtures::*;
 use crate::session::*;
 use crate::shim::gtest::*;
 use crate::shim::*;
 use crate::transmission::*;
+use crate::rpcimpl::*;
 use crate::variant::*;
 use crate::web::*;
 use crate::TEST_F;
@@ -223,5 +225,114 @@ TEST_F!(
         closer.join().unwrap();
         assert_eq!(rec.calls.load(Ordering::SeqCst), 1, "done did not run exactly once");
         assert_eq!(r, Err("bug102-T5".to_string()), "the session thread's panic did not reach tr_sessionClose");
+    }
+);
+
+// F-102a (DEV session.622, UB-torrent-002): a torrent-add by URL whose fetch completes (200) after the close began
+// neither adds a torrent nor panics, and the rpc caller gets an error. Upstream: onMetadataFetched (rpcimpl.cc:1705-1708)
+// -> add_torrent_impl -> tr_torrentNew -> tr_torrent::init -> `session->announcer_->addTorrent` (torrent.cc:1029), a null
+// dereference once closeImplPart2 reset announcer_; before that tail it adds a torrent that closeImplPart1's free loop
+// has already passed (never freed; its session-thread work can run behind the close promise). Container only: on the
+// base the session thread panics, or the late torrent outlives the session's members.
+// A minimal valid metainfo: one 1-byte file, one piece.
+const F102A_TORRENT: &[u8] = b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:AAAAAAAAAAAAAAAAAAAAee";
+
+// On the session thread: requeues itself until closeImplPart1 has set is_closing_ (Part1 is queued ahead of a requeue),
+// then releases the metainfo server once. Reads no session memory but that flag, on the session thread.
+fn release_when_closing(sp: SessionPtr<tr_session>, go: mpsc::Sender<()>) {
+    // SAFETY: only the registry key; the closure runs on the session thread of the live session
+    unsafe {
+        tr_session::queue_session_thread(sp.get(), move || {
+            // SAFETY: on the session thread, which is the only writer of is_closing_; the session is live (the close
+            // waits for the session thread's queue up to its promise, and this closure runs before closeImplPart2)
+            if unsafe { (*sp.get()).is_closing_ } {
+                let _ = go.send(());
+            } else {
+                std::thread::sleep(Duration::from_millis(1));
+                release_when_closing(sp, go);
+            }
+        })
+    };
+}
+
+TEST_F!(
+    #[cfg(target_os = "linux")]
+    SessionTest,
+    f102a_torrent_add_fetched_after_close_began_adds_nothing,
+    |this| {
+        use std::io::{Read, Write};
+        let session = this.session_;
+        this.session_ = std::ptr::null_mut();
+        let sp = SessionPtr::new(session);
+        // the metainfo server: accepts, reads the request, then answers 200 with the metainfo only when released
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (accepted_tx, accepted_rx) = mpsc::channel::<()>();
+        let (go_tx, go_rx) = mpsc::channel::<()>();
+        let server = std::thread::spawn(move || {
+            let (mut c, _) = listener.accept().unwrap();
+            c.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 1024];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+                match c.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => req.extend_from_slice(&buf[..n]),
+                }
+            }
+            let _ = accepted_tx.send(());
+            if go_rx.recv_timeout(Duration::from_secs(30)).is_ok() {
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/x-bittorrent\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    F102A_TORRENT.len()
+                );
+                let _ = c.write_all(head.as_bytes());
+                let _ = c.write_all(F102A_TORRENT);
+                let _ = c.flush();
+            }
+        });
+
+        // the rpc response and the torrent count, recorded by the response callback (on the session thread)
+        let resp: Arc<Mutex<Option<(String, usize)>>> = Default::default();
+        let r2 = resp.clone();
+        let req = format!(
+            r#"{{"jsonrpc":"2.0","method":"torrent_add","params":{{"filename":"http://127.0.0.1:{port}/f102a.torrent","paused":true}},"id":1}}"#
+        );
+        tr_rpc_request_exec__2(
+            session,
+            req.as_bytes(),
+            Some(Box::new(move |s: *mut tr_session, v: tr_variant| {
+                let mut serde_tmp = tr_variant_serde::json();
+                let serde = serde_tmp.inplace();
+                // SAFETY: the callback runs on the session thread with the live session; torrents_ is read by place
+                let n = unsafe { (*s).torrents_.size() };
+                *r2.lock().unwrap() = Some((String::from_utf8_lossy(&serde.to_string(&v)).to_string(), n));
+            })),
+        );
+        accepted_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the metainfo fetch never reached the server");
+        release_when_closing(sp, go_tx);
+        let (h1_tx, h1_rx) = mpsc::channel::<usize>();
+        close_hooks::set(session as usize, move || {
+            // SAFETY: H1 runs on the closer before the first member drop; after BUG-102 no other thread touches the
+            // session then (curl thread joined, the session thread idle), so torrents_ is read by place without a race
+            let _ = h1_tx.send(unsafe { (*sp.get()).torrents_.size() });
+        });
+        let closed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // SAFETY: the session is live and this is not the session thread
+            unsafe { tr_sessionClose(session, 10) }
+        }));
+        server.join().unwrap();
+        assert!(closed.is_ok(), "tr_sessionClose re-raised a session-thread panic (late torrent add)");
+        assert_eq!(h1_rx.try_recv().ok(), Some(0), "a torrent was added after the close began");
+        let (text, n) = resp
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("the torrent_add response never came");
+        assert_eq!(n, 0, "a torrent was added after the close began: {text}");
+        assert!(!text.contains("torrent_added"), "{text}");
+        assert!(text.contains("\"error\""), "the rpc caller got no error: {text}");
     }
 );
