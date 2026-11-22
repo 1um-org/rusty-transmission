@@ -110,10 +110,8 @@ fn bug103_run(
         };
     }
     // SAFETY: s is the live session of the test; only the address of its table field is taken (no reference).
-    BUG103_TARGET.store(
-        unsafe { std::ptr::addr_of!((*s).torrents_) as usize },
-        Ordering::SeqCst,
-    );
+    let table = unsafe { std::ptr::addr_of!((*s).torrents_) as usize };
+    BUG103_TARGET.store(table, Ordering::SeqCst);
     BUG103_SESSION.store(sp, Ordering::SeqCst);
     *BUG103_HOOK.lock().unwrap() = Some(bug103_record);
     let (tx, rx) = std::sync::mpsc::channel::<()>();
