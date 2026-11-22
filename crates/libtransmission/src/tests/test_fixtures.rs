@@ -868,21 +868,27 @@ impl SessionTest {
                     let file_size: u64 = metainfo.file_size(i);
 //|                 for (uint64_t j = 0; j < file_size; ++j)
 //|                 {
-                    {
-                        let mut j: u64 = 0;
-                        while j < file_size {
-//|                     auto const ch = partial && j < metainfo->piece_size() ? '\1' : '\0';
-                            let ch: u8 = if partial && j < (metainfo.piece_size() as u64) { 1 } else { 0 };
-//|                     tr_sys_file_write(fd, &ch, 1, nullptr);
-                            assert!(tr_sys_file_write(fd, &[ch], None, None), "fixture: cannot write file");
-//|                 }
-                            j = j.wrapping_add(1);
-                        }
+                    // [deviation: test_fixtures.018] chunked write from one buffer; same file bytes as the byte-wise loop
+                    let mut buf = vec![0u8; file_size as usize];
+                    if partial {
+                        let n = file_size.min(metainfo.piece_size() as u64) as usize;
+                        buf[..n].fill(1);
                     }
+                    let mut off = 0usize;
+                    // [folded: buf above holds every ch]
+//|                     auto const ch = partial && j < metainfo->piece_size() ? '\1' : '\0';
+//|                     tr_sys_file_write(fd, &ch, 1, nullptr);
+                    while off < buf.len() {
+                        let mut n = 0u64;
+                        assert!(tr_sys_file_write(fd, &buf[off..], Some(&mut n), None), "fixture: cannot write file");
+                        assert!(n > 0, "fixture: zero-byte write");
+                        off += n as usize;
+                    }
+//|                 }
 //|
 //|                 tr_sys_file_close(fd);
                     tr_sys_file_close(fd, None);
-                    // [deviation: test_fixtures.014] BUG-63: tr_torrent::on_metainfo_completed() skips the verify (and so never calls the verify-done callback this fixture waits for) when is_new_torrent_a_seed() holds, i.e. when every file's mtime second is older than date_added_. The files were written byte by byte (~1 s per MiB), and under load the one-second clock can tick between the last write and tr_torrentNew(), which made the 20 s wait below time out. The mtime is moved one hour ahead so "modified after it was added" always holds and the verify always runs.
+                    // [deviation: test_fixtures.014] BUG-63: tr_torrent::on_metainfo_completed() skips the verify (and so never calls the verify-done callback this fixture waits for) when is_new_torrent_a_seed() holds, i.e. when every file's mtime second is older than date_added_. The files used to be written byte by byte (~1 s per MiB; now chunked, test_fixtures.018), and under load the one-second clock can tick between the last write and tr_torrentNew(), which made the 20 s wait below time out. The mtime is moved one hour ahead so "modified after it was added" always holds and the verify always runs.
                     {
                         let mtime = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
                         let path_buf = std::path::PathBuf::from(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(filename.sv()));
@@ -1254,4 +1260,13 @@ pub(crate) fn cs_opt<'a>(p: *const c_char) -> Option<&'a std::ffi::CStr> {
 /// `cs_opt` with null read as "".
 pub(crate) fn cs<'a>(p: *const c_char) -> &'a std::ffi::CStr {
     cs_opt(p).unwrap_or(c"")
+}
+
+/// A connected socket pair for tests that hand one end to the peer manager: our end, and the other end as a
+/// non-blocking `OwnedFd`. The fd leaves the `OwnedFd` only through `.into_raw_fd()` on the line that gives it to
+/// `tr_peer_socket::new__2` (which then owns and closes it).
+pub(crate) fn peer_socket_pair() -> (std::os::unix::net::UnixStream, std::os::fd::OwnedFd) {
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    theirs.set_nonblocking(true).unwrap();
+    (ours, theirs.into())
 }

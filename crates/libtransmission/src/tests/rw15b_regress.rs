@@ -127,16 +127,14 @@ impl Remote {
     /// Hands a socket pair to the peer manager as an incoming connection from 127.0.0.1:`port` and writes a plaintext
     /// handshake for `hash`.
     fn connect(session: usize, hash: &[u8; 20], port: u16, reserved: [u8; 8]) -> Remote {
-        let (ours, theirs) = UnixStream::pair().unwrap();
-        theirs.set_nonblocking(true).unwrap();
-        let fd = theirs.into_raw_fd();
+        let (ours, fd) = peer_socket_pair();
         on_session(session, move || {
             let session = session as *mut tr_session;
             let addr =
                 tr_socket_address::from_string(format!("127.0.0.1:{port}").as_bytes()).unwrap();
             // SAFETY: session is the live fixture session and this runs on its thread; fd is a fresh socket the peer socket owns.
             unsafe {
-                let socket = tr_peer_socket::new__2(&*session, &addr, fd);
+                let socket = tr_peer_socket::new__2(&*session, &addr, fd.into_raw_fd());
                 tr_session::addIncoming(session, socket);
             }
         });

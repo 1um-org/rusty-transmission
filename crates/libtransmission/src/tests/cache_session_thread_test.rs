@@ -270,9 +270,7 @@ TEST_F!(SessionTest, cacheS8VerifyReadNeverFlushes, |this| {
 TEST_F!(SessionTest, bug93_upload_read_flush_error_no_uaf, |this| {
     use crate::peer_msgs::tr_peerMsgs__virtual;
     use std::os::unix::io::IntoRawFd;
-    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
-    theirs.set_nonblocking(true).unwrap();
-    let fd = theirs.into_raw_fd() as usize;
+    let (ours, fd) = peer_socket_pair();
     let (first, second) = s8_case(this, |p| {
         let first = s8_on(p, move |s, tor| {
             let (dir, _) = s8_setup(s, tor, &[0], None, true);
@@ -282,7 +280,7 @@ TEST_F!(SessionTest, bug93_upload_read_flush_error_no_uaf, |this| {
             let (n_before, n_after, local) = unsafe {
                 let addr = crate::net::tr_socket_address::from_string(b"127.0.0.1:51413").unwrap_or_default();
                 let info = std::rc::Rc::new(std::cell::RefCell::new(crate::peer_mgr::tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| crate::net::tr_port::from_host(51413)))));
-                let socket = crate::peer_socket::tr_peer_socket::new__2(&*s, &addr, fd as _);
+                let socket = crate::peer_socket::tr_peer_socket::new__2(&*s, &addr, fd.into_raw_fd() as _);
                 let io = crate::peer_io::tr_peerIo::new_incoming(s, Some(&(*s).top_bandwidth_), socket);
                 (*io.get()).set_supports_fext(true);
                 crate::peer_mgr::test_create_bit_torrent_peer(&*tor, io, info, [0u8; 20]);

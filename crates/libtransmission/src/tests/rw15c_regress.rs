@@ -189,15 +189,13 @@ TEST_F!(
         EXPECT_EQ!(0usize, incoming_handshakes(session));
 
         // a connection that sends nothing: its handshake waits, then the hang-up ends it through on_error
-        let (ours, theirs) = UnixStream::pair().unwrap();
-        theirs.set_nonblocking(true).unwrap();
-        let fd = theirs.into_raw_fd();
+        let (ours, fd) = crate::tests::test_fixtures::peer_socket_pair();
         on_session(session, move || {
             let session = session as *mut tr_session;
             let addr = tr_socket_address::from_string(b"127.0.0.1:40071").unwrap();
             // SAFETY: session is the live fixture session and this runs on its thread; fd is a fresh socket the peer socket owns.
             unsafe {
-                let socket = tr_peer_socket::new__2(&*session, &addr, fd);
+                let socket = tr_peer_socket::new__2(&*session, &addr, fd.into_raw_fd());
                 tr_session::addIncoming(session, socket);
             }
         });

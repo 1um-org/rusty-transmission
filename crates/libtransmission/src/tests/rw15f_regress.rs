@@ -69,9 +69,8 @@ fn seed_from_remote(this: &mut SessionTest, name: &[u8], port: u16) -> (*mut tr_
 }
 
 /// The test's end of a socket pair whose other end the caller hands to the peer manager; nothing written yet.
-fn raw_pair(port: u16) -> (Remote, i32) {
-    let (ours, theirs) = UnixStream::pair().unwrap();
-    theirs.set_nonblocking(true).unwrap();
+fn raw_pair(port: u16) -> (Remote, std::os::fd::OwnedFd) {
+    let (ours, theirs) = crate::tests::test_fixtures::peer_socket_pair();
     ours.set_read_timeout(Some(Duration::from_millis(50)))
         .unwrap();
     let r = Remote {
@@ -80,7 +79,7 @@ fn raw_pair(port: u16) -> (Remote, i32) {
         eof: false,
         port,
     };
-    (r, theirs.into_raw_fd())
+    (r, theirs)
 }
 
 /// The plaintext BitTorrent handshake the remote sends for `hash`.
@@ -164,9 +163,9 @@ TEST_F!(
             // SAFETY: session thread; the fixture session and its manager are live; fd1/fd2 are fresh sockets the peer
             // sockets own; borrows are call-scoped.
             unsafe {
-                tr_session::addIncoming(s, tr_peer_socket::new__2(&*s, &addr, fd1));
+                tr_session::addIncoming(s, tr_peer_socket::new__2(&*s, &addr, fd1.into_raw_fd()));
                 let after1 = (*(*s).peer_mgr_.ptr_).incoming_handshakes.len();
-                tr_session::addIncoming(s, tr_peer_socket::new__2(&*s, &addr, fd2));
+                tr_session::addIncoming(s, tr_peer_socket::new__2(&*s, &addr, fd2.into_raw_fd()));
                 let after2 = (*(*s).peer_mgr_.ptr_).incoming_handshakes.len();
                 (after1, after2)
             }

@@ -270,9 +270,7 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
     use std::io::Write;
     use std::os::unix::io::IntoRawFd;
     // non-blocking, else the enabled peer io would block the session thread on an empty socket
-    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
-    theirs.set_nonblocking(true).unwrap();
-    let fd = theirs.into_raw_fd();
+    let (ours, fd) = peer_socket_pair();
     let id = BUG04_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let session = this.session_;
     let (tx, rx) = mpsc::channel::<()>();
@@ -285,7 +283,7 @@ fn bug04_feed_with(this: &mut SessionTest, tor: *mut tr_torrent, fext: bool, lte
                 let info = std::rc::Rc::new(std::cell::RefCell::new(tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| tr_port::from_host(51413)))));
                 // SAFETY: session and tor are live, io is owned by the peer msgs created here, and the msgs object is the tr_peerMsgsImpl just created, used on the session thread.
                 let msgs = unsafe {
-                    let socket = tr_peer_socket::new__2(&*session, &addr, fd);
+                    let socket = tr_peer_socket::new__2(&*session, &addr, fd.into_raw_fd());
                     let io = tr_peerIo::new_incoming(session, Some(&(*session).top_bandwidth_), socket);
                     (*io.get()).set_supports_fext(fext);
                     (*io.get()).set_supports_ltep(ltep);
