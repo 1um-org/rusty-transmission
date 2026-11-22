@@ -2117,7 +2117,8 @@ impl tr_swarm {
 // SAFETY: `this` is a raw pointer to the live swarm and tor is live for the swarm's lifetime, as upstream (D-081, D-097(c)); the guard holds no borrow of the swarm
 pub unsafe fn unique_lock(this: *const tr_swarm) -> shim::RecursiveRawGuard {
 //|         return tor->unique_lock();
-return tr_torrent::unique_lock((*this).tor);
+// SAFETY: `this` is a live swarm whose `tor` is live, per this fn's caller contract (see the SAFETY note on the fn)
+return unsafe { tr_torrent::unique_lock((*this).tor) };
 //|     }
 } }
 impl tr_swarm {
@@ -2789,13 +2790,15 @@ let mut events: Vec<(*mut dyn tr_peerMsgs__virtual, tr_peer_event)> = Vec::new()
 //|         {
 // s is the live swarm (caller contract); the shared borrow of its peer list ends with the loop, and the peer calls in it
 // no longer reach the swarm
-for peer in (*s).peers.iter() {
+// SAFETY: `s` is the live swarm, per the caller contract of this `unsafe fn` (see the comment above the loop)
+for peer in unsafe { (*s).peers.iter() } {
 //|             maybe_send_cancel_request(peer.get(), block, no_notify);
     let peer_ptr: *mut dyn tr_peerMsgs__virtual = peer.get_unsized();
     // SAFETY: peer_ptr is a live peer of this swarm, as in upstream; a null pointer is passed on as None
     let peer_ref: Option<&mut dyn tr_peerMsgs__virtual> = if peer_ptr.is_null() { None } else { Some(unsafe { &mut *peer_ptr }) };
     // the peer reference is live for the call and muted is only compared by address (caller contract)
-    if let Some(event) = Self::maybe_send_cancel_request(peer_ref, block, no_notify) {
+    // SAFETY: peer_ref is the live peer of this swarm and `no_notify` is only compared by address, per the caller contract of this `unsafe fn`
+    if let Some(event) = unsafe { Self::maybe_send_cancel_request(peer_ref, block, no_notify) } {
         events.push((peer_ptr, event));
     }
 //|         }
@@ -3636,7 +3639,8 @@ impl tr_peerMgr {
             incoming_handshakes: Handshakes::new(),
 //|         , handshake_mediator_{ *session, timer_maker, torrents }
             // [deviation: peer_mgr.669] RW-15f item 1: the mediator is its own heap object (MediatorBox), freed after the handshakes and the swarms
-            handshake_mediator_: MediatorBox::new(HandshakeMediator::new(session_in, timer_maker, torrents)),
+            // SAFETY: this `unsafe fn`'s own `# Safety` contract requires session_in, timer_maker and torrents to be live for the call, which is HandshakeMediator::new's contract
+            handshake_mediator_: MediatorBox::new(unsafe { HandshakeMediator::new(session_in, timer_maker, torrents) }),
             // RW-15f item 2: the allocation root, written below once the Box is in place
             root_: std::ptr::NonNull::dangling(),
             outbound_candidates_: Vec::new(),
@@ -3773,9 +3777,11 @@ impl tr_peerMgr {
     // SAFETY: the manager is live and is reached only through this raw pointer, so no `&mut` to it is live across rechoke_pulse (D-075(e), D-097(b))
     unsafe fn rechoke_pulse_marshall(this: *mut Self) {
 //|         rechoke_pulse();
-        Self::rechoke_pulse(this);
+        // SAFETY: `this` is the live manager per this fn's SAFETY note, as rechoke_pulse requires
+        unsafe { Self::rechoke_pulse(this) };
 //|         rechoke_timer_->set_interval(RechokePeriod);
-        (*this).rechoke_timer_.as_mut().unwrap().set_interval(shim::milliseconds::from(Self::RechokePeriod));
+        // SAFETY: `this` is the live manager per this fn's SAFETY note, no `&mut` to it is live
+        unsafe { (*this).rechoke_timer_.as_mut().unwrap().set_interval(shim::milliseconds::from(Self::RechokePeriod)) };
 //|     }
     } }
 //|
@@ -5701,7 +5707,8 @@ impl tr_peerMgr {
     // [no-equivalent: using-directive]
 //|
 //|     auto const lock = unique_lock();
-        let lock = (*this).unique_lock();
+        // SAFETY: the caller of this `unsafe fn` guarantees `this` is a live manager reached only through this raw pointer, per the fn's safety contract
+        let lock = unsafe { (*this).unique_lock() };
 //|     auto const now = tr_time_msec();
         let now = tr_time_msec();
 //|
@@ -6101,12 +6108,14 @@ impl tr_peerMgr {
         // [no-equivalent: using-directive]
 //|
 //|     auto const lock = unique_lock();
-        let lock = (*this).unique_lock();
+        // SAFETY: the caller of this `unsafe fn` guarantees `this` is a live manager reached only through this raw pointer, per the fn's safety contract
+        let lock = unsafe { (*this).unique_lock() };
 //|     auto const now_sec = tr_time();
         let now_sec = tr_time();
         // RW-15f item 7: the close/cull part runs as `close_and_cull(&mut self)`, which ends before
         // make_new_peer_connections; its body (upstream lines in order) is the impl right below
-        (*this).close_and_cull(now_sec);
+        // SAFETY: the caller of this `unsafe fn` guarantees `this` is a live manager reached only through this raw pointer, per the fn's safety contract
+        unsafe { (*this).close_and_cull(now_sec) };
         // [deviation: peer_mgr.678] RW-15f item 7: reconnect_pulse's close/cull part as a `&mut self` method
         impl tr_peerMgr {
             fn close_and_cull(&mut self, now_sec: i64) {
@@ -6173,7 +6182,8 @@ impl tr_peerMgr {
 //|
 //|     // try to make new peer connections
 //|     make_new_peer_connections();
-        (*this).make_new_peer_connections();
+        // SAFETY: the caller of this `unsafe fn` guarantees `this` is a live manager reached only through this raw pointer, per the fn's safety contract
+        unsafe { (*this).make_new_peer_connections() };
 //| }
     } }
 //|
@@ -6418,10 +6428,12 @@ impl tr_peerMgr {
 // [no-equivalent: using-directive]
 //|
 //|     auto const lock = unique_lock();
-let lock = (*this).unique_lock();
+// SAFETY: the caller of this `unsafe fn` guarantees `this` is a live manager reached only through this raw pointer, per the fn's safety contract
+let lock = unsafe { (*this).unique_lock() };
 //|
 //|     pumpAllPeers(this);
-bandwidth_helpers::pumpAllPeers(this);
+// SAFETY: `this` is the live manager per this fn's SAFETY note, as pumpAllPeers requires
+unsafe { bandwidth_helpers::pumpAllPeers(this) };
 //|
 //|     // allocate bandwidth to the peers
 //|     static auto constexpr Msec = std::chrono::duration_cast<std::chrono::milliseconds>(BandwidthTimerPeriod).count();
@@ -6465,7 +6477,8 @@ const BANDWIDTH_MSEC: i64 = tr_peerMgr::BandwidthTimerPeriod.count();
         }
 //|
 //|     reconnect_pulse();
-        Self::reconnect_pulse(this);
+        // SAFETY: `this` is the live manager per this fn's SAFETY note, as reconnect_pulse requires
+        unsafe { Self::reconnect_pulse(this) };
 //| }
     } }
 //|
@@ -6864,7 +6877,8 @@ let mediator: *mut dyn tr_handshake__Mediator = mgr.handshake_mediator_.as_media
 // SAFETY: the session outlives the manager, as upstream.
 let encryption_mode = unsafe { (*session).encryptionMode() };
 let mgr: *mut tr_peerMgr = mgr.root_.as_ptr();
-start_handshake!(peer_info, mediator, peer_io, encryption_mode, Box::new(move |result: &tr_handshake__Result| -> bool { handshake_helpers::on_handshake_done(mgr, result) }));
+// SAFETY: mgr is the live manager root and outlives the handshake, as on_handshake_done requires, per the caller contract of this `unsafe fn`
+start_handshake!(peer_info, mediator, peer_io, encryption_mode, Box::new(move |result: &tr_handshake__Result| -> bool { unsafe { handshake_helpers::on_handshake_done(mgr, result) } }));
 //|     }
     }
 //|

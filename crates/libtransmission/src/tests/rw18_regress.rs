@@ -1743,11 +1743,16 @@ unsafe fn rw19b_own_flush_error_snap(
     w0: i32,
     rc: i32,
 ) -> Rw19bErrSnap {
-    let id = (*tor).id();
-    let len = (*s).cache.as_deref().map_or(usize::MAX, |c| c.len());
-    let et = (*tor).error().error_type().0 as i32;
-    let em = String::from_utf8_lossy((*tor).error().errmsg()).into_owned();
-    let running = (*tor).is_running_;
+    // SAFETY: callers pass the live session and torrent (this fn's caller contract, see the SAFETY note on the fn)
+    let id = unsafe { (*tor).id() };
+    // SAFETY: callers pass the live session and torrent (this fn's caller contract, see the SAFETY note on the fn)
+    let len = unsafe { (*s).cache.as_deref() }.map_or(usize::MAX, |c| c.len());
+    // SAFETY: callers pass the live session and torrent (this fn's caller contract, see the SAFETY note on the fn)
+    let et = unsafe { (*tor).error().error_type() }.0 as i32;
+    // SAFETY: callers pass the live session and torrent (this fn's caller contract, see the SAFETY note on the fn)
+    let em = String::from_utf8_lossy(unsafe { (*tor).error().errmsg() }).into_owned();
+    // SAFETY: callers pass the live session and torrent (this fn's caller contract, see the SAFETY note on the fn)
+    let running = unsafe { (*tor).is_running_ };
     // this torrent's records only: its name, its path, or its id in the cache/session flush messages
     let flush = format!("Failed to flush torrent {id};");
     let discard = format!("Discarding unflushed cached blocks of torrent {id}");
