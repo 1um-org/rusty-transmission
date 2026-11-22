@@ -1,0 +1,25 @@
+# RW-31f S0c mutation L5r3 (ci-logs/C100-S0c-mutations.py), applied alone; command: scripts/dev.sh cargo test -p libtransmission --lib rw31f -- --exact tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.33s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns stdout ----
+
+thread 'tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns' (378) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:45:13:
+RW-31f watchdog: L5 did not end within 10s (its thread is left behind)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2050 filtered out; finished in 10.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101

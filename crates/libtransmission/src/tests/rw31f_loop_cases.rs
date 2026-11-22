@@ -1,5 +1,5 @@
-// RW-31f S0 golden cases L1-L13 and F1a-F1d, F1f (D-697, D-10600; design docs/audit/batches/C100/RW-31f-design.md
-// sec. 3.2 r2 and reviews/design-review-2.md G4, G7): the loop control flow of the libevent subset that the 1:1 tests, the daemon and difftest call (event.c event_base_loop
+// RW-31f S0 golden cases L1-L13 and F1a-F1h (D-697, D-10600; design docs/audit/batches/C100/RW-31f-design.md
+// sec. 3.2 r4, Appendices B and C): the loop control flow of the libevent subset that the 1:1 tests, the daemon and difftest call (event.c event_base_loop
 // 1923-2025, event_base_once 2051-2110, event_loopexit_cb 1830-1833, libevent 2.1.12 as vendored in
 // upstream/third-party/libevent). Written and passing on the old driver first; the Rust loop must pass them unmodified.
 // This file never changes: an instance (rw31f_golden.rs) supplies the API through `super::ev`. Each case runs on its
@@ -129,7 +129,10 @@ fn free_base(base: *mut event_base) {
 }
 // event_base_loop(base, flags)
 fn run(base: *mut event_base, flags: u32) -> i32 {
-    // SAFETY: base is the case's live base.
+    // SAFETY: base is the case's live base. Loop-thread contract (RW-31f design sec. 2.1, r4): every callback
+    // registered on base may be run on the calling thread (the cases' callbacks capture only Send data: logs behind
+    // Arc<Mutex>, socket handles, base and event addresses), and no other thread runs base at the same time (a case
+    // runs its base on one thread only: the case thread, or the one looper thread it names).
     unsafe { event_base_loop(base, flags as c_int) }
 }
 // event_new(base, fd, what, on_ctx, c): fd -1 for a timer or a plain activatable event
@@ -164,6 +167,11 @@ fn del(ev: *mut event) -> i32 {
 fn free_event(ev: *mut event) {
     // SAFETY: ev is a live event of the case, not used after this call.
     unsafe { event_free(ev) };
+}
+// event_pending(ev, what, NULL): non-zero when ev is pending (added or active) for one of `what`
+fn pending(ev: *mut event, what: u32) -> i32 {
+    // SAFETY: ev is a live event of the case; tv is NULL (event_pending does not touch it then).
+    unsafe { event_pending(ev, what as c_short, std::ptr::null_mut()) }
 }
 // event_base_loopexit(base, NULL)
 fn loopexit(base: *mut event_base) -> i32 {
@@ -817,6 +825,140 @@ fn f1f_event_added_during_a_pass_runs_in_the_next_pass() {
         assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
         assert_eq!(logged(&log), ["C", "A", "R", "A"]);
         for ev in [c, r, ev_a] {
+            free_event(ev);
+        }
+        free_base(base);
+    });
+}
+
+// F1e-W (review 2 G3, review 3 H4): the epoll backend is level-triggered without EV_ET: an EV_WRITE|EV_PERSIST event on
+// a writable socket (no reader, free send buffer; the callback writes nothing) runs in every pass
+// (epoll.c:284-285 adds EPOLLET only for EV_ET; port02c test_persistent pattern)
+#[test]
+fn f1e_w_persistent_write_event_runs_in_every_pass_while_writable() {
+    watchdog("F1e-W", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, _b) = pair();
+        let cw = ctx("W", &log, || {});
+        let w = new_event(base, a.as_raw_fd(), EV_WRITE | EV_PERSIST, &cw);
+        assert_eq!(add(w, None), 0);
+        for _ in 0..5 {
+            assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        }
+        assert_eq!(logged(&log), ["W"; 5], "one run per pass");
+        free_event(w);
+        free_base(base);
+    });
+}
+
+// F1e-R (review 3 H4): the READ half of F1e: an EV_READ|EV_PERSIST event on a socket with 1 unread byte (the callback
+// reads nothing) runs in every pass
+#[test]
+fn f1e_r_persistent_read_event_runs_in_every_pass_while_data_is_left() {
+    watchdog("F1e-R", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        (&*b).write_all(b"x").unwrap(); // never read
+        let cr = ctx("R", &log, || {});
+        let r = new_event(base, a.as_raw_fd(), EV_READ | EV_PERSIST, &cr);
+        assert_eq!(add(r, None), 0);
+        for _ in 0..5 {
+            assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        }
+        assert_eq!(logged(&log), ["R"; 5], "one run per pass");
+        free_event(r);
+        free_base(base);
+    });
+}
+
+// F1g (review 2 G5): same-fd one-shot re-add. One-shot READ events B, then A (A newer: runs first, evmap.c:346, 434)
+// on one readable socket; A's callback calls event_add(B) while B is still inserted and active: a no-op
+// (event.c:2647-2648); B runs and is deleted at its own turn (event.c:1647-1650), so after the pass neither is pending
+// and a further pass runs neither (regress.c:2141-2160 re_add_read_cb pattern, same-fd variant)
+#[test]
+fn f1g_one_shot_sibling_re_added_mid_dispatch_runs_once_and_is_not_pending() {
+    watchdog("F1g", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (a, b) = pair();
+        (&*b).write_all(b"x").unwrap(); // never read: a stays readable
+        let cb = ctx("B", &log, || {});
+        let ev_b = new_event(base, a.as_raw_fd(), EV_READ, &cb);
+        let b_addr = ev_b as usize;
+        // no assert inside a C callback: the add's result is recorded
+        let added = Arc::new(Mutex::new(None));
+        let added2 = Arc::clone(&added);
+        let ca = ctx("A", &log, move || {
+            *added2.lock().unwrap() = Some(add(b_addr as *mut event, None));
+        });
+        let ev_a = new_event(base, a.as_raw_fd(), EV_READ, &ca);
+        assert_eq!(add(ev_b, None), 0);
+        assert_eq!(add(ev_a, None), 0);
+        assert_eq!(run(base, EVLOOP_ONCE), 0);
+        assert_eq!(logged(&log), ["A", "B"], "A (newer) first, B once");
+        assert_eq!(*added.lock().unwrap(), Some(0), "event_add(B) in A");
+        assert_eq!(pending(ev_b, EV_READ), 0, "B pending after its run");
+        assert_eq!(pending(ev_a, EV_READ), 0, "A pending after its run");
+        assert_eq!(
+            run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK),
+            1,
+            "no events left"
+        );
+        assert_eq!(
+            logged(&log),
+            ["A", "B"],
+            "a further pass ran a one-shot again"
+        );
+        free_event(ev_a);
+        free_event(ev_b);
+        free_base(base);
+    });
+}
+
+// F1h (review 3 H2): a ready fd whose events are all deleted and re-added in the pass, before their turn, runs none of
+// them in that pass (event_del takes them off the active queue, event.c:2854-2855; the re-add does not activate) and
+// is reported again in the next pass (level-triggered epoll): persistent READ events A, then A2 on socket X with 1
+// unread byte (callbacks read nothing); C made active before the run does del(A), add(A), del(A2), add(A2). Pass 1
+// (EVLOOP_ONCE): queue [C, A2, A], only C runs; pass 2 (ONCE|NONBLOCK): A2 (re-added last: head) then A, once each
+#[test]
+fn f1h_ready_fd_with_all_events_re_added_in_the_pass_is_served_in_the_next_pass() {
+    watchdog("F1h", deadline_ms(10_000), || {
+        let base = new_base();
+        let log = new_log();
+        let (x, b) = pair();
+        (&*b).write_all(b"x").unwrap(); // never read
+        let ca = ctx("A", &log, || {});
+        let ca2 = ctx("A2", &log, || {});
+        let ev_a = new_event(base, x.as_raw_fd(), EV_READ | EV_PERSIST, &ca);
+        let ev_a2 = new_event(base, x.as_raw_fd(), EV_READ | EV_PERSIST, &ca2);
+        assert_eq!(add(ev_a, None), 0);
+        assert_eq!(add(ev_a2, None), 0);
+        let (a_addr, a2_addr) = (ev_a as usize, ev_a2 as usize);
+        // no assert inside a C callback: the four results are recorded
+        let res = Arc::new(Mutex::new(Vec::new()));
+        let res2 = Arc::clone(&res);
+        let cc = ctx("C", &log, move || {
+            let (a, a2) = (a_addr as *mut event, a2_addr as *mut event);
+            let mut r = res2.lock().unwrap();
+            r.push(del(a));
+            r.push(add(a, None));
+            r.push(del(a2));
+            r.push(add(a2, None));
+        });
+        let c = new_event(base, -1, 0, &cc);
+        activate(c);
+        assert_eq!(run(base, EVLOOP_ONCE), 0);
+        assert_eq!(logged(&log), ["C"], "pass 1: only C");
+        assert_eq!(*res.lock().unwrap(), [0, 0, 0, 0], "del/add results in C");
+        assert_eq!(run(base, EVLOOP_ONCE | EVLOOP_NONBLOCK), 0);
+        assert_eq!(
+            logged(&log),
+            ["C", "A2", "A"],
+            "pass 2: A2 then A, once each"
+        );
+        for ev in [c, ev_a2, ev_a] {
             free_event(ev);
         }
         free_base(base);
