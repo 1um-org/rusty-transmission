@@ -44,6 +44,14 @@ pub type NetTest = TransmissionTest;
 //| using namespace std::literals;
 // [no-equivalent: using-directive]
 //|
+fn check_address_predicate(tests: &[(&[u8], bool)], pred: fn(&tr_address) -> bool) {
+    for &(presentation, expected) in tests.iter() {
+        let address = tr_address::from_string(presentation);
+        ASSERT_TRUE!(address.is_some());
+        EXPECT_EQ!(expected, pred(address.as_ref().unwrap()); presentation);
+    }
+}
+
 //| TEST_F(NetTest, conversionsIPv4)
 //| {
 TEST_F!(NetTest, conversionsIPv4, |this| {
@@ -358,15 +366,12 @@ TEST_F!(NetTest, isGlobalUnicastAddress, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_global_unicast);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_global_unicast()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_global_unicast(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -418,15 +423,12 @@ TEST_F!(NetTest, isIPv4CurrentNetwork, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_current_network);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_current_network()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_current_network(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -476,15 +478,12 @@ TEST_F!(NetTest, isIPv4And10Private, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_10_private);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_10_private()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_10_private(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -536,15 +535,12 @@ TEST_F!(NetTest, isIPv4CarrierGradeNAT, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_carrier_grade_nat);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_carrier_grade_nat()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_carrier_grade_nat(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -596,15 +592,12 @@ TEST_F!(NetTest, isIPv4Loopback, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_loopback);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_loopback()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_loopback(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -654,15 +647,12 @@ TEST_F!(NetTest, isIPv4LinkLocal, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_link_local);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_link_local()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_link_local(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -706,15 +696,12 @@ TEST_F!(NetTest, isIPv4And172Private, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_172_private);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_172_private()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_172_private(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -758,15 +745,12 @@ TEST_F!(NetTest, isIPv4IetfProtocolAssignment, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_ietf_protocol_assignment);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_ietf_protocol_assignment()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_ietf_protocol_assignment(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -810,15 +794,12 @@ TEST_F!(NetTest, isIPv4TestNet1, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_test_net_1);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_test_net_1()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_test_net_1(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -862,15 +843,12 @@ TEST_F!(NetTest, isIPv4And6to4Relay, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_6to4_relay);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_6to4_relay()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_6to4_relay(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -914,15 +892,12 @@ TEST_F!(NetTest, isIPv4And192Private, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_192_168_private);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_192_168_private()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_192_168_private(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -966,15 +941,12 @@ TEST_F!(NetTest, isIPv4Benchmark, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_benchmark);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_benchmark()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_benchmark(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1018,15 +990,12 @@ TEST_F!(NetTest, isIPv4TestNet2, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_test_net_2);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_test_net_2()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_test_net_2(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1070,15 +1039,12 @@ TEST_F!(NetTest, isIPv4TestNet3, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_test_net_3);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_test_net_3()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_test_net_3(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1122,15 +1088,12 @@ TEST_F!(NetTest, isIPv4Multicast, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_multicast);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_multicast()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_multicast(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1174,15 +1137,12 @@ TEST_F!(NetTest, isIPv4McastTestNet, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_mcast_test_net);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_mcast_test_net()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_mcast_test_net(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1226,15 +1186,12 @@ TEST_F!(NetTest, isIPv4ReservedClassE, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_reserved_class_e);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_reserved_class_e()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_reserved_class_e(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1278,15 +1235,12 @@ TEST_F!(NetTest, isIPv4LimitedBroadcast, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv4_limited_broadcast);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv4_limited_broadcast()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv4_limited_broadcast(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1352,15 +1306,12 @@ TEST_F!(NetTest, isIPv6Unspecified, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv6_unspecified);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv6_unspecified()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv6_unspecified(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1426,15 +1377,12 @@ TEST_F!(NetTest, isIPv6Loopback, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv6_loopback);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv6_loopback()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv6_loopback(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1500,15 +1448,12 @@ TEST_F!(NetTest, isIPv6IPv4Mapped, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv6_ipv4_mapped);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv6_ipv4_mapped()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv6_ipv4_mapped(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1574,15 +1519,12 @@ TEST_F!(NetTest, isIPv6Teredo, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv6_teredo);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv6_teredo()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv6_teredo(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1648,15 +1590,12 @@ TEST_F!(NetTest, isIPv6And6to4, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv6_6to4);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv6_6to4()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv6_6to4(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1722,15 +1661,12 @@ TEST_F!(NetTest, isIPv6LinkLocal, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv6_link_local);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv6_link_local()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv6_link_local(); presentation);
 //|     }
-    }
 //| }
 });
 //|
@@ -1796,15 +1732,12 @@ TEST_F!(NetTest, isIPv6Multicast, |this| {
 //|
 //|     for (auto const& [presentation, expected] : Tests)
 //|     {
-    for &(presentation, expected) in Tests.iter() {
+    check_address_predicate(&Tests, tr_address::is_ipv6_multicast);
 //|         auto const address = tr_address::from_string(presentation);
-        let address = tr_address::from_string(presentation);
+    // [folded: check_address_predicate]
 //|         ASSERT_TRUE(address.has_value());
-        ASSERT_TRUE!(address.is_some());
 //|         EXPECT_EQ(expected, address->is_ipv6_multicast()) << presentation;
-        EXPECT_EQ!(expected, address.as_ref().unwrap().is_ipv6_multicast(); presentation);
 //|     }
-    }
 //| }
 });
 //|
