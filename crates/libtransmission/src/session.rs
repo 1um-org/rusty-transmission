@@ -5142,7 +5142,8 @@ impl tr_session {
 //|     }
         if force || new_settings.cache_size_mbytes != old_settings.cache_size_mbytes {
             rw18_trace!(rw18_tag, "cache_mb={}", new_settings.cache_size_mbytes);
-            tr_sessionSetCacheLimit_MB(this, new_settings.cache_size_mbytes);
+            // SAFETY: `this` is the live session on which setSettings runs, on the session thread (as upstream)
+            unsafe { tr_sessionSetCacheLimit_MB(this, new_settings.cache_size_mbytes) };
         }
 //|
 //|     if (auto const& val = new_settings.bind_address_ipv4; force || val != old_settings.bind_address_ipv4)
@@ -5251,7 +5252,8 @@ impl tr_session {
 //|     }
         if force || new_settings.port_forwarding_enabled != old_settings.port_forwarding_enabled {
             rw18_trace!(rw18_tag, "pf_enabled={}", new_settings.port_forwarding_enabled);
-            tr_sessionSetPortForwardingEnabled(this, new_settings.port_forwarding_enabled);
+            // SAFETY: `this` is the live session on which setSettings runs, on the session thread (as upstream)
+            unsafe { tr_sessionSetPortForwardingEnabled(this, new_settings.port_forwarding_enabled) };
         }
 //|
 //|     if (port_changed)
@@ -5672,7 +5674,8 @@ pub unsafe fn tr_sessionSetPeerPortRandom(session: *mut tr_session) -> u16 {
     // SAFETY: session is the live session passed by the caller (as upstream)
     let p = unsafe { (*session).randomPort() };
 //|     tr_sessionSetPeerPort(session, p.host());
-    tr_sessionSetPeerPort(session, p.host());
+    // SAFETY: `session` is the live session passed by the caller (`# Safety` contract above); same thread requirement as upstream
+    unsafe { tr_sessionSetPeerPort(session, p.host()) };
 //|     return p.host();
     p.host()
 //| }
@@ -6329,33 +6332,50 @@ impl tr_session {
 // Raw receiver: runs from the session thread and from timers that re-enter the session (D-111(a)).
 // SAFETY: the caller upholds the pointer and liveness contract named in the function note (as upstream)
 pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::Promise<()>, deadline: std::time::Instant) {
-    (*this).is_closing_ = true;
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).is_closing_ = true };
 
     // close the low-hanging fruit that can be closed immediately w/o consequences
-    (*this).utp_timer = None;
-    (*this).verifier_ = None;
-    (*this).save_timer_ = None;
-    (*this).queue_timer_ = None;
-    (*this).now_timer_ = None;
-    (*this).rpc_server_ = None;
-    (*this).dht_ = None;
-    (*this).lpd_ = None;
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).utp_timer = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).verifier_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).save_timer_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).queue_timer_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).now_timer_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).rpc_server_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).dht_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).lpd_ = None };
 
-    (*this).port_forwarding_ = None;
-    (*this).bound_ipv6_ = None;
-    (*this).bound_ipv4_ = None;
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).port_forwarding_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).bound_ipv6_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).bound_ipv4_ = None };
 
-    if (*this).mayWriteConfigDir() {
-        (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_));
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    if unsafe { (*this).mayWriteConfigDir() } {
+        // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream); the three dereferences share one statement, so one block
+        unsafe { (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_)) };
     }
 
     // Close the torrents in order of most active to least active
     // so that the most important announce=stopped events are
     // fired out first...
-    let mut torrents = (*this).torrents_.get_all();
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    let mut torrents = unsafe { (*this).torrents_.get_all() };
     torrents.sort_by(|a, b| {
-        let a_cur = (**a).bytes_downloaded_.ever();
-        let b_cur = (**b).bytes_downloaded_.ever();
+        // SAFETY: `a` is a live torrent pointer held in the session's torrent list (`# Safety` contract of closeImplPart1); read-only access (as upstream)
+        let a_cur = unsafe { (**a).bytes_downloaded_.ever() };
+        // SAFETY: `b` is a live torrent pointer held in the session's torrent list (`# Safety` contract of closeImplPart1); read-only access (as upstream)
+        let b_cur = unsafe { (**b).bytes_downloaded_.ever() };
         b_cur.cmp(&a_cur) // larger xfers go first
     });
     for tor in torrents.iter() {
@@ -6366,24 +6386,32 @@ pub unsafe fn closeImplPart1(this: *mut tr_session, closed_promise: *mut shim::P
     // `&event=stopped` announce messages are queued in the announcer.
     // Tell the announcer to start shutdown, which sends out the stop
     // events and stops scraping.
-    (*this).announcer_.as_mut().expect("announcer_").startShutdown();
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).announcer_.as_mut().expect("announcer_").startShutdown() };
     // ...since global_ip_cache_ relies on web_ to update global addresses,
     // we tell it to stop updating before web_ starts to refuse new requests.
     // But we keep it intact for now, so that udp_core_ can continue.
-    let _ = (*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown();
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    let _ = unsafe { (*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown() };
     // ...and now that those are done, tell web_ that we're shutting
     // down soon. This leaves the `event=stopped` going but refuses any
     // new tasks.
-    (*this).web_.as_mut().expect("web_").startShutdown(crate::shim::milliseconds(10_000));
-    (*this).cache = None;
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).web_.as_mut().expect("web_").startShutdown(crate::shim::milliseconds(10_000)) };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).cache = None };
 
     // recycle the now-unused save_timer_ here to wait for UDP shutdown
-    TR_ASSERT!((*this).save_timer_.is_none());
-    // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream)
-    (*this).save_timer_ = (*this).timerMaker().create__2(Box::new(move || unsafe {
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    TR_ASSERT!(unsafe { (*this).save_timer_.is_none() });
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    let new_save_timer = unsafe { (*this).timerMaker() }.create__2(Box::new(move || unsafe {
         tr_session::closeImplPart2(this, closed_promise, deadline)
     }));
-    (*this).save_timer_.as_mut().expect("save_timer_").start_repeating(crate::shim::milliseconds(50));
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).save_timer_ = new_save_timer };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart1); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).save_timer_.as_mut().expect("save_timer_").start_repeating(crate::shim::milliseconds(50)) };
 }
 }
 //| void tr_session::closeImplPart2(std::promise<void>* closed_promise, std::chrono::time_point<std::chrono::steady_clock> deadline)
@@ -6421,35 +6449,49 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     // all the &event=stopped tracker announces.
     // also wait for all ip cache updates to finish so that web_ can
     // safely destruct.
-    if (!(*this).web_.as_ref().expect("web_").is_idle()
-        || !(*this).announcer_udp_.as_ref().expect("announcer_udp_").is_idle()
-        || !(*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown())
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+    if (!unsafe { (*this).web_.as_ref().expect("web_").is_idle() }
+        // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+        || !unsafe { (*this).announcer_udp_.as_ref().expect("announcer_udp_").is_idle() }
+        // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+        || !unsafe { (*this).ip_cache_.as_ref().expect("ip_cache_").try_shutdown() })
         && std::time::Instant::now() < deadline
     {
-        (*this).announcer_.as_mut().expect("announcer_").upkeep();
+        // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+        unsafe { (*this).announcer_.as_mut().expect("announcer_").upkeep() };
         return;
     }
 
     // [deviation: session.560] BUG-16a (SESSION-B6): this runs inside save_timer_'s own callback, so the timer is stopped and its drop is deferred to the session thread queue instead of freeing the running timer and its executing closure here
-    if let Some(mut t) = (*this).save_timer_.take() {
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+    if let Some(mut t) = unsafe { (*this).save_timer_.take() } {
         t.stop();
         // SAFETY: the timer is handed over whole and dropped by the queued closure on the session thread; nothing else holds it
-        let t = shim::AssertSend::new(t);
-        tr_session::queue_session_thread(this, move || drop(t.into_inner()));
+        let t = unsafe { shim::AssertSend::new(t) };
+        // SAFETY: `this` is the live session (`# Safety` contract of closeImplPart2); the queued closure only drops the timer and runs on the session thread (as upstream)
+        unsafe { tr_session::queue_session_thread(this, move || drop(t.into_inner())) };
     }
 
-    (*this).announcer_ = None;
-    (*this).announcer_udp_ = None;
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).announcer_ = None };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).announcer_udp_ = None };
 
-    (*this).stats().save();
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).stats().save() };
     // peer_mgr_ reset: the Drop of tr_session__peer_mgr_unique_ptr frees the old manager
-    (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: std::ptr::null_mut() };
-    (*this).openFiles().close_all();
-    tr_utp_close(this);
-    (*this).udp_core_ = None;
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: std::ptr::null_mut() } };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).openFiles().close_all() };
+    // SAFETY: `this` is the live session (`# Safety` contract of closeImplPart2); tr_utp_close requires a live session, which holds here (as upstream)
+    unsafe { tr_utp_close(this) };
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
+    unsafe { (*this).udp_core_ = None };
 
     // tada we are done!
-    (*closed_promise).set_value(());
+    // SAFETY: `closed_promise` is non-null and live for the whole call (`# Safety` contract of closeImplPart2); the promise is set exactly once here (as upstream)
+    unsafe { (*closed_promise).set_value(()) };
 }
 }
 //| void tr_sessionClose(tr_session* session, size_t timeout_secs)

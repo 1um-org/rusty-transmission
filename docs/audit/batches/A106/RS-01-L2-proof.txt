@@ -1,0 +1,7 @@
+# RS-01 pass 2 session.rs (A106-L2). rustfmt not applied: it reformats ~6700 unrelated lines (file is not rustfmt-clean on base).
+## tokdiff
+BAD ('replace', ['(', '*', 'this', ')', '.', 'save_timer_'], ['let', 'new_save_timer'])
+BAD ('insert', [], ['unsafe', '{', '(', '*', 'this', ')', '.', 'save_timer_', '=', 'new_save_timer', '}', ';'])
+FAIL added_unsafe_blocks=41 tokens_old=28902 new=29036
+## explanation: 41 plain blocks + 2 blocks around closeImplPart1 save_timer_ line (split to keep the closure's own unsafe: 'let new_save_timer = unsafe{(*this).timerMaker()}.create__2(..closure..); unsafe{(*this).save_timer_ = new_save_timer};') = 43 blocks for 45 hits; 6349 has 3 hits in one statement (one block, nested would be unused_unsafe). The 6437 unsafe op (AssertSend::new) was an existing SAFETY comment moved directly above its new block (counted in the 41). Total 43 added incl. that.
+## count-unsafe session.rs before: 242 unsafe / 249 SAFETY; after: 285 unsafe / 290 SAFETY; rc 0
