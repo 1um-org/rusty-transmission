@@ -16,7 +16,7 @@ brackets. D = the thread that calls tr_sessionInit. S = the session thread.
   rpc-server.h:63). The real start is posted later, on S, by `setSettings` inside initImpl (session.rs:5143-5147
   [5134]; upstream session.cc:793). By then the field is stored.
 - **Correction to BUG-111's 8504 row** ("Production reach: the daemon with an RPC client polling at startup"): the
-  daemon goes through tr_sessionInit (daemon.rs), so that reach does not exist. The row is latent: it needs a direct call
+  daemon goes through tr_sessionInitWithRPCCallback (daemon.rs:846), so that reach does not exist. The row is latent: it needs a direct call
   to the public `tr_session::new` / `new_with_rpc_func` with `rpc-enabled` true. No such call exists in `crates/` or `tools/`
   (grep: session.rs:4660 is the only call of the constructor; the review confirmed it over crates/, tools/, scripts/, docker/, reference/). r2: BUG-111's 8504 row, its severity line and BUG-101's still-open line are amended in the records commit (OWNER ruling, S6/S7).
 - Severity: Low (latent). The fix is still cheap: 0 unsafe, no `//|` line moves, the visible order of effects is
@@ -120,7 +120,7 @@ released (the `close_hooks` shape). Consequences:
   with the field `None` -> S panics -> fail.
 - Head (commit F): store -> `start` -> hook -> the request is served: 200 / `false`. Pass.
 - Mutation M1 (`BUG-112-M1.patch`: `start()` on the local box, then the store): the hook runs before the store -> fail
-  at session.rs:8048, the base reason (not a panic on D's own unwrap).
+  at session.rs:8051, the base reason (not a panic on D's own unwrap).
 - The setSettings start on S never matches (no entry for that port; the entry is removed when taken). There is no
   `&(*this).config_dir_` borrow on D during the hook, and the hook runs under `&self` only (MUST-1).
 
@@ -139,7 +139,7 @@ Test `bug112_session_get_while_constructor_holds_after_rpc_start`:
 
 Base-fail evidence (S5). Base = A106-J3 3acd1eec (no BUG-109 code in the tree), container only (RULEBOOK-OPS "No
 deliberate crash"; rule 7). Two lines in the log name the failure: S's panic
-`thread '...' panicked at crates/libtransmission/src/session.rs:8048` + "called `Option::unwrap()` on a `None` value",
+`thread '...' panicked at crates/libtransmission/src/session.rs:8051` + "called `Option::unwrap()` on a `None` value",
 and the test's assert "no reply to session-get while the constructor held after the RPC start". On a later base with
 BUG-109 and the abort flag on, the run would end in SIGABRT with the same panic location instead: also a base fail; the
 log must say which base it ran on.
@@ -201,7 +201,7 @@ Commits on the unit branch: T (test + hook, base shape), F (fix), R (records, M1
 ```
 # base fail: at commit T (f1c43851), in the swa container, plain build
 cargo test -p libtransmission --lib tests::bug112_regress -- --nocapture --test-threads=1 \
-  > docs/audit/batches/A106/BUG-112-base-fail.log 2>&1; echo rc=$?   # expect rc!=0: panic at session.rs:8048 + "no reply to session-get"
+  > docs/audit/batches/A106/BUG-112-base-fail.log 2>&1; echo rc=$?   # expect rc!=0: panic at session.rs:8051 + "no reply to session-get"
 # head pass: at commit F
 cargo test -p libtransmission --lib tests::bug112_regress -- --nocapture > docs/audit/batches/A106/BUG-112-head.log 2>&1   # rc 0
 # mutation M1: git apply docs/audit/batches/A106/BUG-112-M1.patch on F, same command -> BUG-112-M1.log, expect rc!=0 as on base; git checkout the file after

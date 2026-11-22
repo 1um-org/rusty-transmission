@@ -2784,7 +2784,8 @@ impl tr_rpc_server {
 impl tr_rpc_server {
     // [deviation: rpc_server.266] BUG-21 (A05-B8): the `session->run_in_session_thread(start_server, this)` of load, run by the caller after load returned true
     // BUG-112 (A106): takes `&self` (the post needs no `&mut`): no `&mut tr_rpc_server` is held on the constructing thread
-    // once the post lets the session thread read the same server through tr_session::rpc_server_
+    // once the post lets the session thread read the same server through tr_session::rpc_server_. D keeps a shared `&self`
+    // until `start` returns; a setter served by S in that tail would form `&mut` over it (latent path only; the test sends a read)
     pub fn start(&self) {
         self.inner.run_in_session(Inner::start_server);
         // BUG-112 test hook: the config lock is released (own statement) before the hook runs; S takes it in start_server
@@ -2799,7 +2800,7 @@ impl tr_rpc_server {
 /// registers for one RPC port runs on the thread that called `start`, right after `start_server` was posted. Keyed by
 /// the RPC port because tests run in parallel (each takes its own `free_port()`) and the session address is not known
 /// while the constructor runs. The entry is removed when it is taken, so it never fires twice, and the closure runs after
-/// the registry lock is released. Precedent: session::close_hooks.
+/// the START_HOOKS lock is released. Precedent: session::close_hooks.
 #[cfg(test)]
 pub(crate) mod start_hooks {
     use std::sync::{Mutex, PoisonError};
@@ -2811,7 +2812,7 @@ pub(crate) mod start_hooks {
         hooks.retain(|(k, _)| *k != port);
         hooks.push((port, f));
     }
-    /// Takes the entry for `port`, if any, and runs it with the registry lock released.
+    /// Takes the entry for `port`, if any, and runs it with the START_HOOKS lock released.
     pub(crate) fn after_post(port: u16) {
         let hook = {
             let mut hooks = START_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);

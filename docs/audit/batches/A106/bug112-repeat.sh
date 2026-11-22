@@ -7,10 +7,10 @@ bin=$(cargo test -p libtransmission --lib --no-run --message-format=json 2>/dev/
 pass=0
 i=1
 while [ "$i" -le 20 ]; do
-    if "$bin" tests::bug112_regress --test-threads=1 > "/tmp/bug112-repeat-$i.log" 2>&1; then
+    if "$bin" tests::bug112_regress --test-threads=1 > "target/bug112-repeat-$i.log" 2>&1; then
         pass=$((pass + 1))
     else
-        echo "run $i FAILED (/tmp/bug112-repeat-$i.log)"
+        echo "run $i FAILED (target/bug112-repeat-$i.log)"
     fi
     i=$((i + 1))
 done

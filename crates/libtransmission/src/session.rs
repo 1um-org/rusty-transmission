@@ -4623,8 +4623,9 @@ pub fn tr_sessionInit(config_dir: &[u8], message_queueing_enabled: bool, client_
     tr_sessionInitWithRPCCallback(config_dir, message_queueing_enabled, client_settings, None, std::ptr::null_mut())
 }
 // [deviation: session.613] BUG-89 (UB-daemon-002): tr_sessionInit that also takes the RPC callback pair and hands it to
-// the session constructor, so the callback is in place before the RPC server (started inside the constructor) can
-// answer; upstream callers can only call tr_sessionSetRPCCallback after tr_sessionInit returned. Storing `user_data`
+// the session constructor, so the callback is in place before the RPC server can answer (it is started by setSettings
+// in initImpl on the session thread; the constructor posts a start only for a direct tr_session::new with rpc-enabled,
+// after rpc_server_ is stored, BUG-112); upstream callers can only call tr_sessionSetRPCCallback after tr_sessionInit returned. Storing `user_data`
 // dereferences nothing; the callback receives it as given.
 pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled: bool, client_settings: &tr_variant, rpc_func: tr_rpc_func, rpc_func_user_data: *mut c_void) -> *mut tr_session {
 //|     using namespace bandwidth_group_helpers;
@@ -8488,7 +8489,8 @@ pub fn new(config_dir: &[u8], settings_dict: &tr_variant) -> *mut Self {
     Self::new_with_rpc_func(config_dir, settings_dict, None, std::ptr::null_mut())
 }
 // [deviation: session.613] BUG-89: the constructor also takes the RPC callback pair, so it is in the session before
-// tr_rpc_server::new queues the server start (tr_sessionInitWithRPCCallback)
+// any start of the RPC server is queued (setSettings in initImpl; for a direct call with rpc-enabled,
+// tr_rpc_server::start below, BUG-112) (tr_sessionInitWithRPCCallback)
 // [deviation: session.619] BUG-101: returns the raw pointer of Box::into_raw below (upstream's `new` result), the same
 // pointer the timers capture; rebuilding a Box from it after the timers were started gave the session a second pointer
 // lineage for its life (Stacked Borrows: the Box retag invalidates the timers' pointer)
@@ -8532,8 +8534,8 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         ratio_limit_hit_cb_: None,
         got_metadata_cb_: None,
         completeness_func_: None,
-        // [deviation: session.613] BUG-89: the pair is set from the constructor's arguments, before tr_rpc_server::new
-        // below queues the server start, so no request can reach rpcNotify before it
+        // [deviation: session.613] BUG-89: the pair is set from the constructor's arguments, before any RPC server start
+        // is queued (new_unstarted + start below, BUG-112, or setSettings in initImpl), so no request can reach rpcNotify before it
         rpc_func_: std::sync::Mutex::new((rpc_func, rpc_func_user_data)),
         alt_speed_active_changed_func_: None,
         local_peer_port_: tr_port::default(),
@@ -8572,7 +8574,9 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         utp_timer: None,
     }));
 
-    // SAFETY: this_ptr is the live Box just created; no other reference to the session exists yet.
+    // SAFETY: this_ptr is the live Box just created and stays valid for the whole block. It is not exclusive: the session thread S is
+    // already running (spawned above) and is registered at the first statement below, so S can form `&mut tr_session` for an RPC request
+    // on the latent direct-new path or run armed timers while D stores these fields; those overlaps are BUG-111's, not closed here.
     unsafe {
         let this = this_ptr;
         // RW-31f S4c (design r4 sec. 2.7): the session loop registry entry, before anything can queue (web, rpc server)

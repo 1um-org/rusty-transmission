@@ -10,6 +10,7 @@
 // rpc-enabled (tr_sessionInit passes an empty map), which is what this test does.
 use super::rw31d_common::*;
 use super::test_fixtures::Sandbox;
+use crate::log::*;
 use crate::quark::*;
 use crate::rpc_server::start_hooks;
 use crate::session::*;
@@ -63,9 +64,16 @@ fn bug112_session_get_while_constructor_holds_after_rpc_start() {
     let got = got.expect("the start hook never ran (the constructor did not post the RPC start)");
     let r = got.expect("no reply to session-get while the constructor held after the RPC start");
     assert_eq!(r.status, 200, "{r:?}");
-    let body: String = r.body_str().chars().filter(|c| !c.is_whitespace()).collect();
+    let body: String = r
+        .body_str()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
     assert!(body.contains(r#""result":"success""#), "{body}");
-    assert!(body.contains(r#""anti-brute-force-enabled":false"#), "{body}");
+    assert!(
+        body.contains(r#""anti-brute-force-enabled":false"#),
+        "{body}"
+    );
 
     // SAFETY: the session was returned by tr_session::new above and is closed exactly once, here
     unsafe { tr_sessionClose(session, 15) };
