@@ -1,0 +1,34 @@
+   Compiling errno v0.3.14
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling line-check v0.1.0 (/w/tools/line-check)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling signal-hook-registry v1.4.8
+   Compiling signal-hook v0.3.18
+   Compiling signal-hook-mio v0.2.5
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+   Compiling difftest v0.1.0 (/w/tools/difftest)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.34s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 7 tests
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncArgs_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdExplicit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdInherit_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncCwdMissing_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncEnv_0 ... ok
+test tests::subprocess_test::Subprocess_SubprocessTest_SpawnAsyncMissingExec_0 ... ok
+test tests::subprocess_test::spawn_async_does_not_reap_foreign_child ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 2146 filtered out; finished in 0.57s
+

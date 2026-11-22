@@ -1,0 +1,11 @@
+=== asan test 2026-11-22T13:15:00Z: 10 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::buffer_test	rc=0	clean	3 passed; 0 failed; 0 ignored (1 result lines)
+tests::bug40_regress	rc=0	clean	6 passed; 0 failed; 0 ignored (1 result lines)
+tests::bug88_regress	rc=0	clean	1 passed; 0 failed; 0 ignored (1 result lines)
+tests::move_test	rc=0	clean	4 passed; 0 failed; 0 ignored (1 result lines)
+tests::blocklist_test	rc=0	clean	6 passed; 0 failed; 0 ignored (1 result lines)
+tests::bug91_regress	rc=0	clean	3 passed; 0 failed; 0 ignored (1 result lines)
+tests::rename_test	rc=0	clean	3 passed; 0 failed; 0 ignored (1 result lines)
+tests::rw19c_regress	rc=0	clean	12 passed; 0 failed; 0 ignored (1 result lines)
+tests::resume_test	rc=0	clean	30 passed; 0 failed; 0 ignored (1 result lines)
+tests::rw31d_access	rc=0	clean	51 passed; 0 failed; 0 ignored (1 result lines)
