@@ -2629,14 +2629,27 @@ impl tr_rpc_server {
 //| {
 impl tr_rpc_server {
     // [gap: construction] `Rc::new_cyclic` builds the server without a raw pointer; load() and start() run after construction on the finished handle
-    pub fn new(session_in: *mut tr_session, settings: tr_rpc_server__Settings) -> Box<Self> {
+    // [deviation: rpc_server.266] BUG-112 (A106): the build without the start. The constructor body (`load`) is here; the bool is
+    // load's "start it": the caller stores the server where requests will find it (tr_session::rpc_server_) and only then calls
+    // start(). Upstream's `rpc_server_{ std::make_unique<tr_rpc_server>(..) }` queues start_server from load before the member
+    // is assigned.
+    #[must_use]
+    pub fn new_unstarted(session_in: *mut tr_session, settings: tr_rpc_server__Settings) -> (Box<Self>, bool) {
         let mut this = Box::new(Self { inner: Inner::new(session_in, tr_getWebClientDir(session_in)) });
 //|     load(std::move(settings));
-        if this.load(settings) {
+        let want_start = this.load(settings);
+        (this, want_start)
+//| }
+    }
+    // [deviation: rpc_server.266] BUG-112 (A106): new = new_unstarted + start. Kept for API shape only (no caller in crates/ after
+    // BUG-112: tr_session's constructor uses new_unstarted); a caller that stores the server after this returns has the
+    // BUG-112 window.
+    pub fn new(session_in: *mut tr_session, settings: tr_rpc_server__Settings) -> Box<Self> {
+        let (this, want_start) = Self::new_unstarted(session_in, settings);
+        if want_start {
             this.start();
         }
         this
-//| }
     }
 }
 //|
@@ -2770,7 +2783,9 @@ impl tr_rpc_server {
 }
 impl tr_rpc_server {
     // [deviation: rpc_server.266] BUG-21 (A05-B8): the `session->run_in_session_thread(start_server, this)` of load, run by the caller after load returned true
-    pub fn start(&mut self) {
+    // BUG-112 (A106): takes `&self` (the post needs no `&mut`): no `&mut tr_rpc_server` is held on the constructing thread
+    // once the post lets the session thread read the same server through tr_session::rpc_server_
+    pub fn start(&self) {
         self.inner.run_in_session(Inner::start_server);
         // BUG-112 test hook: the config lock is released (own statement) before the hook runs; S takes it in start_server
         #[cfg(test)]

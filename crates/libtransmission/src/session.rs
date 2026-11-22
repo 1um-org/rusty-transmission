@@ -8595,7 +8595,14 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         let announcer_udp: *mut dyn tr_announcer_udp = &mut **(*announcer_udp_field).as_mut().unwrap();
         (*this).announcer_ = <dyn tr_announcer>::create(this, &mut *announcer_udp);
         (*this).peer_mgr_ = tr_session__peer_mgr_unique_ptr { ptr_: tr_peerMgrNew(this) };
-        (*this).rpc_server_ = Some(tr_rpc_server::new(this, tr_rpc_server__Settings::new__2(settings_dict)));
+        // [deviation: session.640] BUG-112: the server is stored before its start is posted (upstream's member initialiser posts
+        // start_server from load, rpc-server.cc:1014, before rpc_server_ is assigned, session.cc:2286). The start goes through
+        // `&self` of the stored box: no `&mut tr_rpc_server` is live on this thread once S can serve a request.
+        let (rpc_server, rpc_want_start) = tr_rpc_server::new_unstarted(this, tr_rpc_server__Settings::new__2(settings_dict));
+        (*this).rpc_server_ = Some(rpc_server);
+        if rpc_want_start {
+            (*this).rpc_server_.as_deref().unwrap().start();
+        }
         // [deviation: timer.002] BUG-95: the timer closures must be Send; the session pointer travels as a SessionPtr (a bare address)
         let this_sp = SessionPtr::new(this);
         // SAFETY: `this` is the live session (the caller's raw pointer); no other reference to it is live across this access (as upstream). The closure's deref: the timers are armed on this (tr_sessionInit caller) thread and fire on the session thread; the writes before the arm happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn); the construction window after the arm (this function reads the config dir lock field below) is ordered only by the timers' interval. BUG-98 made the timers' own state (flags, interval, callback) safe to share with the loop thread, so that part is closed; what stays open is the owner object's construction window (BUG-101 (construction window): this function reads `this` while a timer may already fire).
