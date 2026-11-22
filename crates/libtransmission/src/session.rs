@@ -1594,7 +1594,7 @@ impl tr_session {
     // [deviation: timer.001] RW-19 S5 (RW-17b): `&self` returning `&dyn TimerMaker` (upstream non-const): callers form no `&mut tr_session`
     pub fn timerMaker(&self) -> &dyn crate::timer::TimerMaker {
 //|         return *timer_maker_;
-        self.timer_maker_.as_deref().unwrap()
+        &*self.timer_maker_
 //|     }
     }
 }
@@ -3422,7 +3422,7 @@ pub struct tr_session { // [gap: drop order] the fields are declared in reverse 
     // [deviation: session.400] NUL-terminated copy of settings_.blocklist_url for tr_blocklistGetURL (D-106(b)).
     pub blocklist_url_c_: CStrTemp,
     pub settings_: tr_session__Settings,
-    pub timer_maker_: Option<Box<dyn TimerMaker>>,
+    pub timer_maker_: Box<dyn TimerMaker>,
     pub session_thread_: Option<Box<dyn tr_session_thread>>,
     pub blocklist_dir_: Vec<u8>,
     pub torrent_dir_: Vec<u8>,
@@ -8233,7 +8233,7 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         torrent_dir_: torrent_dir,
         blocklist_dir_: blocklist_dir,
         session_thread_: session_thread,
-        timer_maker_: Some(Box::new(timer_maker)),
+        timer_maker_: Box::new(timer_maker),
         // [deviation: session.302] NUL-terminated copies for the C API getters (D-111(b)).
         config_dir_c_: shim::c_str(config_dir),
         download_dir_c_: shim::c_str(&settings.download_dir),
