@@ -1,0 +1,16 @@
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.05s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 21 tests
+test tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback ... FAILED
+test tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer ... ok
+test tests::rw31f_golden::loop_cases::l2_once_nonblock_runs_all_active_and_newly_activated_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l3_active_callbacks_run_in_activation_order ... ok
+test tests::rw31f_golden::loop_cases::l4_ready_fd_runs_before_expired_timer_in_one_pass ... ok
+test tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2 rw31f` (signal: 11, SIGSEGV: invalid memory reference)

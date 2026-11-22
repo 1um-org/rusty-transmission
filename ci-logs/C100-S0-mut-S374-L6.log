@@ -1,0 +1,22 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10.90s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop stdout ----
+
+thread 'rw31f-L6' (283) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:326:60:
+the loop did not end within 1 s x k of loopexit: Timeout
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2021 filtered out; finished in 1.13s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

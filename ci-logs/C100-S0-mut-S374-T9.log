@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop stdout ----
+
+thread 'rw31f-T9' (18) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:292:78:
+round 0: did not run
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+thread 'tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop' (17) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:43:13:
+RW-31f watchdog: T9 did not end within 20s (its thread is left behind)
+
+
+failures:
+    tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2021 filtered out; finished in 20.01s
+
+error: test failed, to rerun pass `-p libtransmission --lib`

@@ -451,6 +451,8 @@ pub mod rw31d_evhttp_conn;
 pub mod rw31d_evhttp_parse;
 pub mod rw31d_rpc_http;
 pub mod rw31d_web_listener;
+pub mod rw31f_golden;
+pub mod rw31f_link;
 pub mod tb17_regress;
 pub mod uns06b_regress;
 pub mod uns07b_regress;
