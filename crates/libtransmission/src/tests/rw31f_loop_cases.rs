@@ -8,6 +8,8 @@
 // TR_TEST_DEADLINE_SCALE (k). Mutation that kills each case: docs/audit/batches/C100/S0-goldens.md.
 // 2026-11-22: L12 changed once by OWNER ruling HK-42 (test assumption, not loop behaviour), see
 // docs/audit/batches/C100/HK-42-note.md.
+// 2026-11-22: the harness k() (not a case) calibrated once per binary by OWNER ruling HK-41 part a, see
+// docs/audit/batches/C100/HK-41-note.md.
 use super::ev::*;
 use crate::shim::time::milliseconds;
 use crate::tests::test_fixtures::test_deadline_scale;
@@ -17,14 +19,34 @@ use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 // ---- harness (shared with rw31f_thread_cases.rs) ----
 
-// TR_TEST_DEADLINE_SCALE
+// TR_TEST_DEADLINE_SCALE, raised once per test binary by a calibration (HK-41 part a, OWNER ruling option 1): the
+// worst overshoot o (whole ms) of 20 sleeps of 10 ms; k = max(env, clamp(1 + ceil(o / 50 ms), 1, 4)), logged once
 pub(crate) fn k() -> u32 {
-    test_deadline_scale()
+    static K: OnceLock<u32> = OnceLock::new();
+    *K.get_or_init(|| {
+        let env = test_deadline_scale();
+        let tick = Duration::from_millis(10);
+        let mut worst = Duration::ZERO;
+        for _ in 0..20 {
+            let t = Instant::now();
+            std::thread::sleep(tick);
+            worst = worst.max(t.elapsed().saturating_sub(tick));
+        }
+        let o = u32::try_from(worst.as_millis()).unwrap_or(u32::MAX);
+        let calibrated = 1u32.saturating_add(o.div_ceil(50)).clamp(1, 4);
+        let k = env.max(calibrated);
+        // straight to stderr (not eprintln!, which the test harness captures), so every run shows it
+        let _ = writeln!(
+            std::io::stderr(),
+            "rw31f k={k} (env {env}, overshoot {o} ms)"
+        );
+        k
+    })
 }
 // a deadline of msec * k
 pub(crate) fn deadline_ms(msec: u64) -> Duration {

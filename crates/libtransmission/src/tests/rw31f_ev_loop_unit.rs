@@ -344,21 +344,38 @@ fn ev_loop_waker_coalesces_cross_thread_activations() {
         let lp2 = lp.clone();
         // SAFETY: loop-thread contract: this looper is the one thread that runs lp; the test's closures may run there.
         let looper = std::thread::spawn(move || unsafe { lp2.run(EVLOOP_NO_EXIT_ON_EMPTY as i32) });
-        assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(
-            key.base()
-        )));
-        let w0 = test_hooks::wakes(key.base());
-        for e in &events {
-            e.activate();
+        // HK-41 (OWNER ruling, docs/audit/batches/C100/HK-41-note.md): the promise is at most one wake per poll return
+        // (design sec. 2.3, ev_loop.rs:113), not fewer wakes than activations: a loaded host can let the loop finish a
+        // pass between any two producer activations, and then 100 wakes are correct. So up to 5 rounds; every round
+        // checks that each activation ran and that wakes are 1..=100; the test passes on the first round with fewer
+        // than 100 (coalescing seen) and fails if no round shows it.
+        let mut seen = Vec::new();
+        for round in 1..=5usize {
+            assert!(wait_until(deadline_ms(5_000), || test_hooks::polling(
+                key.base()
+            )));
+            let w0 = test_hooks::wakes(key.base());
+            for e in &events {
+                e.activate();
+            }
+            assert!(
+                wait_until(deadline_ms(5_000), || ran.load(Ordering::SeqCst)
+                    == 100 * round),
+                "every activation ran (round {round})"
+            );
+            let wakes = test_hooks::wakes(key.base()) - w0;
+            assert!(
+                (1..=100).contains(&wakes),
+                "wakes: {wakes} for 100 activations (round {round})"
+            );
+            seen.push(wakes);
+            if wakes < 100 {
+                break;
+            }
         }
         assert!(
-            wait_until(deadline_ms(5_000), || ran.load(Ordering::SeqCst) == 100),
-            "every activation ran"
-        );
-        let wakes = test_hooks::wakes(key.base()) - w0;
-        assert!(
-            (1..100).contains(&wakes),
-            "wakes coalesce: {wakes} for 100 activations"
+            seen.last().is_some_and(|&w| w < 100),
+            "HK-41: wakes never coalesced: {seen:?} for 100 activations in each of 5 rounds"
         );
         lp.loopexit();
         assert_eq!(looper.join().unwrap(), 0);
