@@ -157,9 +157,11 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|     if (!session->allowsUTP() || tr_peer_socket::limit_reached(session))
 //|     {
     // [deviation: tr_utp.009]
-    if !(*session).allowsUTP() || tr_peer_socket::limit_reached(&*session) {
+    // SAFETY: session is live, per this fn's SAFETY contract above (the caller guarantees the pointers are live).
+    if unsafe { !(*session).allowsUTP() || tr_peer_socket::limit_reached(&*session) } {
 //|         utp_close(utp_sock);
-        utp_close(utp_sock);
+        // SAFETY: utp_sock is live and closed once on this path, per this fn's SAFETY contract above (the caller guarantees the pointers are live).
+        unsafe { utp_close(utp_sock) };
 //|         return;
         return;
 //|     }
@@ -168,9 +170,11 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
 //|     utp_getpeername(utp_sock, from, &fromlen);
     // [deviation: tr_utp.002]
     // [deviation: tr_utp.010] BUG-43b (DHT-UDP-B11): a failed utp_getpeername is reported and the socket closed, instead of the misleading "Unknown socket family"
-    if utp_getpeername(utp_sock, from as *mut tr_libutp_sys::sockaddr, &mut fromlen) != 0 {
+    // SAFETY: utp_sock is live, per this fn's SAFETY contract above (the caller guarantees the pointers are live); from and fromlen point at live locals sized for a sockaddr_storage.
+    if unsafe { utp_getpeername(utp_sock, from as *mut tr_libutp_sys::sockaddr, &mut fromlen) } != 0 {
         tr_logAddWarn!(__!(b"couldn't get peer name").to_vec());
-        utp_close(utp_sock);
+        // SAFETY: utp_sock is live and closed once on this path, per this fn's SAFETY contract above (the caller guarantees the pointers are live).
+        unsafe { utp_close(utp_sock) };
         return;
     }
 //|
@@ -182,7 +186,8 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
         if addrport.is_some() {
 //|         session->addIncoming({ *addrport, utp_sock });
             // [deviation: tr_utp.009]
-            tr_session::addIncoming(session, tr_peer_socket::new__3(&addrport.unwrap(), utp_sock));
+            // SAFETY: session is live, per this fn's SAFETY contract above (the caller guarantees the pointers are live).
+            unsafe { tr_session::addIncoming(session, tr_peer_socket::new__3(&addrport.unwrap(), utp_sock)) };
 //|     }
         }
 //|     else
@@ -192,7 +197,8 @@ unsafe fn utp_on_accept(session: *mut tr_session, utp_sock: *mut UTPSocket) {
             // [deviation: tr_utp.003]
             tr_logAddWarn!(__!(b"Unknown socket family").to_vec());
 //|         utp_close(utp_sock);
-            utp_close(utp_sock);
+            // SAFETY: utp_sock is live and closed once on this path, per this fn's SAFETY contract above (the caller guarantees the pointers are live).
+            unsafe { utp_close(utp_sock) };
 //|     }
         }
     }
@@ -218,17 +224,20 @@ fn utp_send_to(ss: &tr_session, buf: &[u8], to: &libc::sockaddr_storage) {
 // SAFETY: args is the live argument block that libutp passes to its callback for the duration of the call.
 unsafe extern "C" fn utp_callback(args: *mut utp_callback_arguments) -> u64 {
 //|     auto* const session = static_cast<tr_session*>(utp_context_get_userdata(args->context));
-    let session = utp_context_get_userdata((*args).context) as *mut tr_session;
+    // SAFETY: args is live, per this fn's SAFETY contract above; its context is the live libutp context.
+    let session = unsafe { utp_context_get_userdata((*args).context) } as *mut tr_session;
 //|
 //|     TR_ASSERT(session != nullptr);
     TR_ASSERT!(!session.is_null());
 //|     TR_ASSERT(session->utp_context == args->context);
-    TR_ASSERT!((*session).utp_context == (*args).context);
+    // SAFETY: args is live per this fn's SAFETY contract above, and session is the live session stored as the context userdata.
+    TR_ASSERT!(unsafe { (*session).utp_context == (*args).context });
 //|
 //|     switch (args->callback_type)
 //|     {
     // [deviation: tr_utp.004]
-    match (*args).callback_type as u32 {
+    // SAFETY: args is live, per this fn's SAFETY contract above.
+    match unsafe { (*args).callback_type } as u32 {
 //| #ifdef TR_UTP_TRACE
 // [no-equivalent-block: inactive configuration (TR_UTP_TRACE)]
 //|     case UTP_LOG:
@@ -241,7 +250,8 @@ unsafe extern "C" fn utp_callback(args: *mut utp_callback_arguments) -> u64 {
         UTP_ON_ACCEPT => {
 //|         utp_on_accept(session, args->socket);
             // [deviation: tr_utp.009]
-            utp_on_accept(session, (*args).socket);
+            // SAFETY: args is live per this fn's SAFETY contract above; session is the live session and socket the live accepted socket from libutp.
+            unsafe { utp_on_accept(session, (*args).socket) };
 //|         break;
 // [no-equivalent: trailing break; the match arm ends the case]
         }
@@ -251,7 +261,8 @@ unsafe extern "C" fn utp_callback(args: *mut utp_callback_arguments) -> u64 {
 //|         utp_send_to(session, args->buf, args->len, args->address, args->address_len);
             // [deviation: tr_utp.005]
             // [deviation: tr_utp.012] libutp gives a readable buffer of len bytes and an address of address_len bytes for this callback
-            utp_send_to(&*session, shim::slice_from_raw_parts((*args).buf, (*args).len), &crate::tr_udp::sockaddr_to_storage((*args).__bindgen_anon_1.address as *const libc::sockaddr, (*args).__bindgen_anon_2.address_len));
+            // SAFETY: args is live per this fn's SAFETY contract above; for UTP_SENDTO libutp gives a readable buf of len bytes and an address of address_len bytes; session is the live session.
+            unsafe { utp_send_to(&*session, shim::slice_from_raw_parts((*args).buf, (*args).len), &crate::tr_udp::sockaddr_to_storage((*args).__bindgen_anon_1.address as *const libc::sockaddr, (*args).__bindgen_anon_2.address_len)) };
 //|         break;
 // [no-equivalent: trailing break; the match arm ends the case]
         }
@@ -325,9 +336,10 @@ unsafe fn timer_callback(session: *mut tr_session) {
 //|
 //|     utp_check_timeouts(session->utp_context);
     // SAFETY: its utp_context is live until tr_utp_close.
-    utp_check_timeouts((*session).utp_context);
+    unsafe { utp_check_timeouts((*session).utp_context) };
 //|     restart_timer(session);
-    restart_timer(&mut *session);
+    // SAFETY: session is the live session, per this fn's SAFETY contract above, and no other reference to it is held here.
+    restart_timer(unsafe { &mut *session });
 //| }
 }
 //| } // namespace
@@ -339,14 +351,16 @@ unsafe fn timer_callback(session: *mut tr_session) {
 pub unsafe fn tr_utp_init(session: *mut tr_session) {
 //|     if (session->utp_context != nullptr)
 //|     {
-    if !(*session).utp_context.is_null() {
+    // SAFETY: session is live, per this fn's SAFETY contract above (the caller guarantees the pointers are live).
+    if unsafe { !(*session).utp_context.is_null() } {
 //|         return;
         return;
 //|     }
     }
 //|
 //|     auto* const ctx = utp_init(2);
-    let ctx = utp_init(2);
+    // SAFETY: utp_init takes no pointers; the caller's contract of this unsafe fn is that session is live.
+    let ctx = unsafe { utp_init(2) };
 //|
 //|     if (ctx == nullptr)
 //|     {
@@ -357,15 +371,19 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
     }
 //|
 //|     utp_context_set_userdata(ctx, session);
-    utp_context_set_userdata(ctx, session as *mut c_void);
+    // SAFETY: ctx was just returned non-null by utp_init; session is live, per this fn's SAFETY contract above.
+    unsafe { utp_context_set_userdata(ctx, session as *mut c_void) };
 //|     utp_set_callback(ctx, UTP_ON_ACCEPT, &utp_callback);
     // [deviation: tr_utp.006]
-    utp_set_callback(ctx, UTP_ON_ACCEPT as i32, Some(utp_callback));
+    // SAFETY: ctx is the live context just returned by utp_init.
+    unsafe { utp_set_callback(ctx, UTP_ON_ACCEPT as i32, Some(utp_callback)) };
 //|     utp_set_callback(ctx, UTP_SENDTO, &utp_callback);
     // [deviation: tr_utp.006]
-    utp_set_callback(ctx, UTP_SENDTO as i32, Some(utp_callback));
+    // SAFETY: ctx is the live context just returned by utp_init.
+    unsafe { utp_set_callback(ctx, UTP_SENDTO as i32, Some(utp_callback)) };
 //|     tr_peerIo::utp_init(ctx);
-    tr_peerIo::utp_init(ctx);
+    // SAFETY: ctx is the live context just returned by utp_init.
+    unsafe { tr_peerIo::utp_init(ctx) };
 //|
 //| #ifdef TR_UTP_TRACE
 // [no-equivalent-block: inactive configuration (TR_UTP_TRACE)]
@@ -377,12 +395,14 @@ pub unsafe fn tr_utp_init(session: *mut tr_session) {
 // [no-equivalent: preprocessor directive]
 //|
 //|     session->utp_context = ctx;
-    (*session).utp_context = ctx;
+    // SAFETY: session is live, per this fn's SAFETY contract above.
+    unsafe { (*session).utp_context = ctx };
 //|     session->utp_timer = session->timerMaker().create(timer_callback, session);
     // SAFETY: the session outlives its timer (the timer is dropped before the session is freed), so the pointer is valid when the closure runs
-    (*session).utp_timer = (*session).timerMaker().create__2(Box::new(move || unsafe { timer_callback(session) }));
+    unsafe { (*session).utp_timer = (*session).timerMaker().create__2(Box::new(move || timer_callback(session))) };
 //|     restart_timer(session);
-    restart_timer(&mut *session);
+    // SAFETY: session is live, per this fn's SAFETY contract above, and no other reference to it is held here.
+    restart_timer(unsafe { &mut *session });
 //| }
 }
 //|
@@ -394,7 +414,8 @@ pub unsafe fn tr_utp_packet(buf: *const u8, buflen: usize, from: *const libc::so
 //|     auto const ret = utp_process_udp(ss->utp_context, buf, buflen, from, fromlen);
     // [deviation: tr_utp.007]
     // [deviation: tr_utp.008]
-    let ret = utp_process_udp((*ss).utp_context, buf, buflen, from as *const tr_libutp_sys::sockaddr, fromlen);
+    // SAFETY: ss, buf and from are valid, per this fn's SAFETY contract above.
+    let ret = unsafe { utp_process_udp((*ss).utp_context, buf, buflen, from as *const tr_libutp_sys::sockaddr, fromlen) };
 //|
 //|     return ret != 0;
     return ret != 0;
@@ -408,7 +429,8 @@ pub unsafe fn tr_utp_packet(buf: *const u8, buflen: usize, from: *const libc::so
 pub unsafe fn tr_utp_issue_deferred_acks(ss: *mut tr_session) {
 //|     utp_issue_deferred_acks(ss->utp_context);
     // [deviation: tr_utp.008]
-    utp_issue_deferred_acks((*ss).utp_context);
+    // SAFETY: ss is live and its utp_context was created by tr_utp_init, per this fn's SAFETY contract above.
+    unsafe { utp_issue_deferred_acks((*ss).utp_context) };
 //| }
 }
 //|
@@ -419,17 +441,20 @@ pub unsafe fn tr_utp_issue_deferred_acks(ss: *mut tr_session) {
 pub unsafe fn tr_utp_close(session: *mut tr_session) {
 //|     session->utp_timer.reset();
     // [deviation: tr_utp.008]
-    (*session).utp_timer = None;
+    // SAFETY: session is live, per this fn's SAFETY contract above.
+    unsafe { (*session).utp_timer = None };
 //|
 //|     if (session->utp_context != nullptr)
 //|     {
-    if !(*session).utp_context.is_null() {
+    // SAFETY: session is live, per this fn's SAFETY contract above.
+    if unsafe { !(*session).utp_context.is_null() } {
 //|         utp_destroy(session->utp_context);
         // SAFETY: utp_context is the live context created by tr_utp_init, destroyed once here.
         unsafe { utp_destroy((*session).utp_context) };
 //|         session->utp_context = nullptr;
         // [deviation: tr_utp.008]
-        (*session).utp_context = std::ptr::null_mut();
+        // SAFETY: session is live, per this fn's SAFETY contract above.
+        unsafe { (*session).utp_context = std::ptr::null_mut() };
 //|     }
     }
 //| }
