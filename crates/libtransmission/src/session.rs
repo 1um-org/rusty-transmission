@@ -2358,7 +2358,7 @@ return self.advertised_peer_port_;
 impl tr_session {
 pub fn queueEnabled(&self, dir: tr_direction) -> bool {
 //|         return dir == TR_DOWN ? settings_.download_queue_enabled : settings_.seed_queue_enabled;
-return if dir == TR_DOWN { self.settings_.download_queue_enabled } else { self.settings_.seed_queue_enabled };
+return match dir { TR_DOWN => self.settings_.download_queue_enabled, _ => self.settings_.seed_queue_enabled };
 //|     }
 } }
 //|
@@ -2367,7 +2367,7 @@ return if dir == TR_DOWN { self.settings_.download_queue_enabled } else { self.s
 impl tr_session {
 pub fn queueSize(&self, dir: tr_direction) -> usize {
 //|         return dir == TR_DOWN ? settings_.download_queue_size : settings_.seed_queue_size;
-return if dir == TR_DOWN { self.settings_.download_queue_size } else { self.settings_.seed_queue_size };
+return match dir { TR_DOWN => self.settings_.download_queue_size, _ => self.settings_.seed_queue_size };
 //|     }
 } }
 //|
@@ -2674,7 +2674,7 @@ return self.ip_cache_.as_ref().expect("ip_cache_").source_addr(r#type);
 impl tr_session {
 pub fn speed_limit(&self, dir: tr_direction) -> Speed {
 //|         auto const kbyps = dir == TR_DOWN ? settings_.speed_limit_down : settings_.speed_limit_up;
-let kbyps = if dir == TR_DOWN { self.settings_.speed_limit_down } else { self.settings_.speed_limit_up };
+let kbyps = match dir { TR_DOWN => self.settings_.speed_limit_down, _ => self.settings_.speed_limit_up };
 //|         return Speed{ kbyps, Speed::Units::KByps };
 return Speed::new__2(kbyps as u64, SpeedUnits::KByps);
 //|     }
@@ -2685,7 +2685,7 @@ return Speed::new__2(kbyps as u64, SpeedUnits::KByps);
 impl tr_session {
 pub fn set_speed_limit(&mut self, dir: tr_direction, limit: Speed) {
 //|         auto& tgt = dir == TR_DOWN ? settings_.speed_limit_down : settings_.speed_limit_up;
-let tgt = if dir == TR_DOWN { &mut self.settings_.speed_limit_down } else { &mut self.settings_.speed_limit_up };
+let tgt = match dir { TR_DOWN => &mut self.settings_.speed_limit_down, _ => &mut self.settings_.speed_limit_up };
 //|         tgt = limit.count(Speed::Units::KByps);
 *tgt = limit.count(SpeedUnits::KByps) as usize;
 //|         update_bandwidth(dir);
@@ -2698,7 +2698,7 @@ self.update_bandwidth(dir);
 impl tr_session {
 pub fn is_speed_limited(&self, dir: tr_direction) -> bool {
 //|         return dir == TR_DOWN ? settings_.speed_limit_down_enabled : settings_.speed_limit_up_enabled;
-return if dir == TR_DOWN { self.settings_.speed_limit_down_enabled } else { self.settings_.speed_limit_up_enabled };
+return match dir { TR_DOWN => self.settings_.speed_limit_down_enabled, _ => self.settings_.speed_limit_up_enabled };
 //|     }
 } }
 //|
@@ -3529,6 +3529,10 @@ mod bandwidth_group_helpers {
 //| auto constexpr BandwidthGroupsFilename = "bandwidth-groups.json"sv;
 pub const BandwidthGroupsFilename: &[u8] = b"bandwidth-groups.json";
 //|
+// [deviation: RS-05 G3] local helper for the two limit reads below: the limit is saved as a double (Speed::count), so a real is accepted too
+fn read_limit(group_map: &tr_variant__Map, key: tr_quark) -> Option<i64> {
+    group_map.value_if::<i64>(key).or_else(|| group_map.value_if::<f64>(key).map(|d| d as i64))
+}
 //| void bandwidthGroupRead(tr_session* session, std::string_view config_dir)
 //| {
 pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
@@ -3599,7 +3603,7 @@ pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|         if (auto const val = group_map->value_if<int64_t>(TR_KEY_upload_limit); val)
         // [deviation: session.555]
         // [p6-fix: UB-session-552] the limit is saved as a double (Speed::count), so accept a real too
-        if let Some(val) = group_map.value_if::<i64>(TR_KEY_upload_limit).or_else(|| group_map.value_if::<f64>(TR_KEY_upload_limit).map(|d| d as i64)) {
+        if let Some(val) = read_limit(group_map, TR_KEY_upload_limit) {
 //|         {
 //|             limits.up_limit = Speed{ *val, Speed::Units::KByps };
             limits.up_limit = Speed::new__3(val, SpeedUnits::KByps);
@@ -3609,7 +3613,7 @@ pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|         if (auto const val = group_map->value_if<int64_t>(TR_KEY_download_limit); val)
         // [deviation: session.555]
         // [p6-fix: UB-session-552] the limit is saved as a double (Speed::count), so accept a real too
-        if let Some(val) = group_map.value_if::<i64>(TR_KEY_download_limit).or_else(|| group_map.value_if::<f64>(TR_KEY_download_limit).map(|d| d as i64)) {
+        if let Some(val) = read_limit(group_map, TR_KEY_download_limit) {
 //|         {
 //|             limits.down_limit = Speed{ *val, Speed::Units::KByps };
             limits.down_limit = Speed::new__3(val, SpeedUnits::KByps);
@@ -4691,14 +4695,9 @@ mod queue_helpers {
 //|             tr_torrent::CompareQueuePosition);
             // [deviation: session.550] std::partial_sort becomes a full sort_unstable_by: the selected prefix is the same; the tie order is unspecified in both.
             // [gap: stl partial_sort]
+            // [deviation: RS-05 G3] queue positions can tie, so the full sort stays (select_nth would change the tie order); one Ordering from the two comparator calls: (b<a).cmp(a<b) is Less/Greater/Equal exactly as the old chain
             candidates.sort_unstable_by(|a, b| {
-                if tr_torrent::CompareQueuePosition.operator_call(*a, *b) {
-                    std::cmp::Ordering::Less
-                } else if tr_torrent::CompareQueuePosition.operator_call(*b, *a) {
-                    std::cmp::Ordering::Greater
-                } else {
-                    std::cmp::Ordering::Equal
-                }
+                tr_torrent::CompareQueuePosition.operator_call(*b, *a).cmp(&tr_torrent::CompareQueuePosition.operator_call(*a, *b))
             });
 //|         candidates.resize(num_wanted);
             candidates.truncate(num_wanted);
@@ -4728,7 +4727,7 @@ impl tr_session {
 //|     auto const max = queueSize(dir);
         let max = self.queueSize(dir);
 //|     auto const activity = dir == TR_UP ? TR_STATUS_SEED : TR_STATUS_DOWNLOAD;
-        let activity = if dir == TR_UP { TR_STATUS_SEED } else { TR_STATUS_DOWNLOAD };
+        let activity = match dir { TR_UP => TR_STATUS_SEED, _ => TR_STATUS_DOWNLOAD };
 //|
 //|     // count how many torrents are active
 //|     auto active_count = size_t{};
@@ -4761,7 +4760,7 @@ impl tr_session {
                 let idle_seconds = unsafe { (*tor).idle_seconds(now) };
 //|             if (idle_seconds && *idle_seconds >= stalled_if_idle_for_n_seconds)
 //|             {
-                if idle_seconds.is_some() && idle_seconds.unwrap() >= stalled_if_idle_for_n_seconds {
+                if idle_seconds.is_some_and(|n| n >= stalled_if_idle_for_n_seconds) {
 //|                 continue;
                     continue;
 //|             }
@@ -5966,10 +5965,9 @@ pub fn tr_sessionGetSpeedLimit_KBps(session: &tr_session, dir: tr_direction) -> 
 //|
 pub fn tr_sessionLimitSpeed(session: &mut tr_session, dir: tr_direction, limited: bool) {
     TR_ASSERT!(tr_isDirection(dir));
-    if dir == TR_DOWN {
-        session.settings_.speed_limit_down_enabled = limited;
-    } else {
-        session.settings_.speed_limit_up_enabled = limited;
+    match dir {
+        TR_DOWN => session.settings_.speed_limit_down_enabled = limited,
+        _ => session.settings_.speed_limit_up_enabled = limited,
     }
     session.update_bandwidth(dir);
 }
@@ -6576,26 +6574,11 @@ pub fn get_remaining_files(folder: &[u8], queue_order: &mut Vec<Vec<u8>>) -> Vec
         tr_logAddWarn!(bformat!("Couldn't list '{}': {} ({})", shim::B(folder), shim::B(error.message()), error.code()));
         files = Vec::new();
     }
-    let mut ret: Vec<Vec<u8>> = Vec::with_capacity(files.len());
     queue_order.sort();
     files.sort();
 
-    // [deviation: session.353] std::set_difference over the two sorted ranges written as a merge loop
-    let (mut i, mut j) = (0usize, 0usize);
-    while i < files.len() && j < queue_order.len() {
-        match files[i].cmp(&queue_order[j]) {
-            std::cmp::Ordering::Less => {
-                ret.push(files[i].clone());
-                i += 1;
-            }
-            std::cmp::Ordering::Greater => j += 1,
-            std::cmp::Ordering::Equal => {
-                i += 1;
-                j += 1;
-            }
-        }
-    }
-    ret.extend_from_slice(&files[i..]);
+    // [deviation: session.353] std::set_difference over the two sorted ranges written as a filter with binary_search (the directory listing has no duplicates)
+    let ret: Vec<Vec<u8>> = files.into_iter().filter(|f| queue_order.binary_search(f).is_err()).collect();
 
     // Read .torrent first if somehow a .magnet of the same hash exists
     // Example of possible cause: https://github.com/transmission/transmission/issues/5007
@@ -6662,26 +6645,24 @@ pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loade
 
     let mut buf: Vec<u8> = Vec::new();
     let mut load_func = |name: &[u8]| {
-        if tr_strv_ends_with(name, b".torrent") {
-            // [deviation: session.355] tr_pathbuf (tr_strbuf) replaced by a Vec<u8> join
-            let path: Vec<u8> = [&folder[..], &b"/"[..], name].concat();
+        // [deviation: session.355] tr_pathbuf (tr_strbuf) replaced by a Vec<u8> join
+        let path = || -> Vec<u8> { [&folder[..], &b"/"[..], name].concat() };
+        let loaded = if tr_strv_ends_with(name, b".torrent") {
             // SAFETY: the pointer is live for the duration of this access (as upstream)
-            if unsafe { (*ctor).set_metainfo_from_file(&path, None) }
+            (unsafe { (*ctor).set_metainfo_from_file(&path(), None) })
                 // SAFETY: the pointer is live for the duration of this access (as upstream)
                 && !unsafe { tr_torrentNew(Some(&mut *ctor), None) }.is_null()
-            {
-                n_torrents += 1;
-            }
         } else if tr_strv_ends_with(name, b".magnet") {
-            let path: Vec<u8> = [&folder[..], &b"/"[..], name].concat();
-            if tr_file_read(&path, &mut buf, None)
+            tr_file_read(&path(), &mut buf, None)
                 // SAFETY: the pointer is live for the duration of this access (as upstream)
                 && unsafe { (*ctor).set_metainfo_from_magnet_link(&buf, None) }
                 // SAFETY: the pointer is live for the duration of this access (as upstream)
                 && !unsafe { tr_torrentNew(Some(&mut *ctor), None) }.is_null()
-            {
-                n_torrents += 1;
-            }
+        } else {
+            false
+        };
+        if loaded {
+            n_torrents += 1;
         }
     };
 
@@ -7553,10 +7534,9 @@ pub fn tr_sessionGetScript(session: &tr_session, type_: TrScript) -> *const c_ch
 //|
 pub fn tr_sessionSetQueueSize(session: &mut tr_session, dir: tr_direction, max_simultaneous_torrents: usize) {
     TR_ASSERT!(tr_isDirection(dir));
-    if dir == TR_DOWN {
-        session.settings_.download_queue_size = max_simultaneous_torrents;
-    } else {
-        session.settings_.seed_queue_size = max_simultaneous_torrents;
+    match dir {
+        TR_DOWN => session.settings_.download_queue_size = max_simultaneous_torrents,
+        _ => session.settings_.seed_queue_size = max_simultaneous_torrents,
     }
 }
 //| size_t tr_sessionGetQueueSize(tr_session const* session, tr_direction dir)
@@ -7588,10 +7568,9 @@ pub fn tr_sessionGetQueueSize(session: &tr_session, dir: tr_direction) -> usize 
 //|
 pub fn tr_sessionSetQueueEnabled(session: &mut tr_session, dir: tr_direction, do_limit_simultaneous_torrents: bool) {
     TR_ASSERT!(tr_isDirection(dir));
-    if dir == TR_DOWN {
-        session.settings_.download_queue_enabled = do_limit_simultaneous_torrents;
-    } else {
-        session.settings_.seed_queue_enabled = do_limit_simultaneous_torrents;
+    match dir {
+        TR_DOWN => session.settings_.download_queue_enabled = do_limit_simultaneous_torrents,
+        _ => session.settings_.seed_queue_enabled = do_limit_simultaneous_torrents,
     }
 }
 //| bool tr_sessionGetQueueEnabled(tr_session const* session, tr_direction dir)
