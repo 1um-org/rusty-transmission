@@ -2772,6 +2772,39 @@ impl tr_rpc_server {
     // [deviation: rpc_server.266] BUG-21 (A05-B8): the `session->run_in_session_thread(start_server, this)` of load, run by the caller after load returned true
     pub fn start(&mut self) {
         self.inner.run_in_session(Inner::start_server);
+        // BUG-112 test hook: the config lock is released (own statement) before the hook runs; S takes it in start_server
+        #[cfg(test)]
+        {
+            let port = self.inner.cfg().settings_.port.host();
+            start_hooks::after_post(port);
+        }
+    }
+}
+/// BUG-112 test hook (Rust-only; compiled into test builds only, absent from a non-test build): a closure that a test
+/// registers for one RPC port runs on the thread that called `start`, right after `start_server` was posted. Keyed by
+/// the RPC port because tests run in parallel (each takes its own `free_port()`) and the session address is not known
+/// while the constructor runs. The entry is removed when it is taken, so it never fires twice, and the closure runs after
+/// the registry lock is released. Precedent: session::close_hooks.
+#[cfg(test)]
+pub(crate) mod start_hooks {
+    use std::sync::{Mutex, PoisonError};
+    type Hook = Box<dyn FnOnce() + Send>;
+    static START_HOOKS: Mutex<Vec<(u16, Hook)>> = Mutex::new(Vec::new());
+    /// Registers `f` for the server that will listen on `port` (replacing an earlier entry for that port).
+    pub(crate) fn set(port: u16, f: Hook) {
+        let mut hooks = START_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+        hooks.retain(|(k, _)| *k != port);
+        hooks.push((port, f));
+    }
+    /// Takes the entry for `port`, if any, and runs it with the registry lock released.
+    pub(crate) fn after_post(port: u16) {
+        let hook = {
+            let mut hooks = START_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+            hooks.iter().position(|(k, _)| *k == port).map(|i| hooks.swap_remove(i).1)
+        };
+        if let Some(f) = hook {
+            f();
+        }
     }
 }
 //|
