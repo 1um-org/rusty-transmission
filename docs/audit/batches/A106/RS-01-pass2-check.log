@@ -1,0 +1,227 @@
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+crates/libtransmission/src/ev_loop.rs:1257:9: warning[E0133]: call to unsafe function `ev_loop::LoopCore::run_loop` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/ev_loop.rs:1445:27: warning[E0133]: call to unsafe function `ev_loop::LoopCore::run_loop` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/ev_loop.rs:1457:27: warning[E0133]: call to unsafe function `ev_loop::LoopCore::run_loop` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/ev_loop.rs:1472:25: warning[E0133]: call to unsafe function `std::ptr::const_ptr::<impl *const T>::as_ref` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/ev_loop.rs:1546:25: warning[E0133]: call to unsafe function `std::ptr::const_ptr::<impl *const T>::as_ref` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/ev_loop.rs:1598:25: warning[E0133]: call to unsafe function `std::ptr::const_ptr::<impl *const T>::as_ref` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:605:12: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:607:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:607:56: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1335:26: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1343:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1349:41: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1353:41: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1357:16: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1359:17: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1365:16: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1367:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1367:62: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1367:103: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1374:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1374:59: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1377:16: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1379:17: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1408:34: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1410:15: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1415:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1425:31: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1425:62: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1428:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1428:35: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1440:35: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1442:17: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::call_error_callback` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:1450:13: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::did_write_wrapper` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:1471:27: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1474:20: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1476:20: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1479:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1479:35: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1484:9: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::try_write` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:1501:12: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1512:26: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1523:12: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1525:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1539:33: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1539:61: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1539:127: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1539:162: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1543:28: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1545:33: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1545:64: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1545:98: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1547:46: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1553:17: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1559:16: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1561:17: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1573:24: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1625:15: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1630:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1642:28: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1644:28: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1644:58: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1646:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1656:35: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1658:17: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::call_error_callback` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:1664:20: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1669:26: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1671:42: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1672:13: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::can_read_wrapper` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:1676:44: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1676:75: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::utp_read_drained_after_pulse` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:1696:9: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_read_drained` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:1719:27: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1722:20: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1724:20: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1727:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1727:35: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1731:22: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:1735:9: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::try_read` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2121:31: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2128:31: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2132:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2134:17: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::try_write` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2146:13: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::call_error_callback` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2153:31: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2160:31: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2187:27: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2191:12: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2236:9: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::call_error_callback` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2253:9: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_context_set_option` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2293:9: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_set_callback` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2314:9: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_set_callback` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2335:9: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_set_callback` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2356:9: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_set_callback` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2267:24: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_get_userdata` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2267:41: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2272:34: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2275:17: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2275:40: warning[E0133]: call to unsafe function `shim::slice::slice_from_raw_parts` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2275:67: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2275:93: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2277:17: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2279:17: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::can_read_wrapper` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2279:49: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2285:17: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_read_drained` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2285:34: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2304:24: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_get_userdata` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2304:41: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2306:24: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2325:24: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_get_userdata` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2325:41: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2327:17: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::on_utp_error` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2327:45: warning[E0133]: access to union field is unsafe and requires unsafe block: access to union field
+crates/libtransmission/src/peer_io.rs:2327:45: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2346:24: warning[E0133]: call to unsafe function `tr_libutp_sys::utp_get_userdata` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2346:41: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/peer_io.rs:2348:17: warning[E0133]: call to unsafe function `peer_io::tr_peerIo::on_utp_state_change` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/peer_io.rs:2348:52: warning[E0133]: access to union field is unsafe and requires unsafe block: access to union field
+crates/libtransmission/src/peer_io.rs:2348:52: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:5145:13: warning[E0133]: call to unsafe function `session::tr_sessionSetCacheLimit_MB` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/session.rs:5254:13: warning[E0133]: call to unsafe function `session::tr_sessionSetPortForwardingEnabled` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/session.rs:5675:5: warning[E0133]: call to unsafe function `session::tr_sessionSetPeerPort` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/session.rs:6332:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6335:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6336:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6337:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6338:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6339:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6340:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6341:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6342:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6344:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6345:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6346:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6348:8: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6349:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6349:73: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6349:95: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6355:24: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6357:21: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6358:21: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6369:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6373:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6377:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6378:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6381:16: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6383:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6383:27: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6386:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6424:10: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6425:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6426:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6429:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6434:26: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6437:17: warning[E0133]: call to unsafe function `shim::ptr::AssertSend::<T>::new` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/session.rs:6438:9: warning[E0133]: call to unsafe function `session::tr_session::queue_session_thread` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/session.rs:6441:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6442:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6444:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6446:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6447:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6448:5: warning[E0133]: call to unsafe function `tr_utp::tr_utp_close` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/session.rs:6449:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/session.rs:6452:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:341:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:341:31: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:343:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:348:20: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:351:34: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:355:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:358:13: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:360:16: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/timer_ev.rs:361:17: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tr_dht.rs:173:9: warning[E0133]: call to unsafe function `tr_dht_sys::dht_periodic` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tr_dht.rs:185:9: warning[E0133]: call to unsafe function `tr_dht_sys::dht_search` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tr_dht.rs:192:9: warning[E0133]: call to unsafe function `tr_dht_sys::dht_init` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tr_dht.rs:199:9: warning[E0133]: call to unsafe function `tr_dht_sys::dht_uninit` is unsafe and requires unsafe block: call to unsafe function
+warning: `libtransmission` (lib) generated 176 warnings (run `cargo fix --lib -p libtransmission` to apply 30 suggestions)
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Checking difftest v0.1.0 (/w/tools/difftest)
+crates/daemon/src/daemon.rs:660:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+warning: `daemon` (lib test) generated 1 warning (run `cargo fix --lib -p daemon --tests` to apply 1 suggestion)
+crates/libtransmission/src/tests/dht_test.rs:1593:25: warning[E0133]: call to unsafe function is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/dht_test.rs:1610:9: warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/dht_test.rs:1612:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/dht_test.rs:1621:9: warning[E0133]: call to unsafe function `tests::dht_test::DhtTest__Bug96Api::call_back` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_loop_cases.rs:110:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_loop_cases.rs:430:5: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:87:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:767:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1043:14: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:139:24: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:167:9: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:266:9: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:430:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:439:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:448:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:679:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:774:28: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:861:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:984:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:985:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:996:13: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1119:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1122:17: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loop` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1295:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1301:13: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_base_loopexit` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1529:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1530:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1550:13: warning[E0133]: call to unsafe function `libc::shutdown` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1557:30: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block: call to unsafe function
+crates/libtransmission/src/tests/rw31f_migrated.rs:1563:18: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1564:23: warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block: dereference of raw pointer
+crates/libtransmission/src/tests/rw31f_migrated.rs:1580:30: warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block: call to unsafe function
+warning: `libtransmission` (lib test) generated 207 warnings (175 duplicates) (run `cargo fix --lib -p libtransmission --tests` to apply 21 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.40s
