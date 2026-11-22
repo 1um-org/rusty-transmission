@@ -1,0 +1,326 @@
+/w/scripts/miri-native/shims.c:90:9: warning: conflicting types for built-in function 'isdigit'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   90 | SHIM(0, isdigit)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:15:1: note: 'isdigit' is declared in header '<ctype.h>'
+   14 | #include <stdint.h>
+  +++ |+#include <ctype.h>
+   15 | 
+/w/scripts/miri-native/shims.c:91:9: warning: conflicting types for built-in function 'isalpha'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   91 | SHIM(0, isalpha)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:91:9: note: 'isalpha' is declared in header '<ctype.h>'
+   91 | SHIM(0, isalpha)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:92:9: warning: conflicting types for built-in function 'isalnum'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   92 | SHIM(0, isalnum)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:92:9: note: 'isalnum' is declared in header '<ctype.h>'
+   92 | SHIM(0, isalnum)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:93:9: warning: conflicting types for built-in function 'isspace'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   93 | SHIM(0, isspace)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:93:9: note: 'isspace' is declared in header '<ctype.h>'
+   93 | SHIM(0, isspace)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:94:9: warning: conflicting types for built-in function 'isxdigit'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   94 | SHIM(0, isxdigit)
+      |         ^~~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:94:9: note: 'isxdigit' is declared in header '<ctype.h>'
+   94 | SHIM(0, isxdigit)
+      |         ^~~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:95:9: warning: conflicting types for built-in function 'isupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   95 | SHIM(0, isupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:95:9: note: 'isupper' is declared in header '<ctype.h>'
+   95 | SHIM(0, isupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:96:9: warning: conflicting types for built-in function 'islower'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   96 | SHIM(0, islower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:96:9: note: 'islower' is declared in header '<ctype.h>'
+   96 | SHIM(0, islower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:97:9: warning: conflicting types for built-in function 'isprint'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   97 | SHIM(0, isprint)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:97:9: note: 'isprint' is declared in header '<ctype.h>'
+   97 | SHIM(0, isprint)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:98:9: warning: conflicting types for built-in function 'tolower'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   98 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:98:9: note: 'tolower' is declared in header '<ctype.h>'
+   98 | SHIM(0, tolower)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: warning: conflicting types for built-in function 'toupper'; expected 'int(int)' [-Wbuiltin-declaration-mismatch]
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+/w/scripts/miri-native/shims.c:99:9: note: 'toupper' is declared in header '<ctype.h>'
+   99 | SHIM(0, toupper)
+      |         ^~~~~~~
+/w/scripts/miri-native/shims.c:48:7: note: in definition of macro 'SHIM'
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+      |       ^~~~
+=== miri.sh 2026-11-22T07:00:11Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+2036
+=== summary
+      2 UB
+      2 clean
+FAIL: tests::dht_test::DhtTest_BUG96_callbackInsideSearch [UB: not granting access to tag <165328> because that would remove [Unique for <172565>] which is strongly protected (i.e. it is in use as a function argument) @ crates/libtransmission/src/tr_dht.rs:1050:22]
+FAIL: tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic [UB: not granting access to tag <165901> because that would remove [Unique for <173099>] which is strongly protected (i.e. it is in use as a function argument) @ crates/libtransmission/src/tr_dht.rs:1050:22]
+=== miri run: failing rows=2 known=0 xargs_rc=0
+=== full Miri output (backtrace) per test
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.19s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/b23d12e4a4218e5e/out/libtransmission-b23d12e4a4218e5e)
+
+running 1 test
+test tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic ... warning: sharing memory with a native function called via FFI
+  --> /w/vendor/openssl/src/rand.rs:36:13
+   |
+36 |         cvt(ffi::RAND_bytes(buf.as_mut_ptr(), buf.len() as LenType)).map(|_| ())
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ sharing memory with a native function
+   |
+   = help: when memory is shared with a native function call, Miri stops tracking initialization and provenance for that memory
+   = help: in particular, Miri assumes that the native call initializes all memory it has access to
+   = help: Miri also assumes that any part of this memory may be a pointer that is permitted to point to arbitrary exposed memory
+   = help: what this means is that Miri will easily miss Undefined Behavior related to incorrect usage of this shared memory, so you should not take a clean Miri run as a signal that your FFI code is UB-free
+   = note: this warning is only shown once per program execution
+   = note: this is on thread `tests::dht_test`
+   = note: stack backtrace:
+           0: openssl::rand::rand_bytes
+               at /w/vendor/openssl/src/rand.rs:36:13: 36:68
+           1: crypto_utils_openssl::tr_rand_buffer_crypto_slice
+               at crates/libtransmission/src/crypto_utils_openssl.rs:398:29: 398:61
+           2: crypto_utils::tr_rand_buffer_slice
+               at crates/libtransmission/src/crypto_utils.rs:1088:9: 1088:44
+           3: crypto_utils::tr_rand_obj::<[u8; 20]>
+               at crates/libtransmission/src/crypto_utils.rs:332:5: 332:37
+           4: tr_dht::tr_dht_impl::init_state
+               at crates/libtransmission/src/tr_dht.rs:1179:20: 1179:52
+           5: tr_dht::tr_dht_impl::new_raw
+               at crates/libtransmission/src/tr_dht.rs:563:9: 563:48
+           6: <(dyn tr_dht::tr_dht + 'static)>::create
+               at crates/libtransmission/src/tr_dht.rs:1591:52: 1591:119
+           7: tests::dht_test::dht_test__bug96_make
+               at crates/libtransmission/src/tests/dht_test.rs:1677:15: 1677:145
+           8: tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic
+               at crates/libtransmission/src/tests/dht_test.rs:1683:41: 1683:63
+           9: tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic::{closure#0}
+               at crates/libtransmission/src/tests/dht_test.rs:1682:42: 1682:42
+
+error: Undefined Behavior: not granting access to tag <165901> because that would remove [Unique for <173099>] which is strongly protected (i.e. it is in use as a function argument)
+    --> crates/libtransmission/src/tr_dht.rs:1050:22
+     |
+1050 |             unsafe { (*(*self__).mediator_).add_pex(&hash, &pex) };
+     |                      ^^^^^^^^^^^^^^^^^^^^^^ Undefined Behavior occurred here
+     |
+     = help: this indicates a potential bug in the program: it performed an invalid operation, but the Stacked Borrows rules it violated are still experimental
+     = help: see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/stacked-borrows.md for further information
+help: <165901> was created by a SharedReadWrite retag at offsets [0x0..0xc8]
+    --> crates/libtransmission/src/tr_dht.rs:524:38
+     |
+ 524 |       let this_ptr: *mut tr_dht_impl = Box::into_raw(Box::new(tr_dht_impl {
+     |  ______________________________________^
+ 525 | |         self_: std::ptr::null_mut(),
+ 526 | |         peer_port_: peer_port,
+ 527 | |         udp4_socket_: udp4_socket,
+...    |
+ 539 | |         announce_times_: std::collections::BTreeMap::new(),
+ 540 | |     }));
+     | |_______^
+help: <173099> is this argument
+    --> crates/libtransmission/src/tr_dht.rs:905:26
+     |
+ 905 |     fn on_announce_timer(&mut self) {
+     |                          ^^^^^^^^^
+     = note: this is on thread `tests::dht_test`
+     = note: stack backtrace:
+             0: tr_dht::tr_dht_impl::callback
+                 at crates/libtransmission/src/tr_dht.rs:1050:22: 1050:44
+             1: tests::dht_test::DhtTest__Bug96Api::call_back
+                 at crates/libtransmission/src/tests/dht_test.rs:1593:25: 1593:125
+             2: <tests::dht_test::DhtTest__Bug96Api as tr_dht::tr_dht__API>::search
+                 at crates/libtransmission/src/tests/dht_test.rs:1621:9: 1621:58
+             3: tr_dht::tr_dht_impl::announce_torrent
+                 at crates/libtransmission/src/tr_dht.rs:892:27: 892:140
+             4: tr_dht::tr_dht_impl::on_announce_timer
+                 at crates/libtransmission/src/tr_dht.rs:933:52: 933:158
+             5: tr_dht::tr_dht_impl::new_raw
+                 at crates/libtransmission/src/tr_dht.rs:577:9: 577:40
+             6: <(dyn tr_dht::tr_dht + 'static)>::create
+                 at crates/libtransmission/src/tr_dht.rs:1591:52: 1591:119
+             7: tests::dht_test::dht_test__bug96_make
+                 at crates/libtransmission/src/tests/dht_test.rs:1677:15: 1677:145
+             8: tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic
+                 at crates/libtransmission/src/tests/dht_test.rs:1683:41: 1683:63
+             9: tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic::{closure#0}
+                 at crates/libtransmission/src/tests/dht_test.rs:1682:42: 1682:42
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+error: aborting due to 1 previous error; 1 warning emitted
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/bin/cargo-miri runner /w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/b23d12e4a4218e5e/out/libtransmission-b23d12e4a4218e5e --exact 'tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on shared package cache
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/b23d12e4a4218e5e/out/libtransmission-b23d12e4a4218e5e)
+
+running 1 test
+test tests::dht_test::DhtTest_BUG96_callbackInsideSearch ... warning: sharing memory with a native function called via FFI
+  --> /w/vendor/openssl/src/rand.rs:36:13
+   |
+36 |         cvt(ffi::RAND_bytes(buf.as_mut_ptr(), buf.len() as LenType)).map(|_| ())
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ sharing memory with a native function
+   |
+   = help: when memory is shared with a native function call, Miri stops tracking initialization and provenance for that memory
+   = help: in particular, Miri assumes that the native call initializes all memory it has access to
+   = help: Miri also assumes that any part of this memory may be a pointer that is permitted to point to arbitrary exposed memory
+   = help: what this means is that Miri will easily miss Undefined Behavior related to incorrect usage of this shared memory, so you should not take a clean Miri run as a signal that your FFI code is UB-free
+   = note: this warning is only shown once per program execution
+   = note: this is on thread `tests::dht_test`
+   = note: stack backtrace:
+           0: openssl::rand::rand_bytes
+               at /w/vendor/openssl/src/rand.rs:36:13: 36:68
+           1: crypto_utils_openssl::tr_rand_buffer_crypto_slice
+               at crates/libtransmission/src/crypto_utils_openssl.rs:398:29: 398:61
+           2: crypto_utils::tr_rand_buffer_slice
+               at crates/libtransmission/src/crypto_utils.rs:1088:9: 1088:44
+           3: crypto_utils::tr_rand_obj::<[u8; 20]>
+               at crates/libtransmission/src/crypto_utils.rs:332:5: 332:37
+           4: tr_dht::tr_dht_impl::init_state
+               at crates/libtransmission/src/tr_dht.rs:1179:20: 1179:52
+           5: tr_dht::tr_dht_impl::new_raw
+               at crates/libtransmission/src/tr_dht.rs:563:9: 563:48
+           6: <(dyn tr_dht::tr_dht + 'static)>::create
+               at crates/libtransmission/src/tr_dht.rs:1591:52: 1591:119
+           7: tests::dht_test::dht_test__bug96_make
+               at crates/libtransmission/src/tests/dht_test.rs:1677:15: 1677:145
+           8: tests::dht_test::DhtTest_BUG96_callbackInsideSearch
+               at crates/libtransmission/src/tests/dht_test.rs:1698:37: 1698:59
+           9: tests::dht_test::DhtTest_BUG96_callbackInsideSearch::{closure#0}
+               at crates/libtransmission/src/tests/dht_test.rs:1697:40: 1697:40
+
+error: Undefined Behavior: not granting access to tag <165328> because that would remove [Unique for <172565>] which is strongly protected (i.e. it is in use as a function argument)
+    --> crates/libtransmission/src/tr_dht.rs:1050:22
+     |
+1050 |             unsafe { (*(*self__).mediator_).add_pex(&hash, &pex) };
+     |                      ^^^^^^^^^^^^^^^^^^^^^^ Undefined Behavior occurred here
+     |
+     = help: this indicates a potential bug in the program: it performed an invalid operation, but the Stacked Borrows rules it violated are still experimental
+     = help: see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/stacked-borrows.md for further information
+help: <165328> was created by a SharedReadWrite retag at offsets [0x0..0xc8]
+    --> crates/libtransmission/src/tr_dht.rs:524:38
+     |
+ 524 |       let this_ptr: *mut tr_dht_impl = Box::into_raw(Box::new(tr_dht_impl {
+     |  ______________________________________^
+ 525 | |         self_: std::ptr::null_mut(),
+ 526 | |         peer_port_: peer_port,
+ 527 | |         udp4_socket_: udp4_socket,
+...    |
+ 539 | |         announce_times_: std::collections::BTreeMap::new(),
+ 540 | |     }));
+     | |_______^
+help: <172565> is this argument
+    --> crates/libtransmission/src/tr_dht.rs:905:26
+     |
+ 905 |     fn on_announce_timer(&mut self) {
+     |                          ^^^^^^^^^
+     = note: this is on thread `tests::dht_test`
+     = note: stack backtrace:
+             0: tr_dht::tr_dht_impl::callback
+                 at crates/libtransmission/src/tr_dht.rs:1050:22: 1050:44
+             1: tests::dht_test::DhtTest__Bug96Api::call_back
+                 at crates/libtransmission/src/tests/dht_test.rs:1593:25: 1593:125
+             2: <tests::dht_test::DhtTest__Bug96Api as tr_dht::tr_dht__API>::search
+                 at crates/libtransmission/src/tests/dht_test.rs:1621:9: 1621:58
+             3: tr_dht::tr_dht_impl::announce_torrent
+                 at crates/libtransmission/src/tr_dht.rs:892:27: 892:140
+             4: tr_dht::tr_dht_impl::on_announce_timer
+                 at crates/libtransmission/src/tr_dht.rs:933:52: 933:158
+             5: tr_dht::tr_dht_impl::new_raw
+                 at crates/libtransmission/src/tr_dht.rs:577:9: 577:40
+             6: <(dyn tr_dht::tr_dht + 'static)>::create
+                 at crates/libtransmission/src/tr_dht.rs:1591:52: 1591:119
+             7: tests::dht_test::dht_test__bug96_make
+                 at crates/libtransmission/src/tests/dht_test.rs:1677:15: 1677:145
+             8: tests::dht_test::DhtTest_BUG96_callbackInsideSearch
+                 at crates/libtransmission/src/tests/dht_test.rs:1698:37: 1698:59
+             9: tests::dht_test::DhtTest_BUG96_callbackInsideSearch::{closure#0}
+                 at crates/libtransmission/src/tests/dht_test.rs:1697:40: 1697:40
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+error: aborting due to 1 previous error; 1 warning emitted
+
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/usr/local/rustup/toolchains/nightly-2026-11-10-aarch64-unknown-linux-gnu/bin/cargo-miri runner /w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build/libtransmission/b23d12e4a4218e5e/out/libtransmission-b23d12e4a4218e5e --exact 'tests::dht_test::DhtTest_BUG96_callbackInsideSearch'` (exit status: 1)
+note: test exited abnormally; to see the full output pass --no-capture to the harness.

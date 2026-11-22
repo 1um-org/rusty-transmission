@@ -518,7 +518,7 @@ pub enum tr_dht_impl__SwarmStatus {
 //|         , periodic_timer_{ mediator_.timer_maker().create([this]() { on_periodic_timer(); }) }
 //|     {
 impl tr_dht_impl {
-    // [deviation: tr_dht.025] BUG-43a (DHT-UDP-B2): returns the leaked root pointer; the handle (tr_dht_handle), the timer closures and the dht callback userdata all hold this one pointer; the Box is rebuilt only in the handle's Drop
+    // [deviation: tr_dht.025] BUG-43a (DHT-UDP-B2): returns the leaked root pointer; the handle (tr_dht_handle) and the timer closures hold this one pointer (BUG-96: the libdht callback closure is `self`, as upstream's `this`, not this pointer); the Box is rebuilt only in the handle's Drop
     pub fn new_raw(mediator: Box<dyn tr_dht__Mediator__virtual>, peer_port: tr_port, udp4_socket: tr_socket_t, udp6_socket: tr_socket_t) -> *mut Self {
     // SAFETY: this_ptr is released only by Box::from_raw at the end of this constructor, so it stays valid while the object is built
     let this_ptr: *mut tr_dht_impl = Box::into_raw(Box::new(tr_dht_impl {
@@ -1556,7 +1556,7 @@ impl Drop for tr_dht_handle {
 }
 impl tr_dht_handle {
     fn root(&mut self) -> &mut tr_dht_impl {
-        // SAFETY: root is live until this handle is dropped; the borrow lasts for one owner call, never across a timer or libdht callback (those use the raw root pointer).
+        // SAFETY: root is live until this handle is dropped; the borrow lasts for one owner call; libdht callbacks run during it (handle_message -> periodic) receive a pointer derived from this borrow (BUG-96), and timer closures use the raw root pointer and never run during it.
         unsafe { &mut *self.root }
     }
 }

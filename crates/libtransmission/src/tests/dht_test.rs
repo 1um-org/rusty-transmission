@@ -1539,7 +1539,7 @@ EXPECT_TRUE!(mock_dht_.borrow().n_periodic_calls_ > baseline + 2);
 // [no-equivalent: Rust-only regression tests for BUG-96] The mock API never calls libdht's callback, so these tests use their own API that does,
 // synchronously and with the closure it was given, as libdht does (dht.c: dht_periodic and dht_search call the callback before they return).
 // Only Miri Stacked Borrows distinguishes passing the Box root (self.self_) from passing `self` as the closure. The fixture (libevent) does not
-// run under Miri, so these are plain tests with fake timers that keep their callbacks: no libevent, and the announce timer is fired by the test.
+// run under Miri, so these are plain tests with fake timers that keep their callbacks and never fire them (the timers are inert): no libevent, and the announce runs inside create().
 struct DhtTest__Bug96Timer {
     callbacks_: std::rc::Rc<std::cell::RefCell<Vec<Box<dyn FnMut()>>>>,
     interval_: milliseconds,
@@ -1576,17 +1576,23 @@ struct DhtTest__Bug96Counts {
     periodic_callbacks_: std::cell::Cell<usize>,
     search_callbacks_: std::cell::Cell<usize>,
     add_pex_: std::cell::Cell<usize>,
+    // what the callback chain saw, asserted by the test body after the call returns (no panic inside the extern "C" chain)
+    add_pex_bad_len_: std::cell::Cell<usize>,
+    callback_none_: std::cell::Cell<usize>,
 }
 struct DhtTest__Bug96Api {
     counts_: std::rc::Rc<DhtTest__Bug96Counts>,
 }
 impl DhtTest__Bug96Api {
     // SAFETY: the caller passes the closure the dht object gave to periodic or search, which is what the callback expects
-    unsafe fn call_back(callback: dht_callback_t, closure: *mut c_void) {
+    unsafe fn call_back(counts: &DhtTest__Bug96Counts, callback: dht_callback_t, closure: *mut c_void) {
         let info_hash = [7u8; 20];
         let peer = [10u8, 1, 2, 3, 0x1a, 0xe1];
-        // SAFETY: closure is the pointer given to periodic or search; info_hash and peer are live for the call
-        callback.unwrap()(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len());
+        match callback {
+            // SAFETY: closure is the pointer given to periodic or search; info_hash and peer are live for the call
+            Some(cb) => cb(closure, DHT_EVENT_VALUES as i32, info_hash.as_ptr(), peer.as_ptr() as *const c_void, peer.len()),
+            None => counts.callback_none_.set(counts.callback_none_.get() + 1),
+        }
     }
 }
 impl tr_dht__API for DhtTest__Bug96Api {
@@ -1601,7 +1607,7 @@ impl tr_dht__API for DhtTest__Bug96Api {
     // SAFETY: the caller upholds the trait's `# Safety` contract; the callback gets the closure unchanged
     unsafe fn periodic(&mut self, _buf: *const c_void, _buflen: usize, _from: *const tr_dht_sys::sockaddr, _fromlen: i32, tosleep: *mut i64, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         self.counts_.periodic_callbacks_.set(self.counts_.periodic_callbacks_.get() + 1);
-        Self::call_back(callback, closure);
+        Self::call_back(&self.counts_, callback, closure);
         // SAFETY: tosleep is the live local the dht object passed
         *tosleep = 1;
         0
@@ -1612,7 +1618,7 @@ impl tr_dht__API for DhtTest__Bug96Api {
     // SAFETY: the caller upholds the trait's `# Safety` contract; the callback gets the closure unchanged
     unsafe fn search(&mut self, _id: *const u8, _port: i32, _af: i32, callback: dht_callback_t, closure: *mut c_void) -> i32 {
         self.counts_.search_callbacks_.set(self.counts_.search_callbacks_.get() + 1);
-        Self::call_back(callback, closure);
+        Self::call_back(&self.counts_, callback, closure);
         0
     }
     // SAFETY: the caller upholds the trait's `# Safety` contract; this API touches no library state
@@ -1657,12 +1663,14 @@ impl tr_dht__Mediator__virtual for DhtTest__Bug96Mediator {
         &mut *self.api_
     }
     fn add_pex(&mut self, _info_hash: &tr_sha1_digest_t, pex: &[tr_pex]) {
-        assert_eq!(1, pex.len());
+        if pex.len() != 1 {
+            self.counts_.add_pex_bad_len_.set(self.counts_.add_pex_bad_len_.get() + 1);
+        }
         self.counts_.add_pex_.set(self.counts_.add_pex_.get() + 1);
     }
 }
 fn dht_test__bug96_make() -> (Option<Box<dyn crate::tr_dht::tr_dht>>, std::rc::Rc<DhtTest__Bug96Counts>, std::rc::Rc<std::cell::RefCell<Vec<Box<dyn FnMut()>>>>) {
-    let counts = std::rc::Rc::new(DhtTest__Bug96Counts { periodic_callbacks_: std::cell::Cell::new(0), search_callbacks_: std::cell::Cell::new(0), add_pex_: std::cell::Cell::new(0) });
+    let counts = std::rc::Rc::new(DhtTest__Bug96Counts { periodic_callbacks_: std::cell::Cell::new(0), search_callbacks_: std::cell::Cell::new(0), add_pex_: std::cell::Cell::new(0), add_pex_bad_len_: std::cell::Cell::new(0), callback_none_: std::cell::Cell::new(0) });
     let callbacks = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let mediator = DhtTest__Bug96Mediator { base_: tr_dht__Mediator::new(), api_: Box::new(DhtTest__Bug96Api { counts_: counts.clone() }), counts_: counts.clone(), timer_maker_: DhtTest__Bug96TimerMaker { callbacks_: callbacks.clone() } };
     tr_timeUpdate(shim::time_now());
@@ -1680,6 +1688,8 @@ fn DhtTest_BUG96_callbackInsidePeriodic() {
     dht.as_mut().unwrap().handle_message(b"d1:ad2:id20:aaaaaaaaaaaaaaaaaaaaee\0", &from, fromlen);
     assert_eq!(periodic_before + 1, counts.periodic_callbacks_.get());
     assert_eq!(pex_before + 1, counts.add_pex_.get());
+    assert_eq!(0, counts.add_pex_bad_len_.get());
+    assert_eq!(0, counts.callback_none_.get());
 }
 // BUG-96 path (b): announce_torrent() runs the callback synchronously inside dht.search. Creating the object announces the torrent at once
 // (the fake API reports a healthy swarm), so the search and its callback run inside create().
@@ -1689,4 +1699,6 @@ fn DhtTest_BUG96_callbackInsideSearch() {
     assert!(dht.is_some());
     assert_eq!(2, counts.search_callbacks_.get()); // one torrent, IPv4 and IPv6
     assert_eq!(counts.search_callbacks_.get() + counts.periodic_callbacks_.get(), counts.add_pex_.get());
+    assert_eq!(0, counts.add_pex_bad_len_.get());
+    assert_eq!(0, counts.callback_none_.get());
 }
