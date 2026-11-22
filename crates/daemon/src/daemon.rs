@@ -934,7 +934,7 @@ impl DaemonRt {
         };
         let rt: *const DaemonRt = self;
         status.set_callback(Box::new(move || {
-            // SAFETY: rt is this DaemonRt in its stable Box (tr_main), which outlives the timer: `live.status` is dropped in start() before it returns. The closure runs only on main, the daemon loop thread, inside EventBase::dispatch (the timer's base is the daemon base); DaemonRt is used through shared references only (Cell/RefCell fields, main only).
+            // SAFETY: `live` is a local of start(&self) and outlives the timer; the timer is dropped before it returns, at `live.status = None;` (the explicit teardown block, which runs before `live` itself goes out of scope), so `self` is live whenever the closure can run. The closure runs only on main, the daemon loop thread, inside EventBase::dispatch (the timer's base is the daemon base); DaemonRt is used through shared references only (Cell/RefCell fields, main only).
             status_tick(unsafe { &*rt });
         }));
         // [deviation: daemon.209] RW-31f S4a: the 1:1 event_add failure ("Couldn't add event") has no path: arming the timer cannot fail (S5 rewords or withdraws the row)

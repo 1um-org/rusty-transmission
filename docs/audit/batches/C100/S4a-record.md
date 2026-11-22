@@ -12,7 +12,7 @@ Logs: ci-logs/C104-S4a-*.log with .rc, run on the code of commit c144b52e (sec. 
 | 1.3 `TimerEvent` (Q4 block daemon.rs:138-142) | daemon.rs 147-159 | kept for the unmodified in-crate tests, now `#[cfg(test)]`; Drop calls the safe `event_del`/`event_free`, block removed |
 | 1.3 `Live.status` | daemon.rs 174 | `Option<TimerEvent>` -> `Option<Box<dyn libtransmission::timer::Timer>>` (field order, so drop order, unchanged) |
 | 1.3 `periodic_update_cb` -> `status_tick` | daemon.rs 647-661 | body moved to safe `fn status_tick(rt: &DaemonRt)` (periodic_update, then "if requested then request()", daemon.259 anchor kept); `periodic_update_cb` stays as a `#[cfg(test)]` extern C shim calling `status_tick` (used by the unmodified test `rpc_stop_takes_effect_at_the_next_status_tick`) |
-| 2.8 status tick on a repeating `EvTimerMaker` | daemon.rs `run()` 927-942 | `EvTimerMaker::new(base).create()`, `set_callback(closure -> status_tick)`, `start_repeating(1000 ms)`; `event_new`/`event_add` blocks gone. `create()` returning None keeps the daemon.208 log + early return. Dispatch unchanged (`EventBase::dispatch`) |
+| 2.8 status tick on a repeating `EvTimerMaker` | daemon.rs `run()` 927-942 | `EvTimerMaker::new(base).create()`, `set_callback(closure -> status_tick)`, `start_repeating(1000 ms)`; `event_new`/`event_add` blocks gone. `create()` always returns Some (timer_ev.rs:468-470); the daemon.208 log + early return is kept but dead (D3). Dispatch unchanged (`EventBase::dispatch`) |
 | 2.8 G6 `FdWatch` visibility | timer_ev.rs 576-591 (S2 576-588) | `pub(crate) struct FdWatch` and `pub(crate) fn FdWatch::new` -> `pub`, fields private, doc comment with the design's text ("Dropping the watch removes the source; ... on the dropping thread.") |
 | 2.8 signal watch, AssertSend form (Q-D) | daemon_posix.rs 80-219 (S2 79-198) | `poll_fd_cb` extern C -> safe `fn on_poll_readable(&mut SigState)` (body unchanged but `&mut *arg`); `struct SendPtr(NonNull<SigState>)` + `unsafe impl Send` (SAFETY text in sec. 3) + `fn get(&self)` (a method call, so the closure captures the whole `SendPtr`, not its field, and the `Send` impl applies); `SigGuard { watch: Option<FdWatch>, state: NonNull<SigState> }`; `SigGuard::state` returns the epoll fd read from the Poll before `Box::leak` (no `as_ref`); `SigGuard::new` makes the closure (`&mut *ptr.get()`, calls `on_poll_readable`) and `FdWatch::new(base, poll_fd, cb)`; None -> `Err(errno)` through the guard's drop as before. Drop: `self.watch = None` first (remove_source; the closure drops after the bridge lock is released), then `Box::from_raw(state)` outside any bridge lock. The loopexit block stays (`unsafe fn`, G2; null tv) |
 | 2.8 / H5 `SigGuard::new` key check | daemon_posix.rs 196-200 | returns `Err(libc::EINVAL)` before anything is created when `!EventBase::is_this_threads(base)`; signature unchanged; callers (start(), daemon.rs tests at the old lines 1037, 1085, 1121, 1181) all pass their own thread's base |
@@ -74,7 +74,7 @@ review (S4a-handoff.md).
   a captured `usize` copy): one copy instead of two, same value, same thread.
 - D3 daemon.209 ("Couldn't add event"): arming the timer cannot fail, so the 1:1 log has no path. The anchor is kept as
   a comment at the `start_repeating` call so devcheck stays at 0 findings; S5 rewords or withdraws the row (DEVIATIONS.md
-  is not in the grant). daemon.208 (create failure) keeps its path.
+  is not in the grant). daemon.208 (create failure) is as dead as daemon.209: `EvTimerMaker::create` always returns `Some` (timer_ev.rs:468-470). S5 handles both DEVIATIONS rows.
 - D4 `TimerEvent` is `#[cfg(test)]` (production no longer uses it; the design says "kept for the in-crate tests").
 
 ## 5. For S5 (records)
@@ -97,3 +97,13 @@ withdrawn, daemon_posix.006 reworded (the signal Poll fd is a watch); stale "pol
 
 Not run here (COORD gate, D-626): G0, full ASan (`scripts/asan.sh test`), W22 / close-http 300 / race 500 / signal
 parity (design risk list).
+
+## 6. Review fixes (104-RV4, 104-RV5)
+| Finding | File:line | Change |
+|---|---|---|
+| RV4 MINOR: SendPtr SAFETY ignores a cross-thread `event_base_free` with a forged key | daemon_posix.rs:92-103 | Added clause: harmless, `SendPtr` has no Drop impl and base keys are never reused (`NEXT_KEY`, ev_loop.rs:61, only counts up) |
+| RV4 NIT: `Err(shim::errno())` can be `Err(0)` (`FdWatch::new` sets no errno) | daemon_posix.rs:~209 | errno 0 now returns `libc::EIO`. Departure: upstream's event_add failure path logs errno |
+| RV4 NIT: record D3 said daemon.208 keeps its path | S4a-record.md sec. 4 D3 (and sec. 2.8 row) | Corrected: `EvTimerMaker::create` always returns Some (timer_ev.rs:468-470), so 208 is as dead as 209; S5 handles both DEVIATIONS rows |
+| RV4 NIT: daemon.rs status-timer SAFETY cited a "stable Box (tr_main)" | daemon.rs:~937 | Now: `live` is a local of `start(&self)` and outlives the timer, which is dropped first at `live.status = None;` |
+
+104-RV5 (cross-thread drop review): ACCEPT, no findings.

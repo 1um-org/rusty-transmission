@@ -97,6 +97,9 @@ struct SendPtr(NonNull<SigState>);
 // `EventBase::dispatch` (the loop-thread contract). It is dropped in `remove_source`, called by `SigGuard::drop` on that
 // thread after the bridge lock is released, or with the base's sources in `event_base_free` from `EventBase::drop`,
 // also on that thread. No other thread holds the `FdWatch` or the base, so the pointer never reaches another thread.
+// (A forged key passed to the safe `pub fn event_base_free` from another thread would drop the closure there; this is
+// harmless, because `SendPtr` has no `Drop` impl, so dropping it touches nothing, and base keys are never reused:
+// `NEXT_KEY` in ev_loop.rs:61 only counts up, so a forged or stale key cannot name a live base.)
 unsafe impl Send for SendPtr {}
 impl SendPtr {
     /// A method (not a field read), so a closure that calls it captures the whole `SendPtr` and the `Send` impl applies.
@@ -206,7 +209,11 @@ impl SigGuard {
         });
         match FdWatch::new(base, poll_fd, cb) {
             Some(watch) => guard.watch = Some(watch),
-            None => return Err(shim::errno()), // a setup failure after the state exists goes through the same drop
+            None => {
+                // departure: `FdWatch::new` returns Option and sets no errno, so errno can be 0; report EIO then (upstream's event_add failure path logs errno)
+                let e = shim::errno();
+                return Err(if e == 0 { libc::EIO } else { e }); // a setup failure after the state exists goes through the same drop
+            }
         }
         Ok(guard)
     }
