@@ -17,3 +17,10 @@ With only `RpcSession::start` holding its ports, the whole `tests::rw31d_` filte
 Fix, helper only: `free_port()` now calls `held_port()` and, on Linux, stores the bound, never-listening SO_REUSEADDR probe (0.0.0.0) in a private `static HELD: Mutex<Vec<socket2::Socket>>` for the rest of the test process. No other process can get the port from bind(0) or an outgoing connect; w19's blocker (std `TcpListener::bind` sets SO_REUSEADDR on Unix) and the server's bind+listen still succeed, so w19 keeps its meaning (busy port, retry, listen when freed). A process-lifetime hold is acceptable: a test process takes a few dozen ports, the sockets never listen and die with the process. macOS is unchanged: the probe is dropped at once (BSD semantics refuse the server's bind, so no hold is attempted there).
 
 Evidence: ci-logs/B103-F10/ (summary.txt per label).
+
+## Evidence
+
+- a48, before: on 9cfddafc (no fix), port-steal stress 100 runs gave 90 failures "expected one response, got 0" with the getaddrinfo -9 warn; accept-and-close count 46+44 = failures; control 0/100 with the skip line (branch B103-rep 57176633, ci-logs/repeat-B103/h1/e3-stress-{a,b}, e3-control-{a,b}).
+- a48, after (RpcSession held probe): stress 0/100, skip line in all 100, accepted_closed 0 (ci-logs/B103-T1/hk35/ on B103-int). In the standard container a48's body never runs (no IPv6); the fix only turns the foreign-listener reply into a refused connect, so the test reaches its skip path.
+- w19, before (free_port not held): stress 19/20 failures (ci-logs/B103-F10/w19-before); after free_port holds: 0/20; whole tests::rw31d_ filter under stress 5/5 failing (all w19) before, 0/5 after, plus 1 clean run without stress.
+- Open: IPv6-container run of a48/w18 on the cell head (with and without stress) to show the holder does not block the server's "::" bind (to follow).
