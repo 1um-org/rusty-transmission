@@ -2420,11 +2420,7 @@ let global_address = unsafe { (*session).global_address(socket_address.address()
 let new_info = std::rc::Rc::new(RefCell::new(tr_peer_info::new(socket_address.clone(), flags, from, global_address.unwrap_or(tr_address::new()), advertised_port)));
 peer_info = Some(self.connectable_pool.entry(socket_address.clone()).or_insert(new_info).clone());
 //|             ++stats.known_peer_from_count[from];
-{
-let i = from.0 as usize;
-let n = self.stats.borrow().known_peer_from_count[i];
-self.stats.borrow_mut().known_peer_from_count[i] = n.saturating_add(1);
-}
+self.known_peer_from_count_update(from.0 as usize, |n| n.saturating_add(1));
 //|         }
 }
 //|
@@ -3243,11 +3239,7 @@ break 'exit;
 //|             --stats.known_peer_from_count[info_that->from_first()];
 // the two infos are distinct pool entries (different listen ports), so the two borrows cannot collide
 info_this.borrow_mut().merge(&mut info_that.borrow_mut());
-{
-let i = info_that.borrow().from_first().0 as usize;
-let n = self.stats.borrow().known_peer_from_count[i];
-self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(1);
-}
+self.known_peer_from_count_update(info_that.borrow().from_first().0 as usize, |n| n.wrapping_sub(1));
 //|         }
 }
 //|
@@ -3260,18 +3252,9 @@ self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(1);
 //|         // insert or replace the peer info ptr at the target location
 //|         ++stats.known_peer_from_count[info_this->from_first()];
 //|         connectable_pool.insert_or_assign(info_this->listen_socket_address(), std::move(info_this));
-let erased: u16 = self.connectable_pool.remove(info_this.borrow().listen_socket_address()).is_some() as u16;
-{
-let i = info_this.borrow().from_first().0 as usize;
-let n = self.stats.borrow().known_peer_from_count[i];
-self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(erased);
-}
+self.erase_pool_entry(&info_this);
 info_this.borrow_mut().set_listen_port(event.port);
-{
-let i = info_this.borrow().from_first().0 as usize;
-let n = self.stats.borrow().known_peer_from_count[i];
-self.stats.borrow_mut().known_peer_from_count[i] = n.saturating_add(1);
-}
+self.known_peer_from_count_update(info_this.borrow().from_first().0 as usize, |n| n.saturating_add(1));
 let new_key = info_this.borrow().listen_socket_address().clone();
 self.connectable_pool.insert(new_key, info_this);
 //|
@@ -3337,12 +3320,7 @@ return false;
 //|         stats.known_peer_from_count[info_this->from_first()] -= connectable_pool.erase(info_this->listen_socket_address());
 info_that.borrow_mut().merge(&mut info_this.borrow_mut());
 msgs.base_peer_msgs_mut().disconnect_soon();
-let erased: u16 = self.connectable_pool.remove(info_this.borrow().listen_socket_address()).is_some() as u16;
-{
-let i = info_this.borrow().from_first().0 as usize;
-let n = self.stats.borrow().known_peer_from_count[i];
-self.stats.borrow_mut().known_peer_from_count[i] = n.wrapping_sub(erased);
-}
+self.erase_pool_entry(&info_this);
 //|
 //|         return true;
 return true;
@@ -3385,6 +3363,18 @@ pub struct tr_swarm {
     // RW-14: the nine peer observables are gone; the swarm calls `wishlist_notify` where it emitted them
     // RW-15f item 6: copy of the swarm's Box::into_raw root (written once in `new`), handed to its webseeds as their sink
     self_root: std::ptr::NonNull<tr_swarm>,
+}
+impl tr_swarm {
+    // RS-02: one borrow for the `stats.known_peer_from_count[from]` read-modify-write.
+    fn known_peer_from_count_update(&self, from: usize, f: impl FnOnce(u16) -> u16) {
+        let mut stats = self.stats.borrow_mut();
+        stats.known_peer_from_count[from] = f(stats.known_peer_from_count[from]);
+    }
+    // RS-02: `stats.known_peer_from_count[info->from_first()] -= connectable_pool.erase(info->listen_socket_address())`.
+    fn erase_pool_entry(&mut self, info: &PeerInfoPtr) {
+        let erased: u16 = self.connectable_pool.remove(info.borrow().listen_socket_address()).is_some() as u16;
+        self.known_peer_from_count_update(info.borrow().from_first().0 as usize, |n| n.wrapping_sub(erased));
+    }
 }
 //|
 //| bool tr_swarm::WishlistMediator::client_has_block(tr_block_index_t block) const
