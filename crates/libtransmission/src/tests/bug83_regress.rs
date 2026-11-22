@@ -51,11 +51,8 @@ TEST_F!(
             let dropped = dropped.clone();
             let dropped_during_call = dropped_during_call.clone();
             let ran = ran.clone();
-            slot.clone()
-                .borrow_mut()
-                .as_mut()
-                .unwrap()
-                .set_callback(Box::new(move || {
+            slot.clone().borrow_mut().as_mut().unwrap().set_callback(
+                crate::tests::bug95_regress::local_callback(move || {
                     let _keep = &guard;
                     // locals first: nothing is read from the closure's captures after the drop below
                     let dropped = dropped.clone();
@@ -65,7 +62,8 @@ TEST_F!(
                     drop(timer);
                     dropped_during_call.set(dropped.get());
                     ran.set(true);
-                }));
+                }),
+            );
         }
         slot.borrow_mut()
             .as_mut()
@@ -93,10 +91,13 @@ TEST_F!(
             dropped: dropped.clone(),
         };
         let calls2 = calls.clone();
-        timer.as_mut().unwrap().set_callback(Box::new(move || {
-            let _keep = &guard;
-            calls2.set(calls2.get() + 1);
-        }));
+        timer
+            .as_mut()
+            .unwrap()
+            .set_callback(crate::tests::bug95_regress::local_callback(move || {
+                let _keep = &guard;
+                calls2.set(calls2.get() + 1);
+            }));
         timer.as_mut().unwrap().set_repeating(true);
         timer.as_mut().unwrap().set_interval(milliseconds(10));
         timer.as_mut().unwrap().start();
@@ -127,24 +128,21 @@ TEST_F!(TimerTest, BUG83_callbackReplacedFromInsideItself, |this| {
         let old_dropped = old_dropped.clone();
         let during = old_dropped_during_call.clone();
         let second_calls = second_calls.clone();
-        timer
-            .borrow_mut()
-            .as_mut()
-            .unwrap()
-            .set_callback(Box::new(move || {
+        timer.borrow_mut().as_mut().unwrap().set_callback(
+            crate::tests::bug95_regress::local_callback(move || {
                 let _keep = &guard;
                 let during = during.clone();
                 let old_dropped = old_dropped.clone();
                 let second_calls = second_calls.clone();
                 let t = timer2.clone();
-                t.borrow_mut()
-                    .as_mut()
-                    .unwrap()
-                    .set_callback(Box::new(move || {
+                t.borrow_mut().as_mut().unwrap().set_callback(
+                    crate::tests::bug95_regress::local_callback(move || {
                         second_calls.set(second_calls.get() + 1);
-                    }));
+                    }),
+                );
                 during.set(old_dropped.get());
-            }));
+            }),
+        );
     }
     timer.borrow_mut().as_mut().unwrap().set_repeating(true);
     timer

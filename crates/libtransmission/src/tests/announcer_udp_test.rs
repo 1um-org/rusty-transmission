@@ -804,7 +804,7 @@ impl AnnouncerUdpTest {
         let mut timer_maker = EvTimerMaker::new(mediator.eventBase());
         let mut timer = timer_maker.create();
         let mut announcer = announcer.clone();
-        timer.as_mut().unwrap().set_callback(Box::new(move || {
+        timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(move || {
             announcer.upkeep();
         }));
         timer.as_mut().unwrap().start_repeating(milliseconds(200));

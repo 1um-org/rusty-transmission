@@ -96,6 +96,11 @@ fn del(slot: &Slot) {
 }
 fn new_timer(maker: &mut EvTimerMaker, cb: impl FnMut() + 'static) -> Box<dyn Timer> {
     let mut t = maker.create().expect("EvTimerMaker::create");
+    t.set_callback(crate::tests::bug95_regress::local_callback(cb));
+    t
+}
+fn new_timer_send(maker: &mut EvTimerMaker, cb: impl FnMut() + Send + 'static) -> Box<dyn Timer> {
+    let mut t = maker.create().expect("EvTimerMaker::create");
     t.set_callback(Box::new(cb));
     t
 }
@@ -439,7 +444,7 @@ fn test_del_wait_timer() {
     let deleter = std::thread::spawn(move || {
         let mut maker = EvTimerMaker::new(b as *mut event_base);
         let (in3, ok3) = (in2.clone(), ok2.clone());
-        let mut ev = new_timer(&mut maker, move || {
+        let mut ev = new_timer_send(&mut maker, move || {
             in3.store(true, Ordering::SeqCst);
             std::thread::sleep(Duration::from_millis(300));
             ok3.fetch_add(1, Ordering::SeqCst);

@@ -631,7 +631,7 @@ self.real_timer_.as_mut().unwrap().stop();
 //|         void set_callback(std::function<void()> callback) override
 //|         {
 impl DhtTest__MockTimer {
-    pub fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+    pub fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) {
 //|             real_timer_->set_callback(std::move(callback));
 self.real_timer_.as_mut().unwrap().set_callback(callback);
 //|         }
@@ -701,7 +701,7 @@ impl Timer for DhtTest__MockTimer {
     fn stop(&mut self) {
         DhtTest__MockTimer::stop(self)
     }
-    fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+    fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) {
         DhtTest__MockTimer::set_callback(self, callback)
     }
     fn set_repeating(&mut self, repeating: bool) {
@@ -1569,7 +1569,7 @@ struct DhtTest__Bug96Timer {
 }
 impl Timer for DhtTest__Bug96Timer {
     fn stop(&mut self) {}
-    fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+    fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) {
         self.callbacks_.borrow_mut().push(callback);
     }
     fn set_repeating(&mut self, repeating: bool) {

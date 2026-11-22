@@ -190,7 +190,7 @@ TEST_F!(TimerTest, singleShotCallsCallback, |this| {
         called__p.set(true);
     };
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     static auto constexpr Interval = 100ms;
     const Interval: milliseconds = milliseconds(100);
@@ -225,7 +225,7 @@ TEST_F!(TimerTest, repeatingCallsCallback, |this| {
         called__p.set(true);
     };
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     static auto constexpr Interval = 100ms;
     const Interval: milliseconds = milliseconds(100);
@@ -260,7 +260,7 @@ TEST_F!(TimerTest, singleShotHonorsInterval, |this| {
         called__p.set(true);
     };
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     // run a single-shot timer
 //|     auto const begin_time = currentTime();
@@ -307,7 +307,7 @@ TEST_F!(TimerTest, repeatingHonorsInterval, |this| {
 //|     };
     // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     // start a repeating timer
 //|     auto const begin_time = currentTime();
@@ -357,7 +357,7 @@ TEST_F!(TimerTest, DISABLED_restartWithDifferentInterval, |this| {
 //|     };
     // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     auto const test = [this, &n_calls, &timer](auto interval)
 //|     {
@@ -409,7 +409,7 @@ TEST_F!(TimerTest, DISABLED_restartWithSameInterval, |this| {
 //|     };
     // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
-    timer.borrow_mut().as_mut().unwrap().set_callback(Box::new(callback));
+    timer.borrow_mut().as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     auto const test = [this, &n_calls, &timer](auto interval)
 //|     {
@@ -466,7 +466,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_repeatingThenSingleShot, |this| {
 //|     };
     // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     // start a repeating timer and confirm that it's running
 //|     auto begin_time = currentTime();
@@ -537,7 +537,7 @@ TEST_F!(#[ignore] TimerTest, DISABLED_singleShotStop, |this| {
 //|     };
     // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     // start a single-shot timer
 //|     static auto constexpr Interval = 200ms;
@@ -584,7 +584,7 @@ TEST_F!(TimerTest, repeatingStop, |this| {
 //|     };
     // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     // start a repeating timer
 //|     static auto constexpr Interval = 200ms;
@@ -634,7 +634,7 @@ TEST_F!(TimerTest, destroyedTimersStop, |this| {
 //|     };
     // [folded: TimerTest::counting_callback]
 //|     timer->set_callback(callback);
-    timer.as_mut().unwrap().set_callback(Box::new(callback));
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(callback));
 //|
 //|     // start a repeating timer
 //|     static auto constexpr Interval = 200ms;
@@ -694,7 +694,7 @@ TEST_F!(TimerTest, BUG16a_restartFromCallback, |this| {
     let timer__w = std::rc::Rc::downgrade(&timer);
     let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let n_calls__p = n_calls.clone();
-    timer.borrow_mut().set_callback(Box::new(move || {
+    timer.borrow_mut().set_callback(crate::tests::bug95_regress::local_callback(move || {
         n_calls__p.set(n_calls__p.get() + 1);
         if n_calls__p.get() < 3 {
             timer__w.upgrade().unwrap().borrow_mut().start_single_shot(milliseconds(10));
@@ -711,7 +711,7 @@ TEST_F!(TimerTest, BUG43a_fireAfterOwnerMutCall, |this| {
     let mut timer = timer_maker.create();
     let n_calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
     let n_calls__p = n_calls.clone();
-    timer.as_mut().unwrap().set_callback(Box::new(move || {
+    timer.as_mut().unwrap().set_callback(crate::tests::bug95_regress::local_callback(move || {
         n_calls__p.set(n_calls__p.get() + 1);
     }));
     // single shot after owner reconfiguration
@@ -737,7 +737,7 @@ type Rw31Log = std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>;
 fn rw31_timer(maker: &mut EvTimerMaker, log: &Rw31Log, name: &'static str) -> Box<dyn Timer> {
     let mut t = maker.create().unwrap();
     let log = log.clone();
-    t.set_callback(Box::new(move || log.borrow_mut().push(name)));
+    t.set_callback(crate::tests::bug95_regress::local_callback(move || log.borrow_mut().push(name)));
     t
 }
 
@@ -840,7 +840,7 @@ TEST_F!(TimerTest, RW31_timerSetFromInsideCallback, |this| {
     let k = i64::from(test_deadline_scale());
     {
         let (b, log, calls, aw) = (b.clone(), log.clone(), calls.clone(), std::rc::Rc::downgrade(&a));
-        a.borrow_mut().set_callback(Box::new(move || {
+        a.borrow_mut().set_callback(crate::tests::bug95_regress::local_callback(move || {
             calls.set(calls.get() + 1);
             log.borrow_mut().push("a");
             if calls.get() == 1 {
@@ -875,7 +875,7 @@ TEST_F!(TimerTest, RW31_timerArmedInCallbackUsesCurrentTime, |this| {
     let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
     {
         let (b, log, calls, aw) = (b.clone(), log.clone(), calls.clone(), std::rc::Rc::downgrade(&a));
-        a.borrow_mut().set_callback(Box::new(move || {
+        a.borrow_mut().set_callback(crate::tests::bug95_regress::local_callback(move || {
             calls.set(calls.get() + 1);
             log.borrow_mut().push("a");
             if calls.get() == 1 {
@@ -1010,7 +1010,7 @@ TEST_F!(TimerTest, RW31_stopAndRestartFromInsideOwnCallback, |this| {
     let calls = std::rc::Rc::new(std::cell::Cell::new(0usize));
     {
         let (tw, calls) = (std::rc::Rc::downgrade(&t), calls.clone());
-        t.borrow_mut().set_callback(Box::new(move || {
+        t.borrow_mut().set_callback(crate::tests::bug95_regress::local_callback(move || {
             calls.set(calls.get() + 1);
             if calls.get() < 3 {
                 let t = tw.upgrade().unwrap();

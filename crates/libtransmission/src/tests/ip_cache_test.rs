@@ -121,7 +121,7 @@ impl Timer for IPCacheTest__MockTimer {
     fn stop(&mut self) {
         IPCacheTest__MockTimer::stop(self)
     }
-    fn set_callback(&mut self, callback: Box<dyn FnMut()>) {
+    fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) {
         IPCacheTest__MockTimer::set_callback(self, callback)
     }
     fn set_repeating(&mut self, is_repeating: bool) {

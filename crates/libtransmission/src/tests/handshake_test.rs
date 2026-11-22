@@ -1289,7 +1289,7 @@ struct Rw12ManualTimer {
 }
 impl Timer for Rw12ManualTimer {
     fn stop(&mut self) {}
-    fn set_callback(&mut self, callback: Box<dyn FnMut()>) { *self.slot.lock().unwrap() = Some(callback); }
+    fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) { *self.slot.lock().unwrap() = Some(callback); }
     fn set_repeating(&mut self, _repeating: bool) {}
     fn set_interval(&mut self, _msec: milliseconds) {}
     fn start(&mut self) {}
