@@ -119,7 +119,11 @@ TEST_F!(
             let s = sp as *mut tr_session;
             // SAFETY: s is the live session of the test, used on its own thread (the contract of each call below).
             unsafe {
-                tr_sessionSetAltSpeed_KBps(&mut *s, TR_UP, 77);
+                {
+                    // the session lock first, so no `&mut` over the whole session exists unlocked while clamp runs
+                    let _l = tr_session::unique_lock(s);
+                    tr_sessionSetAltSpeed_KBps(&mut *s, TR_UP, 77);
+                }
                 for i in 0..50 {
                     tr_sessionUseAltSpeed(s, i % 2 == 0);
                     tr_session::on_save_timer(s);
