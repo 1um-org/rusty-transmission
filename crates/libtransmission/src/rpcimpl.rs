@@ -323,13 +323,13 @@ macro_rules! sess_set {
 // expression; it is never held across `rpcNotify`, which may re-enter the session through the raw pointer.
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 fn session_ref<'a>(session: *mut tr_session) -> &'a tr_session {
-    // SAFETY: session is the live session of the RPC call (session thread); the caller keeps no `&mut tr_session` alive meanwhile.
+    // SAFETY: session is the live session of the RPC call; the caller keeps no `&mut tr_session` alive meanwhile. Shared reference only: callers are on the session thread (rpc_server.rs) or, in tests, the test thread (rpc_test.rs:46), where the session thread's unlocked reads run concurrently; that reader is OPEN under RW-19d / BUG-103.
     unsafe { &*session }
 }
 // As `session_ref`, for the handlers' accessors that take `&mut self` (no re-entrant call runs while the reference lives).
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 fn session_mut<'a>(session: *mut tr_session) -> &'a mut tr_session {
-    // SAFETY: session is the live session of the RPC call; no other reference to it is live for the expression and `rpcNotify` is never called meanwhile. Every caller runs inside `tr_rpc_request_exec`, which holds the session lock (`unique_lock`) for the whole call, and the web mediator's `clamp` (the curl thread's session read) takes the same lock first, so this `&mut` cannot overlap that read. Only the lock is claimed here: callers are not all on the session thread (tests call `tr_rpc_request_exec__2` from the test thread), and the session thread's own unlocked work is a separate concurrent reader, as upstream.
+    // SAFETY: session is the live session of the RPC call; no other reference held by this code is live for the expression and `rpcNotify` is never called meanwhile. Every caller runs inside `tr_rpc_request_exec`, which holds the session lock (`unique_lock`) for the whole call, and the web mediator's `clamp` (the curl thread's session read) takes the same lock first, so this `&mut` cannot overlap that read. Only the lock is claimed here: callers are not all on the session thread (tests call `tr_rpc_request_exec__2` from the test thread), and the session thread's own unlocked work is a separate concurrent reader, as upstream; for those test-thread callers that reader is OPEN (RW-19d / BUG-103: unlocked session-thread reads), so only the lock is guaranteed here.
     unsafe { &mut *session }
 }
 use crate::torrent::{torrent_from_ptr as torrent_ref, torrent_from_ptr_mut as torrent_mut};
