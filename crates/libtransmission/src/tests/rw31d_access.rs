@@ -77,7 +77,7 @@ fn g4_start(configure: impl FnOnce(&mut tr_variant__Map), web: bool) -> G4 {
     let sb = Sandbox::new();
     let dir = std::str::from_utf8(sb.path()).unwrap().to_string();
     std::fs::write(format!("{dir}/index.html"), G4_INDEX).unwrap();
-    // the web dir is read once, in tr_rpc_server::new, so the variable is held only around the start
+    // the web dir is read once, in tr_rpc_server::new_unstarted, so the variable is held only around the start
     let _env = EnvGuard::set("CLUTCH_HOME", std::ffi::OsStr::from_bytes(sb.path()));
     let s = RpcSession::start(configure);
     G4 { s, _web: Some(sb) }

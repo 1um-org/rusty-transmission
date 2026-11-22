@@ -76,7 +76,7 @@ fn g5_fixture_files() -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-/// Starts a session with the fixture web directory (`CLUTCH_HOME` is read once, in tr_rpc_server::new).
+/// Starts a session with the fixture web directory (`CLUTCH_HOME` is read once, in tr_rpc_server::new_unstarted).
 fn g5_start_web(configure: impl FnOnce(&mut tr_variant__Map)) -> G5Web {
     let web = Sandbox::new();
     let dir = String::from_utf8(web.path().clone()).unwrap();
