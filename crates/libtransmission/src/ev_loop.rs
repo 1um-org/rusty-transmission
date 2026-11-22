@@ -575,7 +575,9 @@ impl LoopCore {
     ///
     /// # Safety
     /// The loop-thread contract: every callback registered on this base may be run on the calling thread (what it
-    /// captures may be used there), and no other thread runs the base at the same time.
+    /// captures may be used there), and no other thread runs the base at the same time. Timers of this base may be
+    /// created, started, stopped and reconfigured from any thread meanwhile: EvTimer's own state is atomic or behind a
+    /// mutex (BUG-98), so no timer rule is part of this contract.
     // SAFETY: unsafe fn (K8, D-685): the obligation of the loop machinery is stated once, here at its entry; the private
     // steps `run_active`, `dispatch_ready_events`, `fire` and `call` are reached only from this fn. The three entries
     // (`EvLoop::run`, evcompat `event_base_loop` / `event_base_dispatch`) pass their callers' contract on.
@@ -1077,7 +1079,7 @@ impl LoopCore {
     /// EvTimer `start`: creates timer entry `id` (no fd part, `what = PERSIST`, review M1) with `make()` when absent,
     /// then arms it `delay` from now, then every `repeat` (None: once); replaces an earlier arming of the same id.
     /// Invariant W producer step. A no-op on a freed core (the caller, `EvTimer::start`, cannot see that: it sets
-    /// `is_running_` anyway, see the timer_ev.rs note and S2-record sec. 7). `make` is called only when the entry is
+    /// `is_running_` anyway (stored before the arm, BUG-98), see the timer_ev.rs note and S2-record sec. 7). `make` is called only when the entry is
     /// absent and is dropped under `state` when the entry exists (X4): it must own nothing whose drop takes a lock.
     pub(crate) fn arm_timer(&self, id: u64, delay: Duration, repeat: Option<Duration>, make: impl FnOnce() -> Box<dyn FnMut(i32, i16) + Send>) {
         let wake = {
@@ -1280,7 +1282,9 @@ impl EvLoop {
     ///
     /// # Safety
     /// The loop-thread contract: every callback registered on this base may be run on the calling thread (what it
-    /// captures may be used there), and no other thread runs the base at the same time. (The second half is also
+    /// captures may be used there), and no other thread runs the base at the same time. Timers of this base may be
+    /// created, started, stopped and reconfigured from any thread meanwhile: EvTimer's own state is atomic or behind a
+    /// mutex (BUG-98), so no timer rule is part of this contract. (The second half is also
     /// checked at run time: a concurrent run returns -1.)
     // SAFETY: unsafe fn (D-10603, K8): the callbacks registered on this base run on the calling thread; only the caller
     // can vouch that this is allowed (the loop-thread contract in # Safety), so the obligation stays with it and is
@@ -1474,7 +1478,9 @@ pub mod evcompat {
     ///
     /// # Safety
     /// The loop-thread contract: every callback registered on this base may be run on the calling thread (what it
-    /// captures may be used there), and no other thread runs the base at the same time.
+    /// captures may be used there), and no other thread runs the base at the same time. Timers of this base may be
+    /// created, started, stopped and reconfigured from any thread meanwhile: EvTimer's own state is atomic or behind a
+    /// mutex (BUG-98), so no timer rule is part of this contract.
     // SAFETY: unsafe fn (D-10603): it enters the loop with a raw base key; which thread may run the callbacks registered on
     // the base only the caller can vouch for (the loop-thread contract in # Safety), so the obligation stays with it.
     pub unsafe fn event_base_loop(base: *mut event_base, flags: c_int) -> c_int {

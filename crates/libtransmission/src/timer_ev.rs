@@ -4,6 +4,7 @@ use crate::shim::time::*;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::ffi::{c_char, c_short, c_void};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicPtr, Ordering::SeqCst};
 //@ upstream: libtransmission/timer-ev.h
 //| // This file Copyright © Mnemosyne LLC.
 //| // It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
@@ -128,11 +129,11 @@ impl EvTimer {
         let id = bridge.as_ref().map_or(0, |b| b.next_id());
         let this_ptr: *mut Self = Box::into_raw(Box::new(Self {
             self_: std::ptr::null_mut(),
-            interval_: milliseconds(100),
-            is_repeating_: false,
-            is_running_: false,
-            callback_: None,
-            running_alive_: std::ptr::null(),
+            interval_: AtomicI64::new(milliseconds(100).count()),
+            is_repeating_: AtomicBool::new(false),
+            is_running_: AtomicBool::new(false),
+            callback_: Mutex::new(None),
+            running_alive_: AtomicPtr::new(std::ptr::null_mut()),
             base_: base,
             bridge_: bridge,
             id_: id,
@@ -159,10 +160,10 @@ impl EvTimer {
 //|     void stop() override
 //|     {
 impl EvTimer {
-    pub fn stop(&mut self) {
+    pub fn stop(&self) {
 //|         if (!is_running_)
 //|         {
-        if !self.is_running_ {
+        if !self.is_running_.load(SeqCst) {
 //|             return;
             return;
 //|         }
@@ -175,17 +176,17 @@ impl EvTimer {
         }
 //|
 //|         is_running_ = false;
-        self.is_running_ = false;
+        self.is_running_.store(false, SeqCst);
 //|     }
     } }
 //|
 //|     void start() override
 //|     {
 impl EvTimer {
-    pub fn start(&mut self) {
+    pub fn start(&self) {
 //|         if (is_running_)
 //|         {
-        if self.is_running_ {
+        if self.is_running_.load(SeqCst) {
 //|             return;
             return;
 //|         }
@@ -194,30 +195,32 @@ impl EvTimer {
 //|         using namespace std::chrono;
 // [no-equivalent: using-directive]
 //|         auto const secs = duration_cast<seconds>(interval_);
-        let secs = duration_cast::<seconds>(self.interval_);
+        let secs = duration_cast::<seconds>(self.interval());
 //|         auto tv = timeval{};
 // [deviation: timer_ev.003] BUG-43a: zero-initialised through a struct literal (no unsafe zeroed)
         let mut tv = libc::timeval { tv_sec: 0, tv_usec: 0 };
 //|         tv.tv_sec = secs.count();
         tv.tv_sec = secs.count() as libc::time_t;
 //|         tv.tv_usec = static_cast<decltype(tv.tv_usec)>(duration_cast<microseconds>(interval_ - secs).count());
-        tv.tv_usec = duration_cast::<microseconds>(self.interval_ - milliseconds::from(secs)).count() as libc::suseconds_t;
+        tv.tv_usec = duration_cast::<microseconds>(self.interval() - milliseconds::from(secs)).count() as libc::suseconds_t;
 //|         evtimer_add(evtimer_.get(), &tv);
         // [deviation: timer_ev.001] BUG-16a (DHT-UDP-B10): a timer without a base is never started, and is_running_ is set only when it is armed
         let Some(bridge) = &self.bridge_ else {
             tr_logAddError!(bformat!("EvTimer: the timer has no event base; not started"));
             return;
         };
-        let repeat = if self.is_repeating_ { Some(std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64)) } else { None };
+        // [deviation: timer_ev.011] BUG-98: is_running_ is stored before the arm (upstream: after evtimer_add, below), so a fire on the loop thread between the arm and the store cannot leave a fired single shot marked running, with every later start a no-op. A start that overlaps a single-shot turn the loop has already taken is still a no-op, as upstream.
+        self.is_running_.store(true, SeqCst);
+        let repeat = if self.is_repeating_.load(SeqCst) { Some(std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval()).count().max(0) as u64)) } else { None };
         // [deviation: timer.002] BUG-95: arm reads the id and the root pointer from the timer itself
-        bridge.arm(self, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval_).count().max(0) as u64), repeat);
+        bridge.arm(self, std::time::Duration::from_micros(duration_cast::<microseconds>(self.interval()).count().max(0) as u64), repeat);
         // BUG-98 R98c test hook: holds this start between the arm and the is_running_ store when a test asked for it (this timer's id only)
         #[cfg(test)]
         bridge.start_test_hook(self.id_);
 //|
 //|         is_running_ = true;
-        // X3 (cross-thread-drop-S2): on a base freed after `new_raw` the arm above is refused (no entry, no closure) and this still sets is_running_, so isRunning() then reports a timer that never fires; no production path starts a timer after its base is freed (the session base is freed last), and the dead-core case is stated in the timer_ev deviation row (S2-record sec. 7)
-        self.is_running_ = true;
+        // [deviation: timer_ev.011] stored above, before the arm
+        // X3 (cross-thread-drop-S2): on a base freed after `new_raw` the arm above is refused (no entry, no closure) and the store above has still set is_running_, so isRunning() then reports a timer that never fires; no production path starts a timer after its base is freed (the session base is freed last), and the dead-core case is stated in the timer_ev deviation row (S2-record sec. 7)
 //|     }
     } }
 //|
@@ -225,9 +228,11 @@ impl EvTimer {
 //|     {
 impl EvTimer {
     // [deviation: timer.002] BUG-95: `Send` bound on the callback
-    pub fn set_callback(&mut self, callback: Box<dyn FnMut() + Send>) {
+    pub fn set_callback(&self, callback: Box<dyn FnMut() + Send>) {
 //|         callback_ = std::move(callback);
-        self.callback_ = Some(callback);
+        // [deviation: timer_ev.010] BUG-98: callback_ is behind a leaf Mutex; the old closure is dropped after the guard is released (its drop may drop timers or take the session lock)
+        let old = cb_lock(&self.callback_).replace(callback);
+        drop(old);
 //|     }
     } }
 //|
@@ -236,27 +241,27 @@ impl EvTimer {
 impl EvTimer {
     pub fn interval(&self) -> milliseconds {
 //|         return interval_;
-        return self.interval_;
+        return milliseconds(self.interval_.load(SeqCst));
 //|     }
     } }
 //|
 //|     void set_interval(std::chrono::milliseconds interval) override
 //|     {
 impl EvTimer {
-    pub fn set_interval(&mut self, interval: milliseconds) {
+    pub fn set_interval(&self, interval: milliseconds) {
 //|         TR_ASSERT_MSG(interval.count() > 0 || !is_repeating(), "repeating timers must have a positive interval");
         TR_ASSERT_MSG!(interval.count() > 0 || !self.is_repeating(), b"repeating timers must have a positive interval");
 //|
 //|         if (interval_ == interval)
 //|         {
-        if self.interval_ == interval {
+        if self.interval() == interval {
 //|             return;
             return;
 //|         }
         }
 //|
 //|         interval_ = interval;
-        self.interval_ = interval;
+        self.interval_.store(interval.count(), SeqCst);
 //|         applyChanges();
         self.applyChanges();
 //|     }
@@ -267,24 +272,24 @@ impl EvTimer {
 impl EvTimer {
     pub fn is_repeating(&self) -> bool {
 //|         return is_repeating_;
-        return self.is_repeating_;
+        return self.is_repeating_.load(SeqCst);
 //|     }
     } }
 //|
 //|     void set_repeating(bool repeating) override
 //|     {
 impl EvTimer {
-    pub fn set_repeating(&mut self, repeating: bool) {
+    pub fn set_repeating(&self, repeating: bool) {
 //|         if (is_repeating_ == repeating)
 //|         {
-        if self.is_repeating_ == repeating {
+        if self.is_repeating_.load(SeqCst) == repeating {
 //|             return;
             return;
 //|         }
         }
 //|
 //|         is_repeating_ = repeating;
-        self.is_repeating_ = repeating;
+        self.is_repeating_.store(repeating, SeqCst);
 //|         applyChanges();
         self.applyChanges();
 //|     }
@@ -301,7 +306,7 @@ impl EvTimer {
 //|     void applyChanges()
 //|     {
 impl EvTimer {
-    fn applyChanges(&mut self) {
+    fn applyChanges(&self) {
 //|         auto const old_events = event_get_events(evtimer_.get());
 //|         auto const new_events = events(is_repeating());
 //|         auto const was_running = isRunning();
@@ -340,39 +345,47 @@ impl EvTimer {
 //|     void handleTimer()
 //|     {
 impl EvTimer {
-    // SAFETY: `this` is the live timer whose event fired; it stays valid for the call except that the callback itself may drop it (BUG-83: Drop clears `alive`, and then `this` is not touched after the call).
+    // SAFETY: `this` is the live timer whose event fired; it stays valid for the call except that the callback itself may drop it (BUG-83: Drop clears `alive`, and then `this` is not touched after the call). The loop thread forms no reference to the whole timer, only to single fields, and holds none across the callback; the fields it shares with the owner thread are atomics or behind callback_'s mutex (BUG-98).
+    // [upstream-bug: UB-timer_ev-001]
     unsafe fn handleTimer(this: *mut Self) {
 //|         is_running_ = is_repeating_;
-        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access; both derefs are of the same live timer.
-        unsafe { (*this).is_running_ = (*this).is_repeating_ };
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access; the fields are atomics, so a concurrent owner-thread access is not a data race.
+        unsafe { (*this).is_running_.store((*this).is_repeating_.load(SeqCst), SeqCst) };
         // re-entrant fire while this timer's callback runs: skipped (BUG-83)
         // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access.
-        if !unsafe { (*this).running_alive_ }.is_null() {
+        if !unsafe { (*this).running_alive_.load(SeqCst) }.is_null() {
             return;
         }
 //|
 //|         TR_ASSERT(callback_);
-        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access.
-        TR_ASSERT!(unsafe { (*this).callback_.is_some() });
+        // [deviation: timer_ev.010] BUG-98: the callback is taken in one locked step and the assert runs after the guard is released, so an assert panic never poisons the mutex
+        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access; the guard is a temporary of this statement and no other lock is taken while it is held.
+        let taken = unsafe { cb_lock(&(*this).callback_).take() };
+        TR_ASSERT!(taken.is_some());
 //|         callback_();
-        // [deviation: timer_ev.006] BUG-83 (Rust-only): the callback is taken out of the timer for the call and put back (or freed) after it returns, so a callback that drops its own timer (the handshake timeout) is not freed while it runs
-        // SAFETY: `this` is the live timer of handleTimer's contract and the callback has not run yet, so it is valid for this access; the callback has not been called yet, so the timer cannot have been dropped.
-        let Some(mut callback) = (unsafe { (*this).callback_.take() }) else {
+        // [deviation: timer_ev.006] BUG-83 (Rust-only): the callback is taken out of the timer for the call and put back (or freed) after it returns, so a callback that drops its own timer (the handshake timeout) is not freed while it runs. BUG-98: the take and the put-back are each one locked step; no lock is held across the callback
+        let Some(mut callback) = taken else {
             return;
         };
         let alive = std::cell::Cell::new(true);
         // SAFETY: `this` is still live (the callback has not run yet); `alive` outlives the call and is cleared through this pointer only by Drop while the callback runs.
-        unsafe { (*this).running_alive_ = &alive };
+        unsafe { (*this).running_alive_.store((&alive as *const std::cell::Cell<bool>).cast_mut(), SeqCst) };
         callback();
         if alive.get() {
             // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live.
-            unsafe { (*this).running_alive_ = std::ptr::null() };
-            // a callback that set a new callback keeps the new one; the old one is freed here
-            // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live.
-            if unsafe { (*this).callback_.is_none() } {
-                // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live.
-                unsafe { (*this).callback_ = Some(callback) };
-            }
+            unsafe { (*this).running_alive_.store(std::ptr::null_mut(), SeqCst) };
+            // a callback that set a new callback keeps the new one; the old one is freed here, after the guard is released
+            // SAFETY: `alive` is still true, so the callback did not drop the timer and `this` is still live; the guard is a block-local and no other lock is taken while it is held.
+            let leftover = unsafe {
+                let mut slot = cb_lock(&(*this).callback_);
+                if slot.is_none() {
+                    *slot = Some(callback);
+                    None
+                } else {
+                    Some(callback)
+                }
+            };
+            drop(leftover);
         }
         // otherwise the timer was dropped by its own callback: `this` is gone and only the callback Box is left to free, here
 //|     }
@@ -383,7 +396,7 @@ impl EvTimer {
 impl EvTimer {
     pub(crate) fn isRunning(&self) -> bool {
 //|         return is_running_;
-        return self.is_running_;
+        return self.is_running_.load(SeqCst);
 //|     }
     } }
 //|
@@ -404,16 +417,21 @@ impl EvTimer {
 #[repr(C)]
 pub struct EvTimer {
     self_: *mut EvTimer,
-    interval_: milliseconds,
-    is_repeating_: bool,
-    is_running_: bool,
-    callback_: Option<Box<dyn FnMut() + Send>>,
+    // [deviation: timer_ev.010] BUG-98: shared with the loop thread, so atomics (SeqCst) and a leaf Mutex for the callback; all inherent methods take `&self`. The orders that matter come from the loop's `state` lock (arm and disarm), not from these atomics: handleTimer's `is_repeating_` load gets its value from the arm's lock, not from the atomic. The atomics remove the field data race; they do not make owner operations from two threads at once linearizable (a stop between start's store and its arm returns with the timer armed and is_running_ false; base has the mirror case).
+    interval_: AtomicI64,
+    is_repeating_: AtomicBool,
+    is_running_: AtomicBool,
+    callback_: Mutex<Option<Box<dyn FnMut() + Send>>>,
     // BUG-83: while handleTimer runs the callback (taken out of callback_), points at its stack flag that Drop clears, so the callback is freed by handleTimer after it returns, never by the timer's own drop from inside it
-    running_alive_: *const std::cell::Cell<bool>,
+    running_alive_: AtomicPtr<std::cell::Cell<bool>>,
     base_: *mut event_base,
     // RW-31b: replaces evtimer_; the bridge of base_ (None for a null base) and this timer's id in it
     bridge_: Option<Arc<Bridge>>,
     id_: u64,
+}
+// poison-tolerant lock of callback_ (the form of ev_loop.rs `lk`): a leaf lock, never held across a callback, a closure drop, arm or disarm
+fn cb_lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 impl Drop for EvTimer {
     fn drop(&mut self) {
@@ -423,7 +441,7 @@ impl Drop for EvTimer {
         }
         // SAFETY: after disarm (which waits while another thread runs this callback, and whose mutex orders that thread's reset of running_alive_ to null before this read), running_alive_ is null or points at the live `alive` flag of a handleTimer frame of this thread, up the stack; handleTimer resets it to null before its frame ends whenever the timer is still alive.
         unsafe {
-            if let Some(alive) = self.running_alive_.as_ref() {
+            if let Some(alive) = self.running_alive_.load(SeqCst).as_ref() {
                 alive.set(false);
             }
         }
@@ -440,14 +458,21 @@ impl EvTimerHandle {
 }
 impl Drop for EvTimerHandle {
     fn drop(&mut self) {
-        // SAFETY: root came from Box::into_raw in EvTimer::new_raw and is reclaimed exactly once, here.
-        unsafe { drop(Box::from_raw(self.root)) }
+        // [deviation: timer_ev.012] BUG-98: disarm first, through a shared access: it waits for a run of the callback on another thread (and does not wait from inside the callback, BUG-83). Only then is the Box rebuilt, so no `&mut EvTimer` exists while the loop thread still touches the timer.
+        // SAFETY: root came from Box::into_raw in EvTimer::new_raw and is reclaimed exactly once, here. Disarm first: after it the entry is gone and a run of the callback on another thread has returned, so no other thread touches the timer, and the shared reference of the disarm is dead before the Box is rebuilt.
+        unsafe {
+            let t = &*self.root;
+            if let Some(bridge) = &t.bridge_ {
+                bridge.disarm(t.id_);
+            }
+            drop(Box::from_raw(self.root))
+        }
     }
 }
 impl EvTimerHandle {
-    fn with<R>(&self, f: impl FnOnce(&mut EvTimer) -> R) -> R {
-        // SAFETY: root is live until this handle is dropped; the &mut EvTimer lives only for the call of f, which never runs the timer callback.
-        unsafe { f(&mut *self.root) }
+    fn with<R>(&self, f: impl FnOnce(&EvTimer) -> R) -> R {
+        // SAFETY: root is live until this handle is dropped; the shared reference lives only for the call of f, which never runs the timer callback. The timer's state is atomic or behind callback_'s mutex, so the loop thread may run handleTimer meanwhile (BUG-98).
+        unsafe { f(&*self.root) }
     }
 }
 impl EvTimerHandle {

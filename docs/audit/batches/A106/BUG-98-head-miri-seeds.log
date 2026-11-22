@@ -1,0 +1,54 @@
+=== sb seed=1 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 9.38s
+=== sb seed=1 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 3.00s
+=== sb seed=1 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 4.57s
+=== sb seed=2 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 9.10s
+=== sb seed=2 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 2.93s
+=== sb seed=2 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 5.12s
+=== sb seed=3 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 9.27s
+=== sb seed=3 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 3.66s
+=== sb seed=3 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 4.63s
+=== tb seed=1 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 9.43s
+=== tb seed=1 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 3.09s
+=== tb seed=1 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 5.13s
+=== tb seed=2 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 9.49s
+=== tb seed=2 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 2.93s
+=== tb seed=2 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 4.77s
+=== tb seed=3 r98a_flag_writes
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 12.95s
+=== tb seed=3 r98b_set_callback
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 3.49s
+=== tb seed=3 r98d_drop_of_the_timer
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... warning: integer-to-pointer cast
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2161 filtered out; finished in 4.77s
