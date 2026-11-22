@@ -153,7 +153,7 @@ impl tr_stats {
 impl tr_stats {
     const Zero: tr_session_stats = tr_session_stats { ratio: TR_RATIO_NA as f32, uploadedBytes: 0, downloadedBytes: 0, filesAdded: 0, sessionCount: 0, secondsActive: 0 };
 }
-// [deviation: B101 RS-05] C++ `tr_session_stats{}` value-initialises every member to zero (ratio 0.0, unlike `Zero` whose ratio is TR_RATIO_NA); Rust spells it as `Default`.
+// [DEV stats.003] C++ `tr_session_stats{}` value-initialises every member to zero (ratio 0.0, unlike `Zero` whose ratio is TR_RATIO_NA); Rust spells it as `Default`.
 impl Default for tr_session_stats {
     fn default() -> Self {
         tr_session_stats { ratio: 0.0, uploadedBytes: 0, downloadedBytes: 0, filesAdded: 0, sessionCount: 0, secondsActive: 0 }
