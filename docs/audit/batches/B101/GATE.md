@@ -14,3 +14,21 @@ Gated head: **ea48bceb** on branch B101 (base port fc1681f2). Runner 101-GA in t
 - F1: rustfmt fails on rw19c_regress.rs (22 hunks, e.g. line 41, 590). Fix is `cargo fmt` on that one file (formatting only); then re-gate on the new head. G0 and ASan were not run on ea48bceb.
 - F2: devcheck on the host reports 9 c-anchor findings (see log); needs a look by the COORD, may be a host-vs-container difference or real.
 - Runner slip: one shell `for` loop typed to compute the unsafe split (read-only awk over two logs, no effect on the tree).
+
+## Gate 3 (runner 101-GA2, worktree B101-gate3, branch B101g3, head 48f4172e)
+
+| Gate | Result | Log |
+|---|---|---|
+| fmt `cargo fmt --all -- --check` | rc 0 | ci-logs/fmt-B101g3.log |
+| devcheck (host python) | rc 0, findings 0 (active 1613, withdrawn 299) | ci-logs/devcheck-B101g3.log |
+| count-unsafe | TOTAL unsafe=1970 (matches the 1145 + 825 expectation) but script rc 1: MISSING SAFETY directly above `unsafe` at rw19c_regress.rs:125 and :212 (rustfmt moved the `unsafe` onto a later line than its `// SAFETY:`) | ci-logs/count-unsafe-B101g3.log |
+| G0 / ASan | NOT RUN: pre-check 3 failed, stop per brief | - |
+
+OWNER conditions, `git diff ea48bceb 48f4172e -- crates scripts tools vendor Cargo.toml Cargo.lock` (5 files: session.rs, stats.rs, transmission.rs, web.rs, rw19c_regress.rs; nothing in scripts/tools/vendor/Cargo):
+- (a) rw19c_regress.rs: `rustfmt --edition 2021` on a scratch copy of ea48bceb's file (repo has no rustfmt.toml) gives `cmp` identical to 48f4172e's file (scratch deleted). PASS.
+- (b) session.rs, stats.rs, transmission.rs, web.rs: every changed line other than (c) differs only inside a `//` comment, `[DEV id]` -> `[deviation: id]` (10 lines; web.rs:fetch line carries the tag in a trailing comment after code, code part unchanged). PASS.
+- (c) session.rs ~6614: `let p = path();` added; call uses `&p`; p lives to the end of the `if` block, after the last use (tr_torrentNew follows), so its drop is no earlier than the old temporary's. PASS.
+
+## Findings (gate 3)
+- F1: G0 on ea48bceb failed fmt; pre-checks did not run on the integrated head before the heavy runs (OWNER finding).
+- F2: count-unsafe.sh rc 1 on 48f4172e: the rustfmt reflow of rw19c_regress.rs separates `// SAFETY:` from `unsafe` at lines 125 (multi-line call, unsafe on the argument line) and 212 (unsafe on the `(true, unsafe {...})` line, SAFETY above the `found.push(` line). Total count unchanged. Needs a code fix (SAFETY comment placed directly above the line holding `unsafe`) on B101, then re-gate. The first gate's "rc 0" was on the unformatted file.
