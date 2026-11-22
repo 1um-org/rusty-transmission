@@ -331,6 +331,7 @@ fn on_idle(core: &Arc<Core>) {
 /// The webseed's own allocation (RW-19b S9, UNS-06b (d)): the object lives in its own allocation, so retags of the Box
 /// that owns the handle (moves, `&mut **webseed`) cover the handle only, and the address `Core` keeps (`as_ptr`) stays
 /// valid. No `Clone`: the handle has one owner (the swarm's Box, or a test's), on the session thread.
+// [deviation: webseed.014]
 pub(crate) struct RootCell<T>(Rc<UnsafeCell<T>>);
 
 impl<T> RootCell<T> {

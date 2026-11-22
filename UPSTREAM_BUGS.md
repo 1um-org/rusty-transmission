@@ -1190,3 +1190,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 ## RW-01 notes (B99)
 - UB-tr_strbuf-001: RW-01 (B99, D-10520): move is std::mem::take; the moved-from buffer is new() (empty, NUL inside the Vec), so the fix of BUG-50a holds without ensure_sz. Tests `StrbufTest.movedFromStaysNulTerminated`, `StrBuf.phase6_moved_from_nul_slot_no_panic`, `StrBuf.rw01_move_leaves_empty_terminated_source`. DEV tr_strbuf.021, .022 (CORRECTION).
 - UB-tr_strbuf-002: RW-01 (B99): the NUL slot at size() is inside the Vec; at()/operator[] keep the bound pos <= size(). A terminator overwritten at size() no longer makes c_str() read past the buffer: c_str() returns "" (DEV tr_strbuf.023, test `StrBuf.rw01_overwritten_terminator_cstr_empty`).
+## UB-webseed-001
+- upstream: libtransmission/webseed.cc:410
+- rust: crates/libtransmission/src/webseed.rs   (anchor: `// [upstream-bug: UB-webseed-001]`, in `on_data_received`)
+- kind: race
+- what: `tr_webseed_task::on_data_received` reads `dead` (a plain bool that `stop()` writes at :240 on the session thread) on the curl thread before it takes the session lock (:415).
+- why-bug: this is a data race on `dead`. It also leaves a check-then-lock window: `~tr_webseed_impl` can run `stop()` and free the webseed between :410 and :415, and :416 `webseed_->got_piece_data` then uses freed memory. A locking destructor (BUG-72) does not close the window, because the check is not repeated under the lock.
+- translated-as: not affected: liveness is checked under the session lock, the lock `stop` and `Drop` clear `live` under (test `ub_webseed_001_data_received_checks_liveness_under_the_session_lock`, F3). Differs from upstream only in the race case.
+- status: open
+- see also: BUG-72
