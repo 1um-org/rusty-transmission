@@ -234,6 +234,10 @@ struct CoreState {
     // test hook: every epoll call of this base, in order
     #[cfg(test)]
     epoll_log: Vec<EpollCall>,
+    // test hook (HK-41 part c): returns from a blocking poll (one entered with `polling` set), counted in the post-poll
+    // section
+    #[cfg(test)]
+    sleep_returns: u64,
 }
 impl CoreState {
     fn next_seq(&mut self) -> u64 {
@@ -637,6 +641,10 @@ impl LoopCore {
             // the post-poll section
             let (now, due, batch_end, fan_seq, snap_end) = {
                 let mut st = lk(&self.state);
+                #[cfg(test)]
+                if st.sched.polling {
+                    st.sleep_returns += 1;
+                }
                 st.sched.polling = false;
                 st.sched.wake_pending = false;
                 st.sched.sleep_until = None;
@@ -1331,6 +1339,10 @@ pub(crate) mod test_hooks {
     /// the loop of this base is in its blocking poll
     pub(crate) fn polling(base: *mut evcompat::event_base) -> bool {
         lk(&core(base).state).sched.polling
+    }
+    /// returns of the loop of this base from a blocking poll (entered with `polling` set) so far (HK-41 part c)
+    pub(crate) fn sleep_returns(base: *mut evcompat::event_base) -> u64 {
+        lk(&core(base).state).sleep_returns
     }
     /// the Poll is in the base (no loop has it taken out)
     pub(crate) fn poll_present(base: *mut evcompat::event_base) -> bool {

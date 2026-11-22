@@ -3,7 +3,8 @@
 // loopexit / join) and the timer_ev bridge on its base (EvTimerMaker timers and FdWatch watches started from other
 // threads). Written and passing on the old driver first; the Rust loop must pass them unmodified. This file never
 // changes (no libevent name is used here). 2026-11-22: T6-T9 and T11 changed once by OWNER ruling HK-41 part b (test
-// tolerance, not loop behaviour), see docs/audit/batches/C100/HK-41-note.md. Each case runs on its own thread under `watchdog`; deadlines are scaled by
+// tolerance, not loop behaviour), and T8 once more by HK-41 part c (2026-11-22: 40 ms busy callback, median of 39
+// intervals as the discriminator, 40th fire only a cap of 4 s x k), see docs/audit/batches/C100/HK-41-note.md. Each case runs on its own thread under `watchdog`; deadlines are scaled by
 // TR_TEST_DEADLINE_SCALE (k). Mutation that kills each case: docs/audit/batches/C100/S0-goldens.md.
 use super::loop_cases::{deadline_ms, drain, k, pair, wait_until, watchdog};
 use crate::ev_loop::test_hooks;
@@ -298,10 +299,11 @@ fn t7_watch_added_from_another_thread_serves_a_readable_fd() {
     });
 }
 
-// T8: a repeating 50 ms timer on a loop that is late at every fire: each round first runs a socket callback of 20 ms
+// T8: a repeating 50 ms timer on a loop that is late at every fire: each round first runs a socket callback of 40 ms
 // (a readable fd that is never drained; libevent runs the fd callbacks of a pass before the bridge's timer event, and
-// the Rust loop does the same). The 20th fire is at T0 + 1000 ms plus one lateness (20..40 ms), with no cumulative
-// drift: a persistent timer is rescheduled from its deadline, not from the time its round began (timer_ev.rs:742).
+// the Rust loop does the same; HK-41 part c: was 20 ms). The 20th fire is at T0 + 1000 ms plus one lateness, with no
+// cumulative drift: a persistent timer is rescheduled from its deadline, not from the time its round began
+// (timer_ev.rs:742).
 // (Design r1 had the timer's own callback sleep 10 ms; that cannot show drift, because the bridge re-arms the timer
 // before its callback runs, from the `now` read when the round began; see S0-goldens.md.)
 #[test]
@@ -313,7 +315,7 @@ fn t8_repeating_timer_does_not_drift() {
         let busy = FdWatch::new(
             st.event_base(),
             a.as_raw_fd(),
-            Box::new(|_| std::thread::sleep(Duration::from_millis(20))),
+            Box::new(|_| std::thread::sleep(Duration::from_millis(40))),
         );
         assert!(busy.is_some(), "FdWatch::new");
         let fires: Arc<Mutex<Vec<Instant>>> = Arc::new(Mutex::new(Vec::new()));
@@ -326,7 +328,7 @@ fn t8_repeating_timer_does_not_drift() {
         }));
         let start = Instant::now();
         t.start_repeating(milliseconds(50));
-        wait_until(deadline_ms(5_000), || fires.lock().unwrap().len() >= 40);
+        wait_until(deadline_ms(6_000), || fires.lock().unwrap().len() >= 40);
         t.stop();
         drop(t);
         drop(busy);
@@ -335,25 +337,26 @@ fn t8_repeating_timer_does_not_drift() {
         assert!(fires.len() >= 40, "{} fires", fires.len());
         let at = fires[19].duration_since(start);
         let at40 = fires[39].duration_since(start);
-        let mut gaps: Vec<Duration> = fires[..20].windows(2).map(|w| w[1] - w[0]).collect();
+        let mut gaps: Vec<Duration> = fires[..40].windows(2).map(|w| w[1] - w[0]).collect();
         gaps.sort();
-        let median = gaps[9];
+        let median = gaps[19];
         eprintln!(
-            "T8: 20th fire after {at:?}, 40th after {at40:?}, median of 19 intervals {median:?} (k={})",
+            "T8: 20th fire after {at:?}, 40th after {at40:?}, median of 39 intervals {median:?} (k={})",
             k()
         );
         assert!(at >= Duration::from_millis(998), "20th fire after {at:?}");
-        // HK-41 part b: both bounds below are FIXED (not x k). The median of the first 19 intervals is at most 60 ms: with
-        // drift each round starts its 50 ms from the time it began and the median is 54-70 ms, without drift it is 43-51
-        // ms whatever the load (a late fire shortens the next interval). The median alone does not tell the two apart in
-        // every run (mutation N-T8 passed it in 3 of 8 runs), so the 40th fire is bounded too: without drift it is at
-        // 2000 ms plus one lateness; with drift (10-17 ms per round, measured) it is at least 350 ms later.
+        // HK-41 part c: the median of the 39 intervals is the discriminator, FIXED at 60 ms (not x k). Without drift the
+        // timer keeps its 50 ms deadlines and a 40 ms pass fires it at the first pass start after each deadline: most
+        // intervals are one pass (40-50 ms), some two, so the median is one pass; it fails only if the 40 ms callback
+        // overruns by more than 20 ms in most passes. With drift (mutation N-T8: `now + every`) each round starts its
+        // 50 ms from the start of the pass that fired it, so the next fire is two passes later: the median is >= 80 ms.
+        // The 40th-fire bound is only a loose cap against a hang, 4 s x k (without drift about 2 s).
         assert!(
             median <= Duration::from_millis(60),
-            "median interval {median:?} (20th fire after {at:?})"
+            "median interval {median:?} (20th fire after {at:?}, 40th after {at40:?})"
         );
         assert!(
-            at40 <= Duration::from_millis(2_200),
+            at40 <= deadline_ms(4_000),
             "40th fire after {at40:?} (20th after {at:?})"
         );
     });

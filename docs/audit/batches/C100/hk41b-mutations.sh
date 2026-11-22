@@ -10,6 +10,9 @@
 #     --user "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/cargo -e RUSTUP_HOME=/usr/local/rustup \
 #     -e CARGO_TARGET_DIR=/w/target/linux -e HM_OUT=/w/ci-logs/C108-H41b-mutations rusty-transmission/dev:latest \
 #     bash /w/docs/audit/batches/C100/hk41b-mutations.sh ; then `docker wait swc-h41b-mut`, `docker logs`, `docker rm`.
+# HK-41 part c (C108-H41c): an 18th entry, COAL-M1, the ruled coalesce mutant (activate / push_activation wake whenever
+# `polling` is set, ignoring wake_pending: ev_loop.rs `st.sched.wake_needed(true, None)` -> `... || st.sched.polling`, both
+# places), made by a python edit (no recorded diff), killed by ev_loop_wakes_at_most_one_per_poll_return.
 # Environment: HM_OUT (default /w/ci-logs/hk41b-mut), HM_K (default 4), HM_ONLY (space list of ids), HM_ARGS (extra args after the filter, e.g. `-- --nocapture --test-threads=1`).
 set -u
 OUT=${HM_OUT:-/w/ci-logs/hk41b-mut}
@@ -39,6 +42,7 @@ SPECS=(
   "N-L8|C100-S1b-mut-N-L8|tests::rw31f_golden::loop_cases"
   "N-F1c|C100-S1b-mut-N-F1c|tests::rw31f_golden::loop_cases"
   "N-F1d|C100-S1b-mut-N-F1d|tests::rw31f_golden::loop_cases"
+  "COAL-M1|python:M1|tests::rw31f_golden::ev_loop_unit::ev_loop_wakes_at_most_one_per_poll_return"
 )
 
 SUM=$OUT/summary.txt
@@ -47,9 +51,22 @@ for spec in "${SPECS[@]}"; do
   IFS='|' read -r ID LOG FILTER <<< "$spec"
   if [ -n "${HM_ONLY:-}" ]; then case " $HM_ONLY " in *" $ID "*) ;; *) continue ;; esac; fi
   restore
+  if [ "$LOG" = python:M1 ]; then
+    if ! python3 - "$SRC/ev_loop.rs" > "$OUT/$ID.apply.log" 2>&1 <<'PY'
+import sys
+f = sys.argv[1]
+s = open(f).read()
+old = "st.sched.wake_needed(true, None)\n"
+assert s.count(old) == 2, s.count(old)
+open(f, "w").write(s.replace(old, "st.sched.wake_needed(true, None) || st.sched.polling\n"))
+PY
+    then echo "== $ID APPLY-FAILED (see $ID.apply.log)" >> "$SUM"; restore; continue; fi
+    diff "$OUT/orig/ev_loop.rs" "$SRC/ev_loop.rs" > "$OUT/$ID.diff"
+  else
   awk 'f && !/^(diff |index |--- |\+\+\+ |@@ |[ +\\-])/ {exit} /^diff --git/ {f=1} f {print}' "/w/ci-logs/$LOG.log" > "$OUT/$ID.diff"
   if ! patch -p1 --fuzz=3 --no-backup-if-mismatch -d /w < "$OUT/$ID.diff" > "$OUT/$ID.apply.log" 2>&1; then
     echo "== $ID APPLY-FAILED (see $ID.apply.log)" >> "$SUM"; restore; continue
+  fi
   fi
   t0=$(date +%s)
   l0=$(uptime)

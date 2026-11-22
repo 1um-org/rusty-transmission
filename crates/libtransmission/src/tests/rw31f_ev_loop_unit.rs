@@ -383,6 +383,83 @@ fn ev_loop_waker_coalesces_cross_thread_activations() {
     });
 }
 
+/// HK-41 part c (OWNER ruling, docs/audit/batches/C100/HK-41-note.md): the design promise of invariant W (sec. 2.3,
+/// ev_loop.rs `LoopSched::wake_needed`) as an inequality that holds at every moment on correct code: Waker::wake calls
+/// <= returns from a blocking poll + 1. Why it can never fail: every `wake()` of ev_loop.rs (activate,
+/// push_activation, the deadline producers, removal_wake, event_base_free) is called only after its caller turned
+/// `wake_pending` from false to true under `state`, which needs `polling`; `polling` is set only in the pre-poll
+/// section of a blocking poll and cleared, together with `wake_pending`, only in that poll's post-poll section, where
+/// `sleep_returns` counts the return. So each blocking poll holds at most one such turn, every turn but the one of a
+/// poll still in progress is followed by a counted return, and reading `wakes` before `sleep_returns` keeps it.
+/// The burst: 50 rounds from this (non-loop) thread, each started once the loop is in its blocking poll, of 20
+/// activations back to back (odd rounds `activate` of 20 ActiveEvents, even rounds 20 `once_now`); all 1000 run.
+/// Kills "wake whenever `polling` is set, ignoring wake_pending" (activate / push_activation): the activations a
+/// round makes before the loop's post-poll section then each wake.
+#[test]
+fn ev_loop_wakes_at_most_one_per_poll_return() {
+    watchdog("wakes-per-poll", deadline_ms(30_000), || {
+        let lp = Arc::new(EvLoop::new().expect("EvLoop::new"));
+        let key = Key(lp.base() as usize);
+        let ran = Arc::new(AtomicUsize::new(0));
+        let events: Vec<ActiveEvent> = (0..20)
+            .map(|_| {
+                let ran = ran.clone();
+                ActiveEvent::new(
+                    &lp,
+                    Box::new(move || {
+                        ran.fetch_add(1, Ordering::SeqCst);
+                    }),
+                )
+                .unwrap()
+            })
+            .collect();
+        let lp2 = lp.clone();
+        // SAFETY: loop-thread contract: this looper is the one thread that runs lp; the test's closures may run there.
+        let looper = std::thread::spawn(move || unsafe { lp2.run(EVLOOP_NO_EXIT_ON_EMPTY as i32) });
+        for round in 1..=50usize {
+            assert!(
+                wait_until(deadline_ms(5_000), || test_hooks::polling(key.base())),
+                "the loop polls (round {round})"
+            );
+            if round % 2 == 1 {
+                for e in &events {
+                    e.activate();
+                }
+            } else {
+                for _ in 0..20 {
+                    let ran = ran.clone();
+                    assert_eq!(
+                        lp.once_now(Box::new(move || {
+                            ran.fetch_add(1, Ordering::SeqCst);
+                        })),
+                        0
+                    );
+                }
+            }
+            assert!(
+                wait_until(deadline_ms(5_000), || ran.load(Ordering::SeqCst)
+                    == 20 * round),
+                "every activation ran (round {round})"
+            );
+            // `wakes` first: a wake counted before the read of `sleep_returns` is covered by it
+            let wakes = test_hooks::wakes(key.base());
+            let returns = test_hooks::sleep_returns(key.base());
+            assert!(
+                wakes as u64 <= returns + 1,
+                "wakes {wakes} > blocking-poll returns {returns} + 1 (round {round})"
+            );
+        }
+        eprintln!(
+            "wakes-per-poll: {} wakes, {} blocking-poll returns, 1000 activations",
+            test_hooks::wakes(key.base()),
+            test_hooks::sleep_returns(key.base())
+        );
+        lp.loopexit();
+        assert_eq!(looper.join().unwrap(), 0);
+        drop(events);
+    });
+}
+
 // ---- registry ----
 
 /// After event_base_free every key-only function misses (-1, null, 0 or nothing), for the base and for its events;
