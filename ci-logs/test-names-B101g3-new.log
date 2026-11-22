@@ -1,0 +1,14 @@
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::dht_test::DhtTest_BUG96_callbackInsidePeriodic
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::dht_test::DhtTest_BUG96_callbackInsideSearch
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_alt_speed_callback_sees_alt_limit
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_announce_done_finds_torrent_by_hash
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_announce_external_ip_sets_global_address
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_fetch_bad_url_completes_inline_on_session_thread
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_fetch_curl_thread_done_runs_on_session_thread
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_lpd_drops_its_mediator_once
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_lpd_mediator_session_side
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_scrape_rows_matched_by_hash
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::SessionTest_rw19c_upkeep_scrapes_due_tier
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::rw19c_queue_file_lists_store_filenames_in_queue_order
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::rw19c_queue_order_restored_on_load
+ok libtransmission/libtransmission [unittests src/lib.rs] tests::rw19c_regress::rw19c_web_reads_user_agent_cookie_and_proxy

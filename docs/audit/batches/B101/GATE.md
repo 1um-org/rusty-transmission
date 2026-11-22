@@ -32,3 +32,23 @@ OWNER conditions, `git diff ea48bceb 48f4172e -- crates scripts tools vendor Car
 ## Findings (gate 3)
 - F1: G0 on ea48bceb failed fmt; pre-checks did not run on the integrated head before the heavy runs (OWNER finding).
 - F2: count-unsafe.sh rc 1 on 48f4172e: the rustfmt reflow of rw19c_regress.rs separates `// SAFETY:` from `unsafe` at lines 125 (multi-line call, unsafe on the argument line) and 212 (unsafe on the `(true, unsafe {...})` line, SAFETY above the `found.push(` line). Total count unchanged. Needs a code fix (SAFETY comment placed directly above the line holding `unsafe`) on B101, then re-gate. The first gate's "rc 0" was on the unformatted file.
+
+## Gate 3 re-run (runner 101-GA3, head 8af55900 = 48f4172e + cherry-picks 2974e9e1 9cfddafc)
+
+`git diff 9cfddafc HEAD -- crates scripts tools vendor Cargo.toml Cargo.lock` is empty (code equals B101 9cfddafc). upstream/ present (rsync).
+
+Added OWNER condition (b) extension: `git diff 48f4172e 9cfddafc -- crates` is only the two moved `// SAFETY:` comment lines in rw19c_regress.rs (lines ~123 and ~208; 2 insertions, 2 deletions, comment-only). PASS.
+
+| Gate | Result | Log | Load start/end (1 min) |
+|---|---|---|---|
+| fmt `cargo fmt --all -- --check` (dev.sh) | rc 0 | ci-logs/B101g3-fmt.log | 17.65 |
+| devcheck | rc 0, 0 findings | ci-logs/devcheck-B101g3b.log | - |
+| count-unsafe | rc 0, TOTAL unsafe=1970 = production 1145 + tests 825 (path split `/tests/`), SAFETY=2029 | ci-logs/count-unsafe-B101g3b.log | - |
+| G0 `scripts/ci.sh` | rc 0 (ci-B101g3.rc), "CI PASSED" 1 match; summed `test result:` 2266 passed / 0 failed / 12 ignored (A98g-r2: 2252/0/12; +12 rw19c +2 BUG-96 = 2266) | ci-logs/ci-B101g3.log, .rc | 19.65 / 17.28 |
+| test-names vs ci-A98g-r2 | missing 0; base 2264 new 2278 (14 new, all ok: 12 tests::rw19c_regress, 2 tests::dht_test::DhtTest_BUG96_*); NOT-OK 2 unresolved shim::strings::write_tests (known b11_child class) | ci-logs/test-names-B101g3.log, test-names-B101g3-new.log | - |
+| Full ASan `scripts/asan.sh test` | rc 123 (see F1); 212 groups (A98g 211: +1 tests::rw19c_regress); all groups identical to asan-A98g-full.log except rw31d_access (F1) and the new group | ci-logs/asan-B101g3-full.log, .rc | 17.63 / 19.06 |
+| ASan new-test leaks | tests::rw19c_regress (12 passed) and tests::dht_test (19 passed, BUG-96 included): only the accepted shim::gtest::begin harness class (gtest.rs:640-642), no other site | ci-logs/asan-B101g3-rw19c.leaks, asan-B101g3-dht.leaks | - |
+| ASan re-run tests::rw31d_access | rc 0 clean, 51 passed | ci-logs/asan-B101g3-rw31d-rerun.log, .rc | see B101g3-load.txt |
+
+## Findings (gate 3 re-run)
+- F1 (FINDING, passes on re-run): in the full ASan run tests::rw31d_access failed 1 of 51: a48_ip_whitelist_matches_ipv4_mapped_peer, rw31d_common.rs:172 "expected one response, got 0" (ci-logs/asan-fail-tests__rw31d_access-20261122T075054Z.txt). The same group alone re-ran clean 51/51 (rc 0). A98g had it clean. Load was 17-19 during the full run (parallel ASan processes); looks like a timing flake of a network-response test, not in code touched by B101 (code diff vs A98 is RS-05/RW-19c/BUG-96), but not proven. G0 passed the same test.
