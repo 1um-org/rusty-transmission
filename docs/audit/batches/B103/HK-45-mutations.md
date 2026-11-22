@@ -21,7 +21,7 @@ BASE (unmutated, new test file): `tests::rw18_regress::` 45 passed, rc 0 (`ci-lo
 | M2c | `settings_ = settings` moved below the forced set_active__2 in alt-speeds load | G2 | KILLED rc 101 | ci-logs/B111-hk45-mut-M2c.log |
 | M5 | set_location move closure queued (queue_session_thread) instead of inline | rw19_set_location_on_session_thread_is_inline (G5) | KILLED rc 101 | ci-logs/B111-hk45-mut-M5.log |
 | M5c (= M5b) | TR_LOC_MOVING store removed in set_location_by_id (the caller's thread store; this is the site of the recorded M5b since RW-19 S4, see below) | rw19_set_location_off_thread_stores_moving (G5b) | KILLED rc 101 | ci-logs/B111-hk45-mut-M5c.log |
-| X1 (extra) | TR_LOC_MOVING store removed in set_location_in_session_thread (torrent.rs:5412, the move_from_old_path=true store): extra, unreached, no golden passes true | G5b | not killed, rc 0 (expected: no golden reaches it) | ci-logs/B111-hk45-mut-M5b.log (old id M5b); X1 re-run ci-logs/B111-hk45r-mut-X1.log |
+| X1 (extra) | TR_LOC_MOVING store removed in set_location_in_session_thread (torrent.rs:5412, the move_from_old_path=true store) | rw19_g5c_set_location_move_from_old_path_true (G5c, added by the OWNER ruling; FILT[X1] in the script now names it) | KILLED rc 101 by rw19_g5c_set_location_move_from_old_path_true (observer left [-1], right [0]); before G5c: not killed, rc 0, no golden passed true (ci-logs/B111-hk45r-mut-X1.log) | ci-logs/B111-hk45g-mut-X1.log, .diff; BASE rc 0, 46 passed: ci-logs/B111-hk45g-mut-BASE.log |
 | M7 | rpcNotify (SESSION_CHANGED) moved above the setter loop in sessionSet | rw19_rpc_session_set_notifies_after_setters (G7) | KILLED rc 101 | ci-logs/B111-hk45-mut-M7.log |
 | M32a | set_weekdays: field write below update_scheduler | rw19b_ (G32a, G32b, G32c + a Miri-shape test) | KILLED rc 101 | ci-logs/B111-hk45-mut-M32a.log |
 | M32b | tr_sessionSetAltSpeedDay: scheduler apply removed | rw19b_ | KILLED rc 101 (G32a, G32b, G32c) | ci-logs/B111-hk45-mut-M32b.log |
@@ -33,7 +33,7 @@ BASE (unmutated, new test file): `tests::rw18_regress::` 45 passed, rc 0 (`ci-lo
 | M32h | load's forced set_active__2 above update_scheduler | rw19b_ | KILLED rc 101 (G32d) | ci-logs/B111-hk45-mut-M32h.log |
 | M32i | scheduler apply moved below the forced call in load | rw19b_ | KILLED rc 101 (G32d) | ci-logs/B111-hk45-mut-M32i.log |
 
-**All recorded mutations killed.** The recorded M5b (docs/audit/batches/A88/S0-mutations.md:29: "the TR_LOC_MOVING store removed from set_location", base torrent.rs:5391, the caller-thread store in
+**All recorded mutations killed, and X1 is now killed too by the new golden G5c (`rw19_g5c_set_location_move_from_old_path_true`; see HK-45-note.md).** The paragraph below is the history before G5c. The recorded M5b (docs/audit/batches/A88/S0-mutations.md:29: "the TR_LOC_MOVING store removed from set_location", base torrent.rs:5391, the caller-thread store in
 set_location) moved with RW-19 S4 into `set_location_by_id`, which is the site of M5c (ci-logs/A88-S4-mutations.log:6-7: "M5c ... TR_LOC_MOVING store removed from set_location_by_id", killed, only by its golden G5b).
 So M5b = M5c since S4, and M5c is killed. The other store, torrent.rs:5412 in `set_location_in_session_thread` (the `move_from_old_path=true` branch), is an extra mutant X1 that no golden reaches (no
 golden passes `true`); it survives the new tests and the unchanged HEAD tests alike (rc 0: `ci-logs/B111-hk45-mut-M5b-HEADtests.log`), not a regression of this unit. History: the first run of this table

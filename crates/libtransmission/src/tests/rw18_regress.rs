@@ -3014,3 +3014,59 @@ fn rw19b_rpc_files_unwanted_rechecks_and_drains() {
     );
     rw19_stop(fx, saved);
 }
+
+// HK-45 (OWNER ruling): G5c, the golden for the `move_from_old_path = true` store in set_location_in_session_thread
+// (the TR_LOC_MOVING store inside `if move_from_old_path`). G5 and G5b pass false, and every call through
+// set_location_by_id stores MOVING first on the caller's thread, so that store masks the one under test: the test calls
+// set_location_in_session_thread directly (pub(crate)) on the session thread with the state at -1. The state is only
+// MOVING between the store and the final DONE/ERROR store, so it is read where the move runs inline code: the move to a
+// path below a regular file fails, and the error branch calls tr_torrentStop, whose `stopped_` observers run inline;
+// one registered here records the state. Expected: the observer sees MOVING once, the call ends with TR_LOC_ERROR.
+// Kills: X1 (the MOVING store in set_location_in_session_thread removed: the observer sees -1).
+#[test]
+fn rw19_g5c_set_location_move_from_old_path_true() {
+    let (fx, _g, saved) = rw19_start("rw19-g5c");
+    let tor = rw19b_s7_torrent(&fx, "rw19-g5c", false);
+    let blocker = std::path::Path::new(&fx.dir).join("rw19-g5c-blocker");
+    std::fs::write(&blocker, b"not a directory").unwrap();
+    let target = blocker.join("moved");
+    let p = Box::into_raw(rw19_state());
+    // SAFETY: p is freed (Box::from_raw) only after rw19_stop below, when no thread can use the reference; a panic before that leaks it
+    let state: &'static AtomicI32 = unsafe { &*p };
+    let seen: Arc<Mutex<Vec<i32>>> = Arc::default();
+    let rec = seen.clone();
+    let (t, sp) = (tor as usize, fx.session as usize);
+    let target_b = target.to_string_lossy().as_bytes().to_vec();
+    // SAFETY: the live session and torrent, on the session thread; every `(*t)` reborrow ends with its statement; the
+    // observer only reads the state and records it (no panic, L2), and is dropped before the closure returns
+    let got = rw19_on_session(fx.session, move || unsafe {
+        let (s, t) = (sp as *mut tr_session, t as *mut tr_torrent);
+        let id = (*t).id();
+        let tag = (*t)
+            .stopped_
+            .observe(Box::new(move |_: (tr_torrent_id_t,)| {
+                if let Ok(mut v) = rec.lock() {
+                    v.push(state.load(Ordering::SeqCst));
+                }
+            }));
+        let before = state.load(Ordering::SeqCst);
+        tr_torrent::set_location_in_session_thread(s, id, &target_b, true, Some(state));
+        drop(tag);
+        before
+    });
+    assert_eq!(got, Some(-1), "the state starts at -1");
+    let snap = seen.lock().unwrap().clone();
+    assert_eq!(
+        snap,
+        vec![TR_LOC_MOVING as i32],
+        "MOVING stored (move_from_old_path = true) before the move and still set when the stop runs"
+    );
+    assert_eq!(
+        state.load(Ordering::SeqCst),
+        TR_LOC_ERROR as i32,
+        "the move below a regular file fails"
+    );
+    rw19_stop(fx, saved);
+    // SAFETY: p is from Box::into_raw above; nothing can reach it any more (callback unset or session closed)
+    drop(unsafe { Box::from_raw(p) });
+}

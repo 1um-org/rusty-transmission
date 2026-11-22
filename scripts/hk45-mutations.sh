@@ -90,7 +90,7 @@ declare -A FILE=( [M2]=session.rs [M2b]=session.rs [M2c]=session_alt_speeds.rs [
   [M32f]=session.rs [M32g]=session.rs [M32h]=session_alt_speeds.rs [M32i]=session_alt_speeds.rs )
 declare -A FILT=( [M2]=rw19_session_set_alt_callback_sees_new_limit_old_rpc [M2b]=rw19_session_set_alt_callback_sees_new_limit_old_rpc
   [M2c]=rw19_session_set_alt_callback_sees_new_limit_old_rpc [M5]=rw19_set_location_on_session_thread_is_inline
-  [X1]=rw19_set_location_off_thread_stores_moving [M5c]=rw19_set_location_off_thread_stores_moving
+  [X1]=rw19_g5c_set_location_move_from_old_path_true [M5c]=rw19_set_location_off_thread_stores_moving
   [M7]=rw19_rpc_session_set_notifies_after_setters [M32a]=rw19b_ [M32b]=rw19b_ [M32c]=rw19b_ [M32d]=rw19b_ [M32e]=rw19b_
   [M32f]=rw19b_ [M32g]=rw19b_ [M32h]=rw19b_ [M32i]=rw19b_ )
 ALL="M2 M2b M2c M5 X1 M5c M7 M32a M32b M32c M32d M32e M32f M32g M32h M32i"

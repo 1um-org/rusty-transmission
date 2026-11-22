@@ -1,0 +1,2 @@
+BASE	rc=0	PASS	cargo test -p libtransmission --lib -- tests::rw18_regress::	test result: ok. 46 passed; 0 failed; 0 ignored; 0 measured; 2109 filtered out; finished in 34.19s
+X1	rc=101	KILLED	cargo test -p libtransmission --lib -- tests::rw18_regress::rw19_g5c_set_location_move_from_old_path_true	failed: rw19_g5c_set_location_move_from_old_path_true 
