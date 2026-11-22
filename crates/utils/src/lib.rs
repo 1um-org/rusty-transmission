@@ -28,13 +28,13 @@
 #[macro_use]
 extern crate libtransmission;
 
-#[cfg_attr(rustfmt, rustfmt::skip)]
+#[rustfmt::skip]
 pub mod create;
-#[cfg_attr(rustfmt, rustfmt::skip)]
+#[rustfmt::skip]
 pub mod edit;
-#[cfg_attr(rustfmt, rustfmt::skip)]
+#[rustfmt::skip]
 pub mod show;
-#[cfg_attr(rustfmt, rustfmt::skip)]
+#[rustfmt::skip]
 pub mod remote;
 
 /// Shared process entry of the four binaries (RS-15): collects the process arguments as C strings (as C's `argv`),
