@@ -5098,13 +5098,17 @@ stats.activeReqsToClient = (*peer).active_req_count(TR_PEER_TO_CLIENT);
 //|
 //|     char* pch = stats.flagStr;
 let mut n_flags: usize = 0;
+// RS-02: `*pch++ = c`
+fn push_flag(flag_str: &mut [u8], n_flags: &mut usize, c: u8) {
+    flag_str[*n_flags] = c;
+    *n_flags += 1;
+}
 //|
 //|     if (stats.isUTP)
 //|     {
 if stats.isUTP {
 //|         *pch++ = 'T';
-stats.flagStr[n_flags] = b'T';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'T');
 //|     }
 }
 //|
@@ -5113,8 +5117,7 @@ n_flags += 1;
 // [deviation: peer_mgr.501]
 if std::ptr::addr_eq((*(*peer).base_peer_msgs().base.swarm).optimistic, peer) {
 //|         *pch++ = 'O';
-stats.flagStr[n_flags] = b'O';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'O');
 //|     }
 }
 //|
@@ -5122,15 +5125,13 @@ n_flags += 1;
 //|     {
 if stats.isDownloadingFrom {
 //|         *pch++ = 'D';
-stats.flagStr[n_flags] = b'D';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'D');
 //|     }
 //|     else if (stats.clientIsInterested)
 //|     {
 } else if stats.clientIsInterested {
 //|         *pch++ = 'd';
-stats.flagStr[n_flags] = b'd';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'd');
 //|     }
 }
 //|
@@ -5138,15 +5139,13 @@ n_flags += 1;
 //|     {
 if stats.isUploadingTo {
 //|         *pch++ = 'U';
-stats.flagStr[n_flags] = b'U';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'U');
 //|     }
 //|     else if (stats.peerIsInterested)
 //|     {
 } else if stats.peerIsInterested {
 //|         *pch++ = 'u';
-stats.flagStr[n_flags] = b'u';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'u');
 //|     }
 }
 //|
@@ -5154,8 +5153,7 @@ n_flags += 1;
 //|     {
 if !stats.clientIsChoked && !stats.clientIsInterested {
 //|         *pch++ = 'K';
-stats.flagStr[n_flags] = b'K';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'K');
 //|     }
 }
 //|
@@ -5163,8 +5161,7 @@ n_flags += 1;
 //|     {
 if !stats.peerIsChoked && !stats.peerIsInterested {
 //|         *pch++ = '?';
-stats.flagStr[n_flags] = b'?';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'?');
 //|     }
 }
 //|
@@ -5172,8 +5169,7 @@ n_flags += 1;
 //|     {
 if stats.isEncrypted {
 //|         *pch++ = 'E';
-stats.flagStr[n_flags] = b'E';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'E');
 //|     }
 }
 //|
@@ -5181,15 +5177,13 @@ n_flags += 1;
 //|     {
 if stats.from == TR_PEER_FROM_DHT.0 {
 //|         *pch++ = 'H';
-stats.flagStr[n_flags] = b'H';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'H');
 //|     }
 //|     else if (stats.from == TR_PEER_FROM_PEX)
 //|     {
 } else if stats.from == TR_PEER_FROM_PEX.0 {
 //|         *pch++ = 'X';
-stats.flagStr[n_flags] = b'X';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'X');
 //|     }
 }
 //|
@@ -5197,8 +5191,7 @@ n_flags += 1;
 //|     {
 if stats.isIncoming {
 //|         *pch++ = 'I';
-stats.flagStr[n_flags] = b'I';
-n_flags += 1;
+push_flag(&mut stats.flagStr, &mut n_flags, b'I');
 //|     }
 }
 //|
