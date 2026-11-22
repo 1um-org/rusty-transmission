@@ -116,7 +116,7 @@ use crate::verify::*;
 //| struct tr_torrent
 //| {
 //|     using Speed = libtransmission::Values::Speed;
-pub type tr_torrent__Speed = Speed;
+// [no-equivalent: alias unused; Speed is used directly]
 //|
 //|     class ResumeHelper
 //|     {
@@ -256,7 +256,7 @@ impl tr_torrent__CumulativeCount {
 // [no-equivalent: field; see struct tr_torrent__CumulativeCount below]
 //|     };
 #[repr(C)]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct tr_torrent__CumulativeCount {
     prev_: u64,
     cur_: u64,
@@ -267,11 +267,6 @@ impl tr_torrent__CumulativeCount {
             prev_: 0,
             cur_: 0,
         }
-    }
-}
-impl Default for tr_torrent__CumulativeCount {
-    fn default() -> Self {
-        Self::new()
     }
 }
 //|
@@ -2444,26 +2439,26 @@ impl tr_torrent {
         let idle_limit_minutes = self.effective_idle_limit_minutes();
 //|         if (!idle_limit_minutes)
 //|         {
-        if idle_limit_minutes.is_none() {
+        let Some(idle_limit_minutes) = idle_limit_minutes else {
 //|             return {};
             return None;
 //|         }
-        }
+        };
 //|
 //|         auto const idle_seconds = this->idle_seconds(now);
         let idle_seconds = self.idle_seconds(now);
 //|         if (!idle_seconds)
 //|         {
-        if idle_seconds.is_none() {
+        let Some(idle_seconds) = idle_seconds else {
 //|             return {};
             return None;
 //|         }
-        }
+        };
 //|
 //|         auto const idle_limit_seconds = size_t{ *idle_limit_minutes } * 60U;
-        let idle_limit_seconds = (idle_limit_minutes.unwrap() as usize).wrapping_mul(60);
+        let idle_limit_seconds = (idle_limit_minutes as usize).wrapping_mul(60);
 //|         return idle_limit_seconds > *idle_seconds ? idle_limit_seconds - *idle_seconds : 0U;
-        return Some(if idle_limit_seconds > idle_seconds.unwrap() { idle_limit_seconds.wrapping_sub(idle_seconds.unwrap()) } else { 0 });
+        return Some(idle_limit_seconds.saturating_sub(idle_seconds));
 //|     }
     }
 }
@@ -4822,12 +4817,11 @@ impl tr_torrent {
         let found = self.find_file(i);
 //|         if (!found)
 //|         {
-        if found.is_none() {
+        let Some(found) = found else {
 //|             return false;
         return false;
 //|         }
-        }
-        let found = found.unwrap();
+        };
 //|
 //|         // it's not a new seed if a file is partial
 //|         if (tr_strv_ends_with(found->filename(), tr_torrent_files::PartialFileSuffix))
@@ -6392,15 +6386,14 @@ impl tr_torrent {
 let found = self.find_file(file);
 //|     if (!found)
 //|     {
-if found.is_none() {
+let Some(found) = found else {
 //|         return;
 return;
 //|     }
-}
-let found = found.unwrap();
+};
 //|
 //|     auto const has = has_file ? *has_file : this->has_file(file);
-let has = match has_file { Some(h) => h, None => self.has_file(file) };
+let has = has_file.unwrap_or_else(|| self.has_file(file));
 //|     auto const needs_suffix = session->isIncompleteFileNamingEnabled() && !has;
 let needs_suffix = self.session_ref().isIncompleteFileNamingEnabled() && !has;
 //|     auto const oldpath = found->filename();
@@ -6408,11 +6401,8 @@ let oldpath = found.filename();
 //|     auto const newpath = needs_suffix ?
 //|         tr_pathbuf{ found->base(), '/', file_subpath(file), tr_torrent_files::PartialFileSuffix } :
 //|         tr_pathbuf{ found->base(), '/', file_subpath(file) };
-let newpath = if needs_suffix {
-    tr_pathbuf::from_parts(&[found.base(), b"/", self.file_subpath(file), tr_torrent_files::PartialFileSuffix])
-} else {
-    tr_pathbuf::from_parts(&[found.base(), b"/", self.file_subpath(file)])
-};
+let mut newpath = tr_pathbuf::from_parts(&[found.base(), b"/", self.file_subpath(file)]);
+if needs_suffix { newpath.append(tr_torrent_files::PartialFileSuffix); }
 //|
 //|     if (tr_sys_path_is_same(oldpath, newpath))
 //|     {
@@ -6527,11 +6517,11 @@ impl tr_torrent__VerifyMediator {
     pub fn on_verify_done(&mut self, aborted: bool) {
 //|     if (time_started_.has_value())
 //|     {
-        if self.time_started_.is_some() {
+        if let Some(time_started) = self.time_started_ {
 //|         auto const total_size = tor_->total_size();
             let total_size = self.tor().total_size();
 //|         auto const duration_secs = tr_time() - *time_started_;
-            let duration_secs = tr_time() - self.time_started_.unwrap();
+            let duration_secs = tr_time() - time_started;
 //|         tr_logAddDebugTor(
 //|             tor_,
 //|             fmt::format(
@@ -7882,7 +7872,8 @@ let parent = tr_sys_path_dirname(src.sv());
 //|         auto const tgt = tr_strv_ends_with(src, tr_torrent_files::PartialFileSuffix) ?
 //|             tr_pathbuf{ parent, '/', newname, tr_torrent_files::PartialFileSuffix } :
 //|             tr_pathbuf{ parent, '/', newname };
-let tgt = if tr_strv_ends_with(src.sv(), tr_torrent_files::PartialFileSuffix) { tr_pathbuf::from_parts(&[parent, b"/", newname, tr_torrent_files::PartialFileSuffix]) } else { tr_pathbuf::from_parts(&[parent, b"/", newname]) };
+let mut tgt = tr_pathbuf::from_parts(&[parent, b"/", newname]);
+if tr_strv_ends_with(src.sv(), tr_torrent_files::PartialFileSuffix) { tgt.append(tr_torrent_files::PartialFileSuffix); }
 //|
 //|         auto tmp = errno;
 let mut tmp = errno();
