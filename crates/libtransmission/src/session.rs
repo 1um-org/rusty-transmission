@@ -3445,7 +3445,7 @@ macro_rules! with_tr_session_fields {
             advertised_peer_port_ local_peer_port_ alt_speed_active_changed_func_ rpc_func_ completeness_func_
             got_metadata_cb_ ratio_limit_hit_cb_ idle_limit_hit_callback_ queue_start_callback_ incomplete_dir_c_
             download_dir_c_ config_dir_c_ script_c_ blocklist_url_c_ settings_ timer_maker_ session_thread_
-            blocklist_dir_ torrent_dir_ resume_dir_ config_dir_lock_ config_dir_)
+            blocklist_dir_ torrent_dir_ resume_dir_ config_dir_lock_ config_dir_);
     };
 }
 // The guard: a field added to or removed from tr_session without an edit of the list above fails to build (E0027), and a
@@ -3458,7 +3458,7 @@ macro_rules! tr_session_field_guard {
         }
     };
 }
-with_tr_session_fields!(tr_session_field_guard!());
+with_tr_session_fields! { tr_session_field_guard!() }
 // tr_sessionClose's drops: each field through its own place (no whole-object Box or `&mut`), each under catch_unwind; the
 // first panic payload is kept in `$first`, later ones are discarded. The caller's unsafe block covers the expansion.
 macro_rules! tr_session_drop_fields {
