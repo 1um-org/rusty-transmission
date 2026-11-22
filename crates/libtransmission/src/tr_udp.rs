@@ -479,7 +479,7 @@ impl tr_session__tr_udp_core {
 // [deviation: tr_udp.200]
 // The session this object belongs to (upstream's session_ reference); the one place the raw session_ pointer is read for shared access.
 fn session(&self) -> &tr_session {
-    // SAFETY: session_ is the live session that owns this object and outlives it, as upstream requires; the &tr_session is a temporary borrow for one call.
+    // SAFETY: session_ is the live session that owns this object and outlives it, as upstream requires; the &tr_session is a temporary borrow for one call. Every reader runs on the session thread with no session `&mut` above it and only reads (RW-19c wave 2 trace, docs/audit/batches/A106/RW-19c-wave2-design.md sec. 4).
     unsafe { &*self.session_ }
 }
 pub fn new(session: *mut tr_session, udp_port: tr_port) -> Self {
