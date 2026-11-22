@@ -50,24 +50,6 @@ index 28a9a962..606f9179 100644
      let url = format!("http://127.0.0.1:{port}/announce");
      let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
      let done2 = done.clone();
-diff --git a/crates/libtransmission/src/tests/bug99_web_fetch_regress.rs b/crates/libtransmission/src/tests/bug99_web_fetch_regress.rs
-index bb1d869f..aac93f28 100644
---- a/crates/libtransmission/src/tests/bug99_web_fetch_regress.rs
-+++ b/crates/libtransmission/src/tests/bug99_web_fetch_regress.rs
-@@ -38,11 +38,11 @@ impl tr_web__Mediator for M {
- fn bug99_fetch_after_deadline_reads_no_mediator_value() {
-     let armed = Arc::new(AtomicBool::new(false));
-     let reads = Arc::new(AtomicUsize::new(0));
--    let mut mediator = M {
-+    let mediator = M {
-         armed: armed.clone(),
-         reads: reads.clone(),
-     };
--    let mut web = tr_web::create(&mut mediator);
-+    let mut web = tr_web::create(Box::new(mediator));
-     web.startShutdown(milliseconds(10000));
-     armed.store(true, Ordering::SeqCst);
-     let done = Arc::new(AtomicBool::new(false));
 diff --git a/crates/libtransmission/src/tests/uns06b_regress.rs b/crates/libtransmission/src/tests/uns06b_regress.rs
 index 539c414c..3450f8d3 100644
 --- a/crates/libtransmission/src/tests/uns06b_regress.rs

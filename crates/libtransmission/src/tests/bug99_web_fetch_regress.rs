@@ -38,11 +38,11 @@ impl tr_web__Mediator for M {
 fn bug99_fetch_after_deadline_reads_no_mediator_value() {
     let armed = Arc::new(AtomicBool::new(false));
     let reads = Arc::new(AtomicUsize::new(0));
-    let mut mediator = M {
+    let mediator = M {
         armed: armed.clone(),
         reads: reads.clone(),
     };
-    let mut web = tr_web::create(&mut mediator);
+    let mut web = tr_web::create(Box::new(mediator));
     web.startShutdown(milliseconds(10000));
     armed.store(true, Ordering::SeqCst);
     let done = Arc::new(AtomicBool::new(false));
