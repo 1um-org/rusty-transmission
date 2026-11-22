@@ -1,0 +1,12 @@
+    Checking libtransmission v0.1.0 (/w/crates/libtransmission)
+crates/libtransmission/src/bandwidth.rs:739:19: warning: usage of an `Arc` that is not `Send` and `Sync`
+crates/libtransmission/src/net.rs:1054:1: warning: non-canonical implementation of `partial_cmp` on an `Ord` type
+crates/libtransmission/src/torrent.rs:916:58: warning: this public function might dereference a raw pointer but is not marked `unsafe`
+crates/libtransmission/src/torrent.rs:3126:42: warning: this public function might dereference a raw pointer but is not marked `unsafe`
+crates/libtransmission/src/torrent.rs:3131:16: warning: this public function might dereference a raw pointer but is not marked `unsafe`
+crates/libtransmission/src/torrent.rs:3135:20: warning: this public function might dereference a raw pointer but is not marked `unsafe`
+crates/libtransmission/src/torrent.rs:7105:89: warning: this public function might dereference a raw pointer but is not marked `unsafe`
+warning: `libtransmission` (lib) generated 7 warnings
+    Checking utils v0.1.0 (/w/crates/utils)
+    Checking daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.93s
