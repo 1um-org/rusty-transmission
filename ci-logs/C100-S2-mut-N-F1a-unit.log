@@ -1,0 +1,18 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..d8fb8297 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -392,7 +392,7 @@ impl LoopCore {
+     // MOD failed.
+     fn sync_fd(&self, st: &mut CoreState, fd: i32, force: bool) -> std::io::Result<()> {
+         let Some(entry) = st.fds.get(&fd) else { return Ok(()) };
+-        let want = entry.sources.iter().filter_map(|id| st.events.get(id).and_then(EvEvent::interest)).reduce(|a, b| a | b);
++        let want = entry.sources.last().and_then(|id| st.events.get(id).and_then(EvEvent::interest)); // MUT N-F1a
+         // Io rule 4: an fd that holds an inserted Io entry is re-registered at every sync (today's `sync_io` MODs
+         // whenever registered and something stays armed, timer_ev.rs:866)
+         let force = force || entry.sources.iter().any(|id| st.events.get(id).is_some_and(|ev| ev.kind == Kind::Io));
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_rearm_while_active_runs_and_stays_armed ... FAILED
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_watch_epoll_sequences_match_bridge ... FAILED
+thread 'rw31f-unit-m2-rearm-active' (296) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1503:13:
+thread 'rw31f-unit-m4-epoll' (304) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1459:13:
+test result: FAILED. 33 passed; 2 failed; 0 ignored; 0 measured; 2084 filtered out; finished in 1.92s

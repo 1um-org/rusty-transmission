@@ -1,0 +1,170 @@
+Diff in /w/crates/libtransmission/src/rpc_conn.rs:15:
+ // the host (R3): `ConnHost::handle_request` runs with the server released, and the connection is found again by id
+ // afterwards. No unsafe.
+ 
++use crate::ev_loop::evcompat::event_base;
+ use crate::rpc_http::*;
+ use crate::shim::time::milliseconds;
+ use crate::timer::Timer;
+Diff in /w/crates/libtransmission/src/rpc_conn.rs:26:
+ use std::sync::Arc;
+ use std::thread::ThreadId;
+ use std::time::{Duration, Instant};
+-use crate::ev_loop::evcompat::event_base;
+ 
+ /// A connection's key in the server's table; never reused while the server lives.
+ pub(crate) type ConnId = u64;
+Diff in /w/crates/libtransmission/src/tests/bug83_regress.rs:4:
+ // everything it captured) was freed from inside the call; now it is freed after the call returns.
+ use super::test_fixtures::*;
+ use super::timer_test::*;
++use crate::ev_loop::evcompat::event_base;
+ use crate::shim::gtest::*;
+ use crate::shim::time::*;
+ use crate::timer::*;
+Diff in /w/crates/libtransmission/src/tests/bug83_regress.rs:11:
+ use crate::{EXPECT_FALSE, EXPECT_TRUE, TEST_F};
+ use std::cell::{Cell, RefCell};
+ use std::rc::Rc;
+-use crate::ev_loop::evcompat::event_base;
+ 
+ /// Records when it is dropped, relative to the closure run that owns it.
+ struct DropGuard {
+Diff in /w/crates/libtransmission/src/tests/port02c_timer_regress.rs:8:
+ // no `//@ upstream:` marker). Timing bounds that depend on load are deadlines scaled with TR_TEST_DEADLINE_SCALE (k).
+ // Case list, in/out reasons and findings: docs/audit/batches/P02/C84-P02c-timer-note.md.
+ use super::test_fixtures::{test_deadline_scale, waitFor__3};
++use crate::ev_loop::evcompat::*;
+ use crate::shim::time::*;
+ use crate::timer::*;
+ use crate::timer_ev::*;
+Diff in /w/crates/libtransmission/src/tests/port02c_timer_regress.rs:22:
+ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+-use crate::ev_loop::evcompat::*;
+ 
+ #[path = "port02c_ev_adapter.rs"]
+ mod adapter;
+Diff in /w/crates/libtransmission/src/tests/rs03_peer_wire_golden.rs:3:
+ // rw13a/rw13b/bug04/bug38 tests of peer_msgs_test.rs, which run before and after as well.
+ use super::test_fixtures::*;
+ use crate::bandwidth::*;
++use crate::ev_loop::evcompat::{EV_READ, EV_WRITE};
+ use crate::net::*;
+ use crate::peer_io::*;
+ use crate::peer_mse::*;
+Diff in /w/crates/libtransmission/src/tests/rs03_peer_wire_golden.rs:16:
+ use std::ffi::c_void;
+ use std::sync::mpsc;
+ use std::sync::Mutex;
+-use crate::ev_loop::evcompat::{EV_READ, EV_WRITE};
+ 
+ fn byps(n: u64) -> tr_bandwidth__Speed {
+     tr_bandwidth__Speed::new__2(n, SpeedUnits::Byps)
+Diff in /w/crates/libtransmission/src/tests/rw31c_bridge_io.rs:1:
+ // RW-31c W3 (B94, COORD 94) tests for the io source kind of the libevent/mio bridge (timer_ev.rs IoWatch). New code only:
+ // the io source does not exist on the libevent code. Not translated from upstream; no line format, no ledger row.
+ // See docs/audit/batches/B94/RW-31c-design.md sec. 3.1, 3.3.6 and 3.4.
++use crate::ev_loop::evcompat::*;
+ use crate::timer_ev::{FdWatch, IoWatch, IO_READ, IO_WRITE};
+ use crate::utils_ev::evhelpers;
+ use std::io::Write;
+Diff in /w/crates/libtransmission/src/tests/rw31c_bridge_io.rs:9:
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ use std::sync::{mpsc, Arc, Mutex};
+ use std::time::{Duration, Instant};
+-use crate::ev_loop::evcompat::*;
+ 
+ fn scaled(d: Duration) -> Duration {
+     let k = std::env::var("TR_TEST_DEADLINE_SCALE")
+Diff in /w/crates/libtransmission/src/tests/rw31c_listener.rs:1:
+ // RW-31c W2 (B94, COORD 94) golden tests for the session's peer listener (tr_session::BoundSocket).
+ // Not translated from upstream; no line format, no ledger row. All tests are G: committed and green on the libevent
+ // listener event first (D-697), they pass unmodified on the mio-bridge code; see docs/audit/batches/B94/RW-31c-design.md sec. 2.3.
++use crate::ev_loop::evcompat::*;
+ use crate::log::*;
+ use crate::net::*;
+ use crate::quark::*;
+Diff in /w/crates/libtransmission/src/tests/rw31c_listener.rs:14:
+ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+ use std::sync::{Arc, Mutex};
+ use std::time::{Duration, Instant};
+-use crate::ev_loop::evcompat::*;
+ 
+ const WAIT: Duration = Duration::from_secs(10);
+ 
+Diff in /w/crates/libtransmission/src/tests/rw31c_peer_io.rs:4:
+ // Every io here has no parent bandwidth, so the session's bandwidth pulse never re-arms it: each arming is the test's own.
+ use super::test_fixtures::*;
+ use crate::error::tr_error;
++use crate::ev_loop::evcompat::{EV_READ, EV_WRITE};
+ use crate::net::*;
+ use crate::peer_io::*;
+ use crate::peer_socket::*;
+Diff in /w/crates/libtransmission/src/tests/rw31c_peer_io.rs:20:
+ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+ use std::sync::{mpsc, Arc, Mutex};
+ use std::time::{Duration, Instant};
+-use crate::ev_loop::evcompat::{EV_READ, EV_WRITE};
+ 
+ // HK-22: ASan runs scale the wait-for deadlines (never the quiet periods or asserted values)
+ fn scaled(d: Duration) -> Duration {
+Diff in /w/crates/libtransmission/src/tests/rw31d_conn_core.rs:4:
+ // line format, no ledger row. Each test names the rows of design 7.1 (B01-B21) and 7.2 (DV-*) it pins
+ // (docs/audit/batches/C97/RW-31d-design.md r4).
+ use super::rw31d_common::{parse_response, parse_responses, Response, RpcSession};
++use crate::ev_loop::evcompat::event_base;
+ use crate::quark::*;
+ use crate::rpc_conn::*;
+ use crate::rpc_http::*;
+Diff in /w/crates/libtransmission/src/tests/rw31d_conn_core.rs:17:
+ use std::sync::atomic::{AtomicU64, Ordering};
+ use std::sync::{mpsc, Arc};
+ use std::time::{Duration, Instant};
+-use crate::ev_loop::evcompat::event_base;
+ 
+ const WAIT: Duration = Duration::from_secs(10);
+ 
+Diff in /w/crates/libtransmission/src/tests/rw31f_golden.rs:7:
+ /// The libevent API subset the cases and the migrated tests (rw31f_migrated.rs) use (event_base_*, event_*, EV_*,
+ /// EVLOOP_*, timeval), plus the adapter of the two bridge APIs (`watch_read`, `timer_maker`).
+ pub(crate) mod ev {
+-    use crate::timer_ev::{EvTimerMaker, FdWatch};
+     pub(crate) use crate::ev_loop::evcompat::*;
++    use crate::timer_ev::{EvTimerMaker, FdWatch};
+ 
+     /// A persistent read watch on `fd` (port02c adapter form): the bridge's FdWatch on this build.
+     pub(crate) fn watch_read(
+Diff in /w/tools/difftest/src/bin/../lib_dht.rs:3:
+ //! the nodes it pinged, in order, as "n=<count> [<ip:port>,...]".
+ 
+ use crate::common::esc;
++use libtransmission::ev_loop::evcompat::*;
+ use libtransmission::net::{tr_port, tr_socket_address};
+ use libtransmission::peer_mgr::tr_pex;
+ use libtransmission::shim::milliseconds;
+Diff in /w/tools/difftest/src/bin/../lib_dht.rs:15:
+ use libtransmission::transmission::tr_torrent_id_t;
+ use std::cell::RefCell;
+ use std::rc::Rc;
+-use libtransmission::ev_loop::evcompat::*;
+ 
+ pub struct MockDht {
+     pub pinged: Rc<RefCell<Vec<String>>>,
+Diff in /w/tools/difftest/tests/../src/lib_dht.rs:3:
+ //! the nodes it pinged, in order, as "n=<count> [<ip:port>,...]".
+ 
+ use crate::common::esc;
++use libtransmission::ev_loop::evcompat::*;
+ use libtransmission::net::{tr_port, tr_socket_address};
+ use libtransmission::peer_mgr::tr_pex;
+ use libtransmission::shim::milliseconds;
+Diff in /w/tools/difftest/tests/../src/lib_dht.rs:15:
+ use libtransmission::transmission::tr_torrent_id_t;
+ use std::cell::RefCell;
+ use std::rc::Rc;
+-use libtransmission::ev_loop::evcompat::*;
+ 
+ pub struct MockDht {
+     pub pinged: Rc<RefCell<Vec<String>>>,

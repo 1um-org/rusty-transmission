@@ -1,0 +1,115 @@
+diff --git a/crates/libtransmission/src/tests/announcer_udp_test.rs b/crates/libtransmission/src/tests/announcer_udp_test.rs
+index d1d3b4df..26ec7d83 100644
+--- a/crates/libtransmission/src/tests/announcer_udp_test.rs
++++ b/crates/libtransmission/src/tests/announcer_udp_test.rs
+@@ -52 +52 @@ use std::collections::VecDeque;
+-use tr_libevent_sys::*;
++use crate::ev_loop::evcompat::*;
+diff --git a/crates/libtransmission/src/tests/bug83_regress.rs b/crates/libtransmission/src/tests/bug83_regress.rs
+index 0d8a5cfe..7694b2c1 100644
+--- a/crates/libtransmission/src/tests/bug83_regress.rs
++++ b/crates/libtransmission/src/tests/bug83_regress.rs
+@@ -6,0 +7 @@ use super::timer_test::*;
++use crate::ev_loop::evcompat::event_base;
+@@ -14 +14,0 @@ use std::rc::Rc;
+-use tr_libevent_sys::event_base;
+diff --git a/crates/libtransmission/src/tests/dht_test.rs b/crates/libtransmission/src/tests/dht_test.rs
+index 668d8537..d0684a41 100644
+--- a/crates/libtransmission/src/tests/dht_test.rs
++++ b/crates/libtransmission/src/tests/dht_test.rs
+@@ -57 +57 @@ use tr_dht_sys::*;
+-use tr_libevent_sys::*;
++use crate::ev_loop::evcompat::*;
+diff --git a/crates/libtransmission/src/tests/handshake_test.rs b/crates/libtransmission/src/tests/handshake_test.rs
+index 7f4cfe28..02e18baa 100644
+--- a/crates/libtransmission/src/tests/handshake_test.rs
++++ b/crates/libtransmission/src/tests/handshake_test.rs
+@@ -45 +45 @@ use std::collections::BTreeMap;
+-use tr_libevent_sys::*;
++use crate::ev_loop::evcompat::*;
+diff --git a/crates/libtransmission/src/tests/lpd_test.rs b/crates/libtransmission/src/tests/lpd_test.rs
+index b36f6517..a92bb3e0 100644
+--- a/crates/libtransmission/src/tests/lpd_test.rs
++++ b/crates/libtransmission/src/tests/lpd_test.rs
+@@ -217 +217 @@ return tr_strupper(tr_sha1_to_string(&makeRandomHash()));
+-fn session_event_base(session: *mut tr_session) -> *mut tr_libevent_sys::event_base {
++fn session_event_base(session: *mut tr_session) -> *mut crate::ev_loop::evcompat::event_base {
+diff --git a/crates/libtransmission/src/tests/port02c_ev_adapter.rs b/crates/libtransmission/src/tests/port02c_ev_adapter.rs
+index 4aec9bc1..35ee6b6c 100644
+--- a/crates/libtransmission/src/tests/port02c_ev_adapter.rs
++++ b/crates/libtransmission/src/tests/port02c_ev_adapter.rs
+@@ -5 +5 @@
+-use tr_libevent_sys::event_base;
++use crate::ev_loop::evcompat::event_base;
+diff --git a/crates/libtransmission/src/tests/port02c_timer_regress.rs b/crates/libtransmission/src/tests/port02c_timer_regress.rs
+index 85bf1e79..610aea21 100644
+--- a/crates/libtransmission/src/tests/port02c_timer_regress.rs
++++ b/crates/libtransmission/src/tests/port02c_timer_regress.rs
+@@ -10,0 +11 @@ use super::test_fixtures::{test_deadline_scale, waitFor__3};
++use crate::ev_loop::evcompat::*;
+@@ -25 +25,0 @@ use std::time::{Duration, Instant};
+-use tr_libevent_sys::*;
+diff --git a/crates/libtransmission/src/tests/rs03_peer_wire_golden.rs b/crates/libtransmission/src/tests/rs03_peer_wire_golden.rs
+index 1ac12d35..9c548a0d 100644
+--- a/crates/libtransmission/src/tests/rs03_peer_wire_golden.rs
++++ b/crates/libtransmission/src/tests/rs03_peer_wire_golden.rs
+@@ -5,0 +6 @@ use crate::bandwidth::*;
++use crate::ev_loop::evcompat::{EV_READ, EV_WRITE};
+@@ -19 +19,0 @@ use std::sync::Mutex;
+-use tr_libevent_sys::{EV_READ, EV_WRITE};
+diff --git a/crates/libtransmission/src/tests/rw31c_bridge_io.rs b/crates/libtransmission/src/tests/rw31c_bridge_io.rs
+index ce667be0..834cf0c0 100644
+--- a/crates/libtransmission/src/tests/rw31c_bridge_io.rs
++++ b/crates/libtransmission/src/tests/rw31c_bridge_io.rs
+@@ -3,0 +4 @@
++use crate::ev_loop::evcompat::*;
+@@ -12 +12,0 @@ use std::time::{Duration, Instant};
+-use tr_libevent_sys::*;
+diff --git a/crates/libtransmission/src/tests/rw31c_listener.rs b/crates/libtransmission/src/tests/rw31c_listener.rs
+index d5777970..b6b70c22 100644
+--- a/crates/libtransmission/src/tests/rw31c_listener.rs
++++ b/crates/libtransmission/src/tests/rw31c_listener.rs
+@@ -3,0 +4 @@
++use crate::ev_loop::evcompat::*;
+@@ -17 +17,0 @@ use std::time::{Duration, Instant};
+-use tr_libevent_sys::*;
+diff --git a/crates/libtransmission/src/tests/rw31c_peer_io.rs b/crates/libtransmission/src/tests/rw31c_peer_io.rs
+index 10b03e93..b52546d7 100644
+--- a/crates/libtransmission/src/tests/rw31c_peer_io.rs
++++ b/crates/libtransmission/src/tests/rw31c_peer_io.rs
+@@ -6,0 +7 @@ use crate::error::tr_error;
++use crate::ev_loop::evcompat::{EV_READ, EV_WRITE};
+@@ -23 +23,0 @@ use std::time::{Duration, Instant};
+-use tr_libevent_sys::{EV_READ, EV_WRITE};
+diff --git a/crates/libtransmission/src/tests/rw31d_conn_core.rs b/crates/libtransmission/src/tests/rw31d_conn_core.rs
+index fd5f1b55..2e030a6a 100644
+--- a/crates/libtransmission/src/tests/rw31d_conn_core.rs
++++ b/crates/libtransmission/src/tests/rw31d_conn_core.rs
+@@ -6,0 +7 @@ use super::rw31d_common::{parse_response, parse_responses, Response, RpcSession}
++use crate::ev_loop::evcompat::event_base;
+@@ -20 +20,0 @@ use std::time::{Duration, Instant};
+-use tr_libevent_sys::event_base;
+diff --git a/crates/libtransmission/src/tests/test_fixtures.rs b/crates/libtransmission/src/tests/test_fixtures.rs
+index b76e04cd..412832bd 100644
+--- a/crates/libtransmission/src/tests/test_fixtures.rs
++++ b/crates/libtransmission/src/tests/test_fixtures.rs
+@@ -33 +33 @@ use std::os::raw::{c_char, c_void};
+-use tr_libevent_sys::*;
++use crate::ev_loop::evcompat::*;
+diff --git a/crates/libtransmission/src/tests/timer_test.rs b/crates/libtransmission/src/tests/timer_test.rs
+index ee2d4dd0..cadf45f2 100644
+--- a/crates/libtransmission/src/tests/timer_test.rs
++++ b/crates/libtransmission/src/tests/timer_test.rs
+@@ -16 +16 @@ use crate::shim::time::*;
+-use tr_libevent_sys::*;
++use crate::ev_loop::evcompat::*;
+diff --git a/crates/libtransmission/src/tests/watchdir_test.rs b/crates/libtransmission/src/tests/watchdir_test.rs
+index 3db9dca3..bc7e4535 100644
+--- a/crates/libtransmission/src/tests/watchdir_test.rs
++++ b/crates/libtransmission/src/tests/watchdir_test.rs
+@@ -37 +37 @@ use libc;
+-use tr_libevent_sys::*;
++use crate::ev_loop::evcompat::*;
+@@ -220 +220 @@ impl WatchDirTest {
+-        unsafe { event_base_loopexit(self.ev_base_.as_ref().unwrap().get(), &tv as *const libc::timeval as *const tr_libevent_sys::timeval) };
++        unsafe { event_base_loopexit(self.ev_base_.as_ref().unwrap().get(), &tv as *const libc::timeval as *const crate::ev_loop::evcompat::timeval) };

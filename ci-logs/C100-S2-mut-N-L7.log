@@ -1,0 +1,19 @@
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index c25b1cd8..388bffb2 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -1545,7 +1545,7 @@ pub mod evcompat {
+         let kinds = (EV_TIMEOUT | EV_SIGNAL | EV_READ | EV_WRITE | EV_CLOSED) as c_short;
+         // event.c:2077: if ((events & (EV_TIMEOUT|EV_SIGNAL|EV_READ|EV_WRITE|EV_CLOSED)) == EV_TIMEOUT) {
+         if what & kinds == EV_TIMEOUT as c_short {
+-            match d.filter(|d| !d.is_zero()) {
++            match d.or(Some(std::time::Duration::ZERO)) /* MUT N-L7: once(NULL) as a 0 ms heap timer */ {
+                 // event.c:2080-2085, 2096: event_active_nolock_(&eonce->ev, EV_TIMEOUT, 1);
+                 None => {
+                     // K9 (a): evtimer_assign (event.c:2074): the callback gets fd -1, as the non-zero tv path below
+test tests::rw31f_golden::ev_loop_unit::ev_loop_once_null_from_callback_runs_in_same_pass ... FAILED
+thread 'rw31f-unit-p1-once-null' (283) panicked at crates/libtransmission/src/tests/rw31f_ev_loop_unit.rs:1020:9:
+assertion `left == right` failed
+  left: ["a", "b"]
+ right: ["a"]
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2118 filtered out; finished in 0.01s
