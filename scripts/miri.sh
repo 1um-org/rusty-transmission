@@ -59,7 +59,7 @@ run_one() {
   timeout "$T" cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --exact "$t" >"$f" 2>&1
   rc=$?
   if [ $rc -eq 124 ]; then cls="timeout"
-  elif grep -q "memory leaked\|the evaluated program leaked memory" "$f"; then
+  elif grep -q "^error: memory leaked\|^error: the evaluated program leaked memory" "$f"; then
     # HK-37: Miri's end-of-run leak check fires after "test result: ok", so the leak check comes before the clean mark.
     cls="leak: $(grep -m1 -o 'memory leaked: .*' "$f" | head -c 120)"
   elif [ $rc -eq 0 ] && grep -q "test result: ok. 1 passed" "$f"; then cls="clean"
