@@ -3663,7 +3663,7 @@ impl tr_peerMgr {
             // [deviation: timer.002] BUG-95: the timer callbacks must be Send; the root pointer travels as a SendPtr (a bare address)
             let this_sp = shim::SendPtr::new(this_ptr);
             (*this_ptr).bandwidth_timer_ = (*timer_maker).create__2(Box::new(move || {
-                // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires. The manager is built on the tr_sessionInit caller thread and the timers fire on the session thread: the writes before start_repeating happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn). The construction window after the arm is not ordered by anything but the interval (open race, BUG-98/F-1).
+                // SAFETY: the timer is owned by the manager, so the manager is alive whenever it fires. The manager is built on the tr_sessionInit caller thread and the timers fire on the session thread: the writes before start_repeating happen-before the first fire (arming takes the loop's state lock, which the loop takes before a turn). The construction window after the arm is not ordered by anything but the interval. BUG-98 made the timer's own state safe to share with the loop thread, so that part is closed; what stays open is the owner object's construction window (F-1).
                 unsafe { tr_peerMgr::bandwidth_pulse(this_sp.get()); }
             }));
             (*this_ptr).peer_info_timer_ = (*timer_maker).create__2(Box::new(move || {

@@ -223,7 +223,7 @@ impl EvTimer {
         if self.dying_.load(SeqCst) {
             bridge.disarm(self.id_);
         }
-        // BUG-98 R98c test hook: holds this start between the arm and the is_running_ store when a test asked for it (this timer's id only)
+        // BUG-98 R98c test hook: holds this start after the arm (and after the is_running_ store, which is now before the arm) when a test asked for it (this timer's id only)
         #[cfg(test)]
         bridge.start_test_hook(self.id_);
 //|
@@ -611,7 +611,7 @@ impl Bridge {
         self.core.arm_timer(id, delay, repeat, move || {
             Box::new(move |_fd: i32, _res: i16| {
                 // [deviation: timer_ev.002] BUG-16a (DHT-UDP-B1): handleTimer works on the raw root pointer, so no `&mut EvTimer` is held across the callback
-                // SAFETY: `timer` is the root pointer `self_` of the EvTimer whose id is `id` (Bridge::arm reads both from the same timer), so it points at the live EvTimer of entry `id` when the entry is made. LoopCore runs this closure only as a turn of entry `id`; EvTimer Drop calls disarm_timer(id), which removes the entry and waits while another thread runs the turn (ev_loop free_event), and a drop from inside the callback is BUG-83's case (handleTimer touches `this` no more), so `timer` is live for the whole call. No lock is held while it runs.
+                // SAFETY: `timer` is the root pointer `self_` of the EvTimer whose id is `id` (Bridge::arm reads both from the same timer), so it points at the live EvTimer of entry `id` when the entry is made. LoopCore runs this closure only as a turn of entry `id`; EvTimer Drop calls disarm_timer(id), which removes the entry and waits while another thread runs the turn (ev_loop free_event), and a drop from inside the callback is BUG-83's case (handleTimer touches `this` no more), so `timer` is live for the whole call. The timer entry's closure mutex IS held across handleTimer and the user callback (ev_loop.rs `call`, `(lk(&cb))(fd, res)`), so a nested loop run on this thread that fires the same entry would self-deadlock on it. Lock order (BUG-98): entry closure mutex, then the leaf `callback_` mutex, taken only for an Option move in handleTimer and set_callback; nothing takes them in the reverse order (set_callback takes no entry lock; arm and disarm take `state` only and drop the entry Arc after unlock), and the session lock is never taken while `callback_` is held, so there is no cycle.
                 unsafe { EvTimer::handleTimer(timer as *mut EvTimer) }
             }) as Box<dyn FnMut(i32, i16) + Send>
         })
