@@ -324,12 +324,14 @@ impl EvTimer {
 //|         auto const old_events = event_get_events(evtimer_.get());
 //|         auto const new_events = events(is_repeating());
 //|         auto const was_running = isRunning();
-        let was_running = self.isRunning();
+        // [deviation: timer_ev.014] BUG-98 S4: a timer whose entry is still armed counts as running: a fire that stored is_running_ = false from the new is_repeating_ cannot leave a repeating entry that stop() skips
+        let was_running = self.isRunning() || self.bridge_.as_ref().is_some_and(|b| b.is_armed(self.id_));
 //|
 //|         if (was_running)
 //|         {
         if was_running {
 //|             stop();
+            self.is_running_.store(true, SeqCst);
             self.stop();
 //|         }
         }
@@ -613,6 +615,10 @@ impl Bridge {
                 unsafe { EvTimer::handleTimer(timer as *mut EvTimer) }
             }) as Box<dyn FnMut(i32, i16) + Send>
         })
+    }
+    // whether timer `id` has a deadline pending (BUG-98 S4)
+    pub(crate) fn is_armed(&self, id: u64) -> bool {
+        self.core.pending(id, crate::ev_loop::TIMEOUT) != 0
     }
     // stop timer `id`; when another thread runs its callback right now, wait for it to return
     pub(crate) fn disarm(&self, id: u64) {

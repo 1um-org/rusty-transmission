@@ -35,7 +35,7 @@ fn lk<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 // event.h: #define EV_TIMEOUT 0x01 / EV_READ 0x02 / EV_WRITE 0x04 / EV_PERSIST 0x10 (as i16, the callback's `what`)
-const TIMEOUT: i16 = 0x01;
+pub(crate) const TIMEOUT: i16 = 0x01;
 const READ: i16 = 0x02;
 const WRITE: i16 = 0x04;
 const PERSIST: i16 = 0x10;
@@ -1016,7 +1016,7 @@ impl LoopCore {
         drop(removed);
     }
     // event_pending (event.c:2375-2410) without the tv part
-    fn pending(&self, id: u64, what: i16) -> i32 {
+    pub(crate) fn pending(&self, id: u64, what: i16) -> i32 {
         let st = lk(&self.state);
         let Some(ev) = st.events.get(&id) else { return 0 };
         let mut flags = 0;
