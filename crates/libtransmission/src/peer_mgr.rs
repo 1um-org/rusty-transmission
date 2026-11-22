@@ -1198,9 +1198,15 @@ impl tr_pex {
         return self.compare(that) < 0;
 //|     }
     } }
+impl Eq for tr_pex {}
+impl Ord for tr_pex {
+    fn cmp(&self, other: &tr_pex) -> std::cmp::Ordering {
+        self.compare(other).cmp(&0)
+    }
+}
 impl PartialOrd for tr_pex {
     fn partial_cmp(&self, other: &tr_pex) -> Option<std::cmp::Ordering> {
-        Some(self.compare(other).cmp(&0))
+        Some(self.cmp(other))
     }
 }
 //|
@@ -1896,6 +1902,20 @@ macro_rules! tr_logAddTraceSwarm {
         // SAFETY: the swarm and its torrent outlive the log call, as upstream
         unsafe { tr_logAddTraceTor!(&*(*($swarm)).tor, $msg) }
     };
+}
+//|
+// RS-02: `std::partial_sort` as a select of the `n` smallest plus a sort of that prefix (DEV peer_mgr.300/350/351/401/403): the
+// first `n` entries are the `n` smallest in order; the rest are in unspecified order, as in C++.
+fn partial_sort_by<T>(v: &mut [T], n: usize, mut cmp: impl FnMut(&T, &T) -> std::cmp::Ordering) {
+    if n == 0 {
+        return;
+    }
+    if n < v.len() {
+        v.select_nth_unstable_by(n - 1, &mut cmp);
+        v[..n].sort_unstable_by(cmp);
+    } else {
+        v.sort_unstable_by(cmp);
+    }
 }
 //|
 //| namespace
@@ -4744,15 +4764,7 @@ pex.reserve(n);
 //|
 //|     std::partial_sort(std::begin(infos), std::begin(infos) + n, std::end(infos), CompareAtomsByUsefulness);
 // [gap: stl partial_sort]
-infos.sort_unstable_by(|a, b| {
-    if CompareAtomsByUsefulness.operator_call(&a.borrow(), &b.borrow()) {
-        std::cmp::Ordering::Less
-    } else if CompareAtomsByUsefulness.operator_call(&b.borrow(), &a.borrow()) {
-        std::cmp::Ordering::Greater
-    } else {
-        std::cmp::Ordering::Equal
-    }
-});
+partial_sort_by(&mut infos, n, |a, b| CompareAtomsByUsefulness__Type::compare(&a.borrow(), &b.borrow()).cmp(&0));
 //|     infos.resize(n);
 infos.truncate(n);
 //|
@@ -4775,7 +4787,7 @@ pex.push(tr_pex::new__2(socket_address.clone(), info.pex_flags()));
 }
 //|
 //|     std::sort(std::begin(pex), std::end(pex));
-pex.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap());
+pex.sort_unstable();
 //|     return pex;
 return pex;
 //| }
@@ -5628,15 +5640,7 @@ pub fn rechokeUploads(s: &mut tr_swarm, now: u64) {
     }
 //|
 //|     std::sort(std::begin(choked), std::end(choked));
-    choked.sort_unstable_by(|a, b| {
-        if a.operator_lt(b) {
-            std::cmp::Ordering::Less
-        } else if b.operator_lt(a) {
-            std::cmp::Ordering::Greater
-        } else {
-            std::cmp::Ordering::Equal
-        }
-    });
+    choked.sort_unstable_by(|a, b| a.compare(b).cmp(&0));
 //|
 //|     /**
 //|      * Reciprocation and number of uploads capping is managed by unchoking
@@ -6078,15 +6082,8 @@ const ComparePeerByLeastActive: fn(&shim::SharedPtr<dyn tr_peerMsgs__virtual>, &
         // [gap: stl partial_sort_copy]
         // SAFETY: swarm is live for this pulse, as upstream.
         let mut sorted: bad_peers_t = unsafe { (*swarm).peers.clone() };
-        sorted.sort_unstable_by(|a, b| {
-            if ComparePeerByLeastActive(a, b) {
-                std::cmp::Ordering::Less
-            } else if ComparePeerByLeastActive(b, a) {
-                std::cmp::Ordering::Greater
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        });
+        // ComparePeerByLeastActive(a, b) is ComparePeerByMostActive(b, a)
+        partial_sort_by(&mut sorted, n.wrapping_sub(max), |a, b| ComparePeerByMostActive::compare(b, a).cmp(&0));
         let peers: bad_peers_t = sorted.into_iter().take(n.wrapping_sub(max)).collect();
 //|     std::for_each(std::begin(peers), std::end(peers), close_peer);
         for peer in peers.iter() {
@@ -6135,15 +6132,7 @@ const ComparePeerByLeastActive: fn(&shim::SharedPtr<dyn tr_peerMsgs__virtual>, &
         if peers.len() > global_peer_limit {
 //|         std::partial_sort(std::begin(peers), std::begin(peers) + global_peer_limit, std::end(peers), ComparePeerByMostActive);
             // [gap: stl partial_sort]
-            peers.sort_unstable_by(|a, b| {
-                if ComparePeerByMostActive.operator_call(a, b) {
-                    std::cmp::Ordering::Less
-                } else if ComparePeerByMostActive.operator_call(b, a) {
-                    std::cmp::Ordering::Greater
-                } else {
-                    std::cmp::Ordering::Equal
-                }
-            });
+            partial_sort_by(&mut peers, global_peer_limit, |a, b| ComparePeerByMostActive::compare(a, b).cmp(&0));
 //|         std::for_each(std::begin(peers) + global_peer_limit, std::end(peers), close_peer);
             for peer in peers[global_peer_limit..].iter() {
                 close_peer(peer);
@@ -6385,15 +6374,7 @@ if iter_max > test_begin {
 //|             std::partial_sort(test_begin, iter_max, std::end(infos), ComparePeerInfo{});
 // [gap: stl partial_sort]
 let cmp = peer_info_pulse_helpers::ComparePeerInfo { now_: tr_time() };
-infos[test_begin..].sort_unstable_by(|a, b| {
-    if cmp.operator_call(a, b) {
-        std::cmp::Ordering::Less
-    } else if cmp.operator_call(b, a) {
-        std::cmp::Ordering::Greater
-    } else {
-        std::cmp::Ordering::Equal
-    }
-});
+partial_sort_by(&mut infos[test_begin..], iter_max - test_begin, |a, b| cmp.compare(&a.borrow(), &b.borrow()).cmp(&0));
 //|         }
 }
 //|         infos.erase(std::max(test_begin, iter_max), std::end(infos));
@@ -6858,7 +6839,7 @@ struct peer_candidate {
 //|         std::end(candidates),
 //|         [](auto const& a, auto const& b) { return a.score < b.score; });
 // [gap: stl partial_sort]
-    candidates.sort_unstable_by(|a, b| a.score.cmp(&b.score));
+    partial_sort_by(&mut candidates, n_keep, |a, b| a.score.cmp(&b.score));
 //|     candidates.resize(n_keep);
     candidates.truncate(n_keep);
 //|
