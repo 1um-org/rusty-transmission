@@ -395,3 +395,269 @@ TEST_F!(StrbufTest, movedFromStaysNulTerminated, |this| {
     // SAFETY: as above.
     EXPECT_EQ!(0u8, unsafe { *a.c_str() });
 });
+
+// ---- Rust-only section: RW-01 golden (written on the old API, d88ae31f; COORD 99, B99).
+// G1-G9 and G6b of docs/audit/batches/B99/RW-01-design.md §4.2. They pin the observable behaviour of
+// tr_strbuf (bytes, size, the C view up to the first NUL, the inline-capacity heap switch, popdir, move,
+// clone) before the RW-01 rewrite. The adapter module below is the only golden code that changes when
+// tr_strbuf.rs is rewritten; the test bodies stay byte-identical.
+mod rw01 {
+    use crate::tr_strbuf::tr_strbuf;
+    pub type Sb<const N: usize> = tr_strbuf<u8, N>;
+    pub fn mk3<const N: usize>(a: &[u8], b: &[u8], c: &[u8]) -> Sb<N> {
+        Sb::new__2((a, b, c))
+    }
+    pub fn app<const N: usize>(b: &mut Sb<N>, p: &[u8]) {
+        b.append__2(&p)
+    }
+    pub fn app_all<const N: usize>(b: &mut Sb<N>, p: &[u8], q: &[u8]) {
+        b.append__4((p, q))
+    }
+    pub fn byte<const N: usize>(b: &mut Sb<N>, c: u8) {
+        b.append(&c)
+    }
+    pub fn asg2<const N: usize>(b: &mut Sb<N>, p: &[u8], q: &[u8]) {
+        b.assign((p, q))
+    }
+    /// The bytes a C reader of c_str() sees: up to and including the first NUL.
+    pub fn cz<const N: usize>(b: &Sb<N>) -> Vec<u8> {
+        // SAFETY: the old c_str() points at the content followed by the NUL that ensure_sz keeps at size(); b outlives the read.
+        unsafe { std::ffi::CStr::from_ptr(b.c_str().cast()) }.to_bytes_with_nul().to_vec()
+    }
+    pub fn nul_at<const N: usize>(b: &Sb<N>, i: usize) -> u8 {
+        b.at__2(i)
+    }
+    pub fn take<const N: usize>(b: &mut Sb<N>) -> Sb<N> {
+        Sb::new_move(b)
+    }
+    pub fn mv<const N: usize>(dst: &mut Sb<N>, src: &mut Sb<N>) {
+        dst.operator_move_assign(src)
+    }
+    pub fn ptr<const N: usize>(b: &mut Sb<N>) -> *const u8 {
+        b.data()
+    }
+    pub fn mk_sb<const N: usize, const M: usize>(other: &Sb<M>, tail: &[u8]) -> Sb<N> {
+        Sb::new__2((other, tail))
+    }
+    pub fn app_sb<const N: usize, const M: usize>(b: &mut Sb<N>, other: &Sb<M>) {
+        b.append__2(other)
+    }
+    pub fn len<const N: usize>(b: &Sb<N>) -> usize {
+        b.sv().len()
+    }
+}
+use self::rw01::{app, app_all, app_sb, asg2, byte, cz, len, mk3, mk_sb, mv, nul_at, ptr, take, Sb};
+
+fn rw01_z(content: &[u8]) -> Vec<u8> {
+    let mut z = content.to_vec();
+    z.push(0);
+    z
+}
+
+// G1
+TEST!(StrBuf, rw01_cstr_tracks_every_append, {
+    let mut b = Sb::<8>::new();
+    let mut want: Vec<u8> = Vec::new();
+    EXPECT_EQ!(rw01_z(&want), cz(&b));
+    for i in 0..20u8 {
+        byte(&mut b, b'a' + i);
+        want.push(b'a' + i);
+        EXPECT_EQ!(want.len(), b.size());
+        EXPECT_EQ!(&want[..], b.sv());
+        EXPECT_EQ!(rw01_z(&want), cz(&b));
+    }
+    for part in [&b"0123"[..], &b"456789ABCDEF"[..], &b"xyz"[..]] {
+        app(&mut b, part);
+        want.extend_from_slice(part);
+        EXPECT_EQ!(want.len(), b.size());
+        EXPECT_EQ!(&want[..], b.sv());
+        EXPECT_EQ!(rw01_z(&want), cz(&b));
+    }
+    EXPECT_EQ!(39usize, b.size());
+    EXPECT_EQ!(&b"abcdefghijklmnopqrst0123456789ABCDEFxyz"[..], b.sv());
+});
+
+// G2
+TEST!(StrBuf, rw01_clear_resize_assign_keep_nul, {
+    let mut b: Sb<4096> = mk3(b"ab", b"/", b"cd");
+    EXPECT_EQ!(b"ab/cd\0".to_vec(), cz(&b));
+    b.resize(2);
+    EXPECT_EQ!(&b"ab"[..], b.sv());
+    EXPECT_EQ!(b"ab\0".to_vec(), cz(&b));
+    EXPECT_EQ!(0u8, nul_at(&b, 2));
+    b.resize(5);
+    EXPECT_EQ!(5usize, b.size());
+    EXPECT_EQ!(&b"ab\0\0\0"[..], b.sv());
+    EXPECT_EQ!(b"ab\0".to_vec(), cz(&b));
+    EXPECT_EQ!(0u8, nul_at(&b, 5));
+    b.clear();
+    EXPECT_EQ!(0usize, b.size());
+    EXPECT_TRUE!(b.empty());
+    EXPECT_EQ!(&b""[..], b.sv());
+    EXPECT_EQ!(b"\0".to_vec(), cz(&b));
+    EXPECT_EQ!(0u8, nul_at(&b, 0));
+    app(&mut b, b"junk");
+    asg2(&mut b, b"x", b"yz");
+    EXPECT_EQ!(&b"xyz"[..], b.sv());
+    EXPECT_EQ!(b"xyz\0".to_vec(), cz(&b));
+    EXPECT_EQ!(0u8, nul_at(&b, 3));
+});
+
+// G3
+TEST!(StrBuf, rw01_move_leaves_empty_terminated_source, {
+    let mut src: Sb<4096> = mk3(b"a", b"b", b"c");
+    let dst = take(&mut src);
+    EXPECT_EQ!(&b"abc"[..], dst.sv());
+    EXPECT_EQ!(b"abc\0".to_vec(), cz(&dst));
+    EXPECT_EQ!(0usize, src.size());
+    EXPECT_EQ!(b"\0".to_vec(), cz(&src));
+    EXPECT_EQ!(0u8, nul_at(&src, 0));
+    app(&mut src, b"q");
+    EXPECT_EQ!(b"q\0".to_vec(), cz(&src));
+
+    let mut src2: Sb<4096> = mk3(b"x", b"y", b"z");
+    let mut dst2: Sb<4096> = mk3(b"old", b"", b"");
+    mv(&mut dst2, &mut src2);
+    EXPECT_EQ!(&b"xyz"[..], dst2.sv());
+    EXPECT_EQ!(b"xyz\0".to_vec(), cz(&dst2));
+    EXPECT_EQ!(0usize, src2.size());
+    EXPECT_EQ!(b"\0".to_vec(), cz(&src2));
+    EXPECT_EQ!(0u8, nul_at(&src2, 0));
+    app(&mut src2, b"q");
+    EXPECT_EQ!(b"q\0".to_vec(), cz(&src2));
+});
+
+// G4: the inline capacity N holds size() + 1 bytes (content and NUL); one more byte moves the content to the heap.
+TEST!(StrBuf, rw01_heap_switch_when_size_plus_nul_exceeds_n, {
+    let mut b = Sb::<8>::new();
+    byte(&mut b, b'1');
+    let p1 = ptr(&mut b);
+    for c in b'2'..=b'7' {
+        byte(&mut b, c);
+        EXPECT_EQ!(p1, ptr(&mut b); format!("moved at size {}", b.size()));
+    }
+    EXPECT_EQ!(7usize, b.size());
+    byte(&mut b, b'8');
+    EXPECT_NE!(p1, ptr(&mut b));
+    EXPECT_EQ!(&b"12345678"[..], b.sv());
+    EXPECT_EQ!(b"12345678\0".to_vec(), cz(&b));
+});
+
+// G5
+TEST!(StrBuf, rw01_popdir_table, {
+    for input in [&b"/a/b/c"[..], &b"/a/b/"[..], &b"/a"[..], &b"/"[..], &b"a/b"[..], &b"a"[..], &b""[..], &b"//x"[..]] {
+        let want = crate::file::tr_sys_path_dirname(input).to_vec();
+        let mut b: Sb<4096> = mk3(input, b"", b"");
+        let changed = b.popdir();
+        EXPECT_EQ!(&want[..], b.sv(); format!("input {:?}", String::from_utf8_lossy(input)));
+        EXPECT_EQ!(want != input, changed; format!("input {:?}", String::from_utf8_lossy(input)));
+        EXPECT_EQ!(rw01_z(&want), cz(&b));
+    }
+    let mut b: Sb<4096> = mk3(b"/a/b/c", b"", b"");
+    EXPECT_TRUE!(b.popdir());
+    EXPECT_EQ!(&b"/a/b"[..], b.sv());
+    EXPECT_EQ!(b"/a/b\0".to_vec(), cz(&b));
+    let mut b: Sb<4096> = mk3(b"/a", b"", b"");
+    EXPECT_TRUE!(b.popdir());
+    EXPECT_EQ!(&b"/"[..], b.sv());
+    EXPECT_EQ!(b"/\0".to_vec(), cz(&b));
+    let mut b: Sb<4096> = mk3(b"/", b"", b"");
+    EXPECT_FALSE!(b.popdir());
+    EXPECT_EQ!(&b"/"[..], b.sv());
+    EXPECT_EQ!(b"/\0".to_vec(), cz(&b));
+});
+
+// G6
+TEST!(StrBuf, rw01_ctor_and_append_all_order, {
+    let mut b: Sb<4096> = mk3(b"/dir", b"/", b"name");
+    app_all(&mut b, b".part", b"");
+    EXPECT_EQ!(&b"/dir/name.part"[..], b.sv());
+    EXPECT_EQ!(b"/dir/name.part\0".to_vec(), cz(&b));
+    app_all(&mut b, b"1", b"2");
+    EXPECT_EQ!(&b"/dir/name.part12"[..], b.sv());
+
+    let big: Vec<u8> = (0..5000u32).map(|i| b'a' + (i % 26) as u8).collect();
+    let mut p: Sb<4096> = mk3(b"", b"", b"");
+    app(&mut p, &big);
+    EXPECT_EQ!(5000usize, p.size());
+    EXPECT_EQ!(&big[..], p.sv());
+    EXPECT_EQ!(rw01_z(&big), cz(&p));
+    let q: Sb<4096> = mk3(&big[..10], &big[10..4999], &big[4999..]);
+    EXPECT_EQ!(&big[..], q.sv());
+    EXPECT_EQ!(rw01_z(&big), cz(&q));
+
+    let e: Sb<4096> = mk3(b"", b"", b"");
+    EXPECT_TRUE!(e.empty());
+    EXPECT_EQ!(b"\0".to_vec(), cz(&e));
+});
+
+// G6b: a strbuf as a part and as an append argument (daemon.rs:360 pattern).
+TEST!(StrBuf, rw01_strbuf_part_and_append_strbuf, {
+    let other: Sb<64> = mk3(b"/base", b"/", b"file");
+    let b: Sb<4096> = mk_sb(&other, b".added");
+    EXPECT_EQ!(&b"/base/file.added"[..], b.sv());
+    EXPECT_EQ!(b"/base/file.added\0".to_vec(), cz(&b));
+    let mut c: Sb<16> = mk3(b"x", b"", b"");
+    app_sb(&mut c, &other);
+    EXPECT_EQ!(&b"x/base/file"[..], c.sv());
+    EXPECT_EQ!(b"x/base/file\0".to_vec(), cz(&c));
+    app_sb(&mut c, &other);
+    EXPECT_EQ!(&b"x/base/file/base/file"[..], c.sv());
+    EXPECT_EQ!(b"x/base/file/base/file\0".to_vec(), cz(&c));
+    let empty: Sb<64> = mk3(b"", b"", b"");
+    let d: Sb<4096> = mk_sb(&empty, b"");
+    EXPECT_TRUE!(d.empty());
+    EXPECT_EQ!(b"\0".to_vec(), cz(&d));
+});
+
+// G7
+TEST!(StrBuf, rw01_interior_nul_cstr_is_prefix, {
+    let b: Sb<4096> = mk3(b"ab", b"\0", b"cd");
+    EXPECT_EQ!(5usize, b.size());
+    EXPECT_EQ!(&b"ab\0cd"[..], b.sv());
+    EXPECT_EQ!(b"ab\0".to_vec(), cz(&b));
+});
+
+// G8
+TEST!(StrBuf, rw01_clone_eq_display, {
+    let mut a: Sb<4096> = mk3(b"a", b"/", b"b");
+    let c = a.clone();
+    EXPECT_EQ!(a.sv(), c.sv());
+    EXPECT_EQ!(b"a/b\0".to_vec(), cz(&c));
+    EXPECT_EQ!(cz(&a), cz(&c));
+    EXPECT_TRUE!(a == c);
+    EXPECT_EQ!("a/b".to_string(), format!("{}", a));
+    EXPECT_EQ!("a/b".to_string(), format!("{}", c));
+    app(&mut a, b"x");
+    EXPECT_EQ!(&b"a/b"[..], c.sv());
+    EXPECT_EQ!(b"a/b\0".to_vec(), cz(&c));
+    EXPECT_FALSE!(a == c);
+    EXPECT_EQ!("a/bx".to_string(), format!("{}", a));
+
+    let s: Sb<8> = mk3(b"0123456789", b"", b"");
+    let t = s.clone();
+    EXPECT_EQ!(&b"0123456789"[..], t.sv());
+    EXPECT_EQ!(b"0123456789\0".to_vec(), cz(&t));
+    let e: Sb<8> = mk3(b"", b"", b"");
+    let f = e.clone();
+    EXPECT_TRUE!(f.empty());
+    EXPECT_EQ!(b"\0".to_vec(), cz(&f));
+});
+
+// G9: the generic HasCStr/AsRef views equal sv() (no NUL), and the length equals size().
+TEST!(StrBuf, rw01_hascstr_matches_sv, {
+    let big: Vec<u8> = (0..5000u32).map(|i| b'a' + (i % 26) as u8).collect();
+    let cases: Vec<Sb<8>> = vec![
+        mk3(b"", b"", b""),
+        mk3(b"ab", b"", b""),
+        mk3(b"ab", b"\0", b"cd"),
+        mk3(b"0123456789", b"abcdef", b""),
+        mk3(&big, b"", b""),
+    ];
+    for b in &cases {
+        let t = crate::shim::HasCStr::c_str(b);
+        EXPECT_EQ!(b.sv(), t.to_bytes());
+        EXPECT_EQ!(b.sv(), AsRef::<[u8]>::as_ref(b));
+        EXPECT_EQ!(b.size(), len(b));
+    }
+});
