@@ -64,8 +64,10 @@ fn sys_sendto(sock: tr_socket_t, buf: &[u8], to: *const libc::sockaddr, tolen: l
 // RW-31f S4b (RS-12): the closure calls on_readable(session, fd) directly; no extern "C" callback, no void* user data, no event type.
 fn watch_udp_socket(session: *mut tr_session, sock: tr_socket_t) -> Option<FdWatch> {
     let session_addr = session as usize;
+    // RW-31f S4c (design r4 sec. 2.7): the session's base by the session loop registry; null on a miss (no watch)
+    let base = crate::session_thread::SessionLoops::event_base(session_addr);
     // SAFETY: the session and its event base outlive the watch: it is dropped before the socket is closed, in Drop and in event_add_or_close, and before the session is freed. The closure runs on the loop thread of that base while the watch exists, so on_readable gets the live session its contract requires.
-    unsafe { FdWatch::new((*session).event_base(), sock, Box::new(move |fd| on_readable(session_addr as *mut tr_session, fd))) }
+    FdWatch::new(base, sock, Box::new(move |fd| unsafe { on_readable(session_addr as *mut tr_session, fd) }))
 }
 // [deviation: tr_udp.116] BUG-43b (DHT-UDP-B9): event_add failure (or a null event_new result) closes the socket so callers see "no socket" instead of a socket nobody polls
 fn event_add_or_close(ev: &mut Option<FdWatch>, sock: &mut tr_socket_t, protocol: &str) {

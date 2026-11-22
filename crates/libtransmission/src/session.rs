@@ -1586,11 +1586,10 @@ impl<T> SessionPtr<T> {
 }
 impl tr_session {
     // [deviation: session.053]
-    // SAFETY: `this` is the live session (the caller's raw pointer, D-081); the session_thread_ field is used through a place, so no `&mut tr_session` is live across the queue call
+    // SAFETY: kept an `unsafe fn` (its callers are not made safe, RW-31f design r4 sec. 2.11); RW-31f S4c (R1): `this` is only the session loop registry key, never dereferenced, so a caller on another thread (the curl thread) forms no reference into the session; a miss drops `func` unrun on the caller (design r4 sec. 2.7)
     pub unsafe fn queue_session_thread<F: FnOnce() + Send + 'static>(this: *mut tr_session, func: F) {
 //|         session_thread_->queue(std::forward<Func>(func), std::forward<Args>(args)...);
-        // SAFETY: `this` is live (function note)
-        unsafe { (*this).session_thread_.as_deref_mut().unwrap().queue(Box::new(move || func())) }
+        crate::session_thread::SessionLoops::post(this as usize, Box::new(move || func()));
 //|     }
     }
 }
@@ -1600,11 +1599,10 @@ impl tr_session {
 //|     {
 impl tr_session {
     // [deviation: session.052]
-    // SAFETY: `this` is the live session (the caller's raw pointer); the session_thread_ field is used through a place so no `&mut tr_session` is live across the run call (D-111(a))
+    // SAFETY: kept an `unsafe fn` (its callers are not made safe, RW-31f design r4 sec. 2.11); RW-31f S4c (R1): `this` is only the session loop registry key, never dereferenced; on the session thread `func` runs inline, elsewhere it is queued; a miss drops `func` unrun on the caller (design r4 sec. 2.7)
     pub unsafe fn run_in_session_thread<Func: Send + 'static, Args: crate::session_thread::tr_session_thread__Args<Func> + Send + 'static>(this: *mut tr_session, func: Func, args: Args) {
 //|         session_thread_->run(std::forward<Func>(func), std::forward<Args>(args)...);
-        // SAFETY: `this` is live (function note)
-        unsafe { (*this).session_thread_.as_deref_mut().unwrap().run(Box::new(move || Args::apply(func, args))) }
+        crate::session_thread::SessionLoops::run(this as usize, Box::new(move || Args::apply(func, args)));
 //|     }
     }
 }
@@ -1666,6 +1664,11 @@ impl tr_session {
     // SAFETY: `this` is a raw pointer to the live session (not a reference); the guard must not outlive the session, as upstream (D-081)
     pub unsafe fn unique_lock(this: *const tr_session) -> crate::shim::RecursiveRawGuard {
 //|         return std::unique_lock(session_mutex_);
+        // RW-31f S4c (design r4 sec. 2.7): the registry's clone of the session mutex first; a miss happens only while the
+        // session is constructed or dropped, on that thread, where the field read below is sound
+        if let Some(m) = crate::session_thread::SessionLoops::session_mutex(this as usize) {
+            return crate::shim::RecursiveRawGuard::new(m);
+        }
         // SAFETY: `this` is live (function note); `addr_of!` keeps the caller's pointer provenance, only the `Arc` field is borrowed (for the clone), and the guard owns that clone, so it holds no borrow of the session (D-080, D-081, UNS-02)
         let m = unsafe { (*std::ptr::addr_of!((*this).session_mutex_)).clone() };
         crate::shim::RecursiveRawGuard::new(m)
@@ -6471,8 +6474,8 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-55a, SESSION-B2)
 pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
     TR_ASSERT!(!session.is_null());
-    // SAFETY: session is the live session passed by the caller (as upstream)
-    TR_ASSERT!(!unsafe { (*session).am_in_session_thread() });
+    // RW-31f S4c: by the session loop registry (the address only)
+    TR_ASSERT!(!crate::session_thread::SessionLoops::am_in_session_thread(session as usize).unwrap_or(false));
 
     // [deviation: session.351] fmt::format(fmt::runtime(_(...))) becomes bformat!; the gettext lookup is dropped
     tr_logAddInfo!(bformat!("Transmission version {} shutting down", shim::B(LONG_VERSION_STRING)));
@@ -8072,6 +8075,8 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
     // SAFETY: this_ptr is the live Box just created; no other reference to the session exists yet.
     unsafe {
         let this = this_ptr;
+        // RW-31f S4c (design r4 sec. 2.7): the session loop registry entry, before anything can queue (web, rpc server)
+        (*this).session_thread_.as_deref().unwrap().register_session_loop(this as usize, std::sync::Arc::clone(&(*this).session_mutex_));
         (*this).torrent_queue_ = tr_torrent_queue::new();
         // [deviation: session.590] SESSION-B11: owned mediator
         (*this).alt_speeds_ = tr_session_alt_speeds::new(Box::new(tr_session__AltSpeedMediator::new(this)));

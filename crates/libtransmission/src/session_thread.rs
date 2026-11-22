@@ -111,6 +111,11 @@ pub trait tr_session_thread {
     fn run__2<Func: Send + 'static, Args: tr_session_thread__Args<Func> + Send + 'static>(&mut self, func: Func, args: Args) where Self: Sized {
         self.run(Box::new(move || Args::apply(func, args)));
     }
+    /// RW-31f S4c (design r4 sec. 2.7; Rust-only, no upstream counterpart): enters this loop in the session loop registry
+    /// under the session's address `addr`, with the session's mutex. The session calls it once, right after its Box
+    /// exists; the entry is removed when this object is dropped (after the join of the session thread).
+    #[doc(hidden)]
+    fn register_session_loop(&self, addr: usize, session_mutex: std::sync::Arc<crate::shim::RecursiveMutex>);
 }
 // [no-equivalent: trait member; body in trait tr_session_thread at class end]
 // [deviation: session_thread.007]
@@ -363,6 +368,8 @@ impl tr_session_thread_impl {
                 is_looping_: AtomicBool::new(false),
                 is_shutting_down_: AtomicBool::new(false),
             }),
+            #[cfg(test)]
+            after_join_hook_: None,
         });
         let shared = std::sync::Arc::clone(&this.shared_);
 //|         auto lock = std::unique_lock(is_looping_mutex_);
@@ -370,7 +377,8 @@ impl tr_session_thread_impl {
 //|
         // RW-31f S2 (design r4 sec. 2.6): the work event (upstream's field initialiser `event_new(evbase_.get(), -1, 0,
         // on_work_available_static, this)`) is an ActiveEvent of the loop; its closure holds a Weak of the shared state,
-        // so `Arc::get_mut` in the destructor holds once the event is freed
+        // so `Arc::get_mut` in the destructor holds once the event is freed. RW-31f S4c: in an Arc, so that the session
+        // loop registry can activate it; the registry's clone is dropped before the field (destructor)
         let weak = std::sync::Arc::downgrade(&shared);
         this.work_queue_event_ = ActiveEvent::new(
             &this.evbase_,
@@ -379,7 +387,8 @@ impl tr_session_thread_impl {
                     tr_session_thread_impl::on_work_available(&shared);
                 }
             }),
-        );
+        )
+        .map(std::sync::Arc::new);
 //|         thread_ = std::thread(&tr_session_thread_impl::session_thread_func, this, event_base());
         let evbase = this.event_base();
         // [deviation: session_thread.004]
@@ -444,9 +453,18 @@ impl Drop for tr_session_thread_impl {
 //|         thread_.join();
         self.thread_.take().unwrap().join().unwrap();
 //|     }
-        // RW-31f S2 (design r4 sec. 2.7, PD-7 drop point 3): after the join, free the work event (its closure holds a Weak
-        // of the shared state; the registry removal of S4c goes before it), then drain. Leftovers are dropped here, never
-        // run, as libevent never runs an event of a loop that has ended.
+        #[cfg(test)]
+        if let Some(hook) = self.after_join_hook_.take() {
+            hook();
+        }
+        // RW-31f S4c (design r4 sec. 2.7, PD-7 drop point 3): after the join, remove this loop's registry entry (no post
+        // can be in flight once it is gone: a post pushes and activates while holding the registry lock; a later post by
+        // the session's address misses and drops its closure on the posting thread). The removed entry is dropped after
+        // the registry lock is released; its clones of the work event and of the shared state go with it.
+        drop(SessionLoops::remove(&self.shared_));
+        // RW-31f S2 (design r4 sec. 2.7, PD-7 drop point 3): after the join and the registry removal, free the work event
+        // (its closure holds a Weak of the shared state), then drain. Leftovers are dropped here, never run, as libevent
+        // never runs an event of a loop that has ended.
         self.work_queue_event_ = None;
         // [deviation: session_thread.012]
         // work_queue_ is a field upstream, destroyed before the event and the event base; it lives in the shared state here, so drop what is left in it now (the session thread has been joined and the work event freed, so this is the only Arc and no Weak is left).
@@ -683,11 +701,15 @@ impl tr_session_thread_impl__Shared {
 pub struct tr_session_thread_impl {
     // [deviation: session_thread.009]
     thread_: Option<std::thread::JoinHandle<()>>,
-    // RW-31f S2: the work event (None only when the loop refused it) and the owner of the native base
-    work_queue_event_: Option<ActiveEvent>,
+    // RW-31f S2: the work event (None only when the loop refused it) and the owner of the native base. S4c: in an Arc
+    // shared with the session loop registry entry (sec. 2.7), which is removed before this field is cleared
+    work_queue_event_: Option<std::sync::Arc<ActiveEvent>>,
     evbase_: EvLoop,
     // declared last so that it is dropped after the event and the event base
     shared_: std::sync::Arc<tr_session_thread_impl__Shared>,
+    // RW-31f S4c, T10: runs in the destructor between the join and the registry removal (tests only)
+    #[cfg(test)]
+    after_join_hook_: Option<Box<dyn FnOnce() + Send>>,
 }
 impl tr_session_thread for tr_session_thread_impl {
     fn event_base(&mut self) -> *mut event_base {
@@ -704,6 +726,17 @@ impl tr_session_thread for tr_session_thread_impl {
     fn run(&mut self, func: Box<dyn FnOnce() + Send>) {
         tr_session_thread_impl::run(self, func)
     }
+    fn register_session_loop(&self, addr: usize, session_mutex: std::sync::Arc<crate::shim::RecursiveMutex>) {
+        SessionLoops::register(
+            addr,
+            SessionPoster {
+                shared: std::sync::Arc::clone(&self.shared_),
+                work: self.work_queue_event_.clone(),
+                base: self.evbase_.base() as usize,
+                session_mutex,
+            },
+        );
+    }
 }
 //|
 //| std::unique_ptr<tr_session_thread> tr_session_thread::create()
@@ -713,6 +746,131 @@ impl dyn tr_session_thread {
 //|     return std::make_unique<tr_session_thread_impl>();
         Some(tr_session_thread_impl::new() as Box<dyn tr_session_thread>)
 //| }
+    }
+}
+
+// ---- RW-31f S4c: the session loop registry (design r4 sec. 2.7; R1, RW-19 item 3 run/queue/lock part) ----
+// Rust-only (no upstream counterpart). Upstream reaches the session thread object through `session->session_thread_`
+// from any thread. Here a caller off the session thread (the curl thread, since BUG-94 S10) would form a reference into
+// the session (`&mut (*session).session_thread_`) while the session thread holds `&mut tr_session` (R1). The registry
+// maps the session's address to what such a caller needs, so it touches no session memory: post and run to the loop,
+// the session mutex, the event base key.
+// Lock order: the registry lock -> a `work_queue_` mutex -> the loop's bridge `state` lock. Nothing takes the registry
+// lock while holding either of the others. The session mutex may be held while taking the registry lock (a holder of
+// the session lock may queue), never the reverse: the registry lock is never held while blocking or while locking the
+// session mutex, and no closure runs and no removed entry is dropped under it.
+
+/// One session loop entry of the registry.
+pub(crate) struct SessionPoster {
+    shared: std::sync::Arc<tr_session_thread_impl__Shared>,
+    // None only when the loop refused the work event (as `queue` then: pushed, not activated)
+    work: Option<std::sync::Arc<ActiveEvent>>,
+    // the key of the session's event base (never dereferenced)
+    base: usize,
+    session_mutex: std::sync::Arc<crate::shim::RecursiveMutex>,
+}
+impl SessionPoster {
+    // the producer step of `queue`: a VecDeque push and the work event's activate (non-blocking)
+    fn push(&self, func: tr_session_thread_impl__callback) {
+        self.shared.work_queue_.lock().unwrap_or_else(|e| e.into_inner()).push_back(func);
+        if let Some(ev) = &self.work {
+            ev.activate();
+        }
+    }
+}
+
+static SESSION_LOOPS: std::sync::Mutex<Vec<(usize, SessionPoster)>> = std::sync::Mutex::new(Vec::new());
+
+fn session_loops() -> std::sync::MutexGuard<'static, Vec<(usize, SessionPoster)>> {
+    SESSION_LOOPS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The session loop registry, keyed by session address. The key is sound because every thread that can call with a
+/// session pointer off the session thread is joined before the session is freed (the curl thread by `Drop for tr_web`,
+/// the session thread by `tr_session_thread_impl`'s destructor, which removes the entry after its join), so the entry is
+/// gone before the address can be reused (design r4 sec. 2.7).
+pub(crate) struct SessionLoops;
+impl SessionLoops {
+    fn register(addr: usize, poster: SessionPoster) {
+        let mut loops = session_loops();
+        debug_assert!(loops.iter().all(|(a, _)| *a != addr), "session loop registry: session {addr:#x} registered twice");
+        loops.push((addr, poster));
+    }
+    // takes out every entry of the loop whose shared state is `shared`; the caller drops them after the lock is released
+    fn remove(shared: &std::sync::Arc<tr_session_thread_impl__Shared>) -> Vec<(usize, SessionPoster)> {
+        let mut loops = session_loops();
+        let all = std::mem::take(&mut *loops);
+        let (gone, kept) = all.into_iter().partition(|(_, p)| std::sync::Arc::ptr_eq(&p.shared, shared));
+        *loops = kept;
+        gone
+    }
+    fn missed(addr: usize, func: tr_session_thread_impl__callback) {
+        tr_logAddDebug!(bformat!("session loop registry: no session loop for {:#x}; the closure is dropped, not run", addr));
+        drop(func);
+    }
+    /// `session->queue_session_thread(func)` by the session's address: push and activate while holding the registry lock,
+    /// so no post is in flight once the entry is removed. A miss (no entry: the session thread object is gone, or the
+    /// session is not registered yet) drops `func` on the calling thread after the lock is released, unrun. Returns
+    /// whether it was queued.
+    pub(crate) fn post(addr: usize, func: tr_session_thread_impl__callback) -> bool {
+        let missed = {
+            let loops = session_loops();
+            match loops.iter().find(|(a, _)| *a == addr) {
+                Some((_, p)) => {
+                    p.push(func);
+                    None
+                }
+                None => Some(func),
+            }
+        };
+        match missed {
+            None => true,
+            Some(func) => {
+                SessionLoops::missed(addr, func);
+                false
+            }
+        }
+    }
+    /// `session->run_in_session_thread(func)` by the session's address: under the registry lock it only decides; on the
+    /// session thread `func` runs inline after the lock is released (the entry cannot go away meanwhile: it is removed
+    /// after the join of this very thread); off it, as `post`. Returns false on a miss.
+    pub(crate) fn run(addr: usize, func: tr_session_thread_impl__callback) -> bool {
+        let inline = {
+            let loops = session_loops();
+            match loops.iter().find(|(a, _)| *a == addr) {
+                Some((_, p)) if p.shared.am_in_session_thread() => Ok(func),
+                Some((_, p)) => {
+                    p.push(func);
+                    return true;
+                }
+                None => Err(func),
+            }
+        };
+        match inline {
+            Ok(func) => {
+                func();
+                true
+            }
+            Err(func) => {
+                SessionLoops::missed(addr, func);
+                false
+            }
+        }
+    }
+    /// The session's mutex (a clone of its Arc), or None on a miss.
+    pub(crate) fn session_mutex(addr: usize) -> Option<std::sync::Arc<crate::shim::RecursiveMutex>> {
+        session_loops().iter().find(|(a, _)| *a == addr).map(|(_, p)| std::sync::Arc::clone(&p.session_mutex))
+    }
+    /// The session's event base key, or null on a miss (the null-base path of the callers: no watch, no timer).
+    pub(crate) fn event_base(addr: usize) -> *mut event_base {
+        match session_loops().iter().find(|(a, _)| *a == addr) {
+            Some((_, p)) => std::ptr::without_provenance_mut(p.base),
+            None => std::ptr::null_mut(),
+        }
+    }
+    /// Whether the calling thread is the session's loop thread, or None on a miss.
+    pub(crate) fn am_in_session_thread(addr: usize) -> Option<bool> {
+        session_loops().iter().find(|(a, _)| *a == addr).map(|(_, p)| p.shared.am_in_session_thread())
     }
 }
 
@@ -784,4 +942,197 @@ mod p6_session_thread_tests {
         let got: Vec<u32> = rx.iter().collect();
         assert!(got.windows(2).all(|w| w[0] < w[1]));
     }
+}
+
+// RW-31f S4c (design r4 sec. 2.7, 3.2 T10, 3.5): the session loop registry. Not translated from upstream (Rust-only).
+#[cfg(test)]
+mod rw31f_s4c_registry_tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::{mpsc, Arc};
+    use std::thread::ThreadId;
+    use std::time::Duration;
+
+    // records whether its closure ran and on which thread it was dropped
+    struct Probe {
+        ran: bool,
+        tx: mpsc::Sender<(bool, ThreadId)>,
+    }
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            let _ = self.tx.send((self.ran, std::thread::current().id()));
+        }
+    }
+    fn probe_closure(tx: &mpsc::Sender<(bool, ThreadId)>) -> tr_session_thread_impl__callback {
+        let mut p = Probe { ran: false, tx: tx.clone() };
+        Box::new(move || {
+            p.ran = true;
+            drop(p);
+        })
+    }
+    const WAIT: Duration = Duration::from_secs(10);
+
+    // Session-less (a fake session address; no tr_session): hits and misses of every registry lookup. The design asks
+    // for Miri on this test (sec. 4 S4c risk line).
+    #[test]
+    fn rw31f_s4c_registry_hits_and_misses_without_a_session() {
+        let fake = Box::new(0u64);
+        let addr = &*fake as *const u64 as usize;
+        let other = Box::new(0u64);
+        let other_addr = &*other as *const u64 as usize;
+        let mutex = Arc::new(crate::shim::RecursiveMutex::new());
+        let st = tr_session_thread_impl::new();
+        let base = st.evbase_.base();
+        st.register_session_loop(addr, Arc::clone(&mutex));
+        let main_id = std::thread::current().id();
+        let (tx, rx) = mpsc::channel();
+
+        // post: runs on the loop thread
+        assert!(SessionLoops::post(addr, probe_closure(&tx)));
+        let (ran, id) = rx.recv_timeout(WAIT).unwrap();
+        assert!(ran);
+        assert_ne!(id, main_id);
+        let loop_id = id;
+        // run off the loop thread: queued
+        assert!(SessionLoops::run(addr, probe_closure(&tx)));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), (true, loop_id));
+        // run on the loop thread: inline (the inner closure is observed before the outer one finishes)
+        let (otx, orx) = mpsc::channel();
+        let txi = tx.clone();
+        assert!(SessionLoops::post(
+            addr,
+            Box::new(move || {
+                assert_eq!(SessionLoops::am_in_session_thread(addr), Some(true));
+                assert!(SessionLoops::run(addr, probe_closure(&txi)));
+                otx.send("outer done").unwrap();
+            })
+        ));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), (true, loop_id));
+        assert_eq!(orx.recv_timeout(WAIT).unwrap(), "outer done");
+        // lookups
+        assert!(Arc::ptr_eq(&SessionLoops::session_mutex(addr).unwrap(), &mutex));
+        assert_eq!(SessionLoops::event_base(addr), base);
+        assert_eq!(SessionLoops::am_in_session_thread(addr), Some(false));
+        // a miss: never run, dropped on the calling thread
+        assert!(!SessionLoops::post(other_addr, probe_closure(&tx)));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), (false, main_id));
+        assert!(!SessionLoops::run(other_addr, probe_closure(&tx)));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), (false, main_id));
+        assert!(SessionLoops::session_mutex(other_addr).is_none());
+        assert!(SessionLoops::event_base(other_addr).is_null());
+        assert_eq!(SessionLoops::am_in_session_thread(other_addr), None);
+        // after the session thread object is dropped, its address misses
+        drop(st);
+        assert!(!SessionLoops::post(addr, probe_closure(&tx)));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), (false, main_id));
+        assert!(!SessionLoops::run(addr, probe_closure(&tx)));
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), (false, main_id));
+        assert!(SessionLoops::session_mutex(addr).is_none());
+        assert!(SessionLoops::event_base(addr).is_null());
+        assert_eq!(SessionLoops::am_in_session_thread(addr), None);
+        // the registry held a clone of the mutex; it is released with the entry
+        assert_eq!(Arc::strong_count(&mutex), 1);
+        drop((fake, other));
+    }
+
+    // T10 (design r4 sec. 3.2): a post that lands between the join and the registry removal is never run and is dropped
+    // on the dropping thread (by the drain); a post after the removal misses, is never run and is dropped on the posting
+    // thread. Deterministic through the after-join hook. Mutation N: drain before the registry removal.
+    #[test]
+    fn rw31f_s4c_t10_post_after_exit_is_dropped_on_the_dropping_thread() {
+        let fake = Box::new(0u64);
+        let addr = &*fake as *const u64 as usize;
+        let (tx, rx) = mpsc::channel();
+        let (htx, hrx) = mpsc::channel();
+        let mut st = tr_session_thread_impl::new();
+        st.register_session_loop(addr, Arc::new(crate::shim::RecursiveMutex::new()));
+        let txa = tx.clone();
+        st.after_join_hook_ = Some(Box::new(move || {
+            // the poster is a third thread: neither the loop thread (joined) nor the dropping thread
+            let poster = std::thread::spawn(move || (SessionLoops::post(addr, probe_closure(&txa)), std::thread::current().id()));
+            htx.send(poster.join().unwrap()).unwrap();
+        }));
+        // SAFETY: the object is moved whole into the dropping thread and dropped there; nothing else refers to it
+        let st = unsafe { crate::shim::AssertSend::new(st) };
+        let dropper = std::thread::spawn(move || {
+            drop(st.into_inner());
+            std::thread::current().id()
+        });
+        let dropper_id = dropper.join().expect("T10: the destructor panicked");
+        let (landed, poster_a) = hrx.recv_timeout(WAIT).unwrap();
+        assert!(landed, "T10: the post between the join and the removal must still find the entry");
+        let (ran_a, dropped_a) = rx.recv_timeout(WAIT).unwrap();
+        assert!(!ran_a, "T10: a post after the loop ended must not run");
+        assert_eq!(dropped_a, dropper_id, "T10: the landed post is dropped on the dropping thread");
+        assert_ne!(dropped_a, poster_a);
+        // after the removal: a miss, dropped on the posting thread
+        let txb = tx.clone();
+        let poster_b = std::thread::spawn(move || (SessionLoops::post(addr, probe_closure(&txb)), std::thread::current().id()));
+        let (landed_b, poster_b_id) = poster_b.join().unwrap();
+        assert!(!landed_b);
+        assert_eq!(rx.recv_timeout(WAIT).unwrap(), (false, poster_b_id));
+        drop(fake);
+    }
+
+    // R1 (D-19054 (d), design r4 sec. 2.9, 3.5): a curl-like thread queues 10 000 closures by the session pointer while
+    // the session thread holds `&mut tr_session` in a callback. The callback takes `session_thread_` out of the session
+    // for that time (restored before it returns), so a queue that still read the field from the curl-like thread (the
+    // R1 form `(*session).session_thread_.as_deref_mut().unwrap()`) panics there; through the registry it touches no
+    // session memory and every closure runs on the session thread, in order. Mutation M-R1: queue_session_thread's
+    // body back to the field form.
+    use crate::session::*;
+    use crate::shim::gtest::*;
+    use crate::tests::test_fixtures::*;
+    TEST_F!(SessionTest, rw31fS4cR1CurlLikeThreadQueuesWhileTheSessionThreadHoldsTheSession, |this| {
+        const N: usize = 10_000;
+        let sp = SessionPtr::new(this.session_);
+        let addr = this.session_ as usize;
+        let (taken_tx, taken_rx) = mpsc::channel::<()>();
+        let (posted_tx, posted_rx) = mpsc::channel::<()>();
+        let (back_tx, back_rx) = mpsc::channel::<()>();
+        // SAFETY: the session is live (fixture); the closure runs on the session thread, where it is the only user of the session for its duration
+        unsafe {
+            tr_session::queue_session_thread(this.session_, move || {
+                // SAFETY: on the session thread, inside a callback: no other reference to the session is live here
+                let session: &mut tr_session = unsafe { &mut *sp.get() };
+                let thread = session.session_thread_.take();
+                taken_tx.send(()).unwrap();
+                // the curl-like thread posts now; Err when it ended (also by a panic)
+                let _ = posted_rx.recv_timeout(Duration::from_secs(60));
+                session.session_thread_ = thread;
+                back_tx.send(()).unwrap();
+            });
+        }
+        taken_rx.recv_timeout(WAIT).unwrap();
+        let count = Arc::new(AtomicUsize::new(0));
+        let (done_tx, done_rx) = mpsc::channel::<usize>();
+        let c = Arc::clone(&count);
+        let curl_like = std::thread::spawn(move || {
+            for i in 0..N {
+                let c = Arc::clone(&c);
+                let done_tx = done_tx.clone();
+                // SAFETY: the pointer is only the registry key (RW-31f S4c); the session is live
+                unsafe {
+                    tr_session::queue_session_thread(sp.get(), move || {
+                        assert_eq!(SessionLoops::am_in_session_thread(addr), Some(true));
+                        let n = c.fetch_add(1, Ordering::SeqCst);
+                        assert_eq!(n, i, "R1: the queued closures run in order");
+                        if i == N - 1 {
+                            done_tx.send(n + 1).unwrap();
+                        }
+                    });
+                }
+            }
+            posted_tx.send(()).unwrap();
+        });
+        let curl_ok = curl_like.join().is_ok();
+        back_rx.recv_timeout(Duration::from_secs(70)).unwrap();
+        assert!(curl_ok, "R1: the curl-like thread failed to queue by the session pointer");
+        assert_eq!(done_rx.recv_timeout(Duration::from_secs(60)).unwrap(), N);
+        assert_eq!(count.load(Ordering::SeqCst), N);
+        // unique_lock (RW-19 item 3, lock part): the registry's clone is the session's own mutex
+        // SAFETY: the session is live (fixture)
+        let field = unsafe { Arc::clone(&(*this.session_).session_mutex_) };
+        assert!(Arc::ptr_eq(&SessionLoops::session_mutex(addr).unwrap(), &field));
+    });
 }

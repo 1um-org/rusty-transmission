@@ -640,10 +640,10 @@ fn debug_assert_session_thread(session: *mut tr_session) {
         if session.is_null() {
             return;
         }
-        // SAFETY: the session owns the server and outlives every holder of this pointer on the session thread; only the `session_thread_` field is read, through a shared place
-        let thread = unsafe { (*session).session_thread_.as_deref() };
-        if let Some(thread) = thread {
-            debug_assert!(thread.am_in_session_thread(), "BUG-80b: the rpc server's Weak was used off the session thread");
+        // RW-31f S4c (design r4 sec. 2.7): by the session loop registry (the address only); a miss (the session thread
+        // object is gone, so nothing runs on it any more) is not checked
+        if let Some(in_session_thread) = crate::session_thread::SessionLoops::am_in_session_thread(session as usize) {
+            debug_assert!(in_session_thread, "BUG-80b: the rpc server's Weak was used off the session thread");
         }
     }
     #[cfg(not(debug_assertions))]
@@ -2134,8 +2134,10 @@ if self.ev.borrow().start_retry_timer.is_none() {
 //|         server->start_retry_timer = server->session->timerMaker().create([server]() { start_server(server); });
 let weak = self.weak();
 let session = self.session;
-// SAFETY: the session is live (it owns the server); the closure holds only a Weak, so it never reaches a stopped or dropped server
-let timer = unsafe { (*self.session).timerMaker().create__2(Box::new(move || { debug_assert_session_thread(session); if let Some(server) = weak.upgrade() { server.start_server(); } })) };
+// RW-31f S4c (design r4 sec. 2.7, F12): a fresh EvTimerMaker on the session's base, found by the session loop registry, not
+// session->timerMaker() (the session's maker is an EvTimerMaker on the same base); on a miss (null base) the timer never
+// starts. The closure holds only a Weak, so it never reaches a stopped or dropped server
+let timer = crate::timer_ev::EvTimerMaker::new(crate::session_thread::SessionLoops::event_base(session as usize)).create__2(Box::new(move || { debug_assert_session_thread(session); if let Some(server) = weak.upgrade() { server.start_server(); } }));
 self.ev.borrow_mut().start_retry_timer = timer;
 //|     }
 }
@@ -2242,8 +2244,8 @@ fn start_server(&self) {
     // [deviation: rpc_server.265] BUG-21 (A05-B6): a fresh reply generation per start; replies to requests of an earlier start stay dead
     self.invalidate_replies();
 //|     auto* const base = server->session->event_base();
-    // SAFETY: server and its session are live; event_base() returns the session's own event_base, which outlives the server
-    let base = unsafe { (*self.session).event_base() };
+    // RW-31f S4c (design r4 sec. 2.7): the session's base by the session loop registry; null on a miss (no server)
+    let base = crate::session_thread::SessionLoops::event_base(self.session as usize);
 //|     auto* const httpd = evhttp_new(base);
     // [deviation: rpc_server.270] a core that cannot be made counts as a failed bind and takes the retry path, see DV-13
     // RW-31d: the server core is made once the listener is bound (HttpServer::start below, evhttp_new + evhttp_bind_listener)

@@ -1149,8 +1149,8 @@ impl tr_peerIo {
             // (UB-peer_io-002). close() and so this function's own close() run on the loop thread only (callers: peer_mgr,
             // handshake, the io's own callbacks; RW-31c design sec. 3.3.3 and 3.3.5), so the wait in IoWatch's drop is
             // never reached there; a drop on another thread (handshake_test) waits only for a short lock-free closure.
-            // SAFETY: session_ is the live session, as upstream.
-            let base = unsafe { (*self.session_).event_base() };
+            // RW-31f S4c (design r4 sec. 2.7): the session's base by the session loop registry; null on a miss (no watch)
+            let base = crate::session_thread::SessionLoops::event_base(self.session_ as usize);
             // SAFETY: AssertSend of the two weak handles: a WeakPtr's operations are the atomic counts of Arc/Weak; the
             // closures run on the loop thread only and every deref of the io goes through a successful upgrade there
             // (io_closure_call); a closure may be dropped on any thread (dispatch's clone or remove_io), and dropping a
