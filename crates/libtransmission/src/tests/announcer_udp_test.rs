@@ -1640,7 +1640,8 @@ TEST_F!(AnnouncerUdpTest, canAnnounceIPv6, |this| {
 //|
 //| TEST_F(AnnouncerUdpTest, canAnnounceDualStack)
 //| {
-TEST_F!(AnnouncerUdpTest, canAnnounceDualStack, |this| {
+// [deviation: announcer_udp_test.006] Miri only: skipped (HK-44): one family's DNS lookup thread is not finished at the first 200 ms upkeep under Miri, so its connect comes after the other family's announce; the test assumes both connects first (upstream order); HK-44
+TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finished at the first 200 ms upkeep under Miri, so its connect comes after the other family's announce; the test assumes both connects first (upstream order); HK-44")] AnnouncerUdpTest, canAnnounceDualStack, |this| {
 //|     static auto constexpr Interval = time_t{ 3600 };
     const Interval: i64 = 3600;
 //|     static auto constexpr Leechers = uint32_t{ 10 };
@@ -2074,7 +2075,8 @@ TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv4Successful, |this| {
 //|
 //| TEST_F(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful)
 //| {
-TEST_F!(AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
+// [deviation: announcer_udp_test.005] Miri only: skipped (HK-44): one family's DNS lookup thread is not finished at the first 200 ms upkeep under Miri, so its connect comes after the other family's announce; the test assumes both connects first (upstream order); HK-44
+TEST_F!(#[cfg_attr(miri, ignore = "one family's DNS lookup thread is not finished at the first 200 ms upkeep under Miri, so its connect comes after the other family's announce; the test assumes both connects first (upstream order); HK-44")] AnnouncerUdpTest, announceDualStackOnlyIPv6Successful, |this| {
 //|     static auto constexpr Interval = time_t{ 3600 };
     const Interval: i64 = 3600;
 //|     static auto constexpr Leechers = uint32_t{ 10 };

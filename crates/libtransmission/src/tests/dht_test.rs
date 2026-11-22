@@ -1477,8 +1477,7 @@ EXPECT_EQ!(libc::AF_INET6, mock_dht_.borrow().searched_[1].af);
 //| TEST_F(DhtTest, callsPeriodicPeriodically)
 //| {
 // [deviation: dht_test.017] Miri only: skipped. The test measures how many 40 ms mock ticks the Rust loop delivers in 400 ms of wall clock; Miri runs far too slowly to fit them (1 tick, expected 10 +- 5), so the result says nothing about the code.
-#[cfg_attr(miri, ignore = "wall-clock tick count (10 x 40 ms): Miri is too slow to deliver the ticks")]
-TEST_F!(DhtTest, callsPeriodicPeriodically, |this| {
+TEST_F!(#[cfg_attr(miri, ignore = "wall-clock tick count (10 x 40 ms): Miri is too slow to deliver the ticks")] DhtTest, callsPeriodicPeriodically, |this| {
 //|     auto mediator = MockMediator{ event_base_ };
 let mut mediator = DhtTest__MockMediator::new(this.event_base_);
 let mock_dht_ = mediator.mock_dht_.0.clone();

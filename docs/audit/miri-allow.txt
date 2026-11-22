@@ -6,7 +6,8 @@
 # A failing row of a listed module is printed as KNOWN(<id>) in the run summary (visible, not hidden) and is not counted.
 # scripts/miri.sh exits 1 for any UB, test-failed or other row of this run that is not listed here.
 # Sources: docs/phase4/miri-list.md (M-02 D-103, N-01 ip_cache re-entry, F-08 curl_version_info native pointer).
-M-02	announcer_udp_test
+# M-02: no longer reached: the retag-from-wildcard line (announcer_udp.rs:1704) was removed by BUG-24 (6af65e50). Kept as history; column 3 is a class no row has, so it matches nothing (scripts/miri.sh:86-96: a row matches only when the outcome class starts with column 3). C108-M2.
+M-02	announcer_udp_test	no-longer-reached
 N-01	ip_cache_test
 F-08	web_test
 T-01	tests::variant_test::VariantTest_variantFromBufFuzz	timeout
