@@ -29,7 +29,10 @@ before every commit: `git apply -R` of both. Logs to docs/audit/batches/A106/C10
    "rustfmt only".
 3. Base (code = 0fe29f28 + the test commit): `git checkout 0fe29f28 -- crates/libtransmission/src/session.rs`, then
    `cargo test -p libtransmission --lib tests::bug100_regress -- --skip bug100_second` -> C100-base.log (T0 fails, T1
-   and T2 pass), and `cargo test ... --exact tests::bug100_regress::bug100_second_panicking_field_is_caught_not_aborted`
+   and T2 pass), and `cargo test ... --exact tests::bug100_regress::SessionTest_bug100_second_panicking_field_is_caught_not_aborted`
+   (TEST_F names the function `<fixture>_<name>`, shim/gtest.rs:785-795; the first draft of this line omitted the fixture
+   prefix, matched no test and would have printed `running 0 tests`: RC100 M1. Re-run with the full name: one test, aborted,
+   docs/audit/batches/A106/C100e-base-T3.log line 433. The test is renamed in C100b to ...SessionTest_bug100_second_panicking_field_aborts)
    -> C100-base-T3.log (abort expected: "panic in a destructor during cleanup" / SIGABRT; container only). Then
    `git checkout HEAD -- crates/libtransmission/src/session.rs`.
 4. Mutation: `git apply docs/audit/batches/A106/C100-M1.patch`, run tests::bug100_regress -> C100-M1.log (T2 fails on
