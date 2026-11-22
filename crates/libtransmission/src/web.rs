@@ -743,12 +743,7 @@ impl tr_web {
         // after it), so a fetch that arrives once shutdown has begun never reaches the mediator. The Rust form reads the
         // mediator before the lock ([deviation: web.611]), so the test is made here first too; the locked test below stays.
         // The late callers are the session's own API calls racing tr_sessionClose, after the session dropped its ip cache.
-//|         auto const lock = std::unique_lock{ tasks_mutex_ };
-//|
-//|         if (deadline_exists()) // no new tasks once shutdown has begun
-//|         {
-//|             return;
-//|         }
+        // upstream web.cc:250-253: if (deadline_exists()) // no new tasks once shutdown has begun { return; }
         if shared.deadline_exists() {
             return;
         }

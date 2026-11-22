@@ -205,6 +205,7 @@ TEST_F!(SessionTest, bug99_bind_address_after_take_follows_settings, |this| {
     let r = with_cache_taken(this, |s| {
         // SAFETY: s is the live session, on its thread
         let s = unsafe { &mut *s };
+        let saved = std::mem::take(&mut s.settings_.bind_address_ipv4);
         let any4 = s.bind_address(TR_AF_INET);
         s.settings_.bind_address_ipv4 = b"127.0.0.1".to_vec();
         let set4 = s.bind_address(TR_AF_INET);
@@ -212,6 +213,7 @@ TEST_F!(SessionTest, bug99_bind_address_after_take_follows_settings, |this| {
         let wrong4 = s.bind_address(TR_AF_INET);
         s.settings_.bind_address_ipv4 = Vec::new();
         let v6 = s.bind_address(TR_AF_INET6); // reaches source_address (None) too
+        s.settings_.bind_address_ipv4 = saved;
         (any4, set4, wrong4, v6)
     });
     let (any4, set4, wrong4, v6) = r.expect("bind_address panicked");
