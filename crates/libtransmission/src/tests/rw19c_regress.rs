@@ -120,8 +120,8 @@ fn rw19c_read_queue(dir: &str) -> Vec<Vec<u8>> {
 
 fn rw19c_set_trackers(tor: usize, list: &str) -> bool {
     let c = std::ffi::CString::new(list).unwrap();
-    // SAFETY: tor is the live torrent of the test; the code runs on the session thread.
     tr_torrentSetTrackerList(
+        // SAFETY: tor is the live torrent of the test; the code runs on the session thread.
         unsafe { &mut *(tor as *mut tr_torrent) },
         Some(c.as_c_str()),
     )
@@ -205,10 +205,10 @@ fn rw19c_queue_order_restored_on_load() {
             let d = crate::crypto_utils::tr_sha1_from_string(h).unwrap();
             // SAFETY: s is the live session, used on its thread; the torrent is null-checked before use.
             let t = unsafe { (*s).torrents__2().get__2(&d) };
-            // SAFETY: t is non-null here and live.
             found.push(if t.is_null() {
                 (false, usize::MAX)
             } else {
+                // SAFETY: t is non-null here and live.
                 (true, unsafe { (*t).queue_position() })
             });
         }
