@@ -1,6 +1,6 @@
 # RW-31f S3 hand-off (worker 100-S3b)
 
-State: branch C100-S3, code commit 598e9533 on daf0d8d5. Workspace build rc 0, full test 2334/0/12 (S2 2337: -3 =
+State: branch C100-S3, code commit 598e9533 on daf0d8d5; after the COORD 104 rebase, code commit 1f31964c on 72608df6 (same patch; logs ran pre-rebase, G0 covers the new base). Workspace build rc 0, full test 2334/0/12 (S2 2337: -3 =
 tr-libevent-sys link.rs, now outside the workspace), fmt/clippy/line-check/devcheck rc 0. Record: S3-record.md.
 
 Done: tr-libevent-sys is a non-member crate (own [workspace], Cargo.lock; build.rs, src, tests byte-identical); deps

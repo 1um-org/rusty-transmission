@@ -22,7 +22,7 @@ ALLOC_FWD = re.compile(r'(<.* as core::alloc::global::GlobalAlloc>::(alloc|alloc
 STD_PLAIN = re.compile(r'^(alloc|core|std|hashbrown)::|^(__rustc::)?__rust_\w+|^__rdl_\w+|^__rg_\w+')
 STD_ROOT = re.compile(r'^(alloc|core|std|hashbrown)::')
 STD_PRIM = re.compile(r'^(str|bool|char|[iu](8|16|32|64|128|size)|f(32|64)|\[|\()')
-# Workspace crate names (HK-19i): every `name =` in crates/*/Cargo.toml and tools/*/Cargo.toml (packages, libs, bins), `-` -> `_`.
+# Workspace crate names (HK-19i): every `name =` in crates/*/Cargo.toml (except crates/tr-libevent-sys, a non-member crate not in WS_CRATES) and tools/*/Cargo.toml (packages, libs, bins), `-` -> `_`.
 WS_CRATES = ('daemon', 'transmission_daemon', 'difftest', 'libtransmission', 'subprocess_test', 'tr_crcany_sys', 'tr_dht_sys',
              'tr_libb64_sys', 'tr_libdeflate_sys', 'tr_libnatpmp_sys', 'tr_libpsl_sys', 'tr_libutp_sys',
              'tr_miniupnpc_sys', 'tr_openssl_sys', 'tr_wildmat_sys', 'utils', 'transmission_create', 'line_check', 'u10d_wide')

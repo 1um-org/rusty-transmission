@@ -3,6 +3,10 @@
 Worker 100-S3b (finishing the uncommitted edits of 100-S3). Branch C100-S3 on daf0d8d5 (S2 done). Spec: design r4
 sec. 4 S3; D-10601 Q-A/Q-C, D-10603 Q-E, D-10611, D-10600 Q3, D-10602. Code commit: 598e9533.
 
+Rebase (COORD 104): the S3 code commit is 1f31964c on 72608df6 (accepted S2 head, incl. text fix f1f41515). Its patch is
+identical to 598e9533 on daf0d8d5 (`git diff daf0d8d5 598e9533` equals `git diff 72608df6 1f31964c`). The S3 logs in
+ci-logs/ ran on the pre-rebase base daf0d8d5; the S3 checkpoint G0 covers the new base.
+
 ## 1. Changes (598e9533; `git diff --stat daf0d8d5 598e9533` in ci-logs/C100-S3-diff-proof.log)
 
 | File | Change |
@@ -89,3 +93,13 @@ no crate source changes; vendor/cmake stays. This is the cargo 1.100 artefact no
 S3 removes only `cmake`, `tr-libevent-sys` and the `"tr-libevent-sys"` dependency line (18 lines). The lock was stale
 before S3: a full offline regeneration adds 20 packages (adler2 ... windows-sys, ci-logs/C100-S3-u10d-regen-check.log,
 -full-regen.diff, -min-vs-regen.diff). The full regeneration is a final project step, not done here.
+
+## 6. link.rs tests and their workspace counterparts
+
+- `evbuffer_round_trip` and `evhttp_new_succeeds` (crates/tr-libevent-sys/tests/link.rs) are migrated per D-10600 Q3.
+- `zero_timeout_timer_fires_once` (crates/tr-libevent-sys/tests/link.rs:26) continues as golden L9
+  `l9_zero_timeout_timer_fires_once` at crates/libtransmission/src/tests/rw31f_loop_cases.rs:434 (header :425; pointer at
+  crates/libtransmission/src/tests/rw31f_migrated.rs:9). Callback and body are byte-identical apart from the SAFETY lines
+  (design sec. 3.4). It passes in the S3 log.
+- Workspace test names S2 -> S3 differ by exactly these three (2337/0/12 -> 2334/0/12).
+
