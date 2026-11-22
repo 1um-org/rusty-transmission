@@ -92,7 +92,13 @@ The cases of BUG-100-miri-model.rs as crate tests (`#[cfg_attr(not(miri), ignore
 plain or ASan builds). Expected (model header, M4): close_old FAIL [TB PASS], close_new toolchain-dependent,
 close_fields PASS, close_drop_impl PASS, ctor_roundtrip FAIL, ctor_raw PASS, fa_transmute FAIL [TB PASS], fa_owned
 PASS, fa_raw PASS, late_old FAIL (SB and TB), late_drained PASS.
-Status: **written, not run** (no heavy slot; see handover/worker-107-C100.md for the run plan).
+Status: **run** (cell A106, worker 109-C100; logs C100e-miri-sb.log / C100e-miri-tb.log, tsv C100e-miri-*.tsv).
+SB: UB rows close_old, close_new, close_drop_impl, ctor_roundtrip, fa_transmute, late_old; clean: close_fields, ctor_raw,
+fa_owned, fa_raw, late_drained. TB: UB rows close_old, ctor_roundtrip, late_old; the other 8 clean.
+Differs from the model header: close_drop_impl is UB under SB (expected PASS, review M4 not borne out on this toolchain:
+strongly protected Unique at the drop_in_place of a type with a Drop impl); close_new is UB under SB (toolchain-dependent
+case); close_old is UB under TB too (dealloc through the old tag forbidden; expected PASS). close_fields, the pattern the
+fix uses, is clean under both.
 
 ## Unsafe (D-685)
 
@@ -102,5 +108,13 @@ unformatted). Tests: bug100_regress.rs 4, bug100_miri_model.rs 14 (each with its
 
 ## Evidence
 
-Pending (UNBUILT: heavyA2/heavyA3 both taken). Planned logs: docs/audit/batches/A106/C100-*.log (see the handover).
-Host only so far: devcheck rc 0 (C100-devcheck.log), count-unsafe rc 0 (C100-count-unsafe.log).
+Built and run in the dev container (PROJ swa), logs docs/audit/batches/A106/C100e-*.log:
+- compile fix (own commit): the with_tr_session_fields! expansion needs a trailing `;` in statement position, item call
+  uses braces (session.rs 2 lines); rustfmt only on the two test files plus the dealloc wrap (C100e-fmt.log).
+- base (0fe29f28 session.rs): T0 FAIL, T1 and T2 pass (C100e-base.log); T3 aborts, SIGABRT (C100e-base-T3.log).
+- mutation C100-M1: T2 FAILS on the lock assertion (bug100_regress.rs:247), T3 fails too (C100e-M1.log).
+- head: 4 passed (C100e-head.log); 20 of 20 repeats pass (C100e-repeat.log); modules session/web/rpc/ip_cache/torrent/
+  torrents 90 passed 2 ignored, bug99/bug102 modules 13 passed (C100e-mod-*.log).
+- ASan full path of tests::bug100_regress: 4 passed; the only leaks are the harness's shim::gtest::begin (3 sites, 208 B),
+  none from the session, timer or web code (C100e-asan.log, C100e-asan.leaks.log, C100e-asan-raw.log).
+- devcheck rc 0, line-check rc 0, count-unsafe: session.rs 287/293 before and after (production delta 0), tests +18.
