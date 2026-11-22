@@ -865,53 +865,67 @@ fn ev_loop_event_free_races_queued_activation() {
 #[test]
 fn ev_loop_socket_wake_does_not_fire_timer_early() {
     watchdog("fire-gate", deadline_ms(10_000), || {
-        let (a, b) = UnixStream::pair().unwrap();
-        a.set_nonblocking(true).unwrap();
-        let base = event_base_new();
-        let bkey = Key(base as usize);
-        let log: Log = Arc::new(Mutex::new(Vec::new()));
-        let fired_at = Arc::new(Mutex::new(None::<Instant>));
-        let read_at = Arc::new(Mutex::new(None::<Instant>));
-        let ra = read_at.clone();
-        let reader = Arc::new(a);
-        let reader2 = reader.clone();
-        let cr = ctx("read", &log, move || {
-            let mut buf = [0u8; 8];
-            let _ = (&*reader2).read(&mut buf);
-            ra.lock().unwrap().get_or_insert(Instant::now());
-        });
-        let fa = fired_at.clone();
-        let ct = ctx("timer", &log, move || {
-            *fa.lock().unwrap() = Some(Instant::now());
-            // SAFETY: a null tv.
-            unsafe { event_base_loopexit(bkey.base(), std::ptr::null()) };
-        });
-        let evr = new_event(base, reader.as_raw_fd(), EV_READ | EV_PERSIST, &cr);
-        let evt = new_event(base, -1, EV_TIMEOUT, &ct);
-        assert_eq!(add(evr), 0);
-        let tv = tv_of(Duration::from_millis(50));
-        let armed = Instant::now();
-        // SAFETY: tv is a live timeval for the call.
-        assert_eq!(unsafe { event_add(evt, &tv) }, 0);
-        let writer = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(25));
-            (&b).write_all(b"x").unwrap();
-            b
-        });
-        // SAFETY: loop-thread contract: the test's callbacks may run here; no other thread runs the base.
-        assert_eq!(unsafe { event_base_dispatch(base) }, 0);
-        let _b = writer.join().unwrap();
-        let read = read_at.lock().unwrap().expect("the socket callback ran");
-        let fired = fired_at.lock().unwrap().expect("the timer ran");
-        assert!(read < fired, "the socket wake came first");
-        assert!(
-            fired >= armed + Duration::from_millis(49),
-            "timer ran {:?} after arming",
-            fired - armed
+        // HK-42 (2026-11-22, docs/audit/batches/C100/HK-42-note.md): under load the writer's 25 ms write can land after
+        // the 50 ms deadline; the timer's loopexit then ends the dispatch before the socket is readable (served by the
+        // next dispatch). The fire gate is checked in every attempt; the ordering only in an attempt whose socket was
+        // read before the deadline. Up to 5 attempts, each on a fresh base; none conclusive is a failure.
+        let mut landed = Vec::new();
+        for _attempt in 1..=5 {
+            let (a, b) = UnixStream::pair().unwrap();
+            a.set_nonblocking(true).unwrap();
+            let base = event_base_new();
+            let bkey = Key(base as usize);
+            let log: Log = Arc::new(Mutex::new(Vec::new()));
+            let fired_at = Arc::new(Mutex::new(None::<Instant>));
+            let read_at = Arc::new(Mutex::new(None::<Instant>));
+            let ra = read_at.clone();
+            let reader = Arc::new(a);
+            let reader2 = reader.clone();
+            let cr = ctx("read", &log, move || {
+                let mut buf = [0u8; 8];
+                let _ = (&*reader2).read(&mut buf);
+                ra.lock().unwrap().get_or_insert(Instant::now());
+            });
+            let fa = fired_at.clone();
+            let ct = ctx("timer", &log, move || {
+                *fa.lock().unwrap() = Some(Instant::now());
+                // SAFETY: a null tv.
+                unsafe { event_base_loopexit(bkey.base(), std::ptr::null()) };
+            });
+            let evr = new_event(base, reader.as_raw_fd(), EV_READ | EV_PERSIST, &cr);
+            let evt = new_event(base, -1, EV_TIMEOUT, &ct);
+            assert_eq!(add(evr), 0);
+            let tv = tv_of(Duration::from_millis(50));
+            let armed = Instant::now();
+            // SAFETY: tv is a live timeval for the call.
+            assert_eq!(unsafe { event_add(evt, &tv) }, 0);
+            let writer = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(25));
+                (&b).write_all(b"x").unwrap();
+                (b, Instant::now())
+            });
+            // SAFETY: loop-thread contract: the test's callbacks may run here; no other thread runs the base.
+            assert_eq!(unsafe { event_base_dispatch(base) }, 0);
+            let (_b, written_at) = writer.join().unwrap();
+            let read = *read_at.lock().unwrap();
+            let fired = fired_at.lock().unwrap().expect("the timer ran");
+            assert!(
+                fired >= armed + Duration::from_millis(49),
+                "timer ran {:?} after arming",
+                fired - armed
+            );
+            event_free(evr);
+            event_free(evt);
+            event_base_free(base);
+            landed.push(written_at - armed);
+            if let Some(read) = read.filter(|r| *r < armed + Duration::from_millis(49)) {
+                assert!(read < fired, "the socket wake came first");
+                return;
+            }
+        }
+        panic!(
+            "HK-42: inconclusive: writer never landed before the deadline in 5 attempts (written after {landed:?})"
         );
-        event_free(evr);
-        event_free(evt);
-        event_base_free(base);
     });
 }
 

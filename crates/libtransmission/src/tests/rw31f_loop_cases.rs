@@ -6,6 +6,8 @@
 // own thread under `watchdog`, so a case that hangs fails by its time limit instead of hanging the run. Bases are made
 // after tr_evthread_init (locking on, as the session and the daemon; timer_test.rs:47-50). Deadlines are scaled by
 // TR_TEST_DEADLINE_SCALE (k). Mutation that kills each case: docs/audit/batches/C100/S0-goldens.md.
+// 2026-11-22: L12 changed once by OWNER ruling HK-42 (test assumption, not loop behaviour), see
+// docs/audit/batches/C100/HK-42-note.md.
 use super::ev::*;
 use crate::shim::time::milliseconds;
 use crate::tests::test_fixtures::test_deadline_scale;
@@ -582,45 +584,61 @@ fn l11_loopexit_before_the_loop_is_honoured() {
 #[test]
 fn l12_socket_wake_does_not_fire_a_timer_early() {
     watchdog("L12", deadline_ms(10_000), || {
-        let base = new_base();
-        let (a, b) = pair();
-        let served: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
-        let fired: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
-        let (a2, served2) = (Arc::clone(&a), Arc::clone(&served));
-        let watch = watch_read(
-            base,
-            a.as_raw_fd(),
-            Box::new(move |_| {
-                drain(&a2);
-                served2.lock().unwrap().get_or_insert_with(Instant::now);
-            }),
-        );
-        assert!(watch.is_some(), "watch_read");
-        let mut t = timer_maker(base).create().expect("timer_maker.create");
-        let (fired2, base_addr) = (Arc::clone(&fired), base as usize);
-        t.set_callback(Box::new(move || {
-            fired2.lock().unwrap().get_or_insert_with(Instant::now);
-            loopexit(base_addr as *mut event_base);
-        }));
-        let start = Instant::now();
-        t.start_single_shot(milliseconds(50));
-        let writer = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(25));
-            let _ = (&*b).write_all(b"x");
-            b
-        });
-        assert_eq!(run(base, 0), 0, "ended by the timer's loopexit");
-        drop(t);
-        drop(watch);
-        drop(writer.join().unwrap());
-        free_base(base);
-        let served = served.lock().unwrap().expect("the socket was not served");
-        let fired = fired.lock().unwrap().expect("the timer did not fire");
-        let (s, f) = (served.duration_since(start), fired.duration_since(start));
-        assert!(s < f, "socket served after {s:?}, timer fired after {f:?}");
-        assert!(
-            f >= Duration::from_millis(49),
-            "the timer fired early, after {f:?} (socket served after {s:?})"
+        // HK-42 (2026-11-22, docs/audit/batches/C100/HK-42-note.md): under load the writer's 25 ms write can land after
+        // the 50 ms deadline; the timer's loopexit then ends the run before the socket is readable (served by the next
+        // run). The fire gate is checked in every attempt; the ordering only in an attempt whose socket was served
+        // before the deadline. Up to 5 attempts, each on a fresh base; none conclusive is a failure.
+        let mut landed = Vec::new();
+        for _attempt in 1..=5 {
+            let base = new_base();
+            let (a, b) = pair();
+            let served: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+            let fired: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+            let (a2, served2) = (Arc::clone(&a), Arc::clone(&served));
+            let watch = watch_read(
+                base,
+                a.as_raw_fd(),
+                Box::new(move |_| {
+                    drain(&a2);
+                    served2.lock().unwrap().get_or_insert_with(Instant::now);
+                }),
+            );
+            assert!(watch.is_some(), "watch_read");
+            let mut t = timer_maker(base).create().expect("timer_maker.create");
+            let (fired2, base_addr) = (Arc::clone(&fired), base as usize);
+            t.set_callback(Box::new(move || {
+                fired2.lock().unwrap().get_or_insert_with(Instant::now);
+                loopexit(base_addr as *mut event_base);
+            }));
+            let start = Instant::now();
+            t.start_single_shot(milliseconds(50));
+            let writer = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(25));
+                let _ = (&*b).write_all(b"x");
+                (b, Instant::now())
+            });
+            assert_eq!(run(base, 0), 0, "ended by the timer's loopexit");
+            drop(t);
+            drop(watch);
+            let (b, written_at) = writer.join().unwrap();
+            drop(b);
+            free_base(base);
+            let served = *served.lock().unwrap();
+            let fired = fired.lock().unwrap().expect("the timer did not fire");
+            let f = fired.duration_since(start);
+            let s = served.map(|s| s.duration_since(start));
+            assert!(
+                f >= Duration::from_millis(49),
+                "the timer fired early, after {f:?} (socket served after {s:?})"
+            );
+            landed.push(written_at.duration_since(start));
+            if let Some(s) = s.filter(|s| *s < Duration::from_millis(49)) {
+                assert!(s < f, "socket served after {s:?}, timer fired after {f:?}");
+                return;
+            }
+        }
+        panic!(
+            "HK-42: inconclusive: writer never landed before the deadline in 5 attempts (written after {landed:?})"
         );
     });
 }
