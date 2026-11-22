@@ -12,8 +12,13 @@ pub const USERAGENT_PREFIX: &[u8] = b"4.1.4";
 pub const VCS_REVISION: &[u8] = b"0";
 //| #define VCS_REVISION_NUM          ${TR_VCS_REVISION}
 pub const VCS_REVISION_NUM: i32 = 0;
+// [deviation: version.macro] the literal as a macro so concat! can build strings from it (user agent)
+#[macro_export]
+macro_rules! tr_short_version_string {
+    () => { "4.1.4" };
+}
 //| #define SHORT_VERSION_STRING      "${TR_USER_AGENT_PREFIX}"
-pub const SHORT_VERSION_STRING: &[u8] = b"4.1.4";
+pub const SHORT_VERSION_STRING: &[u8] = tr_short_version_string!().as_bytes();
 //| #define LONG_VERSION_STRING       "${TR_USER_AGENT_PREFIX} (${TR_VCS_REVISION})"
 pub const LONG_VERSION_STRING: &[u8] = b"4.1.4 (0)";
 //| #define VERSION_STRING_INFOPLIST  ${TR_USER_AGENT_PREFIX}
