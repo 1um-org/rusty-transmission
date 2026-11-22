@@ -4031,11 +4031,11 @@ impl tr_session__WebMediator {
         let lock = unsafe { tr_session::unique_lock(self.session_) };
 //|
 //|     auto const* const tor = session_->torrents().get(torrent_id);
-        // SAFETY: session_ outlives this mediator (as upstream). RW-19b C6s: a shared place access to the `torrents_` field, so no `&mut tr_session` is formed through session_ while the mediator's owner field (or the caller's borrow) is live; the mediator is invoked from a session-owned object (here a trait-object callback).
-        let tor = unsafe { (*self.session_).torrents_.get(torrent_id) };
+        // SAFETY: session_ outlives this mediator (as upstream). RW-19b C6s: a shared place access to the `torrents_` field, so no `&mut tr_session` is formed through session_ while the mediator's owner field (or the caller's borrow) is live; the mediator is invoked from a session-owned object (here a trait-object callback). A91 R3: the lookup clones the torrent's bandwidth share out of the table while `lock` is held, and the table's writers (addTorrent, remove) hold the same lock, so the read is serialized against them as upstream's; no byte of the torrent itself is read on this thread.
+        let tor = unsafe { (*self.session_).torrents_.bandwidth_share(torrent_id) };
 //|     return tor == nullptr ? 0U : tor->bandwidth().clamp(TR_DOWN, byte_count);
-        // SAFETY: tor is a live torrent of this session (as upstream)
-        if tor.is_null() { 0 } else { unsafe { (*tor).bandwidth().clamp(TR_DOWN, byte_count) } }
+        // [deviation: torrents.003] `tor` is the torrent's bandwidth share (None where upstream's tor is null); it drops in the arm, before `lock`
+        match tor { None => 0, Some(tor) => tor.clamp(TR_DOWN, byte_count) }
 //| }
     }
 }
@@ -8166,6 +8166,7 @@ pub unsafe fn addTorrent(this: *mut tr_session, tor: *mut tr_torrent) {
     // SAFETY: `this` is the live session (raw receiver) and tor a live torrent of it (as upstream); the `&mut tr_torrents` is a place borrow of the field (RW-19b A3) and ends with its statement
     unsafe {
         let id = (*this).torrents_.add(tor);
+        (*this).torrents_.set_bandwidth_share(id, (*tor).bandwidth__2().share()); // [deviation: torrents.003] SAFETY (A91 R3): the `&tr_torrent` of bandwidth__2 is shared, on the session thread under the session lock (# Safety above), with no `&mut` to tor live (# Safety), and ends with this statement; the table borrow is a place borrow as `add`'s
         (*tor).init_id(id);
     }
     // SAFETY: as above; the queue is the session field reached through the place `(*this).torrent_queue_`

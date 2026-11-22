@@ -238,6 +238,8 @@ pub struct tr_torrents {
     by_hash_: Vec<*mut tr_torrent>,
     by_id_: Vec<*mut tr_torrent>,
     removed_: Vec<(tr_torrent_id_t, i64)>,
+    // [deviation: torrents.003] A91 R3: per id, a share of the torrent's bandwidth node for WebMediator::clamp (Rust-only)
+    bandwidth_shares_: Vec<Option<crate::bandwidth::tr_bandwidth_share>>,
 }
 impl tr_torrents {
     pub fn new() -> Self {
@@ -245,6 +247,7 @@ impl tr_torrents {
             by_hash_: Vec::new(),
             by_id_: vec![std::ptr::null_mut()],
             removed_: Vec::new(),
+            bandwidth_shares_: Vec::new(),
         };
         this
     }
@@ -439,6 +442,8 @@ impl tr_torrents {
 //|
 //|     by_id_[tor->id()] = nullptr;
         self.by_id_[tor_id as usize] = std::ptr::null_mut();
+        // [deviation: torrents.003] the bandwidth share leaves with the table entry (same call, same session lock)
+        if let Some(share) = self.bandwidth_shares_.get_mut(tor_id as usize) { *share = None; }
 //|     auto const [begin, end] = std::equal_range(std::begin(by_hash_), std::end(by_hash_), tor, CompareTorrentByHash);
         let (begin, end): (usize, usize) = (self.by_hash_.partition_point(|e| CompareTorrentByHash.operator_call__2(*e as *const tr_torrent, tor)), self.by_hash_.partition_point(|e| !CompareTorrentByHash.operator_call__2(tor, *e as *const tr_torrent)));
 //|     by_hash_.erase(begin, end);
@@ -447,6 +452,21 @@ impl tr_torrents {
         self.removed_.push((tor_id, current_time));
 //| }
     } }
+// [deviation: torrents.003] A91 R3 (BUG-94), Rust-only: the table keeps a share of each torrent's bandwidth node, so the
+// curl thread's WebMediator::clamp reads no byte of the torrent (upstream reads it through get(id)). Both functions run
+// under the session lock: addTorrent writes, remove clears, WebMediator::clamp reads.
+impl tr_torrents {
+    /// Registers the bandwidth share of the torrent `add` gave `id` (tr_session::addTorrent, right after `add`).
+    pub(crate) fn set_bandwidth_share(&mut self, id: tr_torrent_id_t, share: crate::bandwidth::tr_bandwidth_share) {
+        let Ok(uid) = usize::try_from(id) else { return };
+        if uid >= self.bandwidth_shares_.len() { self.bandwidth_shares_.resize_with(uid + 1, || None); }
+        if let Some(slot) = self.bandwidth_shares_.get_mut(uid) { *slot = Some(share); }
+    }
+    /// The bandwidth share of torrent `id`; `None` where `get(id)` is null (unknown or removed id).
+    pub(crate) fn bandwidth_share(&self, id: tr_torrent_id_t) -> Option<crate::bandwidth::tr_bandwidth_share> {
+        self.bandwidth_shares_.get(id as usize)?.clone()
+    }
+}
 //|
 //| std::vector<tr_torrent_id_t> tr_torrents::removedSince(time_t timestamp) const
 //| {

@@ -536,6 +536,38 @@ impl tr_bandwidth {
         self.node.parent_node().is_some_and(|p| Arc::ptr_eq(&p, &other.node))
     }
 }
+// [deviation: torrents.003]
+/// A91 R3 (BUG-94), Rust-only: a second owner of one torrent's bandwidth node, kept in the session's torrent table so
+/// `tr_session::WebMediator::clamp` (curl thread) clamps that node without reading any byte of the torrent. It exposes
+/// `clamp` only: that reads the node's `band_` and `links_` (both `Mutex`), never `peer_` (not thread-safe).
+pub(crate) struct tr_bandwidth_share(tr_bandwidth);
+impl Clone for tr_bandwidth_share {
+    fn clone(&self) -> Self {
+        Self(tr_bandwidth { node: self.0.node.clone() })
+    }
+}
+impl std::fmt::Debug for tr_bandwidth_share {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("tr_bandwidth_share")
+    }
+}
+impl tr_bandwidth_share {
+    /// `tr_bandwidth::clamp` of the shared node.
+    pub(crate) fn clamp(&self, dir: tr_direction, byte_count: usize) -> usize {
+        self.0.clamp(dir, byte_count)
+    }
+    /// True if this share and `bandwidth` are the same node (tests only).
+    #[cfg(test)]
+    pub(crate) fn is_node_of(&self, bandwidth: &tr_bandwidth) -> bool {
+        Arc::ptr_eq(&self.0.node, &bandwidth.node)
+    }
+}
+impl tr_bandwidth {
+    /// A share of this node (`tr_bandwidth` itself has no `Clone`, as upstream deletes its copy constructor).
+    pub(crate) fn share(&self) -> tr_bandwidth_share {
+        tr_bandwidth_share(tr_bandwidth { node: self.node.clone() })
+    }
+}
 //|
 //| /* @} */
 //|
