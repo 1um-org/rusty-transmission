@@ -1,0 +1,10 @@
+# scripts/count-unsafe.sh, before = d88ae31f (git archive), after = B99-RW01 part 2 tree
+before: production=1150 tests=761 (TOTAL unsafe=1911 SAFETY=1968)
+after: production=1150 tests=758 (TOTAL unsafe=1908 SAFETY=1965)
+# per-file diff (before < > after)
+95d94
+<      3 unsafe      3 SAFETY  crates/libtransmission/src/tests/strbuf_test.rs
+136c135
+< TOTAL unsafe=1911 SAFETY=1968
+---
+> TOTAL unsafe=1908 SAFETY=1965

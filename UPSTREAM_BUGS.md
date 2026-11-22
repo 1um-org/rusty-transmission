@@ -1186,3 +1186,7 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: use after free in the client's callback (any client that reads the notified torrent) and in the later turns of the queue loop.
 - translated-as: fixed in port (BUG-92, A95 RW-19b S7d): the torrent is looked up by id after the start (rpcimpl `find_live_torrent`, on_queue_timer `torrents_.get(id)` before and after each start); a torrent that is gone gets no STARTED notify and no queue-start callback. Differs from upstream only in the UB case.
 - status: fixed in port (BUG-92, A95)
+
+## RW-01 notes (B99)
+- UB-tr_strbuf-001: RW-01 (B99, D-10520): move is std::mem::take; the moved-from buffer is new() (empty, NUL inside the Vec), so the fix of BUG-50a holds without ensure_sz. Tests `StrbufTest.movedFromStaysNulTerminated`, `StrBuf.phase6_moved_from_nul_slot_no_panic`, `StrBuf.rw01_move_leaves_empty_terminated_source`. DEV tr_strbuf.021, .022 (CORRECTION).
+- UB-tr_strbuf-002: RW-01 (B99): the NUL slot at size() is inside the Vec; at()/operator[] keep the bound pos <= size(). A terminator overwritten at size() no longer makes c_str() read past the buffer: c_str() returns "" (DEV tr_strbuf.023, test `StrBuf.rw01_overwritten_terminator_cstr_empty`).

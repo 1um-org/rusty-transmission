@@ -1,0 +1,51 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 43 tests
+test shim::iter::tests::copy_into_tr_strbuf_grows_past_inline_capacity ... ok
+test tests::a44_ub_regress::a44_ub_announce_list_001_concurrent_lists_get_unique_tracker_ids ... ok
+test tests::a44_ub_regress::a44_ub_crypto_utils_openssl_001_concurrent_first_use_is_correct ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_0 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_1 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_2 ... ok
+test tests::crypto_test::Crypto_CryptoRandBufferTest_randBuf_3 ... ok
+test tests::crypto_test::Crypto_DH ... ok
+test tests::crypto_test::Crypto_base64 ... ok
+test tests::crypto_test::Crypto_bug45_rand_int_zero_is_zero ... ok
+test tests::crypto_test::Crypto_bug45_ssha1_matches_equal_and_unequal ... ok
+test tests::crypto_test::Crypto_encryptDecrypt ... ok
+test tests::crypto_test::Crypto_random ... ok
+test tests::crypto_test::Crypto_sha1 ... ok
+test tests::crypto_test::Crypto_sha1FromString ... ok
+test tests::crypto_test::Crypto_sha256FromString ... ok
+test tests::crypto_test::Crypto_ssha1 ... ok
+test tests::strbuf_test::StrBuf_phase6_moved_from_nul_slot_no_panic ... ok
+test tests::strbuf_test::StrBuf_phase6_nul_slot_at_size ... ok
+test tests::strbuf_test::StrBuf_rw01_clear_resize_assign_keep_nul ... ok
+test tests::strbuf_test::StrBuf_rw01_clone_eq_display ... ok
+test tests::strbuf_test::StrBuf_rw01_cstr_tracks_every_append ... ok
+test tests::strbuf_test::StrBuf_rw01_ctor_and_append_all_order ... ok
+test tests::strbuf_test::StrBuf_rw01_hascstr_matches_sv ... ok
+test tests::strbuf_test::StrBuf_rw01_heap_switch_when_size_plus_nul_exceeds_n ... ok
+test tests::strbuf_test::StrBuf_rw01_interior_nul_cstr_is_prefix ... ok
+test tests::strbuf_test::StrBuf_rw01_move_leaves_empty_terminated_source ... ok
+test tests::strbuf_test::StrBuf_rw01_overwritten_terminator_cstr_empty ... ok
+test tests::strbuf_test::StrBuf_rw01_popdir_table ... ok
+test tests::strbuf_test::StrBuf_rw01_strbuf_part_and_append_strbuf ... ok
+test tests::strbuf_test::StrbufTest_append ... ok
+test tests::strbuf_test::StrbufTest_assign ... ok
+test tests::strbuf_test::StrbufTest_cStr ... ok
+test tests::strbuf_test::StrbufTest_clear ... ok
+test tests::strbuf_test::StrbufTest_constructorAssign ... ok
+test tests::strbuf_test::StrbufTest_constructorDefault ... ok
+test tests::strbuf_test::StrbufTest_endsWith ... ok
+test tests::strbuf_test::StrbufTest_heap ... ok
+test tests::strbuf_test::StrbufTest_indexOperator ... ok
+test tests::strbuf_test::StrbufTest_iterators ... ok
+test tests::strbuf_test::StrbufTest_move ... ok
+test tests::strbuf_test::StrbufTest_movedFromStaysNulTerminated ... ok
+test tests::strbuf_test::StrbufTest_startsWith ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 1969 filtered out; finished in 0.61s
+
+rc=0

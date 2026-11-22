@@ -14,6 +14,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Design: `tr_strbuf<const N: usize> { buf: Vec<u8> }`, NUL always in spare capacity; `Deref<[u8]>`, `AsRef`, `From`, `Extend`, `fmt::Write`, `c_str() -> &CStr`; one `append<A: AsRef<[u8]>>` + `append_all!`; move = `mem::replace`. Keep `grow_to`, `popdir`.
 - Where: `tr_strbuf.rs` (746 lines); ~40 `.c_str()` users.
 - Medium · strbuf_test (all incl. `phase6_moved_from_nul_slot_no_panic`), GL · BUG-50a · y · sonnet · M
+- Status (B99, D-10520): gated: pending (B99). Code on B99-RW01 (3c132723 core, call sites in part 2), last-1to1 d88ae31f; `//|` lines kept. NUL inside the Vec (not spare capacity), tr_strbuf.rs unsafe 0 -> 0. Not built (no user, N-9): `From`, `Extend`, `fmt::Write`, `append_all!` (a fn over `&[&[u8]]` instead). Notes: docs/audit/batches/B99/RW-01-*.
 
 ### RW-02 `values.rs` (variant R5)
 - Design: `#[repr(u8)]` `MemoryUnits`/`StorageUnits`/`SpeedUnits` as distinct types, `Value<U> { base: u64, PhantomData<U> }` with `std::ops` and derived `Ord`, `to_string() -> String` from one precision table; public names kept as thin aliases.
