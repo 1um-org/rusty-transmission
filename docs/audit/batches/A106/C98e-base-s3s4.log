@@ -1,0 +1,81 @@
+base = production timer_ev.rs, ev_loop.rs of 8b11203f (tests+holds, no S3/S4 fix; same as 59d00d2a plus cfg(test) hooks), tests at head, BUG-95 patch applied
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1557:30
+     |
+1557 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1563:18
+     |
+1563 |         let a = &*(arg as *const MultipleArg);
+     |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+note: an unsafe function restricts its caller, but its body is safe by default
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1562:5
+     |
+1562 |     unsafe extern "C" fn multiple_read_cb(fd: c_int, _event: c_short, arg: *mut c_void) {
+     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: dereference of raw pointer is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1564:23
+     |
+1564 |         let st = &mut *a.st;
+     |                       ^^^^^ dereference of raw pointer
+     |
+     = note: raw pointers may be null, dangling or unaligned; they can violate aliasing rules and cause data races: all of these are undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+warning[E0133]: call to unsafe function `ev_loop::evcompat::event_add` is unsafe and requires unsafe block
+    --> crates/libtransmission/src/tests/rw31f_migrated.rs:1580:30
+     |
+1580 |         if !st.usepersist && event_add(ev, null()) == -1 {
+     |                              ^^^^^^^^^^^^^^^^^^^^^ call to unsafe function
+     |
+     = note: consult the function's documentation for information on how to avoid undefined behavior
+     = note: for more information, see <https://doc.rust-lang.org/edition-guide/rust-2024/unsafe-op-in-unsafe-fn.html>
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `libtransmission` (lib test) generated 32 warnings (run `cargo fix --lib -p libtransmission --tests` to apply 21 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 01s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 6 tests
+test tests::bug98_regress::r98a_flag_writes_from_the_owner_thread_while_the_loop_fires ... ok
+test tests::bug98_regress::r98b_set_callback_from_the_owner_thread_while_the_loop_fires ... ok
+test tests::bug98_regress::r98c_a_fire_between_the_arm_and_the_running_store_does_not_lose_the_next_start ... ok
+test tests::bug98_regress::r98d_drop_of_the_timer_waits_for_the_running_callback ... ok
+test tests::bug98_regress::s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_armed ... FAILED
+test tests::bug98_regress::s4_set_repeating_false_racing_a_fire_leaves_a_timer_that_stop_stops ... FAILED
+
+failures:
+
+---- tests::bug98_regress::s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_armed stdout ----
+
+thread 'rw31f-S3' (1995) panicked at crates/libtransmission/src/tests/bug98_regress.rs:318:9:
+assertion `left == right` failed: the loop ran the restarted timer while the drop was past its disarm
+  left: 2
+ right: 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::bug98_regress::s4_set_repeating_false_racing_a_fire_leaves_a_timer_that_stop_stops stdout ----
+
+thread 'rw31f-S4' (1999) panicked at crates/libtransmission/src/tests/bug98_regress.rs:369:9:
+assertion `left == right` failed: the timer fires on after stop() returned
+  left: 26
+ right: 5
+
+
+failures:
+    tests::bug98_regress::s3_a_restart_from_the_callback_during_the_drop_wait_does_not_leave_the_entry_armed
+    tests::bug98_regress::s4_set_repeating_false_racing_a_fire_leaves_a_timer_that_stop_stops
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 2159 filtered out; finished in 1.60s
+
+error: test failed, to rerun pass `-p libtransmission --lib`
