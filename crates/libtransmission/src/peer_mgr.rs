@@ -7037,6 +7037,10 @@ impl tr_swarm {
     pub(crate) fn test_peer_ptrs(&self) -> Vec<*mut dyn tr_peerMsgs__virtual> {
         self.peers.iter().map(|p| p.get_unsized()).collect()
     }
+    /// A98-S8c (G27d): replaces the swarm's torrent pointer, returning the old one; whether it has a wishlist.
+    pub(crate) fn test_swap_tor(&mut self, tor: *mut tr_torrent) -> (*mut tr_torrent, bool) {
+        (std::mem::replace(&mut self.tor, tor), self.wishlist.is_some())
+    }
 }
 /// Test seam (A98-S8a, BUG-93): adds a peer to the torrent's swarm as a finished handshake does.
 #[cfg(test)]

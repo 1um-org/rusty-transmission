@@ -1,0 +1,15 @@
+# container swa-98-18-s8c-base-d, rusty-transmission/dev:latest, worktree /w = /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S8
+# command: cargo test -p libtransmission --lib -- s8InitDrainReadsNoTorrentWithoutWishlist
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::cache_session_thread_test::SessionTest_s8InitDrainReadsNoTorrentWithoutWishlist ... 
+thread '<unnamed>' (18) panicked at crates/libtransmission/src/peer_mgr.rs:2239:14:
+null reference produced
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+thread caused non-unwinding panic. aborting.
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2 s8InitDrainReadsNoTorrentWithoutWishlist` (signal: 6, SIGABRT: process abort signal)

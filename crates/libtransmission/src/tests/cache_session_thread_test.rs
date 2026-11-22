@@ -370,3 +370,54 @@ TEST_F!(SessionTest, cacheS8FileCompletedErrorStopsBeforeMtime, |this| {
     }));
     assert_eq!((local, s8_resume_mtime(&filename, 0), mtime_changed), (true, Some(1), true), "stopped (resume saved) before the mtime store");
 });
+
+// G27s (RW-19b S8c): turning sequential mode on flushes first; the flush fails and stops the torrent inline (the stop
+// saves the resume file), and only then is the flag stored (upstream order: flush, flag, signal, dirty). The resume file
+// therefore still says "not sequential".
+TEST_F!(SessionTest, cacheS8SequentialErrorStopsBeforeFlag, |this| {
+    let (local, filename, flag) = s8_case(this, |p| s8_on(p, |s, tor| {
+        let dir = s8_setup(s, tor, &[0], None, true);
+        // SAFETY: the live torrent, on the session thread; each borrow ends with its statement
+        let filename = unsafe {
+            (*tor).set_dirty(true);
+            let filename = (*tor).resume_file();
+            (*tor).set_sequential_download(true);
+            filename
+        };
+        let snap = s8_snap(s, tor, &dir, 0);
+        // SAFETY: as above
+        let flag = unsafe { (*tor).is_sequential_download() };
+        s8_restore(&dir);
+        (snap.local, filename, flag)
+    }));
+    let resume = tr_variant_resume_bool(&filename, crate::quark::TR_KEY_sequential_download);
+    assert_eq!((local, resume, flag), (true, Some(false), true), "stopped (resume saved) before the flag store");
+});
+
+/// Test thread: a top-level bool of the resume file `filename`, if present (benc stores it as an integer).
+fn tr_variant_resume_bool(filename: &[u8], key: crate::quark::tr_quark) -> Option<bool> {
+    use crate::variant::*;
+    tr_variant_serde::benc().parse_file(filename)?.get_if__2::<tr_variant__Map>()?.find_if__2::<i64>(key).map(|v| *v != 0)
+}
+
+// G27d (RW-19b S8c, D1/D2): the init-time drain of init_files_wanted (every tr_torrentNew) runs under the caller's
+// `&mut tr_torrent`, so the swarm's FilesWantedChanged observer must not reach the torrent through its own pointer while
+// the swarm has no wishlist (here: a complete torrent). The swarm's torrent pointer is nulled for the call: a read
+// through it is a null dereference (on the base: `tor_of` in wishlist_notify, debug null check, abort; run in the Linux
+// container only). Fixed: nothing reads it, the signal is emitted once and the file is wanted again.
+TEST_F!(SessionTest, s8InitDrainReadsNoTorrentWithoutWishlist, |this| {
+    let got = s8_case(this, |p| s8_on(p, |_s, tor| {
+        // SAFETY: the live torrent and its swarm, on the session thread; each borrow ends with its statement, and the
+        // swarm's pointer is restored before anything else runs
+        unsafe {
+            let swarm = (*tor).swarm_ptr();
+            let (old, has_wishlist) = (*swarm).test_swap_tor(std::ptr::null_mut());
+            let files: [tr_file_index_t; 1] = [0];
+            (*tor).init_files_wanted(files.as_ptr(), files.len(), false);
+            (*tor).init_files_wanted(files.as_ptr(), files.len(), true);
+            let _ = (*swarm).test_swap_tor(old);
+            (has_wishlist, (*tor).file_is_wanted(0), (*tor).pending_signals_.len())
+        }
+    }));
+    assert_eq!(got, (false, true, 0), "no wishlist, file wanted again, queue drained");
+});
