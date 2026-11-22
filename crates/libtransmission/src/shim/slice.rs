@@ -21,7 +21,8 @@ pub unsafe fn slice_from_raw_parts<'a, T>(ptr: *const T, len: usize) -> &'a [T] 
     if len == 0 {
         return &[];
     }
-    std::slice::from_raw_parts(ptr, len)
+    // SAFETY: len > 0 here and the caller upholds `from_raw_parts`' contract, per this fn's # Safety.
+    unsafe { std::slice::from_raw_parts(ptr, len) }
 }
 
 /// # Safety
@@ -30,7 +31,8 @@ pub unsafe fn slice_from_raw_parts_mut<'a, T>(ptr: *mut T, len: usize) -> &'a mu
     if len == 0 {
         return &mut [];
     }
-    std::slice::from_raw_parts_mut(ptr, len)
+    // SAFETY: len > 0 here and the caller upholds `from_raw_parts_mut`' contract, per this fn's # Safety.
+    unsafe { std::slice::from_raw_parts_mut(ptr, len) }
 }
 
 /// libstdc++ `std::__lower_bound` (bits/stl_algobase.h) and `std::__upper_bound` (bits/stl_algo.h) on

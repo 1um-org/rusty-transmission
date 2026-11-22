@@ -377,17 +377,21 @@ impl tr_port_forwarding_impl {
     // SAFETY: this is the live object that owns the timer calling this; no whole-object &mut is live across natPulse.
     unsafe fn onTimer(this: *mut Self) {
 //|         TR_ASSERT(timer_);
-        TR_ASSERT!((*this).timer_.is_some());
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        TR_ASSERT!(unsafe { (*this).timer_.is_some() });
 //|
 //|         // do something
 //|         natPulse(do_port_check_);
-        Self::natPulse(this, (*this).do_port_check_);
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        unsafe { Self::natPulse(this, (*this).do_port_check_) };
 //|         do_port_check_ = false;
-        (*this).do_port_check_ = false;
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        unsafe { (*this).do_port_check_ = false; }
 //|
 //|         // set up the timer for the next pulse
 //|         restartTimer();
-        (*this).restartTimer();
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        unsafe { (*this).restartTimer(); }
 //|     }
     } }
 //|
@@ -439,36 +443,45 @@ impl tr_port_forwarding_impl {
     // SAFETY: this is the live object; only field place expressions are used through it, so no whole-object &mut is live while the mediator callbacks (which may re-enter) run.
     unsafe fn natPulse(this: *mut Self, do_check: bool) {
 //|         auto const is_enabled = is_enabled_ && !is_shutting_down_;
-        let is_enabled = (*this).is_enabled_ && !(*this).is_shutting_down_;
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        let is_enabled = unsafe { (*this).is_enabled_ && !(*this).is_shutting_down_ };
 //|
 //|         if (!natpmp_)
 //|         {
-        if (*this).natpmp_.is_none() {
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        if unsafe { (*this).natpmp_.is_none() } {
 //|             natpmp_ = std::make_unique<tr_natpmp>();
-            (*this).natpmp_ = Some(Box::new(tr_natpmp::new()));
+            // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+            unsafe { (*this).natpmp_ = Some(Box::new(tr_natpmp::new())); }
 //|         }
         }
 //|
 //|         if (upnp_ == nullptr)
 //|         {
-        if (*this).upnp_.is_none() {
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        if unsafe { (*this).upnp_.is_none() } {
 //|             upnp_ = tr_upnpInit();
-            (*this).upnp_ = Some(tr_upnpInit());
+            // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+            unsafe { (*this).upnp_ = Some(tr_upnpInit()); }
 //|         }
         }
 //|
 //|         auto const old_state = state();
-        let old_state = (*this).state();
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        let old_state = unsafe { (*this).state() };
 //|
 //|         auto const result = natpmp_->pulse(mediator_.local_peer_port(), is_enabled);
-        let result = (*this).natpmp_.as_mut().unwrap().pulse((*this).mediator_.local_peer_port(), is_enabled);
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        let result = unsafe { (*this).natpmp_.as_mut().unwrap().pulse((*this).mediator_.local_peer_port(), is_enabled) };
 //|         natpmp_state_ = result.state;
-        (*this).natpmp_state_ = result.state;
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+        unsafe { (*this).natpmp_state_ = result.state; }
 //|         if (!std::empty(result.local_port) && !std::empty(result.advertised_port))
 //|         {
         if !result.local_port.empty() && !result.advertised_port.empty() {
 //|             mediator_.on_port_forwarded(result.advertised_port);
-            (*this).mediator_.on_port_forwarded(result.advertised_port);
+            // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+            unsafe { (*this).mediator_.on_port_forwarded(result.advertised_port); }
 //|             tr_logAddInfo(
 //|                 fmt::format(
 //|                     fmt::runtime(_("Mapped private port {private_port} to public port {public_port}")),
@@ -486,7 +499,8 @@ impl tr_port_forwarding_impl {
 //|             is_enabled,
 //|             do_check,
 //|             mediator_.incoming_peer_address().display_name());
-        (*this).upnp_state_ = tr_upnpPulse(
+        // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn); no &mut to the whole object is live.
+        unsafe { (*this).upnp_state_ = tr_upnpPulse(
             // [deviation: port_forwarding.005]
             (*this).upnp_.as_mut().unwrap(),
             (*this).mediator_.advertised_peer_port(),
@@ -494,12 +508,13 @@ impl tr_port_forwarding_impl {
             is_enabled,
             do_check,
             (*this).mediator_.incoming_peer_address().display_name__2(),
-        );
+        ); }
 //|
 //|         if (auto const new_state = state(); new_state != old_state)
 //|         {
         {
-            let new_state = (*this).state();
+            // SAFETY: `this` is the live object, per this fn's caller contract (SAFETY comment on the fn).
+            let new_state = unsafe { (*this).state() };
             if new_state != old_state {
 //|             tr_logAddInfo(
 //|                 fmt::format(

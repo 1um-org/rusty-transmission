@@ -242,7 +242,7 @@ pub unsafe fn cstr_to_sv(p: *const c_char) -> &'static [u8] {
         return b"";
     }
     // SAFETY: caller guarantees NUL termination and lifetime.
-    CStr::from_ptr(p).to_bytes()
+    unsafe { CStr::from_ptr(p) }.to_bytes()
 }
 
 /// A NUL-terminated copy of a byte string (`s.c_str()`); must outlive the pointer use.
