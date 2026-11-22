@@ -6492,6 +6492,9 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     unsafe { tr_utp_close(this) };
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
     unsafe { (*this).udp_core_ = None };
+    // [deviation: session.617] BUG-99: the ip cache is dropped here, on the session thread, not with the session's members on the tr_sessionClose caller thread; on the deadline exit its in-flight query's done closure runs on this thread after web_'s shutdown and then finds its Weak dead, so every Rc/Weak count change stays on this thread
+    // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access, and this is the session thread, which owns every Rc/Weak count of the cache
+    drop(unsafe { (*this).ip_cache_.take() });
 
     // tada we are done!
     // SAFETY: `closed_promise` is non-null and live for the whole call (`# Safety` contract of closeImplPart2); the promise is set exactly once here (as upstream)

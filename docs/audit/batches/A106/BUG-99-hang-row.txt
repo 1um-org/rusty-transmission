@@ -1,0 +1,2 @@
+# Proposed row for the A106 copy of docs/audit/batches/A91/hang-loop.sh (format id|crate|filter|kind|serial|parallel|), for the gate:
+"bug99_regress|libtransmission|tests::bug99_regress|--lib|15|8|"
