@@ -1,7 +1,31 @@
-# RW-31f design r2: flip the driver; drop evthread and `tr-libevent-sys` (C100, worker 100-D2 opus; no code)
+# RW-31f design r3: flip the driver; drop evthread; `tr-libevent-sys` leaves the workspace (C100, worker 100-D3 opus; no code)
 
-r2 answers design review 1 (`docs/audit/batches/C100/reviews/design-review-1.md`, F1-F14, REJECT) and applies the OWNER
-rulings D-10600 Q1-Q6 (DECISIONS.md, last line). r1 was 67e7a3e2 (worker 100-D1).
+r3 answers design review 2 (`docs/audit/batches/C100/reviews/design-review-2.md`, G1-G11, ACCEPT WITH CHANGES, and the
+F1/F4/F7 parts it calls partly resolved) and applies the OWNER rulings D-10601 (Q-A..Q-D on r2) and D-10602 (S0 goldens,
+`evbuffer_round_trip` wording). r2 was 1bee6d8a (worker 100-D2), r1 67e7a3e2 (worker 100-D1). r2 answered design
+review 1 (`reviews/design-review-1.md`, F1-F14, REJECT) and D-10600 Q1-Q6. S0 landed as C100-S0 f56272b1 (L1-L10, T1-T9,
+two link tests; record `S0-goldens.md`); sec. 3.2 and Appendix A/B give what is still to write.
+
+## r2 -> r3 changes
+
+| finding / ruling | what changed | section |
+|---|---|---|
+| G1 (major) safe loop entry on a forgeable key | every loop entry is `unsafe fn` (`event_base_loop`, `event_base_dispatch`, `EvLoop::run`) with one loop-thread contract; why a runtime thread binding is not enough (forgeable first run; creator binding breaks unmodified tests that run a base on a spawned looper); the contract is named by the `event_new`/`event_base_once` contract and the daemon `AssertSend` SAFETY; recount | 2.1, 2.5, 2.8, 4 |
+| G2 (major) safe fns reading `*const timeval` | `event_add`, `event_base_loopexit` are `unsafe fn` ("`tv` is null or valid for reads"); `event_pending` never reads or writes `tv` (non-null: ignored, debug log); recount (S1 +9, S4a daemon_posix -4) | 2.5, 4 |
+| G3 (major) level-trigger only for persistent READ | after an fd's fan-out: re-MOD of the full union when any persistent source on the fd is still armed for any direction, under `state` after checking the fd entry still exists; golden F1e | 2.4, 3.2, App. B |
+| G4 (major) pass order, late sources | pseudo-code now has the top-of-pass snapshot drain (entries present at the post-poll critical section, counted in `n`); fan-out bounded by `fan_seq` (a source armed after the post-poll section waits for the next pass); goldens L13, F1f | 2.1, 2.4, 3.2, App. B |
+| G5 (major) delete / re-add mid-dispatch | Ev sources carry `active` result bits set at fan-out, cleared by `event_del`/`event_free`, checked before the callback; evcompat one-shots are deleted lazily at their own turn (event.c:1647-1650); `event_add` on an inserted or active event is a no-op (event.c:2647-2648); `event_del` removes a queued `Activation::Event`; `Running::Event(id)` marker for activation-queue callbacks; DEV timer_ev.007 stays IoWatch-only; golden F1g | 2.2, 2.4, 3.2, App. B |
+| G6 (major) `FdWatch` is `pub(crate)` | S4a makes `FdWatch` and `FdWatch::new` `pub` (timer_ev.rs:1044-1063, inside the grant 476-1105) with a doc comment on the Drop wait; S4a file list | 2.8, 4 S4a |
+| G7 (minor) mutation defects | L12 old-code mutation replaced; T11 own mutation (event.c:2759); T8 gets a new-loop mutation; L5 effect text corrected (hang, killed by the watchdog) | 3.2, App. B |
+| G8 (minor) registry | inline `run` only after `REG` is released; `unique_lock` releases `REG` before locking; lock order "session mutex -> REG allowed, REG never held while blocking"; why a stale session address cannot hit a new session | 2.7 |
+| G9 (minor) S1 guards | `for_base`: `assert!(key & KEY_BASE == 0)` before the libevent branch; `have_events` = any source (armed or not) | 2.1, 4 S1 |
+| G10 (minor) API and loop details | `event_new` with `EV_SIGNAL`/`EV_ET`/`EV_CLOSED` or a `None` callback returns null; contract names the loop thread; non-zero-tv loopexit `got_exit` timing in the ev_loop DEV row; `fire` takes the post-poll `now`; L9 records `on_timer` (link.rs:4-6) with the body | 2.1, 2.2, 2.5, 3.2, 6 |
+| G11 (minor) `registered_for_test` | listed in the S1 delta; keeps its per-source meaning | 2.4, 4 S1 |
+| D-10601 Q-A | `crates/tr-libevent-sys` stays as a non-member crate in the tools/u10d form; conditions (no libevent symbol in the release daemon, no build of it in a G0 log, one documented command, one passing run in the gate record), final fate DC-04; S3 rewritten | 1.4, 3.4, 3.6, 4 S3 |
+| D-10601 Q-B | tr_udp.rs 363-409 `open_udp_socket` is an RS-12 skip; upstream lines it mirrors: tr-udp.cc:170-214 (IPv4) and 216-261 (IPv6) | 1.2, 2.9, 4 S4b, 6 |
+| D-10601 Q-C | ranges recorded as granted | 4, 7 |
+| D-10601 Q-D | AssertSend form chosen: S4a net -10 against -7 for the C-callback form; create/use/drop on the daemon loop thread only (stated in SAFETY) | 2.8, 4 S4a |
+| D-10602 | `evbuffer_round_trip`: "no counterpart (a Vec cannot be null; push cannot fail)" with the C lines quoted; landed S0 layout (`rw31f_link.rs`, adapter `ev`) | 3.2, 3.4 |
 
 Base: `port` 94df0eef (code = C97 d7419826). Stacked target: A98-RW gated head c8a872f2 (contains B99's RW-01 5645e52d
 and A98 RW-19b wave 3). Line numbers are port 94df0eef unless marked "A98:" (c8a872f2). Only `session.rs` moves
@@ -50,11 +74,13 @@ D-685, D-695, D-697, D-10600), plus libevent 2.1.12 `upstream/third-party/libeve
   activations (work, once callbacks, loop exit, `event_active`), and wakes through one `mio::Waker`.
 - `event_base` and `event` stay as names: ZST opaque key types in `ev_loop::evcompat`, the libevent subset the
   migrated tests, the daemon and difftest call, re-implemented on the loop with the bindgen signatures (sec. 2.5), so
-  the migrated test bodies stay byte-identical (D-697). Two functions that store a C callback stay `unsafe fn`.
+  the migrated test bodies stay byte-identical (D-697). Six evcompat functions stay `unsafe fn` (two store a C
+  callback, two read a caller `timeval`, two enter the loop) and so does `EvLoop::run` (r3, G1/G2).
 - Six stages: S0 goldens and migrated libevent tests on the old code; S1 the loop beside libevent (native bridges,
-  per-fd registration); S2 the flip; S3 crate and wiring removal; S4a-S4d unsafe cuts and homed items; S5 records.
-- Net unsafe (scripts/count-unsafe.sh): production about -50 (range -45..-55); tests about +60 (range +50..+75; S0
-  goldens and migrated regress tests).
+  per-fd registration); S2 the flip; S3 wiring removal (`tr-libevent-sys` leaves the workspace and stays as a
+  non-member crate, D-10601 Q-A); S4a-S4d unsafe cuts and homed items; S5 records.
+- Net unsafe (scripts/count-unsafe.sh): production about -41 (range -36..-46); tests about +55 (range +45..+70; S0
+  landed +15, the rest from the Appendix A/B goldens and migrated regress tests).
 - RW-19 items 1, 12 and the data part of item 3 go to the new unit RW-19c (D-10600 Q1).
 
 ## 1. Inventory: remaining libevent use on 94df0eef, with the replacement of each site
@@ -83,7 +109,7 @@ changes. "C100 file" = on the C100 file list of target/sched/inflight-C.txt; oth
 | timer_ev.rs:889-965 | `on_poll`; `dispatch_ready` (zero-timeout poll 900, NEVENT growth 908-919, epoll-order fan-out, level re-register 961-963) | S1: `dispatch_ready_events(&Events)` split out (fd -> sources fan-out, newest-armed first); the native loop passes its own blocking poll's events; NEVENT growth kept; waker token skipped. S2: `on_poll` deleted | S1, S2 |
 | timer_ev.rs:969-1003 | `run_io` | unchanged | - |
 | timer_ev.rs:1010-1043 | `free_events` (1 unsafe), `release_base`, `Drop for Bridge` | S2: `free_events` deleted; `release_base` = registry removal (called by evcompat `event_base_free`); Drop keeps only the registry retain | S2 |
-| timer_ev.rs:1045-1105 | `FdWatch::new(base,..)`, `IoWatch::new(base,..)` (`for_base` at 1055, 1078) | `Bridge::find` (None on an unknown key) | S2 |
+| timer_ev.rs:1045-1105 | `FdWatch::new(base,..)`, `IoWatch::new(base,..)` (`for_base` at 1055, 1078); `registered_for_test` 1093-1100 | `Bridge::find` (None on an unknown key); S1: `registered_for_test` reads the fd entry (G11, sec. 2.4); S4a: `FdWatch` and `FdWatch::new` become `pub` (G6) | S1, S2, S4a |
 | utils_ev.rs:62, 66, 84-88 | `EvhttpDeleter`, `evhttp_unique_ptr = EvOwned<evhttp>`, `EvFree for evhttp` | `[no-equivalent: no evhttp since RW-31d (rpc_conn.rs HttpServer); utils-ev.h line kept as //|]` (grep: only rpc_server.rs:513 names it, in a `//|` line) | S2 |
 | utils_ev.rs:134-139 | `EvOwned::free_old`: `T::free(unsafe { p.as_mut() })` | unchanged code; SAFETY note: `T` is a ZST key type, a `&mut` to a non-null aligned ZST accesses no memory | S2 (note) |
 | utils_ev.rs:160 | `use tr_libevent_sys::*` | `use crate::ev_loop::evcompat::*` | S2 |
@@ -126,13 +152,13 @@ changes. "C100 file" = on the C100 file list of target/sched/inflight-C.txt; oth
 | tr_udp.rs:63-68 | `watch_udp_socket`: `FdWatch::new((*session).event_base(), ..)` (1 unsafe) | registry lookup; closure calls `on_readable(session, fd)` | S4b (closure), S4c (lookup) |
 | tr_udp.rs:69-78 | `event_add_or_close` (BUG-43b, DEV tr_udp.116) | unchanged semantics | S4b |
 | tr_udp.rs:205-327 | `//|` + SAFETY 205-207; `unsafe extern "C" fn event_callback(s, type, vsession)` at 208 | `unsafe fn on_readable(session: *mut tr_session, s)` with the RS-12 `match` (no extern C, no `c_void`); the `TR_ASSERT(type == EV_READ)` line becomes `[no-equivalent]` | S4b |
-| tr_udp.rs:344-526 | `tr_udp_core::new` (v4 block 363-436, v6 block 440-515; watch lines 428-431, 507-510) | watch lines only; RS-12 `open_udp_socket(family)` twin needs 363-515 (Q-B) | S4b |
+| tr_udp.rs:344-526 | `tr_udp_core::new` (v4 block 363-436, v6 block 440-515; watch lines 428-431, 507-510) | watch lines only; the RS-12 `open_udp_socket(family)` twin is not done: RS-12 skip "kept: merging the twin departs from upstream's structure" (D-10601 Q-B; the two blocks mirror upstream tr-udp.cc:170-214 and 216-261, which are themselves two inline copies, so the duplication is upstream's, not the port's) | S4b |
 | tr_udp.rs:703-704, 730-736 | tests `sys_event_add(&event_unique_ptr::default())`, `bug43b_event_add_failure_closes_and_resets_the_socket` | unmodified | - |
 | tr_lpd.rs:20-21, 190 | `use tr_libevent_sys::*`, `evutil_socket_t` | evcompat (`evutil_socket_t` from shim::sys) | S2 |
 | tr_lpd.rs:896-902 | `FdWatch::new(event_base, sock, closure { unsafe { event_callback::<p>(fd, EV_READ, this) } })` | closure calls `(*this).onCanRead(p)` (RS-12) | S4b |
 | tr_lpd.rs:957-972 | `pub unsafe extern "C" fn event_callback<const ip_protocol>` | deleted; `//|` lines under `[deviation]` | S4b |
 | watchdir_inotify.rs:43 | `use tr_libevent_sys::event_base` | evcompat | S2 |
-| sys_net.rs:8, 40-49 | `use tr_libevent_sys::*`; `#[cfg(test)] sys_event_add(&event_unique_ptr)` (1 unsafe) | evcompat; `event_add` is safe (block kept until S4, then removed) | S2 |
+| sys_net.rs:8, 40-49 | `use tr_libevent_sys::*`; `#[cfg(test)] sys_event_add(&event_unique_ptr)` (1 unsafe) | evcompat; `event_add` stays `unsafe fn` (G2), the block stays | S2 |
 | net.rs:1401, announcer_http.rs:36 | unused `use tr_libevent_sys::*` | removed | S2 |
 | announcer_udp.rs:1808 (B99 rewrote it in place), tr_dht.rs:1400-1470 | inline `getaddrinfo` | `sys_net::sys_getaddrinfo` (D-10303 follow-up) | S4d |
 
@@ -140,7 +166,7 @@ changes. "C100 file" = on the C100 file list of target/sched/inflight-C.txt; oth
 | file:line | what | replacement | stage |
 |---|---|---|---|
 | daemon.rs:16 | `use tr_libevent_sys::*` | `use libtransmission::ev_loop::evcompat::*` | S2 |
-| daemon.rs:105-131 | `EventBase { base }`: `event_base_new` 114, `event_base_dispatch` 122, `event_base_free` 129 (3 unsafe) | S2: names; S4a: blocks go (safe evcompat) | S2, S4a |
+| daemon.rs:105-131 | `EventBase { base }`: `event_base_new` 114, `event_base_dispatch` 122, `event_base_free` 129 (3 unsafe) | S2: names; S4a: the new/free blocks go (safe evcompat); the dispatch block stays (loop entry is `unsafe fn`, G1; its SAFETY: `EventBase` is `!Send`, so the thread that created it runs it, and every callback on the base was registered for that thread) | S2, S4a |
 | daemon.rs:133-144 | `TimerEvent` Drop: `event_del` + `event_free` (1 unsafe) | S4a: production status tick = `EvTimerMaker` repeating timer; `TimerEvent` kept for the in-crate tests | S4a |
 | daemon.rs:167-193 | `StopHandle { requested, waker }` (DEV daemon.257, .259) | unchanged (Fix A stays, coord-97:20); comment 646 reworded in S4a; 1105 sits in the unmodified test module and stays (S5 records it as stale text) | S4a |
 | daemon.rs:633-643 | `unsafe extern "C" fn periodic_update_cb(.., arg)` | S4a: body moves to safe `status_tick(rt)`; production closure and the test-support extern C both call it | S4a |
@@ -149,20 +175,21 @@ changes. "C100 file" = on the C100 file list of target/sched/inflight-C.txt; oth
 | daemon.rs:1027-1189 | in-crate tests (`event_base_once` with a zero tv at 1089, 1130; `SigGuard::new(base.base, ..)` 1037, 1085, 1121, 1181) | unmodified; the zero-tv once is an immediate activation on both builds (F2) | - |
 | daemon_posix.rs:5-8, 18 | header text; `use tr_libevent_sys::*` | S4a reworded; S2 evcompat | S2, S4a |
 | daemon_posix.rs:81-87 | `SigState { signals, events, poll, base, rt }` | `base` stays as a key (Copy, used for the safe loopexit) | - |
-| daemon_posix.rs:91-121 | `poll_fd_cb` extern C (decl, `&mut *arg`, `&*state.rt`) + `event_base_loopexit(state.base)` 119 | S4a: a `FdWatch` closure (sec. 2.8) | S4a |
+| daemon_posix.rs:91-121 | `poll_fd_cb` extern C (decl, `&mut *arg`, `&*state.rt`) + `event_base_loopexit(state.base)` 119 | S4a: a `FdWatch` closure (sec. 2.8); the loopexit block stays (`unsafe fn`, G2; null tv) | S4a |
 | daemon_posix.rs:125-148 | `SigGuard { ev, state: NonNull }` Drop: `event_del`/`event_free` 134-137, `Box::from_raw` 146 | S4a: `SigGuard { watch: Option<FdWatch>, state: NonNull }`; Drop: watch first, then the state, outside any bridge lock | S4a |
 | daemon_posix.rs:179-193 | `SigGuard::new(base, ..)`: `as_ref` 182, `event_new` 184, `event_add` 189 | signature kept for the tests; body registers the watch | S4a |
 
 ### 1.4 Tools, build wiring, vendor, scripts, docs
 | file:line | what | replacement | stage |
 |---|---|---|---|
-| tools/difftest/src/lib_dht.rs:18, 121, 165, 183, 188 | import; `*mut tr_libevent_sys::event_base`; `event_base_new`, `event_base_loop(ONCE|NONBLOCK)`, `event_base_free` in `unsafe` blocks | evcompat; the three blocks around now-safe calls are removed (tools/difftest has no `unused_unsafe` allow; clippy `-D warnings`) | S2 |
+| tools/difftest/src/lib_dht.rs:18, 121, 165, 183, 188 | import; `*mut tr_libevent_sys::event_base`; `event_base_new`, `event_base_loop(ONCE|NONBLOCK)`, `event_base_free` in `unsafe` blocks | evcompat; the new/free blocks around now-safe calls are removed (tools/difftest has no `unused_unsafe` allow; clippy `-D warnings`); the loop block stays (`unsafe fn`, G1; SAFETY: created and run on this thread in `run`) | S2 |
 | tools/difftest/Cargo.toml:12, crates/libtransmission/Cargo.toml:25, crates/daemon/Cargo.toml:15 | `tr-libevent-sys` dep | removed | S3 |
-| Cargo.toml:14 | `cmake = "0.1"` in `[workspace.dependencies]` (only user tr-libevent-sys) | removed (option K: kept, the crate keeps using it) | S3 |
-| Cargo.lock:143, 153, 251, 550-556; vendor/cmake | lock entries; `cmake` only for tr-libevent-sys | regenerated (option K: vendor/cmake kept through `cargo vendor -s crates/tr-libevent-sys/Cargo.toml`) | S3 |
-| tools/u10d/Cargo.lock:139, 315 | its own workspace; names `tr-libevent-sys` through libtransmission | regenerated in S3 | S3 |
-| crates/tr-libevent-sys/ (Cargo.toml, build.rs, src/lib.rs, tests/link.rs) | the crate (CMake build at build.rs:104) | deleted after the migration of its tests (D-10600 Q3), or option K (sec. 3.4) | S3 |
-| crates/README.md:54-57 | the tr-libevent-sys section | removed or marked "non-member test crate" (option K) | S3 |
+| Cargo.toml:4, 14 | `members = ["crates/*", ..]`; `cmake = "0.1"` in `[workspace.dependencies]` (only user tr-libevent-sys) | 4: `exclude = ["crates/tr-libevent-sys"]` added (line after 4); 14: removed, the crate names `cmake = "0.1"` itself (D-10601 Q-A, Q-C: C100 Cargo wiring) | S3 |
+| Cargo.lock:143, 153, 251, 550-556; vendor/cmake | lock entries; `cmake` only for tr-libevent-sys | root lock regenerated (entries of tr-libevent-sys and cmake gone); vendor/cmake kept for the non-member crate: the vendor recipe becomes `cargo vendor --locked -s crates/tr-libevent-sys/Cargo.toml vendor` (diff of vendor/ = none) | S3 |
+| .cargo/config.toml:10 (comment) | "regenerate with `cargo vendor --locked vendor`" | gains `-s crates/tr-libevent-sys/Cargo.toml` (NEW range, sec. 7 Q-E) | S3 |
+| tools/u10d/Cargo.lock:139, 315 | its own workspace; names `tr-libevent-sys` through libtransmission | regenerated in S3 (diff = libevent removal only, D-10601 Q-C) | S3 |
+| crates/tr-libevent-sys/ (Cargo.toml, build.rs, src/lib.rs, tests/link.rs) | the crate (CMake build at build.rs:104) | stays as a non-member crate in the tools/u10d form (D-10601 Q-A): Cargo.toml gets `[workspace]` and literal `edition = "2021"`, `license-file = "../../COPYING"`, `publish = false`, `bindgen = "0.72"`, `cmake = "0.1"` (no `.workspace = true`, a non-member cannot inherit); own Cargo.lock (generated offline from vendor/); build.rs, src, tests/link.rs byte-identical; final fate DC-04 | S3 |
+| crates/README.md:54-57 | the tr-libevent-sys section | reworded: "non-member crate (not built by the workspace, ci.sh or the image); tests: `scripts/dev.sh cargo test --manifest-path crates/tr-libevent-sys/Cargo.toml`" (D-10601 Q-C) | S3 |
 | scripts/miri.sh:26, 42; scripts/asan-leaks.py:27 | libevent archive `ls`; sys-crate list | entries removed | S3 |
 | tools/difftest/cpp/build*.sh, driver_lib.cc; tools/depgraph/depgraph.py | C++ reference links upstream libevent; doc tool | unchanged (upstream/third-party/libevent stays for the reference oracle, so the r1 dockerignore item is dropped) | - |
 
@@ -205,9 +232,24 @@ tr_lpd, watchdir, rpc_conn listener and connections, peer_io, BoundSocket, daemo
   `loop_thread`, on return and on unwinding from a panicking callback (F6). No lock is held across `epoll_wait`.
 - `running_loop` (in `LoopSched`) makes a second concurrent or re-entrant `run` return -1 (event.c:1934-1939,
   regress.c:1812 `test_bad_reentrant`, migrated as R10).
-- `run(flags) -> i32` transcribes event.c:1923-2025 (C lines as plain comments):
+- Loop entry is `unsafe` (r3, G1). `EvLoop::run`, evcompat `event_base_loop` and `event_base_dispatch` are `unsafe fn`
+  with one contract, "the loop-thread contract": *the calling thread may run every callback registered on this base
+  whose own contract names the base's loop thread (`event_new`/`event_base_once` callbacks and their `arg`, `Timer`
+  callbacks, which are not `Send`, the daemon signal closure of sec. 2.8); no other thread runs this base unless the
+  same holds for it.* The loop thread of a base is therefore the thread that the `unsafe` caller of the loop entry
+  vouches for, as it is today (every loop entry is an `unsafe` libevent call now). Why not a runtime binding instead
+  (review 2 G1, first option): keys are forgeable (`without_provenance_mut`), so a binding to the thread of the first
+  run can be taken by safe code that runs a forged key first, and the callbacks then run there; a binding to the
+  creating thread is not forgeable but breaks unmodified tests that create a base on the test thread and run it on a
+  spawned looper (rw31c_bridge_io.rs:35/49, rw31c_listener.rs:99/114, port02c_timer_regress.rs:1171-1174), and the
+  session base is created by the constructor's caller and run on the session thread. The unsafe entry keeps the
+  obligation in unsafe code (D-685) with no test change. `EvLoop::run` is `unsafe` too: `EvLoop` is a `pub` type and a
+  safe `run` would let safe code run a loop on a thread where a `Timer` callback made on another thread (`!Send`,
+  timer.rs:95) then runs. Callers: session_thread.rs (2 blocks, SAFETY: the session thread is the base's only loop
+  thread; every `Timer` on it is made and run there), daemon.rs:122, lib_dht.rs:183, the tests' existing blocks.
+- `run(flags) -> i32` transcribes event.c:1923-2025 (C lines as plain comments); r3 writes the whole pass (G4):
   ```
-  lock state: running_loop? -> -1; running_loop = true; loop_thread = me; got_term = false   // event.c:1934-1954
+  lock state: running_loop? -> -1; running_loop = true; loop_thread = me; got_term = false; unlock   // event.c:1934-1954
   loop {
     lock state:
       if got_term { break }                                                                     // 1960-1963
@@ -216,30 +258,48 @@ tr_lpd, watchdir, rpc_conn listener and connections, peer_io, BoundSocket, daemo
       polling = true; sleep_until = earliest live deadline (None when timeout is 0 or infinite) // sec. 2.3
     unlock
     poll.poll(events, timeout)        (EINTR = no events; other error: ret = -1, break)         // 1992-1998
-    lock state: polling = false; wake_pending = false; due = earliest live deadline <= now; batch_end = seq; unlock
-    dispatch_ready_events(events)     (fd sources, sec. 2.4; waker token skipped)              // evsel->dispatch activations
-    if due { fire(batch_end) }        (due timers, deadline then arming order)                 // 2003 timeout_process
-    n = drain the active queue until it is empty (entries appended while draining run too)    // 2005-2006, 1643
-    n += callbacks run in dispatch/fire
+    lock state:                                                                                 // post-poll section
+      polling = false; wake_pending = false; now = Instant::now()
+      due = earliest live deadline <= now; batch_end = st.seq; fan_seq = st.seq
+      pre = active.len()                                   (snapshot: the pre-poll activations)
+    unlock
+    n = run_active(pre)      (pops exactly `pre` entries from the front, one by one; activations they make are
+                              appended behind and are not part of the snapshot)                // head of activequeue
+    n += dispatch_ready_events(events, fan_seq)   (fd sources, sec. 2.4; waker token skipped;
+                              only (source, direction) armed at seq <= fan_seq)               // evsel->dispatch activations
+    if due { n += fire(batch_end, now) }   (due timers, deadline then arming order; `now` of the post-poll section)  // 2001-2003
+    n += run_active(until empty)   (everything appended in this pass, FIFO, incl. entries appended while draining) // 2005-2006, 1643
     if ONCE && active queue empty && n != 0 { break }                                          // 2007-2010
     if n == 0 && NONBLOCK { break }                                                             // 2011-2012
   }
   ```
-  `have_events` = a live armed timer or any registered source or any pending evcompat event (event_haveevents).
+  `run_active` skips an `Activation::Event` whose event lost its active bits (sec. 2.2) without counting it. A pre-poll
+  `Exit` in the snapshot sets `got_term`; the rest of the pass (fd, timers, drain) still runs, then the loop breaks at the
+  top, as event.c:1736 checks only `event_break` inside the queue and 1960 checks `gotterm` at the top.
+  `have_events` = a live armed timer, or any source on the bridge (registered or not, armed or not: an `IoWatch` with
+  nothing armed keeps the loop alive today, timer_ev.rs:825-830; T5 and the session's second `run(0)` depend on it,
+  G9), or any pending evcompat event (event_haveevents).
+- Rule for sources added mid-pass (G4): a callback of this pass that arms a source (a new FdWatch/IoWatch/Ev source, a
+  re-armed one-shot direction, an `event_add` after an `event_del`) gets an arm sequence > `fan_seq`, so the fan-out of
+  this pass skips it even when its fd is in this batch (libevent: it was not active when the queue was built; today's
+  bridge: its own token is not in the batch, timer_ev.rs:925-927); it runs in the next pass (the MOD made at arming
+  re-evaluates readiness). A timer armed in this pass waits for the next pass (`batch_end`, below). An activation made
+  in this pass runs in this pass (the final drain), as in libevent.
 - Pass order. libevent: activations made before the poll are at the head of the active queue; the poll activates fd
   events (evmap order); `timeout_process` activates due timers; `event_process_active_single_queue` then runs the
-  queue until it is empty, appending activations made by callbacks at the tail (event.c:3393). The new loop: fd
-  callbacks run inside `dispatch_ready_events`, due timers inside `fire`, then the active queue (activations made
-  before the poll first, then those made by callbacks of this pass, FIFO). The order matches libevent except that an
-  activation made BEFORE the poll runs after the fd and timer callbacks of that pass, not before them. Fix: the
-  active queue is drained once at the top of the pass (entries present when the poll returned), then fd, then
-  timers, then the queue again until empty (r1's (a)-(d), with (d) looping, F6). So the order is: [pre-poll
-  activations] [fd callbacks] [timer callbacks] [activations made in this pass, until empty].
+  queue until it is empty, appending activations made by callbacks at the tail (event.c:3393). The new loop, as the
+  pseudo-code: [pre-poll activations (snapshot)] [fd callbacks] [timer callbacks] [activations made in this pass,
+  until empty]. Golden L13 pins the first part (G4).
 - Timer batch boundary: `batch_end` is taken BEFORE the fd callbacks, so a timer armed by an fd callback waits for the
   next pass, as a libevent timer added after `timeout_process` (event.c:2003). Today's bridge takes it at the start of
   `fire` (timer_ev.rs:722), and a re-arm from an fd callback removes the already-active bridge timer event from the
   active queue (event.c:2692-2704), pushing the whole due batch to the next pass. The new loop runs the batch that was
   due before the pass; this is upstream's behaviour (one libevent event per timer) and gets a DEV timer_ev row (sec. 6).
+- `fire` time (G10): `fire` takes the `now` of the post-poll section as an argument (one call-site change; the
+  libevent path's `on_timeout` passes `Instant::now()` until S2 deletes it), so a timer that becomes due during long fd
+  callbacks fires in the next pass, as libevent's `timeout_process`, which uses the time cached right after the
+  poll and before any callback of the pass runs (event.c:1990 clear, 1992 dispatch, 2001 `update_time_cache`, 2003
+  `timeout_process`; our post-poll `now` is that read). Its 1 ms `due_by` is `now + 1 ms` of that `now`.
 - Fire gate (F6): `fire` runs only when the earliest live deadline is at or before `now` after the poll (no slack); its
   own 1 ms `due_by` (timer_ev.rs:721) then applies inside that batch as today. mio rounds the timeout up to whole ms
   (vendor/mio/src/sys/unix/selector/epoll.rs:47-58), so a timeout wake is never early; a socket or work wake before a
@@ -260,9 +320,23 @@ tr_lpd, watchdir, rpc_conn listener and connections, peer_io, BoundSocket, daemo
   Consequence (L5, L5b): callbacks already active and those appended after the exit callback still run in that pass;
   no fd is dispatched and no timer fires after an in-callback `loopexit(NULL)`. Today's daemon and session code rely
   on nothing else.
+  Non-zero tv (G10): the timer callback appends `Exit`, so `event_base_got_exit` turns true when the queue reaches it,
+  later in the same pass; libevent sets `event_gotterm` in the timer's callback itself. No caller reads `got_exit`
+  during a pass (R2 reads it after the loop returned), so the difference is not observable; it is written in the
+  ev_loop DEV row (sec. 6).
 - `event_active(ev, res, ncalls)`: if the event is not active, mark it active with `res` and append
   `Activation::Event(id)`; if it is, `res` is OR'ed in (event.c:2939-2942). A same-thread call never wakes; a
   cross-thread call follows sec. 2.3.
+- Delete during dispatch (G5): every evcompat event has `active: i16` (result bits; non-zero = EVLIST_ACTIVE).
+  `event_del`/`event_free` clear it and remove the event's `Activation::Event(id)` from the queue (a `retain` under
+  `state`; event_del -> `event_queue_remove_active`), and, for an Ev fd source, take it out of the current fan-out
+  (sec. 2.4). `run_active` and the fan-out check `active != 0` at the event's turn, take `res = active`, clear it, and
+  only then call. `event_add` on an event that is inserted (armed) or active is a no-op for its fd part (event.c:
+  2647-2648); with a tv it re-arms the timeout as libevent does.
+- Running marker (G5): a callback run from the active queue sets `running = Some((Running::Event(id), thread))`
+  (new variant beside `Timer` and `Source`); `event_del`/`event_free` from another thread wait for it through the
+  existing `wait_not_running` (timer_ev.rs:692-700), as libevent's autoblocking `event_del` (event.c:2789,
+  2892-2893); a same-thread call (from the callback itself) does not wait. L10 pins the cross-thread wait.
 - `fire` change (timer_ev.rs:759): `match target { EvTimer(p) => unsafe { EvTimer::handleTimer(p) } (as today),
   Event(id) => run the event's callback with EV_TIMEOUT through ev_loop }`; deadline order, `batch_end`, persistent
   `deadline + every` (742) and the `running` marker (753) are unchanged, so a cross-thread `event_del` waits for a
@@ -303,24 +377,55 @@ fires. New bridge structure (S1, timer_ev.rs Rust-only section):
   interest of every `Ev` source. `sync_fd(fd)` (replaces `sync_io`): ADD when not registered and the union is
   non-empty, MOD when it changed or a one-shot direction was re-armed (re-evaluates readiness, as today), DEL when
   empty. epoll_ctl never blocks; called under `state`.
-- Fan-out (`dispatch_ready_events`): for a ready fd with (r, w) (the epoll.c:489-492 mapping kept), collect every
-  (source, direction) that is armed for a ready direction, order them newest-armed first (arm sequence; a persistent
-  source's position is its add time, as libevent does not re-insert a persistent event), disarm the one-shot ones and
-  `sync_fd` BEFORE any callback (as dispatch_ready does for Io today, timer_ev.rs:930-944), then run them one by one
-  with `running = Source(token)`; after the callbacks, if a persistent READ source is still on the fd, MOD once
-  (level behaviour of EV_READ|EV_PERSIST, today timer_ev.rs:961-963). epoll_wait re-checks readiness of queued items,
-  so a MOD made while the fd was still readable does not produce a stale report after the data was read.
+- Fan-out (`dispatch_ready_events(events, fan_seq)`), per ready fd with (r, w) (the epoll.c:489-492 mapping kept):
+  1. Collect, under `state`, every (source, direction) that is armed for a ready direction AND whose arm sequence is
+     <= `fan_seq` (G4: sources armed after the post-poll section wait for the next pass, sec. 2.1). Order newest-armed
+     first (arm sequence; a persistent source's position is its add time, as libevent does not re-insert a persistent
+     event). For each collected Ev source set `active |= bits` (EVLIST_ACTIVE, G5).
+  2. Io sources (IoWatch): disarm their fired one-shot directions and `sync_fd` BEFORE any callback, as today
+     (timer_ev.rs:930-944; DEV timer_ev.007 stays, IoWatch only). Ev sources are NOT disarmed here (G5, below).
+  3. Run the collected entries one by one with no lock held, `running = Source(token)`. Before each: re-check under
+     `state` that the source still exists and, for an Ev source, that `active != 0` (an earlier callback may have
+     `event_del`'ed or freed it: it is skipped, as libevent's `event_del` takes it off the active queue); take `res`,
+     clear `active`; a one-shot Ev source is deleted now, at its own turn (disarm + `sync_fd`), before its callback
+     (event.c:1647-1650 `event_del_nolock_` of a non-persistent event in `event_process_active_single_queue`).
+  4. Level re-arm (G3): after the last callback of the fd, under `state`: if the fd entry still exists (looked up by
+     fd AND its own token, so a fd that a callback removed, closed and another thread re-registered under a new token
+     is not touched) and any persistent source on it (Fd, persistent Ev of either direction) is still armed for any
+     direction, `sync_fd` with a MOD of the full union (READ and/or WRITE). libevent's epoll backend is
+     level-triggered in both directions without `EV_ET`, so an `EV_WRITE|EV_PERSIST` event fires on every pass while
+     the socket is writable (port02c `test_persistent`, port02c_timer_regress.rs:697-705, `multiple_write_cb`
+     609-648) and an `EV_READ|EV_PERSIST` event on every pass while data is left; the MOD re-evaluates readiness and
+     queues the fd again. Today's re-register (timer_ev.rs:959-963) runs under the `running` marker; the entry check
+     under `state` replaces that guard. epoll_wait re-checks readiness of queued items, so a MOD made while the fd was
+     still ready does not produce a stale report after the data was read.
+- Same-fd re-add (G5): lazy deletion gives libevent's result for one-shot siblings. A (newer) and B one-shot READ on one
+  readable fd: both active; A runs and calls `event_add(B)`: B is still inserted and active, so it is a no-op
+  (event.c:2647-2648); B runs and is deleted at its turn; after the pass B is not pending (regress.c:2141-2160
+  `re_add_read_cb` pattern, same-fd variant). With eager disarm B would stay pending. Golden F1g. The union keeps B's
+  READ until B's turn, so no extra epoll call is made between A and B.
 - `remove_source(token)`: removes the source from its fd entry, `sync_fd` (DEL only when the union becomes empty;
   the entry goes with its last source), waits for a running callback as today, and drops the removed closures AFTER
   `state` is released (F5; changes the RW-31c r4 rule written at timer_ev.rs:809-810, reviewed in S1).
-- Delta to "byte-identical": `add_source`, `remove_source`, `add_io`, `set_armed`, `sync_io`, `dispatch_ready`
-  change; `run_io`, `fire` (apart from its call site), `wait_not_running`, `RunGuard`, `FdWatch`/`IoWatch` APIs do
-  not. With one source per fd the epoll calls are the ones made today (same ADD/MOD/DEL sequence), so every existing
-  bridge test is a regression test of the change.
+- `for_base` guard (G9): in S1 `for_base` begins with `assert!(base as usize & KEY_BASE == 0, ..)` before the libevent
+  branch, so a native key whose bridge is gone (Weak dead) panics instead of calling libevent `event_new` on a fake
+  pointer (timer_ev.rs:659-660). Unit test in S1.
+- Test hook (G11): `IoWatch::registered_for_test` (timer_ev.rs:1093-1100) keeps its meaning "what epoll holds for this
+  source": `None` when the source's fd entry is not registered, else `(READ, WRITE)` = the source's own armed
+  directions that the entry's registered interest contains. Its users (rw31c_bridge_io.rs:105-109, rpc_conn.rs:346)
+  have one source per fd, so the union equals the source's interest and they pass unmodified.
+- Delta to "byte-identical": `add_source`, `remove_source`, `add_io`, `set_armed`, `sync_io`, `dispatch_ready`,
+  `registered_for_test`, `for_base` (the assert) change; `run_io`, `fire` (apart from its call site and `now`
+  argument), `wait_not_running`, `RunGuard`, `FdWatch`/`IoWatch` APIs do not (S4a then makes `FdWatch` `pub`, sec.
+  2.8). With one source per fd the epoll calls are the ones made today (same ADD/MOD/DEL sequence; the level re-arm
+  MOD replaces today's re-register of a persistent READ source), so every existing bridge test is a regression test of
+  the change.
 - Goldens (sec. 3.2): F1a FdWatch read + an `EV_WRITE` event on one fd, both fire; F1b two `EV_READ` events on one
   fd, both run, newest first; F1c `event_del` of one keeps the other firing; F1d dropping the FdWatch keeps an
-  `EV_READ` event on the same fd firing and vice versa. Migrated: R7 `test_multiple_events_for_same_fd`
-  (regress.c:2345), R8 `test_simpleread_multiple` (341). Existing: `test_combined` unmodified.
+  `EV_READ` event on the same fd firing and vice versa; r3: F1e persistent `EV_WRITE` fires on consecutive passes (G3),
+  F1f a source added mid-pass on a fd of the batch waits for the next pass (G4), F1g same-fd one-shot re-add (G5).
+  Migrated: R7 `test_multiple_events_for_same_fd` (regress.c:2345), R8 `test_simpleread_multiple` (341). Existing:
+  `test_combined` and `test_persistent` unmodified.
 
 ### 2.5 `evcompat` (`ev_loop::evcompat`; production-visible: daemon and difftest use it) (F4)
 - Types: `#[repr(C)] pub struct event_base { _p: [u8; 0], _m: PhantomData<(*mut u8, PhantomPinned)> }` and `event` the
@@ -336,27 +441,39 @@ fires. New bridge structure (S1, timer_ev.rs Rust-only section):
   (Weak<Bridge>, u64)>>`, no lock held while taking a bridge `state`). Forming `&mut event_base`/`&mut event` from a key
   (the 1:1 deleters, utils_ev.rs:175-209, and `free_old` 134-139) is sound: the type is zero-sized, so the reference
   covers no bytes and only needs a non-null aligned pointer. A stale key (after free) is a registry miss.
-- `unsafe fn` (store a C callback): `event_new(base, fd, what, cb, arg) -> *mut event` and `event_base_once(base, fd,
-  what, cb, arg, tv) -> c_int`. Contract: `cb` may be called with `fd`, the result bits and `arg` on the thread that
-  runs the base's loop, any number of times until `event_free(ev)` returns (once: until it ran or the base was
-  freed); `arg` must be valid for that. Inside, the callback is wrapped in a Rust closure capturing `(cb, arg as
-  usize)` (both `Send`), whose body is the only place that calls it: `// SAFETY: contract of event_new` +
+- `unsafe fn`, store a C callback: `event_new(base, fd, what, cb, arg) -> *mut event` and `event_base_once(base, fd,
+  what, cb, arg, tv) -> c_int`. Contract: `cb` may be called with `fd`, the result bits and `arg` on the base's loop
+  thread (the thread(s) admitted by the loop-thread contract of sec. 2.1), any number of times until `event_free(ev)`
+  returns (once: until it ran or the base was freed); `arg` must be valid for that and may be used on that thread
+  (G10); `tv` (once) is null or valid for reads. Inside, the callback is wrapped in a Rust closure capturing `(cb, arg
+  as usize)` (both `Send`), whose body is the only place that calls it: `// SAFETY: contract of event_new` +
   `unsafe { cb(fd, res, arg as *mut c_void) }`. No `unsafe impl Send`.
-- Safe (keys only; a miss returns -1 or does nothing): `event_base_new`, `event_base_free` (registry removal,
-  then the base's events, once events, active queue and sources are taken out under the lock and dropped after it,
-  F9), `event_base_loop`/`event_base_dispatch` (= `run`), `event_base_loopexit(base, tv)`, `event_base_got_exit`,
-  `event_base_got_break` (always 0: `event_base_loopbreak` is not provided), `event_add(ev, tv)` (timer events:
-  `tv` arms the heap, NULL does nothing, event.c:2620ff; fd events: NULL arms the directions, non-NULL `tv` returns
-  -1: read/write timeouts are not in the subset, no caller), `event_del` (waits for the event's running callback on
-  another thread, as libevent's autoblocking event_del, event.c:2789, 2892-2893), `event_free` (del + forget),
-  `event_active(ev, res, ncalls)`, `event_pending(ev, what, tv)` (`tv` must be null; returns the pending and active
-  bits, event.c event_pending).
+  `event_new` returns null (and logs at debug) when `what` has `EV_SIGNAL`, `EV_ET` or `EV_CLOSED`, or `cb` is `None`
+  (G10; libevent accepts these but the subset has no backend for them; grep: no caller outside `//|` lines); the
+  constants stay exported so casts in tests compile.
+- `unsafe fn`, read a caller `timeval` (G2): `event_add(ev, tv)` and `event_base_loopexit(base, tv)`. Contract: `tv`
+  is null or valid for reads of one `timeval` for the duration of the call. The one read in each carries a SAFETY
+  comment (lib.rs:26 allows `unsafe_op_in_unsafe_fn`, so it is not a block of its own). `event_add`: timer events:
+  `tv` arms the heap, NULL does nothing (event.c:2620ff); fd events: NULL arms the directions (a no-op when the event is
+  inserted or active, event.c:2647-2648, sec. 2.2), non-NULL `tv` returns -1 (read/write timeouts are not in the
+  subset, no caller). `event_base_loopexit` = once with `loopexit_cb` (sec. 2.2).
+- `unsafe fn`, enter the loop (G1): `event_base_loop(base, flags)`, `event_base_dispatch(base)` (= `run`), with the
+  loop-thread contract of sec. 2.1.
+- Safe (keys only, no pointer read; a miss returns -1 or does nothing): `event_base_new`, `event_base_free` (registry
+  removal, then the base's events, once events, active queue and sources are taken out under the lock and dropped after
+  it, F9), `event_base_got_exit`, `event_base_got_break` (always 0: `event_base_loopbreak` is not provided), `event_del`
+  (waits for the event's running callback on another thread, as libevent's autoblocking event_del, event.c:2789,
+  2892-2893, sec. 2.2), `event_free` (del + forget), `event_active(ev, res, ncalls)`, `event_pending(ev, what, tv)`:
+  returns the pending and active bits (event.c:2375ff) and never reads or writes `tv` (G2): a non-null `tv` is ignored
+  with a debug log (libevent would write the timeout into it, event.c:2397-2402; no caller passes one).
 - Not provided: `event_assign` (needs caller storage of `struct event`), `event_base_loopbreak`, priorities,
   `event_active_later_`, fd timeouts, signals, evbuffer, evhttp, evutil C functions (no caller; handshake_test only
   names them in `//|` lines). Regress tests that need them are listed as out in sec. 3.3.
-- Unsafe: +4 (2 `unsafe fn` declarations, 2 callback blocks). Safe functions keep the tests' and the daemon's
-  `unsafe {}` blocks compiling (`unused_unsafe` allowed: libtransmission lib.rs:14, daemon lib.rs:13); difftest's three
-  blocks are removed (sec. 1.4).
+- Unsafe (r3): +8 in evcompat (6 `unsafe fn` declarations: `event_new`, `event_base_once`, `event_add`,
+  `event_base_loopexit`, `event_base_loop`, `event_base_dispatch`; 2 callback blocks) and +1 for `EvLoop::run` = +9
+  in ev_loop.rs. Safe functions keep the tests' and the daemon's `unsafe {}` blocks compiling (`unused_unsafe` allowed:
+  libtransmission lib.rs:14, daemon lib.rs:13); difftest's new/free blocks are removed, its loop block stays (sec.
+  1.4).
 
 ### 2.6 Session thread (session_thread.rs)
 Same shape and order as upstream: the constructor makes the loop and the work event, spawns the thread; the thread
@@ -367,7 +484,9 @@ post during `on_work_available` re-activates at the tail). `run` = inline on the
 event's closure holds a `Weak` of Shared and the `once_now` closure an `Arc` clone that is dropped when it runs (first
 activation of the thread), so `Arc::get_mut` at session_thread.rs:537 still holds once the work event is freed
 (sec. 2.7). All `//|` lines stay; the libevent lines get `[deviation: session_thread.0NN]` or `[no-equivalent: ..]`
-markers. Unsafe 21 -> 2 (`libc::signal` at 621 and the test's AssertSend at 836).
+markers. Unsafe 21 -> 4 (`libc::signal` at 621, the test's AssertSend at 836, and the two `unsafe { loop.run(..) }`
+blocks of `session_thread_func`, G1: SAFETY "this is the session thread, the base's only loop thread; every `Timer`
+and watch callback of the session base is made for it").
 
 ### 2.7 Session loop registry and shutdown order (R1, item 3; F9, F12)
 - `SessionLoops` (session_thread.rs, Rust-only section): `static REG: Mutex<Vec<(usize /*session addr*/,
@@ -376,7 +495,22 @@ markers. Unsafe 21 -> 2 (`libc::signal` at 621 and the test's AssertSend at 836)
   anything can queue. A lookup never hands a clone out: `post(addr, f)` pushes to `shared.work_queue_` and activates
   the work event WHILE holding `REG` (both non-blocking: a VecDeque push and the sec. 2.3 producer step), so no post
   can be in flight once the entry is gone. Lock order: `REG` -> `work_queue_` mutex -> bridge `state`; nothing takes
-  `REG` while holding either of the others.
+  `REG` while holding either of the others. Session mutex -> `REG` is allowed (a holder of `session_mutex_` may call
+  `queue_session_thread`); `REG` is never held while blocking and never held while taking the session mutex (G8).
+- `SessionLoops::run(addr, f)` (G8): under `REG` it only decides: on a miss, or off the loop thread, it posts as
+  `post` does; on the loop thread it takes nothing out but the decision, releases `REG`, and only then runs `f` inline
+  (std `Mutex` is not re-entrant: an `f` that calls `queue_session_thread` takes `REG` again). The entry cannot go
+  away while `f` runs inline: removal happens after the join of this very thread (below).
+- `unique_lock(this)` (G8): clones the `Arc<RecursiveMutex>` under `REG`, releases `REG`, then locks the clone.
+- Key = session address (G8): a stale caller holding the address of a freed session cannot reach a new session that
+  reuses the address, because every thread that can call with a session pointer off the session thread is joined
+  before the free: the curl thread is joined by `Drop for tr_web` (web.rs:801-809), which runs while the session's
+  fields are dropped (`web_`, at the latest by `tr_sessionClose`'s `drop(Box::from_raw(session))`, session.rs:6893),
+  before the Box memory is released; the session thread is joined in `tr_session_thread_impl::drop` (also a field drop) before
+  the registry removal. The entry is therefore removed, and every thread that could hold the address is gone, before
+  the address can be reused; a later session at the same address registers fresh. The S4c
+  worker greps for other threads holding a `*mut tr_session` past `tr_sessionClose` and lists the result; if one is
+  found, the key gets a generation (`(addr, gen)`, `gen` from a counter stored in the session) instead.
 - `tr_session_thread_impl::drop` (session_thread.rs:500-541), new order: `is_shutting_down_`; `loopexit`; Deadline
   wait; unlock (BUG-84); second `loopexit`; join; **remove the registry entry (by `Arc::ptr_eq` of Shared)**; **free
   the work event** (its closure holds a Weak of Shared); drop the local Arc; `get_mut` + drain (session_thread.012,
@@ -405,12 +539,35 @@ markers. Unsafe 21 -> 2 (`libc::signal` at 621 and the test's AssertSend at 836)
 S2: daemon.rs and daemon_posix.rs change only their import lines; `EventBase` wraps an evcompat base (a native loop),
 so the watch-dir timer, the inotify watch (daemon.rs:896-897) and the signal Poll fd event run on the Rust loop.
 S4a: `run()` arms a repeating 1 s `EvTimerMaker` timer whose closure calls `status_tick(rt)` (= periodic_update +
-"if requested then request()", daemon.rs:636-642) and runs `event_base_loop(base, 0)`. Signals:
+"if requested then request()", daemon.rs:636-642) and runs `EventBase::dispatch` (its `unsafe` block stays, G1).
+Signals (Q-D: AssertSend form, chosen by the D-10601 test below):
+- Visibility (G6): S4a makes `pub(crate) struct FdWatch` and `pub(crate) fn FdWatch::new` `pub` (timer_ev.rs:1044-1063,
+  inside the grant 476-1105; `timer_ev` is already `pub mod`, lib.rs:357; fields stay private) with a doc comment:
+  "Dropping the watch removes the source; when another thread runs its callback at that moment, the drop waits for it
+  to return (never when called from the callback itself). The closure is dropped after the bridge lock is released,
+  on the dropping thread." The daemon names it `libtransmission::timer_ev::FdWatch`.
 - `SigGuard { watch: Option<FdWatch>, state: NonNull<SigState> }`: the state stays where `Box::leak` put it
-  (daemon_posix.rs:174-175) and is owned by the guard. The watch closure holds `SendPtr(NonNull<SigState>)` (one
-  `AssertSend`, +1, SAFETY: the closure runs only on main, the only thread that runs the daemon loop) and the base key
-  (`usize`, Copy). It never holds a `LoopHandle`/`Arc<Bridge>`: the stop is the safe `event_base_loopexit(base_key,
-  NULL)`, a registry lookup.
+  (daemon_posix.rs:174-175) and is owned by the guard; the poll fd is read from the Box before the leak (no `as_ref`).
+  The watch closure holds `SendPtr(NonNull<SigState>)` (one `unsafe impl Send`, +1) and the base key (`usize`, Copy).
+  It never holds a `LoopHandle`/`Arc<Bridge>`: the stop is `event_base_loopexit(base_key, NULL)`, a registry lookup
+  (its block stays: `unsafe fn`, G2; SAFETY: null tv).
+- `SendPtr` SAFETY (D-10601 Q-D, G1): "created in `SigGuard::new`, used only by the watch closure, dropped only with
+  the closure; all three on the daemon loop thread: `SigGuard` and `EventBase` are `!Send` (raw pointers), so each
+  stays on the thread that made it, and `SigGuard::new` (crate-private) is called only with the key of an `EventBase`
+  made on the same thread (`start()` on main; the in-crate tests' dispatcher threads, daemon.rs:1078, 1115, 1170,
+  which create base, guard and dispatch on one thread; the S4a worker greps the callers and the dispatch block's SAFETY
+  at daemon.rs:122 states this invariant); the
+  closure runs only inside that thread's `EventBase::dispatch` (loop-thread contract, sec. 2.1); it is dropped in
+  `remove_source` called by `SigGuard::drop` on that thread, after the bridge lock is released, or with the base's
+  sources in `event_base_free` from `EventBase::drop`, also on that thread; no other thread holds the `FdWatch` or the
+  base." The cross-thread drop review of S4a checks exactly these three points.
+- Q-D count (D-10601: AssertSend only if S4a's net unsafe is lower than with the C-callback form). daemon_posix.rs has
+  14 today. AssertSend form: `poll_fd_cb` decl, `&mut *arg`, `event_del`/`event_free` block, `as_ref`, `event_new`,
+  `event_add` go (-6); `unsafe impl Send for SendPtr` and the state deref in the closure come in (+2); the loopexit
+  block, `&*state.rt` and `Box::from_raw` stay: 14 -> 10 (-4). C-callback form (S2 form kept): only the
+  `event_del`/`event_free` block can go (both safe now); `event_new`, `event_add` (G2) and loopexit stay `unsafe`
+  calls: 14 -> 13 (-1). daemon.rs is the same in both (-6). S4a net: AssertSend -10, C-callback -7. AssertSend is
+  lower by 3 and the create/use/drop condition holds (above): chosen; the S4a record restates both counts as measured.
 - `SigGuard::drop` (main, after `run` returned): `self.watch = None` first (remove_source; the closure is dropped
   after the bridge lock is released, sec. 2.4), then `Box::from_raw(state)` outside any bridge lock, as today
   (daemon_posix.rs:146). The `SigState` drop, which may wait in signal-hook's registry half-lock (daemon_posix.rs:
@@ -435,16 +592,18 @@ Fix A (D-19041) unchanged.
 | UNS-19 rest homes (D-9303) | S2 names, S4a removal; `tr_session*` unsafe fns, `SessionRef::as_ref`, `on_rpc_callback` stay with RW-17 | S2, S4a | about -12 |
 | UNS-02 "keep lock_raw family unsafe until RW-31f" | RecursiveMutex raw API deleted; Mutex raw API kept with its test (D-10600 Q3) | S2 | shim (not counted) |
 | D-6931 SESSION-B13 lock callbacks / BUG-15a rest | evthread callbacks deleted | S2 | in session_thread -19 |
-| RS-12 driver spots (D-10017, B94 notes 23-24) | tr_udp `on_readable` with the `match`; tr_lpd `onCanRead` closure; the `open_udp_socket(family)` twin only with range 363-515 (Q-B) | S4b | -2 |
+| RS-12 driver spots (D-10017, B94 notes 23-24) | tr_udp `on_readable` with the `match`; tr_lpd `onCanRead` closure; `open_udp_socket(family)` (tr_udp.rs 363-409): RS-12 skip "kept: merging the twin departs from upstream's structure" (D-10601 Q-B); it mirrors upstream tr-udp.cc:170-214 (IPv4 block) and 216-261 (IPv6 block), two inline copies in upstream itself, so the duplication is not port-only; S5 records the skip in the RS-12 status line | S4b | -2 |
 | coord-97: rpc_server.rs "where the base goes" | 644, 2138, 2246 via the registry (-3); 578, 580, 703, 711, 2353 stay | S4c | -3 |
 | coord-97 / D-10303: getaddrinfo at announcer_udp.rs:1808, tr_dht.rs:1425 | `sys_getaddrinfo` with bytes name and protocol hint (sys_net.rs:1796) | S4d | -7 |
 | coord-97: rpc_conn.rs bridge base (29, 260, 283) | plain loop after S2; import only | S2 | 0 |
 | coord-97:20 stale comments daemon.rs:646, 1105 | 646 reworded in S4a; 1105 is in the unmodified test module: left, recorded in S5 | S4a | 0 |
 
 ### 2.10 Order of effects
-Equal to libevent's in every pass (sec. 2.1): pre-poll activations, sockets (per fd newest-armed first; across fds
-epoll report order, DEV timer_ev.008), timers due before the pass in (deadline, arming) order, then activations made
-in the pass until none is left; timers armed in a callback wait for the next pass; an in-callback `loopexit(NULL)`
+Equal to libevent's in every pass (sec. 2.1): pre-poll activations (snapshot), sockets (per fd newest-armed first,
+only sources armed before the post-poll section; across fds epoll report order, DEV timer_ev.008), timers due at the
+post-poll `now` in (deadline, arming) order, then activations made in the pass until none is left; persistent fd
+events of either direction fire on every pass while ready (level re-arm); evcompat one-shots are deleted at their own
+turn; timers and fd sources armed in a callback wait for the next pass; an in-callback `loopexit(NULL)`
 completes the queue and ends the loop with no further dispatch. Differences from today's bridge: (1) the due batch is
 fixed before the fd callbacks (sec. 2.1, DEV row); (2) loopexit/once(NULL) are activations (today they are libevent's
 own, so no difference in behaviour); (3) no cached loop time (DEV timer_ev.005 reworded).
@@ -467,7 +626,8 @@ RW-19c items (sec. 2.9); renaming `RecursiveRawGuard`; making the `unsafe fn` ca
 - Daemon: daemon.rs:1027-1189 (4 in-crate tests), crates/daemon/tests rw31e_daemon.rs 6, uns19_daemon.rs 2,
   rw25_daemon.rs 7, bug89_daemon.rs 1, bug50b_writers.
 - tools/difftest/tests/lib_regress.rs 6 and the difftest-lib bin (both drive a base through lib_dht.rs) (F10).
-- crates/tr-libevent-sys/tests/link.rs 3 (migrated, sec. 3.4).
+- crates/tr-libevent-sys/tests/link.rs 3 (migrated, sec. 3.4; the originals stay byte-identical in the non-member
+  crate and run by its one command, D-10601 Q-A).
 - Measurements: C69 timer lateness (base p50 -0.22 / p90 1.85 / p99 8.98 / max 77.3 ms) and the C77 pulse interval.
 
 ### 3.2 S0 goldens (written and passing on the old code first; delta to r1 marked)
@@ -477,27 +637,36 @@ that provides `watch_read(base, fd, cb)` and `timer_maker(base)` (native adapter
 bridge APIs take; the bridge keys by address only). Bounds scale with `test_deadline_scale()` (k; T8 assumes k <= 4).
 Each golden names a mutation of the old code (vendored libevent C or our Rust, applied in a scratch worktree only)
 that kills it, and a mutation of the new loop for S1 (`N:`), both run once by the S0/S1 worker and recorded.
+As landed (S0 f56272b1, S0-goldens.md): the adapter module is `ev` in tests/rw31f_golden.rs (`pub(crate) use
+tr_libevent_sys::*`), the link tests are in tests/rw31f_link.rs, and tests/mod.rs 449-450 hold `pub mod rw31f_golden;`
+and `pub mod rw31f_link;`; every case runs under `watchdog(name, limit, case)`, so a hang fails its test. The r2 text
+below that says `mod lev`/`rw31f_migrated.rs mod link` means these. The "r2 / r3" column marks what r3 adds or
+changes (review 2); rows without an r3 mark are as in r2 (Appendix A).
 
 `tests/rw31f_loop_cases.rs` (libevent-subset API; base made after `tr_evthread_init`, timer_test.rs:47-50):
-| id | r2 | golden | old-code mutation | new-loop mutation (S1) |
+| id | r2 / r3 | golden | old-code mutation | new-loop mutation (S1) |
 |---|---|---|---|---|
 | L1 | unchanged | `event_base_loop(base, EVLOOP_NONBLOCK)` on an empty base returns 1; with one far timer pending returns 0 | event.c:1984 `retval = 1` -> `0` | N: run returns 0 on empty |
 | L2 | unchanged | `ONCE|NONBLOCK` runs every active callback and the ones they activate, then returns 0 | event.c:2007-2009 and 2011 exits removed (watchdog) | N: ONCE exit ignores the queue |
 | L3 | unchanged | `event_active` e1, e2, e3 run in that order; e2 activates e4, which runs in the same pass after e3 | event.c:3393 `TAILQ_INSERT_TAIL` -> `HEAD` | N: active queue `push_front` |
 | L4 | unchanged | readable persistent fd event and an expired timer at one dispatch: fd callback first | event.c:2003 `timeout_process` moved above 1992 | N: `fire` before `dispatch_ready_events` |
-| L5 | changed | in fd callback A (fd event B also ready; C made active before the loop ran): A calls `loopexit(NULL)` then `event_active(D)`; B, C and D all run in that pass, D after the exit callback; the loop returns 0; an fd event E made readable inside A is not dispatched (0 calls) | event.c:2076-2081 `activate` branch removed (exit becomes a heap timer: one more pass serves E) | N: exit armed as a 0 ms heap timer |
+| L5 | changed; r3: mutation effect corrected (G7) | in fd callback A (fd event B also ready; C made active before the loop ran): A calls `loopexit(NULL)` then `event_active(D)`; B, C and D all run in that pass, D after the exit callback; the loop returns 0; an fd event E made readable inside A is not dispatched (0 calls) | event.c:2076-2081 `activate` branch removed: `event_add_nolock_(ev, NULL)` of the pure-timeout exit event inserts nothing, so the exit never fires and the loop does not return; L5 fails by its watchdog (10 s x k), not by "one more pass" as r2 said | N: exit armed as a 0 ms heap timer (one more pass serves E) |
 | L5b | new | `loopexit(NULL)` inside a timer callback: the other due timers of that batch and the activations it made run; no fd made readable in that callback is dispatched; returns 0 | event.c:1960-1963 gotterm check moved after `evsel->dispatch` | N: drain stops at the exit activation (break mid-queue) |
 | L6 | changed (mutation) | `loopexit(NULL)` from another thread ends a `NO_EXIT_ON_EMPTY` loop blocked with no events within 1 s x k | event.c:3030-3031 notify in `event_callback_activate_nolock_` removed | N: cross-thread activation skips `waker.wake()` |
 | L7 | changed | `event_base_once(EV_TIMEOUT, tv NULL)` and with a zero tv each run exactly once, in the first pass, with `what == EV_TIMEOUT` | event.c:2096 `EV_TIMEOUT` -> `EV_READ` | N: once(NULL) armed as a 0 ms heap timer (runs one pass late) |
 | L8 | unchanged | `event_base_loop(base, 0)` returns 1 at once when empty, and only after the last one-shot timer fired | event.c:1981 condition negated | N: NO_EXIT_ON_EMPTY negated |
-| L9 | unchanged (move) | link.rs `zero_timeout_timer_fires_once` body byte-identical (moved from crates/tr-libevent-sys/tests/link.rs:25-52, recorded as a move) | event.c:3181 `timeout_process` returns at entry | N: `fire` skipped for `TimerTarget::Event` |
+| L9 | unchanged (move); r3: `on_timer` named (G10) | link.rs `zero_timeout_timer_fires_once` body byte-identical (moved from crates/tr-libevent-sys/tests/link.rs:25-52 together with its callback `on_timer`, link.rs:4-6; both ranges recorded as a move; the original stays in the non-member crate) | event.c:3181 `timeout_process` returns at entry | N: `fire` skipped for `TimerTarget::Event` |
 | L10 | changed (mutation) | `event_del` from another thread while the event's callback runs returns only after the callback returned | event.c:2789 `EVENT_DEL_AUTOBLOCK` -> `EVENT_DEL_NOBLOCK` | N: evcompat `event_del` skips `wait_not_running` |
 | L11 | new | `loopexit(NULL)` before `event_base_loop(base, NO_EXIT_ON_EMPTY)` (one far timer pending) is honoured: the loop returns 0 after one pass, within 1 s x k; an `event_active` made before the loopexit runs first | event.c:2061 (after the null-base check) `if (!base->running_loop) return 0;` inserted (once events dropped while no loop runs) | N: `run` clears the active queue at entry |
-| L12 | new | a 50 ms timer and a socket made readable at 25 ms: the socket callback runs at about 25 ms, the timer not before 50 - 1 ms after its arming | (old: holds by construction) bridge mutation timer_ev.rs:731 `deadline > due_by` -> `deadline > due_by + 30 ms` | N: fire gate removed (`fire` on every pass) |
+| L12 | new; r3: old-code mutation replaced (G7) | a 50 ms timer and a socket made readable at 25 ms: the socket callback runs at about 25 ms, the timer not before 50 - 1 ms after its arming | timer_ev.rs `on_poll` (889-893) also calls `self.fire()` after `dispatch_ready`, and `fire`'s `due_by` (721) becomes `now + 30 ms`: a socket wake then runs the timer about 25 ms early (r2's mutation alone could not reach `fire` on a socket wake: on the old code `fire` runs only from `on_timeout`, timer_ev.rs:764-768) | N: fire gate removed (`fire` on every pass) and `due_by = now + 30 ms` |
+| L13 | **r3 new (G4)** | `event_active(C)` before the run; a persistent READ event A on a readable socket; one `event_base_loop(base, EVLOOP_ONCE)`: the order is [C, A] | evmap.c:434-436: the activation from `evmap_io_active_` inserts at the head of the active queue (`TAILQ_INSERT_HEAD` for that call only, via a flag to `event_queue_insert_active`; L3's mutation changes every activation, this one only fd activations) | N: top-of-pass snapshot drain removed (pre-poll activations run after the fd callbacks) |
 | F1a | new | FdWatch read and an `EV_WRITE` event on one socket: both fire (data read, write callback ran) | timer_ev.rs:780 the FdWatch registration error ignored (watch made but never registered) | N: `sync_fd` uses only the changed source's interest |
 | F1b | new | two `EV_READ` events on one fd: both run in one pass, the later-added first (evmap.c:346, 434) | evmap.c:346 `LIST_INSERT_HEAD` -> tail insert | N: fan-out oldest first |
 | F1c | new | two events on one fd (READ and WRITE); `event_del` of the WRITE one: the READ one still fires on new data | evmap.c `evmap_io_del_` deletes the fd from epoll whatever remains (`res = 1` forced) | N: `remove_source` deregisters the fd although sources remain |
 | F1d | new | FdWatch and an `EV_READ` event on one fd; drop the FdWatch: the event still fires; re-add a watch, free the event: the watch still fires | (old: two epolls; kill with) timer_ev.rs:807 deregister of another token's fd (`remove_source` deregisters every fd) | N: as F1c, for the FdWatch side |
+| F1e | **r3 new (G3)** | an `EV_WRITE|EV_PERSIST` event on a socket with no reader and free send buffer (callback writes nothing): 5 calls of `event_base_loop(base, EVLOOP_ONCE|EVLOOP_NONBLOCK)` run the callback once each (5 in all); same for an `EV_READ|EV_PERSIST` event on a socket with 1 unread byte (callback reads nothing) | epoll.c:284-285: `EPOLLET` added whenever the write interest is set (edge-triggered write: the 2nd call sees no event, count 1) | N: level re-arm MOD for READ only (r2's rule; write count 1) |
+| F1f | **r3 new (G4)** | a persistent READ event A on a readable socket X; `event_active(C)` before the run; C's callback adds a one-shot READ event B on X; first `EVLOOP_ONCE` pass runs [C, A] (B not run), second pass runs B (and A); B ran once in all | event.c `event_add_nolock_` (2647-2652): after a successful `evmap_io_add_`, `event_active_nolock_(ev, ev->ev_events & (EV_READ|EV_WRITE), 1)` added (an added fd event is active in the current pass) | N: fan-out without the `fan_seq` bound |
+| F1g | **r3 new (G5)** | one-shot READ events B, then A (A newer, runs first) on one readable socket; A's callback calls `event_add(B)`; one `EVLOOP_ONCE` pass runs A then B (B once); after it `event_pending(B, EV_READ, NULL) == 0` and `event_pending(A, EV_READ, NULL) == 0`; a further `EVLOOP_ONCE|EVLOOP_NONBLOCK` call runs neither | event.c:1647-1650: a non-persistent event is only taken off the active queue (`event_queue_remove_active`) instead of `event_del_nolock_` (B, A stay pending) | N: evcompat one-shots disarmed eagerly before the callbacks (IoWatch rule): A's `event_add(B)` re-arms B, B stays pending |
 
 `tests/rw31f_thread_cases.rs` (session thread and bridge, through `tr_session_thread`, `EvTimerMaker`, `FdWatch`;
 runs on libevent in S0 and S1, natively from S2):
@@ -510,12 +679,15 @@ runs on libevent in S0 and S1, natively from S2):
 | T5 | unchanged | Drop with an `FdWatch` still registered returns after the 5 s Deadline, not later than 8 s x k | session_thread.rs:530 second loopexit removed | N: second loopexit removed |
 | T6 | changed (mutation) | a timer started from another thread while the loop sleeps on a 30 s timer fires within delay + 200 ms x k | event.c:2752-2755 `notify = 1` (new heap top) removed | N: `deadline < sleep_until` comparison inverted |
 | T7 | unchanged | an `FdWatch` added from another thread to a loop blocked with no other event serves a readable fd within 200 ms x k | timer_ev.rs:786 `ev_ctl(&self.poll_ev, Some(None))` skipped | N: off-loop `sync_fd` deferred to the loop's next pass |
-| T8 | changed | repeating 50 ms timer; a helper thread posts, 5 ms before each deadline, a closure that blocks the loop 30 ms: the 20th fire is at T0 + 1000 ms + at most 60 ms x k (the mutation drifts about 25 ms per fire, 500 ms in all) | timer_ev.rs:742 `deadline + every` -> `now + every` | same line (bridge code shared) |
+| T8 | changed; r3: landed form (D-10602), N reasoned (G7) | repeating 50 ms timer; an always-readable socket whose `FdWatch` callback sleeps 20 ms runs before the timer round in every pass: the 20th fire is at T0 + 1000 ms + at most 150 ms x k (as landed in S0: base 1003-1020 ms, mutated 1287 ms; r2's "helper posts a 30 ms closure" form is superseded) | timer_ev.rs:742 `deadline + every` -> `now + every` | the persistent re-arm exists only in the shared `fire` (timer_ev.rs:742); the new loop has no re-arm code of its own that could drift, and review 2's example ("`fire` takes `now` before the poll") does not kill T8 (poll returns at once, so the pre-poll and post-poll `now` differ by microseconds; the timer that becomes due during the 20 ms callback fires next pass either way). N: the same line on the S2 head, where only the native path runs it; recorded with this reason |
 | T9 | changed (mutation) | 200 rounds: a closure queued from another thread to an idle loop runs within 50 ms x k each | event.c:3594 `is_notify_pending = 0` removed (only the first notify wakes) | N: `wake_pending` never cleared |
 | T10 | new (S4c, not S0) | registry: a post that misses (after the entry is removed) is never run and is dropped on the posting thread; a post that landed before the removal and did not run is dropped on the dropping thread (thread id recorded by the closure's Drop); deterministic through a `#[cfg(test)]` hook between join and removal | no old-code counterpart: the window cannot be reached on libevent (an `event_active` keeps the second loop running, event.c:1981-1986, 3006-3031) | N: drain before registry removal |
-| T11 | new | 10 000 rounds: from a helper thread, arm a timer with delay 0-2 ms while the loop sleeps on a 30 s timer; each fires within 50 ms x k | event.c:2752-2755 (as T6) | N: `sleep_until` written outside the `state` critical section (race; the stress run catches it) |
+| T11 | new; r3: own mutation (G7) | 10 000 rounds: from a helper thread, arm a timer with delay 0-2 ms while the loop sleeps on a 30 s timer; each fires within 50 ms x k | event.c:2759 `if (res != -1 && notify && EVBASE_NEED_NOTIFY(base))` gains `&& (++skip_ctr & 1)` (a file-static counter: every second cross-thread arm that needs a wake does not notify; T6's single arm still wakes) | N: `sleep_until` written outside the `state` critical section (race; the stress run catches it) |
 
-Registration: tests/mod.rs after 448 (A98: after 449): `pub mod rw31f_golden;` and `pub mod rw31f_migrated;` (2 lines).
+Registration (as landed): tests/mod.rs 449-450 (A98 450-451): `pub mod rw31f_golden;`, `pub mod rw31f_link;`. R1-R15
+need no further mod.rs line: tests/rw31f_golden.rs includes the regress file by `#[path = "rw31f_migrated.rs"] mod
+migrated;` beside the cases files, so it uses the adapter `ev` and flips with it (recommended to the S0b worker; if
+it chose another file name, S0-goldens.md is the reference and this line follows it).
 S0 also records the base measurements (C69 lateness, 200 runs; C77 pulse log) on the S0 commit.
 
 ### 3.3 libevent's own tests for the API evcompat re-implements (F7, D-698 (1); file `tests/rw31f_migrated.rs`, `mod regress`)
@@ -551,9 +723,13 @@ The subset's behaviour without a regress test of its own (fd once freed by `even
 covered by the S1 unit tests of ev_loop.rs.
 
 ### 3.4 link.rs (D-10600 Q3; F8)
-- `mod link` of `tests/rw31f_migrated.rs` (S0): `evbuffer_round_trip` and `evhttp_new_succeeds`, same names and the same
-  assertions, against the Rust replacements, with the original body (link.rs:8-23, 54-63) quoted above as `//|`
-  lines. evbuffer is the `Vec<u8>` model of rpc_http.rs (rpc_http.rs:13-15: bytes removed from the front as
+- Landed in S0 as tests/rw31f_link.rs (f56272b1): `evbuffer_round_trip` and `evhttp_new_succeeds`, same names,
+  against the Rust replacements, with the original body (link.rs:8-23, 54-63) quoted above as `//|` lines.
+  D-10602: `evbuffer_round_trip` keeps its name and the round-trip assertions; its two assertions that cannot be
+  expressed (`assert!(!buf.is_null())` after `evbuffer_new`, `assert_eq!(evbuffer_add(..), 0)`) are written above the
+  test, with the C/Rust lines quoted, as "no counterpart (a Vec cannot be null; push cannot fail)", and the same
+  sentence goes into the unit record; the original stays byte-identical in the non-member crate (Q-A) and keeps
+  running there. evbuffer is the `Vec<u8>` model of rpc_http.rs (rpc_http.rs:13-15: bytes removed from the front as
   `evbuffer_remove`): new (non-null) -> a `Vec`; `evbuffer_add` -> `extend_from_slice` (0); `get_length` -> `len`;
   `evbuffer_remove` into a 32-byte array -> copy and drain the front (n == len); content equal; length 0 after.
   `evhttp_new(base)` -> `rpc_conn::HttpServer::start(host, base, listener)` on a 127.0.0.1:0 listener with the test
@@ -561,13 +737,20 @@ covered by the S1 unit tests of ev_loop.rs.
   (S0, base from tr_libevent_sys) and unmodified after S2 (the import line flips).
 - `zero_timeout_timer_fires_once` continues as L9, byte-identical: recorded as a move (old path, new path, diff of the
   body = empty).
-- Nothing in link.rs is retired. After S3 the original file is gone with the crate, unless option K (sec. 7 Q-A).
+- Nothing in link.rs is retired. After S3 the original file stays, unchanged, in `crates/tr-libevent-sys` outside the
+  workspace (D-10601 Q-A); its 3 tests run with `scripts/dev.sh cargo test --manifest-path
+  crates/tr-libevent-sys/Cargo.toml` (CMake build of libevent in the container, about 1-2 min), written in
+  crates/README.md and run once for the gate record (sec. 4 S3).
 
 ### 3.5 Tests added later
 S1: `mod native` of the loop cases (thread cases from S2); ev_loop.rs unit tests (Poll take-out and restore after a
-panicking callback; -1 on re-entrant and concurrent run; Waker coalescing; registry miss of every key-only function;
-`event_base_free` with pending once/fd/timer events frees them outside the lock; key counter never reuses; the
-`fire` gate). S4c: T10; R1 test (a curl-like thread queues 10 000 closures while the loop thread holds `&mut
+panicking callback; -1 on re-entrant and concurrent run, the concurrent one from a second thread running no callback;
+Waker coalescing; registry miss of every key-only function; `event_base_free` with pending once/fd/timer events frees
+them outside the lock; key counter never reuses; the `fire` gate; r3: `event_new` with `EV_SIGNAL`/`EV_ET`/`EV_CLOSED`
+or `None` returns null (G10); `event_pending` with a non-null `tv` leaves it untouched (G2); `for_base` on a dead
+native key panics (G9, `#[should_panic]`); `event_del` of a sibling Ev event from an earlier fan-out callback skips it,
+and `event_del` of a queued `Activation::Event` removes it (G5); the level re-arm skips a fd entry whose token changed
+(G3)). S4c: T10; R1 test (a curl-like thread queues 10 000 closures while the loop thread holds `&mut
 tr_session` in a callback; Miri on the session-less registry test, ASan otherwise); registry miss tests for
 queue/run/unique_lock. S4d: DNS tests for the two call sites (numeric host, non-UTF-8 name byte, `gai_strerror` text).
 S4a: none new (4 in-crate tests and rw31e_daemon cover the stop paths).
@@ -577,8 +760,8 @@ S4a: none new (4 in-crate tests and rw31e_daemon cover the stop paths).
 |---|---|---|
 | the 14 `use tr_libevent_sys..` lines of sec. 1.5 | `use crate::ev_loop::evcompat::..` (same names) | the crate is gone (D-10600 Q2; bodies byte-identical, diff proof in the S2 record) |
 | watchdir_test.rs:220, lpd_test.rs:217 | `tr_libevent_sys::` -> `crate::ev_loop::evcompat::` | path-qualified type of the removed crate |
-| rw31f_golden.rs `mod lev`, rw31f_migrated.rs (new in this unit) | import line flips to evcompat in S2 | same; every instance keeps running |
-| crates/tr-libevent-sys/tests/link.rs | 3 tests migrated (sec. 3.4); file deleted in S3 (or kept, option K) | D-10600 Q3 |
+| rw31f_golden.rs adapter `ev` (`pub(crate) use tr_libevent_sys::*`, as landed; new in this unit) | the one import line flips to evcompat in S2; loop cases, migrated R1-R15 and rw31f_link.rs use it through `super::ev`/`rw31f_golden::ev` and flip with it | same; every instance keeps running |
+| crates/tr-libevent-sys/tests/link.rs | 3 tests migrated (sec. 3.4); the file stays byte-identical in the non-member crate | D-10600 Q3, D-10601 Q-A |
 Daemon in-crate tests, difftest `lib_regress`, shim/conc.rs `raw_lock_unlock_across_calls`, all other bodies: unmodified.
 
 ## 4. Stages
@@ -589,12 +772,15 @@ over S0-S5 plus a checkpoint on the S3 head (G0, full ASan, hang loops 90, daemo
 list (inflight-C.txt C100 grant), C100 file = on C100's own file list, NEW = needs an OWNER range (sec. 7 Q-C).
 
 ### S0 goldens and migrated tests on the old code
-- Files: new tests/rw31f_loop_cases.rs, tests/rw31f_thread_cases.rs, tests/rw31f_golden.rs (`mod lev` + adapter),
-  tests/rw31f_migrated.rs (`mod regress` R1-R15, `mod link`); tests/mod.rs 2 lines after 448 (A98 449). Records: base
-  measurements. D-647: granted (new rw31f_*.rs, mod.rs 449-450 / A98 450-451 insert).
+- Landed part (f56272b1): tests/rw31f_loop_cases.rs (L1-L10 + harness), tests/rw31f_thread_cases.rs (T1-T9),
+  tests/rw31f_golden.rs (adapter `ev`), tests/rw31f_link.rs (2 link tests), tests/mod.rs 449-450. Remaining (S0b,
+  Appendix A + B): L5 re-mutation, L5b, L11, L12, L13, F1a-F1g, T2/T6/T9/T10-note/T11 per the tables, R1-R15 in
+  tests/rw31f_migrated.rs (included by `#[path]` from rw31f_golden.rs, no mod.rs line). Records: base measurements.
+  D-647: granted (new rw31f_*.rs, mod.rs 449-450 / A98 450-451 insert).
 - A98/B99 files: tests/mod.rs (different line). Before A98: yes.
-- Unsafe: production 0; tests about +55 (libevent calls in unsafe blocks in the goldens and R1-R15; one AssertSend for
-  T1; link: 1). Soundness: C callbacks get `arg` pointers to values that outlive their `event_free`.
+- Unsafe: production 0; tests: landed +15 (D-10602); remaining about +35 (libevent calls in unsafe blocks in L5b-L13,
+  F1a-F1g, T11 and R1-R15, C callbacks); S0 in all about +50. Soundness: C callbacks get `arg` pointers to values that
+  outlive their `event_free`.
 - Risk: low; timing goldens flake under load: bounds scaled by k, measured at load < 20 (D-19005).
 
 ### S1 the loop beside libevent
@@ -606,15 +792,21 @@ list (inflight-C.txt C100 grant), C100 file = on C100's own file list, NEW = nee
     instead of `ev_ctl`), `remove_source` (797-818: no `ev_ctl`); `Bridge::find`; per-fd registration (sec. 2.4:
     `add_source`, `remove_source`, `add_io`, `set_armed`, `sync_io` -> `sync_fd`, `dispatch_ready` split into the
     libevent-path wrapper and `dispatch_ready_events`); `SourceKind::Ev`; `Armed.target` and the `fire` call site
-    (759); closures dropped after `state` is released in `remove_source`. `for_base` keeps creating libevent bridges
-    only (a native key is found in the registry first, so `event_new` is never called on a native key).
-  - tests: rw31f_golden.rs `mod native` (loop cases only; the thread cases go through the libevent session thread
-    until S2).
+    (759) with the post-poll `now` argument (G10); closures dropped after `state` is released in `remove_source`.
+    `for_base` keeps creating libevent bridges only (a native key is found in the registry first, so `event_new` is
+    never called on a native key) and asserts `key & KEY_BASE == 0` before the libevent branch (G9). r3 additions in
+    the same range: fan-out with `fan_seq` bound and Ev `active` bits, lazy deletion of Ev one-shots, level re-arm of
+    the full union under `state` with the entry-token check (G3-G5), `Running::Event(id)` (G5),
+    `registered_for_test` on the fd entry (G11).
+  - tests: rw31f_golden.rs second adapter `native` (loop cases, F1a-F1g and R1-R15 on evcompat; the thread cases go
+    through the libevent session thread until S2).
 - Not "additions only": the libevent-driven path changes in the per-fd registration and the drop-after-unlock rule;
   every existing bridge test (sec. 3.1) passes on S1 alone, and the S1 review compares the epoll call sequence for
   one source per fd (unchanged).
 - A98/B99 files: none. Before A98: yes.
-- Unsafe: production +4 (sec. 2.5); tests about +3 (unit tests calling the two `unsafe fn`).
+- Unsafe: production +9 (sec. 2.5: 6 evcompat `unsafe fn` declarations, 2 callback blocks, `EvLoop::run`); tests
+  about +5 (ev_loop unit tests calling the `unsafe fn`s; the `native` adapter reuses the cases files, whose blocks are
+  counted once).
 - Risk: medium (the live bridge changes); S1 has its own code review and drop review.
 
 ### S2 the flip
@@ -624,43 +816,62 @@ list (inflight-C.txt C100 grant), C100 file = on C100's own file list, NEW = nee
     tools/difftest/src/lib_dht.rs 18, 121, 165, 183, 188.
   - granted: timer_ev.rs 97, 476-1105; utils_ev.rs 62-88, 134-139 (note), 160, 175-219; session.rs 1968 (A98 1969),
     3799 (A98 3800); sys_net.rs 8; net.rs 1401; announcer_http.rs 36; rpc_conn.rs 29; tr_udp.rs 30; daemon.rs 16;
-    daemon_posix.rs 18; the 16 test lines of sec. 3.6; rw31f_golden.rs / rw31f_migrated.rs import lines.
-  - NEW: timer_ev.rs:127 (`EvTimer::new_raw`: `Bridge::find`, F12).
+    daemon_posix.rs 18; the 16 test lines of sec. 3.6; the rw31f_golden.rs adapter import line.
+  - granted by D-10601 Q-C: timer_ev.rs:127 (`EvTimer::new_raw`: `Bridge::find`, F12).
 - Deleted in S2 from timer_ev.rs: `ev_ctl`, `poll_ev`/`timer_ev`, `on_poll`, `on_timeout`, `free_events`, the libevent
   branch of `rearm_timer_event`, the `native` flag.
 - A98/B99 files touched: session.rs (A98, B99), daemon.rs, announcer_http.rs, watchdir_inotify.rs, test_fixtures.rs,
   watchdir_test.rs, dht_test.rs (B99, single lines elsewhere). On A98.
-- Unsafe: production -26 (session_thread.rs 21 -> 2: evthread 9, make_event_base 1, event_new 1, event_active 1,
-  loopexit 2, ToggleLooping 1, event_base_once 1, loops 2, on_work_available_static 1; timer_ev.rs 9 -> 6: ev_ctl,
-  for_base event_new block, free_events; utils_ev.rs 7 -> 3: 4 deleter blocks; `free_old` keeps its block with the ZST
-  note). Tests 0 (bodies unmodified; blocks around now-safe calls stay). D-685: the removed keywords had raw libevent
-  calls or raw-pointer derefs; the replacements take keys that are never dereferenced; the two callback-storing
-  functions stay `unsafe fn` (no obligation moved into a safe wrapper).
+- Unsafe: production -24 (session_thread.rs 21 -> 4: evthread 9, make_event_base 1, event_new 1, event_active 1,
+  loopexit 2, ToggleLooping 1, event_base_once 1, on_work_available_static 1 go; the 2 loop blocks stay as
+  `unsafe { loop.run(..) }`, G1; timer_ev.rs 9 -> 6: ev_ctl, for_base event_new block, free_events; utils_ev.rs 7 -> 3:
+  4 deleter blocks; `free_old` keeps its block with the ZST note). Tests 0 (bodies unmodified; blocks around now-safe
+  calls stay). D-685: the removed keywords had raw libevent calls or raw-pointer derefs; the replacements take keys
+  that are never dereferenced; every function whose caller carries an obligation (stores a C callback, reads a caller
+  `timeval`, enters the loop) stays `unsafe fn` (no obligation moved into a safe wrapper; review 2 G1/G2).
 - Risk: high (every timer, socket, RPC and daemon path). Gate: full G-set (G0, GS all + u7, GRPC, GW, GPe, GL, GK, GA,
   GDC NO_CACHE), full ASan, hang loops 90, lateness and pulse equal to the S0 measurements.
 
-### S3 crate and wiring removal
-- Files: crates/tr-libevent-sys (C100 file: deleted, one path per command; or option K), crates/libtransmission/
-  Cargo.toml:25, crates/daemon/Cargo.toml:15, tools/difftest/Cargo.toml:12, Cargo.toml:14 (option K: line 4 gains
-  `exclude = ["crates/tr-libevent-sys"]` instead), Cargo.lock, vendor/cmake (C100 files: Cargo wiring); scripts/miri.sh
-  26, 42, scripts/asan-leaks.py 27 (granted); NEW: tools/u10d/Cargo.lock 139, 315 (regenerated); NEW:
-  crates/README.md 54-57.
+### S3 wiring removal; `tr-libevent-sys` becomes a non-member crate (D-10601 Q-A)
+- Files: crates/tr-libevent-sys/Cargo.toml (C100 file: `[workspace]`, literal package fields and build-deps, sec. 1.4)
+  and a new crates/tr-libevent-sys/Cargo.lock (generated offline from vendor/); build.rs, src/, tests/link.rs
+  byte-identical (diff proof in the record); crates/libtransmission/Cargo.toml:25, crates/daemon/Cargo.toml:15,
+  tools/difftest/Cargo.toml:12 (dep removed); root Cargo.toml 4 (`exclude = ["crates/tr-libevent-sys"]` after it) and
+  14 (`cmake` removed), Cargo.lock regenerated, vendor/ unchanged (vendor/cmake kept for the non-member crate) (C100
+  Cargo wiring, D-10601 Q-C); scripts/miri.sh 26, 42, scripts/asan-leaks.py 27 (granted); tools/u10d/Cargo.lock 139,
+  315 (granted, diff = libevent removal only); crates/README.md 54-57 (granted: reworded, with the one command);
+  .cargo/config.toml:10 vendor-recipe comment (NEW, sec. 7 Q-E; if not granted the comment stays and the recipe is
+  written in crates/README.md only).
+- D-10601 Q-A conditions, each with its evidence in the S3 record:
+  1. no libevent symbol in the release daemon: `scripts/dev.sh bash -c 'nm target/linux/release/transmission-daemon |
+     grep -cE " [A-Za-z] (event_|evthread_|evutil_|evbuffer_|evhttp_|bufferevent_|evconnlistener_)"'` prints 0 (the C
+     symbols are unmangled; the evcompat Rust functions are mangled `_ZN..` names and do not match), and `cargo tree
+     -p daemon -i tr-libevent-sys` reports the package as not found;
+  2. no build of it in a G0 log: `grep -cE "Compiling (tr-libevent-sys|cmake) " <G0 log>` = 0 on the S3 head's G0
+     (ci.sh and the Docker image build the workspace only);
+  3. one documented command runs its tests: `scripts/dev.sh cargo test --manifest-path
+     crates/tr-libevent-sys/Cargo.toml` (crates/README.md); one passing run (3/3) is in the gate record;
+  4. final fate: DC-04 (S5 writes the pointer into the DC-04 entry).
 - A98/B99 files: none. Needs S2.
-- Unsafe: 0 counted.
+- Unsafe: 0 counted (crates/tr-*-sys are outside count-unsafe).
 - Risk: low-medium; GDC NO_CACHE proves the image builds. Checkpoint gate on the S3 head (Q4).
 
 ### S4a daemon native (UNS-19 rest, DEV daemon.257 final form)
 - Files: daemon.rs 105-165, 633-651, 800-806, 870-929 (tests 1027-1189 unmodified); daemon_posix.rs 1-18, 77-199
-  (granted).
-- Unsafe: production about -12 (daemon_posix 14 -> 9: `poll_fd_cb` decl, `&mut *arg`, loopexit, del/free, `as_ref`,
-  `event_new`, `event_add` go (-7); the closure's AssertSend and state deref come in (+2); daemon.rs about -7: EventBase
-  3, TimerEvent 1, event_new/add 2, periodic_update_cb decl 1, offset by the `#[cfg(test)]` extern C shim kept for the
-  tests, counted under tests +1).
+  (granted); timer_ev.rs 1044-1063: `FdWatch`, `FdWatch::new` `pub` + doc comment (G6; inside the grant 476-1105).
+- Q-D (D-10601): AssertSend form, counts of sec. 2.8 (S4a -10 against -7 for the C-callback form); the S4a record
+  restates both counts as measured by scripts/count-unsafe.sh on a scratch build of each form, and the cross-thread
+  drop review confirms create/use/drop on the loop thread; if either fails, the S2 form stays and the record says so.
+- Unsafe: production about -10 (daemon_posix 14 -> 10: `poll_fd_cb` decl, `&mut *arg`, del/free, `as_ref`,
+  `event_new`, `event_add` go (-6); `unsafe impl Send for SendPtr` and the state deref come in (+2); the loopexit block
+  stays (G2); daemon.rs about -6: EventBase new/free 2 (dispatch stays, G1), TimerEvent 1, event_new/add 2,
+  periodic_update_cb decl 1, offset by the `#[cfg(test)]` extern C shim kept for the tests, counted under tests +1).
 - Risk: medium (signal and stop timing; W22, close-http 300, race 500, signal parity).
 
 ### S4b RS-12 driver spots
 - Files: tr_udp.rs 63-78, 205-327, 428-431, 507-510 (granted within 55-79, 205-330, 410-520); tr_lpd.rs 890-905,
-  955-972 (C100 file). The `open_udp_socket(family)` twin additionally needs tr_udp.rs 363-409 (NEW; Q-B).
+  955-972 (C100 file). The `open_udp_socket(family)` twin is not done (D-10601 Q-B: RS-12 skip, sec. 2.9; tr_udp.rs
+  363-409 not granted and not touched).
 - Unsafe: production -2 (tr_lpd closure block + extern decl; tr_udp `event_callback` becomes `unsafe fn on_readable`,
   keyword count unchanged; r1's -3 corrected).
 - Risk: low-medium (GS u7-dht/lpd/utp, GL dht, dht/lpd/udp tests).
@@ -684,7 +895,10 @@ DEVIATIONS/UPSTREAM_BUGS/LEDGER rows (sec. 6, LEDGER row of ev_loop.rs), PLAN RW
 of 3 with their texts moved from RW-19, the registry as prerequisite; D-10600 Q1), UNS-19/RS-12/RW-19 status lines, the
 move record of L9, the stale comment daemon.rs:1105, D- entries.
 
-Total: production about -50 (S1 +4, S2 -26, S4a -12, S4b -2, S4c -7, S4d -7); tests about +60.
+Total (r3): production about -41 (S1 +9, S2 -24, S4a -10, S4b -2, S4c -7, S4d -7; range -36..-46, -42 with the
+optional tr_sessionClose site); tests about +55 (S0 about +50 of which +15 landed, S1 +5, S4a +1, S4c a few; range
++45..+70). r2 had -50 / +60; the difference is G1 (+3 declarations, 2 session loop blocks and the daemon dispatch
+block stay) and G2 (+2 declarations, the daemon loopexit block stays).
 
 ## 5. PD-7 conditions (D-19029 (4), RW-31-gonogo.md sec. 4)
 
@@ -697,7 +911,13 @@ Total: production about -50 (S1 +4, S2 -26, S4a -12, S4b -2, S4c -7, S4d -7); te
   `tr_session_thread_impl::drop` in the order of sec. 2.7 (registry removal after the join, then the work event, then
   the drain); (4) `event_base_free`/`EvLoop` drop clear queue, once events, events, timers and sources outside the
   lock; (5) a wake after the loop is gone writes the Waker's own eventfd; (6) daemon: the guard owns `SigState`, the
-  watch closure only points to it, the state is freed after the watch and outside any bridge lock (sec. 2.8).
+  watch closure only points to it, the state is freed after the watch and outside any bridge lock; the `SendPtr` is
+  created, used and dropped on the daemon loop thread only (sec. 2.8, D-10601 Q-D); (7) r3: a callback that
+  `event_del`s or frees a sibling Ev event of the same fan-out or a queued activation: the sibling is skipped by its
+  `active` check, its closure is dropped after the lock (sec. 2.2, 2.4); (8) r3: the level re-arm never touches a fd
+  entry whose token changed (a closed and re-registered fd).
+- Loop thread (G1): every loop entry is `unsafe fn` with the loop-thread contract (sec. 2.1); each stage's review checks
+  the SAFETY of every loop-entry block it adds or keeps (session thread 2, daemon dispatch, difftest loop, tests).
 - Rule (F5): no closure registered on a loop (FdWatch, IoWatch, EvTimer callback, ActiveEvent, once) captures a strong
   `Arc<Bridge>`/`EvLoop` of that same loop; it uses the base key (registry lookup) or a `Weak`. Each stage's review
   checks every closure it adds.
@@ -728,12 +948,19 @@ DEVIATIONS (new rows take the next free number of their file):
   batch is fixed before the fd callbacks of a pass (upstream: timeout_process before event_process_active; the old
   bridge deferred the batch when a callback re-armed, event.c:2692-2704)"; new row "evcompat once/loopexit timers with
   a non-zero tv share the deadline heap: a tie with a bridge timer fires in arming order"; new row "EvTimer::new_raw on
-  an unknown base never starts (Bridge::find)".
+  an unknown base never starts (Bridge::find)". .007 (eager disarm of fired one-shot directions) stays scoped to
+  IoWatch: evcompat one-shots are deleted at their own turn as libevent (G5), so no widening.
 - utils_ev: .001, .002 reworded (evcompat ZST key types); .003 withdrawn (evhttp_unique_ptr no-equivalent); .004 kept.
 - ev_loop (new file): rows for the subset (sec. 2.5 "not provided" list), the keys, `event_add` with a tv on an fd
-  event returning -1, `event_base_got_break` always 0.
+  event returning -1, `event_base_got_break` always 0; r3: `event_new` returns null for `EV_SIGNAL`/`EV_ET`/`EV_CLOSED`
+  or a `None` callback; `event_pending` never writes `tv`; a non-zero-tv `loopexit` sets `got_exit` when its `Exit`
+  activation runs (later in the same pass), not in the timer callback as libevent's `event_gotterm` (no caller reads it
+  during a pass) (G10); loop entries and `event_add`/`event_base_loopexit` are `unsafe fn` (Rust contract, no
+  behaviour change).
 - daemon: .257 reworded (sec. 2.8 proof); .258 withdrawn; daemon_posix.006 reworded (the signal Poll fd is a watch).
-- tr_udp / tr_lpd: rows for the closure callbacks (RS-12); tr_udp.116 kept.
+- tr_udp / tr_lpd: rows for the closure callbacks (RS-12); tr_udp.116 kept. No row for `open_udp_socket`: it is not
+  done; S5 records the RS-12 skip "kept: merging the twin departs from upstream's structure" with upstream
+  tr-udp.cc:170-214 / 216-261 and port tr_udp.rs 363-436 / 440-515 (D-10601 Q-B).
 - announcer_udp / tr_dht: rows for `sys_getaddrinfo`.
 - session: row for the loop registry (R1) and the queue/run miss rule.
 - rpc_server (F12): row "start_retry_timer is made by a fresh `EvTimerMaker` on the session's base, not by
@@ -748,8 +975,18 @@ raw pointers at peer_io.rs:1153, tr_udp.rs:67, rpc_server.rs:2246; S4c removes t
 session thread is gone, sec. 2.7: today `unwrap()` on a `None` `session_thread_` or a use after free when the curl
 thread races `tr_sessionClose`; fixed by the S4c miss rule; no failure seen).
 
-## 7. Open questions for the OWNER (new in r2; Q1-Q6 of r1 are ruled by D-10600)
+## 7. Open questions for the OWNER (r3)
 
+Q1-Q6 of r1 are ruled by D-10600, Q-A..Q-D of r2 by D-10601 (Q-A: non-member crate with conditions, sec. 4 S3; Q-B:
+RS-12 skip, sec. 2.9; Q-C: ranges granted; Q-D: AssertSend if lower and confined to the loop thread, chosen in sec.
+2.8 with the counts). The r2 text of Q-A..Q-D is kept below for the record. New in r3:
+- Q-E (range): `.cargo/config.toml:10`, the vendor-recipe comment "regenerate with `cargo vendor --locked vendor`", is
+  wrong after S3 (that command would delete vendor/cmake, which the non-member crate needs). Grant the line (it
+  becomes `cargo vendor --locked -s crates/tr-libevent-sys/Cargo.toml vendor`), or leave it and write the full recipe
+  only in crates/README.md 54-57? Recommendation: grant (one comment line; the file is the first place a maintainer
+  looks).
+
+r2 questions (ruled by D-10601):
 - Q-A (option K, F8): keep `crates/tr-libevent-sys` as a non-member test crate so its original C tests stay byte-
   identical and run on demand. Cost: root Cargo.toml `exclude = ["crates/tr-libevent-sys"]` (line 4) and `cmake`
   kept in `[workspace.dependencies]` or written into the crate's own Cargo.toml; `[workspace]` in its Cargo.toml and
@@ -795,3 +1032,26 @@ thread races `tr_sessionClose`; fixed by the S4c miss rule; no failure seen).
 | link: evbuffer_round_trip, evhttp_new_succeeds | new | tests/rw31f_migrated.rs `mod link` (sec. 3.4) |
 | adapters | changed | rw31f_golden.rs `mod lev` adapter gains `watch_read` and `timer_maker`; tests/mod.rs second line is `pub mod rw31f_migrated;` |
 | every golden | changed | the "new-loop mutation" column is for S1/S2, not S0 |
+
+Appendix A is kept as written for r2, with three readings fixed by what landed (S0 f56272b1, D-10602): the link tests
+are in tests/rw31f_link.rs (done), the adapter is `ev` in tests/rw31f_golden.rs and tests/mod.rs 449-450 hold
+`rw31f_golden` and `rw31f_link` (so R1-R15 come in by `#[path]` from rw31f_golden.rs, sec. 3.2), and T8 is the landed
+always-readable-socket form (D-10602), not the r2 helper-post form.
+
+## Appendix B. r3 golden delta (review 2), on top of Appendix A
+
+Marked in sec. 3.2 with "r3". Old-code goldens (run on libevent first, as S0) unless stated. Worker 100-S0b
+already has L13 (G4) and the L12/T11 mutations (G7); the COORD assigns F1e, F1f, F1g and the L5/L9 record notes. All
+old-code rows are written and killed on the old code before S1 starts.
+| id | r3 status | what the S0 worker changes | review 2 |
+|---|---|---|---|
+| L5 | text only | the mutation stays event.c:2076-2081; the expected effect is a hang killed by the watchdog (10 s x k), recorded as such | G7 |
+| L9 | record only | the move record lists `on_timer` (link.rs:4-6) beside the body (link.rs:25-52) | G10 |
+| L12 | mutation changed | old-code mutation: `on_poll` (timer_ev.rs:889-893) also calls `fire()` after `dispatch_ready`, with `due_by = now + 30 ms` (721) | G7 |
+| L13 | new | write and run with the evmap.c:434-436 fd-activation-at-head mutation | G4 |
+| F1e | new | write (persistent WRITE and persistent READ variants) and run with the epoll.c:284-285 `EPOLLET` mutation | G3 |
+| F1f | new | write and run with the `event_add_nolock_` activate-on-add mutation (event.c:2647-2652) | G4 |
+| F1g | new | write and run with the event.c:1647-1650 remove-active-instead-of-del mutation | G5 |
+| T8 | none in S0 | landed form kept; the S2 worker records the new-loop mutation reason of sec. 3.2 | G7 |
+| T11 | mutation changed | old-code mutation event.c:2759: every second needed notify skipped (file-static counter); T6 keeps 2752-2755 | G7 |
+| all r3 rows | new-loop column | for S1/S2 (N:), as for the r2 rows | - |
