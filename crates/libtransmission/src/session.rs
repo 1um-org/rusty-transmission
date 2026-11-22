@@ -674,8 +674,9 @@ struct tr_session__WebMediatorSend(tr_session__WebMediator);
 // over the whole session without the session lock (RW-19d): the session thread's unlocked paths borrow the session shared or by
 // field place only (tr_netAccept and tr_net_open_peer_socket, restart_timer, update_bandwidth, verify_remove, on_queue_timer,
 // on_save_timer, closeImplPart2); getBandwidthGroup uses field places only (bandwidth_groups_, top_bandwidth_), under the lock. A
-// whole-session `&mut` is formed only under the session lock (the RPC handlers, setSettings, initImpl, tr_torrent::init,
-// tr_sessionSetIncompleteDirEnabled and tr_blocklistSetEnabled); during init (initImpl_head, bandwidthGroupRead), before any
+// whole-session `&mut` is formed only under the session lock (the RPC handlers, setSettings, initImpl,
+// tr_sessionSetIncompleteDirEnabled and tr_blocklistSetEnabled; tr_torrent::init forms none: it uses field places under the lock and
+// shared retags); during init (initImpl_head, bandwidthGroupRead), before any
 // torrent or fetch exists, so the curl thread is idle; or by a caller of a C-API function that takes `&mut tr_session`, which makes
 // the exclusivity claim itself (in this repository's production code every such caller holds the lock). So clamp's locked
 // field-place read of torrents_ overlaps only shared or disjoint borrows. Construction and destruction are separate windows and
@@ -5646,7 +5647,8 @@ pub unsafe fn tr_sessionSetIncompleteDirEnabled(session: *mut tr_session, enable
 //|
 //|     session->useIncompleteDir(enabled);
     // SAFETY: session is the live session passed by the caller (as upstream); the session lock is taken before the `&mut` is formed
-    // (RW-19d), so no other thread uses the session while it lives; useIncompleteDir__2 re-enters the recursive lock (session.605)
+    // (RW-19d), so no other thread that takes the session lock uses the session while it lives; unlocked readers are the RW-19d rests
+    // (BUG-106); useIncompleteDir__2 re-enters the recursive lock (session.605)
     unsafe {
         // [deviation: session.605] RW-19d: the lock useIncompleteDir__2 takes is taken here first, before the `&mut tr_session`
         let _lock = tr_session::unique_lock(session);
@@ -7179,8 +7181,9 @@ pub unsafe fn tr_sessionSetDefaultTrackers(session: *mut tr_session, trackers: *
 impl tr_session {
     // [deviation: session.625] RW-19d: a raw receiver (D-19050 form B); the body borrows only bandwidth_groups_ and top_bandwidth_ by
     // field place, because the function is reached on the daemon thread (tr_torrent::init) while the session thread uses the session
-    // SAFETY: `this` is the live session and the caller holds the session lock (tr_torrent::init, the RPC handlers) or is the only user
-    // of the session (bandwidthGroupRead during init); the returned group lives as long as the session and is not removed while used.
+    /// # Safety
+    /// `this` must be the live session, and the caller must hold the session lock (tr_torrent::init, the RPC handlers) or be the only user of the session (bandwidthGroupRead during init). The `'a` is not bounded by any borrow: the caller must not keep the result past the session's life, and must not keep it alive next to a second result for the same name (two calls yield two `&mut` to one group).
+    // SAFETY: the caller upholds the `# Safety` contract above (RW-19d)
     pub unsafe fn getBandwidthGroup<'a>(this: *mut tr_session, name: &[u8]) -> &'a mut tr_bandwidth {
 //|     auto& groups = this->bandwidth_groups_;
         // [deviation: session.405] the `groups` alias is bound by field place; top_bandwidth_ is borrowed shared next to it.
@@ -7303,7 +7306,8 @@ pub unsafe fn tr_blocklistSetEnabled(session: *mut tr_session, enabled: bool) {
 //|     session->set_blocklist_enabled(enabled);
     // [deviation: session.609] quiet part, then the emit with only `&Blocklists` live (observers read the session).
     // SAFETY: session is live (asserted above, as upstream); the session lock is held over both calls (RW-19d), so no other thread
-    // uses the session while the quiet call's `&mut tr_session` lives (it ends with its statement), and the emit borrows only the
+    // that takes the session lock uses the session while the quiet call's `&mut tr_session` lives (it ends with its statement);
+    // unlocked readers are the RW-19d rests (BUG-106); a caller off the session thread makes its own claim (tests only); the emit borrows only the
     // blocklists_ field (shared) across the observers' re-entry, which re-enters the recursive lock
     unsafe {
         // [deviation: session.609] RW-19d: the session lock first, over the quiet call and the emit, as the RPC row and setSettings hold
