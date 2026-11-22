@@ -1270,3 +1270,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: crash (null dereference) or a torrent that outlives the session (use after free of the session by its timers).
 - translated-as: fixed in port (F-102a, DEV session.622): tr_torrentNew returns null once is_closing_ is set; the rpc caller gets the corrupt-torrent error
 - status: fixed in port (F-102a, A106)
+
+## UB-torrent-003
+- upstream: daemon/daemon.cc:242 (`tr_torrentNew` on the daemon main thread from the watch-dir handler), libtransmission/torrent.cc:1067-1094 (`tr_torrentNew`; the duplicate check `session->torrents().get(...)` at :1081 unlocked), :900-904 (`tr_torrent::init` takes the session lock on the caller's thread, then `session->addTorrent`: `torrents().add`, `torrent_queue_.add`, `tr_peerMgrAddTorrent` -> `swarms_` insert); readers on the session thread without the lock: session.cc:213 (DhtMediator::torrents_allowing_dht and the lookups beside it), :280 (LpdMediator::onPeerFound / torrents), onAdvertisedPeerPortChanged, torrent.cc:1099ff (set_location_in_session_thread)
+- rust: crates/libtransmission/src/torrent.rs (tr_torrentNew, DEV torrent.596; anchor `[deviation: torrent.596]`)
+- kind: race
+- what: an add from a thread other than the session thread (the daemon's watch dir; a client's own thread) writes the torrent table, the queue and the peer manager's swarm map under the session lock, while the session thread walks or looks them up without it (DHT, LPD, port change, queue/save timers, verify and set-location closures).
+- why-bug: a push that reallocates the table's vector (or a rehash of the swarm map) frees the buffer the session thread's iterator reads: use after free (C++: iterator invalidation of a `std::vector`, concurrent `std::unordered_map` insert and lookup).
+- translated-as: not faithful: tr_torrentNew posts the upstream body to the session thread and waits when called off it (inline on it, without a registered loop, or when the caller holds the session lock); a refused or dropped post returns null (DEV torrent.596). Test `tests::bug106_regress` (ASan heap-use-after-free at the port, DHT and LPD walks before the fix).
+- status: fixed in port (BUG-106, A106)
