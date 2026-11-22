@@ -469,3 +469,120 @@ TEST_F!(
         });
     }
 );
+
+// ---- RW-19b S9 goldens (A98): the swarm's own webseed (made by `rebuild_webseeds` through `create_for_swarm`), pinned
+// on base 91609e5c before the webseed moved into its own root-cell allocation, unchanged after it. One session-thread
+// closure per step returns a snapshot; the asserts run on the test thread.
+
+// A paused single-file torrent `t` (65536 bytes, four pieces of one 16384-byte block) whose `url-list` is the local
+// server. `real_hashes`: the piece hashes are those of zero-filled pieces (the server sends zeros), else fake bytes, so
+// every piece fails its check.
+fn ws_torrent(this: &mut SessionTest, port: u16, real_hashes: bool) -> *mut tr_torrent {
+    let mut benc: Vec<u8> =
+        b"d4:infod6:lengthi65536e4:name1:t12:piece lengthi16384e6:pieces80:".to_vec();
+    if real_hashes {
+        let piece = crate::crypto_utils::tr_sha1::digest((vec![0u8; 16384],));
+        (0..4).for_each(|_| benc.extend_from_slice(&piece));
+    } else {
+        benc.extend((0u8..80).map(|i| i.wrapping_mul(7).wrapping_add(1)));
+    }
+    let url = format!("http://127.0.0.1:{port}/");
+    benc.extend_from_slice(format!("e8:url-list{}:{url}e", url.len()).as_bytes());
+    let mut ctor = tr_ctorNew(this.session());
+    let mut error = crate::error::tr_error::new();
+    assert!(
+        tr_ctorSetMetainfo(
+            &mut ctor,
+            benc.as_ptr() as *const std::ffi::c_char,
+            benc.len(),
+            Some(&mut error)
+        ),
+        "metainfo rejected"
+    );
+    tr_ctorSetPaused(&mut ctor, TR_FORCE, true);
+    let tor: *mut tr_torrent = tr_torrentNew(Some(&mut ctor), None);
+    tr_ctorFree(ctor);
+    assert!(!tor.is_null(), "torrent not created");
+    assert_eq!(torr(tor).webseed_count(), 1);
+    tor
+}
+
+fn ws_start(session: *mut tr_session, tor: *mut tr_torrent) {
+    let addr = tor as usize;
+    on_session(session, move || {
+        // SAFETY: addr is the live test torrent (owned by the session); no reference to it is live across the call
+        unsafe { tr_torrentStart(addr as *mut tr_torrent) }
+    });
+}
+
+/// (has every piece, the swarm's webseed 0 reports a running task)
+fn ws_snapshot(session: *mut tr_session, tor: *mut tr_torrent) -> (bool, bool) {
+    let addr = tor as usize;
+    on_session(session, move || {
+        let tor = torr(addr as *const tr_torrent);
+        (tor.has_all(), crate::peer_mgr::tr_peerMgrWebseed(tor, 0).is_downloading)
+    })
+}
+
+// The swarm's webseed downloads the whole torrent: on_idle -> wishlist -> fetch -> on_block -> GotBlock through
+// `tr_swarm::peer_callback_webseed`, the GotBlock arm writing the webseed's peer state through the published address.
+TEST_F!(
+    SessionTest,
+    rw19b_s9_swarm_webseed_downloads_the_torrent,
+    |this| {
+        let srv = serve(0);
+        let tor = ws_torrent(this, srv.port, true);
+        let session = this.session_;
+        ws_start(session, tor);
+        let end = Instant::now() + Duration::from_secs(30);
+        let mut snap = ws_snapshot(session, tor);
+        while !snap.0 && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(100));
+            snap = ws_snapshot(session, tor);
+        }
+        let ranges = srv.ranges.lock().unwrap().len();
+        assert_eq!(
+            (snap.0, ranges >= 1, !snap.1),
+            (true, true, true),
+            "(done, ranges {ranges} >= 1, not downloading)"
+        );
+    }
+);
+
+// Every piece fails its hash: `on_got_bad_piece` strikes the webseed (its `blame`, set by GotBlock through the published
+// address, names the piece) through the swarm's Box; the fifth strike bans it and its requests stop. Each round is one
+// range (the four blocks make one span and one task): round 1 gives four strikes, the trailing Step::Idle starts round 2,
+// whose first bad piece is strike five. The count is stable at 2. The kill under "ban does not set is_banned_" relies on
+// Step::Idle following the Block steps (webseed.rs `partial_data_fetched`, `use_fetched_blocks`): with the timer stopped,
+// only that Idle drives the loop.
+TEST_F!(
+    SessionTest,
+    rw19b_s9_swarm_webseed_banned_after_bad_pieces,
+    |this| {
+        let srv = serve(0);
+        let tor = ws_torrent(this, srv.port, false);
+        let session = this.session_;
+        ws_start(session, tor);
+        let end = Instant::now() + Duration::from_secs(60);
+        let mut last = srv.ranges.lock().unwrap().len();
+        let mut since = Instant::now();
+        let mut stable = false;
+        while Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(250));
+            let n = srv.ranges.lock().unwrap().len();
+            if n != last {
+                last = n;
+                since = Instant::now();
+            } else if n > 0 && since.elapsed() >= Duration::from_secs(7) {
+                stable = true;
+                break;
+            }
+        }
+        let snap = ws_snapshot(session, tor);
+        assert_eq!(
+            (last, stable, !snap.1),
+            (2, true, true),
+            "(ranges, stable for 7 s, not downloading)"
+        );
+    }
+);

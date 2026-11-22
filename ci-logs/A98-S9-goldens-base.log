@@ -1,0 +1,18 @@
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 50.50s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+=== build rc=0
+   Compiling tr-libevent-sys v0.1.0 (/w/crates/tr-libevent-sys)
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 11.25s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 2 tests
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces ... ok
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_downloads_the_torrent ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1936 filtered out; finished in 11.77s
+
+=== goldens rc=0

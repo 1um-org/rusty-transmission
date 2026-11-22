@@ -1,0 +1,31 @@
+fatal: not a git repository: /Users/amartins/Desktop/1um/rusty-transmission/.git/worktrees/A98-S9
+=== 2026-11-22T00:18:00Z base mutations on 
+=== M9a: on_idle request_spans with_peer -> None::<Steps> (G9a)
+fatal: not a git repository: /Users/amartins/Desktop/1um/rusty-transmission/.git/worktrees/A98-S9
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_downloads_the_torrent ... FAILED
+thread 'tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_downloads_the_torrent' (288) panicked at crates/libtransmission/src/tests/rw10_webseed_golden.rs:544:9:
+assertion `left == right` failed: (done, ranges 0 >= 1, not downloading)
+  left: (false, false, true)
+ right: (true, true, true)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1937 filtered out; finished in 30.20s
+=== M9a rc=101
+=== M9c: peer_mgr on_got_bad_piece webseed strike removed (G9b)
+fatal: not a git repository: /Users/amartins/Desktop/1um/rusty-transmission/.git/worktrees/A98-S9
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces ... FAILED
+thread 'tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces' (575) panicked at crates/libtransmission/src/tests/rw10_webseed_golden.rs:582:9:
+assertion `left == right` failed: (ranges, stable for 7 s, not downloading)
+  left: (139976, false, false)
+ right: (2, true, true)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1937 filtered out; finished in 60.11s
+=== M9c rc=101
+=== M9d: ban without is_banned_ = true (G9b)
+fatal: not a git repository: /Users/amartins/Desktop/1um/rusty-transmission/.git/worktrees/A98-S9
+test tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces ... FAILED
+thread 'tests::rw10_webseed_golden::SessionTest_rw19b_s9_swarm_webseed_banned_after_bad_pieces' (140845) panicked at crates/libtransmission/src/tests/rw10_webseed_golden.rs:582:9:
+assertion `left == right` failed: (ranges, stable for 7 s, not downloading)
+  left: (139434, false, false)
+ right: (2, true, true)
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1937 filtered out; finished in 60.12s
+=== M9d rc=101
+fatal: not a git repository: /Users/amartins/Desktop/1um/rusty-transmission/.git/worktrees/A98-S9
+=== reverted
