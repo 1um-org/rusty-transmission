@@ -16,7 +16,7 @@ Cell B95 (COORD 96): units BUG-89, HK-31, HK-32, HK-32b, HK-33. Base B95-base 66
 | Close on 46e2b1f6 | 300 runs, rc 0, 0 lost | ci-logs/close-B95g.log | as above |
 | Sigparity on 46e2b1f6 | rc 1 "DIFF present" in hup/int/term/term2, only the known 6 startup stdout lines (24 lines, D-9305) = base | ci-logs/sigparity-B95g.log, ci-logs/sigparity-B95g.rc | 17.14 / 15.69 |
 | GRPC on 46e2b1f6 | rc 0, 2944 requests, 2701 identical, 243 differing, 29 classes, 0 changed rows vs grpc-C90g-results.json | ci-logs/grpc-B95g.log, ci-logs/grpc-B95g.rc, ci-logs/grpc-B95g-results.json | 16.70 / 18.70 |
-| GS 52 | pending | - | not started (load 21.93, see Findings) |
+| GS 52 | GS on 46e2b1f6: 52/52 PASS, per-scenario RESULT lines equal to base gs-B89-summary.log (diff empty), load 16.92 start / 4.33 end, log gs-B95g-summary.log | ci-logs/gs-B95g-summary.log | 16.92 / 4.33 |
 
 The loop harness is hang-B95g.sh (ci-logs/hang-B95g.sh): the C87 harness, only log names, binary hashes and the added bug89_daemon binary changed. No hang-B95g-*-fail-* files exist (no failing run).
 
@@ -30,4 +30,8 @@ Production 1164 -> 1160 (-4): daemon.rs -1, session.rs -3 (BUG-89). Tests 648 ->
 ## Slips (for the user's list)
 - The HK-32b worker typed an `until` loop in the shell once (stopped at once, no effect).
 - The HK-32b review-fix worker released target/heavyB4.lock itself (COORD's slot, no harm).
+- GS runner started the driver with nohup on the host (forbidden form; the run completed, nothing lost).
 - The B86/B89 landing worker's first zsh step-a/cmp passed the path list unsplit (empty diffs); redone with explicit paths.
+
+## Verdict
+PASSED (with the HK-33 finding fixed).
