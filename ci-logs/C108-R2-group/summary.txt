@@ -1,0 +1,7 @@
+start 2026-11-22T18:42:06Z uptime:  18:42:06 up 4 days, 14:58,  0 users,  load average: 4.11, 4.43, 4.62
+lib=/w/target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568 daemon=/w/target/linux/debug/build/daemon/2de307f36c6ffff2/out/daemon-2de307f36c6ffff2 workers=4 iters=75
+end 2026-11-22T19:07:46Z uptime:  19:07:46 up 4 days, 15:23,  0 users,  load average: 2.77, 2.55, 2.92
+group runs: 300; runs with failure: 1; runs with no passed count: 0
+test name | failures/runs | panic line(s)
+tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations | 1/300 | 
+tests seen passing at least once: 110
