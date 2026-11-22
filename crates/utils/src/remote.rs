@@ -551,6 +551,7 @@ fn list_push(args: &mut tr_variant__Map, key: tr_quark, value: tr_variant) {
 fn set_opt_mode(opt: c_int) -> Option<c_int> {
     SET_OPTS.iter().find(|r| r.opt == opt).map(|r| r.mode)
 }
+#[allow(clippy::too_many_arguments)] // mirrors the upstream signature
 // Apply one session-set/torrent-set option: pick the map by mode (as the five blocks it replaces did), then the table row.
 fn apply_set_opt(c: c_int, mode: c_int, optarg: Option<&[u8]>, sset: &mut tr_variant, tset: &mut tr_variant, tadd: &mut tr_variant, config: &RemoteConfig, status: &mut i32) {
     let side = if mode & MODE_TORRENT_ADD != 0 && tadd.has_value() {
@@ -565,7 +566,7 @@ fn apply_set_opt(c: c_int, mode: c_int, optarg: Option<&[u8]>, sset: &mut tr_var
         Side::Torrent => ensure_tset(tset),
         Side::Session => ensure_sset(sset),
     };
-    let Some(row) = SET_OPTS.iter().find(|r| r.opt == c && r.side.map_or(true, |s| s == side)) else {
+    let Some(row) = SET_OPTS.iter().find(|r| r.opt == c && r.side.is_none_or(|s| s == side)) else {
         TR_ASSERT_MSG!(false, b"unhandled value");
         return;
     };
@@ -693,7 +694,7 @@ fn add_time(args: &mut tr_variant__Map, key: tr_quark, arg: &[u8]) {
     if arg.len() == 4 {
         let hour = tr_num_parse::<i32>(&arg[0..2], None, 10).unwrap_or(-1);
         let min = tr_num_parse::<i32>(&arg[2..4], None, 10).unwrap_or(-1);
-        if 0 <= hour && hour < 24 && 0 <= min && min < 60 {
+        if (0..24).contains(&hour) && (0..60).contains(&min) {
             args.insert_or_assign(key, min + hour * 60);
             return;
         }
@@ -993,7 +994,7 @@ const BandwidthPriorityNames: [&[u8]; 4] = [
     sv!("Invalid"),
 ];
 const _: () = assert!(!BandwidthPriorityNames[BandwidthPriorityNames.len().wrapping_sub(1)].is_empty());
-fn format_date<'a, const N: usize>(buf: &'a mut [u8; N], now: i64) -> &'a [u8] {
+fn format_date<const N: usize>(buf: &mut [u8; N], now: i64) -> &[u8] {
     // [deviation: remote.104] fmt chrono spec `{:%a %b %d %T %Y}` on *std::localtime(&now) becomes shim::fmt_strftime (C strftime, C locale) passed to shim::format_to_n as text; same bytes, truncated to N by format_to_n
     // [upstream-bug: UB-remote-100]
     // (The null dereference of std::localtime is the upstream bug above: shim::fmt_strftime uses localtime_r and never dereferences a null.)
@@ -1347,8 +1348,8 @@ fn print_file_list(result: &tr_variant__Map) {
         bprint!("{} ({} files):\n", shim::B(name), n);
         // [deviation: remote.201] fmt::print becomes bprint! (libraries.md 5.1)
         bprint!("{:>3}  {:>5} {:>8} {:>3} {:>9}  {}\n", "#", "Done", "Priority", "Get", "Size", "Name");
-        for i in 0..n {
-                let Some(file) = files[i].get_if__2::<tr_variant__Map>() else {
+        for (i, file_var) in files.iter().enumerate() {
+                let Some(file) = file_var.get_if__2::<tr_variant__Map>() else {
                     continue;
                 };
                 let have = file.value_if::<i64>(TR_KEY_bytes_completed);
@@ -1499,8 +1500,7 @@ fn print_torrent_list(result: &tr_variant__Map) {
         "Status",
         "Name"
     );
-    let mut tptrs: Vec<&tr_variant__Map> = Vec::new();
-    tptrs.reserve(torrents.len());
+    let mut tptrs: Vec<&tr_variant__Map> = Vec::with_capacity(torrents.len());
     for t_var in torrents.iter() {
         if let Some(t) = t_var.get_if__2::<tr_variant__Map>() {
             if t.value_if::<i64>(TR_KEY_id).is_some() {
@@ -1552,7 +1552,7 @@ fn print_torrent_list(result: &tr_variant__Map) {
             Speed::new__3(up, SpeedUnits::Byps).count(SpeedUnits::KByps),
             Speed::new__3(down, SpeedUnits::Byps).count(SpeedUnits::KByps),
             shim::B(&strlratio2(ratio)),
-            shim::B(&get_status_string(*t)),
+            shim::B(&get_status_string(t)),
             shim::B(name)
         );
         total_up += up;

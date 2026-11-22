@@ -26,7 +26,7 @@ use crate::tr_macros::*;
 #[macro_export]
 macro_rules! TR_ASSERT {
     ($x:expr) => {
-        if $x { () } else { $crate::tr_assert::tr_assert_report(file!().as_bytes(), line!() as i64, stringify!($x).as_bytes()) }
+        if $x {} else { $crate::tr_assert::tr_assert_report(file!().as_bytes(), line!() as i64, stringify!($x).as_bytes()) }
     };
 }
 //| #define TR_ASSERT_MSG(x, message) ((x) ? (void)0 : tr_assert_report(__FILE__, __LINE__, message))
@@ -34,7 +34,7 @@ macro_rules! TR_ASSERT {
 #[macro_export]
 macro_rules! TR_ASSERT_MSG {
     ($x:expr, $message:expr) => {
-        if $x { () } else { $crate::tr_assert::tr_assert_report(file!().as_bytes(), line!() as i64, $message) }
+        if $x {} else { $crate::tr_assert::tr_assert_report(file!().as_bytes(), line!() as i64, $message) }
     };
 }
 //|

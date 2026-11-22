@@ -760,7 +760,7 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
 //|                     auto const seeders = tr_variantDictFindInt(val, TR_KEY_complete, &i) ? int(i) : -1;
                     let seeders: i32 = if tr_variantDictFindInt(val_ref.as_deref_mut(), TR_KEY_complete, Some(&mut i)) { i as i32 } else { -1 };
 //|                     auto const leechers = tr_variantDictFindInt(val, TR_KEY_incomplete, &i) ? int(i) : -1;
-                    let leechers: i32 = if tr_variantDictFindInt(val_ref.as_deref_mut(), TR_KEY_incomplete, Some(&mut i)) { i as i32 } else { -1 };
+                    let leechers: i32 = if tr_variantDictFindInt(val_ref, TR_KEY_incomplete, Some(&mut i)) { i as i32 } else { -1 };
 // [deviation: show.172] fmt::print becomes bprint! (libraries.md 5.1)
 //|                     fmt::print("{:d} seeders, {:d} leechers\n", seeders, leechers);
                     bprint!("{} seeders, {} leechers\n", seeders, leechers);

@@ -11,6 +11,7 @@ use libtransmission::version::*;
 use libtransmission::shim;
 const MyName: &[u8] = b"transmission-edit";
 const Usage: &std::ffi::CStr = c"Usage: transmission-edit [options] torrent-file(s)";
+#[derive(Default)]
 pub struct app_options<'a> {
     files: Vec<&'a [u8]>,
     // [deviation: edit.300]
@@ -20,22 +21,10 @@ pub struct app_options<'a> {
     source: Option<&'a [u8]>,
     show_version: bool,
 }
-impl Default for app_options<'_> {
-    fn default() -> Self {
-        Self {
-            files: Vec::new(),
-            add: None,
-            deleteme: None,
-            replace: [None, None],
-            source: None,
-            show_version: false,
-        }
-    }
-}
 
 // [deviation: edit.300]
 /// The argument string tr_getopt returned (None for none).
-fn optarg_sv<'a>(optarg: Option<&'a std::ffi::CStr>) -> Option<&'a [u8]> {
+fn optarg_sv(optarg: Option<&std::ffi::CStr>) -> Option<&[u8]> {
     optarg.map(|a| a.to_bytes())
 }
 
@@ -47,7 +36,7 @@ fn getopt<'a>(args: &[&'a std::ffi::CStr], optarg: &mut Option<&'a std::ffi::CSt
 
 // [deviation: edit.300]
 /// Borrows the variant that `find` (one of the tr_variant list/dict calls, which return a pointer) yields for `parent`; None for null.
-fn child_of<'a>(parent: &'a mut tr_variant, find: impl FnOnce(&mut tr_variant) -> *mut tr_variant) -> Option<&'a mut tr_variant> {
+fn child_of(parent: &mut tr_variant, find: impl FnOnce(&mut tr_variant) -> *mut tr_variant) -> Option<&mut tr_variant> {
     let child = find(&mut *parent);
     // SAFETY: a non-null result points at a variant owned by `parent` (an element of its list or a value of its dictionary), so it stays valid and unaliased while `parent` stays mutably borrowed (the returned borrow has the same lifetime).
     unsafe { child.as_mut() }
