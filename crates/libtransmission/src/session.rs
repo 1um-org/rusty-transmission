@@ -8111,10 +8111,9 @@ pub unsafe fn verify_add(&mut self, tor: *mut tr_torrent) {
 //|     this->cache->flush_torrent(tor_id);
 //| }
 //|
-// [deviation: session.453] `const noexcept` becomes a raw `this: *mut tr_session` receiver with place borrows of the Cache and the registry, and the torrent by reference (RW-19b S2): upstream's unique_ptr<Cache> lets a const member call the non-const Cache.
-pub(crate) fn flush_torrent_files(this: *mut tr_session, tor: &tr_torrent) {
-    // the flush writes `tor` through the caller's reference (until RW-19b S8c)
-    let _ = tr_session::cache_run(this, |c, r| c.flush_torrent_own(r, tor));
+// [deviation: session.453] `const noexcept` becomes a raw `this: *mut tr_session` receiver with place borrows of the Cache and the registry (upstream's unique_ptr<Cache> lets a const member call the non-const Cache); upstream's id form (RW-19b S8c), the flush through the executor.
+pub(crate) fn flush_torrent_files(this: *mut tr_session, tor_id: tr_torrent_id_t) {
+    let _ = tr_session::cache_run(this, |c, r| c.flush_torrent_in(r, tor_id));
 }
 //| void tr_session::close_torrent_files(tr_torrent_id_t const tor_id) noexcept
 //| {

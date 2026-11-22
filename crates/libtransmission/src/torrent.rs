@@ -914,13 +914,14 @@ impl tr_torrent {
         let this = self as *mut tr_torrent;
 //|         set_files_wanted(files, n_files, wanted, /*is_bootstrapping*/ true);
         // SAFETY: this comes from the caller's `&mut self` (its provenance); files..files+n_files is the caller's range,
-        // as upstream; nothing in the bootstrapping call frees the torrent. It is NOT the only access: emit_pending_signals
-        // re-resolves the registered torrent through the session table and pops the queue while the caller's protected
-        // `&mut self` is live (callers torrent_ctor.rs:699/701, resume.rs:236/237); same as base, rest homed in RW-19b S8
+        // as upstream; nothing in the bootstrapping call frees the torrent. It is the only access while the caller's
+        // `&mut self` is live (RW-19b S8c): the drain pops and emits through `this` and never reads the session table
+        // (emit_pending_signals_own), and the signal's only production observer, the swarm, reads no torrent byte while
+        // it has no wishlist (bootstrapping: the torrent is not started). Callers torrent_ctor.rs:699/701, resume.rs:236/237
         unsafe {
             tr_torrent::set_files_wanted__2_queued(this, files, n_files, wanted, true);
-            tr_torrent::emit_pending_signals(this);
         }
+        tr_torrent::emit_pending_signals_own(this);
 //|     }
     }
 }
@@ -970,7 +971,8 @@ impl tr_torrent {
 //|     void set_file_priority(tr_file_index_t file, tr_priority_t priority)
 //|     {
 impl tr_torrent {
-    pub fn set_file_priority(&mut self, file: tr_file_index_t, priority: tr_priority_t) {
+    /// Bootstrapping only (RW-19b S8c, review F1): see `set_file_priorities`.
+    pub(crate) fn set_file_priority(&mut self, file: tr_file_index_t, priority: tr_priority_t) {
 //|         set_file_priorities(&file, 1U, priority);
         self.set_file_priorities(&file as *const tr_file_index_t, 1, priority);
 //|     }
@@ -1569,25 +1571,33 @@ impl tr_torrent {
 //|     void set_sequential_download(bool is_sequential) noexcept
 //|     {
 impl tr_torrent {
-    pub fn set_sequential_download_queued(&mut self, is_sequential: bool) {
+    // [deviation: torrent.557] RW-19b S8c: raw receiver: the flush may fail and stop this torrent inline (tr_ioWrite's
+    // error step writes it through the table), so no reference to it may be protected across the call.
+    /// # Safety
+    /// `this` must be a live torrent with no reference to it live across the call (the flush may stop it).
+    // SAFETY: the caller upholds the `# Safety` contract above
+    pub(crate) unsafe fn set_sequential_download_queued(this: *mut tr_torrent, is_sequential: bool) {
+        // SAFETY: this is live (contract); every borrow of it ends with its statement, so none is live at the flush
+        unsafe {
 //|         if (is_sequential != sequential_download_)
 //|         {
-        if is_sequential != self.sequential_download_ {
+        if is_sequential != (*this).sequential_download_ {
 //|             if (is_sequential)
 //|             {
             if is_sequential {
 //|                 session->flush_torrent_files(id());
-                tr_session::flush_torrent_files(self.session, self);
+                tr_session::flush_torrent_files((*this).session, (*this).id());
 //|             }
             }
 //|             sequential_download_ = is_sequential;
-            self.sequential_download_ = is_sequential;
+            (*this).sequential_download_ = is_sequential;
 //|             sequential_download_changed_.emit(this, is_sequential);
             // [deviation: torrent.590] BUG-11c: queued; the caller drains the queue (emit_pending_signals) once no `&mut tr_torrent` is live
-            self.pending_signals_.push_back(tr_torrent__PendingSignal::SequentialDownloadChanged(is_sequential));
+            (*this).pending_signals_.push_back(tr_torrent__PendingSignal::SequentialDownloadChanged(is_sequential));
 //|             set_dirty();
-            self.set_dirty(true);
+            (*this).set_dirty(true);
 //|         }
+        }
         }
 //|     }
     }
@@ -2869,12 +2879,25 @@ impl tr_torrent {
     // BUG-13 (DEFERRED raw entry): the drain must run with no `&mut tr_torrent` live, so it cannot take a reference; callers cast their reference to a pointer after its last use.
     #[allow(clippy::not_unsafe_ptr_arg_deref)]
     pub fn emit_pending_signals(tor: *mut tr_torrent) {
+        tr_torrent::drain_pending_signals_(tor, true);
+    }
+
+    // [deviation: torrent.590] RW-19b S8c (D2): the drain for a caller that holds the torrent's `&mut` (bootstrapping:
+    // init_files_wanted and the init-time wrappers): pops and emits through the caller's pointer `this` only and never
+    // reads the session table. No observer of the bootstrapping signals can remove the torrent.
+    #[allow(clippy::not_unsafe_ptr_arg_deref)]
+    pub(crate) fn emit_pending_signals_own(this: *mut tr_torrent) {
+        tr_torrent::drain_pending_signals_(this, false);
+    }
+
+    /// The queue drain; `reresolve`: look the registered torrent up again by id after every emit (emit_pending_signals).
+    fn drain_pending_signals_(tor: *mut tr_torrent, reresolve: bool) {
         // SAFETY: tor is the live torrent the caller passes
         let (session, id) = unsafe { ((*tor).session, (*tor).id()) };
         // [deviation: torrent.590] BUG-91: both table reads below hold the session lock (this drain runs off the session thread through
         // tr_torrentSetDownloadDir and the metainfo completion); the guard ends with its statement, never across an emit.
         // SAFETY: session is the live session of the torrent (null only for a torrent not yet in a session); only the table is read, under the session lock
-        let registered = !session.is_null() && unsafe {
+        let registered = reresolve && !session.is_null() && unsafe {
             let _lock = tr_session::unique_lock(session);
             (*session).torrents_.get(id)
         } == tor;
@@ -2944,23 +2967,38 @@ impl tr_torrent {
 // [deviation: torrent.590] BUG-11c: the old entry points of the methods above. They run the queuing variant and then drain the
 // queue at once, as before; they are for callers that cannot drain themselves (constructor paths, peer_msgs.rs, resume.rs, tests).
 // A caller that holds a raw torrent pointer calls the `_queued` variant and then `emit_pending_signals`.
+// RW-19b S8c (review F1): `set_sequential_download`, `set_sequential_download_from_piece`, `set_file_priorities` and
+// `set_file_priority` are for bootstrapping only (constructor and resume paths): no wishlist (not started) and no cached
+// block (no flush IO, so no stop). They drain through the caller's own pointer (emit_pending_signals_own). Runtime callers
+// use the raw `_queued` fn and `emit_pending_signals`.
 impl tr_torrent {
-    pub fn set_sequential_download(&mut self, is_sequential: bool) {
-        self.set_sequential_download_queued(is_sequential);
-        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+    /// Bootstrapping only: no wishlist and no cached block (see above).
+    pub(crate) fn set_sequential_download(&mut self, is_sequential: bool) {
+        let this = self as *mut tr_torrent;
+        // SAFETY: this comes from the caller's `&mut self` and is the only access during the call; bootstrapping: no cached block, so the flush writes nothing and cannot stop the torrent
+        unsafe { tr_torrent::set_sequential_download_queued(this, is_sequential) };
+        tr_torrent::emit_pending_signals_own(this);
     }
-    pub fn set_sequential_download_from_piece(&mut self, piece: tr_piece_index_t) -> bool {
+    /// Bootstrapping only: no wishlist (see above).
+    pub(crate) fn set_sequential_download_from_piece(&mut self, piece: tr_piece_index_t) -> bool {
         let r = self.set_sequential_download_from_piece_queued(piece);
-        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        tr_torrent::emit_pending_signals_own(self as *mut tr_torrent);
         r
     }
-    pub fn do_idle_work(&mut self) {
+    // [deviation: torrent.557] RW-19b S8c: raw receiver (test-only, c37): a completeness callback may free the torrent.
+    /// # Safety
+    /// `this` must be a live torrent with no reference to it live across the call; it may be freed before this returns.
+    // SAFETY: the caller upholds the `# Safety` contract above
+    pub unsafe fn do_idle_work(this: *mut tr_torrent) {
         // [deviation: torrent.590] BUG-86: a completeness callback inside the call may remove the torrent; nothing is drained then
-        let reg = self.registration();
-        // SAFETY: self is live; this compat wrapper is for callers that hold a `&mut` (tests); the pulse calls the raw form
-        unsafe { tr_torrent::do_idle_work_queued(self as *mut tr_torrent) };
+        // SAFETY: this is live (contract); the registration read ends with its statement; the pulse's raw form follows
+        let reg = unsafe {
+            let reg = (*this).registration();
+            tr_torrent::do_idle_work_queued(this);
+            reg
+        };
         if !tr_torrent::registered_torrent_gone(reg) {
-            tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+            tr_torrent::emit_pending_signals(this);
         }
     }
     // RW-19b S7e: `set_files_wanted__2(&mut self)` (registration, the queued call, the BUG-86 gone check, the drain) is
@@ -2968,9 +3006,10 @@ impl tr_torrent {
     // callers (tr_torrentSetFileDLs, rpcimpl set_file_dls) call the raw queued fn with `false`.
     // RW-19b S7b: `recheck_completeness(&mut self)` (registration, the raw recheck, the BUG-86 gone check, the drain) is
     // inlined at its two callers, the raw set_download_dir and on_metainfo_completed.
-    pub fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
+    /// Bootstrapping only: no wishlist (see above).
+    pub(crate) fn set_file_priorities(&mut self, files: *const tr_file_index_t, file_count: tr_file_index_t, priority: tr_priority_t) {
         self.set_file_priorities_queued(files, file_count, priority);
-        tr_torrent::emit_pending_signals(self as *mut tr_torrent);
+        tr_torrent::emit_pending_signals_own(self as *mut tr_torrent);
     }
     pub fn on_tracker_response(&mut self, event: &tr_tracker_event) {
         self.on_tracker_response_queued(event);
@@ -7441,7 +7480,7 @@ impl tr_torrent {
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub(crate) fn on_piece_completed(session: *mut tr_session, id: tr_torrent_id_t, piece: tr_piece_index_t) {
 //| {
-// SAFETY: `session` is the live session and this runs on its thread; a non-null table entry is a live torrent, which a stop does not free; every borrow of it ends with its statement (none is live at a flush, whose failure may stop the torrent inline) except the sequential flush's `&*tor`, as before (RW-19b S8c makes that flush by id).
+// SAFETY: `session` is the live session and this runs on its thread; a non-null table entry is a live torrent, which a stop does not free; every borrow of it ends with its statement, so none is live at a flush (whose failure may stop the torrent inline).
 unsafe {
 let tor = (*session).torrents_.get(id);
 if tor.is_null() {
@@ -7461,7 +7500,7 @@ return;
 if (*tor).is_sequential_download() {
 //|     {
 //|         session->flush_torrent_files(id());
-tr_session::flush_torrent_files(session, &*tor);
+tr_session::flush_torrent_files(session, id);
 //|     }
 }
 //|

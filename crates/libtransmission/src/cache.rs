@@ -166,12 +166,6 @@ impl Cache {
         self.flush_range(reg, tor_id, 0..=tr_block_index_t::MAX, None)
     }
 
-    /// Flushes all cached blocks of the caller's own torrent `tor`, writing through the caller's reference
-    /// (RW-19b S2, items 26b/26f: the session's flush_torrent_files and close_torrent_files).
-    pub(crate) fn flush_torrent_own(&mut self, reg: &tr_torrents, tor: &tr_torrent) -> Result<(), CacheFail> {
-        self.flush_range(reg, tor.id(), 0..=tr_block_index_t::MAX, Some(tor))
-    }
-
     /// The torrent by id (RW-19b S8b): its block span is read through a statement-scoped shared reference to the
     /// registry entry; an unregistered torrent has nothing to flush here.
     pub fn flush_file_in(&mut self, reg: &tr_torrents, tor_id: tr_torrent_id_t, file: tr_file_index_t) -> Result<(), CacheFail> {

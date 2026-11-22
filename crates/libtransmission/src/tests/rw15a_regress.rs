@@ -258,10 +258,13 @@ TEST_F!(SessionTest, rw15a_wishlist_mediator_answers, |this| {
     // sequential download from the last piece (set on the session thread, as a client would)
     let last = (n - 1) as tr_piece_index_t;
     on_session(session, move || {
-        // SAFETY: addr is the live torrent; the closure runs on the session thread.
-        let t = unsafe { &mut *(addr as *mut tr_torrent) };
-        t.set_sequential_download(true);
-        t.set_sequential_download_from_piece(last);
+        let t = addr as *mut tr_torrent;
+        // SAFETY: t is the live torrent; the closure runs on the session thread; no reference to it is live across the call
+        unsafe { tr_torrent::set_sequential_download_queued(t, true) };
+        tr_torrent::emit_pending_signals(t);
+        // SAFETY: as above; the `&mut` ends with the statement, before the drain
+        unsafe { (*t).set_sequential_download_from_piece_queued(last) };
+        tr_torrent::emit_pending_signals(t);
     });
     // a second round trip: the queued setters have run by now
     on_session(session, || ());

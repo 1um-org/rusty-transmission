@@ -1152,7 +1152,8 @@ impl<'a> TorrentSetArgs<'a> {
             tr_torrentSetSpeedLimit_KBps(torrent_mut(tor), TR_DOWN, v);
         }
         if let Some(v) = self.sequential_download {
-            torrent_mut(tor).set_sequential_download_queued(v);
+            // SAFETY: tor is the live torrent of this request on the session thread, with no reference to it live across the call
+            unsafe { tr_torrent::set_sequential_download_queued(tor, v) };
             tr_torrent::emit_pending_signals(tor);
             if !alive() {
                 return (res, true);

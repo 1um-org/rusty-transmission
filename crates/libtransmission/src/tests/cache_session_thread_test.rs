@@ -381,9 +381,10 @@ TEST_F!(SessionTest, cacheS8SequentialErrorStopsBeforeFlag, |this| {
         let filename = unsafe {
             (*tor).set_dirty(true);
             let filename = (*tor).resume_file();
-            (*tor).set_sequential_download(true);
+            tr_torrent::set_sequential_download_queued(tor, true);
             filename
         };
+        tr_torrent::emit_pending_signals(tor);
         let snap = s8_snap(s, tor, &dir, 0);
         // SAFETY: as above
         let flag = unsafe { (*tor).is_sequential_download() };

@@ -171,7 +171,8 @@ TEST_F!(SessionTest, c37_signal_order_trace, |this| {
                 tr_torrent::on_block_received(session, torr(t).id(), block);
             }));
         }
-        steps(Box::new(|t| torr_mut(t).do_idle_work()));
+        // SAFETY: t is the live torrent the step is given; no reference to it is live across the call
+        steps(Box::new(|t| unsafe { tr_torrent::do_idle_work(t) }));
     }
     rec(&lines, "TRACE -- changes".to_string());
     steps(Box::new(|t| {
@@ -189,9 +190,14 @@ TEST_F!(SessionTest, c37_signal_order_trace, |this| {
         unsafe { tr_torrentSetFileDLs(t, &[1 as tr_file_index_t], true) };
         tr_torrent::emit_pending_signals(t);
     }));
-    steps(Box::new(|t| torr_mut(t).set_sequential_download(true)));
     steps(Box::new(|t| {
-        torr_mut(t).set_sequential_download_from_piece(1);
+        // SAFETY: t is the live torrent the step is given; no reference to it is live across the call
+        unsafe { tr_torrent::set_sequential_download_queued(t, true) };
+        tr_torrent::emit_pending_signals(t);
+    }));
+    steps(Box::new(|t| {
+        torr_mut(t).set_sequential_download_from_piece_queued(1);
+        tr_torrent::emit_pending_signals(t);
     }));
     rec(&lines, "TRACE -- start".to_string());
     // SAFETY: t is the live torrent the step is given; no reference to it is live across the call

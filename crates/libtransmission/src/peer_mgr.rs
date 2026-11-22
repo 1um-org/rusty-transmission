@@ -4788,8 +4788,10 @@ impl tr_swarm {
 /// Runs `f` on the wishlist and a copy of its mediator when the swarm has a wishlist (running, not done).
 fn wishlist_notify(&mut self, f: impl FnOnce(&mut Wishlist, &tr_swarm__WishlistMediator)) {
     // RW-15a: the mediator borrows the swarm's peers and webseeds and the torrent, disjoint from the wishlist
-    let med = tr_swarm__WishlistMediator { tor_: tr_swarm::tor_of(&self.tor), peers_: &self.peers, webseeds_: &self.webseeds };
+    // [deviation: peer_mgr.667] RW-19b S8c (D1): built only when there is a wishlist, so no torrent byte is read without
+    // one (the bootstrapping drains run under the caller's `&mut tr_torrent`); the mediator has no side effect
     if let Some(w) = self.wishlist.as_mut() {
+        let med = tr_swarm__WishlistMediator { tor_: tr_swarm::tor_of(&self.tor), peers_: &self.peers, webseeds_: &self.webseeds };
         f(w, &med);
     }
 }
