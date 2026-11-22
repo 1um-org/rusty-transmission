@@ -594,7 +594,7 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Upstream: pre-existing in the port; not in the S7 scope of RW-19b (design A95 RW-19b-S7-design.md, Q4).
 - Fix: read the table under the session lock or move the read to the session thread; regression test fails before, passes after.
 - Medium · GR, G0, GS, RW-19b cell tests · n · sonnet · S
-- Status: open (A95, D-19050); wave 3, OWNER D-19050.
+- Status: done (A98, D-10401): `registration()`, `registered_torrent_gone()` and `emit_pending_signals` read `torrents_` under the session lock; writers were already locked, `addTorrent` gets a `# Safety` line only; 3 regress tests (bug91_regress.rs) fail before, pass after; unsafe 1190/758 unchanged; port-only (BUG-86 deviation). Review F1-F6 applied.
 
 ### BUG-92 after a `tr_torrentStart` that frees the torrent, rpcimpl.rs:433 and session.rs:5174 pass the freed pointer to client callbacks (A95 S7 design Q6, D-19050)
 - What: in `start_torrents` (`crates/libtransmission/src/rpcimpl.rs:431-433`) and in `on_queue_timer` (`crates/libtransmission/src/session.rs:5161-5174`), a completeness callback that removes the torrent during the start leaves the caller holding a freed pointer, which then goes to the STARTED `rpcNotify` (rpcimpl.rs:433) or to the queue-start client callback (session.rs:5166-5174).
