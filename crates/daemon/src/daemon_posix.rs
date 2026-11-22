@@ -3,7 +3,7 @@
 // OpenOptions); fork, setsid and dup2 have no std equivalent and rustix is not adopted in this project (D-3000, D-6440),
 // so each is one small safe wrapper over the vendored libc.
 // RW-31e (C87): signals arrive through signal-hook handlers and their self-pipe, registered in a daemon-owned mio Poll
-// whose epoll fd is one evcompat EV_READ|EV_PERSIST event (the RW-31b bridge pattern); signalfd is gone. Main blocks
+// whose epoll fd is one persistent read watch (`FdWatch`, RW-31f S4a) on the daemon loop; signalfd is gone. Main blocks
 // HUP/INT/TERM once and never unblocks (as the reference); one parked thread, `tr-signals`, unblocks them for itself
 // only, so the handlers run only there.
 use crate::daemon::*;
@@ -11,11 +11,12 @@ use libtransmission::error::*;
 use libtransmission::shim;
 use libtransmission::shim::*;
 use libtransmission::utils::*;
-use std::ffi::{c_int, c_short, c_void};
+use std::ffi::c_int;
 use std::os::fd::AsRawFd;
 use std::ptr::NonNull;
 use std::sync::atomic::Ordering;
 use libtransmission::ev_loop::evcompat::*;
+use libtransmission::timer_ev::FdWatch;
 
 // [deviation: daemon_posix.004] format string closes its parenthesis (BUG-52, A14-B15)
 fn set_system_error(error: &mut tr_error, code: i32, message: &[u8]) {
@@ -76,8 +77,9 @@ fn spawn_signal_thread(set: libc::sigset_t) -> Result<(), i32> {
 
 // Field order is drop order: `signals` (registry unregister, self-pipe close)
 // before `poll` (closes the epoll fd). Do not reorder.
-/// The poll-fd callback's state, behind `Box::leak` (a `NonNull` in `SigGuard`) so moving the `SigGuard` never moves it. Created in
-/// `SigGuard::new`, used only by `poll_fd_cb` on the main thread, freed only in `SigGuard::drop` (main) after the event.
+/// The signal watch's state, behind `Box::leak` (a `NonNull` in `SigGuard`) so moving the `SigGuard` never moves it.
+/// Created in `SigGuard::new`, used only by the watch closure on the daemon loop thread, freed only in `SigGuard::drop`
+/// (same thread) after the watch.
 struct SigState {
     signals: Option<signal_hook_mio::v1_0::Signals>,
     events: mio::Events,
@@ -86,16 +88,31 @@ struct SigState {
     rt: *const DaemonRt,
 }
 
-/// Runs on the main thread when the Poll's epoll fd is readable (a signal was written to the self-pipe, or the Waker
-/// was woken by a stop request). Drains the Poll, handles the pending signals, then loop-exits the base if a stop was requested.
-// SAFETY: the loop passes arg as given to event_new() in SigGuard::new: the SigState leaked by Box::leak, live until SigGuard::drop deletes this event and then frees it.
-unsafe extern "C" fn poll_fd_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
-    // SAFETY: arg is the live SigState (see above). Exactly one `&mut` to it exists: the callback runs only on main (the only thread that dispatches the daemon base, the loop thread of evcompat), the loop never nests it (reconfigure and stop never dispatch), and nothing else reaches the state between SigGuard::new and SigGuard::drop (no accessor; the drop runs after dispatch returned; the signal thread holds no pointer to it).
-    let state = unsafe { &mut *(arg as *mut SigState) };
+/// The `SigState` pointer moved into the watch closure (`FdWatch` takes a `Send` closure).
+struct SendPtr(NonNull<SigState>);
+// SAFETY: (D-10601 Q-D) the pointer is created in `SigGuard::new`, used only by the watch closure, and dropped only with
+// the closure; all three on the daemon loop thread. `SigGuard` and `EventBase` are `!Send` (raw pointers), so each stays
+// on the thread that made it, and `SigGuard::new` accepts only the key of an `EventBase` made on the calling thread
+// (`EventBase::is_this_threads`, checked at run time). The closure runs only inside that thread's
+// `EventBase::dispatch` (the loop-thread contract). It is dropped in `remove_source`, called by `SigGuard::drop` on that
+// thread after the bridge lock is released, or with the base's sources in `event_base_free` from `EventBase::drop`,
+// also on that thread. No other thread holds the `FdWatch` or the base, so the pointer never reaches another thread.
+unsafe impl Send for SendPtr {}
+impl SendPtr {
+    /// A method (not a field read), so a closure that calls it captures the whole `SendPtr` and the `Send` impl applies.
+    fn get(&self) -> *mut SigState {
+        self.0.as_ptr()
+    }
+}
+
+/// Runs on the daemon loop thread when the Poll's epoll fd is readable (a signal was written to the self-pipe, or the
+/// Waker was woken by a stop request). Drains the Poll, handles the pending signals, then loop-exits the base if a stop
+/// was requested.
+fn on_poll_readable(state: &mut SigState) {
     // SAFETY: rt is the DaemonRt in its stable Box (tr_main), which outlives the SigGuard; only shared access (Cell/RefCell fields, main only).
     let rt = unsafe { &*state.rt };
     // 1. Drain: an error (EINTR or other) counts as no events. Capacity 4 covers both tokens (SIG, WAKE); a leftover
-    //    keeps the epoll fd readable and this level-triggered event fires again.
+    //    keeps the epoll fd readable and the level-triggered watch fires again.
     let _ = state.poll.poll(&mut state.events, Some(std::time::Duration::ZERO));
     // 2. Signals: drain the self-pipe. signal-hook documents pending() as arbitrary order, so the batch is sorted to keep
     //    the reference order (signalfd dequeues the lowest number first: HUP, INT, TERM).
@@ -115,34 +132,30 @@ unsafe extern "C" fn poll_fd_cb(_fd: shim::sys::evutil_socket_t, _what: c_short,
     }
     // 3. Stop: on every call, whatever the drain returned.
     if rt.stop.requested.load(Ordering::Acquire) {
-        // SAFETY: base is the live daemon base (the SigGuard, and so this event, is dropped before the EventBase); this is main, the thread that dispatches it; a null timeout is allowed.
+        // SAFETY: a null timeout is allowed (no tv is read). base is the daemon base key; this runs on its loop thread inside dispatch, and a freed key would be a registry miss (-1).
         unsafe { event_base_loopexit(state.base, std::ptr::null()) };
     }
 }
 
-/// The signal state and its evcompat event. Holds no Box: the state stays where `Box::leak` put it.
-/// Dropping deletes and frees the event, then frees the state (Signals unregister and close, then the Poll closes).
+/// The signal state and its watch on the daemon loop. Holds no Box: the state stays where `Box::leak` put it.
+/// Dropping removes the watch (and drops its closure), then frees the state (Signals unregister and close, then the
+/// Poll closes).
 pub(crate) struct SigGuard {
-    ev: *mut event,
+    watch: Option<FdWatch>,
     state: NonNull<SigState>,
 }
 
 impl Drop for SigGuard {
     fn drop(&mut self) {
-        if !self.ev.is_null() {
-            // SAFETY: ev is a live event from event_new() in SigGuard::new, deleted and freed only here.
-            unsafe {
-                event_del(self.ev);
-                event_free(self.ev);
-            }
-        }
+        // The watch first: remove_source drops the closure (and its pointer) after the bridge lock is released.
+        self.watch = None;
         // Freeing the state drops `signals` first: signal-hook closes the self-pipe's read end, then unregisters the
         // handlers; the unregister may wait in the registry half-lock for a handler running on `tr-signals` (bounded:
         // it only writes the pipe; main cannot interrupt itself there, it is blocked). A handler that runs between the
         // read-end close and the unregister gets EPIPE from its non-blocking send and raises SIGPIPE on `tr-signals`,
         // which is ignored process-wide (Rust runtime; session.rs), so it is harmless. After the drop HUP/INT/TERM stay
-        // caught (the registry keeps the action) and are ignored until exit.
-        // SAFETY: state came from Box::leak in SigGuard::new and is freed only here, after the event that uses it is gone.
+        // caught (the registry keeps the action) and are ignored until exit. No bridge lock is held here.
+        // SAFETY: state came from Box::leak in SigGuard::new and is freed only here, after the watch that uses it is gone.
         drop(unsafe { Box::from_raw(self.state.as_ptr()) });
     }
 }
@@ -151,8 +164,9 @@ impl SigGuard {
     /// Builds the state: blocks `sigs` on the calling thread (main, before any other thread exists), creates the Poll,
     /// and when `sigs` is non-empty installs the handlers, registers their self-pipe and spawns `tr-signals`; then the
     /// Waker goes into `rt.stop`. In-crate tests pass no signals: no action for HUP/INT/TERM and no thread.
+    /// Also returns the Poll's epoll fd, read before the state is leaked.
     // [deviation: daemon_posix.006] RW-31e: signal-hook handlers and a self-pipe in a mio Poll replace signalfd; `tr-signals` is the only thread with HUP/INT/TERM unblocked
-    fn state(base: *mut event_base, rt: &DaemonRt, sigs: &[c_int]) -> Result<SigGuard, i32> {
+    fn state(base: *mut event_base, rt: &DaemonRt, sigs: &[c_int]) -> Result<(SigGuard, c_int), i32> {
         let set = sigset_of(sigs);
         thread_sigmask(libc::SIG_BLOCK, &set)?;
         let poll = mio::Poll::new().map_err(os_code)?;
@@ -171,31 +185,36 @@ impl SigGuard {
             debug_assert!(false, "StopHandle waker already set");
             return Err(libc::EALREADY);
         }
+        let poll_fd = poll.as_raw_fd();
         let state = Box::new(SigState { signals, events, poll, base, rt: rt as *const DaemonRt });
-        Ok(SigGuard { ev: std::ptr::null_mut(), state: NonNull::from(Box::leak(state)) })
+        Ok((SigGuard { watch: None, state: NonNull::from(Box::leak(state)) }, poll_fd))
     }
 
-    /// The state plus its persistent read event on `base`. `rt` is the daemon in its stable Box. Err: the errno.
+    /// The state plus its persistent read watch on `base`. `rt` is the daemon in its stable Box. Err: the errno;
+    /// `EINVAL` when `base` is not the key of a live `EventBase` made on the calling thread (RW-31f S4a; nothing is
+    /// created then).
     pub(crate) fn new(base: *mut event_base, rt: &DaemonRt, sigs: &[c_int]) -> Result<SigGuard, i32> {
-        let mut guard = Self::state(base, rt, sigs)?;
-        // SAFETY: the state is live and not borrowed (it was just created); the epoll fd is read, not taken.
-        let poll_fd = unsafe { guard.state.as_ref() }.poll.as_raw_fd();
-        // SAFETY: base is the live event base created in start(); the arg is the SigState, which outlives the event (the guard frees the event first); the guard is dropped before the base; poll_fd_cb may run on the base's loop thread, which is main (evcompat event_new contract).
-        guard.ev = unsafe { event_new(base, poll_fd, (EV_READ | EV_PERSIST) as c_short, Some(poll_fd_cb), guard.state.as_ptr() as *mut c_void) };
-        if guard.ev.is_null() {
-            return Err(shim::errno()); // a setup failure after the state exists goes through the same drop
+        // RW-31f S4a (design r4 sec. 2.8, H5): a base key not made by EventBase::new on the calling thread is refused (Rust-only check; its DEVIATIONS row is written in S5)
+        if !EventBase::is_this_threads(base) {
+            return Err(libc::EINVAL);
         }
-        // SAFETY: guard.ev is the event created above and the timeout argument may be null.
-        if unsafe { event_add(guard.ev, std::ptr::null()) } < 0 {
-            return Err(shim::errno()); // read before the guard drops (event_del, event_free, state)
+        let (mut guard, poll_fd) = Self::state(base, rt, sigs)?;
+        let ptr = SendPtr(guard.state);
+        let cb: Box<dyn FnMut(i32) + Send> = Box::new(move |_fd| {
+            // SAFETY: state is the live SigState (freed only in SigGuard::drop, after this watch is removed). Exactly one `&mut` to it exists: the closure runs only on the daemon loop thread inside dispatch (SendPtr above), the loop never nests it (reconfigure and stop never dispatch), and nothing else reaches the state between SigGuard::new and SigGuard::drop (no accessor; the drop runs after dispatch returned; the signal thread holds no pointer to it).
+            on_poll_readable(unsafe { &mut *ptr.get() });
+        });
+        match FdWatch::new(base, poll_fd, cb) {
+            Some(watch) => guard.watch = Some(watch),
+            None => return Err(shim::errno()), // a setup failure after the state exists goes through the same drop
         }
         Ok(guard)
     }
 
-    /// A guard with the state only (Poll + Waker, no signals, no event), for the descriptor test.
+    /// A guard with the state only (Poll + Waker, no signals, no watch), for the descriptor test.
     #[cfg(test)]
     pub(crate) fn for_test(rt: &DaemonRt) -> SigGuard {
-        Self::state(std::ptr::null_mut(), rt, &[]).expect("SigGuard state")
+        Self::state(std::ptr::null_mut(), rt, &[]).expect("SigGuard state").0
     }
 }
 
@@ -308,5 +327,57 @@ mod sigfd_tests {
         later_w.write_all(b"x").expect("write");
         let mut byte = [0u8; 1];
         later_r.read_exact(&mut byte).expect("fd of a later pipe was closed by Drop");
+    }
+}
+
+// RW-31f S4a (design r4 sec. 2.8, H5; D-10606): `SigGuard::new` accepts only the key of a live `EventBase` made on the
+// calling thread, so the watch closure's `SendPtr` is made only on the thread that dispatches and frees that base.
+#[cfg(test)]
+mod rw31f_sigguard_tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    // A key from another thread's live EventBase is refused before anything is created (the waker stays unset).
+    #[test]
+    fn key_of_another_threads_base_is_refused() {
+        let (key_tx, key_rx) = mpsc::channel::<usize>();
+        let (done_tx, done_rx) = mpsc::channel::<()>();
+        let owner = std::thread::spawn(move || {
+            let base = EventBase::new().expect("event base");
+            key_tx.send(base.base as usize).expect("send key");
+            // Keep the base live until the test thread has tried its key.
+            let _ = done_rx.recv();
+            drop(base);
+        });
+        let key = key_rx.recv().expect("key");
+        let rt = DaemonRt::default();
+        let res = SigGuard::new(std::ptr::without_provenance_mut(key), &rt, &[]);
+        assert_eq!(res.err(), Some(libc::EINVAL));
+        assert!(rt.stop.waker.get().is_none(), "nothing may be created for a refused key");
+        done_tx.send(()).expect("release the owner");
+        owner.join().expect("owner thread");
+    }
+
+    // The key of a dropped EventBase of this thread is refused.
+    #[test]
+    fn key_of_a_dropped_base_is_refused() {
+        let base = EventBase::new().expect("event base");
+        let key = base.base;
+        drop(base);
+        let rt = DaemonRt::default();
+        assert_eq!(SigGuard::new(key, &rt, &[]).err(), Some(libc::EINVAL));
+        assert!(rt.stop.waker.get().is_none());
+    }
+
+    // The key of a live EventBase of this thread is accepted, and the guard and base drop cleanly.
+    #[test]
+    fn own_key_is_accepted() {
+        let rt = DaemonRt::default();
+        let base = EventBase::new().expect("event base");
+        let sig = SigGuard::new(base.base, &rt, &[]).expect("own key");
+        assert!(sig.watch.is_some());
+        assert!(rt.stop.waker.get().is_some());
+        drop(sig);
+        drop(base);
     }
 }

@@ -102,44 +102,58 @@ impl Drop for SessionGuard<'_> {
     }
 }
 
-/// Owns the daemon's event base (the Rust loop, evcompat); freed when dropped. Only the main thread uses it (RW-31e: no pointer to it is published).
+/// Owns the daemon's event base (the Rust loop, evcompat); freed when dropped. Only the thread that made it uses it:
+/// `EventBase` is `!Send` (raw pointer) and its key is not published (RW-31e), so only the creating thread can dispatch
+/// or free it.
 pub(crate) struct EventBase {
     pub(crate) base: *mut event_base,
 }
 
+thread_local! {
+    /// RW-31f S4a (design r4 sec. 2.8, H5): the keys of the live `EventBase`s made on this thread. `SigGuard::new` accepts
+    /// only a key in this set, so its watch is created on the thread that dispatches and frees the base.
+    static THREAD_BASES: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+}
+
 impl EventBase {
-    /// Creates the base. `tr_evthread_init` (start() calls it) is a no-op now; the base needs no lock set-up.
+    /// Creates the base (`tr_evthread_init` is a no-op; the base needs no lock set-up) and records its key for this thread.
     pub(crate) fn new() -> Option<EventBase> {
-        // SAFETY: event_base_new takes no arguments.
-        let base = unsafe { event_base_new() };
+        let base = event_base_new();
         if base.is_null() {
             return None;
         }
+        THREAD_BASES.with(|bases| bases.borrow_mut().push(base as usize));
         Some(EventBase { base })
     }
+    /// Whether `base` is the key of a live `EventBase` made on the calling thread.
+    pub(crate) fn is_this_threads(base: *mut event_base) -> bool {
+        THREAD_BASES.with(|bases| bases.borrow().contains(&(base as usize)))
+    }
     fn dispatch(&self) -> c_int {
-        // SAFETY: self.base is the live base owned by this guard; evcompat's event_base_dispatch contract: this is the loop thread (main), the only thread that runs the daemon base, and every callback on the base (status event, SigGuard, watchdir) runs here.
+        // SAFETY: evcompat's event_base_dispatch loop-thread contract: `EventBase` is `!Send` and its key is not published, so this is the thread that made the base and the only one that runs it; every callback on the base (watch-dir timer, inotify watch, signal watch, status timer) is registered by start()/run() on this thread and may run here.
         unsafe { event_base_dispatch(self.base) }
     }
 }
 
 impl Drop for EventBase {
     fn drop(&mut self) {
-        // SAFETY: self.base is the live base owned by this guard and is freed only here.
-        unsafe { event_base_free(self.base) };
+        let key = self.base as usize;
+        // `try_with`: a base dropped during thread-local teardown has nothing left to remove.
+        let _ = THREAD_BASES.try_with(|bases| bases.borrow_mut().retain(|&k| k != key));
+        event_base_free(self.base);
     }
 }
 
-/// The once-a-second status event; deleted and freed when dropped.
+/// The in-crate tests' status event (evcompat `event_new`); deleted and freed when dropped. Production uses a
+/// repeating `EvTimerMaker` timer (RW-31f S4a).
+#[cfg(test)]
 struct TimerEvent(*mut event);
 
+#[cfg(test)]
 impl Drop for TimerEvent {
     fn drop(&mut self) {
-        // SAFETY: self.0 was created by event_new on a base that is still live (the guard is dropped before the EventBase) and is freed only here.
-        unsafe {
-            event_del(self.0);
-            event_free(self.0);
-        }
+        event_del(self.0);
+        event_free(self.0);
     }
 }
 
@@ -157,7 +171,7 @@ impl Drop for PidFile {
 #[derive(Default)]
 struct Live<'a> {
     watchdir: Option<Box<dyn Watchdir>>,
-    status: Option<TimerEvent>,
+    status: Option<Box<dyn libtransmission::timer::Timer>>,
     sig: Option<crate::daemon_posix::SigGuard>,
     base: Option<EventBase>,
     session: Option<SessionGuard<'a>>,
@@ -630,15 +644,20 @@ fn apply_option(map: &mut tr_variant__Map, c: i32, optsv: &[u8]) -> bool {
     true
 }
 
-/// Called by libevent once a second.
-// SAFETY: libevent calls this with the arg registered in start(): the DaemonRt in its stable Box, which outlives the event.
-unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
-    let rt = &*(arg as *const DaemonRt);
+/// The once-a-second status tick (main, on the daemon loop): the status update, then a pending stop.
+fn status_tick(rt: &DaemonRt) {
     rt.periodic_update();
-    // [deviation: daemon.259] a pending RPC stop takes effect here (main, same-thread Waker wake; the poll-fd callback loop-exits)
+    // [deviation: daemon.259] a pending RPC stop takes effect here (main, same-thread Waker wake; the signal watch loop-exits)
     if rt.stop.requested.load(Ordering::Acquire) {
         rt.stop.request();
     }
+}
+
+/// The in-crate tests' status event callback (evcompat `event_new`, as start() used before RW-31f S4a).
+// SAFETY: the loop calls this with the arg the test registered: a leaked ('static) DaemonRt, which outlives the event.
+#[cfg(test)]
+unsafe extern "C" fn periodic_update_cb(_fd: shim::sys::evutil_socket_t, _what: c_short, arg: *mut c_void) {
+    status_tick(&*(arg as *const DaemonRt));
 }
 
 fn on_rpc_callback(_session: *mut tr_session, r#type: tr_rpc_callback_type, _tor: *mut tr_torrent, arg: *mut c_void) -> tr_rpc_callback_status {
@@ -905,23 +924,22 @@ impl DaemonRt {
             session.load_torrents(&mut ctor);
             libtransmission::torrent_ctor::tr_ctorFree(ctor);
         }
-        let one_sec = libc::timeval { tv_sec: 1, tv_usec: 0 }; // 1 second
-        // SAFETY: base is the live event base created in start(); periodic_update_cb is a valid evcompat callback and self outlives the event (the guard is dropped before start returns); the callback may run on the base's loop thread, which is main (main registers and runs everything on the daemon base).
-        let status_ev = unsafe { event_new(base, -1, EV_PERSIST as i16, Some(periodic_update_cb), self as *const DaemonRt as *mut c_void) };
-        if status_ev.is_null() {
+        // RW-31f S4a: the status event is a repeating 1-s EvTimerMaker timer on the daemon base (upstream: event_new with
+        // EV_PERSIST + event_add of one second); its closure runs status_tick on main, inside dispatch below.
+        let Some(mut status) = libtransmission::timer_ev::EvTimerMaker::new(base).create() else {
             let error_code = libtransmission::shim::errno();
             // [deviation: daemon.208]
             tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't create event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]));
             return;
-        }
-        live.status = Some(TimerEvent(status_ev));
-        // SAFETY: status_ev was created by event_new on the live base and is still live; one_sec outlives the call.
-        if unsafe { event_add(status_ev, &one_sec as *const libc::timeval as *const _) } == -1 {
-            let error_code = libtransmission::shim::errno();
-            // [deviation: daemon.209]
-            tr_logAddError!(libtransmission::shim::fmt_runtime(__!(b"Couldn't add event: {error} ({error_code})"), &[("error", &libtransmission::shim::B(&tr_strerror(error_code))), ("error_code", &error_code)]));
-            return;
-        }
+        };
+        let rt: *const DaemonRt = self;
+        status.set_callback(Box::new(move || {
+            // SAFETY: rt is this DaemonRt in its stable Box (tr_main), which outlives the timer: `live.status` is dropped in start() before it returns. The closure runs only on main, the daemon loop thread, inside EventBase::dispatch (the timer's base is the daemon base); DaemonRt is used through shared references only (Cell/RefCell fields, main only).
+            status_tick(unsafe { &*rt });
+        }));
+        // [deviation: daemon.209] RW-31f S4a: the 1:1 event_add failure ("Couldn't add event") has no path: arming the timer cannot fail (S5 rewords or withdraws the row)
+        libtransmission::timer::Timer::start_repeating(&mut *status, libtransmission::shim::milliseconds(1000)); // 1 second
+        live.status = Some(status);
         if live.base.as_ref().map_or(-1, EventBase::dispatch) == -1 {
             let error_code = libtransmission::shim::errno();
             // [deviation: daemon.210]

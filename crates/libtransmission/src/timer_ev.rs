@@ -573,14 +573,20 @@ impl Bridge {
         self.core.heap_len()
     }
 }
-// the owner side of a watched socket: dropping it stops the callbacks (the socket itself stays the caller's to close)
-pub(crate) struct FdWatch {
+/// The owner side of a watched descriptor: a persistent read watch on `fd` whose callback runs on the base's loop
+/// thread (the socket itself stays the caller's to close).
+///
+/// Dropping the watch removes the source; when another thread runs its callback at that moment, the drop waits for it
+/// to return (never when called from the callback itself). The closure is dropped after the bridge lock is released,
+/// on the dropping thread.
+pub struct FdWatch {
     bridge: Arc<Bridge>,
     token: usize,
 }
 impl FdWatch {
-    // None when base is null, unknown or freed (Bridge::find), or fd cannot be registered
-    pub(crate) fn new(base: *mut event_base, fd: i32, cb: Box<dyn FnMut(i32) + Send>) -> Option<FdWatch> {
+    /// Watches `fd` for reads on `base`; `cb(fd)` runs on the loop thread at each turn the descriptor is readable.
+    /// None when base is null, unknown or freed (Bridge::find), or fd cannot be registered.
+    pub fn new(base: *mut event_base, fd: i32, cb: Box<dyn FnMut(i32) + Send>) -> Option<FdWatch> {
         let bridge = Bridge::find(base)?;
         let token = bridge.add_source(fd, cb).ok()?;
         Some(FdWatch { bridge, token })
