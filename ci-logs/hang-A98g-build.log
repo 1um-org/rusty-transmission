@@ -1,0 +1,5 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 45.81s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+  Executable unittests src/bin/subprocess-test.rs (target/linux/debug/build/libtransmission/19681d10d492ca23/out/subprocess_test-19681d10d492ca23)
+  Executable tests/log_queue.rs (target/linux/debug/build/libtransmission/95842ad0bddf0278/out/log_queue-95842ad0bddf0278)

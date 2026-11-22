@@ -10,7 +10,12 @@ Gated head: **c8a872f2** on branch A98-RW (= B99 5639d2ab + RW-19b wave 3). Runn
 | Full ASan `scripts/asan.sh test` | rc 0, 211 groups vs 210; every existing group same name/rc/class; new group tests::bug91_regress `LEAK-EXIT+LEAK(harness)` (accepted harness class); no new leak class in any other test | ci-logs/asan-A98g-full.log, .rc | asan-C97g-full.log | 4.03 / 6.25 |
 | Miri S9 `MIRI_ONLY=rw19b_s9_miri scripts/miri.sh rw10_webseed_golden` | 3/3 clean, rc 0 | ci-logs/miri-A98g-s9.log | - | 5.07 / 4.44 |
 | Miri RW-19b `MIRI_ONLY=rw19b_miri scripts/miri.sh rw18_regress` | 7/7 clean, rc 0 | ci-logs/miri-A98g-rw19b.log | A95 4/4 | 4.44 / 4.75 |
+| Hang loops rw10 + rw13a (runner 98-G2, worktree A98-S8) | 60 serial + 30 parallel: 90/90 rc 0, 0 hangs (24 tests per run, +6 vs A95g's 18) | ci-logs/hang-A98g.log | A95g 90/90 | 6.93 / 2.76 |
+| GPe `scripts/difftest-peer.sh` | rc 0, byte-identical to gpe-A95g.log | ci-logs/gpe-A98g.log | A95g | 2.70 / see A98g2-load.txt |
+| GRPC `scripts/rpc-diff.sh` (BUILD=1, full) | 2944 requests, 2701 identical, 243 differing, 29 classes; classes identical, same 138 differing ids as A95g; 4 rows (malformed.0027/0028/0029/0042) differ only in seconds_active (timing) | ci-logs/grpc-A98g.log, grpc-A98g-results.json | A95g 2701/243 | 13.18 / 16.12 |
+| GS (52 swarm scenarios) | 52/52 PASS, status/rounds identical to gs-A95g-summary.log | ci-logs/gs-A98g-summary.log, swarm-A98g-*.log | A95g | 13.01 / 2.46 |
 
 ## Findings
 - F1: line-check (ci-inner.sh step [e]) fails on rpc_http.rs libevent sections at base C97g too; rpc_http.rs and tools/line-check unchanged since C97g. Needs a home (RW-31d tag format: sections not starting at upstream line 1).
 - Runner slip: one no-op `for` shell loop in a scratch command (no effect on the tree).
+- Runner 98-G2 slip: one no-op `for` loop in a scratch cp command (no effect). Load lines: ci-logs/A98g2-load.txt.
