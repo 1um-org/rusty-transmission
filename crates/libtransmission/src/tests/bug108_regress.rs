@@ -47,7 +47,9 @@ fn one_round(poll: bool) {
     setter.join().expect("setter thread");
 }
 
-// T1: fails on the base under Miri SB and TB when the waiter runs inside the setter's tail; passes after the fix.
+// T1. Base failure reason: `set_value(&mut self)` keeps a protected `&mut Promise` until it returns; when the waiter leaves
+// `wait`/`get` after the setter's unlock and its block ends, the retag in `Promise::drop` (SB) or the deallocation of the
+// slot (SB and TB) hits that protector: Miri reports UB. Passes after the fix (no protector on the setter's `&Promise`).
 #[test]
 fn bug108_stack_promise_freed_after_get() {
     for _ in 0..ROUNDS {
@@ -55,7 +57,8 @@ fn bug108_stack_promise_freed_after_get() {
     }
 }
 
-// T2: as T1 with a polling waiter (runnable throughout the setter's tail).
+// T2. Same base failure reason as T1 (protected `&mut Promise` freed by the waiter's frame end); the polling waiter is
+// runnable at every point of the setter's tail, so it widens the window. Passes after the fix.
 #[test]
 fn bug108_stack_promise_freed_after_poll() {
     for _ in 0..ROUNDS {

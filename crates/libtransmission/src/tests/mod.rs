@@ -477,3 +477,4 @@ pub mod uns07r_regress;
 pub mod uns17a_regress;
 pub mod uns18_regress;
 pub mod hk46_regress;
+pub mod bug108_regress;
