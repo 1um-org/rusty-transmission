@@ -1,0 +1,45 @@
+# HK-41a k=4 re-run of mutation K10a (git apply of the diff in ci-logs/C100-S2m-mut-K10a.log), applied alone on 3602a1ae; diff:
+diff --git a/crates/libtransmission/src/ev_loop.rs b/crates/libtransmission/src/ev_loop.rs
+index a47db158..f7cc4aaf 100644
+--- a/crates/libtransmission/src/ev_loop.rs
++++ b/crates/libtransmission/src/ev_loop.rs
+@@ -618,6 +618,10 @@ impl LoopCore {
+                 // invariant W: the queue and the heap top were read, and `polling` / `sleep_until` are written, in this
+                 // one section right before the poll
+                 let sleeps = timeout != Some(Duration::ZERO);
++                // MUT K10a: polling / sleep_until written in a second critical section, after the one that read the heap top
++                drop(st);
++                std::thread::yield_now();
++                let mut st = lk(&self.state);
+                 st.sched.polling = sleeps;
+                 st.sched.sleep_until = if sleeps { next } else { None };
+                 timeout
+# command: scripts/dev.sh env TR_TEST_DEADLINE_SCALE=4 cargo test -p libtransmission --lib tests::rw31f_golden::thread_cases::t11
+# load start: 12:48  up 81 days, 23:33, 3 users, load averages: 20.60 24.56 26.36
+
+running 1 test
+test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop stdout ----
+T11: worst lateness 317.925µs, 0 rounds over 50 ms x k (k=4)
+
+thread 'rw31f-T11' (283) panicked at crates/libtransmission/src/tests/rw31f_thread_cases.rs:413:9:
+round 1: the 1ms timer did not fire within 1 s x k
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 4.38s
+
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.86s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+rw31f k=4 (env 4, overshoot 4 ms)
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+# load end: 12:48  up 81 days, 23:34, 3 users, load averages: 21.40 24.32 26.20
+# wall 31 s

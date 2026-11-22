@@ -1,0 +1,37 @@
+load start: 12:38  up 81 days, 23:23, 3 users, load averages: 19.38 21.80 27.15
+   Compiling cfg-if v1.0.5
+   Compiling bitflags v2.13.2
+   Compiling log v0.4.35
+    Checking libc v0.2.191
+   Compiling libloading v0.8.9
+    Checking adler2 v2.0.1
+    Checking foreign-types-shared v0.1.1
+    Checking simd-adler32 v0.3.10
+    Checking foreign-types v0.3.2
+    Checking crc32fast v1.5.5
+   Compiling clang-sys v1.9.1
+    Checking miniz_oxide v0.9.1
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Checking libz-sys v1.1.33
+    Checking curl-sys v0.4.91+curl-8.22.0
+    Checking socket2 v0.6.5
+    Checking openssl-sys v0.9.118
+    Checking mio v1.2.5
+    Checking curl v0.4.51
+    Checking flate2 v1.1.11
+    Checking openssl v0.10.82
+    Checking base64 v0.22.1
+   Compiling bindgen v0.72.1
+   Compiling tr-libutp-sys v0.1.0 (/w/crates/tr-libutp-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-wildmat-sys v0.1.0 (/w/crates/tr-wildmat-sys)
+   Compiling tr-libdeflate-sys v0.1.0 (/w/crates/tr-libdeflate-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-libpsl-sys v0.1.0 (/w/crates/tr-libpsl-sys)
+   Compiling tr-libnatpmp-sys v0.1.0 (/w/crates/tr-libnatpmp-sys)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 30.39s
+rc=0
+load end: 12:38  up 81 days, 23:24, 3 users, load averages: 23.55 22.54 27.23

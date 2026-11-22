@@ -57,8 +57,10 @@ inside the container VM 14.50 at start, 10.30 at end; disk 26 GiB free at start 
 | tr_dht ... rw31f_s4d_get_nodes_from_name_failure_adds_nothing_and_warns | 43/300 | tr_dht.rs:1513:9 queue lacks the expected message, queue `[]` |
 | rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift | 3/300 | rw31f_thread_cases.rs:323:9 20th fire after 1.16-1.20 s |
 | rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early | 3/300 | rw31f_loop_cases.rs:617:45 "the socket was not served" |
-| rw31f_migrated::regress::test_loopexit_multiple | 2/300 | rw31f_migrated.rs:82:9 356 ms vs 300 +- 50; 322 ms vs 200 +- 50 |
+| rw31f_migrated::regress::test_loopexit_multiple | 2/300 | rw31f_migrated.rs:82:9 322 ms vs 200 +- 50 (fail-w4-i41.log:109); 264 ms vs 200 +- 50 (fail-w1-i50.log:109) |
 | rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop | 2/300 | rw31f_thread_cases.rs:349:13 round 5 ran after 138 ms; round 143 after 53 ms |
-| rw31f_migrated::regress::test_loopexit | 1/300 | rw31f_migrated.rs:82:9 264 ms vs 200 +- 50 |
+| rw31f_migrated::regress::test_loopexit | 1/300 | rw31f_migrated.rs:82:9 356 ms vs 300 +- 50 (fail-w4-i41.log:114) |
+(2026-11-22, HK-41: the two test_loopexit rows corrected; the first version gave 356 ms to test_loopexit_multiple and
+264 ms to test_loopexit. Counts unchanged. See HK-41-note.md.)
 All other tests: 0 failures. The HK-38 test (ev_loop_ev_timer_and_event_timer_share_one_heap) did not fail. Logs:
 ci-logs/C104-R2-group/ (runs.log, summary.txt, fail-*.log), ci-logs/C104-R2-group.load.

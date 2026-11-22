@@ -1,0 +1,113 @@
+load start: 12:33  up 81 days, 23:18, 3 users, load averages: 20.19 22.76 29.60
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 17.36s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 100 tests
+test session_thread::rw31f_s4c_registry_tests::SessionTest_rw31fS4cR1CurlLikeThreadQueuesWhileTheSessionThreadHoldsTheSession ... ok
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_registry_hits_and_misses_without_a_session ... ok
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_rv9_panicked_session_thread_is_removed_from_the_registry ... ok
+test session_thread::rw31f_s4c_registry_tests::rw31f_s4c_t10_post_after_exit_is_dropped_on_the_dropping_thread ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_announcer_dns_failure_logs_the_raw_name_and_the_gai_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_announcer_dns_lookup_numeric_hosts ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_gai_strerror_is_the_platform_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_name_and_service_end_at_the_first_nul_as_c_str ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_non_utf8_name_byte_is_passed_through_and_fails_with_the_gai_text ... ok
+test sys_net::rw31f_s4d_tests::rw31f_s4d_numeric_hosts_resolve_with_the_callers_hints ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_start_from_another_thread_wakes ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_panics - should panic ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_for_base_on_dead_native_key_with_live_bridge_panics - should panic ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_rearm_while_active_runs_and_stays_armed ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_io_watch_with_nothing_armed_keeps_loop_0_alive ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_removal_of_last_io_watch_ends_loop_0 ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_watch_epoll_sequences_match_bridge ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_callback_frees_its_own_base_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_concurrent_run_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_cross_thread_free_of_last_fd_event_ends_loop_0 ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_drops_pending_outside_the_lock ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_event_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_waits_for_running_once_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_base_free_wakes_a_polling_loop ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_del_of_collected_sibling_skips_it ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_del_removes_queued_activation ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_free_races_fan_out_turn ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_free_races_queued_activation ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_event_pending_leaves_tv_untouched ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_keys_never_reused ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_level_rearm_skips_entry_with_new_token ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_once_null_from_callback_runs_in_same_pass ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_poll_restored_after_panicking_callback ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_ready_fd_without_callback_is_rearmed ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_reentrant_run_returns_minus_one ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_registry_removal_on_event_base_free ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_snapshot_is_a_boundary_not_a_count ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_timeouts_once_and_loopexit_tv ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_unsupported_arguments ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalesces_cross_thread_activations ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_waker_coalescing_rule ... ok
+test tests::rw31f_golden::loop_cases::f1a_read_watch_and_write_event_on_one_fd_both_fire ... rw31f k=2 (env 1, overshoot 4 ms)
+ok
+test tests::rw31f_golden::loop_cases::f1b_two_read_events_on_one_fd_run_newest_first ... ok
+test tests::rw31f_golden::loop_cases::f1c_del_of_one_event_keeps_the_other_on_the_fd ... ok
+test tests::rw31f_golden::loop_cases::f1d_dropping_one_watcher_keeps_the_other_on_the_fd ... ok
+test tests::rw31f_golden::loop_cases::f1e_r_persistent_read_event_runs_in_every_pass_while_data_is_left ... ok
+test tests::rw31f_golden::loop_cases::f1e_w_persistent_write_event_runs_in_every_pass_while_writable ... ok
+test tests::rw31f_golden::loop_cases::f1f_event_added_during_a_pass_runs_in_the_next_pass ... ok
+test tests::rw31f_golden::loop_cases::f1g_one_shot_sibling_re_added_mid_dispatch_runs_once_and_is_not_pending ... ok
+test tests::rw31f_golden::loop_cases::f1h_ready_fd_with_all_events_re_added_in_the_pass_is_served_in_the_next_pass ... ok
+test tests::rw31f_golden::loop_cases::l10_event_del_from_another_thread_waits_for_the_running_callback ... ok
+test tests::rw31f_golden::loop_cases::l11_loopexit_before_the_loop_is_honoured ... ok
+test tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early ... ok
+test tests::rw31f_golden::loop_cases::l13_activation_made_before_the_pass_runs_before_a_ready_fd ... ok
+test tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer ... ok
+test tests::rw31f_golden::loop_cases::l2_once_nonblock_runs_all_active_and_newly_activated_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l3_active_callbacks_run_in_activation_order ... ok
+test tests::rw31f_golden::loop_cases::l4_ready_fd_runs_before_expired_timer_in_one_pass ... ok
+test tests::rw31f_golden::loop_cases::l5_loopexit_in_callback_completes_the_pass_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l5b_loopexit_in_timer_callback_completes_the_batch_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l6_loopexit_from_another_thread_ends_a_blocked_loop ... ok
+test tests::rw31f_golden::loop_cases::l7_event_base_once_with_null_tv_runs_once_in_the_first_pass ... ok
+test tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer ... ok
+test tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once ... ok
+test tests::rw31f_golden::thread_cases::t11_cross_thread_arms_each_wake_the_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t1_queue_from_four_threads_keeps_per_thread_order_on_the_loop_thread ... ok
+test tests::rw31f_golden::thread_cases::t2_closure_queued_from_the_loop_runs_before_a_zero_timer ... ok
+test tests::rw31f_golden::thread_cases::t3_drop_runs_closures_queued_just_before_it ... ok
+test tests::rw31f_golden::thread_cases::t4_drop_returns_after_a_timer_armed_by_the_last_closure ... ok
+test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... ok
+test tests::rw31f_golden::thread_cases::t6_timer_started_from_another_thread_wakes_a_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t7_watch_added_from_another_thread_serves_a_readable_fd ... ok
+test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... ok
+test tests::rw31f_golden::thread_cases::t9_queue_from_another_thread_wakes_the_idle_loop ... ok
+test tests::rw31f_migrated::link::evbuffer_round_trip ... ok
+test tests::rw31f_migrated::link::evhttp_new_succeeds ... ok
+test tests::rw31f_migrated::regress::test_bad_reentrant ... ok
+test tests::rw31f_migrated::regress::test_event_base_new ... ok
+test tests::rw31f_migrated::regress::test_event_once ... ok
+test tests::rw31f_migrated::regress::test_event_once_never ... ok
+test tests::rw31f_migrated::regress::test_loopexit ... ok
+test tests::rw31f_migrated::regress::test_loopexit_multiple ... ok
+test tests::rw31f_migrated::regress::test_manipulate_active_events ... ok
+test tests::rw31f_migrated::regress::test_multiple ... ok
+test tests::rw31f_migrated::regress::test_multiple_events_for_same_fd ... ok
+test tests::rw31f_migrated::regress::test_nonpersist_readd ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout ... ok
+test tests::rw31f_migrated::regress::test_persistent_timeout_jump ... ok
+test tests::rw31f_migrated::regress::test_simpleread_multiple ... ok
+test tests::rw31f_migrated::regress::test_simpletimeout ... ok
+test tests::rw31f_migrated::regress::test_want_only_once ... ok
+test tr_dht::rw31f_s4d_dht_tests::rw31f_s4d_get_nodes_from_name_failure_adds_nothing_and_warns ... ok
+test tr_dht::rw31f_s4d_dht_tests::rw31f_s4d_get_nodes_from_name_numeric_host ... ok
+test tr_lpd::rw31f_s4b_lpd_tests::rw31f_s4b_lpd_watch_reads_a_bt_search_datagram ... ok
+test tr_udp::rw31f_s4b_tests::rw31f_s4b_session_udp_watch_drains_the_socket ... ok
+test tr_udp::rw31f_s4b_tests::rw31f_s4b_udp_packet_kind_matches_upstreams_if_chain ... ok
+
+test result: ok. 100 passed; 0 failed; 0 ignored; 0 measured; 2053 filtered out; finished in 39.38s
+
+[2026-11-22T15:33:25.006+0000] timer_ev.rs:208: EvTimer: the timer has no event base; not started
+rc=0
+load end: 12:33  up 81 days, 23:19, 3 users, load averages: 23.06 23.06 29.24

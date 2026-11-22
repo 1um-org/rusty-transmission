@@ -1,0 +1,42 @@
+# HK-41a k=4 re-run of mutation N-T5 (git apply of the diff in ci-logs/C100-S2m-mut-N-T5.log), applied alone on 3602a1ae; diff:
+diff --git a/crates/libtransmission/src/session_thread.rs b/crates/libtransmission/src/session_thread.rs
+index 6b1d5773..e2d09eb8 100644
+--- a/crates/libtransmission/src/session_thread.rs
++++ b/crates/libtransmission/src/session_thread.rs
+@@ -451,7 +451,7 @@ impl Drop for tr_session_thread_impl {
+         // Upstream keeps the lock to the end of the destructor, so the session thread's final toggle_looping blocks on it while thread_.join() waits (BUG-84); release it before the second loopexit and the join.
+         drop(lock);
+ //|         event_base_loopexit(event_base(), nullptr);
+-        self.evbase_.loopexit();
++        // MUT N-T5: second loopexit removed
+ //|         thread_.join();
+         // RW-31f S4c review fix (104-RV9): the join result is kept, not unwrapped here, so that a panicked session thread
+         // still has its registry entry removed (below) before its panic is propagated
+# command: scripts/dev.sh env TR_TEST_DEADLINE_SCALE=4 cargo test -p libtransmission --lib tests::rw31f_golden::thread_cases::t5
+# load start: 12:49  up 81 days, 23:34, 3 users, load averages: 20.67 24.07 26.09
+
+running 1 test
+test tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline ... FAILED
+
+failures:
+
+---- tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline stdout ----
+
+thread 'tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline' (282) panicked at crates/libtransmission/src/tests/rw31f_loop_cases.rs:69:13:
+RW-31f watchdog: T5 did not end within 37s (its thread is left behind)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::rw31f_golden::thread_cases::t5_drop_with_a_registered_watch_returns_after_the_deadline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2152 filtered out; finished in 37.27s
+
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 30.54s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+rw31f k=4 (env 4, overshoot 4 ms)
+error: test failed, to rerun pass `-p libtransmission --lib`
+rc=101
+# load end: 12:50  up 81 days, 23:35, 3 users, load averages: 19.00 22.75 25.42
+# wall 70 s
