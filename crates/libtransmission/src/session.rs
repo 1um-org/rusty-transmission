@@ -6748,7 +6748,14 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
 }
 // [gap: Rust-only] BUG-102: sets tr_sessionClose's promise when dropped, whether its closure ran on the session thread
 // or was dropped unrun (an unwinding batch, or a registry miss on the queueing thread).
-struct ClosePromiseGuard(SessionPtr<shim::Promise<()>>);
+pub(crate) struct ClosePromiseGuard(SessionPtr<shim::Promise<()>>);
+// BUG-109 test scaffolding: tests::bug109_regress G0/G1 build a guard on a local promise (absent from a non-test build)
+#[cfg(test)]
+impl ClosePromiseGuard {
+    pub(crate) fn new_for_test(p: *mut shim::Promise<()>) -> Self {
+        Self(SessionPtr::new(p))
+    }
+}
 impl Drop for ClosePromiseGuard {
     fn drop(&mut self) {
         // SAFETY: the promise is tr_sessionClose's local `closed_promise`, which that frame keeps until after the member

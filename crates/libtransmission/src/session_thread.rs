@@ -626,6 +626,18 @@ impl tr_session_thread_impl {
 //|     }
     }
 }
+
+// [gap: Rust-only] BUG-109 test builds only: off by default (today's re-raise, no hook). Set only by a child-process
+// test, as its first statement, before it creates a session thread (process-global: set in the test process it would
+// make any other test's session-thread panic abort the whole binary). Absent from a non-test build.
+#[cfg(test)]
+pub(crate) static SESSION_THREAD_PANIC_ABORTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+// [gap: Rust-only] BUG-109 (test scaffolding, commit 1): whether a session-thread panic ends the process; the test flag
+#[cfg(test)]
+pub(crate) fn session_thread_panic_aborts() -> bool {
+    SESSION_THREAD_PANIC_ABORTS.load(std::sync::atomic::Ordering::SeqCst)
+}
 //|
 //|     static void on_work_available_static(evutil_socket_t /*fd*/, short /*flags*/, void* vself)
 //|     {
