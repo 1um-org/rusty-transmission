@@ -206,18 +206,11 @@ fn check_curl_gh6312() -> bool {
     (0x074700 /* 7.71.0 */..=0x074a00 /* 7.74.0 */).contains(&get_curl_version())
 }
 
-/// The mediator the caller keeps valid for the lifespan of its `tr_web` (the upstream contract of `tr_web::create`).
-#[derive(Clone, Copy)]
-struct MediatorRef(*mut (dyn tr_web__Mediator + 'static));
-// SAFETY: the pointer only carries the address; the contract of `create` is that the mediator outlives the web object and
-// that its methods are threadsafe (they are called from the curl thread), so sharing the address across threads is sound.
-unsafe impl Send for MediatorRef {}
-// SAFETY: as above; only `&self` methods are reached through it.
-unsafe impl Sync for MediatorRef {}
+/// The mediator the web object owns (upstream: a reference the caller keeps valid, web.h:176).
+struct MediatorRef(Box<dyn tr_web__Mediator + Send + Sync>);
 impl MediatorRef {
     fn get(&self) -> &dyn tr_web__Mediator {
-        // SAFETY: the caller of `tr_web::create` keeps the mediator alive until the web object is dropped, which joins the curl thread.
-        unsafe { &*self.0 }
+        &*self.0
     }
 }
 
@@ -698,9 +691,10 @@ impl tr_web {
         get_curl_version()
     }
 
-    /// Note that tr_web does no management of the `mediator` reference. The caller must ensure `mediator` is valid and
-    /// threadsafe for tr_web's lifespan.
-    pub fn create(mediator: &mut dyn tr_web__Mediator) -> Box<tr_web> {
+    // [deviation: web.613] upstream's `create(Mediator&)` (web.h:176) takes a reference the caller keeps valid; here the web object owns the mediator (RW-19c S4, A106)
+    /// The web object owns its mediator; the mediator must be `Send + Sync` because the curl thread calls `now`, `clamp`
+    /// and `run`.
+    pub fn create(mediator: Box<dyn tr_web__Mediator + Send + Sync>) -> Box<tr_web> {
         let curl_version_num = get_curl_version();
         if curl_version_num == 0x080901 {
             tr_logAddWarn!(__!(b"Consider upgrading your curl installation.").to_vec());
@@ -729,8 +723,7 @@ impl tr_web {
             cookie_file: mediator.cookieFile().unwrap_or_default(),
             user_agent: mediator.userAgent().map(<[u8]>::to_vec).unwrap_or_default(),
         };
-        // SAFETY: only the borrow lifetime of the mediator is erased; the caller keeps it valid until the returned web object is dropped (upstream contract).
-        let mediator = MediatorRef(unsafe { std::mem::transmute::<&mut dyn tr_web__Mediator, *mut (dyn tr_web__Mediator + 'static)>(mediator) });
+        let mediator = MediatorRef(mediator);
         let shared = Arc::new(Shared { mediator, config, deadline: AtomicI64::new(0), state: Mutex::new(State { queued: VecDeque::new(), running: 0 }), queued_tasks_cv: Condvar::new() });
         let thread_shared = shared.clone();
         let curl_thread = std::thread::spawn(move || Worker::new(thread_shared).run());

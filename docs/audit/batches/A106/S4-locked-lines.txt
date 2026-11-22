@@ -1,0 +1,22 @@
+# S4 (RW-19c, A106-S45) setup lines in existing test files, locked until the rebase (D-19062). Patch: S4-locked-lines.patch.
+# Reason for every line: tr_web::create takes the owned mediator (Box<dyn Mediator + Send + Sync>); setup only, no assertion line changes.
+# Format: file new-line-start,count (post-patch lines). web_test.rs: 128/155/184 `let mediator`, 135/162/187 create(Box::new(mediator)),
+# 204 derive(Clone, Copy) on tr_web__Mediator__Default, 222-223 rw09_create boxes a clone, 229 derive(Clone, Default) on Med,
+# 234-237 counters and thread lists behind Arc. bug40 13-14/56-57/95-96, bug54 27-28, uns06b 140-141, bug99_web_fetch 41/45 (file new since design).
+bug40_regress.rs +13,2
+bug40_regress.rs +56,2
+bug40_regress.rs +95,2
+bug54_regress.rs +27,2
+bug99_web_fetch_regress.rs +41
+bug99_web_fetch_regress.rs +45
+uns06b_regress.rs +140,2
+web_test.rs +128
+web_test.rs +135
+web_test.rs +155
+web_test.rs +162
+web_test.rs +184
+web_test.rs +187
+web_test.rs +204
+web_test.rs +222,2
+web_test.rs +229
+web_test.rs +234,4

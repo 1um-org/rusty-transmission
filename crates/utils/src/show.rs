@@ -636,9 +636,10 @@ fn doScrape(metainfo: &tr_torrent_metainfo) {
     struct Mediator;
 //|
 //|     auto mediator = Mediator{};
-    let mut mediator = Mediator;
+    let mediator = Mediator;
 //|     auto web = tr_web::create(mediator);
-    let mut web = tr_web::create(&mut mediator);
+    // [deviation: show.190]
+    let mut web = tr_web::create(Box::new(mediator));
 //|
 //|     for (auto const& tracker : metainfo.announce_list())
 //|     {

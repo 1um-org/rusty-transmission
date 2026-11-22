@@ -660,6 +660,48 @@ impl tr_web__Mediator for tr_session__WebMediator {
         tr_session__WebMediator::run(self, func, response)
     }
 }
+// [deviation: session.620] RW-19c S4 (A106): the value `tr_web` owns and shares with its curl thread (upstream passes the field
+// web_mediator_ by reference, session.h:1459-1460); built only in the session constructor, with the same session pointer as the field.
+struct tr_session__WebMediatorSend(tr_session__WebMediator);
+// SAFETY: the wrapper holds only the session address. It is built only in the session constructor and moved into the session's
+// tr_web, which drops it on the thread that drops web_ after joining the curl thread (Drop for tr_web; web_ is declared before
+// torrents_, session_mutex_ and session_thread_, so the join precedes their drop and the removal of the registry entry). The curl
+// thread calls only now (no session access), clamp (takes the session lock through the registry, then reads only the torrents_
+// table by field place; the table's writers hold the same lock) and run (posts through SessionLoops by address, no session memory).
+// cookieFile and userAgent run in tr_web::create on the constructing thread; proxyUrl and bind_address_* run in tr_web::fetch on the
+// fetching thread (the session thread, by tr_sessionFetch's contract; web.611). This holds only while no whole-session `&mut
+// tr_session` exists on another thread without the session lock while the curl thread runs: that condition is NOT established
+// today (session `&mut tr_session` API functions, and tests, run without the lock); the overlap is older than S4 (the MediatorRef this
+// replaces carried the same condition) and is OPEN as RW-19d.
+unsafe impl Send for tr_session__WebMediatorSend {}
+// SAFETY: as for Send above: the curl thread reaches only now, clamp and run through `&self`.
+unsafe impl Sync for tr_session__WebMediatorSend {}
+impl tr_web__Mediator for tr_session__WebMediatorSend {
+    fn cookieFile(&self) -> Option<Vec<u8>> {
+        self.0.cookieFile()
+    }
+    fn bind_address_V4(&self) -> Option<Vec<u8>> {
+        self.0.bind_address_V4()
+    }
+    fn bind_address_V6(&self) -> Option<Vec<u8>> {
+        self.0.bind_address_V6()
+    }
+    fn userAgent(&self) -> Option<&[u8]> {
+        self.0.userAgent()
+    }
+    fn clamp(&self, bandwidth_tag: i32, byte_count: usize) -> usize {
+        self.0.clamp(bandwidth_tag, byte_count)
+    }
+    fn proxyUrl(&self) -> Option<Vec<u8>> {
+        self.0.proxyUrl()
+    }
+    fn now(&self) -> i64 {
+        self.0.now()
+    }
+    fn run(&self, func: tr_web__FetchDoneFunc, response: tr_web__FetchResponse) {
+        self.0.run(func, response)
+    }
+}
 //|
 //|     class LpdMediator final : public tr_lpd::Mediator
 //|     {
@@ -8151,7 +8193,8 @@ pub fn new_with_rpc_func(config_dir: &[u8], settings_dict: &tr_variant, rpc_func
         (*this).port_forwarding_ = <dyn tr_port_forwarding>::create(Box::new(tr_session__PortForwardingMediator::new(this)));
         (*this).ip_cache_ = Some(tr_ip_cache::create(Box::new(tr_session__IPCacheMediator::new(this))));
         (*this).web_mediator_ = tr_session__WebMediator::new(this);
-        (*this).web_ = Some(tr_web::create(&mut (*this).web_mediator_));
+        // [deviation: session.620] RW-19c S4: tr_web owns a second mediator value with the same session pointer; the field above is kept (A91's tests read it)
+        (*this).web_ = Some(tr_web::create(Box::new(tr_session__WebMediatorSend(tr_session__WebMediator::new(this)))));
         (*this).cache = Some(Box::new(Cache::new(crate::values::Memory::new__2(2, crate::values::MemoryUnits::MBytes))));
         // [deviation: session.581] RW-19 S2: the announcer UDP mediator is created here and owned by tr_announcer_udp (no session field);
         // RW-19 S7: the Box impl of tr_announcer_udp__IntoMediator is the only one
