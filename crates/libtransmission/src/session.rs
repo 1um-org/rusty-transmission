@@ -6680,18 +6680,15 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     unsafe { tr_utp_close(this) };
     // SAFETY: `this` is the live session passed by the caller (`# Safety` contract of closeImplPart2); no other reference to it is live across this access (as upstream)
     unsafe { (*this).udp_core_ = None };
-    // [deviation: session.621] BUG-102 (review R-3): the guard is made before web_'s drop, so a panic in that drop or in
-    // the ip cache's drop sets the promise during the unwind (tr_sessionClose goes on and re-raises the panic at
-    // session_thread_'s join) instead of leaving the closer waiting forever
-    let guard = ClosePromiseGuard(SessionPtr::new(closed_promise));
     // [deviation: session.621] BUG-102: web_ is dropped here, on the session thread, before the ip cache and before any
     // member drop on the tr_sessionClose caller (~tr_session drops it there, session.cc:1533). Its drop joins the curl
     // thread, whose last turn queues the remaining done functions behind this call; the promise below is queued after
     // them, so they all run before tr_sessionClose drops a member. A later fetch sees no web_ (fetch's `if (web_)`).
     // SAFETY: `this` is the live session (`# Safety` contract of closeImplPart2); this is the session thread, so no late
     // done function runs while the field is written. The curl thread holds no reference into web_ or its Box: it holds
-    // its Arc of the web's shared state and the mediator's raw pointer to web_mediator_, and in clamp reads torrents_
-    // by place; both are session fields that tr_sessionClose drops later. The join cannot deadlock: the session thread
+    // its Arc of the web's shared state and its own boxed mediator (tr_session__WebMediatorSend: the session address,
+    // session.620); in clamp it reads torrents_ by place, a session field
+    // that tr_sessionClose drops later. The join cannot deadlock: the session thread
     // holds no lock across it (closeImplPart2 runs as the save timer's callback, which takes no lock; BUG-103/RW-19d
     // must not lock closeImplPart1/2); the curl thread only posts to the session thread (non-blocking: complete,
     // web.rs:561) and takes the session lock in two places, clamp (web.rs:338 -> session.rs:4040) and webseed
@@ -6703,6 +6700,14 @@ pub unsafe fn closeImplPart2(this: *mut tr_session, closed_promise: *mut shim::P
     drop(unsafe { (*this).ip_cache_.take() });
 
     // tada we are done!
+    // [deviation: session.621] BUG-102 (replaces review R-3): the guard is made here, just before the final post, not
+    // before web_'s drop. A panic in the tail above (web_'s drop, the ip cache's drop) therefore unwinds before any guard
+    // exists and the promise stays unset: tr_sessionClose keeps waiting (closed_future.wait(), no deadline, so unbounded:
+    // the closeImplPart1 deadline bounds only the part-1 drain) and never frees the session under a curl thread that
+    // is detached on that unwind. This is not reachable today: Drop for tr_web discards the join result of a panicked
+    // curl thread (web.rs:806-809) and tr_ip_cache's drop only reads its state and logs, so neither drop panics; the
+    // wait would be a hang, chosen over a use after free
+    let guard = ClosePromiseGuard(SessionPtr::new(closed_promise));
     // [deviation: session.621] the promise is set by a closure queued behind the done functions that web_'s drop
     // queued, so that they have all run when tr_sessionClose starts to drop the members (BUG-102); the guard also sets
     // it if that closure is dropped unrun (a panic on the session thread), as a finished closeImplPart2 did before.

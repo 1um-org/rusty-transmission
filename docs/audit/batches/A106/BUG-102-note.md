@@ -96,8 +96,12 @@ closure runs) does not close it: a late callback in the guard's batch queues its
   close, a second concurrent close is excluded by its `# Safety` (it would now wait forever on its refused post
   instead of using freed memory; review SHOULD 5). No other run-and-wait API.
 Evidence: docs/audit/batches/A106/C102e-*.log (C102c code built and run at ffd2557f: base-fail T6/T7 plain, T6 ASan heap-use-after-free, T8 fails with noB, M1/M2 killed by T6, head green, 20-run repeat 0 of 20 failed, ASan rc 0; production unsafe -2 vs 2193e455).
-Also unchanged: a late closure that never returns hangs tr_sessionClose (before any member drop); a panic in the tail
-or in a late closure sets the promise through the guard (built before the web_ drop, review R-3).
+Also unchanged: a late closure that never returns hangs tr_sessionClose (before any member drop); a panic in a late
+closure sets the promise through the guard. OWNER ruling (replaces review R-3): the guard is built just before
+`post_final`, so a panic in closeImplPart2's tail before it (web_'s drop, the ip cache's drop) leaves tr_sessionClose
+waiting at `closed_future.wait()` (no deadline: unbounded) instead of freeing the session under a detached curl thread;
+not reachable today (Drop for tr_web discards the curl thread's panic, web.rs:806-809; tr_ip_cache's drop only reads
+state and logs).
 
 ### Normal exit (review S1)
 
