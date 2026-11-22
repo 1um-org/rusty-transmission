@@ -5160,8 +5160,8 @@ impl tr_session {
 //|         ip_cache_->update_addr(TR_AF_INET);
 //|     }
         if force || new_settings.bind_address_ipv4 != old_settings.bind_address_ipv4 {
-            // SAFETY: `this` is the live session (raw receiver); the cache is a shared handle with no &mut held across the fetch, so the fetch may re-enter.
             // [deviation: session.617] BUG-99: an API call racing tr_sessionClose finds the cache already dropped (Part2); no panic, nothing to update
+            // SAFETY: `this` is the live session (raw receiver); `ip_cache_` is read and cloned (a shared handle) with no &mut held across the fetch, so the fetch may re-enter; the cache may be None after closeImplPart2, which the `if let Some` handles.
             if let Some(ip_cache) = unsafe { &(*this).ip_cache_ }.clone() {
                 rw18_trace!(rw18_tag, "ip_cache4");
                 ip_cache.update_addr(TR_AF_INET);
@@ -5172,8 +5172,8 @@ impl tr_session {
 //|         ip_cache_->update_addr(TR_AF_INET6);
 //|     }
         if force || new_settings.bind_address_ipv6 != old_settings.bind_address_ipv6 {
-            // SAFETY: `this` is the live session (raw receiver); the cache is a shared handle with no &mut held across the fetch, so the fetch may re-enter.
             // [deviation: session.617] BUG-99: an API call racing tr_sessionClose finds the cache already dropped (Part2); no panic, nothing to update
+            // SAFETY: `this` is the live session (raw receiver); `ip_cache_` is read and cloned (a shared handle) with no &mut held across the fetch, so the fetch may re-enter; the cache may be None after closeImplPart2, which the `if let Some` handles.
             if let Some(ip_cache) = unsafe { &(*this).ip_cache_ }.clone() {
                 rw18_trace!(rw18_tag, "ip_cache6");
                 ip_cache.update_addr(TR_AF_INET6);
