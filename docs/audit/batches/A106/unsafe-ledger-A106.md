@@ -30,7 +30,7 @@ Production: +1 (BUG-106) -1 (BUG-109) +3 (BUG-107) -1 (BUG-101 H1) = +2. Test: +
 Per-file check (the live script run on `git archive fdbc0fdea crates/libtransmission/src crates/daemon/src` against the head; the other crates are unchanged, base total there 2392 + 5 = 2397): daemon.rs 20 -> 23 (+3); session.rs 292 -> 290 (-2); torrent.rs 203 -> 204 (+1); new test files bug106_regress 5, bug108_condvar_regress 1, bug108_mutex_regress 1, bug108_regress 1, bug109_regress 7, bug112_regress 1, hk46_regress 1 (+17). Sum +19; head TOTAL unsafe=2416, SAFETY=2462, no missing SAFETY line.
 
 ## Notes
-- The shim count is apart from the script: shim unsafe 7 -> 13 (BUG-108: +2 in the first commit set, +2 and +2 for the Condvar and Mutex parts, per the DEV shim.conc rows).
-- BUG-107's daemon test lines are outside the script (crates/daemon/tests/); they are listed here for completeness, 6 lines, each with its SAFETY line.
+- The shim count is apart from the script: shim unsafe 7 -> 11 -> 13 (BUG-108, per the R108 run notes; the added sites are listed above).
+- BUG-107's daemon test lines are outside the script (crates/daemon/tests/); they are listed here for completeness, 6 lines (SAFETY lines not checked here).
 - Lint blocks (RS-01 / D-685) are booked apart later, after the rebase.
 - Method limits: a plain `git diff -U0` line grep over a commit range is not reliable for torrent.rs in J1's range (commit b3cf49722 ran rustfmt over the whole file; restored by e4fe1865 at I6), so the per-file listing of the script is the authority; the ranges above were used for attribution only.
