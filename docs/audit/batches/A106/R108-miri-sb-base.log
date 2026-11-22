@@ -1,0 +1,28 @@
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   14 | #include <stdint.h>
+  +++ |+#include <ctype.h>
+   15 | 
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+   48 |   u64 name(u64 a, u64 b, u64 c, u64 d, u64 e, u64 f, u64 g, u64 h) {               \
+=== miri.sh 2026-11-22T19:46:47Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so ' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+2198
+=== summary
+      4 clean
+=== miri run: failing rows=0 known=0 xargs_rc=0

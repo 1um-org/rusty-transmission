@@ -1,0 +1,10 @@
+   14 | #include <stdint.h>
+  +++ |+#include <ctype.h>
+   15 | 
+=== miri.sh 2026-11-22T20:48:47Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Zmiri-tree-borrows' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+2198
+=== summary
+      2 UB
+      8 clean
+=== miri run: failing rows=0 known=0 xargs_rc=0

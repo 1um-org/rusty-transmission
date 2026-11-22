@@ -1,0 +1,10 @@
+=== flags [] rate 0.02 seeds 0..128 both condvar tests
+rc=1
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2196 filtered outok
+test result: ok; finished in 49.70s
+test result: okTrying seed: 117
+=== flags [-Zmiri-tree-borrows] rate 0.02 seeds 0..128 both condvar tests
+rc=0
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 2196 filtered out; finished in 48.60s
+test result: okok
+test result: ok; finished in 49.55s

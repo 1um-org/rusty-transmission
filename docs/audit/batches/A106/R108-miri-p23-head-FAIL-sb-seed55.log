@@ -1,0 +1,33 @@
+test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... okok
+
+test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... ok
+test tests::bug108_mutex_regress::bug108_mutex_freed_after_release ... error: Undefined Behavior: not granting access to tag <1251957> because that would remove [SharedReadOnly for <1256539>] which is strongly protected (i.e. it is in use as a function argumen
+  --> crates/libtransmission/src/tests/bug108_mutex_regress.rs:44:10
+   |
+44 |     drop(m);
+   |          ^ Undefined Behavior occurred here
+   |
+   = help: this indicates a potential bug in the program: it performed an invalid operation, but the Stacked Borrows rules it violated are still experimental
+   = help: see https://github.com/rust-lang/unsafe-code-guidelines/blob/master/wip/stacked-borrows.md for further information
+help: <1251957> was created by a Unique retag at offsets [0x0..0xc]
+  --> crates/libtransmission/src/tests/bug108_mutex_regress.rs:25:13
+   |
+25 |     let m = Box::new(Mutex::new());
+   |             ^^^^^^^^^^^^^^^^^^^^^^
+help: <1256539> is this argument
+  --> crates/libtransmission/src/tests/bug108_mutex_regress.rs:38:9
+   |
+38 |         drop(g);
+   |         ^^^^^^^
+   = note: this is on thread `tests::bug108_m`
+   = note: stack backtrace:
+           0: tests::bug108_mutex_regress::one_round
+               at crates/libtransmission/src/tests/bug108_mutex_regress.rs:44:10: 44:11
+           1: tests::bug108_mutex_regress::bug108_mutex_freed_after_release
+               at crates/libtransmission/src/tests/bug108_mutex_regress.rs:52:9: 52:20
+           2: tests::bug108_mutex_regress::bug108_mutex_freed_after_release::{closure#0}
+               at crates/libtransmission/src/tests/bug108_mutex_regress.rs:50:38: 50:38
+
+note: some details are omitted, run with `MIRIFLAGS=-Zmiri-backtrace=full` for a verbose backtrace
+
+FAILING SEED: 55

@@ -1,0 +1,31 @@
+=== flags: [] seeds 0..64 default rate
+      1 Trying seed: 0
+      1 Trying seed: 55
+      1 Trying seed: 56
+      1 Trying seed: 57
+      1 Trying seed: 58
+      1 Trying seed: 59
+      1 Trying seed: 60
+      1 Trying seed: 61
+      1 Trying seed: 62
+      1 Trying seed: 63
+      3 test tests::bug108_regress::bug108_stack_promise_freed_after_get ... 
+      1 test tests::bug108_regress::bug108_stack_promise_freed_after_get ... error: Undefined Behavior: not granting access to tag <182280> because that would remove [Unique for <186193>] which is strongly protected (i.e. it is in use as a function argument)
+      1 test tests::bug108_regress::bug108_stack_promise_freed_after_get ... test tests::bug108_regress::bug108_stack_promise_freed_after_get ... 
+      1 test tests::bug108_regress::bug108_stack_promise_freed_after_get ... test tests::bug108_regress::bug108_stack_promise_freed_after_get ... test tests::bug108_regress::bug108_stack_promise_freed_after_get ... test tests::bug108_regress::bug108_stack_promise_freed_after_get ... 
+      1 warning: `-Zmiri-many-seeds` runs multiple instances of the program in the same address space, so if the native library has global state, it will leak across execution bundaries
+=== flags: [-Zmiri-tree-borrows] seeds 0..64 default rate
+      1 Trying seed: 0
+      1 Trying seed: 55
+      1 Trying seed: 56
+      1 Trying seed: 57
+      1 Trying seed: 58
+      1 Trying seed: 59
+      1 Trying seed: 60
+      1 Trying seed: 61
+      1 Trying seed: 62
+      1 Trying seed: 63
+      1 error: Undefined Behavior: deallocation through <166916> (root of the allocation) at alloc500284[0x0] is forbidden
+      1 test tests::bug108_regress::bug108_stack_promise_freed_after_get ... 
+      2 test tests::bug108_regress::bug108_stack_promise_freed_after_get ... test tests::bug108_regress::bug108_stack_promise_freed_after_get ... test tests::bug108_regress::bug108_stack_promise_freed_after_get ... test tests::bug108_regress::bug108_stack_promise_freed_after_get ... 
+      1 warning: `-Zmiri-many-seeds` runs multiple instances of the program in the same address space, so if the native library has global state, it will leak across execution bundaries

@@ -1,0 +1,4 @@
+=== h1 flags [] seeds 0..64 rate - tests: tests::bug108_regress::bug108_stack_promise_freed_after_get tests::bug108_regress::bug108_stack_promise_freed_after_poll
+rc=0
+=== h1 flags [-Zmiri-tree-borrows] seeds 0..64 rate - tests: tests::bug108_regress::bug108_stack_promise_freed_after_get tests::bug108_regress::bug108_stack_promise_freed_after_poll
+rc=0

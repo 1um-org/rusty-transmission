@@ -1,0 +1,11 @@
+   14 | #include <stdint.h>
+  +++ |+#include <ctype.h>
+   15 | 
+=== miri.sh 2026-11-22T19:49:44Z MIRIFLAGS='-Zmiri-disable-isolation -Zmiri-native-lib=/w/target/linux-nightly/native/libtrnative.so -Zmiri-tree-borrows' timeout=300s
+miri 0.1.0 (ac8310ba64 2026-11-09)
+2198
+=== summary
+      1 UB
+      1 clean
+FAIL: tests::bug108_regress::bug108_stack_promise_freed_after_poll [UB: deallocation through <486360> (root of the allocation) at alloc176044[0x0] is forbidden @ crates/libtransmission/src/tests/bug108_regress.rs:46:5]
+=== miri run: failing rows=1 known=0 xargs_rc=0
