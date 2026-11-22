@@ -4,8 +4,8 @@ Rule basis: module is on the 1:1 `//|` mapping (D-19050); R3 lines 505-575 and `
 
 | Item | Lines | Decision |
 |---|---|---|
-| `is_none()` + `unwrap()` pairs to `let ... else` / `get_or_insert` / `Option` combinators | 2447-2466 (idle_seconds_left), 4636-4639 (delete_func), 4825-4830 (find loop), 6395-6400 (update_file_path), 3536 | do (Rust lines only, `//|` untouched) |
-| `reduce` underflow guard to `saturating_sub` | 236-238 | do |
+| `is_none()` + `unwrap()` pairs to `let ... else` / `get_or_insert` / `Option` combinators | 2447-2466 (idle_seconds_left), 4636-4639 (delete_func), 4825-4830 (find loop), 6395-6400 (update_file_path), 3536 | status: 3536 done (12352620); 2447-2466, 4825-4830, 6395-6400 not done at first, done in review-fix commit; 4636-4639 (delete_func) skipped: leaves `//|` lines without Rust |
+| `reduce` underflow guard to `saturating_sub` | 236-238 | done (12352620) |
 | `&Vec<u8>` returns to `&[u8]` | 1051, 1121, 1155, 1295, 1305, 1315, 2225, 3903 | do only if the workspace compiles with no line changed outside torrent.rs; else rest |
 | enums (verify state, ctor mode, priority, idle/ratio limits, completeness) | torrent.rs fields and `tr_stat`/RPC use them | skip: every use crosses into session.rs, rpcimpl.rs, peer_mgr.rs, torrent_ctor.rs (rests) |
 | Option sentinels / Result out-params | `tr_error` out-params, `tr_torrentGetSeedRatioBytes`, `renamePath` | skip: public signatures with callers in other files or raw-receiver paths (rests) |
@@ -17,4 +17,4 @@ Rule basis: module is on the 1:1 `//|` mapping (D-19050); R3 lines 505-575 and `
 | `mem::take` | no swap-with-default in torrent.rs (those are torrent_ctor.rs) | n/a |
 | test fixture helpers S11 | tests live in tests/ and src/tests, not torrent.rs | skip: outside granted files |
 | hot-spot splits (stats, start, activity, renameTorrentFileString, on_tracker_response, recheck_completeness, set_location_in_session_thread, set_download_dir) | various | skip: split reorders `//|` / effects (D-19050); several are raw-receiver paths |
-| dead alias `tr_torrent__Speed` | 119 | skip: it is the Rust line of an upstream `using` `//|` line |
+| dead alias `tr_torrent__Speed` | 119 | done in review-fix commit: Rust line replaced by a `[no-equivalent]` marker, `//|` line kept |

@@ -1,8 +1,10 @@
 # RS-04 note (A91, torrent.rs)
 
-Done (commit 12352620): `Speed`-like `CumulativeCount::reduce` uses `saturating_sub`; `did_files_disappear` uses `unwrap_or_else`; `tr_torrentSetAnnounceList` uses `is_some_and`; `is_piece_transfer_allowed` limit check uses `is_some_and`; `torrentCallScript` takes `&[u8]` (callers pass `&Vec<u8>`, coerces, no other file changed).
+Done (commit 12352620): `tr_torrent__CumulativeCount::reduce` uses `saturating_sub`; `did_files_disappear` uses `unwrap_or_else`; `tr_torrentSetTrackerList` uses `is_some_and`; `is_piece_transfer_allowed` limit check uses `is_some_and`; `torrentCallScript` takes `&[u8]` (callers pass `&Vec<u8>`, coerces, no other file changed).
 
-Skipped (reason in RS-04-map.md): all enums, Option sentinels, Result out-params, slices of raw `(ptr,n)`, S4-S7 helpers and macro merge, mem::take (not in torrent.rs), S11 test helpers (tests outside granted files), hot-spot splits (would reorder `//|` / effects, D-19050; raw-receiver paths RW-19b). Alias `tr_torrent__Speed` kept (Rust line of an upstream `//|` using).
+Review fixes (code-review D1-D8, second commit): `idle_seconds_left`, new-seed file loop and `update_file_path` use `let ... else` / `unwrap_or_else`; `on_verify_done` uses `if let Some(time_started)`; `update_file_path` and `renameTorrentFileString` build the path once and append the suffix; `tr_torrent__CumulativeCount` derives `Default`; dead alias `tr_torrent__Speed` (no user in the workspace) replaced by a `[no-equivalent]` marker. Still skipped: `delete_func` (4629-4639, would leave `//|` lines without Rust). Earlier status of the `is_none()`+`unwrap()` sites: 3536 done in 12352620; 2447-2466, 4825-4830, 6395-6403 NOT done then (map said do), done in the review-fix commit; 4636-4639 skipped.
+
+Skipped (reason in RS-04-map.md): all enums, Option sentinels, Result out-params, slices of raw `(ptr,n)`, S4-S7 helpers and macro merge, mem::take (not in torrent.rs), S11 test helpers (tests outside granted files), hot-spot splits (would reorder `//|` / effects, D-19050; raw-receiver paths RW-19b). Alias `tr_torrent__Speed`: first kept, later replaced by a marker (see review fixes).
 
 Rests (need lines in other files): `&Vec<u8>` to `&[u8]` for `file_subpath`, `webseed`, `name`, `comment`, `creator`, `source`, `errmsg`: callers use `.as_slice()` (str_as_str unstable on `&[u8]`): inout.rs:260, resume.rs:356,694,696, rpcimpl.rs:763,765,799,827 and others; enum types for verify state/ctor mode/priority/limits/completeness: uses in session.rs, rpcimpl.rs, peer_mgr.rs, torrent_ctor.rs.
 
