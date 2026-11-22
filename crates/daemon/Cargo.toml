@@ -12,7 +12,6 @@ name = "daemon"
 [dependencies]
 libtransmission = { path = "../libtransmission" }
 libc = "0.2"
-tr-libevent-sys = { path = "../tr-libevent-sys" }
 # RW-31e: signals through signal-hook handlers and a self-pipe registered in a daemon-owned mio Poll (replaces signalfd)
 mio = { version = "1", features = ["os-poll", "os-ext", "net"] }
 signal-hook = "0.3.18"

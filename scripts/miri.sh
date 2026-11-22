@@ -23,7 +23,7 @@ MODULES="${*:-$DEFAULT_MODULES}"
 # Native library for -Zmiri-native-lib (Miri takes ONE library and only resolves symbols defined in it):
 # the sys crates' static archives (plain C: libb64, libdeflate, crcany, wildmat, libpsl, ...) plus
 # forwarding shims (scripts/miri-native/shims.c) for libcurl/OpenSSL calls with plain arguments.
-# Calls that make native code call back into Rust (libevent, libcurl callbacks, libutp, libdht) stay
+# Calls that make native code call back into Rust (libcurl callbacks, libutp, libdht) stay
 # unsupported: Miri cannot run those, and the test is then classified not runnable (FFI).
 # Miri sysroot (std built from the nightly rust-src). Its crates.io deps (library/Cargo.lock: cfg-if 1.0.4, cc 1.4.3, ...)
 # differ from the workspace's vendor/, so it is built offline from its own copy, vendor-miri/ (HK-14; regenerate with
@@ -39,7 +39,7 @@ fi
 cargo +"$NIGHTLY" miri test -p libtransmission --lib -- --list >/dev/null 2>&1   # ensures the sys crates are built
 nat=/w/target/linux-nightly/native; mkdir -p "$nat"
 b=/w/target/linux-nightly/miri/aarch64-unknown-linux-gnu/debug/build
-libs="$(ls $b/tr-*/*/out/lib*.a) $(ls $b/tr-libevent-sys/*/out/lib/libevent_*.a)"
+libs="$(ls $b/tr-*/*/out/lib*.a)"
 gcc -shared -fPIC -O1 -o "$nat/libtrnative.so" -x c /w/scripts/miri-native/shims.c -x none \
   -Wl,--whole-archive $libs -Wl,--no-whole-archive -lstdc++ -lpthread -ldl || { echo "native lib build failed"; exit 2; }
 # -Zmiri-disable-isolation: tests use the real filesystem, clock, environment and (libc) getpid.

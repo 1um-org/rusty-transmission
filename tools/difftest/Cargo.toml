@@ -9,7 +9,6 @@ publish.workspace = true
 libc = "0.2"
 libtransmission = { path = "../../crates/libtransmission" }
 tr-dht-sys = { path = "../../crates/tr-dht-sys" }
-tr-libevent-sys = { path = "../../crates/tr-libevent-sys" }
 
 [[bin]]
 name = "difftest"

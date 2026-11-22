@@ -7,7 +7,10 @@
 RUST_TEST_THREADS = { value = "1", force = true }
 
 # Supply-chain gate (PD-2, UNS-00): crates.io sources come from the vendored copy in vendor/
-# (regenerate with `cargo vendor --locked vendor` after any Cargo.lock change, same commit).
+# (regenerate with `cargo vendor --locked --sync crates/tr-libevent-sys/Cargo.toml vendor` after any Cargo.lock change
+# (root or tr-libevent-sys), same commit; the `--sync` keeps the crates of the non-member tr-libevent-sys, e.g. cmake).
+# cargo 1.100 artefact (D-10611): either recipe adds a "$comment" key to 31 .cargo-checksum.json files and drops
+# vendor/unicode-ident/tests/fst/.gitignore; no crate source changes. vendor/ is kept as committed until a refresh.
 [source.crates-io]
 replace-with = "vendored-sources"
 

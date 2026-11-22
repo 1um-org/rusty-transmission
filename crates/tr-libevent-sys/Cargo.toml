@@ -1,13 +1,17 @@
 [package]
 name = "tr-libevent-sys"
 version = "0.1.0"
-edition.workspace = true
-license-file.workspace = true
-publish.workspace = true
+edition = "2021"
+license-file = "../../COPYING"
+publish = false
 description = "libevent (core + extra incl. evhttp), vendored fork"
 links = "event"
 build = "build.rs"
 
 [build-dependencies]
-bindgen.workspace = true
-cmake.workspace = true
+bindgen = "0.72"
+cmake = "0.1"
+
+# Non-member crate (tools/u10d form, D-10601 Q-A): not built by the root workspace, ci.sh or the image; own Cargo.lock.
+# Tests: scripts/dev.sh cargo test --manifest-path crates/tr-libevent-sys/Cargo.toml (crates/README.md).
+[workspace]

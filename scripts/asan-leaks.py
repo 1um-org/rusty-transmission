@@ -24,7 +24,7 @@ STD_ROOT = re.compile(r'^(alloc|core|std|hashbrown)::')
 STD_PRIM = re.compile(r'^(str|bool|char|[iu](8|16|32|64|128|size)|f(32|64)|\[|\()')
 # Workspace crate names (HK-19i): every `name =` in crates/*/Cargo.toml and tools/*/Cargo.toml (packages, libs, bins), `-` -> `_`.
 WS_CRATES = ('daemon', 'transmission_daemon', 'difftest', 'libtransmission', 'subprocess_test', 'tr_crcany_sys', 'tr_dht_sys',
-             'tr_libb64_sys', 'tr_libdeflate_sys', 'tr_libevent_sys', 'tr_libnatpmp_sys', 'tr_libpsl_sys', 'tr_libutp_sys',
+             'tr_libb64_sys', 'tr_libdeflate_sys', 'tr_libnatpmp_sys', 'tr_libpsl_sys', 'tr_libutp_sys',
              'tr_miniupnpc_sys', 'tr_openssl_sys', 'tr_wildmat_sys', 'utils', 'transmission_create', 'line_check', 'u10d_wide')
 WS_PATH = re.compile(r'(?<![\w:])(' + '|'.join(WS_CRATES) + r')::')
 def is_std_frame(name):

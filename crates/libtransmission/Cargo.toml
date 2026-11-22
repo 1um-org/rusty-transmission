@@ -22,7 +22,6 @@ openssl = "0.10"
 paste = "1"
 socket2 = "0.6"
 tr-dht-sys = { path = "../tr-dht-sys" }
-tr-libevent-sys = { path = "../tr-libevent-sys" }
 tr-libutp-sys = { path = "../tr-libutp-sys" }
 tr-miniupnpc-sys = { path = "../tr-miniupnpc-sys" }
 
