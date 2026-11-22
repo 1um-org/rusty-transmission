@@ -4,11 +4,11 @@
 // - BUG-102: late done functions run on the session thread before tr_sessionClose drops the first member.
 // - F-102a: a torrent-add fetched after the close began adds nothing and does not panic.
 use super::test_fixtures::*;
+use crate::rpcimpl::*;
 use crate::session::*;
 use crate::shim::gtest::*;
 use crate::shim::*;
 use crate::transmission::*;
-use crate::rpcimpl::*;
 use crate::variant::*;
 use crate::web::*;
 use crate::TEST_F;
@@ -39,7 +39,9 @@ fn bug101_constructor_returns_the_raw_session_pointer() {
         "tr_session::new does not return the constructor's raw pointer"
     );
     assert!(
-        returns4::<_, &[u8], &tr_variant, tr_rpc_func, *mut std::ffi::c_void>(tr_session::new_with_rpc_func) == raw,
+        returns4::<_, &[u8], &tr_variant, tr_rpc_func, *mut std::ffi::c_void>(
+            tr_session::new_with_rpc_func
+        ) == raw,
         "tr_session::new_with_rpc_func does not return the constructor's raw pointer"
     );
 }
@@ -52,7 +54,11 @@ fn bug101_constructor_returns_the_raw_session_pointer() {
 fn silent_server() -> (TcpListener, Vec<u8>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
-    let url = format!("http://127.0.0.1:{}/", listener.local_addr().unwrap().port()).into_bytes();
+    let url = format!(
+        "http://127.0.0.1:{}/",
+        listener.local_addr().unwrap().port()
+    )
+    .into_bytes();
     (listener, url)
 }
 // the accepted stream is kept open by the caller until after the close (no EOF for curl: the deadline exit)
@@ -145,26 +151,41 @@ fn start_late_fetch(
 
 // T3: fails on the base deterministically: there `done` is posted only inside web_'s drop on the closer, which follows H1,
 // so H1's message is always waiting when `done` runs.
-TEST_F!(SessionTest, bug102_late_done_runs_before_member_drops, |this| {
-    let session = this.session_;
-    this.session_ = std::ptr::null_mut();
-    let rec = Arc::new(LateDone::default());
-    let (hk_tx, hk_rx) = mpsc::channel::<()>();
-    let (sid, _conn) = start_late_fetch(session, &rec, hk_rx, Late::Record);
-    close_hooks::set(session as usize, move || {
-        // ignored when `done` has already returned and dropped the receiver (the fixed order)
-        let _ = hk_tx.send(());
-    });
-    // SAFETY: the session is live and this is not the session thread
-    unsafe { tr_sessionClose(session, 1) };
-    assert_eq!(rec.calls.load(Ordering::SeqCst), 1, "done did not run exactly once");
-    assert_eq!(*rec.thread.lock().unwrap(), Some(sid), "done did not run on the session thread");
-    assert!(rec.did_timeout.load(Ordering::SeqCst), "done did not see the deadline timeout");
-    assert!(
-        !rec.dropped_during_done.load(Ordering::SeqCst),
-        "tr_sessionClose started dropping the members while a late done function ran"
-    );
-});
+TEST_F!(
+    SessionTest,
+    bug102_late_done_runs_before_member_drops,
+    |this| {
+        let session = this.session_;
+        this.session_ = std::ptr::null_mut();
+        let rec = Arc::new(LateDone::default());
+        let (hk_tx, hk_rx) = mpsc::channel::<()>();
+        let (sid, _conn) = start_late_fetch(session, &rec, hk_rx, Late::Record);
+        close_hooks::set(session as usize, move || {
+            // ignored when `done` has already returned and dropped the receiver (the fixed order)
+            let _ = hk_tx.send(());
+        });
+        // SAFETY: the session is live and this is not the session thread
+        unsafe { tr_sessionClose(session, 1) };
+        assert_eq!(
+            rec.calls.load(Ordering::SeqCst),
+            1,
+            "done did not run exactly once"
+        );
+        assert_eq!(
+            *rec.thread.lock().unwrap(),
+            Some(sid),
+            "done did not run on the session thread"
+        );
+        assert!(
+            rec.did_timeout.load(Ordering::SeqCst),
+            "done did not see the deadline timeout"
+        );
+        assert!(
+            !rec.dropped_during_done.load(Ordering::SeqCst),
+            "tr_sessionClose started dropping the members while a late done function ran"
+        );
+    }
+);
 
 // T4 (container only: on the base the nested fetch reads the freed tr_web behind web_'s dangling Some, a use after free
 // that ASan reports): the refetch runs whatever H1's wait returned; after the fix web_ is already None, so it is a no-op.
@@ -183,9 +204,19 @@ TEST_F!(
         });
         // SAFETY: the session is live and this is not the session thread
         unsafe { tr_sessionClose(session, 1) };
-        assert_eq!(rec.calls.load(Ordering::SeqCst), 1, "done did not run exactly once");
-        assert!(!rec.dropped_during_done.load(Ordering::SeqCst), "members dropped while done ran");
-        assert!(!rec.refetch_done_ran.load(Ordering::SeqCst), "the late refetch ran (web_ still present)");
+        assert_eq!(
+            rec.calls.load(Ordering::SeqCst),
+            1,
+            "done did not run exactly once"
+        );
+        assert!(
+            !rec.dropped_during_done.load(Ordering::SeqCst),
+            "members dropped while done ran"
+        );
+        assert!(
+            !rec.refetch_done_ran.load(Ordering::SeqCst),
+            "the late refetch ran (web_ still present)"
+        );
     }
 );
 
@@ -223,8 +254,16 @@ TEST_F!(
             .recv_timeout(Duration::from_secs(60))
             .expect("tr_sessionClose hung after a late done function panicked");
         closer.join().unwrap();
-        assert_eq!(rec.calls.load(Ordering::SeqCst), 1, "done did not run exactly once");
-        assert_eq!(r, Err("bug102-T5".to_string()), "the session thread's panic did not reach tr_sessionClose");
+        assert_eq!(
+            rec.calls.load(Ordering::SeqCst),
+            1,
+            "done did not run exactly once"
+        );
+        assert_eq!(
+            r,
+            Err("bug102-T5".to_string()),
+            "the session thread's panic did not reach tr_sessionClose"
+        );
     }
 );
 
@@ -235,7 +274,8 @@ TEST_F!(
 // has already passed (never freed; its session-thread work can run behind the close promise). Container only: on the
 // base the session thread panics, or the late torrent outlives the session's members.
 // A minimal valid metainfo: one 1-byte file, one piece.
-const F102A_TORRENT: &[u8] = b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:AAAAAAAAAAAAAAAAAAAAee";
+const F102A_TORRENT: &[u8] =
+    b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:AAAAAAAAAAAAAAAAAAAAee";
 
 // On the session thread: requeues itself until closeImplPart1 has set is_closing_ (Part1 is queued ahead of a requeue),
 // then releases the metainfo server once. Reads no session memory but that flag, on the session thread.
@@ -306,7 +346,8 @@ TEST_F!(
                 let serde = serde_tmp.inplace();
                 // SAFETY: the callback runs on the session thread with the live session; torrents_ is read by place
                 let n = unsafe { (*s).torrents_.size() };
-                *r2.lock().unwrap() = Some((String::from_utf8_lossy(&serde.to_string(&v)).to_string(), n));
+                *r2.lock().unwrap() =
+                    Some((String::from_utf8_lossy(&serde.to_string(&v)).to_string(), n));
             })),
         );
         accepted_rx
@@ -324,8 +365,15 @@ TEST_F!(
             unsafe { tr_sessionClose(session, 10) }
         }));
         server.join().unwrap();
-        assert!(closed.is_ok(), "tr_sessionClose re-raised a session-thread panic (late torrent add)");
-        assert_eq!(h1_rx.try_recv().ok(), Some(0), "a torrent was added after the close began");
+        assert!(
+            closed.is_ok(),
+            "tr_sessionClose re-raised a session-thread panic (late torrent add)"
+        );
+        assert_eq!(
+            h1_rx.try_recv().ok(),
+            Some(0),
+            "a torrent was added after the close began"
+        );
         let (text, n) = resp
             .lock()
             .unwrap()
@@ -333,6 +381,9 @@ TEST_F!(
             .expect("the torrent_add response never came");
         assert_eq!(n, 0, "a torrent was added after the close began: {text}");
         assert!(!text.contains("torrent_added"), "{text}");
-        assert!(text.contains("\"error\""), "the rpc caller got no error: {text}");
+        assert!(
+            text.contains("\"error\""),
+            "the rpc caller got no error: {text}"
+        );
     }
 );
