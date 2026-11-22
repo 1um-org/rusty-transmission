@@ -1243,3 +1243,12 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - why-bug: a data race, because libevent's lock covers only the event, not the members. A start racing a fire also loses the wake-up (is_running_ stored after evtimer_add, timer-ev.cc:68-70, so a single shot that fires in between stays marked running and every later start is a no-op)
 - translated-as: not faithful (DEV timer_ev.010, timer_ev.011, timer_ev.012)
 - status: fixed in port (BUG-98)
+
+## UB-session-555
+- upstream: libtransmission/session.cc:665-690 (`count_queue_free_slots`: `for (auto const* const tor : torrents())`), :710-735 (`on_queue_timer`: `get_next_queued_torrents(torrents(), ...)`), :738-751 (`on_save_timer`: `for (auto* const tor : torrents())`, `torrent_queue().to_file()`); torrents_ writer: session.cc `tr_session::addTorrent` (torrents().add(tor)) under `tr_torrent::init`'s `unique_lock`
+- rust: crates/libtransmission/src/session.rs   (anchor: `// [upstream-bug: UB-session-555]`, above `let _lock = self.session_lock()` in count_queue_free_slots)
+- kind: race
+- what: the queue and save timers run on the session thread and walk the torrent table without taking the session lock; the watch-dir add (daemon main thread) and any other off-thread `tr_torrentNew` push to the table under that lock.
+- why-bug: a push that reallocates the table's vector frees the buffer the timer's iterator reads (C++: iterator invalidation of a `std::vector`), so the walk reads freed memory.
+- translated-as: not faithful: the three reads hold the session lock (DEV session.627)
+- status: fixed in port (BUG-103, A106)
