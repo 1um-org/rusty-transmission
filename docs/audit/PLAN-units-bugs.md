@@ -644,3 +644,12 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Tests: regression is a Miri run of `DhtTest_loadsStateFromStateFile` and `DhtTest_loadsStateFromStateFileExpiredId` without `-Zmiri-no-short-fd-operations`. Evidence: D-11800 (ci-logs/C112-D1-miri, C112-D3-miri, C112-dht-native).
 - Home: a later cell, track C (OWNER ruling, D-11800).
 - Status: open.
+
+### BUG-97 peer_io did_write_ loop unwrapped the outbuf front after the callback: panic when the callback empties the queue (A106 P97, base 15212a09)
+- What: `did_write_wrapper` (`crates/libtransmission/src/peer_io.rs`, loop after the did_write_ callback) called `outbuf_info_.front_mut().unwrap()` after the callback; a callback that empties `outbuf_info_` (clear() through close() or reconnect()) made it panic on `None`. Upstream holds a reference into the deque across the callback (peer-io.cc:278-295): UB there.
+- Where: `crates/libtransmission/src/peer_io.rs` (did_write_wrapper loop; base lines 1349-1380, panic at 1374:88); test `crates/libtransmission/src/tests/bug97_regress.rs` (`SessionTest_bug97_did_write_callback_empties_queue_does_not_panic`).
+- Upstream: same hazard, UB (peer-io.cc:278/287/292/295); UPSTREAM_BUGS UB-peer_io-003; DEV peer_io.130. Not reachable upstream today either: the only did_write_ registrant does not touch the io's queue.
+- Fix: the front is read again after the callback as `let Some(front) = .. else { break; }`; the payload and is_piece_data are read before the callback. Only the emptied-queue case is handled; clear-then-push gives wrong accounting (stated in DEV peer_io.130). 0 new unsafe. Commit 924651aa (code tag peer_io.130), test 3d756fdd.
+- Tests: base fails (panic at peer_io.rs:1374:88, `docs/audit/batches/A106/BUG-97-base-fail.log`); after passes (`docs/audit/batches/A106/BUG-97-after.log`).
+- Low · bug97_regress (base fail, after pass) · n · haiku · S
+- Status: fixed on A106, not landed.

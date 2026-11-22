@@ -1178,6 +1178,15 @@ Append-only note (HK-32b, D-10231, B95-H32b; the entries above are not edited):
 - translated-as: fixed in port (BUG-88, A95, DEV inout.014): the found-branch sets the same "Couldn't get '{path}': {error} ({error_code})" error as the create branch, so tr_ioWrite returns nonzero and tr_ioWrite_failed gives the torrent its local error. The same branch serves the read path: tr_ioRead and Cache::read return the open errno instead of 0 with the buffer unfilled (no local error, torrent not stopped), tr_ioTestPiece fails instead of hashing a stale buffer (an all-zero piece no longer passes without readable data), and a peer request gets a reject or no reply instead of stale or zero data; same direction as DEV inout.007. Test `tests::bug88_regress::Bug88Test_write_to_existing_unopenable_path_reports_error`.
 - status: fixed in port (BUG-88, A95)
 
+## UB-peer_io-003
+- upstream: libtransmission/peer-io.cc:278 (`auto& [n_bytes_left, is_piece_data] = outbuf_info_.front()` binds references into the deque element), :287 (the did_write_ callback), :292 (`n_bytes_left -= payload`), :295 (`outbuf_info_.pop_front()`)
+- rust: crates/libtransmission/src/peer_io.rs   (anchor: `// [deviation: peer_io.130]`, did_write_wrapper loop)
+- kind: ub-memory
+- what: did_write_ runs while a reference to the front entry of outbuf_info_ is held. A callback that clears or pops outbuf_info_ (through close(), clear() or reconnect()) leaves n_bytes_left and the later pop using a destroyed deque element.
+- why-bug: use of a destroyed element is undefined behaviour in C++. Not reachable upstream either today: the only did_write_ registrant (peer-msgs.cc did_write, which publishes SentPieceData; the peer-mgr handler only updates counters) does not touch the io's queue.
+- translated-as: not faithful: the port ends the loop when the callback has emptied the queue (DEV peer_io.130); the clear-then-push case is not handled and gives wrong accounting. The port has no UB, but the panic on the base (`front().unwrap()`) is removed only for the emptied case.
+- status: open
+
 ## UB-rpcimpl-start-001
 - upstream: libtransmission/rpcimpl.cc:357-358 (torrentStart), :376-377 (torrentStartNow); libtransmission/session.cc:723-729 (tr_session::on_queue_timer)
 - rust: crates/libtransmission/src/rpcimpl.rs (start_torrents, DEV rpcimpl.510), crates/libtransmission/src/session.rs (on_queue_timer, DEV session.614); tests tests::bug86_regress bug92_*
