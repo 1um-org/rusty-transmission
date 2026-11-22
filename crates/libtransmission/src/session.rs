@@ -677,7 +677,7 @@ struct tr_session__WebMediatorSend(tr_session__WebMediator);
 // on_save_timer, closeImplPart2); getBandwidthGroup uses field places only (bandwidth_groups_, top_bandwidth_), under the lock. A
 // whole-session `&mut` is formed only under the session lock (the RPC handlers, setSettings, initImpl,
 // tr_sessionSetIncompleteDirEnabled and tr_blocklistSetEnabled; tr_torrent::init forms none: it uses field places under the lock and
-// shared retags); during init (initImpl_head, bandwidthGroupRead), before any
+// shared retags); during init (initImpl_head, bandwidthGroupRead, both in the init closure on the session thread), before any
 // torrent or fetch exists, so the curl thread is idle; or by a caller of a C-API function that takes `&mut tr_session`, which makes
 // the exclusivity claim itself (in this repository's production code every such caller holds the lock). So clamp's locked
 // field-place read of torrents_ overlaps only shared or disjoint borrows. Construction and destruction are separate windows: the
@@ -3619,7 +3619,7 @@ fn read_limit(group_map: &tr_variant__Map, key: tr_quark) -> Option<i64> {
 //| void bandwidthGroupRead(tr_session* session, std::string_view config_dir)
 //| {
 /// # Safety
-/// `session` must be non-null, aligned and point at a live `tr_session` for the whole call. The only caller is `tr_sessionInitWithRPCCallback`, on the fresh pointer from the constructor, not yet returned to any API user; but the session thread is already spawned, the timers are armed and an RPC start may be posted, so exclusivity holds only by the timer intervals (open overlap, BUG-101 (construction window), tracked in the joint BUG-103/106 design), as upstream (BUG-104).
+/// `session` must be non-null, aligned and point at a live `tr_session` for the whole call, and the caller must be on the session thread holding the session lock (getBandwidthGroup's contract). The only caller is the init closure of `tr_sessionInitWithRPCCallback`, which runs on the session thread before initImpl's head (BUG-101 H1, session.639); upstream calls it on the constructing thread while the session thread and the timers already run.
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-104)
 pub unsafe fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
     // BUG-101 H1 test hook (test builds only; Rust-only, no upstream counterpart): which thread runs the read, and whether it holds the session lock
@@ -3668,7 +3668,7 @@ pub unsafe fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
         };
 //|
 //|         auto& group = session->getBandwidthGroup(tr_interned_string{ key });
-        // SAFETY: session is the live session passed by the caller, during init (the only user of the session); getBandwidthGroup
+        // SAFETY: session is the live session passed by the caller, on the session thread under the session lock (BUG-101 H1); getBandwidthGroup
         // borrows only its two fields (RW-19d)
         let group = unsafe { tr_session::getBandwidthGroup(session, tr_interned_string::new__2(*key).sv()) };
 //|         auto limits = tr_bandwidth_limits{};
@@ -4669,10 +4669,7 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
     // [deviation: session.613] BUG-89: the constructor also receives the RPC callback pair
     // [deviation: session.619] BUG-101: the constructor returns its own raw pointer (the one its timers hold), no Box round trip
     let session = tr_session::new_with_rpc_func(config_dir, &tr_variant::make_map(0), rpc_func, rpc_func_user_data);
-//|     bandwidthGroupRead(session, config_dir);
-    // [deviation: session.628] BUG-104: bandwidthGroupRead is an `unsafe fn`; this call is the dereference that used to sit inside it
-    // SAFETY: `session` was just returned by the constructor and is live; this thread is the only API user (the pointer is not returned yet). NOT exclusive: the session thread is already spawned, the now/queue/save and bandwidth timers are armed (first fire >= 500 ms away) and the RPC start is posted, and bandwidthGroupRead forms a whole-session `&mut` (getBandwidthGroup) in that window, ordered only by the timer intervals. Open overlap, same window as BUG-101 (construction window), tracked in the joint BUG-103/106 design (upstream has the same order, session.cc:606-608)
-    unsafe { bandwidth_group_helpers::bandwidthGroupRead(session, config_dir) };
+    // [deviation: session.639] BUG-101 (H1): upstream's `bandwidthGroupRead(session, config_dir);` call (session.cc:608) moved into the session-thread closure below, before initImpl's head (see there)
 //|
 //|     // run initImpl() in the libtransmission thread
 //|     auto data = tr_session::init_data{ message_queueing_enabled, config_dir, settings };
@@ -4693,11 +4690,22 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
             init_hooks::run(&data.config_dir);
             // [deviation: session.610] initImpl = head, then the blocklist load, the version log, setSettings and
             // tr_utp_init on this root, under the head's guard.
+            // [deviation: session.639] BUG-101 (H1): upstream calls bandwidthGroupRead on the constructing thread, after the
+            // constructor returned (session.cc:608), i.e. after the session thread was spawned and the timers armed. Here it runs
+            // first on the session thread, before initImpl's head, under the session lock (getBandwidthGroup's contract; the
+            // constructing thread's guard is dropped before it waits, so this blocks only until then). Its writes to
+            // `bandwidth_groups_` are then serialized with every timer callback and RPC call, which also run on the session
+            // thread; they are not ordered before them (a timer or the RPC start may have run first, as it can in upstream).
             // SAFETY: session is the live Box::into_raw root and, on the session thread, no other reference to it is live
-            // during initImpl; the head's `&mut` ends with its statement, the blocklist load borrows only the `blocklists_`
-            // field (`blocklist_dir_` shared), setSettings takes the raw root, and tr_utp_init only stores the root's
-            // address, as upstream
+            // during initImpl; bandwidthGroupRead runs under the session lock taken here and getBandwidthGroup borrows only the
+            // `bandwidth_groups_` and `top_bandwidth_` field places (RW-19d), its guard dropped before the head takes its own;
+            // the head's `&mut` ends with its statement, the blocklist load borrows only the `blocklists_` field
+            // (`blocklist_dir_` shared), setSettings takes the raw root, and tr_utp_init only stores the root's address, as upstream
             unsafe {
+//|     bandwidthGroupRead(session, config_dir);
+                let groups_lock = tr_session::unique_lock(session);
+                bandwidth_group_helpers::bandwidthGroupRead(session, &data.config_dir);
+                drop(groups_lock);
                 let lock = (*session).initImpl_head(&data);
                 // [deviation: session.610] RW-19b S3a (item 35): initImpl's blocklist load and version log, on the root,
                 // so no `&mut tr_session` is protected across the load's emit (the peer manager's observer).
@@ -7504,7 +7512,7 @@ impl tr_session {
     // [deviation: session.625] RW-19d: a raw receiver (D-19050 form B); the body borrows only bandwidth_groups_ and top_bandwidth_ by
     // field place, because the function is reached on the daemon thread (tr_torrent::init) while the session thread uses the session
     /// # Safety
-    /// `this` must be the live session, and the caller must hold the session lock (tr_torrent::init, the RPC handlers) or be the only user of the session (bandwidthGroupRead during init). The `'a` is not bounded by any borrow: the caller must not keep the result past the session's life, and must not keep it alive next to a second result for the same name (two calls yield two `&mut` to one group).
+    /// `this` must be the live session, and the caller must hold the session lock (tr_torrent::init, the RPC handlers) or be the init closure on the session thread (bandwidthGroupRead holds the lock there). The `'a` is not bounded by any borrow: the caller must not keep the result past the session's life, and must not keep it alive next to a second result for the same name (two calls yield two `&mut` to one group).
     // SAFETY: the caller upholds the `# Safety` contract above (RW-19d)
     pub unsafe fn getBandwidthGroup<'a>(this: *mut tr_session, name: &[u8]) -> &'a mut tr_bandwidth {
 //|     auto& groups = this->bandwidth_groups_;
