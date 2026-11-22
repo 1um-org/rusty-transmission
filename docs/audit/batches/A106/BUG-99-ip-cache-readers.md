@@ -27,7 +27,7 @@ no panic; **G** = the owner object that reads is already gone (reset/dropped ear
 
 No open row. OPEN-1 is closed (OWNER ruling (a)): `has_ip_protocol` (session.rs:2615), `source_address` (2652) and the v4 branch of
 `bind_address` (4231) take `if let Some` / `match` on `ip_cache_` instead of `expect`, each returning what upstream's cache answers when it holds
-no data, quoted as `//|` above the fallback, tagged `[deviation: session.617]`. No guard in setSettings. Line numbers in the table above
+no data, explained in a plain comment above the fallback (not a `//|` line), tagged `[deviation: session.617]`. No guard in setSettings. Line numbers in the table above
 predate this change (the take is now session.rs:6511).
 
 | getter | fallback | upstream |
