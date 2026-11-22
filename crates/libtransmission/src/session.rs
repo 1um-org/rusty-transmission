@@ -3611,7 +3611,10 @@ fn read_limit(group_map: &tr_variant__Map, key: tr_quark) -> Option<i64> {
 }
 //| void bandwidthGroupRead(tr_session* session, std::string_view config_dir)
 //| {
-pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
+/// # Safety
+/// `session` must be non-null, aligned and point at a live `tr_session` for the whole call, and nothing else may borrow or mutate it meanwhile (the caller is the session's constructor, before any thread shares it), as upstream requires (BUG-104).
+// SAFETY: the caller upholds the `# Safety` contract above (BUG-104)
+pub unsafe fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|     auto const filename = tr_pathbuf{ config_dir, '/', BandwidthGroupsFilename };
     let filename = tr_pathbuf::from_parts(&[config_dir, b"/", BandwidthGroupsFilename]);
 //|     if (!tr_sys_path_exists(filename))
@@ -3716,10 +3719,10 @@ pub fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|
 //| void bandwidthGroupWrite(tr_session const* session, std::string_view config_dir)
 //| {
-pub fn bandwidthGroupWrite(session: *const tr_session, config_dir: &[u8]) {
+// [deviation: session.627] BUG-104: takes `&tr_session` (upstream: `tr_session const*`), so the contract is the type's and no pointer is dereferenced here
+pub fn bandwidthGroupWrite(session: &tr_session, config_dir: &[u8]) {
 //|     auto const& groups = session->bandwidthGroups();
-    // SAFETY: session is the live session passed by the caller; the groups are read without any other borrow (as upstream)
-    let groups = unsafe { (*session).bandwidthGroups() };
+    let groups = session.bandwidthGroups();
 //|     auto groups_map = tr_variant::Map{ std::size(groups) };
     let mut groups_map = tr_variant__Map::new__2(groups.len());
 //|     for (auto const& [name, group] : groups)
@@ -4653,7 +4656,9 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
     // [deviation: session.619] BUG-101: the constructor returns its own raw pointer (the one its timers hold), no Box round trip
     let session = tr_session::new_with_rpc_func(config_dir, &tr_variant::make_map(0), rpc_func, rpc_func_user_data);
 //|     bandwidthGroupRead(session, config_dir);
-    bandwidth_group_helpers::bandwidthGroupRead(session, config_dir);
+    // [deviation: session.627] BUG-104: bandwidthGroupRead is an `unsafe fn`; this call is the dereference that used to sit inside it
+    // SAFETY: `session` was just returned by the constructor; no thread or timer has run on it yet (the session thread starts below), so this is the only access
+    unsafe { bandwidth_group_helpers::bandwidthGroupRead(session, config_dir) };
 //|
 //|     // run initImpl() in the libtransmission thread
 //|     auto data = tr_session::init_data{ message_queueing_enabled, config_dir, settings };
@@ -6940,7 +6945,10 @@ pub fn get_remaining_files(folder: &[u8], queue_order: &mut Vec<Vec<u8>>) -> Vec
 //| } // namespace load_torrents_helpers
 //| } // namespace
 //|
-pub fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loaded_promise: *mut shim::Promise<usize>) {
+/// # Safety
+/// All three pointers must be non-null, aligned and point at live objects of their type for the whole call: `session` and `ctor` with no other reference to them live, `loaded_promise` alive until `set_value` returns. Called on the session thread (BUG-104; BUG-55a, SESSION-B2).
+// SAFETY: the caller upholds the `# Safety` contract above (BUG-104)
+pub unsafe fn session_load_torrents(session: *mut tr_session, ctor: *mut tr_ctor, loaded_promise: *mut shim::Promise<usize>) {
     let mut n_torrents: usize = 0;
     // [deviation: session.354] the folder is copied out of the session (upstream holds a const ref); the loads below can re-enter the session
     // SAFETY: session is the live session passed by the caller (as upstream)
@@ -7022,7 +7030,8 @@ pub unsafe fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_cto
     // (inline on the session thread, else queued); the pointers stay live until the closure has completed, as upstream
     if !crate::session_thread::SessionLoops::run(
         session as usize,
-        Box::new(move || load_torrents_helpers::session_load_torrents(session_p.get(), ctor_p.get(), promise_p.get())),
+        // SAFETY: the pointers are the caller's, live until `loaded_future.wait()` below returns (the closure completes first), as upstream; the closure runs once on the session thread (BUG-104)
+        Box::new(move || unsafe { load_torrents_helpers::session_load_torrents(session_p.get(), ctor_p.get(), promise_p.get()) }),
     ) {
         return 0;
     }
