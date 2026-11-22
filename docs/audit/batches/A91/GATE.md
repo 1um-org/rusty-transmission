@@ -13,6 +13,7 @@ Gated head: **3d05d338** on branch A91. Runner 102-G1 in target/wt/A91. Load lin
 | GRPC (runner 102-G2b) | rc 0 (grpc-A91g.rc), TOTAL 2944/2701/243, same classes and ids as A98g | ci-logs/grpc-A91g.log, grpc-A91g-results.json, .rc | A98g | 18.24 / 19.04 |
 | GS | rc 0 (gs-A91g.rc), 52/52 PASS, equal to A98g | ci-logs/gs-A91g-summary.log, gs-A91g.console.log, .rc, swarm-A91g-*.log | A98g | 18.41 / 3.04 |
 | GPe | rc 0 (gpe-A91g.rc), byte-identical to A98g | ci-logs/gpe-A91g.log, gpe-A91g.console.log, .rc | A98g | 3.75 / 6.38 |
+| Hang loops (runner 102-G3, gate worktree at 28bd12a1, script docs/audit/batches/A91/hang-loop.sh) | serial rc 0, 60 runs / 60 pass / 0 fail / 0 hang (rw10 15, rw13a 15, a91_r3 15, bug72_regress 15); parallel rc 0, 30 runs / 30 pass / 0 fail / 0 hang (8/8/7/7); no rw31d_* test involved | ci-logs/hang-A91g-serial/, hang-A91g-parallel/, .rc, hang-A91g-load.txt | A98g | host 6.43 (pre-build), 4.44 serial start / 4.44 end, 3.11 parallel end |
 
 ## Findings
 - New ASan groups: both leaks are the accepted harness class. The a91_r3 .leaks file lists 3 sites, all `shim::gtest::begin` at shim/gtest.rs:642 (52 B), :640 (32 B), :641 (10 B), 1 obj each, the same 3 sites as bug88_regress; none in the test body or code it calls. rw19c_regress (arrived with the port base, not an A91 change) shows the same harness-only class (4-line .leaks file).
