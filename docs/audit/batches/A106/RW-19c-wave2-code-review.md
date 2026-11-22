@@ -144,8 +144,8 @@ has an append conflict.
 - With the patch applied, the stage logs pass: S45-S4-t-web.log 85 passed, rc 0; regress, session and rpc logs rc 0.
 
 ### SAFETY placement and counts (D-685)
-- Every new or changed SAFETY line sits directly above its `unsafe`: session.rs:666/676 above the `unsafe impl`
-  675/677, rpcimpl.rs:332/333, tr_udp.rs:470/471. M1 is the one stale text.
+- Every new or changed SAFETY line sits directly above its `unsafe`: session.rs:666-675 above `unsafe impl Send`
+  676 and 677 above `unsafe impl Sync` 678, rpcimpl.rs:332/333, tr_udp.rs:470/471. M1 is the one stale text.
 - Measured (count-unsafe logs, base = I1-count-unsafe.log, the same tree as e29cc3a2 for code):
   - S5: tr_lpd.rs 16 to 13 (-3). These are real removals: the free at base 631 and the derefs at base 645 and 650.
   - S4: web.rs 9 to 5 (-4) and session.rs 286 to 288 (+2), net -2. Booked under D-685 as the two Send/Sync impls
