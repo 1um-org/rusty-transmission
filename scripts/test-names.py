@@ -79,8 +79,13 @@ def parse(path):
     results = {}
     stack = []  # recs waiting for a status (nested test runs print the same name again)
     label = ""
-    pending = None  # header seen while a status was outstanding
+    pending = []  # headers of later binaries, in log order; the next one applies after a result line
     last = None  # rec whose status was glued; a following bare FAILED overrides it
+    # HK-34: stdout (test lines, "test result:") and stderr (headers) merge in any order, but each
+    # keeps its own order: header k belongs to the k-th "test result:" block. `label` is the header
+    # bound to the current block (has_hdr); every further header before that block's result line
+    # (before its first test line or after it) queues in `pending`.
+    has_hdr = False  # label is bound to the current (or next) block
     with open(path, encoding="utf-8", errors="replace") as f:
         for raw in f:
             line = raw.rstrip("\r\n")
@@ -98,7 +103,7 @@ def parse(path):
                 elif sh:
                     rec[2].append(short(sh.group(1)))
                     # the header belongs to the next binary: applies after this one's result line
-                    pending = label_of(rm) if rm else "Doc-tests " + dm.group(1)
+                    pending.append(label_of(rm) if rm else "Doc-tests " + dm.group(1))
                 else:
                     g = GLUED_RE.search(rest)
                     if g:
@@ -107,7 +112,7 @@ def parse(path):
                     else:
                         stack.append(rec)
                         if rm:
-                            pending = label_of(rm)
+                            pending.append(label_of(rm))
                 continue
             st = line.strip()
             hdr_done = False
@@ -116,7 +121,7 @@ def parse(path):
                 sh = STATUS_HDR_RE.match(st)
                 if sh:
                     stack.pop()[2].append(short(sh.group(1)))
-                    pending = label_of(rm) if rm else "Doc-tests " + dm.group(1)
+                    pending.append(label_of(rm) if rm else "Doc-tests " + dm.group(1))
                     hdr_done = True
                 elif STATUS_RE.match(st):
                     stack.pop()[2].append(short(st))
@@ -132,17 +137,19 @@ def parse(path):
                 last = None
             if (rm or dm) and not hdr_done:
                 new = label_of(rm) if rm else "Doc-tests " + dm.group(1)
-                if stack:
-                    pending = new
+                if stack or has_hdr:
+                    pending.append(new)
                 else:
                     label = new
+                    has_hdr = True
             r = RESULT_RE.match(line)
             if r:
+                has_hdr = False
                 c = results.setdefault(label, [0, 0, 0])
                 for i in range(3):
                     c[i] += int(r.group(i + 1))
-                if pending is not None:
-                    label, pending = pending, None
+                if pending:
+                    label, has_hdr = pending.pop(0), True
     for rec in stack:
         rec[2].append("unresolved")
     res = {}
