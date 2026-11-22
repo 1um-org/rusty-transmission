@@ -221,6 +221,52 @@ Line format: **Risk · Gate · Depends · Parallel (conflicts) · Model · Size*
 - Item (A91 R3 code review N-1, OWNER via COORD 102, wave 2): rpcimpl `session_mut` forms a whole-session `&mut tr_session` (C6s residual); rpcimpl.rs:331 (38 uses, including rpcimpl.rs:889 `session_mut(session).torrents()`) overlaps a curl-thread `&tr_torrents` read wherever it runs without the session lock, the same SB pattern BUG-94 R3 removed for `tr_torrent` bytes. The form is pre-existing and R3 did not change it, so it is homed here as a wave 2 C6s follow-up, not against R3.
 - Adds (C100, D-10600 Q1): items 1, 12 and the data part of item 3 (the texts moved from RW-19, entry RW-19 above) are this unit's; RW-31f is the prerequisite and has landed the registry (SessionLoops, S4c: run/queue/lock part of item 3 done, R1 closed); tr_lpd.rs reserved lines are 545-551, 627-651, 1352 after RW-31f S4b.
 
+### RW-19d whole-session `&mut tr_session` without the session lock (A106; reach A106-A19d 377b2b3e, design A106-D19d 2852be97, review A106-RD19d 3994031c; OWNER D-19062)
+- Design: where another thread reads the session (the curl thread's locked `clamp` field-place read of `torrents_`), no
+  thread holds a whole-session `&mut tr_session` without the session lock. Forms per item: narrow to `&` (N), field
+  places (F), raw receiver (R, D-19050 form B), or the session lock first where the port already takes it (J, K).
+  Scope (D-19062): the 8 class-3 items, on_queue_timer (session.rs:4799 at 15212a09), the raw wrappers
+  tr_sessionSetIncompleteDirEnabled and tr_blocklistSetEnabled, and class 4 in upstream form; classes 1 and 2 record only.
+- Where: net.rs, peer_io.rs, tr_utp.rs, bandwidth.rs (group A); session.rs, torrent.rs, rpcimpl.rs, shim/conc.rs (test
+  hook only) (group B); new tests::rw19d_regress (H1, N1) and tests::rw19d_model (Miri M1-M5); session_test.rs:985 call
+  line (D-647, RW-19d-locked-lines.patch until the rebase onto the test cell).
+- Status (A106, worker 107-C19d, branch A106-C19d on d55e5221): coded. Production unsafe +6 (D-19062 Q1 form): tr_utp.rs
+  +3 (restart_timer `unsafe fn` and one block per operation), session.rs +2 (getBandwidthGroup `unsafe fn` and its body
+  block), rpcimpl.rs +1 (groupSet); every other item 0 (K by the session lock, J by the lock taken first). DEV net.032,
+  tr_utp.013, bandwidth.011, session.623 (field places: on_queue_timer, on_save_timer, closeImplPart2), session.624
+  (shared receivers: update_bandwidth, verify_remove, tr_sessionGetAllTorrents), session.625 (getBandwidthGroup raw);
+  CORRECTION session.405, 605, 609 (K lock) and 620 (S4 contract closed; BUG-100 and BUG-101 named as open windows).
+  Evidence and Miri results: docs/audit/batches/A106/C19d-*.log. Not gated, not reviewed (opus code review owed).
+- Left as is (recorded, D-19062): the 38 C-API functions that keep `session: &mut tr_session`, because each writes a
+  plain session field (or an rpc_server field, or a callback slot) that `&self` cannot write, and the field-level form
+  needs a raw-pointer C-API layer (about 60 locked test call lines, +14 or more production unsafe); in this
+  repository's production code each is reached only from the RPC handlers under the session lock on the session thread,
+  or from tests: tr_sessionSetEncryption, tr_sessionSetIncompleteFileNamingEnabled, tr_sessionSetPeerPortRandomOnStart,
+  tr_sessionSetRatioLimited, tr_sessionSetRatioLimit, tr_sessionSetIdleLimited, tr_sessionSetIdleLimit,
+  tr_sessionSetPeerLimit, tr_sessionSetPeerLimitPerTorrent, tr_sessionSetPaused, tr_sessionSetDeleteSource,
+  tr_sessionSetCompleteVerifyEnabled, tr_sessionSetQueueSize, tr_sessionSetQueueEnabled,
+  tr_sessionSetQueueStalledMinutes, tr_sessionSetQueueStalledEnabled (one plain settings_ field each);
+  tr_sessionLimitSpeed, tr_sessionSetAltSpeed_KBps, tr_sessionSetSpeedLimit_KBps (settings_/alt_speeds_ write, then
+  update_bandwidth, which now needs only `&`); tr_sessionSetDownloadDir, tr_sessionSetIncompleteDir,
+  tr_sessionSetScriptEnabled, tr_sessionSetScript, tr_blocklistSetURL (setters plus the D-111(b) C-string copies);
+  tr_sessionSetAltSpeedFunc, tr_sessionSetQueueStartCallback, tr_sessionSetRatioLimitHitCallback,
+  tr_sessionSetIdleLimitHitCallback, tr_sessionSetMetadataCallback, tr_sessionSetCompletenessCallback (a callback slot;
+  read on the session thread without the lock, as upstream); tr_sessionSetRPCWhitelist,
+  tr_sessionSetRPCWhitelistEnabled, tr_sessionSetRPCPassword, tr_sessionSetRPCUsername,
+  tr_sessionSetRPCPasswordEnabled, tr_sessionSetAntiBruteForceThreshold, tr_sessionSetAntiBruteForceEnabled
+  (rpc_server_ setters are `&mut self`; narrowing needs interior mutability in tr_rpc_server, DEV session.402);
+  tr_sessionClearStats (`stats().clear()`). Plus the 7 methods reached only through them and the 4 with no production
+  caller (torrent_queue, useAnnounceIP__2, add_file_created, setDefaultTrackers). Upstream takes the session lock in
+  none of them (session.cc takes it only at 348, 466, 612, 756, 798, 1870).
+- Rests (Q6, recorded, a later "raw C-API layer" unit or closed by the OWNER): the whole-object shared borrows on the
+  daemon main thread (daemon.rs:82, 334, 920 `SessionRef::as_ref`; torrent.rs:6985 `session_ref().top_bandwidth_`) and
+  the class-1 overlap with the daemon thread. Miri on the models (C19d-miri-sb.log, -tb.log, -ignored.log): M2, M3, M4
+  clean under SB and TB; M1 (base form) UB under SB (foreign read of a protected Unique), clean under TB; M5 (this
+  rest's shape: a protected whole-object `&` next to another thread's field write under the lock) UB under SB and also
+  under TB ("write access ... is forbidden"), so the rest is not SB-only (review S1 confirmed); R1 of the design
+  is corrected to match. BUG-103 (torrents_ read without the lock in the save and queue timers) is a
+  separate unit on top of this branch.
+
 ### RW-20 announcer core (announcer R1; ANNOUNCER-B8 step 2)
 - Design: announcer owns `HashMap<tr_torrent_id_t, TorrentAnnouncer>` (tiers + callback); `Tier { trackers: Vec<Tracker>, current: Option<usize> }`; scrape info by URL key; `onAnnounceDone/onScrapeDone(&mut self) -> Vec<(tor_id, event)>` dispatched after the borrow in the same order; transport callbacks capture `(info_hash, tier_id)`; typed enums; timer posts a tick.
 - Where: `announcer.rs` (175 blocks + 14 `unsafe fn`).
