@@ -16,17 +16,30 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
-/// A loopback port no other rw31d test was given (the OS may hand out a just-dropped port again; see rpc_test.rs RW-23).
+/// A loopback port no other rw31d test was given, that nothing listens on, and that the kernel will not hand out as an
+/// ephemeral port. [HK-35] The old probe (bind 127.0.0.1:0, drop, return) left a window in which the kernel could give
+/// the same port to an outgoing connection or to another process before the RPC server bound it, and the test then
+/// talked to a foreign socket. Ports are now taken from 20000..30000, below the Linux (32768..60999) and macOS
+/// (49152..65535) ephemeral ranges, so no outgoing connection can be assigned one; the start is derived from the pid so
+/// that concurrent test processes begin at different places; the candidate is verified by binding 0.0.0.0 (any
+/// listener on any address makes the bind fail) and is never handed out twice in this process.
 pub(crate) fn free_port() -> u16 {
-    static HANDED_OUT: std::sync::Mutex<Vec<u16>> = std::sync::Mutex::new(Vec::new());
+    use std::sync::atomic::{AtomicU32, Ordering};
+    const BASE: u32 = 20000;
+    const SPAN: u32 = 10000;
+    static NEXT: AtomicU32 = AtomicU32::new(u32::MAX);
     loop {
-        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = l.local_addr().unwrap().port();
-        let mut seen = HANDED_OUT
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !seen.contains(&port) {
-            seen.push(port);
+        let mut n = NEXT.load(Ordering::Relaxed);
+        if n == u32::MAX {
+            let start = std::process::id().wrapping_mul(2654435761) % SPAN;
+            n = match NEXT.compare_exchange(u32::MAX, start, Ordering::Relaxed, Ordering::Relaxed) {
+                Ok(_) => start,
+                Err(cur) => cur,
+            };
+        }
+        let n = NEXT.fetch_add(1, Ordering::Relaxed) % SPAN;
+        let port = (BASE + n) as u16;
+        if std::net::TcpListener::bind(("0.0.0.0", port)).is_ok() {
             return port;
         }
     }

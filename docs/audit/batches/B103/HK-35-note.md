@@ -1,0 +1,11 @@
+# HK-35 part 1: free_port() in rw31d_common.rs (B103-hk35)
+
+Mechanism: `free_port()` bound 127.0.0.1:0, dropped the socket and returned the port. Between the drop and the RPC server's bind the kernel may give that ephemeral port to an outgoing connection or another process; the test then talks to a foreign socket (seen: rw31d_access a48, "expected one response, got 0", rw31d_common.rs:172). The in-process HANDED_OUT list did not cover other processes or outgoing connections. The daemon helper `two_free_ports()` (C87, D-19047) holds both probes only against a duplicate between the two calls; it does not close this window, so the same gap exists there (not changed here).
+
+Fix (helper only, rw31d_common.rs): ports come from 20000..30000, below the Linux (32768..60999) and macOS (49152..) ephemeral ranges, so no outgoing connection can be given one. Start offset derived from the pid (concurrent test processes begin apart); an atomic counter walks the range; each candidate is checked by binding 0.0.0.0 (fails if anything listens on any address) and dropped; never returned twice in the process. Only a second listener on a fixed port in the same range, in another process that picked the same slot, remains possible (rare, no longer load dependent). A handoff (hold probe until the server binds) was not possible: the server binds by number inside tr_sessionInit and a held listener would make that bind fail; port 0 read-back needs a session API change.
+
+Why no test body changes: signature `free_port() -> u16` is unchanged; callers (RpcSession::start twice, w19 in rw31d_web_listener.rs:618) are untouched. w19 binds 0.0.0.0:port after the call, still works.
+
+Users of this `free_port` (rw31d_common): rw31d_common.rs RpcSession::start (rpc port and peer port, 2 calls) and rw31d_web_listener.rs w19 (1 call); every rw31d_* test via RpcSession::start. Other files have their own private free_port (rw18, rw31c, uns07r, session.rs, rw19c, rpc_test rw23) and are not touched.
+
+Evidence the runner must show: scripts/port-steal-stress.py (branch B103-rep) against the base (3a751201): fails (steals a port in the window); against this commit: passes; then rw31d_* tests pass (cargo test, rw31d filter) in the container, repeated under load.
