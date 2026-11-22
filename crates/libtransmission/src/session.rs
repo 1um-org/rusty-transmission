@@ -4723,12 +4723,12 @@ mod queue_helpers {
         TR_ASSERT!(tr_isDirection(dir));
 //|
 //|     auto candidates = torrents.get_matching([dir](auto const* const tor) { return tor->is_queued(dir); });
-        // SAFETY: tor is a live torrent of the container being filtered, as upstream.
         #[cfg(test)]
         let table = torrents as *const tr_torrents as usize;
         let mut candidates = torrents.get_matching(Box::new(move |tor: *const tr_torrent| {
             #[cfg(test)]
             bug103_hook("queue_candidates", table);
+            // SAFETY: tor is a live torrent of the container being filtered, as upstream.
             unsafe { (*tor).is_queued(dir) }
         }));
 //|
@@ -4788,6 +4788,9 @@ impl tr_session {
         let stalled_if_idle_for_n_seconds = self.queueStalledMinutes().wrapping_mul(60);
 //|     auto const now = tr_time();
         let now = tr_time();
+        // [upstream-bug: UB-session-555] upstream walks `torrents()` here, in onQueueTimer and in onSaveTimer without the session lock (session.cc:665-750)
+        // [deviation: session.627] BUG-103: the walk of `torrents_` holds the session lock (upstream takes none): the daemon's watch-dir add pushes to the table from another thread under that lock, and a reallocation under an unlocked walk is a use after free. The lock is recursive and nothing below takes another lock or waits on another thread.
+        let _lock = self.session_lock();
 //|     for (auto const* const tor : torrents())
 //|     {
         for tor in self.torrents__2().iter().copied().inspect(|_| {
@@ -4873,17 +4876,26 @@ impl tr_session {
             // [deviation: session.623] a shared place borrow of the torrents_ field instead of the non-const torrents() accessor
             // SAFETY: as above; the `&tr_torrents` is a temporary shared place borrow of the field (RW-19b C6s, RW-19d) that ends
             // when the candidate vector is built; each candidate is a live table pointer, read for its id only
-            let ids = unsafe { queue_helpers::get_next_queued_torrents(&(*this).torrents_, dir, n_wanted).iter().map(|&t| (*t).id()).collect::<Vec<_>>() };
+            // [deviation: session.627] BUG-103: the candidate walk holds the session lock (the lock ends with the vector, before any start or callback)
+            let ids = unsafe {
+                let _lock = (*this).session_lock();
+                queue_helpers::get_next_queued_torrents(&(*this).torrents_, dir, n_wanted).iter().map(|&t| (*t).id()).collect::<Vec<_>>()
+            };
             for id in ids {
 //|             tr_torrentStartNow(tor);
                 // SAFETY: as above; the table pointer is live (looked up on the session thread) and unreferenced; the start
                 // may free it (a completeness callback, BUG-86), so it is looked up again after the start
+                // [deviation: session.627] BUG-103: each of the two lookups holds the session lock for its own read (neither guard spans the start)
                 let tor = unsafe {
-                    let t = (*this).torrents_.get(id);
+                    let t = {
+                        let _lock = (*this).session_lock();
+                        (*this).torrents_.get(id)
+                    };
                     if t.is_null() {
                         continue;
                     }
                     tr_torrentStartNow(t);
+                    let _lock = (*this).session_lock();
                     (*this).torrents_.get(id)
                 };
                 if tor.is_null() {
@@ -4928,7 +4940,9 @@ impl tr_session {
 //|     {
         // [deviation: session.554] the range-for runs over a snapshot of the torrent pointers (as session.551), so the loop body does not borrow the container while save_resume_file re-enters the session.
         // SAFETY: as above; the `&tr_torrents` is a temporary place borrow of the field (RW-19b C6s) that ends with the snapshot
+        // [deviation: session.627] BUG-103: the snapshot holds the session lock (the lock ends with the snapshot, before any save)
         let torrents: Vec<*mut tr_torrent> = unsafe {
+            let _lock = (*this).session_lock();
             (*this).torrents_.iter().copied().inspect(|_| {
                 #[cfg(test)]
                 bug103_hook("save_walk", &(*this).torrents_ as *const tr_torrents as usize);
@@ -4947,7 +4961,11 @@ impl tr_session {
         unsafe { (*this).session_stats_.save_if_dirty() };
 //|     torrent_queue().to_file();
         // SAFETY: as above
-        unsafe { (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_)) };
+        // [deviation: session.627] BUG-103: the queue file's id lookups in `torrents_` hold the session lock
+        unsafe {
+            let _lock = (*this).session_lock();
+            (*this).torrent_queue_.to_file(&tr_session__QueueMediator::new(&(*this).config_dir_, &(*this).torrents_))
+        };
 //| }
     }
 }
