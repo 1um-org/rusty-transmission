@@ -1,0 +1,10 @@
+== if_inet6
+00000000000000000000000000000001 01 80 10 80       lo
+fe800000000000009403c2fffe204c63 02 40 20 c0     eth0
+fd42b103000000000000000000000002 02 40 00 82     eth0
+   Compiling tr-openssl-sys v0.1.0 (/w/crates/tr-openssl-sys)
+   Compiling tr-libb64-sys v0.1.0 (/w/crates/tr-libb64-sys)
+   Compiling tr-crcany-sys v0.1.0 (/w/crates/tr-crcany-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 25s
+  Executable unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+rc=0
