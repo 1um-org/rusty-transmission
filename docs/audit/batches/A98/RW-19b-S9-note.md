@@ -98,7 +98,7 @@ count-unsafe rc 0 (every unsafe has its SAFETY line).
 - **Action.** The COORD opens a UNS-06b follow-up. UNS-06b (d) closes only for the webseed object, and only once P8
   holds (F5).
 
-## Open condition P8 (S8)
+## Open condition P8 (S8) [CLOSED by RW-19b S8a: the cache write is `Step::CacheWrite`, run from `run_steps` after `with_peer` returned; see RW-19b-code-review-S8a.md F4]
 - W2 is sound given P8: nothing reached from `on_block`'s cache write (`write_block_in`, under the protected `&mut`)
   touches this webseed or drops its swarm.
 - S8 owns those lines, through its `Step::CacheWrite` form or a proof.

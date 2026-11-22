@@ -265,7 +265,7 @@ impl Core {
         if p.is_null() {
             return None;
         }
-        // SAFETY: p is `as_ptr()` of the webseed's `RootCell` (stored in `make_handle`, cleared in `Drop` under the session lock), so its tag comes from the `Rc` allocation through `&UnsafeCell`, which no retag of the swarm's Box reaches (the Box covers the handle only); on the session thread (the inline test mediator would call it on the curl thread, and no webseed test uses one); no reference from `RootCell::get`/`get_mut` and none formed from the published address (GotBlock arm, `has_piece`) is live while `f` runs: those are statement-scoped and none reaches `Core` (`request_blocks` queues its steps); `f` returns its `Steps` before anything is published or fetched, and reaches nothing that touches this webseed or drops its swarm, except `on_block`'s cache write, which relies on P8 (RW-19b S9 note; open until S8 lands its step form or proof)
+        // SAFETY: p is `as_ptr()` of the webseed's `RootCell` (stored in `make_handle`, cleared in `Drop` under the session lock), so its tag comes from the `Rc` allocation through `&UnsafeCell`, which no retag of the swarm's Box reaches (the Box covers the handle only); on the session thread (the inline test mediator would call it on the curl thread, and no webseed test uses one); no reference from `RootCell::get`/`get_mut` and none formed from the published address (GotBlock arm, `has_piece`) is live while `f` runs: those are statement-scoped and none reaches `Core` (`request_blocks` queues its steps); `f` returns its `Steps` before anything is published or fetched, and reaches nothing that touches this webseed or drops its swarm
         Some(f(unsafe { &mut *p }))
     }
 
