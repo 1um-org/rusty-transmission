@@ -142,34 +142,52 @@ impl RawLock for Mutex {
 }
 
 /// `std::condition_variable`. Waiters park on a generation counter: a notify bumps it, and a
-/// waiter reads it while still holding the mutex, so no wakeup is lost.
+/// waiter reads it while still holding the mutex, so no wakeup is lost. BUG-108 part 2 [deviation: shim.conc.003]:
+/// both fields are in one `UnsafeCell` (so the `&Condvar` of a notifier has no frozen bytes and no protector over
+/// them), and a notify finishes under the internal mutex, so a waiter that sees the new generation may free the
+/// Condvar once that unlock has run, as `~condition_variable` allows once the waiters are notified.
 #[derive(Debug, Default)]
-pub struct Condvar {
+pub struct Condvar(std::cell::UnsafeCell<CondvarState>);
+
+#[derive(Debug, Default)]
+struct CondvarState {
     generation: sync::Mutex<u64>,
     cv: sync::Condvar,
 }
+
+// SAFETY: the state is reached only through `inner()` as a shared reference, and no `&mut` to it is ever made; its
+// fields are a std Mutex and a std Condvar, both Sync
+unsafe impl Sync for Condvar {}
+// keeps the auto trait the Condvar had before BUG-108 (the UnsafeCell would remove it); poisoning is ignored throughout
+impl std::panic::RefUnwindSafe for Condvar {}
 
 /// `std::condition_variable_any`: the same type serves the shim mutex (its only lock type).
 pub type CondvarAny = Condvar;
 
 impl Condvar {
     pub const fn new() -> Self {
-        Condvar {
+        Condvar(std::cell::UnsafeCell::new(CondvarState {
             generation: sync::Mutex::new(0),
             cv: sync::Condvar::new(),
-        }
+        }))
+    }
+    fn inner(&self) -> &CondvarState {
+        // SAFETY: the cell is never accessed mutably (no `get_mut`, no `&mut` from `get()`), so a shared reference
+        // for the life of `&self` aliases nothing mutable
+        unsafe { &*self.0.get() }
     }
     /// Reads the generation, runs `release` (which drops the caller's lock), then blocks until a notify
     /// moves the generation past what was read, or until `timeout` passes. True when notified.
     fn park(&self, timeout: Option<Duration>, release: impl FnOnce()) -> bool {
-        let seen = *unpoison(self.generation.lock());
+        let st = self.inner();
+        let seen = *unpoison(st.generation.lock());
         release();
-        let g = unpoison(self.generation.lock());
+        let g = unpoison(st.generation.lock());
         match timeout {
-            None => drop(unpoison(self.cv.wait_while(g, |v| *v == seen))),
-            Some(t) => drop(unpoison(self.cv.wait_timeout_while(g, t, |v| *v == seen))),
+            None => drop(unpoison(st.cv.wait_while(g, |v| *v == seen))),
+            Some(t) => drop(unpoison(st.cv.wait_timeout_while(g, t, |v| *v == seen))),
         }
-        *unpoison(self.generation.lock()) != seen
+        *unpoison(st.generation.lock()) != seen
     }
     /// Waits until `pred()` is true.
     pub fn wait(&self, lock: &mut MutexGuard<'_>, mut pred: impl FnMut() -> bool) {
@@ -220,8 +238,12 @@ impl Condvar {
         self.notify_all();
     }
     pub fn notify_all(&self) {
-        *unpoison(self.generation.lock()) += 1;
-        self.cv.notify_all();
+        let st = self.inner();
+        let mut g = unpoison(st.generation.lock());
+        *g += 1;
+        st.cv.notify_all();
+        // `g` drops here: its unlock is the last access to this Condvar; a waiter sees the new generation only after
+        // it, and may then free the Condvar (BUG-108 part 2)
     }
 }
 
