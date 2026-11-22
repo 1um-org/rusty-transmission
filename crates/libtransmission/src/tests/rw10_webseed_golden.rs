@@ -633,3 +633,79 @@ fn rw19b_s9_miri_root_cell_survives_owner_retags() {
     assert_eq!(via_p, 2);
     drop(v);
 }
+
+// ---- BUG-94 S10 goldens (A98), pinned on base eb82a3f9 before the piece-data event moved to the session thread,
+// unchanged after it.
+
+// Order: every piece-data event of a task is published before the first block of that task (upstream publishes it from
+// the data callback, before the task's done function cuts the blocks). The anchor is the index at which the running
+// piece-data sum reaches the task's 32768 bytes, so a later task's events do not matter.
+TEST_F!(
+    SessionTest,
+    rw10WebseedPieceDataPrecedesEveryBlockOfItsTask,
+    |this| {
+        let srv = serve(0);
+        let (_tor, id) = start_webseed(this, &srv, 1007, vec![(0, 2)]);
+        let _ws_guard = WsGuard(this.session_);
+        let ev = wait_for_events(id, |e| {
+            e.iter().filter(|x| matches!(x, Ev::Block(_))).count() >= 2
+        });
+        assert_eq!(
+            ev[0],
+            Ev::Sent {
+                begin: 0,
+                len: 32768
+            },
+            "{ev:?}"
+        );
+        let mut sum = 0u32;
+        let all_data_at = ev.iter().position(|e| {
+            if let Ev::Piece(n) = e {
+                sum += n;
+            }
+            sum >= 32768
+        });
+        let first_block_at = ev.iter().position(|e| matches!(e, Ev::Block(_)));
+        assert!(
+            matches!((all_data_at, first_block_at), (Some(d), Some(b)) if d < b),
+            "piece data {all_data_at:?} before the first block {first_block_at:?}: {ev:?}"
+        );
+        let session = this.session_;
+        on_session(session, || WS.with(|w| *w.borrow_mut() = None));
+    }
+);
+
+// Counters: the swarm's webseed downloads the whole torrent (65536 bytes, one task, real hashes); the piece-data events
+// feed the torrent's downloadedEver, the session's downloadedBytes and the torrent's activity date.
+TEST_F!(
+    SessionTest,
+    bug94SwarmWebseedCountsDownloadedBytes,
+    |this| {
+        let srv = serve(0);
+        let tor = ws_torrent(this, srv.port, true);
+        let session = this.session_;
+        let (saddr, taddr) = (session as usize, tor as usize);
+        // the torrent is paused until `ws_start`, so nothing is counted before d0
+        let d0 = on_session(session, move || {
+            tr_sessionGetStats(session_ref(saddr as *mut tr_session)).downloadedBytes
+        });
+        ws_start(session, tor);
+        let end = Instant::now() + Duration::from_secs(30);
+        let mut snap = ws_snapshot(session, tor);
+        while !snap.0 && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(100));
+            snap = ws_snapshot(session, tor);
+        }
+        let counters = on_session(session, move || {
+            let st = tor_stat(taddr as *mut tr_torrent);
+            let (ever, active) = (st.downloadedEver, st.activityDate != 0);
+            let d1 = tr_sessionGetStats(session_ref(saddr as *mut tr_session)).downloadedBytes;
+            (ever, d1.wrapping_sub(d0), active)
+        });
+        assert_eq!(
+            (snap.0, counters),
+            (true, (65536, 65536, true)),
+            "(done, (downloadedEver, session downloadedBytes delta, activityDate set))"
+        );
+    }
+);

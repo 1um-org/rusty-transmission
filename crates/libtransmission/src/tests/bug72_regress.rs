@@ -87,3 +87,75 @@ TEST_F!(
         );
     }
 );
+
+// BUG-94 regression test (A98 S10; not translated from upstream): the curl thread's data callback does not publish
+// `ClientGotPieceData` itself (the swarm's handler writes torrent and session counters that the session thread uses
+// without the session lock, UB-peer_mgr-001); the event reaches the callback on the session thread. Only
+// `ClientGotPieceData` is recorded: the webseed's idle timer may publish other events while the test runs.
+static B94_EVENTS: Mutex<Vec<(u8, u32, std::thread::ThreadId)>> = Mutex::new(Vec::new());
+
+fn b94_record(
+    _peer: *mut (dyn tr_peer__virtual + 'static),
+    ev: &tr_peer_event,
+    _data: *mut c_void,
+) {
+    if ev.r#type == tr_peer_event__Type::ClientGotPieceData {
+        B94_EVENTS.lock().unwrap_or_else(|e| e.into_inner()).push((
+            ev.r#type.0,
+            ev.length,
+            std::thread::current().id(),
+        ));
+    }
+}
+
+TEST_F!(
+    SessionTest,
+    bug94WebseedPieceDataIsPublishedOnTheSessionThread,
+    |this| {
+        let tor = this.zeroTorrentInit(SessionTest__ZeroTorrentState::NoFiles);
+        let session = this.session_;
+        let tor_addr = tor as usize;
+        struct SendBox94(Box<dyn tr_webseed__virtual>);
+        // SAFETY: the box is only moved between threads while nothing else touches it; it is dropped on the session thread
+        unsafe impl Send for SendBox94 {}
+        type Made = (SendBox94, Box<dyn FnOnce() + Send>, std::thread::ThreadId);
+        let (made_tx, made_rx) = mpsc::channel::<Made>();
+        // SAFETY: session is the live session of the fixture; the recv below waits for the closure
+        unsafe {
+            tr_session::run_in_session_thread(
+                session,
+                move || {
+                    let tor = tor_addr as *mut tr_torrent;
+                    tr_torrentStart(torr_mut(tor));
+                    let (ws, probe) = bug72_create(tor, Some(b94_record));
+                    let _ = made_tx.send((SendBox94(ws), probe, std::thread::current().id()));
+                },
+                (),
+            )
+        };
+        let (ws, probe, session_tid) = made_rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        // the curl thread's call: one byte of a live task
+        std::thread::spawn(probe).join().unwrap();
+        // FIFO behind anything the probe queued: drop the webseed, then snapshot the record
+        let (snap_tx, snap_rx) = mpsc::channel::<Vec<(u8, u32, std::thread::ThreadId)>>();
+        // SAFETY: as above
+        unsafe {
+            tr_session::run_in_session_thread(
+                session,
+                move || {
+                    let ws = ws;
+                    drop(ws.0);
+                    let _ =
+                        snap_tx.send(B94_EVENTS.lock().unwrap_or_else(|e| e.into_inner()).clone());
+                },
+                (),
+            )
+        };
+        let ev = snap_rx.recv_timeout(Duration::from_secs(20)).unwrap();
+        assert_eq!(
+            ev,
+            vec![(tr_peer_event__Type::ClientGotPieceData.0, 1, session_tid)],
+            "exactly one ClientGotPieceData, of 1 byte, published on the session thread"
+        );
+    }
+);
