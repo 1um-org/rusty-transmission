@@ -113,10 +113,16 @@ impl SessionRef {
         // SAFETY: the session is live (see as_ref).
         Ok(unsafe { tr_sessionConfigDirIsContended(self.0) })
     }
+    // [deviation: daemon.261] BUG-107 G2 (and the groups read): upstream session.cc:529 reads settings_ and bandwidth_groups_ on the caller's thread, no lock; here the whole save runs on the session thread. The config dir bytes are copied; `settings` is read through an inert pointer while this call waits. false = refused.
     pub fn save_settings(&self, config_dir: &[u8], settings: &tr_variant) -> bool {
         // A63 RW-17 (port 5cb3cb11): tr_sessionSaveSettings takes the session, the config dir bytes and the settings by reference.
-        tr_sessionSaveSettings(self.as_ref(), config_dir, settings);
-        true
+        let dir = config_dir.to_vec();
+        let settings_p = SessionPtr::new(settings as *const tr_variant as *mut tr_variant);
+        call_on_session_thread(self.0, move |p| {
+            // SAFETY: `p` is the live session and `settings_p` points at the caller's settings, which stay alive and unmodified because the caller waits in call_on_session_thread until this closure has finished or been dropped; both borrows are shared and are formed on the session thread.
+            unsafe { tr_sessionSaveSettings(&*p, &dir, &*settings_p.get()) }
+        })
+        .is_ok()
     }
     fn load_torrents(&self, ctor: &mut tr_ctor) {
         // SAFETY: the session is live and ctor is a live tr_ctor.
@@ -132,7 +138,10 @@ struct SessionGuard<'a> {
 
 impl Drop for SessionGuard<'_> {
     fn drop(&mut self) {
-        self.session.save_settings(&self.rt.config_dir, &self.rt.settings);
+        if !self.session.save_settings(&self.rt.config_dir, &self.rt.settings) {
+            // [deviation: daemon.261]
+            tr_logAddError!(__!(b"Couldn't save settings: the session thread did not run the save").to_vec());
+        }
         // SAFETY: the session is live and this is its last use; tr_sessionClose frees it.
         unsafe { tr_sessionClose(self.session.0, 15) }; // default argument of tr_sessionClose (transmission.h:258)
         self.rt.session.set(None);
@@ -900,7 +909,10 @@ impl DaemonRt {
             unsafe { tr_sessionClose(session.0, 1) };
             return Err(StartError::ConfigDirContended);
         }
-        session.save_settings(&self.config_dir, &self.settings);
+        if !session.save_settings(&self.config_dir, &self.settings) {
+            // [deviation: daemon.261]
+            self.log(TR_LOG_ERROR, b"Couldn't save settings: the session thread did not run the save");
+        }
         live.session = Some(SessionGuard { session, rt: self });
         let pidfile_name = map.value_if::<&[u8]>(TR_KEY_pidfile).unwrap_or(b"");
         if !pidfile_name.is_empty() {
