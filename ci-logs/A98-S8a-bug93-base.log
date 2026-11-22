@@ -1,0 +1,14 @@
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 33.12s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 1 test
+test tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf ... 
+thread '<unnamed>' (284) panicked at crates/libtransmission/src/peer_msgs.rs:2314:18:
+misaligned pointer dereference: address must be a multiple of 0x8 but is 0xffff8c056137
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+thread caused non-unwinding panic. aborting.
+error: test failed, to rerun pass `-p libtransmission --lib`
+
+Caused by:
+  process didn't exit successfully: `/w/target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2 bug93_` (signal: 6, SIGABRT: process abort signal)

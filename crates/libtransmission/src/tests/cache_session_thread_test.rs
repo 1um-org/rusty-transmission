@@ -261,3 +261,56 @@ TEST_F!(SessionTest, cacheS8VerifyReadNeverFlushes, |this| {
     }));
     assert_eq!(got, (true, 1, 0), "verify ok, block 1 still cached, no disk write");
 });
+
+// B-RF, BUG-93 (review F4 recipe): an upload read crossing a cached block flushes it (port-only, cache.006); the flush
+// fails. On the base the error step ran inline under the peer's pulse: the stop removed all peers of the swarm, which
+// dropped the last strong reference to the pulsing peer, and add_next_block went on with the freed object (container
+// ASan: heap-use-after-free). Fixed form: the read returns EIO, the peer stays alive and is still in the swarm after the
+// pulse, and the queued error step stops the torrent in the next session-thread task.
+TEST_F!(SessionTest, bug93_upload_read_flush_error_no_uaf, |this| {
+    use crate::peer_msgs::tr_peerMsgs__virtual;
+    use std::os::unix::io::IntoRawFd;
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    theirs.set_nonblocking(true).unwrap();
+    let fd = theirs.into_raw_fd() as usize;
+    let (first, second) = s8_case(this, |p| {
+        let first = s8_on(p, move |s, tor| {
+            let dir = s8_setup(s, tor, &[0], None, true);
+            let bs = tr_block_info::BlockSize;
+            // SAFETY: the live session and torrent, on the session thread; the peer pointers come from the swarm and are
+            // used before anything can remove them (the pulse is the last use); each borrow ends with its statement
+            let (n_before, n_after, local) = unsafe {
+                let addr = crate::net::tr_socket_address::from_string(b"127.0.0.1:51413").unwrap_or_default();
+                let info = std::rc::Rc::new(std::cell::RefCell::new(crate::peer_mgr::tr_peer_info::new__2(addr.address().clone(), 0, TR_PEER_FROM_INCOMING, Box::new(|| crate::net::tr_port::from_host(51413)))));
+                let socket = crate::peer_socket::tr_peer_socket::new__2(&*s, &addr, fd as _);
+                let io = crate::peer_io::tr_peerIo::new_incoming(s, Some(&(*s).top_bandwidth_), socket);
+                (*io.get()).set_supports_fext(true);
+                crate::peer_mgr::test_create_bit_torrent_peer(&*tor, io, info, [0u8; 20]);
+                let swarm = (*tor).swarm_ptr();
+                let peers = (*swarm).test_peer_ptrs();
+                let n_before = peers.len();
+                if let Some(&peer) = peers.last() {
+                    let imp = (*peer).as_msgs_impl();
+                    (*imp).test_push_peer_request(crate::peer_msgs::peer_request { index: 0, offset: bs - 8, length: 16 });
+                    crate::peer_msgs::tr_peerMsgsImpl::pulse(imp);
+                }
+                let n_after = (*swarm).test_peer_ptrs().len();
+                (n_before, n_after, (*tor).error().error_type() == TR_STAT_LOCAL_ERROR)
+            };
+            let snap = s8_snap(s, tor, &dir, 0);
+            (n_before, n_after, local, snap.logs, dir)
+        });
+        let dir = first.4.clone();
+        let second = s8_on(p, move |s, tor| {
+            // SAFETY: the live torrent and its swarm, on the session thread; each borrow ends with its statement
+            let n = unsafe { (*(*tor).swarm_ptr()).test_peer_ptrs().len() };
+            let snap = s8_snap(s, tor, &dir, 0);
+            s8_restore(&dir);
+            (n, snap.local, snap.len, snap.logs)
+        });
+        (first, second)
+    });
+    drop(ours);
+    assert_eq!((first.0, first.1, first.2, first.3), (1, 1, false, s8_logs(&["open"])), "after the pulse: the peer is alive and in the swarm, no error step yet");
+    assert_eq!(second, (0, true, 0, s8_logs(&S8_OWN[1..])), "next task: the queued error step stopped the torrent");
+});

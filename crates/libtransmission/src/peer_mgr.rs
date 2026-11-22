@@ -7030,3 +7030,16 @@ peer_info.borrow_mut().set_utp_supported(false);
 } }
 //| }
 } }
+
+// Test seam (A98-S8a, BUG-93): the swarm's peers as raw pointers, as pumpAllPeers collects them (no strong reference).
+#[cfg(test)]
+impl tr_swarm {
+    pub(crate) fn test_peer_ptrs(&self) -> Vec<*mut dyn tr_peerMsgs__virtual> {
+        self.peers.iter().map(|p| p.get_unsized()).collect()
+    }
+}
+/// Test seam (A98-S8a, BUG-93): adds a peer to the torrent's swarm as a finished handshake does.
+#[cfg(test)]
+pub(crate) fn test_create_bit_torrent_peer(tor: &tr_torrent, io: shim::SharedPtr<tr_peerIo>, peer_info: PeerInfoPtr, peer_id: tr_peer_id_t) {
+    handshake_helpers::create_bit_torrent_peer(tor, io, peer_info, peer_id);
+}
