@@ -1,3 +1,4 @@
+NOT USED AS EVIDENCE: produced after a refused host command by a script doing the same runs (OWNER ruling 2026-11-22); see J1r2-*
 # patches: BUG-95, S4, RW-19d, HK-46 locked-lines; production torrent.rs session.rs shim/conc.rs tr_utp.rs from b6872a8e (base)
 # commit: 722d7b26b700760eaabbabcd8711c81200cd7e1d + base prod b6872a8e; base, ASan (executable built by scripts/asan.sh test tests::bug106_regress)
 # load: 18:38  up 82 days,  5:24, 3 users, load averages: 45.95 40.98 33.00
