@@ -1,0 +1,15 @@
+=== asan build 2026-11-22T15:44:41Z RUSTFLAGS='-Zsanitizer=address -Cforce-frame-pointers=yes -Cdebuginfo=1' CFLAGS='-fsanitize=address -fno-omit-frame-pointer -g'
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling utils v0.1.0 (/w/crates/utils)
+   Compiling daemon v0.1.0 (/w/crates/daemon)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 26.71s
+   Compiling tr-miniupnpc-sys v0.1.0 (/w/crates/tr-miniupnpc-sys)
+   Compiling tr-dht-sys v0.1.0 (/w/crates/tr-dht-sys)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 07s
+test binaries: 51
+=== asan test 2026-11-22T15:46:16Z: 1 groups, ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1:strict_string_checks=1:symbolize=1
+tests::bug102_regress	rc=1	ASAN-ERROR	no result line
+  kept /w/ci-logs/asan-fail-tests__bug102_regress-20261122T154619Z.txt
+  first panic: ==5856==ERROR: AddressSanitizer: heap-use-after-free on address 0xfc2fa46032c0 at pc 0xaaaad2a4a5c8 bp 0xfbffa0eabb70 sp 0xfbffa0eabb68 READ of size 8 at 0xfc2fa46032c0 thread T5 
+asan rc=123

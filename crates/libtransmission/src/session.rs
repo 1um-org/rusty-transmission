@@ -6694,10 +6694,39 @@ pub unsafe fn tr_sessionClose(session: *mut tr_session, timeout_secs: usize) {
         );
     }
     closed_future.wait();
+    // BUG-102 test hook H1 (test builds only): the closer is about to drop the first member
+    #[cfg(test)]
+    close_hooks::run(session as usize);
 
     // [deviation: session.357] `delete session` (upstream) is Box::from_raw of the boxed session
     // SAFETY: the pointer is live for the duration of this access (as upstream)
     drop(unsafe { Box::from_raw(session) });
+}
+/// BUG-102 test hook H1 (Rust-only; compiled into test builds only, absent from a non-test build): a closure that a test
+/// registers for one session address runs in tr_sessionClose after the close promise is set and before the first member
+/// is dropped. Keyed by address because tests run in parallel; the entry is removed when it is taken (also when its
+/// closure is not run again), and the closure runs after the registry lock is released. Precedent: after_join_hook_.
+#[cfg(test)]
+pub(crate) mod close_hooks {
+    use std::sync::{Mutex, PoisonError};
+    type Hook = Box<dyn FnOnce() + Send>;
+    static CLOSE_HOOKS: Mutex<Vec<(usize, Hook)>> = Mutex::new(Vec::new());
+    /// Registers `f` for the session at `session` (replacing an earlier entry for that address).
+    pub(crate) fn set(session: usize, f: impl FnOnce() + Send + 'static) {
+        let mut hooks = CLOSE_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+        hooks.retain(|(k, _)| *k != session);
+        hooks.push((session, Box::new(f)));
+    }
+    /// Takes the entry for `session`, if any, and runs it with the registry lock released.
+    pub(crate) fn run(session: usize) {
+        let hook = {
+            let mut hooks = CLOSE_HOOKS.lock().unwrap_or_else(PoisonError::into_inner);
+            hooks.iter().position(|(k, _)| *k == session).map(|i| hooks.swap_remove(i).1)
+        };
+        if let Some(f) = hook {
+            f();
+        }
+    }
 }
 //| namespace
 //| {
