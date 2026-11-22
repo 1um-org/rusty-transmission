@@ -1043,7 +1043,7 @@ impl tr_torrent {
 //|     [[nodiscard]] TR_CONSTEXPR20 auto const& file_subpath(tr_file_index_t i) const
 //|     {
 impl tr_torrent {
-    pub fn file_subpath(&self, i: tr_file_index_t) -> &Vec<u8> {
+    pub fn file_subpath(&self, i: tr_file_index_t) -> &[u8] {
 //|         return metainfo_.file_subpath(i);
         self.metainfo_.file_subpath(i)
 //|     }
@@ -1113,7 +1113,7 @@ impl tr_torrent {
 //|     [[nodiscard]] TR_CONSTEXPR20 auto const& webseed(size_t i) const
 //|     {
 impl tr_torrent {
-    pub fn webseed(&self, i: usize) -> &Vec<u8> {
+    pub fn webseed(&self, i: usize) -> &[u8] {
 //|         return metainfo_.webseed(i);
         self.metainfo_.base.webseed(i)
 //|     }
@@ -1147,7 +1147,7 @@ impl tr_torrent {
 //|     [[nodiscard]] constexpr auto const& name() const noexcept
 //|     {
 impl tr_torrent {
-    pub fn name(&self) -> &Vec<u8> {
+    pub fn name(&self) -> &[u8] {
 //|         return metainfo_.name();
         self.metainfo_.base.name()
 //|     }
@@ -3956,7 +3956,7 @@ let env: BTreeMap<&[u8], &[u8]> = BTreeMap::from([
     (sv!("TR_TORRENT_HASH"), tor_ref.info_hash_string().sv()),
     (sv!("TR_TORRENT_ID"), &id_str[..]),
     (sv!("TR_TORRENT_LABELS"), &labels_str[..]),
-    (sv!("TR_TORRENT_NAME"), tor_ref.name().as_slice()),
+    (sv!("TR_TORRENT_NAME"), tor_ref.name()),
     (sv!("TR_TORRENT_PRIORITY"), &priority_str[..]),
     (sv!("TR_TORRENT_TRACKERS"), &trackers_str[..]),
 ]);
@@ -7828,7 +7828,7 @@ for i in 0..(n_files as tr_file_index_t) {
 //|         auto const& name = tor->file_subpath(i);
 let name = tor.file_subpath(i);
 //|         if (name == oldpath || tr_strv_starts_with(name, oldpath_as_dir))
-if name.as_slice() == oldpath || tr_strv_starts_with__2(name, oldpath_as_dir.sv()) {
+if name == oldpath || tr_strv_starts_with__2(name, oldpath_as_dir.sv()) {
 //|         {
 //|             indices.push_back(i);
 indices.push(i);
@@ -7918,7 +7918,7 @@ pub fn renameTorrentFileString(tor: &mut tr_torrent, oldpath: &[u8], newname: &[
 let mut name: Vec<u8> = Vec::new();
 //|     auto const subpath = std::string_view{ tor->file_subpath(file_index) };
 // [deviation: torrent.555] the view is copied into an owned Vec: the borrow of *tor from file_subpath cannot live across the set_file_subpath(&mut self) call later in this function (the copy is read before that call).
-let subpath: Vec<u8> = tor.file_subpath(file_index).clone();
+let subpath: Vec<u8> = tor.file_subpath(file_index).to_vec();
 let subpath: &[u8] = &subpath;
 //|     auto const oldpath_len = std::size(oldpath);
 let oldpath_len = oldpath.len();

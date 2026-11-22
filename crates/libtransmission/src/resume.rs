@@ -353,7 +353,7 @@ fn load_filenames(map: &tr_variant__Map, tor: &mut tr_torrent) -> fields_t {
     let subpaths: Vec<Vec<u8>> = (0..entries.len())
         .map(|i| match entries[i].and_then(|e| e.value_if__2::<&[u8]>()) {
             Some(sv) if !sv.is_empty() => sv.to_vec(),
-            _ => tor.file_subpath(i).as_slice().to_vec(),
+            _ => tor.file_subpath(i).to_vec(),
         })
         .collect();
     let mut sorted = subpaths.clone();
@@ -691,9 +691,9 @@ pub fn save(helper: &mut tr_torrent__ResumeHelper) {
     d.try_emplace(TR_KEY_idle_mode, tor.idle_limit_mode());
     map.insert_or_assign(TR_KEY_idle_limit, d);
     // [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
-    save_file_list(&mut map, TR_KEY_files, tor, |i| tr_variant::new__2(tor.file_subpath(i).as_slice()));
+    save_file_list(&mut map, TR_KEY_files, tor, |i| tr_variant::new__2(tor.file_subpath(i)));
     // [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
-    map.insert_or_assign(TR_KEY_name, tr_variant::new__2(tor.name().as_slice()));
+    map.insert_or_assign(TR_KEY_name, tr_variant::new__2(tor.name()));
     save_labels(&mut map, tor);
     // [deviation: resume.505] copies: unmanaged_string() takes only static data (VARIANT-B2)
     map.insert_or_assign(TR_KEY_group, tr_variant::new__2(tor.bandwidth_group().sv()));

@@ -3974,10 +3974,30 @@ impl tr_session__WebMediator {
 //|
 //| std::optional<std::string_view> tr_session::WebMediator::userAgent() const
 //| {
+// [deviation: session.userAgent] TR_NAME "/" SHORT_VERSION_STRING: both are `&[u8]` consts, joined in a const block
+static WEB_USER_AGENT: [u8; TR_NAME.len() + 1 + SHORT_VERSION_STRING.len()] = {
+    let mut out = [0u8; TR_NAME.len() + 1 + SHORT_VERSION_STRING.len()];
+    let mut n = 0;
+    let mut i = 0;
+    while i < TR_NAME.len() {
+        out[n] = TR_NAME[i];
+        n += 1;
+        i += 1;
+    }
+    out[n] = b'/';
+    n += 1;
+    i = 0;
+    while i < SHORT_VERSION_STRING.len() {
+        out[n] = SHORT_VERSION_STRING[i];
+        n += 1;
+        i += 1;
+    }
+    out
+};
 impl tr_session__WebMediator {
     pub fn userAgent(&self) -> Option<&[u8]> {
 //|     return TR_NAME "/" SHORT_VERSION_STRING;
-        Some(&b"Transmission/4.1.4"[..])
+        Some(&WEB_USER_AGENT[..])
 //| }
     }
 }
@@ -8325,5 +8345,18 @@ pub(crate) mod bug14_tests {
         // the fresh file is valid again
         let fresh = std::fs::read_to_string(format!("{}/settings.json", dir)).unwrap();
         assert!(fresh.contains("peer-port"));
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod a105_user_agent_tests {
+    use super::*;
+
+    #[test]
+    fn web_user_agent_is_name_slash_short_version() {
+        let mut expected = b"Transmission/".to_vec();
+        expected.extend_from_slice(SHORT_VERSION_STRING);
+        assert_eq!(&WEB_USER_AGENT[..], &expected[..]);
+        assert_eq!(&WEB_USER_AGENT[..], &b"Transmission/4.1.4"[..]);
     }
 }

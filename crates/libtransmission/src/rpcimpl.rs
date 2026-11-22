@@ -591,7 +591,7 @@ pub fn make_webseed_vec(tor: &tr_torrent) -> tr_variant {
 let n_webseeds = tor.webseed_count();
 let mut vec: tr_variant__Vector = Vec::new();
 { let mut idx: usize = 0; while idx != n_webseeds {
-vec.push(tr_variant::new__2(tor.webseed(idx).clone()));
+vec.push(tr_variant::new__2(tor.webseed(idx).to_vec()));
 idx += 1; } }
 return tr_variant::new__2(vec);
 }
@@ -796,7 +796,7 @@ static TORRENT_FIELDS: std::sync::LazyLock<BTreeMap<tr_quark, TorrentField>> = s
         TR_KEY_manual_announce_time => tr_variant::new__2(tr_announcerNextManualAnnounce(tor).unwrap_or(-1)),
         TR_KEY_max_connected_peers => tr_variant::new__2(tor.peer_limit()),
         TR_KEY_metadata_percent_complete => tr_variant::new__2(st.metadataPercentComplete as f64), // [deviation: rpcimpl.200]
-        TR_KEY_name => tr_variant::new__2(tor.name().as_slice()),
+        TR_KEY_name => tr_variant::new__2(tor.name()),
         TR_KEY_peer_limit => tr_variant::new__2(tor.peer_limit()),
         TR_KEY_peers => make_peer_vec(tor),
         TR_KEY_peers_connected => tr_variant::new__2(st.peersConnected),
