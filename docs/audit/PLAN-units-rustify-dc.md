@@ -107,6 +107,21 @@ Line format: **Risk · Gate · Depends · Parallel · Model · Size**.
 ---
 - Adds (D-19027): blocklist_test raw `session_` (the UNS-14 rest) -> RS-17 (D-19027).
 
+### RS-18 clippy::not_unsafe_ptr_arg_deref and clippy::correctness (BUG-104 class, lint slice)
+- `clippy::not_unsafe_ptr_arg_deref`: 38 warnings, about 22 exported functions in 15 files (peer_mgr 9, peer_msgs 6, torrent 5, announcer_http 3, peer_io 3, the rest 1-2 each). Each function becomes an `unsafe fn` with a `# Safety` section, or gets a safe signature where its callers allow; the callers' blocks are booked as moved (D-685). Then the lint is denied at the crate root, after the `clippy::all` allow, through tools/gen-mods/gen_mods.py, so it stays on.
+- `clippy::correctness` group: off for the whole crate (`clippy::all` allowed at crates/libtransmission/src/lib.rs:20 via gen_mods.py:51). Every hit is judged: a real defect goes to the OWNER for a number; a by-design hit gets a narrow allow at the site with the reason; then the group is denied at the root.
+- Source: OWNER ruling to COORD 107; D-line follows (2026-11-22).
+- Medium · G0, asan, GL, GS (signature changes reach callers) · BUG-104 (A106) · n · sonnet · L
+- Evidence: docs/audit/batches/A106/BUG-104-class-scan.md (section 2a); ci-logs/A106-X104-lint.log and ci-logs/A106-X104-lint-control.log on branch A106-X104 (commit 96419231).
+- Status: open; for the cell after A106 (not in A106's gate).
+
+### RS-19 Raw back-pointer pattern (`(*self.session_)` and kin; judged per struct)
+- 105 production candidates from the scan's grep (BUG-104 class scan 2b), mostly `(*self.session_)`. Judged per struct, not per function: the invariant (who guarantees the pointer, and for how long) is stated at the field and at the constructor. Where a path lets the child outlive the owner, that is a finding with a number. Otherwise the work is comment-only.
+- Source: OWNER ruling to COORD 107; D-line follows (2026-11-22).
+- Medium (findings possible) · G0, asan · BUG-104 (A106) · y (one struct per worker) · opus · L
+- Evidence: docs/audit/batches/A106/BUG-104-class-scan.md (section 2b); ci-logs/A106-X104-lint.log on branch A106-X104 (commit 96419231).
+- Status: open; for the cell after A106 (not in A106's gate).
+
 ## Portability (D-5080; 32-bit is not a built target; PORT.md)
 
 ### PORT-01 64-bit-only type assumptions: C `long`, `off_t`, `time_t`, `statvfs`, size accumulators
