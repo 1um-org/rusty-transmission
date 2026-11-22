@@ -101,3 +101,16 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 2019 filtered out; f
 === M94g rc=0
 === final check: sources restored
 restored
+=== 2026-11-21 M94f rerun (A98 worker 98-29, review A1), filter includes rw10_slab_tests
+--- command: docker run --rm swa-98-29-mut rusty-transmission/dev:latest cargo test -p libtransmission --lib -- bug94 rw10_webseed_golden rw10_slab_tests
+--- diff (closure runs only Step::Publish, line 679 at 6b3cd85a)
+679c679
+<     core.run_in_session_thread(move || run_steps(&core2, vec![Step::Publish(tr_peer_event::GotPieceData(n_bytes as u32)), Step::GotData]));
+---
+>     core.run_in_session_thread(move || run_steps(&core2, vec![Step::Publish(tr_peer_event::GotPieceData(n_bytes as u32))]));
+test webseed::rw10_slab_tests::data_received_races_with_task_insert_and_remove_on_the_session_thread ... FAILED
+---- webseed::rw10_slab_tests::data_received_races_with_task_insert_and_remove_on_the_session_thread stdout ----
+thread 'webseed::rw10_slab_tests::data_received_races_with_task_insert_and_remove_on_the_session_thread' (366) panicked at crates/libtransmission/src/webseed.rs:910:9:
+    webseed::rw10_slab_tests::data_received_races_with_task_insert_and_remove_on_the_session_thread
+test result: FAILED. 16 passed; 1 failed; 0 ignored; 0 measured; 2006 filtered out; finished in 21.30s
+=== M94f (rerun) rc=101 (killed); source restored from copy

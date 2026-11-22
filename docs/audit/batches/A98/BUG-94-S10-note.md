@@ -78,7 +78,7 @@ stays with RW-31f, unfixed; S10 adds one caller per write callback.
 | M94b / M94d | closure runs only `Step::GotData` | **killed** (R94a `[]`; G94c (0, 0, false); G94b no Piece) |
 | M94c | `n_bytes` summed in `Shared`, one `GotPieceData(sum)` published after the done function's steps | **killed** (G94b order assert; R94a `[]`) |
 | M94e | `on_client_got_piece_data` body removed (peer_mgr.rs) | **killed** (G94c (0, 0, false)) |
-| M94f | closure runs only `Step::Publish` | survives, as review F5 predicts: `got_data` (limiter failure/pause reset) is observed by no S10 test, and on the session path by no test at base either; the unit tests observe it only through `test_core`'s inline branch |
+| M94f | closure runs only `Step::Publish` | **killed** by `rw10_slab_tests::data_received_races_with_task_insert_and_remove_on_the_session_thread` (asserts the limiter reset through the inline branch, which runs the same closure as the queued path); rerun with the filter including `rw10_slab_tests`, `ci-logs/A98-S10-mutations.log` (the first run's filter held only the three new tests and missed it; code review A1) |
 | M94g | `GotData` before `Publish` | survives: equivalent (disjoint state on one thread; the callback never reads the limiter) |
 - M94c' (base-only variant of M94c) was not run: G94b passes on the base and M94c kills the same shape on S10.
 - No crash was simulated; no run aborted.
@@ -124,5 +124,5 @@ writes) closes with it. Open: R1 -> RW-31f (recorded), R3 -> A91 RS-04 (above).
 
 ## For the code review
 - `on_data_received` has no `publish`/`got_data` left on the curl thread; liveness check and booking under the lock.
-- Helper SAFETY true for both callers; the `#[cfg(test)]` inline branch is the only test-only path in production code.
+- Helper SAFETY true for both callers; the `#[cfg(test)]` inline branch is the only test-only path **this change adds** to production code.
 - P10 (inline test mediator) unchanged as a documented precondition (R2).

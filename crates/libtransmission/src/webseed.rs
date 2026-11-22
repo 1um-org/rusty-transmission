@@ -285,7 +285,7 @@ impl Core {
         if self.session == 0 {
             return f();
         }
-        // SAFETY: `self.session` is the session of this webseed's torrent, and it and its `session_thread_` are live for every call: `run_steps` runs on the session thread (from a done function, a queued closure or the idle timer, all of which run before the session thread is joined and the session freed); `on_data_received` runs on the curl thread, which is joined when the session's `web_` drops, before its `session_thread_` and before the session is freed (field order); the field is used through a place (session.052, as the done hand-off session.603); `f` is `Send + 'static`, owns its data (an `Arc<Core>` and plain values), and runs on the session thread or is dropped unrun after the join
+        // SAFETY: `self.session` is the session of this webseed's torrent, and it and its `session_thread_` are live for every call: `run_steps` runs on the session thread (from a done function, a queued closure or the idle timer, all of which run before the session thread is joined and the session freed) (an inline test mediator, P10, would run it on the curl thread: the next clause); `on_data_received` runs on the curl thread, which is joined when the session's `web_` drops, before its `session_thread_` and before the session is freed (field order); every call is made while the webseed is live (`on_data_received` after `task_live` under the session lock, which `Drop` clears under the same lock; `Step::Block` from steps `with_peer` returned), so before the session's teardown drops `peer_mgr_`; the field is used through a place (session.052, as the done hand-off session.603); `f` is `Send + 'static`, owns its data (an `Arc<Core>` and plain values), and runs on the session thread or is dropped unrun after the join
         unsafe { tr_session::run_in_session_thread(self.session as *mut tr_session, f, ()) };
     }
 }
@@ -650,10 +650,9 @@ fn on_partial_data_fetched(core: &Arc<Core>, key: TaskKey, response: &tr_web__Fe
 /// mediator's done hand-off does): the task's liveness and the bandwidth node live in `Core` behind their own mutexes,
 /// and the piece-data event (which the swarm turns into torrent and session counters) and `got_data` run on the session
 /// thread, in upstream's order and ahead of the task's done function, which the web mediator queues after the data
-/// (BUG-94). Lock
-/// order: the session lock, then the work-queue mutex and libevent's base lock in `event_active`; libevent runs
-/// callbacks with the base lock released, so no session-thread path holds it and then takes the session lock. Cost: one
-/// boxed queue item and one loop wake-up per write callback (upstream: none).
+/// (BUG-94). Lock order: the session lock, then the work-queue mutex and libevent's base lock in `event_active`;
+/// libevent runs callbacks with the base lock released, so no session-thread path holds it and then takes the session
+/// lock. Cost: one boxed queue item and one loop wake-up per write callback (upstream: none).
 fn on_data_received(core: &Arc<Core>, key: TaskKey, n_bytes: usize) {
     if n_bytes == 0 {
         return;
