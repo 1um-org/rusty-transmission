@@ -128,9 +128,8 @@ byte-identical in the separate crate (3/3 under the documented command).
   callback, which the NULL-callback check (ev_loop.rs:1534) refuses first. R4 is killed by the substitute N-R4b instead.
   A test with a non-NULL callback and no fd, no timeout and no read/write bits would pin it (S2-record candidate for the
   next owner of ev_loop.rs tests).
-- Miri harness leak: see D-11004. S4d: `DhtTest_usesBootstrapFile` and `DhtTest_initsWithCorrectSockets` report 3 Miri
-  leak errors each from `shim::gtest::begin` (gtest.rs:640) and `bug01_doomed_swarm_tests::CountingAlloc` (test harness
-  state, not the seam; the seam test has none); scripts/miri.sh classifies them "clean". Pending the COORD's ruling.
+- Miri harness leak (D-11004): pre-existing; shim/gtest.rs:638-641 `begin()` Box::leak (TestInfo + 2 CStrings, since c935086b) shows as 3 leaked allocations in gtest fixture tests that now finish under Miri; scripts/miri.sh:62 marks '1 passed' clean before a leak check; proposed home test harness (track A); not caused by RW-31f.
+- S4d part 1 accepted D-11004 (code review 104-RV10 ACCEPT); part 2 (BUG-96 tests under Miri) after B101 lands.
 - Cross-thread blocking under a lock (PD-7 (4)): one site, bounded (X2 of the S2 cross-thread drop review):
   peer_io.rs:1112 (session lock) then `close()` at :1122 -> peer_io.rs:1245 drops the IoWatch, whose `remove_watch` waits
   while the loop thread runs one of the watch's turns. The turn finds the io's strong count 0, its `weak.lock()` fails and
