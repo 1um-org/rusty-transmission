@@ -92,6 +92,27 @@ pub type Timer__CStyleCallback = Option<fn(*mut c_void)>;
 //| };
 pub trait Timer {
     fn stop(&mut self);
+    /// The callback runs on the loop thread of the timer's base, so it must be `Send` (BUG-95). `Send` is necessary, not
+    /// sufficient (BUG-98).
+    ///
+    /// A non-`Send` capture does not compile:
+    ///
+    /// ```compile_fail,E0277
+    /// fn f(t: &mut dyn libtransmission::timer::Timer) {
+    ///     let rc = std::rc::Rc::new(0);
+    ///     t.set_callback(Box::new(move || { let _ = &rc; }));
+    /// }
+    /// ```
+    ///
+    /// The same body with a `Send` capture compiles:
+    ///
+    /// ```
+    /// fn f(t: &mut dyn libtransmission::timer::Timer) {
+    ///     let arc = std::sync::Arc::new(0);
+    ///     t.set_callback(Box::new(move || { let _ = &arc; }));
+    /// }
+    /// ```
+    // [deviation: timer.002] BUG-95: `Send` bound (upstream's std::function has none)
     fn set_callback(&mut self, callback: Box<dyn FnMut()>);
     fn set_repeating(&mut self, repeating: bool);
     fn set_interval(&mut self, _: milliseconds);
