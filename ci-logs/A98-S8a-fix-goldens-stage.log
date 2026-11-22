@@ -1,0 +1,58 @@
+# container swa-98-21-fixF1-goldens, rusty-transmission/dev:latest, worktree /w = /Users/amartins/Desktop/1um/rusty-transmission/target/wt/A98-S8
+# command: cargo test -p libtransmission --lib -- cacheS8 s8Init bug93_ rw19b_ 2>&1
+   Compiling libtransmission v0.1.0 (/w/crates/libtransmission)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.56s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/492f3d6a9331dbd2/out/libtransmission-492f3d6a9331dbd2)
+
+running 42 tests
+test tests::cache_session_thread_test::SessionTest_bug93_upload_read_flush_error_no_uaf ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8FileCompletedErrorStopsBeforeMtime ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8IoWriteErrorStopsInline ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OtherTorrentTrimErrorOrder ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8OwnTrimErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8PendingStopHoldsBackIo ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8ReadFlushErrorQueuesStop ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8SequentialErrorStopsBeforeFlag ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8SetCacheLimitErrorStopsOwner ... ok
+test tests::cache_session_thread_test::SessionTest_cacheS8VerifyReadNeverFlushes ... ok
+test tests::cache_session_thread_test::SessionTest_s8InitDrainReadsNoTorrentWithoutWishlist ... ok
+test tests::rw18_regress::rw19b_add_torrent_from_new_registers_root ... ok
+test tests::rw18_regress::rw19b_alt_setter_applies_schedule_inline ... ok
+test tests::rw18_regress::rw19b_alt_use_alt_speed_user_inline ... ok
+test tests::rw18_regress::rw19b_complete_verify_breaks_head ... ok
+test tests::rw18_regress::rw19b_init_files_wanted_bootstraps_and_emits ... ok
+test tests::rw18_regress::rw19b_init_loads_blocklist ... ok
+test tests::rw18_regress::rw19b_metainfo_completed_date_done_after_recheck ... ok
+test tests::rw18_regress::rw19b_metainfo_completion_order ... ok
+test tests::rw18_regress::rw19b_miri_alt_mediator_reenters ... ok
+test tests::rw18_regress::rw19b_miri_alt_setter_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_alt_use_alt_speed_reads_owner ... ok
+test tests::rw18_regress::rw19b_miri_blocklists_load_emit_reads_through_raw ... ok
+test tests::rw18_regress::rw19b_now_timer_applies_scheduler_change ... ok
+test tests::rw18_regress::rw19b_own_flush_error_flush_file ... ok
+test tests::rw18_regress::rw19b_own_flush_error_read ... ok
+test tests::rw18_regress::rw19b_own_flush_error_stop ... ok
+test tests::rw18_regress::rw19b_peer_read_flushes_overlapping_cache ... ok
+test tests::rw18_regress::rw19b_reload_blocklists_observer ... ok
+test tests::rw18_regress::rw19b_remove_marks_deleting_before_inline_free ... ok
+test tests::rw18_regress::rw19b_remove_on_session_thread_is_inline ... ok
+test tests::rw18_regress::rw19b_rpc_files_unwanted_rechecks_and_drains ... ok
+test tests::rw18_regress::rw19b_session_set_alt_schedule_order ... ok
+test tests::rw18_regress::rw19b_set_content_observer ... ok
+test tests::rw18_regress::rw19b_set_download_dir_date_done_after_recheck ... ok
+test tests::rw18_regress::rw19b_set_download_dir_verifies_inline ... ok
+test tests::rw18_regress::rw19b_set_file_dls_rechecks_inline_and_queues ... ok
+test tests::rw18_regress::rw19b_set_files_wanted_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_set_files_wanted_rechecks_and_drains ... ok
+test tests::rw18_regress::rw19b_start_completeness_callback_removes_torrent ... ok
+test tests::rw18_regress::rw19b_start_now_bypasses_full_queue_inline ... ok
+test tests::rw18_regress::rw19b_start_on_session_thread_is_inline ... ok
+
+test result: ok. 42 passed; 0 failed; 0 ignored; 0 measured; 1970 filtered out; finished in 33.29s
+
+[2026-11-22T01:37:15.191+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T01:37:15.967+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+[2026-11-22T01:37:16.019+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T01:37:16.802+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216
+[2026-11-22T01:37:16.847+0000] session.rs:6873: Transmission version 4.1.4 (0) shutting down
+[2026-11-22T01:37:17.723+0000] ip_cache.rs:647: Cached IPv4 global address 201.92.135.216

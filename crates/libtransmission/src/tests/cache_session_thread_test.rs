@@ -114,8 +114,9 @@ fn s8_case<R>(this: &mut SessionTest, body: impl FnOnce(S8Ptrs) -> R) -> R {
 }
 
 /// Session thread: caches `blocks` of the torrent (zeroes, its own bytes) with the limit `limit_kb` if given, then,
-/// if `broken`, closes its fds and replaces its top directory by a regular file; clears the log queue. Returns the dir.
-fn s8_setup(s: *mut tr_session, tor: *mut tr_torrent, blocks: &[tr_block_index_t], limit_kb: Option<u64>, broken: bool) -> String {
+/// if `broken`, closes its fds and replaces its top directory by a regular file; clears the log queue. Returns the dir
+/// and the torrent id.
+fn s8_setup(s: *mut tr_session, tor: *mut tr_torrent, blocks: &[tr_block_index_t], limit_kb: Option<u64>, broken: bool) -> (String, tr_torrent_id_t) {
     let bs = tr_block_info::BlockSize as usize;
     // SAFETY: the live session and torrent, on the session thread; each borrow ends with its statement
     unsafe {
@@ -134,7 +135,7 @@ fn s8_setup(s: *mut tr_session, tor: *mut tr_torrent, blocks: &[tr_block_index_t
             let _ = std::fs::write(&top, b"x");
         }
         let _ = tr_logGetQueue_vec();
-        dir
+        (dir, id)
     }
 }
 
@@ -181,9 +182,7 @@ fn s8_restore(dir: &str) {
 // "Failed to flush", discard), the errno goes to the writer.
 TEST_F!(SessionTest, cacheS8OwnTrimErrorStopsOwner, |this| {
     let got = s8_case(this, |p| s8_on(p, |s, tor| {
-        let dir = s8_setup(s, tor, &[0, 1], Some(32), true);
-        // SAFETY: the live torrent, on the session thread
-        let id = unsafe { (*tor).id() };
+        let (dir, id) = s8_setup(s, tor, &[0, 1], Some(32), true);
         let rc = s8_write(s, id, 2);
         let snap = s8_snap(s, tor, &dir, rc);
         s8_restore(&dir);
@@ -196,7 +195,7 @@ TEST_F!(SessionTest, cacheS8OwnTrimErrorStopsOwner, |this| {
 // cache.009 steps (log, discard, the trim goes on); the writer gets 0.
 TEST_F!(SessionTest, cacheS8OtherTorrentTrimErrorOrder, |this| {
     let got = s8_case(this, |p| s8_on(p, |s, tor| {
-        let dir = s8_setup(s, tor, &[0, 1], Some(32), true);
+        let (dir, _) = s8_setup(s, tor, &[0, 1], Some(32), true);
         let rc = s8_write(s, 9999, 0);
         let snap = s8_snap(s, tor, &dir, rc);
         // hygiene (review F9): the orphan's block goes now, not at session close
@@ -213,7 +212,7 @@ TEST_F!(SessionTest, cacheS8OtherTorrentTrimErrorOrder, |this| {
 // G28: tr_ioWrite on the session thread: a failed write sets the local error and stops the torrent inline.
 TEST_F!(SessionTest, cacheS8IoWriteErrorStopsInline, |this| {
     let got = s8_case(this, |p| s8_on(p, |s, tor| {
-        let dir = s8_setup(s, tor, &[], None, true);
+        let (dir, _) = s8_setup(s, tor, &[], None, true);
         let bs = tr_block_info::BlockSize as usize;
         // SAFETY: the live torrent, on the session thread; nothing else references it during the call
         let rc = unsafe {
@@ -230,15 +229,17 @@ TEST_F!(SessionTest, cacheS8IoWriteErrorStopsInline, |this| {
 // GCL: lowering the cache limit (RPC cache-size-mb) trims; the failed flush runs the owner's error step.
 TEST_F!(SessionTest, cacheS8SetCacheLimitErrorStopsOwner, |this| {
     let got = s8_case(this, |p| s8_on(p, |s, tor| {
-        let dir = s8_setup(s, tor, &[0, 1], None, true);
-        // SAFETY: the live session, on the session thread
-        let old = unsafe { crate::session::tr_sessionGetCacheLimit_MB(&*s) };
-        // SAFETY: the live session, on the session thread; no reference to it is live across the call
-        unsafe { crate::session::tr_sessionSetCacheLimit_MB(s, 0) };
-        let snap = s8_snap(s, tor, &dir, 0);
-        // hygiene (review F9): the old limit back
-        // SAFETY: as above
-        unsafe { crate::session::tr_sessionSetCacheLimit_MB(s, old) };
+        let (dir, _) = s8_setup(s, tor, &[0, 1], None, true);
+        // SAFETY: the live session, on the session thread; the shared reference of the get ends with its call, and no
+        // reference to the session is live across the set calls
+        let snap = unsafe {
+            let old = crate::session::tr_sessionGetCacheLimit_MB(&*s);
+            crate::session::tr_sessionSetCacheLimit_MB(s, 0);
+            let snap = s8_snap(s, tor, &dir, 0);
+            // hygiene (review F9): the old limit back
+            crate::session::tr_sessionSetCacheLimit_MB(s, old);
+            snap
+        };
         s8_restore(&dir);
         snap
     }));
@@ -248,7 +249,7 @@ TEST_F!(SessionTest, cacheS8SetCacheLimitErrorStopsOwner, |this| {
 // G25v: a verify read of a piece never flushes: block 1 stays cached and nothing is written (S2-e closed by trace).
 TEST_F!(SessionTest, cacheS8VerifyReadNeverFlushes, |this| {
     let got = s8_case(this, |p| s8_on(p, |s, tor| {
-        let _ = s8_setup(s, tor, &[1], None, false);
+        let _ = s8_setup(s, tor, &[1], None, false).0;
         // SAFETY: the live session and torrent, on the session thread; each borrow ends with its statement
         unsafe {
             let w0 = (*s).cache.as_deref().map_or(usize::MAX, |c| c.stats().disk_writes);
@@ -274,7 +275,7 @@ TEST_F!(SessionTest, bug93_upload_read_flush_error_no_uaf, |this| {
     let fd = theirs.into_raw_fd() as usize;
     let (first, second) = s8_case(this, |p| {
         let first = s8_on(p, move |s, tor| {
-            let dir = s8_setup(s, tor, &[0], None, true);
+            let (dir, _) = s8_setup(s, tor, &[0], None, true);
             let bs = tr_block_info::BlockSize;
             // SAFETY: the live session and torrent, on the session thread; the peer pointers come from the swarm and are
             // used before anything can remove them (the pulse is the last use); each borrow ends with its statement
@@ -290,6 +291,8 @@ TEST_F!(SessionTest, bug93_upload_read_flush_error_no_uaf, |this| {
                 let n_before = peers.len();
                 if let Some(&peer) = peers.last() {
                     let imp = (*peer).as_msgs_impl();
+                    (*imp).test_push_peer_request(crate::peer_msgs::peer_request { index: 0, offset: bs - 8, length: 16 });
+                    // review F1: a second crossing request, served in the same pulse after the reject: no I/O (one "open")
                     (*imp).test_push_peer_request(crate::peer_msgs::peer_request { index: 0, offset: bs - 8, length: 16 });
                     crate::peer_msgs::tr_peerMsgsImpl::pulse(imp);
                 }
@@ -319,7 +322,7 @@ TEST_F!(SessionTest, bug93_upload_read_flush_error_no_uaf, |this| {
 TEST_F!(SessionTest, cacheS8ReadFlushErrorQueuesStop, |this| {
     let (first, second) = s8_case(this, |p| {
         let first = s8_on(p, |s, tor| {
-            let dir = s8_setup(s, tor, &[0], None, true);
+            let (dir, _) = s8_setup(s, tor, &[0], None, true);
             let bs = tr_block_info::BlockSize as u64;
             let mut buf = [0u8; 16];
             // SAFETY: the live torrent, on the session thread; the shared reference is the read's own
@@ -341,6 +344,43 @@ TEST_F!(SessionTest, cacheS8ReadFlushErrorQueuesStop, |this| {
     assert_eq!(second, S8Snap { rc: 0, local: true, len: 0, logs: s8_logs(&S8_OWN[1..]) }, "next task: the queued error step");
 });
 
+// G26g (RW-19b S8a review F1, D-10406): once a read's failed flush has queued the stop, no further read or write of
+// that torrent runs before the stop, in the same task too: a second crossing read and a cache hit answer EIO with no
+// I/O (one "open"), and a block write is not cached but runs the error step inline (the stop's own close-flush does its
+// I/O); the queued step then finds the local error and does nothing. Without the guard: a second "open", the hit read
+// answers 0, the block is cached and the stop waits for the next task.
+TEST_F!(SessionTest, cacheS8PendingStopHoldsBackIo, |this| {
+    let (first, second) = s8_case(this, |p| {
+        let first = s8_on(p, |s, tor| {
+            let (dir, id) = s8_setup(s, tor, &[0], None, true);
+            let bs = tr_block_info::BlockSize as u64;
+            let mut buf = [0u8; 16];
+            // SAFETY: the live torrent, on the session thread; each shared reference is its read's own (no read stops the
+            // torrent inline: the error step is queued)
+            let (rc1, rc2, rc3) = unsafe {
+                let (cross, hit) = ((*tor).byte_loc(bs - 8), (*tor).byte_loc(0));
+                let rc1 = tr_session::cache_read(s, &*tor, &cross, &mut buf);
+                let rc2 = tr_session::cache_read(s, &*tor, &cross, &mut buf);
+                (rc1, rc2, tr_session::cache_read(s, &*tor, &hit, &mut buf))
+            };
+            let reads = s8_snap(s, tor, &dir, rc1);
+            let rc4 = s8_write(s, id, 1);
+            ((rc2, rc3), reads, s8_snap(s, tor, &dir, rc4), dir)
+        });
+        let dir = first.3.clone();
+        let second = s8_on(p, move |s, tor| {
+            let snap = s8_snap(s, tor, &dir, 0);
+            s8_restore(&dir);
+            snap
+        });
+        ((first.0, first.1, first.2), second)
+    });
+    assert_eq!(first.0, (libc::EIO, libc::EIO), "second crossing read and cache hit: EIO, held back");
+    assert_eq!(first.1, S8Snap { rc: libc::EIO, local: false, len: 1, logs: s8_logs(&["open"]) }, "the reads: one I/O only");
+    assert_eq!(first.2, S8Snap { rc: libc::ENOTDIR, local: true, len: 0, logs: s8_logs(&S8_OWN[1..]) }, "the write: error step inline, nothing cached");
+    assert_eq!(second, S8Snap { rc: 0, local: true, len: 0, logs: vec![] }, "next task: the queued step finds the local error");
+});
+
 /// Test thread: `progress.mtimes[file]` of the resume file `filename`, if present.
 fn s8_resume_mtime(filename: &[u8], file: usize) -> Option<i64> {
     use crate::variant::*;
@@ -354,7 +394,7 @@ fn s8_resume_mtime(filename: &[u8], file: usize) -> Option<i64> {
 // mtime, rename). The resume file therefore still holds the old mtime.
 TEST_F!(SessionTest, cacheS8FileCompletedErrorStopsBeforeMtime, |this| {
     let (local, filename, mtime_changed) = s8_case(this, |p| s8_on(p, |s, tor| {
-        let dir = s8_setup(s, tor, &[0], None, true);
+        let (dir, _) = s8_setup(s, tor, &[0], None, true);
         // SAFETY: the live torrent, on the session thread; each borrow ends with its statement
         let (id, filename) = unsafe {
             (&mut (*tor).file_mtimes_)[0] = 1;
@@ -376,7 +416,7 @@ TEST_F!(SessionTest, cacheS8FileCompletedErrorStopsBeforeMtime, |this| {
 // therefore still says "not sequential".
 TEST_F!(SessionTest, cacheS8SequentialErrorStopsBeforeFlag, |this| {
     let (local, filename, flag) = s8_case(this, |p| s8_on(p, |s, tor| {
-        let dir = s8_setup(s, tor, &[0], None, true);
+        let (dir, _) = s8_setup(s, tor, &[0], None, true);
         // SAFETY: the live torrent, on the session thread; each borrow ends with its statement
         let filename = unsafe {
             (*tor).set_dirty(true);

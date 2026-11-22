@@ -70,11 +70,14 @@ libtransmission --lib -- <filters>"` (script `dk.sh` in the worker scratchpad; t
   -Cdebuginfo=1" CFLAGS/CXXFLAGS="-fsanitize=address -fno-omit-frame-pointer -g" ASAN_OPTIONS=detect_leaks=0:symbolize=1;
   cargo +$NIGHTLY test --target aarch64-unknown-linux-gnu -p libtransmission --lib bug93_`.
 - Pass after (S8a): `A98-S8a-bug93-asan-stage.log` rc 0, 0 ASan errors (10 tests: bug93, the 6 cacheS8, rw19b x3).
-- Queued stop before further I/O: the test's first task shows, after the pulse, the peer still in the swarm (1), no
-  local error, logs [open]; the next session-thread task shows 0 peers, LOCAL, logs [Pausing, open, Failed to flush,
-  Discarding]: the queued step is the next task of the session thread, so it runs before any further pulse or read of
-  that torrent (a pulse is itself a later timer task); the read answered EIO and wrote nothing. Same in G26r and rw18
-  mode 0 (second snapshot).
+- Queued stop before further I/O (corrected by the S8a review fixes, F1): the queued step is the next session-thread
+  task, so it runs before the next pump; it does not by itself run before further I/O of that torrent in the current
+  task (the same peer's next request, the other peers later in `pumpAllPeers`, the rest of `bandwidth_pulse` and
+  `do_idle_work`). Since the review fixes, the Cache's pending-stop guard holds back every further read and write of
+  that torrent until a step for it runs (see "S8a review fixes"), which gives upstream's inline-stop effect. The test's
+  first task shows, after the pulse, the peer still in the swarm (1), no local error, logs [open] (two crossing
+  requests, one I/O); the next task shows 0 peers, LOCAL, logs [Pausing, open, Failed to flush, Discarding]. Same in
+  G26r and rw18 mode 0 (second snapshot).
 - Fix = R2 (Q4), F3 form. Behaviour change on a port-only path (deviation cache.006 extended).
 
 ### Tests
@@ -261,3 +264,94 @@ No assertion or expected value changed.
   torrent read during the bootstrapping drains."
 - rpcimpl (new row or add to the S7 row): "torrent-set sequentialDownload calls the raw set_sequential_download_queued
   (RW-19b S8c, granted line)."
+
+## S8a review fixes (worker 98-21; review `RW-19b-code-review-S8a.md` F1-F7, COORD D-10406)
+
+### Commit
+- (this commit) guard + G26g + BUG-93 second request + SAFETY/doc texts + F5 test cuts + this section; logs
+  `ci-logs/A98-S8a-fix-*`.
+
+### F1: pending-stop guard (D-10406, 0 unsafe)
+- cache.rs: `Cache::stop_pending: BTreeMap<tr_torrent_id_t, tr_error>`; `set_stop_pending(&WriteFailure)` (first failure
+  kept), `clear_stop_pending(id)`, private `pending_failure(id)`. For a pending torrent: `Cache::read` answers
+  `Io(EIO)` at once (no cache hit, no flush, no `tr_ioRead`); `Cache::write` returns the stored failure (nothing cached,
+  no zero-limit write); `write_span` returns the stored failure before any I/O (so a trim of another writer, a flush or
+  a close-flush of that torrent run the error step instead, with cache.009's resume when the writer is another torrent).
+- session.rs `cache_read`: when the read's flush fails and the torrent has no local error yet (tr_ioWrite's own test:
+  only then will the step stop it), it marks the torrent pending, then queues the step as before. `cache_run`: in the
+  `Write` arm it lifts the guard of `f.tor_id` first (fresh statement-scoped Cache borrow), then runs the error step, so
+  the stop's own close-flush does its real I/O (G26r, BUG-93, rw18 expected values unchanged). Any write path that
+  meets the guard in the same task therefore stops the torrent inline (sound: the same inline stop every write path
+  already had, e.g. client_got_block returns at once after it, as upstream's "this object will be destructed"); the
+  queued step then finds LOCAL and does nothing.
+- Every production disk read/write of torrent data goes through the Cache (grep: `tr_ioRead`/`tr_ioWrite_io` callers are
+  cache.rs only; `tr_ioTestPiece` reads through `cache_read`), so the guard covers all I/O of the torrent.
+- Test G26g `cacheS8PendingStopHoldsBackIo` (new, cache_session_thread_test.rs): one task: crossing read (EIO, one
+  "open"), the same crossing read again and a cache hit (both EIO, no I/O), then a block write (rc ENOTDIR, the error
+  step inline: Pausing, open, Failed to flush, Discarding; nothing cached); next task: the queued step does nothing.
+  BUG-93 test: a second crossing request pushed before the pulse (served in the same pulse after the reject); its
+  expected values are unchanged (one "open").
+- Fail without / pass with: mutation MG (`set_stop_pending` does nothing = guard off), container
+  `A98-S8a-fix-mut-stage-MG.log` rc 101: G26g `left: (5, 0) right: (5, 5)` (second read EIO, cache hit answered 0),
+  BUG-93 `left: (1, 1, false, ["open", "open"]) right: (.., ["open"])`. Not abort-prone (the step stays queued), run in
+  the container anyway; no crash simulated. With the guard: `A98-S8a-fix-goldens-stage.log` rc 0 (all S8 goldens,
+  G26g, BUG-93, rw19b_*: 42 passed); ASan `A98-S8a-fix-bug93-asan-stage.log` rc 0, 0 AddressSanitizer reports
+  (bug93, ten cacheS8, rw19b_own x3: 13 passed).
+
+### F2: cache_run SAFETY and cache.010 text
+- Checked: since S8b (`cache_flush_file`/`close_torrent_file` by id) and S8c (`flush_torrent_files` by id) every
+  `cache_run` caller passes the torrent by id (tr_sessionSetCacheLimit_MB, flush_torrent_files, close_torrent_files,
+  cache_flush_file, cache_write_block, the queued cache_read step); their production callers are raw-pointer frames
+  (torrent.rs set_sequential_download_queued, on_piece_completed, on_file_completed, stop_now, recheck_completeness_queued,
+  set_location_in_session_thread; peer_msgs client_got_block raw; webseed run_steps after with_peer). The S2 residual of
+  S8a alone (the own-form `tor: &tr_torrent` live across the error step) is closed by S8b/S8c on this branch; the
+  SAFETY text now says so and names it. S8a, S8b, S8c land together (one branch).
+
+### F3
+- `cache_run` resume branch with the Cache gone returns 0 (the failure belongs to another torrent; cache.009: the writer
+  does not get it). SAFETY text: "the first Cache and registry borrows end when `op` returns, the guard-lift and resume
+  borrows are taken afresh, each for its statement".
+
+### F4 (S9 merge)
+- webseed.rs is not edited beyond S8a's three hunks. At the merge with S9: S9's `with_peer` SAFETY clause "except
+  `on_block`'s cache write, which relies on P8 (...)" is dropped (the write is `Step::CacheWrite`, run from `run_steps`
+  after `with_peer` returned) and P8 is marked closed in the S9 note, citing `RW-19b-code-review-S8a.md` F4.
+
+### F5: test unsafe
+- `s8_setup` returns `(dir, id)`: G27a's `(*tor).id()` block gone (-1); GCL's get/set/restore blocks are one block (-2).
+  G26g adds one block (+1). Tests 786 -> 784. Stage S8 total against the +7 booked for S8a tests: S8a +17, S8b +2, S8c
+  +6, review fixes -2 = +23 against base 761 (S8a overrun +10 booked here: per-statement session-thread blocks, forced
+  signature changes).
+
+### F6: paperwork row texts (for the paperwork commit; record files not edited here)
+- DEVIATIONS cache.006 (extend): "A read whose pre-read flush fails answers EIO and queues the write's error step to the
+  session thread (R2, BUG-93); until it runs, the Cache answers every further read of that torrent EIO and returns the
+  stored failure for every write, so no I/O of it runs before the stop (RW-19b S8a review F1, D-10406). Upstream's
+  `Cache::read_block` never writes. Regression tests `bug93_upload_read_flush_error_no_uaf`, `cacheS8PendingStopHoldsBackIo`."
+- DEVIATIONS cache.010 (new): "Cache methods return failures as values (`CacheFail`); the session executor
+  `tr_session::cache_run` runs tr_ioWrite's error step (local error, tr_torrentStop) with no Cache, registry or torrent
+  borrow live, then `resume_after_failure` (cache.009). Upstream runs the step inside tr_ioWrite under the Cache's call.
+  Same calls, same order. The i32 adapters are errno-only (tests, oracle). Every caller passes the torrent by id; the S2
+  residual of S8a's own-form callers (`cache_flush_file`, `flush_torrent_files` with a live `&tr_torrent`) is closed by
+  S8b/S8c in the same batch. `flush_file_in` takes the torrent id; the i32 adapter `flush_file` keeps its `&tr_torrent`."
+- LEDGER BUG-93: "port bug (UAF on the upload read path: a read's pre-read flush failure stopped the torrent inline under
+  the peer's pulse), fixed in RW-19b S8a (queued error step + pending-stop guard). Upstream `Cache::read_block`
+  cache.cc:175-184 never writes. No UPSTREAM_BUGS row." (The S8a section above says 176-185: read 175-184.)
+
+### F7 (D-697, rw18 mode 0)
+- rw18 `rw19b_own_flush_error_read` (mode 0) asserts the second-task snapshot only; the first-task state (EIO, no error
+  step yet) is pinned by G26r (and BUG-93, G26g). No assertion lost: the pre-change values are the second-task values,
+  which G26r and BUG-93 also pin.
+
+### Changed lines of existing tests (D-697)
+- cache_session_thread_test.rs `s8_setup` returns `(String, tr_torrent_id_t)` (F5); callers G27b, G28, GCL, G26r,
+  BUG-93, G27f, G27s `let dir` -> `let (dir, _)`; G25v `let _ = s8_setup(..)` -> `.0`; G27a `let dir` + id block ->
+  `let (dir, id)` (same id value). GCL: three unsafe blocks merged into one around the same calls in the same order.
+- BUG-93 test: one added `test_push_peer_request` line (second crossing request, F1). No assertion or expected value
+  changed in any test.
+
+### Tests, fmt, unsafe
+- Filters `rw15 rw18 rw19 rw22 peer_mgr session torrent cache inout move c37 tb17 webseed bug38c cache_session_thread
+  resume bug91 rpc`, all test targets, `set -o pipefail`: **499 passed (483 + 16), 0 failed, 2 ignored**, rc 0
+  (`A98-S8a-fix-tests.log`). `cargo fmt --all --check` rc 0 (`A98-S8a-fix-fmt.log`).
+- Unsafe (`A98-S8a-fix-unsafe.txt`, rc 0): production 1158 -> 1158 (0); tests 786 -> 784 (-2).

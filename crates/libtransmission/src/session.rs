@@ -8154,10 +8154,11 @@ pub(crate) fn close_torrent_file(this: *mut tr_session, tor_id: tr_torrent_id_t,
 // [deviation: cache.010]
 /// Runs a Cache operation, then, for a failed write, tr_ioWrite's error step (local error, `tr_torrentStop`, inline on
 /// the session thread) with no Cache, registry or torrent borrow live, then the Cache's own remaining steps
-/// (`resume_after_failure`: cache.009). Returns the errno (0 on success). With no Cache (session closed) nothing is cached
-/// and nothing runs.
+/// (`resume_after_failure`: cache.009). Returns the errno (0 on success; 0 for a failure of another torrent's span, which
+/// the writer does not get, cache.009). With no Cache (session closed) nothing is cached and nothing runs. Before the error
+/// step the torrent's queued-stop guard is lifted (review F1), so the stop's own close-flush does its real I/O.
 pub(crate) fn cache_run(this: *mut tr_session, op: impl FnOnce(&mut Cache, &tr_torrents) -> Result<(), CacheFail>) -> i32 {
-    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer, C10); each Cache and registry borrow is a statement-scoped place borrow, so none is live at the error step, which may re-enter this fn (stop_now -> close_torrent_files); the torrent `&mut` of `tr_ioWrite_failed` ends with its call, and `tr_torrentStop` gets the registry's raw pointer.
+    // SAFETY: `this` is the live session (it outlives all crate code that holds its pointer, C10); the first Cache and registry borrows end when `op` returns, the guard-lift and resume borrows are taken afresh, each for its statement, so none is live at the error step, which may re-enter this fn (stop_now -> close_torrent_files); the torrent `&mut` of `tr_ioWrite_failed` ends with its call, and `tr_torrentStop` gets the registry's raw pointer. Every caller passes the torrent by id and holds no torrent reference across this call (the S2 residual of the own-form callers `cache_flush_file`/`flush_torrent_files` was closed by S8b/S8c, review F2).
     unsafe {
         let Some(cache) = (*this).cache.as_deref_mut() else { return 0 };
         let mut r = op(cache, &(*this).torrents_);
@@ -8166,6 +8167,9 @@ pub(crate) fn cache_run(this: *mut tr_session, op: impl FnOnce(&mut Cache, &tr_t
                 Ok(()) => return 0,
                 Err(CacheFail::Io(e)) => return e,
                 Err(CacheFail::Write(f)) => {
+                    if let Some(cache) = (*this).cache.as_deref_mut() {
+                        cache.clear_stop_pending(f.tor_id);
+                    }
                     let tor = (*this).torrents_.get(f.tor_id);
                     if !tor.is_null() && tr_ioWrite_failed(&mut *tor, &f.error) {
                         crate::torrent::tr_torrentStop(tor);
@@ -8173,7 +8177,7 @@ pub(crate) fn cache_run(this: *mut tr_session, op: impl FnOnce(&mut Cache, &tr_t
                     if f.resume.is_none() {
                         return f.error.code();
                     }
-                    let Some(cache) = (*this).cache.as_deref_mut() else { return f.error.code() };
+                    let Some(cache) = (*this).cache.as_deref_mut() else { return 0 };
                     r = cache.resume_after_failure(&(*this).torrents_, &f);
                 }
             }
@@ -8197,16 +8201,21 @@ pub(crate) fn cache_flush_file(this: *mut tr_session, tor_id: tr_torrent_id_t, f
 
 /// upstream `session->cache->read_block(tor, loc, len, setme)`. A read that crosses a cached block flushes it first
 /// (port-only, cache.006); when that flush fails the read answers EIO and the error step is queued to the session
-/// thread (R2, BUG-93): the caller may be a peer's pulse, which the stop would free (the swarm drops its peers).
+/// thread (R2, BUG-93): the caller may be a peer's pulse, which the stop would free (the swarm drops its peers). Until
+/// that step runs, the Cache holds back every further read and write of the torrent (review F1: no I/O of it before the
+/// stop, in this pulse too), when a stop will run (no local error yet, as tr_ioWrite's test).
 // [deviation: cache.006]
 pub(crate) fn cache_read(this: *mut tr_session, tor: &tr_torrent, loc: &crate::block_info::tr_block_info__Location, setme: &mut [u8]) -> i32 {
-    // SAFETY: `this` is the live session (C10); the Cache and registry are place borrows for the read only; the queued task re-resolves the torrent by id when it runs (gone: nothing; already LOCAL: no second stop) and runs on the session thread, where the session is live.
+    // SAFETY: `this` is the live session (C10); the Cache and registry are place borrows for the read and the guard mark only; the queued task re-resolves the torrent by id when it runs (gone: nothing; already LOCAL: no second stop) and runs on the session thread, where the session is live.
     unsafe {
         let Some(cache) = (*this).cache.as_deref_mut() else { return libc::EIO };
         match cache.read(&(*this).torrents_, tor, loc, setme) {
             Ok(()) => 0,
             Err(CacheFail::Io(e)) => e,
             Err(CacheFail::Write(f)) => {
+                if tor.error_.error_type() != TR_STAT_LOCAL_ERROR {
+                    cache.set_stop_pending(&f);
+                }
                 let sp = SessionPtr::new(this);
                 tr_session::queue_session_thread(this, move || {
                     let _ = tr_session::cache_run(sp.get(), move |_, _| Err(CacheFail::Write(f)));

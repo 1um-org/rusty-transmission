@@ -42,6 +42,11 @@ pub struct Cache {
     blocks: BTreeMap<Key, Vec<u8>>,
     max_blocks: usize,
     stats: CacheStats,
+    /// Torrents whose read-path write failure has queued its error step (`tr_session::cache_read`, BUG-93), with that
+    /// failure. Until the executor runs a step for the torrent, no read or write of it (cache or disk) runs: reads answer
+    /// EIO, writes return the stored failure, so the stop runs before any further I/O of that torrent, as upstream's
+    /// inline stop (RW-19b S8a review F1, D-10406).
+    stop_pending: BTreeMap<tr_torrent_id_t, tr_error>,
 }
 
 /// A run of `len` adjacent blocks of one torrent, starting at `first`.
@@ -89,7 +94,7 @@ impl Cache {
 
     // [deviation: cache.004]
     pub fn new(max_size: Cache__Memory) -> Self {
-        Self { blocks: BTreeMap::new(), max_blocks: Cache::max_blocks_for(max_size), stats: CacheStats::default() }
+        Self { blocks: BTreeMap::new(), max_blocks: Cache::max_blocks_for(max_size), stats: CacheStats::default(), stop_pending: BTreeMap::new() }
     }
 
     pub fn stats(&self) -> CacheStats {
@@ -102,6 +107,21 @@ impl Cache {
 
     pub fn is_empty(&self) -> bool {
         self.blocks.is_empty()
+    }
+
+    /// Marks `f`'s torrent as having its error step queued (the first failure is kept) (review F1).
+    pub(crate) fn set_stop_pending(&mut self, f: &WriteFailure) {
+        self.stop_pending.entry(f.tor_id).or_insert_with(|| f.error.clone());
+    }
+
+    /// The executor is about to run the error step of `tor_id`: its I/O is no longer held back (review F1).
+    pub(crate) fn clear_stop_pending(&mut self, tor_id: tr_torrent_id_t) {
+        self.stop_pending.remove(&tor_id);
+    }
+
+    /// The stored failure of a torrent whose error step is queued, returned in place of any write of it (review F1).
+    fn pending_failure(&self, tor_id: tr_torrent_id_t) -> Option<CacheFail> {
+        self.stop_pending.get(&tor_id).map(|error| CacheFail::Write(WriteFailure { tor_id, error: error.clone(), resume: None }))
     }
 
     /// Maximal runs of adjacent blocks of one torrent among the cached blocks of `tor` (all torrents if None) in `blocks`.
@@ -131,6 +151,10 @@ impl Cache {
             // [deviation: cache.007] the torrent left the registry: its span is dropped by the caller, and must not fail other torrents' writes.
             tr_logAddError!(bformat!("Dropping cached blocks of removed torrent {}", tor_id));
             return Ok(());
+        }
+        // review F1: the torrent's error step is queued: no disk write before it; the executor runs the step now
+        if let Some(f) = self.pending_failure(tor_id) {
+            return Err(f);
         }
         let out: Vec<u8> = span.keys().flat_map(|k| self.blocks[&k].iter().copied()).collect();
         // registered (tested above), so `torrent_ref` is Some
@@ -241,6 +265,10 @@ impl Cache {
 
     /// Caches a block (a limit of zero writes it straight through), then trims to the limit.
     pub fn write(&mut self, reg: &tr_torrents, tor_id: tr_torrent_id_t, block: tr_block_index_t, data: Vec<u8>) -> Result<(), CacheFail> {
+        // review F1: the torrent's error step is queued: nothing is cached or written before it runs
+        if let Some(f) = self.pending_failure(tor_id) {
+            return Err(f);
+        }
         if self.max_blocks == 0 {
             debug_assert!(self.blocks.is_empty());
             let tor = torrent_ref(reg, tor_id).ok_or(CacheFail::Io(libc::EINVAL))?;
@@ -261,6 +289,10 @@ impl Cache {
     /// A failed flush returns its `Write` value (the entries answer EIO, as before; `tr_session::cache_read` queues the
     /// error step, RW-19b S8a, BUG-93).
     pub fn read(&mut self, reg: &tr_torrents, tor: &tr_torrent, loc: &tr_block_info__Location, setme: &mut [u8]) -> Result<(), CacheFail> {
+        // review F1: the torrent's error step is queued: no cache or disk read before it runs
+        if self.stop_pending.contains_key(&tor.id()) {
+            return Err(CacheFail::Io(libc::EIO));
+        }
         let len = setme.len();
         // [deviation: cache.006] serve from block_offset, and only when the whole request lies inside the cached block.
         if let Some(cached) = self.blocks.get(&(tor.id(), loc.block)) {
