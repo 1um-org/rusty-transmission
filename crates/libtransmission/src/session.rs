@@ -3612,7 +3612,7 @@ fn read_limit(group_map: &tr_variant__Map, key: tr_quark) -> Option<i64> {
 //| void bandwidthGroupRead(tr_session* session, std::string_view config_dir)
 //| {
 /// # Safety
-/// `session` must be non-null, aligned and point at a live `tr_session` for the whole call. The only caller is `tr_sessionInitWithRPCCallback`, on the fresh pointer from the constructor, not yet returned to any API user; but the session thread is already spawned, the timers are armed and an RPC start may be posted, so exclusivity holds only by the timer intervals (open overlap, BUG-98/F-1, tracked in the joint BUG-103/106 design), as upstream (BUG-104).
+/// `session` must be non-null, aligned and point at a live `tr_session` for the whole call. The only caller is `tr_sessionInitWithRPCCallback`, on the fresh pointer from the constructor, not yet returned to any API user; but the session thread is already spawned, the timers are armed and an RPC start may be posted, so exclusivity holds only by the timer intervals (open overlap, BUG-101 (construction window), tracked in the joint BUG-103/106 design), as upstream (BUG-104).
 // SAFETY: the caller upholds the `# Safety` contract above (BUG-104)
 pub unsafe fn bandwidthGroupRead(session: *mut tr_session, config_dir: &[u8]) {
 //|     auto const filename = tr_pathbuf{ config_dir, '/', BandwidthGroupsFilename };
@@ -4657,7 +4657,7 @@ pub fn tr_sessionInitWithRPCCallback(config_dir: &[u8], message_queueing_enabled
     let session = tr_session::new_with_rpc_func(config_dir, &tr_variant::make_map(0), rpc_func, rpc_func_user_data);
 //|     bandwidthGroupRead(session, config_dir);
     // [deviation: session.628] BUG-104: bandwidthGroupRead is an `unsafe fn`; this call is the dereference that used to sit inside it
-    // SAFETY: `session` was just returned by the constructor and is live; this thread is the only API user (the pointer is not returned yet). NOT exclusive: the session thread is already spawned, the now/queue/save and bandwidth timers are armed (first fire >= 500 ms away) and the RPC start is posted, and bandwidthGroupRead forms a whole-session `&mut` (getBandwidthGroup) in that window, ordered only by the timer intervals. Open overlap, same window as BUG-98/F-1, tracked in the joint BUG-103/106 design (upstream has the same order, session.cc:606-608)
+    // SAFETY: `session` was just returned by the constructor and is live; this thread is the only API user (the pointer is not returned yet). NOT exclusive: the session thread is already spawned, the now/queue/save and bandwidth timers are armed (first fire >= 500 ms away) and the RPC start is posted, and bandwidthGroupRead forms a whole-session `&mut` (getBandwidthGroup) in that window, ordered only by the timer intervals. Open overlap, same window as BUG-101 (construction window), tracked in the joint BUG-103/106 design (upstream has the same order, session.cc:606-608)
     unsafe { bandwidth_group_helpers::bandwidthGroupRead(session, config_dir) };
 //|
 //|     // run initImpl() in the libtransmission thread
@@ -7031,7 +7031,7 @@ pub unsafe fn tr_sessionLoadTorrents(session: *mut tr_session, ctor: *mut tr_cto
     if !crate::session_thread::SessionLoops::run(
         session as usize,
         // [deviation: session.628] BUG-104: session_load_torrents is an `unsafe fn`; this call is the dereference that used to sit inside it
-        // SAFETY: `session` and `ctor` are the caller's pointers; exclusivity comes from the tr_sessionLoadTorrents contract (no caller reference held across the call; closure runs once on the session thread). `loaded_promise` is on this frame: `Future::wait` returns inside `set_value` (shim/conc.rs:453-458, 482-485) once the value is stored and the lock released, so the frame may pop while set_value's `&mut self` epilogue is live (open window F-3: the promise should move into the closure by value)
+        // SAFETY: `session` and `ctor` are the caller's pointers; exclusivity comes from the tr_sessionLoadTorrents contract (no caller reference held across the call; closure runs once on the session thread). `loaded_promise` is on this frame: `Future::wait` returns inside `set_value` (shim/conc.rs:453-458, 482-485) once the value is stored and the lock released, so the frame may pop while set_value's `&mut self` epilogue is live (open window BUG-108: the promise should move into the closure by value)
         Box::new(move || unsafe { load_torrents_helpers::session_load_torrents(session_p.get(), ctor_p.get(), promise_p.get()) }),
     ) {
         return 0;
