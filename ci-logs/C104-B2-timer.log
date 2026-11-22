@@ -1,0 +1,75 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.14s
+     Running unittests src/lib.rs (target/linux/debug/build/libtransmission/1dfdf337711a4568/out/libtransmission-1dfdf337711a4568)
+
+running 67 tests
+test port_forwarding::tests_bug43b::bug43b_timer_fires_after_owner_mut_calls ... ok
+test rpc_server::rw23_tests::with_retry_timer_is_a_no_op_without_a_timer ... ok
+test tests::dht_test::DhtTest_BUG43a_timersFireAfterOwnerMutCall ... ok
+test tests::port02c_timer_regress::simple_read_cb_readd_in_callback ... ok
+test tests::port02c_timer_regress::test_combined ... ok
+test tests::port02c_timer_regress::test_del_wait_fd ... ok
+test tests::port02c_timer_regress::test_del_wait_timer ... ok
+test tests::port02c_timer_regress::test_edgetriggered_level_branch ... ok
+test tests::port02c_timer_regress::test_event_closed_fd_epoll ... ok
+test tests::port02c_timer_regress::test_event_once ... ok
+test tests::port02c_timer_regress::test_event_once_never ... ok
+test tests::port02c_timer_regress::test_event_remove_timeout ... ok
+test tests::port02c_timer_regress::test_heap_randomized_fire_order ... ok
+test tests::port02c_timer_regress::test_many_events ... ok
+test tests::port02c_timer_regress::test_many_events_one_at_a_time ... ok
+test tests::port02c_timer_regress::test_persistent ... ok
+test tests::port02c_timer_regress::test_persistent_timeout ... ok
+test tests::port02c_timer_regress::test_persistent_timeout_jump ... ok
+test tests::port02c_timer_regress::test_simpleclose_rw ... ok
+test tests::port02c_timer_regress::test_simpleread ... ok
+test tests::port02c_timer_regress::test_simpletimeout ... ok
+test tests::port02c_timer_regress::test_simplewrite ... ok
+test tests::rw18_regress::rw19b_now_timer_applies_scheduler_change ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_and_event_timer_share_one_heap ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_drop_from_another_thread_waits ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_repeating_runs_again ... ok
+test tests::rw31f_golden::ev_loop_unit::bridge::ev_loop_ev_timer_start_from_another_thread_wakes ... ok
+test tests::rw31f_golden::ev_loop_unit::ev_loop_socket_wake_does_not_fire_timer_early ... ok
+test tests::rw31f_golden::loop_cases::l12_socket_wake_does_not_fire_a_timer_early ... ok
+test tests::rw31f_golden::loop_cases::l1_nonblock_returns_1_when_empty_and_0_with_a_pending_timer ... ok
+test tests::rw31f_golden::loop_cases::l4_ready_fd_runs_before_expired_timer_in_one_pass ... ok
+test tests::rw31f_golden::loop_cases::l5b_loopexit_in_timer_callback_completes_the_batch_then_returns ... ok
+test tests::rw31f_golden::loop_cases::l8_loop_0_exits_when_empty_after_the_last_timer ... ok
+test tests::rw31f_golden::loop_cases::l9_zero_timeout_timer_fires_once ... ok
+test tests::rw31f_golden::thread_cases::t2_closure_queued_from_the_loop_runs_before_a_zero_timer ... ok
+test tests::rw31f_golden::thread_cases::t4_drop_returns_after_a_timer_armed_by_the_last_closure ... ok
+test tests::rw31f_golden::thread_cases::t6_timer_started_from_another_thread_wakes_a_sleeping_loop ... ok
+test tests::rw31f_golden::thread_cases::t8_repeating_timer_does_not_drift ... ok
+test tests::timer_test::TimerTest_BUG16a_failedEventAddKeepsTimerStopped ... ok
+test tests::timer_test::TimerTest_BUG16a_restartFromCallback ... ok
+test tests::timer_test::TimerTest_BUG43a_fireAfterOwnerMutCall ... ok
+test tests::timer_test::TimerTest_DISABLED_repeatingThenSingleShot ... ignored
+test tests::timer_test::TimerTest_DISABLED_restartWithDifferentInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_restartWithSameInterval ... ok
+test tests::timer_test::TimerTest_DISABLED_singleShotStop ... ignored
+test tests::timer_test::TimerTest_RW31_bridgeTiesFireInStartOrder ... ok
+test tests::timer_test::TimerTest_RW31_dropFromAnotherThreadWaitsForTheRunningCallback ... ok
+test tests::timer_test::TimerTest_RW31_dropLastArmedTimerWhileLoopRunsCallback ... ok
+test tests::timer_test::TimerTest_RW31_dropLastFdWatchWhileLoopRunsCallback ... ok
+test tests::timer_test::TimerTest_RW31_earlierDeadlineFiresFirst ... ok
+test tests::timer_test::TimerTest_RW31_fdWatchLevelTriggeredDispatchAndDrop ... ok
+test tests::timer_test::TimerTest_RW31_repeatingAndSingleShotInterleave ... ok
+test tests::timer_test::TimerTest_RW31_sameIntervalFiresInStartOrder ... ok
+test tests::timer_test::TimerTest_RW31_setIntervalWhileRunningRearms ... ok
+test tests::timer_test::TimerTest_RW31_staleQueueEntriesAreCompacted ... ok
+test tests::timer_test::TimerTest_RW31_stopAndRestartFromInsideOwnCallback ... ok
+test tests::timer_test::TimerTest_RW31_stopThenRestart ... ok
+test tests::timer_test::TimerTest_RW31_timerArmedInCallbackUsesCurrentTime ... ok
+test tests::timer_test::TimerTest_RW31_timerSetFromInsideCallback ... ok
+test tests::timer_test::TimerTest_RW31_timerStartedOnAnotherThreadFiresOnTheLoopThread ... ok
+test tests::timer_test::TimerTest_canInstantiate ... ok
+test tests::timer_test::TimerTest_destroyedTimersStop ... ok
+test tests::timer_test::TimerTest_repeatingCallsCallback ... ok
+test tests::timer_test::TimerTest_repeatingHonorsInterval ... ok
+test tests::timer_test::TimerTest_repeatingStop ... ok
+test tests::timer_test::TimerTest_singleShotCallsCallback ... ok
+test tests::timer_test::TimerTest_singleShotHonorsInterval ... ok
+
+test result: ok. 65 passed; 0 failed; 2 ignored; 0 measured; 2055 filtered out; finished in 12.99s
+
+[2026-11-22T09:28:51.732+0000] timer_ev.rs:208: EvTimer: the timer has no event base; not started
